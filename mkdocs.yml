@@ -160,6 +160,7 @@ nav:
       - help: reference/help.md
       - open: reference/open.md
       - new: reference/new.md
+      - builder: reference/builder.md
       - save: reference/save.md
       - export: reference/export.md
       - script: reference/script.md

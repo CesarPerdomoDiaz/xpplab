@@ -14,7 +14,7 @@ PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "
          "dirfield", "click", "freeze", "erase",
          "mean", "hist", "xcorr", "spectrum", "hist2d", "bvp",
          "nullclines freeze", "nullclines play", "nullclines unfreeze",
-         "export", "shoot", "view3d", "ani", "prc", "hfun", "fourier", "power", "script", "echo", "many", "set", "get", "open", "new", "save", "doc", "help",
+         "export", "shoot", "view3d", "ani", "prc", "hfun", "fourier", "power", "script", "echo", "many", "set", "get", "open", "new", "builder", "save", "doc", "help",
          "show", "hide", "layout", "theme", "palette", "clear", "quit", "annotate",
          "ensemble", "linearize", "poles", "lqr", "locus", "closedloop", "ic", "fit", "fitdata",
          "kinescope capture", "kinescope play", "kinescope clear", "py", "python",

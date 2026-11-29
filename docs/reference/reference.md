@@ -13,6 +13,7 @@ short summary of a command instead.
 |---|---|
 | [open](open.md) | Open a model file. |
 | [new](new.md) | Start a new model from a template. |
+| [builder](builder.md) | Edit or export the source draft in the model editor. |
 | [save](save.md) | Save the model in the editor and open it again. |
 | [set](set.md) | Give parameters, initial values or numerical options new values. |
 | [get](get.md) | Show the value of a parameter, an initial value or an option. |

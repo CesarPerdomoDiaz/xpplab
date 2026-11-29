@@ -194,15 +194,11 @@ func (repo repository) check(ctx context.Context, installed string, selection re
 		return result{Status: "available", Version: release.Version, Fingerprint: fingerprint, Notes: string(description)}, nil
 	}
 
-	dir, err := os.MkdirTemp(cfg.LocalTargetsDir, "verified-")
+	path, err := stageInstaller(ctx, cfg.LocalTargetsDir, installer.Length, installer.Hashes["sha256"], func(partial string) error {
+		_, _, err := u.DownloadTargetContext(ctx, installer, partial, "")
+		return err
+	})
 	if err != nil {
-		return result{}, err
-	}
-	path, _, err := u.DownloadTargetContext(ctx, installer, filepath.Join(dir, installerName), "")
-	if err != nil {
-		// Never return a path for an interrupted write or a failed check.
-		os.Remove(filepath.Join(dir, installerName))
-		os.Remove(dir)
 		return result{}, err
 	}
 	return result{Status: "staged", Version: release.Version, Fingerprint: fingerprint, Path: path}, nil

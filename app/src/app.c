@@ -378,6 +378,8 @@ static void read_auto_settings(App *a) {
 
 static void close_model(App *a) {
   free_model_cache(a);
+  /* Rendered bounds and labels belong to the model being closed. */
+  memset(g_figures, 0, sizeof g_figures);
   if (a->eng) xpp_instance_close(a->eng);
   a->eng = NULL;
   a->model_ok = false;

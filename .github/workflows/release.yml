@@ -87,6 +87,11 @@ jobs:
                -ArgumentList 'examples/lecar.ode', '--cmd', '"auto steady iapp"', '--screenshot', 'shot.png', '--frames', '10'
           if (Test-Path (Join-Path $dir "shot.png.err")) { Get-Content (Join-Path $dir "shot.png.err") }
           if (-not (Test-Path (Join-Path $dir "shot.png"))) { throw "no screenshot (exit code $($p.ExitCode))" }
+      - name: Verify figure export after replacing the model
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'pkg\XPPLab-Windows-x64'
+          python tests/parity.py --app (Join-Path $dir 'xpplab.exe') --only phase phase_export_blank --out figure-parity
       - name: Replay native phase analyses against the portable engine
         shell: pwsh
         run: |

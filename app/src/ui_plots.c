@@ -486,6 +486,7 @@ static void phase_tools(App *a) {
     if (igMenuItem_Bool("Phase response curves", NULL, false, true)) tool = AN_PRC;
     if (igMenuItem_Bool("Phase of a point", NULL, false, true)) tool = AN_PHASE;
     if (igMenuItem_Bool("Isochrons", NULL, false, true)) tool = AN_ISOCHRONS;
+    if (igMenuItem_Bool("Phase reduction", NULL, false, true)) tool = AN_PHASE_REDUCTION;
     if (tool >= 0) {
       p->pick_phase = false;
       a->an.tool = tool;

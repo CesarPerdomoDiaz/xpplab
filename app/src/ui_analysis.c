@@ -60,7 +60,11 @@ static const char *about[AN_COUNT] = {
     "levels and the length to trace on either side of the cycle.",
     "The phase that a point approaches on a stable planar limit cycle. "
     "Prepare a full period and its adjoint first. Phase zero is the first "
-    "point of that run."};
+    "point of that run.",
+    "Use a full period and its adjoint. Enter one coupling formula per "
+    "variable. The odd interaction gives phase differences that lock for "
+    "weak coupling of identical oscillators. Primed names refer to the "
+    "other oscillator."};
 
 /* The result's view stays where the user zoomed it when the same result is
    computed again; another one, or another scale, is shown whole. */
@@ -521,6 +525,7 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_LINEARIZE: return "linearize";
   case AN_ISOCHRONS: return "isochrons";
   case AN_PHASE: return "phase";
+  case AN_PHASE_REDUCTION: return "phase_model";
   default: return "reference";
   }
 }
@@ -927,10 +932,13 @@ static void controls(App *a) {
     break;
   case AN_PRC:
   case AN_HFUNCTION:
-    InputDouble("Transient", &n->transient, "%.6g");
-    Tooltip("Time to integrate before measuring the period, so the run "
-            "settles onto the cycle. 0 uses the total time.");
-    if (n->tool == AN_HFUNCTION && n->coupling) {
+  case AN_PHASE_REDUCTION:
+    if (n->tool != AN_PHASE_REDUCTION) {
+      InputDouble("Transient", &n->transient, "%.6g");
+      Tooltip("Time to integrate before measuring the period, so the run "
+              "settles onto the cycle. 0 uses the total time.");
+    }
+    if (n->tool != AN_PRC && n->coupling) {
       igPopItemWidth();
       igSpacing();
       igTextDisabled("Coupling, one formula per variable");
@@ -994,6 +1002,32 @@ static void controls(App *a) {
   igPopTextWrapPos();
 }
 
+static void phase_lock_table(const Trajectory *result) {
+  const double period = result->cols[0][result->nrows - 1];
+  const double *locked = result->cols[result->ncols - 2];
+  const double *stable = result->cols[result->ncols - 1];
+  if (!igCollapsingHeader_TreeNodeFlags("Locked phase differences",
+                                      ImGuiTreeNodeFlags_DefaultOpen)) return;
+  if (!isfinite(locked[0])) {
+    igTextDisabled("No isolated locks found.");
+    return;
+  }
+  if (igBeginTable("##phase-locks", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+                   V2(0, 4 * igGetTextLineHeightWithSpacing()), 0)) {
+    igTableSetupColumn("Phase (cycles)", 0, 0, 0);
+    igTableSetupColumn("Stability", 0, 0, 0);
+    igTableHeadersRow();
+    for (int i = 0; i < result->nrows && isfinite(locked[i]); i++) {
+      igTableNextRow(0, 0);
+      igTableSetColumnIndex(0);
+      igText("%.6g", locked[i] / period);
+      igTableSetColumnIndex(1);
+      igTextUnformatted(stable[i] == 1.0 ? "Stable" : "Unstable", NULL);
+    }
+    igEndTable();
+  }
+}
+
 static void plot_result(App *a) {
   AnalysisUI *n = &a->an;
   Trajectory *r = &n->res;
@@ -1043,6 +1077,8 @@ static void plot_result(App *a) {
                      "last run.");
     return;
   }
+  if (n->res_tool == AN_PHASE_REDUCTION && r->ncols >= 6)
+    phase_lock_table(r);
   if (n->res_tool == AN_ISOCHRONS && r->ncols == 3) {
     const char *xl = r->names[1], *yl = r->names[2];
     const Trajectory *run = &a->traj;
@@ -1071,7 +1107,8 @@ static void plot_result(App *a) {
   if (n->res_tool != AN_HISTOGRAM2D && r->ncols > 2) {
     igSetNextItemWidth(160);
     if (igBeginCombo("Show", r->names[n->show_col], 0)) {
-      for (j = 1; j < r->ncols; j++)
+      int columns = r->ncols - (n->res_tool == AN_PHASE_REDUCTION ? 2 : 0);
+      for (j = 1; j < columns; j++)
         if (igSelectable_Bool(r->names[j], j == n->show_col, 0, V2(0, 0))) {
           n->show_col = j;
           n->refit = true;
@@ -1089,7 +1126,9 @@ static void plot_result(App *a) {
   if (ImPlot_BeginPlot("##analysis", V2(-1, -1), ImPlotFlags_NoTitle)) {
     const bool map = n->res_tool == AN_HISTOGRAM2D && r->ncols >= 3;
     const int show = n->show_col < r->ncols ? n->show_col : 1;
-    const char *xl = map ? a->cols[n->col] : r->names[0];
+    const char *xl = map ? a->cols[n->col] :
+                     n->res_tool == AN_PHASE_REDUCTION ? "Phase difference (time units)" :
+                     r->names[0];
     const char *yl = map ? a->cols[n->col2] : r->names[show];
     bool was_zoomed = result_view.zoomed;
     bool follow = ui_view_follow(a, &result_view, xl, yl);
@@ -1155,6 +1194,7 @@ static void plot_result(App *a) {
         ImPlot_PlotLine_doublePtrdoublePtr(r->names[n->show_col], x, y, r->nrows,
                                            Spec(HEX(0xd62728), 2.0f));
         if (n->res_tool == AN_PRC || n->res_tool == AN_HFUNCTION ||
+            n->res_tool == AN_PHASE_REDUCTION ||
             n->res_tool == AN_CORRELATION) {
           double zero = 0;
           ImPlotSpec_c line = Spec(V4(0.5f, 0.5f, 0.5f, 0.6f), 1.0f);

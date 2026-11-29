@@ -93,6 +93,7 @@ def test_doc_opens_the_page_of_a_command_or_a_method():
         assert xs.doc(m.auto.equilibria, open=False) == site + "auto-steady/"
         # a method that shares its name with a command opens its own page
         assert xs.doc(m.fit, open=False) == site + "fitdata/"
+        assert xs.doc(m.phase_model, open=False) == site + "phase_model/"
         assert xs.doc(m.auto.load, open=False) == site + "auto-load/"
         assert xs.doc(m.auto.save, open=False) == site + "auto-save/"
         assert xs.doc(m.auto.set, open=False) == site + "auto-set/"
@@ -982,6 +983,22 @@ def test_prc_page():
     assert round(t0 - next_peak({"V": x0["V"] - 1e-3, "W": x0["W"]}), 4) == -0.0587
     m.close()
     h.close()
+
+
+def test_phase_model_page():
+    _, examples = python_blocks("phase_model.md")
+    assert len(examples) == 2
+    with xs.load(ROOT / "tests" / "models" / "radial_clock.ode") as model:
+        model.run(total=math.tau, dt=math.tau / 400)
+        model.adjoint()
+        ns = {"m": model}
+        for source, expected in zip(examples, ([1.0, 0.0], [0.0, 1.0])):
+            exec(compile(source, "phase_model.md", "exec"), ns)
+            reduced = ns["reduced"]
+            found = np.isfinite(reduced["locked"])
+            np.testing.assert_allclose(reduced["locked"][found] / reduced.period,
+                                       [0.0, 0.5], atol=2e-4, rtol=0)
+            np.testing.assert_array_equal(reduced["stable"][found], expected)
 
 
 def test_hfun_page():

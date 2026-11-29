@@ -1190,6 +1190,7 @@ class AnalysisMixin:
             [0.0, 3.142]
 
         See also:
+            [phase_model](../reference/phase_model.md),
             [`h_function`][xpplab.Model.h_function] and
             [`phase_response`][xpplab.Model.phase_response].
         """

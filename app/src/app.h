@@ -169,6 +169,7 @@ enum {
   AN_LINEARIZE,   /* A, B, eigenvalues, controllability at a point */
   AN_ISOCHRONS,
   AN_PHASE,       /* asymptotic phase of a point on the phase plane */
+  AN_PHASE_REDUCTION, /* interaction functions and locked phase differences */
   AN_COUNT
 };
 
@@ -239,7 +240,7 @@ typedef struct {
   double phase_point[2], phase_delta, phase_tmax;
   unsigned phase_run_serial;
   char phase_result[256];
-  char (*coupling)[128]; /* H function: one formula per variable */
+  char (*coupling)[128]; /* one coupling formula per variable */
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];
   bool log_y;

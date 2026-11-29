@@ -35,7 +35,7 @@ parser.add_argument("--version", help="expected version in Installed apps")
 parser.add_argument("--phase-model", type=Path, help="run the installed radial-clock phase analysis")
 parser.add_argument("--fault-injection", action="store_true",
                     help="test a package built with XPPS_INSTALLER_TEST_FAULTS=ON")
-parser.add_argument("--fresh-profile", action="store_true", help="initialize shell folders for a new test account")
+parser.add_argument("--fresh-profile", metavar="USER", help="initialize shell folders for a new test account")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
@@ -70,23 +70,53 @@ def exists(path):
 
 def special_folder(csidl):
     buf = ctypes.create_unicode_buffer(1024)
-    flags = csidl | (0x8000 if args.fresh_profile else 0)  # CSIDL_FLAG_CREATE
-    status = ctypes.windll.shell32.SHGetFolderPathW(0, flags, 0, 0, buf)
+    status = ctypes.windll.shell32.SHGetFolderPathW(0, csidl, 0, 0, buf)
     if status:
         raise OSError(f"cannot find Windows shell folder {csidl} (HRESULT {status & 0xffffffff:#x})")
     return Path(buf.value)
 
 
-if args.fresh_profile:
-    profile, local, roaming = (special_folder(kind) for kind in (0x28, 0x1C, 0x1A))
+def initialize_test_profile(expected_user):
+    # Start-Process with alternate credentials can inherit the caller's
+    # environment. Resolve the owner of the current token before using it.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    userenv = ctypes.WinDLL("userenv", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                       ctypes.POINTER(wintypes.HANDLE)]
+    userenv.GetUserProfileDirectoryW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR,
+                                                 ctypes.POINTER(wintypes.DWORD)]
+    token = wintypes.HANDLE()
+    if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x8, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        path = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(path))
+        if not userenv.GetUserProfileDirectoryW(token, path, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.CloseHandle(token)
+    profile = Path(path.value)
+    who = subprocess.check_output(["whoami.exe"], text=True).strip().rsplit("\\", 1)[-1]
+    if who.casefold() != expected_user.casefold() or not profile.name.casefold().startswith(who.casefold()):
+        raise OSError(f"unexpected recovery test account or profile: {who}, {profile.name}")
+    local, roaming = (profile / "AppData" / part for part in ("Local", "Roaming"))
     temp = local / "Temp"
-    temp.mkdir(exist_ok=True)
+    programs = roaming / "Microsoft/Windows/Start Menu/Programs"
+    desktop = profile / "Desktop"
+    for folder in (temp, programs, desktop):
+        folder.mkdir(parents=True, exist_ok=True)
     os.environ.update(USERPROFILE=str(profile), LOCALAPPDATA=str(local), APPDATA=str(roaming),
                       TEMP=str(temp), TMP=str(temp))
+    return programs, desktop
 
 
-start_menu = special_folder(0x02) / "XPP Lab" / "XPP Lab.lnk"
-desktop = special_folder(0x10) / "XPP Lab.lnk"      # CSIDL_DESKTOPDIRECTORY
+programs, desktop_folder = (initialize_test_profile(args.fresh_profile) if args.fresh_profile
+                            else (special_folder(0x02), special_folder(0x10)))
+start_menu = programs / "XPP Lab" / "XPP Lab.lnk"
+desktop = desktop_folder / "XPP Lab.lnk"
 
 
 def state():

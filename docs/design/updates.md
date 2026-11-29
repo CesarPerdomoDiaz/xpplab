@@ -53,19 +53,42 @@ repository and owned signing keys. Commit only the reviewed public root to
 `updater/trust/production-root.json`. Private keys and development roots
 belong outside the production build and release workflow.
 
+Before configuring production, name the root and targets key custodians
+and agree on their recovery procedure. A two-of-three offline root can
+tolerate the loss of one device. Give the protected release environment
+only the online snapshot and timestamp permissions. If using GitHub Pages
+for the configured origin, include the current verified repository in
+every Pages deployment so a documentation rebuild preserves the feed.
+Upload content-addressed targets and versioned metadata before replacing
+`timestamp.json`. Verify the published repository with the embedded root
+and establish how to renew the timestamp while the release is unchanged.
+
 - **Windows.** Obtain an Authenticode signing identity from a trusted
-  certificate provider or through an eligible Azure Artifact Signing public
-  trust profile. Microsoft publishes the eligibility and CI setup. Sign
-  and timestamp the application and installer in the release workflow.
-  Authenticode identifies the publisher to Windows and is independent of
-  the TUF roles. Review the provider's plan and local eligibility before
-  paying for a credential.
-  [Microsoft signing setup](https://learn.microsoft.com/en-us/azure/trusted-signing/how-to-signing-integrations)
+  certificate provider or through Azure Artifact Signing. Sign and timestamp
+  the application and installer in the release workflow before computing
+  TUF target hashes. Microsoft's published Basic price is USD 9.99 per
+  month. Microsoft lists public-trust eligibility for organizations in
+  the EU and for individuals in the US and Canada. For example, SSL.com
+  lists an individual certificate at USD 129 per year, with a separate
+  hardware token or cloud-signing subscription. A token keeps the private
+  key on the device for an attended signing step. Cloud signing holds the
+  key in the provider's hardware security module and can integrate with
+  CI. For Azure, set up the Artifact Signing account, verified publisher
+  and public-trust profile, then grant the release's federated identity
+  access to that profile. For a certificate provider, set up its verified
+  publisher and either a token signing procedure or its scoped CI identity.
+  Prices are published US examples. Verify local terms before purchasing.
+  [Microsoft eligibility](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) ·
+  [Microsoft pricing](https://azure.microsoft.com/en-us/products/artifact-signing/) ·
+  [Microsoft signing setup](https://learn.microsoft.com/en-us/azure/trusted-signing/how-to-signing-integrations) ·
+  [SSL.com certificate and storage prices](https://www.ssl.com/products/software-integrity/signing-service/)
 - **macOS.** The Apple Developer Program account holder can create a
   Developer ID Application certificate and arrange CI credentials for
-  Apple's notary service. Sign the bundle with hardened runtime, notarize
-  the distribution and staple the ticket. Apple lists the annual program
-  fee as USD 99 or the applicable local price.
+  Apple's notary service. Configure release signing with the protected
+  certificate and private key, Apple Team ID and a notary credential
+  such as an App Store Connect API key. Sign the bundle with hardened
+  runtime, notarize the distribution and staple the ticket. Apple lists
+  the annual program fee as USD 99 or the applicable local price.
   [Apple Developer ID](https://developer.apple.com/developer-id/) ·
   [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) ·
   [Enrollment and fees](https://developer.apple.com/help/account/membership/program-enrollment/)
@@ -78,10 +101,12 @@ local TLS. They cover the stable channel, metadata rollback and expiry,
 malformed metadata, signature and TLS rejection, redirects, corrupted
 and partial downloads, and a staging path that cannot be used.
 
-The Windows test can also upgrade a real installation. Build two NSIS
-installers in isolated trees with CMake project versions 0.1.3 and 0.1.4.
-Keep the installers in separate directories and set
-`XPPLAB_UPDATE_TEST_OLD` and `XPPLAB_UPDATE_TEST_NEW` to their full paths.
+The Windows test can also upgrade a real installation. Use two actual
+NSIS artifacts from verified release dry runs, or build them in isolated
+trees with distinct CMake versions. Keep the two installers in separate
+directories and set `XPPLAB_UPDATE_TEST_OLD` and `XPPLAB_UPDATE_TEST_NEW`
+to their full paths. Set `XPPLAB_UPDATE_TEST_VERSIONS` to the comma-separated
+version pair when it differs from `0.1.3,0.1.4`.
 In a test account without an existing installation, run
 `go test -run TestPackagedUpgrade -v`. The test signs the newer installer
 with its ephemeral fixture keys, stages it, runs it after the earlier app

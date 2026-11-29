@@ -22,12 +22,27 @@ func TestPackagedUpgrade(t *testing.T) {
 	oldPath := os.Getenv("XPPLAB_UPDATE_TEST_OLD")
 	newPath := os.Getenv("XPPLAB_UPDATE_TEST_NEW")
 	if oldPath == "" && newPath == "" {
-		t.Skip("set XPPLAB_UPDATE_TEST_OLD and XPPLAB_UPDATE_TEST_NEW to the packaged 0.1.3 and 0.1.4 test builds")
+		t.Skip("set XPPLAB_UPDATE_TEST_OLD and XPPLAB_UPDATE_TEST_NEW to two packaged Windows builds")
 	}
 	if oldPath == "" || newPath == "" {
 		t.Fatal("the packaged upgrade test requires both installer paths")
 	}
-	oldPath, err := filepath.Abs(oldPath)
+	oldVersion, newVersion := "0.1.3", "0.1.4"
+	if versions := os.Getenv("XPPLAB_UPDATE_TEST_VERSIONS"); versions != "" {
+		var ok bool
+		oldVersion, newVersion, ok = strings.Cut(versions, ",")
+		if !ok {
+			t.Fatal("XPPLAB_UPDATE_TEST_VERSIONS must be OLD,NEW")
+		}
+	}
+	from, err := stableVersion(oldVersion)
+	requireOK(t, err)
+	to, err := stableVersion(newVersion)
+	requireOK(t, err)
+	if !newer(to, from) {
+		t.Fatal("the new test version must be newer than the old version")
+	}
+	oldPath, err = filepath.Abs(oldPath)
 	requireOK(t, err)
 	if existing, err := registry.OpenKey(registry.CURRENT_USER, uninstallKey, registry.QUERY_VALUE); err == nil {
 		existing.Close()
@@ -44,7 +59,7 @@ func TestPackagedUpgrade(t *testing.T) {
 	payload, err := os.ReadFile(newPath)
 	requireOK(t, err)
 	fixture := newFixture(t, payload)
-	fixture.publish(t, 1, "0.1.4", "stable", time.Now().Add(time.Hour))
+	fixture.publish(t, 1, newVersion, "stable", time.Now().Add(time.Hour))
 	repo := fixture.server(t, nil)
 
 	work := t.TempDir()
@@ -74,18 +89,28 @@ func TestPackagedUpgrade(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	runNSIS(t, ctx, oldPath, "/D="+installed)
-	verifyInstalledVersion(t, installed, "0.1.3")
+	verifyInstalledVersion(t, installed, oldVersion)
 	userModel := filepath.Join(installed, "my-model.ode")
 	const model = "x'= -x\nx(0)=1\n@ total=2\ndone\n"
 	requireOK(t, os.WriteFile(userModel, []byte(model), 0600))
 
-	update, err := repo.check(ctx, "0.1.3", "0.1.4")
+	available, err := repo.check(ctx, oldVersion, "")
 	requireOK(t, err)
-	if update.Status != "staged" || update.Version != "0.1.4" {
+	if available.Status != "available" || available.Version != newVersion || available.Notes == "" {
+		t.Fatalf("discovery returned %+v", available)
+	}
+	update, err := repo.check(ctx, oldVersion, newVersion)
+	requireOK(t, err)
+	if update.Status != "staged" || update.Version != newVersion {
 		t.Fatalf("stage returned %+v", update)
 	}
 	runNSIS(t, ctx, update.Path, "")
-	verifyInstalledVersion(t, installed, "0.1.4")
+	verifyInstalledVersion(t, installed, newVersion)
+	current, err := repo.check(ctx, newVersion, "")
+	requireOK(t, err)
+	if current.Status != "no_update" {
+		t.Fatalf("discovery after the upgrade returned %+v", current)
+	}
 	content, err := os.ReadFile(userModel)
 	requireOK(t, err)
 	if string(content) != model {
@@ -102,7 +127,7 @@ func TestPackagedUpgrade(t *testing.T) {
 	}
 	out, err := os.ReadFile(log)
 	requireOK(t, err)
-	if !strings.Contains(string(out), "XPP Lab 0.1.4") ||
+	if !strings.Contains(string(out), "XPP Lab "+newVersion) ||
 		!strings.Contains(string(out), "Loaded my-model.ode:") {
 		t.Fatalf("updated application or preserved model did not load:\n%s", out)
 	}

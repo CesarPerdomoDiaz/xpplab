@@ -1,7 +1,9 @@
 # Design: a model builder that writes the .ode file
 
-Status: proposal. Nothing described here exists yet. The roadmap entry is
-*A model builder that writes the `.ode` file* under M11.
+The private C source reader is in `engine/source/ode_source.c`. It keeps
+an exact snapshot and locates supported statements and fields by byte
+range. The edit operations, public API and form below are proposed. The
+roadmap entry is *A model builder that writes the `.ode` file* under M11.
 
 
 ## Conventions
@@ -521,10 +523,10 @@ beside the fixture when adding it.
 
 ## The pieces, one pull request each
 
-1. **C API: the reader and the patch** (`engine/api/xppe_model.c`,
-   `xppe.h`, `xpp_instance.h`, `python/src/xpplab/_engine.py`): the kinds
-   and source-span conventions above, inverse patches, opaque boundaries,
-   the next API version and source identity tests across the examples.
+1. **Source reader and patches.** The private reader supplies byte ranges
+   and opaque boundaries with identity tests across the example files.
+   Add reversible edits and a coherent public API in a later change
+   (`xppe.h`, `xpp_instance.h`, `python/src/xpplab/_engine.py`).
 2. **Python: `xpplab.ModelBuilder`** (`python/src/xpplab/builder.py`,
    `__init__.py`, the reference page): the first editable scalar slice,
    comparison fixtures for decay and logistic growth, and source checks

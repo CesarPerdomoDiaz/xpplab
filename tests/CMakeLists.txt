@@ -1,4 +1,17 @@
 find_package(Python3 COMPONENTS Interpreter)
+
+# Verify exact source partitions with the shipped .ode files. Keep paths
+# relative so they fit on a Windows command line even in a long checkout.
+add_executable(ode_source_check ode_source_check.c)
+target_link_libraries(ode_source_check PRIVATE xpp_ode_source)
+file(GLOB_RECURSE ODE_SOURCE_MODELS RELATIVE "${PROJECT_SOURCE_DIR}" CONFIGURE_DEPENDS
+     "${PROJECT_SOURCE_DIR}/engine/xppaut/ode/*.ode"
+     "${PROJECT_SOURCE_DIR}/engine/xppaut/canonical/*.ode"
+     "${PROJECT_SOURCE_DIR}/engine/xppaut/tstauto/*.ode"
+     "${PROJECT_SOURCE_DIR}/examples/classics/*.ode")
+add_test(NAME ode_source COMMAND ode_source_check ${ODE_SOURCE_MODELS}
+         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
 if(Python3_FOUND)
   # Every XPPAUT example model must give bit-identical output to the
   # unmodified XPPAUT 8.0 engine.

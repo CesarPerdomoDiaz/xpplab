@@ -35,6 +35,7 @@ parser.add_argument("--version", help="expected version in Installed apps")
 parser.add_argument("--phase-model", type=Path, help="run the installed radial-clock phase analysis")
 parser.add_argument("--fault-injection", action="store_true",
                     help="test a package built with XPPS_INSTALLER_TEST_FAULTS=ON")
+parser.add_argument("--fresh-profile", action="store_true", help="initialize shell folders for a new test account")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
@@ -69,9 +70,19 @@ def exists(path):
 
 def special_folder(csidl):
     buf = ctypes.create_unicode_buffer(1024)
-    if ctypes.windll.shell32.SHGetFolderPathW(0, csidl, 0, 0, buf):
-        raise OSError(f"cannot find Windows shell folder {csidl}")
+    flags = csidl | (0x8000 if args.fresh_profile else 0)  # CSIDL_FLAG_CREATE
+    status = ctypes.windll.shell32.SHGetFolderPathW(0, flags, 0, 0, buf)
+    if status:
+        raise OSError(f"cannot find Windows shell folder {csidl} (HRESULT {status & 0xffffffff:#x})")
     return Path(buf.value)
+
+
+if args.fresh_profile:
+    profile, local, roaming = (special_folder(kind) for kind in (0x28, 0x1C, 0x1A))
+    temp = local / "Temp"
+    temp.mkdir(exist_ok=True)
+    os.environ.update(USERPROFILE=str(profile), LOCALAPPDATA=str(local), APPDATA=str(roaming),
+                      TEMP=str(temp), TMP=str(temp))
 
 
 start_menu = special_folder(0x02) / "XPP Lab" / "XPP Lab.lnk"

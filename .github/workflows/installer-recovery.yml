@@ -60,7 +60,7 @@ jobs:
           @echo off
           cd /d "$scratch"
           set "PATH=%SystemRoot%\System32;%SystemRoot%"
-          "$python" -u installer_check.py XPPLab-Windows-x64.exe lecar.ode --required --previous XPPLab-0.2.0.exe --version $version --fault-injection
+          "$python" -u installer_check.py XPPLab-Windows-x64.exe lecar.ode --required --previous XPPLab-0.2.0.exe --version $version --fault-injection --fresh-profile
           exit /b %errorlevel%
           "@ | Set-Content -Encoding ascii (Join-Path $scratch 'acceptance.cmd')
           $output = Join-Path $scratch 'acceptance.log'

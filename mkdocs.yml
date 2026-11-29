@@ -228,5 +228,6 @@ nav:
       - "Design: isochrons and phase reduction": design/isochrons.md
       - "Design: desktop updates": design/updates.md
       - "Design: a model builder": design/model-builder.md
+      - "Design: importing SBML and NeuroML": design/import.md
       - Upstream issues: upstream-issues.md
       - About and credits: manual/about.md

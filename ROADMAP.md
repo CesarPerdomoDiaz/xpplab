@@ -242,6 +242,7 @@ To do:
 - [ ] A model builder that writes the `.ode` file (design in
       [docs/design/model-builder.md](docs/design/model-builder.md), which lists
       the pieces)
-- [ ] SBML and NeuroML import
+- [ ] SBML and NeuroML import. See the
+      [initial scope and conformance plan](docs/design/import.md).
 - [ ] XPP Lab in the browser, with nothing to install
 - [ ] An index of toolboxes that install with pip and appear in the app

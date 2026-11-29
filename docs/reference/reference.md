@@ -60,6 +60,7 @@ short summary of a command instead.
 | [auto from](auto-from.md) | Continue from a labelled point: periodic orbits from a Hopf point, a curve of bifurcations in two parameters, the rest of a branch. |
 | [auto set](auto-set.md) | Set AUTO's numerical settings: the parameter's range, the step along a branch, how far a branch may go. |
 | [auto orbit](auto-orbit.md) | Show the periodic orbit at a labelled point as the run. |
+| [auto prepare](auto-prepare.md) | Sample a stable labelled orbit for phase analysis. |
 | [auto save](auto-save.md) | Save the diagram to a file, with what AUTO needs to continue from it later. |
 | [auto load](auto-load.md) | Bring a saved diagram back, ready to be continued. |
 | [auto reset](auto-reset.md) | Clear the diagram. |

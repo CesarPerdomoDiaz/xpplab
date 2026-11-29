@@ -2539,6 +2539,27 @@ bool app_auto_orbit(App *a, int point) {
   return true;
 }
 
+bool app_auto_prepare_cycle(App *a, int point, int intervals) {
+  if (!a->model_ok || point < 0 || point >= a->au.count) return false;
+  int label = a->au.info[point].label;
+  bool outer = echo_begin(a);
+  if (a->eng->api.xppe_auto_prepare_cycle(label, intervals) != XPPE_OK) {
+    app_log(a, "error: %s", a->eng->api.xppe_error());
+    echo_end(a);
+    return false;
+  }
+  if (outer) echo_line(a, "sol = m.auto.prepare_cycle(%d, intervals=%d)", label, intervals);
+  echo_end(a);
+  if (a->keep_curves && a->have_traj) app_freeze(a);
+  app_refresh_values(a);
+  app_fetch_current(a);
+  app_log(a, "Prepared AUTO point %d as a uniformly sampled cycle (%d rows). "
+             "The branch parameters and output step are active. Use `prc stored` "
+             "to compute its phase response.", label, a->traj.nrows);
+  app_status(a, "Prepared phase cycle at AUTO label %d", label);
+  return true;
+}
+
 /* ---- Files and settings -------------------------------------------------- */
 
 bool app_is_mat(const char *path) {

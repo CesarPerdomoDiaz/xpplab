@@ -210,6 +210,7 @@ nav:
       - auto from: reference/auto-from.md
       - auto set: reference/auto-set.md
       - auto orbit: reference/auto-orbit.md
+      - auto prepare: reference/auto-prepare.md
       - auto save: reference/auto-save.md
       - auto load: reference/auto-load.md
       - auto reset: reference/auto-reset.md

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>XPP Lab browser engine check</title>
+<h1>XPP Lab browser engine check</h1>
+<pre id="result" role="status">Running…</pre>
+<script type="module">
+import createEngine from "./engine_probe.mjs";
+
+async function file(name) {
+  const response = await fetch(name);
+  if (!response.ok) throw new Error(name + ": HTTP " + response.status);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+const result = document.querySelector("#result");
+try {
+  const engine = await createEngine();
+  const [model, native] = await Promise.all([file("lecar.ode"), file("native.bin")]);
+  engine.FS.writeFile("/lecar.ode", model);
+  const status = engine.ccall("run_fixture", "number", ["string", "string"], ["/lecar.ode", "/wasm.bin"]);
+  if (status !== 0) throw new Error("engine exited with status " + status);
+  const actual = engine.FS.readFile("/wasm.bin");
+  const view = new DataView(actual.buffer, actual.byteOffset, actual.byteLength);
+  const rows = view.getUint32(0, true);
+  const columns = view.getUint32(4, true);
+  if (!rows || !columns || actual.length !== 8 + 4 * rows * columns || native.length !== actual.length) {
+    throw new Error("trajectory size mismatch");
+  }
+  const difference = actual.findIndex((value, index) => value !== native[index]);
+  if (difference !== -1) throw new Error("first differing trajectory byte: " + difference);
+  result.dataset.status = "pass";
+  result.textContent = rows + " rows × " + columns + " columns match native XPPAUT bit for bit.";
+} catch (error) {
+  result.dataset.status = "fail";
+  result.textContent = String(error);
+}
+</script>

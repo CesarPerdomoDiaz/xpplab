@@ -24,6 +24,12 @@ Record the features included, test runs and package hashes in the handover.
    the GitHub and PyPI downloads and test clean installs from the public
    files.
 
-The Windows installer and AppImage appear in the installation guide when
-the latest release includes them. Automatic updates require separate
-acceptance and signing setup. See [desktop updates](../design/updates.md).
+Publish fixes as patch versions when they can ship independently.
+Use a minor version for an independently usable scientific or desktop
+feature, such as the first editable model builder workflow. The next
+substantial development target is 0.3.0. Experimental releases use an
+explicit prerelease version and a separate GitHub prerelease. Publish a
+stable tag only after the package acceptance described above.
+
+Automatic updates require separate acceptance and signing setup.
+See [desktop updates](../design/updates.md).

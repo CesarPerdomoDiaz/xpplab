@@ -165,14 +165,14 @@ To do:
 - [x] Windows portable zip, macOS `.dmg` bundle, Linux tarball (CPack),
       built and tested by the release workflow from a pinned source revision
 - [x] Universal macOS app (Apple Silicon and Intel, macOS 11+), checked
-      from the mounted `.dmg` in CI; on the preview release
+      from the mounted `.dmg` in CI and published in v0.2.0
 - [ ] macOS notarization and Windows code signing (need developer accounts)
 - [x] Windows installer (CPack's NSIS, per user, no administrator rights):
       Start menu entry, optional desktop shortcut, optional **Open with**
       registration, silent install, upgrade and uninstall. The release
-      workflow stages the installer alongside the ZIP.
-- [ ] Linux AppImage in a public release. The release workflow builds it
-      and tests extraction on Ubuntu, Debian, Fedora and Arch Linux.
+      workflow stages the installer alongside the ZIP. Both are in v0.2.0.
+- [x] Linux AppImage published in v0.2.0. Tested with FUSE on Ubuntu 22.04
+      and with extraction on Ubuntu, Debian, Fedora and Arch Linux.
 - [ ] Authenticated application updates
 - [x] Publish on GitHub and PyPI
 - [ ] Contact Bard Ermentrout; announce on the xppaut-l list, comp-neuro

@@ -532,6 +532,76 @@ XppOdeEditResult xpp_ode_expression_patch(const XppOdeSource *source, uint64_t r
   return XPP_ODE_EDIT_NOT_FOUND;
 }
 
+static XppOdeKind declaration_scope(XppOdeKind kind) {
+  return kind == XPP_ODE_INITIAL || kind == XPP_ODE_OPTION ? kind : XPP_ODE_FIXED;
+}
+
+XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revision,
+                                    const char *declaration, XppOdePatch **patch) {
+  char name[SOURCE_DECLARATION_MAX + 1] = {0};
+  if (!patch) return XPP_ODE_EDIT_INVALID;
+  *patch = NULL;
+  if (!source || !declaration) return XPP_ODE_EDIT_INVALID;
+  size_t length = strlen(declaration);
+  if (!length || length > SOURCE_DECLARATION_MAX) return XPP_ODE_EDIT_INVALID;
+  for (size_t i = 0; i < length; i++) {
+    unsigned char c = (unsigned char)declaration[i];
+    if (c != '\t' && (c < ' ' || c > '~' || strchr("#;[]\\", c)))
+      return XPP_ODE_EDIT_INVALID;
+  }
+  Reader r = {0};
+  bool parsed = read_items(&r, declaration, length);
+  XppOdeKind kind = r.item_count == 1 ? r.items[0].kind : XPP_ODE_OPAQUE;
+  bool shape_ok = parsed && kind >= XPP_ODE_DIFFERENTIAL && r.field_count == 1;
+  if (shape_ok && (kind == XPP_ODE_PARAMETER || kind == XPP_ODE_INITIAL)) {
+    XppOdeSpan value = r.fields[0].value;
+    char *end;
+    shape_ok = value.end - value.start <= SOURCE_NUMBER_MAX &&
+      decimal((Cursor){declaration, value.start, value.end}) &&
+      isfinite(strtod(declaration + value.start, &end)) && end == declaration + value.end;
+  }
+  if (shape_ok) {
+    XppOdeSpan symbol = r.fields[0].name;
+    memcpy(name, declaration + symbol.start, symbol.end - symbol.start);
+  }
+  free(r.items);
+  free(r.fields);
+  if (!parsed) return XPP_ODE_EDIT_NO_MEMORY;
+  if (!shape_ok) return XPP_ODE_EDIT_INVALID;
+
+  size_t at = source->length;
+  for (size_t i = 0; i < source->item_count; i++) {
+    XppOdeItem item = source->items[i];
+    if (item.kind == XPP_ODE_DONE) {
+      at = item.source.start;
+      break;
+    }
+    if (item.kind == XPP_ODE_OPAQUE) return XPP_ODE_EDIT_AMBIGUOUS;
+    if (!name[0] || declaration_scope(item.kind) != declaration_scope(kind)) continue;
+    for (size_t j = 0; j < item.field_count; j++)
+      if (name_matches(source->bytes, source->fields[item.first_field + j].name, name))
+        return XPP_ODE_EDIT_AMBIGUOUS;
+  }
+
+  size_t following = physical_end(source->bytes, source->length, at);
+  const char *ending = "\n";
+  size_t ending_size = 1;
+  bool previous_terminated = at && source->bytes[at - 1] == '\n';
+  size_t line_end = previous_terminated ? at : following;
+  if (line_end >= 2 && memcmp(source->bytes + line_end - 2, "\r\n", 2) == 0) {
+    ending = "\r\n";
+    ending_size = 2;
+  }
+  char inserted[SOURCE_DECLARATION_MAX + 4];
+  size_t prefix = at && !previous_terminated ? ending_size : 0;
+  memcpy(inserted, ending, prefix);
+  memcpy(inserted + prefix, declaration, length);
+  memcpy(inserted + prefix + length, ending, ending_size);
+  *patch = make_patch(revision, source->length, at, source->bytes + at, 0,
+                      inserted, prefix + length + ending_size);
+  return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
+}
+
 XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revision,
                                    const XppOdePatch *patch, XppOdeSource **edited,
                                    XppOdePatch **inverse) {

@@ -84,6 +84,10 @@ CASES = [
         "new oscillator", "export {out}/original.csv", "new oscillator",
         "builder expression 6 -(1.1*k*x+c*v)/m", "builder write {out}/edited.ode",
         "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("builder_blank", "lecar.ode", [
+        "new blank", "builder insert x'=-k*x", "builder insert par k=2", "builder insert init x=3",
+        "builder insert @ total=1", "builder insert aux square=x*x", "builder undo", "builder redo",
+        "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
@@ -510,7 +514,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
              "--frames", "8", "--log", str(log)]
     problems = []
     try:
-        env = dict(os.environ, XPPLAB_DOCUMENTS=str(d)) if name == "builder_template" else None
+        env = dict(os.environ, XPPLAB_DOCUMENTS=str(d)) if name in {"builder_template", "builder_blank"} else None
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            errors="replace", env=env)
         if r.returncode != 0:
@@ -581,6 +585,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         edited = d / "edited.ode"
         if not edited.is_file() or edited.read_bytes() != source.replace(b"-(k*x+c*v)/m", b"-(1.1*k*x+c*v)/m"):
             problems.append("the new template's edited copy is incorrect")
+        if edited.is_file():
+            exported.append(edited)
+    if name == "builder_blank":
+        edited = d / "edited.ode"
+        expected = b"x'=-k*x\npar k=2\ninit x=3\n@ total=1\naux square=x*x\ndone\n"
+        if not edited.is_file() or edited.read_bytes() != expected:
+            problems.append("the inserted declarations must precede the original terminator")
         if edited.is_file():
             exported.append(edited)
     if not exported:

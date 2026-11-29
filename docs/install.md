@@ -37,8 +37,12 @@ steps below show how.
 
 The installer needs no administrator rights. It puts XPP Lab in
 `%LOCALAPPDATA%\Programs\XPP Lab` for your user only; the folder page lets
-you choose another empty folder. To upgrade, close XPP Lab, run the newer
-installer and accept the existing installation folder.
+you choose another empty folder. To upgrade, close XPP Lab and finish any
+batch runs, then run the newer installer and accept the existing installation
+folder. Setup checks the installed executables and DLLs before copying files
+and stops if any cannot be opened for writing. Keep XPP Lab closed until setup
+finishes. If copying fails after that check, fix the reported problem and
+rerun the installer to finish replacing the files.
 
 To remove XPP Lab, open **Settings > Apps > Installed apps**, choose **XPP
 Lab** and click **Uninstall**. This removes the packaged files, the

@@ -51,6 +51,7 @@ if(WIN32)
   if(XPPS_MAKENSIS)
     list(APPEND CPACK_GENERATOR NSIS)
     set(CPACK_MODULE_PATH ${PROJECT_SOURCE_DIR}/packaging/nsis)
+    set(CPACK_PRE_BUILD_SCRIPTS "${CPACK_MODULE_PATH}/payload-checks.cmake")
     # Stage only the desktop component at the root of both packages.
     unset(CPACK_COMPONENTS_ALL)
     set(CPACK_MONOLITHIC_INSTALL ON)

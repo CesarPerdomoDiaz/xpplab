@@ -1,0 +1,14 @@
+# Two lambda-omega clocks with symmetric linear diffusion
+par w=1.5,q=1.5,kappa=0.015,dw=0.018
+g1=1-x1^2-y1^2
+g2=1-x2^2-y2^2
+om1=w+q*g1
+om2=w+dw+q*g2
+x1'=x1*g1-y1*om1+kappa*(x2-x1)
+y1'=y1*g1+x1*om1+kappa*(y2-y1)
+x2'=x2*g2-y2*om2+kappa*(x1-x2)
+y2'=y2*g2+x2*om2+kappa*(y1-y2)
+init x1=1,y1=0,x2=0,y2=1
+aux lag=atan2(y2*x1-x2*y1,x1*x2+y1*y2)/(2*pi)
+@ meth=rungekutta,total=450,dt=0.03,nout=5,xp=t,yp=lag
+done

@@ -56,6 +56,7 @@ typedef struct {
 typedef struct {
   int xvar, yvar; /* indices of state variables */
   bool nullclines, dirfield, click_to_start, click_keep, show_equilibria;
+  bool pick_phase;
   double xlo, xhi, ylo, yhi; /* the window the nullclines were computed for */
   float *ncx, *ncy;          /* segments (x1,y1,x2,y2) */
   int ncx_n, ncy_n;
@@ -166,6 +167,9 @@ enum {
   AN_FIT,         /* fit parameters to data */
   AN_ENSEMBLE,    /* mean and variance over many noisy runs */
   AN_LINEARIZE,   /* A, B, eigenvalues, controllability at a point */
+  AN_ISOCHRONS,
+  AN_PHASE,       /* asymptotic phase of a point on the phase plane */
+  AN_PHASE_REDUCTION, /* interaction functions and locked phase differences */
   AN_COUNT
 };
 
@@ -231,7 +235,12 @@ typedef struct {
   int lags;
   bool use_fft;
   double transient;    /* phase response: time to settle onto the cycle */
-  char (*coupling)[128]; /* H function: one formula per variable */
+  int iso_count;       /* phase levels for isochrons */
+  double iso_length;   /* maximum arc length from the cycle */
+  double phase_point[2], phase_delta, phase_tmax;
+  unsigned phase_run_serial;
+  char phase_result[256];
+  char (*coupling)[128]; /* one coupling formula per variable */
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];
   bool log_y;
@@ -659,6 +668,9 @@ void app_free_trajectory(Trajectory *t);
 void app_analysis_reset(App *a); /* a model was loaded: defaults, no result */
 void app_analysis_free(App *a);
 bool app_analysis_run(App *a);   /* run a->an.tool on the last run */
+bool app_stored_adjoint(App *a);
+bool app_asymptotic_phase(App *a, const double point[2], double delta, double tmax);
+bool app_isochrons(App *a, int count, double length);
 /* The last linearisation as CSV: the columns of Linearization.to_csv(). */
 bool app_export_linear_csv(App *a, const char *path);
 /* Pole placement on the last linearisation: the gain for the poles in
@@ -716,6 +728,7 @@ void app_auto_refresh(App *a);
 bool app_auto_save(App *a, const char *path);
 bool app_auto_load(App *a, const char *path);
 bool app_auto_orbit(App *a, int point);
+bool app_auto_prepare_cycle(App *a, int point, int intervals);
 bool app_auto_push_settings(App *a);
 /* Actions available from a diagram point, as (label, key) pairs. */
 int app_auto_actions(App *a, int point, const char **labels, const char **keys,

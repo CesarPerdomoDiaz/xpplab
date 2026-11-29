@@ -1,6 +1,7 @@
 /* Commands typed in the command window. Toolbar buttons and XPPAUT's
    keyboard commands run through here too, so both always behave alike. */
 #include <ctype.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,7 @@ const CommandInfo app_command_table[] = {
     {"auto save", "FILE.auto", "Save the diagram, AUTO's settings and restart data.", NULL, NEED_BRANCH},
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
+    {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
     {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows the equilibrium (Sing pts > Range). NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
     {"kinescope capture", NULL, "Take a picture of a figure for the Kinescope.", "K C", NEED_MODEL, "kinescope capture [FIG]: FIG is time, phase, auto or auto2. Also: kinescope stop, show K, save F.gif [MS], frames BASE (PNG files), film [FIG]."},
     {"kinescope play", NULL, "Play the Kinescope's pictures.", "K A", NEED_NONE, "kinescope play [MS] sets the time per picture."},
@@ -74,8 +76,11 @@ const CommandInfo app_command_table[] = {
     {"xcorr", "COL [COL2] [LAGS]", "Auto- or cross-correlation of the last run.", NULL, NEED_RUN},
     {"mean", "COL", "Mean, deviation and Liapunov exponent of a column.", NULL, NEED_RUN},
     {"ensemble", NULL, "Average many runs of a noisy model: mean and variance at each time.", NULL, NEED_MODEL, "ensemble [N]: stocHastic > Compute; export F.csv analysis saves the mean and variance."},
-    {"prc", NULL, "Phase response curves of the limit cycle.", NULL, NEED_MODEL},
+    {"prc", NULL, "Phase response curves of the limit cycle.", NULL, NEED_MODEL, "prc [TRANSIENT] measures one period. prc stored computes the adjoint of an already stored full period."},
+    {"phase", "X Y [DELTA [TMAX]]", "Find the asymptotic phase of a point.", NULL, NEED_RUN},
+    {"isochrons", "[COUNT [LENGTH]]", "Compute isochrons of a stored planar cycle.", NULL, NEED_RUN},
     {"hfun", "F1; F2; ...", "H function: the weak-coupling interaction, one per variable.", NULL, NEED_MODEL, "Primed names are the other cell (V'-V)."},
+    {"phase_model", "F1; F2; ...", "Interaction functions and phase-locked solutions from a stored cycle.", NULL, NEED_RUN, "Give one coupling formula per variable after computing the adjoint."},
     {"fitdata", "FILE VARS COLS PARS", "Fit parameters to data.", NULL, NEED_MODEL, "VARS, COLS and PARS are comma lists, e.g.\nfitdata v.dat V 2 gca,gk"},
     {"linearize", NULL, "A and B at the equilibrium, its eigenvalues and controllability.", NULL, NEED_MODEL, "linearize [at eq|ic] [inputs] P1 P2 ...: A and B at the equilibrium (or the initial values), the eigenvalues, and whether the parameters P1 ... can steer every state (export F.csv analysis saves the table)."},
     {"poles", "P1 P2 ...", "The feedback gain K that gives A - B K these poles.", NULL, NEED_MODEL, "One pole per state: -2, -1+2i, -1-2i."},
@@ -588,7 +593,15 @@ static void cmd_analysis(App *a, const char *cmd, char *rest) {
     snprintf(n->lin_inputs, sizeof n->lin_inputs, "%s", list);
   } else if (!strcmp(cmd, "prc")) {
     n->tool = AN_PRC;
-    if ((w = next_word(&rest)) && is_number(w)) n->transient = atof(w);
+    w = next_word(&rest);
+    if (w && !strcmp(w, "stored")) {
+      if (next_word(&rest))
+        app_log(a, "error: prc stored takes no further arguments");
+      else
+        app_stored_adjoint(a);
+      return;
+    }
+    if (is_number(w)) n->transient = atof(w);
   } else if (!strcmp(cmd, "hfun")) {
     int i = 0;
     char *f;
@@ -674,6 +687,66 @@ static void cmd_analysis(App *a, const char *cmd, char *rest) {
   app_analysis_run(a);
 }
 
+static void cmd_phase_model(App *a, char *rest) {
+  char **formulas;
+  char *formula;
+  int i = 0;
+  if (!a->model_ok) return;
+  formulas = malloc((size_t)a->nvars * sizeof(*formulas));
+  if (!formulas) {
+    app_log(a, "error: not enough memory for the coupling formulas");
+    return;
+  }
+  for (formula = strtok(rest, ";"); formula && i < a->nvars;
+       formula = strtok(NULL, ";")) {
+    formula = skip_space(formula);
+    if (!*formula || strlen(formula) >= sizeof(a->an.coupling[0])) break;
+    formulas[i++] = formula;
+  }
+  if (formula || i != a->nvars) {
+    app_log(a, "error: phase_model needs %d semicolon-separated coupling formulas",
+            a->nvars);
+    free(formulas);
+    return;
+  }
+  for (i = 0; i < a->nvars; i++)
+    snprintf(a->an.coupling[i], sizeof(a->an.coupling[i]), "%s", formulas[i]);
+  free(formulas);
+  a->an.tool = AN_PHASE_REDUCTION;
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
+  app_analysis_run(a);
+}
+
+static void cmd_cycle(App *a, const char *cmd, char *rest) {
+  const bool phase = !strcmp(cmd, "phase");
+  const int limit = phase ? 4 : 2;
+  double args[4] = {phase ? 0 : 12, phase ? 0 : 1, 0.02, 100};
+  int n = 0;
+  char *w;
+  if (!a->model_ok) {
+    app_log(a, "error: open a model first");
+    return;
+  }
+  while ((w = next_word(&rest))) {
+    if (n == limit || !is_number(w) || !isfinite(args[n] = strtod(w, NULL)))
+      break;
+    n++;
+  }
+  if (w || (phase && (n < 2 || args[2] <= 0 || args[3] <= 0)) ||
+      (!phase && (args[0] < 1 || args[0] > INT_MAX ||
+                  args[0] != floor(args[0]) || args[1] <= 0))) {
+    app_log(a, "%s", phase
+           ? "error: write phase X Y [DELTA [TMAX]] with finite coordinates and positive limits"
+           : "error: write isochrons [COUNT [LENGTH]] with a positive whole count and length");
+    return;
+  }
+  if (phase)
+    app_asymptotic_phase(a, args, args[2], args[3]);
+  else
+    app_isochrons(a, (int)args[0], args[1]);
+}
+
 /* A parameter's or a variable's value: the whole text must be a number.
    atof() read "abc" as 0 and "2*0.05" as 2, so a typo set a wrong value
    without a word. */
@@ -705,12 +778,8 @@ static void cmd_set(App *a, char *rest) {
       } else if ((i = app_find_var(a, tok)) >= 0) {
         if (set_number(a, tok, eq + 1, &v)) app_set_ic(a, i, v);
       } else {
-        double v;
-        /* XPPAUT takes options this app does not list, and ignores names
-           it does not know: say so, in case of a typo. */
-        if (a->model_ok && a->eng->api.xppe_get(tok, &v) != XPPE_OK)
-          app_log(a, "note: %s is not a parameter, variable or option the app "
-                     "knows; XPPAUT may ignore it", tok);
+        /* an option; a name that is no option either is refused by the
+           engine, which logs "error: unknown name NAME" */
         app_set_option(a, tok, eq + 1);
       }
     }
@@ -839,7 +908,7 @@ static void cmd_auto(App *a, char *rest) {
       app_auto_save(a, p);
     else
       app_auto_load(a, p);
-  } else if (!strcmp(w, "orbit")) {
+  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare")) {
     char *lab = next_word(&rest);
     int i, label = lab ? atoi(lab) : 0, point = -1;
     for (i = 0; i < a->au.count; i++)
@@ -848,7 +917,17 @@ static void cmd_auto(App *a, char *rest) {
       app_log(a, "error: no point labelled %s", lab ? lab : "?");
     else {
       a->au.selected = point;
-      app_auto_orbit(a, point);
+      if (!strcmp(w, "orbit")) {
+        app_auto_orbit(a, point);
+      } else {
+        char *count = next_word(&rest), *end;
+        long intervals = count ? strtol(count, &end, 10) : 400;
+        if ((count && *end) || intervals < 8 || intervals > 20000 || *skip_space(rest)) {
+          app_log(a, "Write: auto prepare LABEL [INTERVALS from 8 to 20000]");
+          return;
+        }
+        app_auto_prepare_cycle(a, point, (int)intervals);
+      }
     }
   } else if (!strcmp(w, "set")) {
     char *tok = strtok(rest, " ,;");
@@ -1528,6 +1607,10 @@ void app_command(App *a, const char *line_in) {
     if (!a->nsets) app_log(a, "No parameter sets in this model.");
   } else if (!strcmp(cmd, "auto")) {
     cmd_auto(a, rest);
+  } else if (!strcmp(cmd, "phase_model")) {
+    cmd_phase_model(a, rest);
+  } else if (!strcmp(cmd, "phase") || !strcmp(cmd, "isochrons")) {
+    cmd_cycle(a, cmd, rest);
   } else if (!strcmp(cmd, "spectrum") || !strcmp(cmd, "psd") ||
              !strcmp(cmd, "fourier") || !strcmp(cmd, "fft") ||
              !strcmp(cmd, "power") || !strcmp(cmd, "hist") ||

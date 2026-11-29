@@ -1,6 +1,7 @@
 // Windows resources: the application icon, the manifest and version
 // information.
 #include <winver.h>
+#include "xpplab_version.h"
 
 1 ICON "icon.ico"
 
@@ -9,8 +10,8 @@
 1 24 "xpplab.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,1,3,0
-PRODUCTVERSION 0,1,3,0
+FILEVERSION XPPS_RC_VERSION
+PRODUCTVERSION XPPS_RC_VERSION
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -20,8 +21,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "XPP Lab - dynamical systems and bifurcation analysis"
       VALUE "ProductName", "XPP Lab"
-      VALUE "FileVersion", "0.1.3"
-      VALUE "ProductVersion", "0.1.3"
+      VALUE "FileVersion", XPPS_RC_VERSION_STRING
+      VALUE "ProductVersion", XPPS_RC_VERSION_STRING
       VALUE "LegalCopyright", "GPL-2.0-or-later. Engine: XPPAUT by G. B. Ermentrout."
       VALUE "OriginalFilename", "xpplab.exe"
     END

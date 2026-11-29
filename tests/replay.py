@@ -17,6 +17,7 @@ Each case opens a window for a few seconds. The scripts need numpy.
 """
 import argparse
 import ast
+import csv
 import math
 import os
 import re
@@ -77,6 +78,10 @@ CASES = [
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
+    ("auto_phase", "lecar.ode", [
+        "use hopf", "auto steady iapp", "auto set nmax=50 npr=10",
+        "auto from 2 periodic", "auto prepare 8", "export {out}/cycle.csv",
+        "prc stored", "phase_model V'-V; 0", "export {out}/locks.csv analysis"]),
     ("auto_files", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=220", "auto steady iapp",
         "auto from 2 periodic", "auto save {out}/d.auto", "auto reset",
@@ -133,6 +138,19 @@ CASES = [
         "export {out}/period.csv", "continue 10", "export {out}/continued.csv"]),
     ("hfun", "lecar.ode", [
         "set iapp=0.1", "hfun V'-V; 0", "export {out}/h.csv analysis"]),
+    ("planar_phase", "tests/models/radial_clock.ode", [
+        "set total=6.283185307179586 dt=0.015707963267948967", "run",
+        "prc stored", "export {out}/adjoint.csv analysis",
+        "phase 0 0.8", "isochrons 4 0.25", "export {out}/curves.csv analysis",
+        "export {out}/orbit.csv"]),
+    ("learn_phase", "learn:phase.md:lambda.ode", [
+        "set x=1 y=0 total=4.1887902047863905 dt=0.0069813170079773175 nout=1 trans=0",
+        "run", "prc stored", "phase 0.7 0.5",
+        "isochrons 8 0.5", "export {out}/curves.csv analysis"]),
+    ("phase_reduction", "tests/models/radial_clock.ode", [
+        "set total=6.283185307179586 dt=0.015707963267948967", "run",
+        "prc stored", "phase_model X'-X; Y'-Y", "export {out}/attractive.csv analysis",
+        "phase_model X-X'; Y-Y'", "export {out}/repulsive.csv analysis"]),
     ("bvp", "dumbbvp.ode", ["bvp", "export {out}/bvp.csv"]),
     ("fit_csv", "lecar.ode", [
         "set iapp=0.1", "run", "export {out}/data.csv", "set gca=1.2 gk=1.8",
@@ -310,6 +328,14 @@ CASES = [
 # expressions): the lines of the action that the case is about, so that the
 # case fails when the action is skipped.
 SCRIPT_LINES = {
+    "planar_phase": [r"^adj = m\.adjoint\(\)",
+                     r"^phase, elapsed = m\.asymptotic_phase\(",
+                     r"^curves = m\.isochrons\(count=4, length=0\.25\)"],
+    "auto_phase": [r"^sol = m\.auto\.prepare_cycle\(8, intervals=400\)",
+                   r"^adj = m\.adjoint\(\)", r"^reduced = m\.phase_model\(phase_coupling\)"],
+    "phase_reduction": [r"^adj = m\.adjoint\(\)",
+                        r"^reduced = m\.phase_model\(phase_coupling\)",
+                        r"^reduced = m\.phase_model\(phase_coupling\)"],
     "ani_grab": [r"(?i)initial_conditions.*\"t1\"", r"^sol = m\.run\(\)",
                  r"(?i)initial_conditions.*\"t2\"", r"^sol = m\.run\(\)"],
     # Each action's own line: the notes of the plot windows, then the same
@@ -490,6 +516,27 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         if not refusal:
             problems.append("the greyed entry was not refused with its reason")
         errors = [l for l in errors if l not in refusal]
+    if name in ("planar_phase", "learn_phase"):
+        got = re.search(r"Asymptotic phase ([0-9.eE+-]+) cycles", text)
+        expected = (0.25 if name == "planar_phase" else
+                    (math.atan2(0.5, 0.7) - 1.5 * math.log(math.hypot(0.7, 0.5))) / math.tau)
+        if not got or abs(float(got[1]) - expected) > 2e-4:
+            problems.append("the asymptotic phase should be %.6f cycles" % expected)
+    if name == "phase_reduction":
+        for filename, expected in (("attractive.csv", [1.0, 0.0]),
+                                   ("repulsive.csv", [0.0, 1.0])):
+            try:
+                with (d / filename).open(newline="", encoding="utf-8") as stream:
+                    rows = list(csv.DictReader(stream))
+                locks = [(float(row["locked"]), float(row["stable"])) for row in rows
+                         if math.isfinite(float(row["locked"]))]
+                period = float(rows[-1]["phase"])
+                if (len(locks) != 2 or period <= 0 or
+                        any(abs(lock / period - 0.5 * i) > 2e-4 or stable != expected[i]
+                            for i, (lock, stable) in enumerate(locks))):
+                    problems.append(f"{filename} should have the in-phase and antiphase locks")
+            except (OSError, IndexError, KeyError, ValueError) as exc:
+                problems.append(f"{filename} has no valid locked-state table: {exc}")
     problems += ["app: " + l for l in errors]
     if not script.exists():
         return problems + ["the app saved no script"]

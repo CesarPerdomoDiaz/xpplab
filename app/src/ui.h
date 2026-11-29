@@ -54,8 +54,6 @@ static inline ImVec4_c HEX(unsigned rgb) {
 #define COL_STABLE_PER HEX(0x2ca02c)
 #define COL_UNSTABLE_PER HEX(0x1f77b4)
 #define COL_SPECIAL HEX(0xff7f0e)
-#define COL_XNULL HEX(0xd62728)
-#define COL_YNULL HEX(0x2ca02c)
 
 /* Short forms for cimgui calls that take many default arguments. */
 bool Button(const char *label);
@@ -78,7 +76,8 @@ bool Combo(const char *label, int *current, char (*items)[APP_NAME_LEN],
 /* Panels. */
 void ui_draw(App *a);
 void ui_menu_bar(App *a);
-void ui_toolbar(App *a, float height);
+/* Measure the required height, or draw the toolbar at the same width. */
+float ui_toolbar(App *a, float width, bool draw);
 void ui_status_bar(App *a, float height);
 void ui_browser(App *a);
 void ui_workspace(App *a);

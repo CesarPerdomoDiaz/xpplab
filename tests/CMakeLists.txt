@@ -1,4 +1,17 @@
 find_package(Python3 COMPONENTS Interpreter)
+
+# Verify exact source partitions with the shipped .ode files. Keep paths
+# relative so they fit on a Windows command line even in a long checkout.
+add_executable(ode_source_check ode_source_check.c)
+target_link_libraries(ode_source_check PRIVATE xpp_ode_source)
+file(GLOB_RECURSE ODE_SOURCE_MODELS RELATIVE "${PROJECT_SOURCE_DIR}" CONFIGURE_DEPENDS
+     "${PROJECT_SOURCE_DIR}/engine/xppaut/ode/*.ode"
+     "${PROJECT_SOURCE_DIR}/engine/xppaut/canonical/*.ode"
+     "${PROJECT_SOURCE_DIR}/engine/xppaut/tstauto/*.ode"
+     "${PROJECT_SOURCE_DIR}/examples/classics/*.ode")
+add_test(NAME ode_source COMMAND ode_source_check ${ODE_SOURCE_MODELS}
+         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
 if(Python3_FOUND)
   # Every XPPAUT example model must give bit-identical output to the
   # unmodified XPPAUT 8.0 engine.
@@ -54,6 +67,13 @@ if(TARGET xpplab)
   add_executable(fig_check fig_check.c)
   target_link_libraries(fig_check PRIVATE xpps_fig)
   add_test(NAME app_figures COMMAND fig_check ${CMAKE_CURRENT_BINARY_DIR})
+  # Every formula of the pages the Help window shows is one it can typeset.
+  file(GLOB HELP_PAGES ${PROJECT_SOURCE_DIR}/docs/manual/*.md
+       ${PROJECT_SOURCE_DIR}/docs/reference/*.md)
+  add_executable(help_math_check help_math_check.c)
+  target_include_directories(help_math_check PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
+  target_link_libraries(help_math_check PRIVATE xpps_fig)
+  add_test(NAME app_help_math COMMAND help_math_check ${HELP_PAGES})
 endif()
 
 if(Python3_FOUND AND TARGET xpplab)
@@ -133,4 +153,15 @@ if(Python3_FOUND AND TARGET xpplab)
             $<TARGET_FILE:xpplab> $<TARGET_FILE:fake_python>
             ${PROJECT_SOURCE_DIR}/engine/xppaut/ode/lecar.ode)
   set_tests_properties(app_python_fetch PROPERTIES TIMEOUT 400 SKIP_RETURN_CODE 77)
+endif()
+
+if(Python3_FOUND AND TARGET xpplab AND WIN32)
+  # The Windows installer, if `cpack` has built it (it needs NSIS): a
+  # silent install, a model opened from the installed app, a silent
+  # uninstall that leaves nothing behind.
+  add_test(NAME windows_installer
+    COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/installer_check.py
+            ${CMAKE_BINARY_DIR}/XPPLab-Windows-x64.exe
+            ${PROJECT_SOURCE_DIR}/engine/xppaut/ode/lecar.ode)
+  set_tests_properties(windows_installer PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 endif()

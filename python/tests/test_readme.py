@@ -35,11 +35,13 @@ def test_readme_example_runs_from_an_empty_folder(readme, after, tmp_path):
     script.write_text(code, encoding="utf-8")
     # The script runs in an empty folder: relative paths in the environment
     # (PYTHONPATH=python/src, as in the build instructions) would no longer
-    # point anywhere, so the package and the engine are given absolutely.
+    # point anywhere. Resolve existing entries so the child imports the same
+    # package as pytest, including the installed wheel in release tests.
     env = dict(os.environ, MPLBACKEND="Agg")
-    paths = [str(ROOT / "python" / "src")]
-    paths += [os.path.abspath(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
-    env["PYTHONPATH"] = os.pathsep.join(paths)
+    if env.get("PYTHONPATH"):
+        env["PYTHONPATH"] = os.pathsep.join(
+            os.path.abspath(p) for p in env["PYTHONPATH"].split(os.pathsep)
+        )
     if env.get("XPPLAB_ENGINE"):
         env["XPPLAB_ENGINE"] = os.path.abspath(env["XPPLAB_ENGINE"])
     out = subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=env,

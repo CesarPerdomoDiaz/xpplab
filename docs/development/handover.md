@@ -1,0 +1,360 @@
+# Development handover
+
+## Cycle III
+
+XPP Lab 0.2.0 was published on 29 November 2026. The release was built from
+`a5385f726a943696996078d694c0a968f787289f`. It includes the latest
+integrated native planar phase controls, the Windows installer lock
+checks and the documentation updates. The release builder stages the
+native packages and wheels together with their SHA-256 manifest. The
+release tag identifies the build source. Automatic updates remain disabled.
+[Release build](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46268602742) ·
+[Source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46268602715) ·
+[Distribution acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46269883969)
+
+The published GitHub files were downloaded and checked against the
+staged files. PyPI used the same three wheel digests via its trusted
+publisher. The public Windows installer passed the upgrade, file-lock
+and uninstall checks again. The public portable ZIP reproduced AUTO
+and both phase sessions exactly. The release sheet records the exact source and package
+checksums. [GitHub release](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0) ·
+[SHA-256 manifest](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0/SHA256SUMS) ·
+[PyPI](https://pypi.org/project/xpplab/0.2.0/) ·
+[PyPI publication](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46274163754)
+
+Public desktop smoke tests opened the downloaded dmg on macOS natively
+and under Rosetta, the AppImage under FUSE and the unpacked Linux tarball.
+All three computed 42 AUTO points on Morris–Lecar. The same run installed
+the public Windows executable as a standard user and reopened a Unicode
+model through the registered association. A clean PyPI install ran the
+radial clock and measured its expected quarter cycle.
+[Public desktop downloads check](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46274826704)
+
+The Windows development checkout passed 21 CTest cases, 783 Python
+tests and 44 exact desktop replay cases. The XPPAUT example regression
+returned `{"nooutput": 10, "ok": 187}`. The packaged app ran phase and
+isochron examples on Windows. A fresh standard-user profile opened a
+Unicode model through the installed association, and the app produced
+42 Morris–Lecar AUTO points. Explorer on Windows 11 listed XPP Lab in
+**Open with**. The AppImage passed a FUSE launch on Ubuntu 22.04 and
+the release workflow checked the universal DMG on Apple silicon and
+under Rosetta.
+
+Follow-up work includes
+[reversible numerical source edits](https://github.com/CesarPerdomoDiaz/xpplab/pull/192),
+[interpreter and CVODE benchmarks](https://github.com/CesarPerdomoDiaz/xpplab/pull/193),
+[desktop phase tools](https://github.com/CesarPerdomoDiaz/xpplab/pull/194),
+[authenticated staging](https://github.com/CesarPerdomoDiaz/xpplab/pull/195),
+[a coupled-clock lesson](https://github.com/CesarPerdomoDiaz/xpplab/pull/196),
+[a WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/pull/197) and
+[native phase reduction](https://github.com/CesarPerdomoDiaz/xpplab/pull/198).
+The browser probe and native Linux engine agreed on all 601 rows of
+the seven Morris–Lecar columns. The [browser design](../design/browser.md)
+sets out the Node comparison and the first worker-backed lesson. The
+native phase reduction replay verifies phase-lock classification under
+both signs of coupling and reproduces its CSV exactly in Python.
+The revised [SBML design](https://github.com/CesarPerdomoDiaz/xpplab/pull/151)
+restricts the first importer to a testable subset. Key custody,
+installer recovery, graphical cycle selection and a complete editable
+model builder remain open.
+
+For graphical cycle selection, use a stable labelled AUTO point and its
+model parameters to prepare a uniformly sampled one-period simulation.
+The existing orbit display imports AUTO's adaptive mesh and leaves the
+model parameters in place. For Morris–Lecar label 8, preparing the cycle
+at the branch current with `phase_response(period=point.period,
+transient=200, align=True)` gave a 720-row coupling result and the
+in-phase and antiphase locks.
+
+## Cycle II
+
+The original `AUTO/xppstudio` checkout and Claude worktrees were preserved.
+Use GitHub `main` as the integration base. The untagged **0.2.0** candidate
+at `b823271` aligns the desktop, Python and citation versions. It includes
+distribution, Windows version information, the compact layout, M7 Python
+and MCP, and the gallery changes below. It uses the manual update path.
+[Candidate branch](https://github.com/CesarPerdomoDiaz/xpplab/tree/codex/release-preview-0.2.0) ·
+[Release dry run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46261874244) ·
+[Verified download bundle](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46261874244/artifacts/15311178220)
+
+The release dry run passed desktop and wheel jobs for all three platforms,
+plus Ubuntu 24.04, Debian 12, Fedora 41 and Arch Linux package smoke tests.
+All eight downloaded package hashes matched, the notes identify 0.2.0, and
+the Windows installer bytes match the TUF upgrade fixture. The publishing
+job was skipped and 0.1.3 remains the public release.
+
+The exact 0.2.0 installer and AppImage also passed the fresh Windows
+standard-user shell-association and Ubuntu 22.04 FUSE checks. The release
+notes generator now links dry-run packages within the extracted bundle.
+Rendering the corrected preview notes against the verified assets preserved
+the entire checksum manifest. Tagged rendering still uses release URLs and
+the exact version for PyPI.
+[0.2.0 Windows and FUSE acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46266259785) ·
+[Release notes correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/188)
+
+The integrated Windows candidate passed all 20 CTest checks, including a
+separate required execution of the NSIS installer check, and 783 Python
+tests with one notebook runtime warning. All 42 candidate desktop replays
+matched exactly. The golden result remains `{"nooutput": 10, "ok": 187}`,
+and Windows reports 0.2.0 for both executable version fields.
+
+### Distribution and updates
+
+- **Installer and AppImage.** Distribution reached main in `81ee447`
+  with the original Windows commits and the authored AppImage patches. The
+  0.1.3 artifact passed installation, upgrade and removal in a fresh,
+  non-admin Windows Server 2025 account with a Windows-only PATH.
+  `ShellExecuteExW` opened an external Unicode model with the registered
+  `.ode` handler and AUTO returned 42 points. The harness temporarily added
+  screenshot arguments to the handler and restored it. The graphical
+  Windows 10/11 Open with picker remains a separate check. On Ubuntu 22.04,
+  the AppImage launched from a read-only FUSE mount and ran AUTO, embedded
+  Help and the Python fetch. Valgrind passed on the same source and test
+  inputs with zero distinct XPP Lab memory errors. Issues #103 and #104
+  are closed. The original Windows PR was merged by ancestry and the
+  superseded AppImage PR closed.
+  [Distribution PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/173) ·
+  [Valgrind results](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46257599990/job/141329779089) ·
+  [Windows acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46260485587/job/141338775863) ·
+  [Linux acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46260485587/job/141338776122)
+- **Windows resource versions.** The change reached main in `291d069`.
+  The executable resource reads the CMake project version. Windows builds
+  verified 0.1.3, a distinct 9.8.7 probe and the 0.2.0 candidate.
+  [Version resource PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/175)
+- **Automatic updates.** The disabled helper reached main in `80a9f8e`.
+  It uses Go TUF to verify role
+  signatures, expiry, rollback protection, lengths and digests before
+  staging an installer. A Windows test used isolated Ed25519 keys and
+  local TLS to upgrade an installed 0.1.3 copy with a real 0.1.4 installer,
+  then repeated the upgrade to 0.2.0 with the candidate's CI installer.
+  The upgraded app opened the preserved model, and the updater reported no
+  newer version after installation. Tests cover signature, TLS, stale
+  metadata, downgrades, prereleases, corruption, truncation, cancellation
+  and inaccessible storage. Cached root rotations are checked against
+  the embedded anchor and metadata reads are bounded independently of
+  signed length declarations. Staging refuses a changed installer or notes
+  even when the version number is unchanged. The production helper returns
+  `unconfigured` before network access, and packages do not bundle it.
+  Background scheduling, preferences, desktop
+  handoff, disk exhaustion, locked files and transactional installer
+  recovery remain open. Stable service needs offline TUF root and targets
+  custody, separate online snapshot and timestamp credentials, an HTTPS
+  origin and a protected signing workflow. Authenticode and Apple Developer
+  ID are separate distribution identities.
+  [Updater prototype](https://github.com/CesarPerdomoDiaz/xpplab/pull/177) ·
+  [Helper CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46266099134)
+- **Installer lock preflight.** The change reached main in `5fa7eb7` and
+  detects existing locks on packaged executables and DLLs before writing
+  to the install folder. Real Windows deny-write locks on both executables
+  and SDL3 blocked an upgrade
+  while preserving installed file hashes and registry values. Releasing the
+  locks allowed the upgrade. A concurrent lock acquired after preflight
+  and a later copy failure still need installer recovery.
+  [Installer preflight PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/185)
+
+### Science, desktop and website
+
+- **M7.** The design correction reached main in `0ebc93e` and the Python
+  and MCP interfaces in `ec90eff`. The methods call the C engine, with
+  direct API, radial-clock and lambda–omega comparisons, reproducible
+  Python and CSV exports, a
+  tutorial, a scientific figure and an executed notebook. The Windows branch
+  ran 783 Python tests, 19 CTest cases, all 42 existing session replays and
+  the goldens. The hosted Valgrind job passed with zero distinct XPP Lab
+  memory errors. Native analysis reached main in `0fbee8c` with
+  `prc stored`, `phase` and `isochrons`,
+  phase-level and point-entry controls, plots with the stored run, CSV
+  export and all 44 session replays checked. Light and dark screenshots
+  are in the native worktree's `build/replay/learn_phase` and
+  `build/phase-controls-proof` folders. Direct Phase Plane
+  controls, graphical cycle selection and desktop phase-reduction and
+  coupling workflows remain open.
+  [Design PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/174) ·
+  [Python and MCP PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/178) ·
+  [M7 Valgrind results](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46261381039/job/141341631800) ·
+  [Native analysis PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/182) ·
+  [M7 issue](https://github.com/CesarPerdomoDiaz/xpplab/issues/163)
+- **Desktop.** The compact layout reached main in `6b69f77`. The toolbar
+  wraps and the Workspace uses full section names.
+  The Phase Plane changes reached main in `9c9a0d8`. Its controls wrap, a
+  Plot options popup fits narrow layouts, and nullclines differ by hue and
+  stroke width, including in SVG. Both passed 19 Windows CTest cases, exact
+  session replay and the XPPAUT goldens. Screenshots cover 800×600, 1024×700,
+  both themes and enlarged type. The desktop worktree's `build-gui/gui-proof`
+  contains `before-laptop-light.png`, `after-laptop-light.png`,
+  `phase-before-dark.png` and `phase-after-dark.png`, plus a popup recording.
+  [Toolbar and Workspace PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/176) ·
+  [Phase Plane PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/180)
+- **Website.** Page feedback reached main in `88d9295`. The searchable
+  gallery reached main in `6000050` with the original contributor commit
+  and all 167 prior heading and section IDs. A browser verified search,
+  empty state, reset and an existing Lorenz link. Strict MkDocs generated
+  21 classics and 141 upstream entries. Platform links, classroom exercises
+  and reduced-motion screenshots reached main in `ee1d2af`.
+  [Feedback PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/161) ·
+  [Gallery PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/179) ·
+  [Homepage and classroom PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/184)
+- **Interactive teaching.** The radial-clock lesson reached main in
+  `df3b798` and lets readers vary shear, the starting point and elapsed
+  periods without installing the application. Its exact solution agreed
+  with the C-backed phase calculation
+  to within `4.71e-5` cycles at the two tested shears. Keyboard controls,
+  the dark and light palettes and a 390-pixel viewport were exercised in
+  the browser. This addition follows the original candidate.
+  [Teaching demo PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/183)
+
+### Contributor coordination
+
+- The model-builder design covers the ten-character symbol limit,
+  contiguous `0=` residuals and reversible byte-span edits that preserve
+  opaque source. Live XPPAUT fixtures verified the boundary, DAE behavior
+  and analytic decay and logistic solutions. The combined design reached
+  main in `e795589` and preserves the original proposal commits. The first
+  implementation reached main in `2b9bb79` and adds a private read-only C
+  source reader. It reproduced 218 shipped files byte for byte and passed
+  all eight Windows headless tests. Editable byte-span patches, the public
+  API and form remain open.
+  [Original proposal](https://github.com/CesarPerdomoDiaz/xpplab/pull/172) ·
+  [Design follow-up](https://github.com/CesarPerdomoDiaz/xpplab/pull/181) ·
+  [Source reader PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/186)
+- The SBML review requests explicit conversion-factor and varying-volume
+  concentration semantics. The compiled-engine review requests reproducible
+  fixtures and raw stored-state comparisons. The identifiable 100-oscillator
+  reference model ran in 0.650 s median over three interpreter runs. The
+  compiled speedups remain unverified because the prototype, generated models
+  and timing harness are absent. The superseded Figure command PR was closed.
+  [SBML review](https://github.com/CesarPerdomoDiaz/xpplab/pull/151) ·
+  [Benchmark review](https://github.com/CesarPerdomoDiaz/xpplab/pull/152) ·
+  [Figure commands](https://github.com/CesarPerdomoDiaz/xpplab/pull/147)
+
+### Integration sequence
+
+Advance the candidate to integrated main and repeat the release dry run
+and checksum verification before publishing the newer package inputs.
+Production publishing requires explicit authorization. The updater needs
+installer recovery and safe desktop handoff tests with real packages before
+stable activation. Next on the scientific side are cycle selection and the
+native phase-reduction workflow. The next model-builder increment should
+introduce reversible scalar patches with duplicate and alias resolution.
+
+---
+
+## 29 November 2026
+
+The first Codex cycle covered the inherited checkout, package distribution
+and manual updates. The Windows workspace root is `AUTO/xppstudio`.
+Its local `main` was at `1ba9828`, 27 commits behind the live
+`origin/main` at `c59a648`. The tracked working tree was clean.
+The separate Claude worktrees and their branches remain in place,
+including the nested documentation worktree at `8ae080c`. Several
+local branch tips predate squash merges on GitHub. Compare patches and
+their tests before deciding whether they need further integration.
+
+`codex/distribution-release` starts from the current GitHub main through
+the installer proposal. It incorporates the AppImage proposal with its
+original authorship. The Limit Cyclist's branches remain available for
+normal maintainer review. [Distribution integration draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/173)
+
+## Changes and validation
+
+- **Windows.** CPack stages the same desktop component for the ZIP and
+  per-user NSIS installer. The installer reuses the installed path,
+  rejects downgrades, offers Open with registration and a desktop
+  shortcut, and removes its packaged files on uninstall. The strict
+  release smoke test installs, upgrades and uninstalls, launches AUTO
+  from an external path with spaces and accented characters under a
+  Windows-only PATH, and checks for preserved user data. The test
+  passed locally and on the hosted Windows runner. A local installer
+  fixture labelled 0.1.2 also upgraded to 0.1.3 in the same folder and
+  was rejected when run again. A clean Windows VM and Explorer's
+  Open with UI still need manual acceptance testing.
+  [Windows integration commit](https://github.com/CesarPerdomoDiaz/xpplab/commit/6e90ac3)
+- **Linux.** The release workflow builds the AppImage beside the
+  tarball and tests the extracted payload across distributions. Tool
+  and runtime downloads are versioned and verified by SHA-256. The
+  first dry run exposed a missing desktop-file validator. With it
+  installed, the release job built and ran the AppImage, and the
+  downloaded artifact passed its launch smoke test on Ubuntu 24.04,
+  Debian 12, Fedora 41 and Arch Linux. The runner used extraction mode.
+  [AppImage integration commit](https://github.com/CesarPerdomoDiaz/xpplab/commit/929415c) ·
+  [Validator fix](https://github.com/CesarPerdomoDiaz/xpplab/commit/c27424a) ·
+  [Linux package and distribution tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46257097785)
+- **Release preparation.** A dry run stages packages, notes and checksums
+  without publishing. Stable tags must match CMake and Python versions
+  and the release's section in `docs/whats-new.md`. The publish job runs
+  for a tag push. Start a dry run with `gh workflow run release.yml --ref BRANCH`.
+  Check the resulting `release-assets` artifact and all platform jobs.
+  The wheel job uncovered README example tests that imported from the
+  checkout even when run against a wheel. Both examples now pass with
+  the locally built Windows wheel and its packaged engine.
+  [Wheel test fix](https://github.com/CesarPerdomoDiaz/xpplab/commit/34e9227) ·
+  [Combined dry run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46257600604)
+
+  The combined dry run passed for all three desktop platforms and
+  all three wheels, and skipped publication. Its release sheet and
+  eight package hashes were verified after downloading the bundle.
+  The universal DMG launched on Apple silicon and under Rosetta.
+  [Release assets](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46257600604/artifacts/15308708772)
+- **Manual updates.** Help > Check for updates shows the installed
+  version and the same release history as the website. The stable link
+  opens in the browser when selected. The GUI page was inspected on
+  Windows in light and dark mode at 1000×700 and 1600×1000 pixels. The
+  Help search field now fits the narrow panel. The Help, palette and
+  documentation tests passed.
+  [Manual updates commit](https://github.com/CesarPerdomoDiaz/xpplab/commit/3dadef2) ·
+  [Desktop update design](../design/updates.md)
+
+The inherited Windows checkout passed 18 CTest cases and 441 Python
+cases, with 10 skips. The distribution baseline passed 20 CTest cases
+including the installer, and all 770 Python tests with the desktop app
+and optional dependencies. Both baselines returned
+`{"nooutput": 10, "ok": 187}` and reproduced the session replay exports
+exactly. The site passed strict MkDocs after regenerating its 21 classic
+and 141 XPPAUT gallery entries. The published v0.1.3 ZIP was also tested
+against its published checksum and ran the Morris–Lecar AUTO example
+from an external Unicode path. The Windows runs use MSYS2 UCRT64 and a
+CPython 3.12 test environment.
+
+At this checkpoint the source CI checks for Windows, Linux, macOS,
+the Linux desktop app and AddressSanitizer had passed on the
+distribution code. The longer Valgrind jobs were still running.
+
+## Maintainer pull requests
+
+The live PRs were compared with `c59a648`. The packaging PRs' source CI
+was green. The Windows job skipped its installer test without NSIS, and
+the AppImage job had no packaged artifact test. The table records review
+of the original PRs before the integration changes above.
+
+| PR | Review outcome |
+| --- | --- |
+| [#166 Windows installer](https://github.com/CesarPerdomoDiaz/xpplab/pull/166) | Its core NSIS implementation was reused. On upgrades the proposal could leave the old custom installation stranded, and uninstall could delete a user's files under `python`. The integration branch fixes those cases and adds release CI coverage. |
+| [#170 AppImage](https://github.com/CesarPerdomoDiaz/xpplab/pull/170) | Its AppDir layout and desktop files were reused. The integration pins the separate AppImage runtime and adds actual build and launch tests. |
+| [#172 Model builder](https://github.com/CesarPerdomoDiaz/xpplab/pull/172) | Revise before implementation. The parser truncates symbols at ten characters, versus the proposed 32. Define what happens to references in opaque source and how algebraic declarations and reversible edits work. |
+| [#152 Compiled engine](https://github.com/CesarPerdomoDiaz/xpplab/pull/152) | Reproduce measurements with committed fixtures. `BANDUP` and `BANDLO` already select CVODE's banded solver. Compare raw stored states as well as formatted golden output for a future compiler. |
+| [#151 SBML and NeuroML](https://github.com/CesarPerdomoDiaz/xpplab/pull/151) | Revise the SBML scope to specify conversion factors and concentration assignments in changing compartments, or explicitly refuse them. Base the conformance target on supported cases. |
+| [#160 Gallery cards](https://github.com/CesarPerdomoDiaz/xpplab/pull/160) | Preserve existing anchors before merging. Rendering the PR's card headings changes all 21 classic anchors and duplicates IDs for several upstream conflicted copies. |
+| [#161 Documentation feedback](https://github.com/CesarPerdomoDiaz/xpplab/pull/161) | Ready for maintainer review. Independently rendered and decoded the links for home and reference pages, including Unicode and URL punctuation. |
+| [#147 Figure commands](https://github.com/CesarPerdomoDiaz/xpplab/pull/147) | Superseded. The current figure reference covers all six commands and the PR diff against main is empty. |
+
+The design proposals share one MkDocs navigation location and may need
+conflict resolution when integrated. The Limit Cyclist works on
+maintainer-approved issues and leaves merges to the maintainer. Check
+the [maintainer agent log](https://github.com/CesarPerdomoDiaz/xpplab/issues/2)
+for ownership before taking another task.
+
+## Next work
+
+1. Verify a normal FUSE launch on a Linux desktop and the installer in
+   a clean Windows account, including choosing XPP Lab in Open with.
+2. Establish private update key custody, a Windows signing identity and
+   an Apple Developer ID before enabling unattended updates. Plan
+   installer recovery, version channels and controlled update fixtures.
+3. At smaller window sizes, the toolbar clips controls and the
+   Workspace tabs abbreviate their labels. Check those controls and
+   phase-plane color distinguishability in a desktop usability pass.
+4. For M7, the design and roadmap correction is ready for review.
+   All 93 analytical and numerical tests for asymptotic phase,
+   planar isochrons and phase reduction passed on Windows. Next are
+   the public Python methods in [#163](https://github.com/CesarPerdomoDiaz/xpplab/issues/163).
+   [M7 documentation PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/174)

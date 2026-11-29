@@ -1,0 +1,70 @@
+name: WebAssembly engine probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/wasm-engine-probe, codex/wasm-golden]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build the native reference
+        run: |
+          cmake -S tools/wasm_probe -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native --target engine_probe
+          mkdir -p build/page
+          cp engine/xppaut/ode/lecar.ode build/page/
+          build/native/engine_probe build/page/lecar.ode build/page/native.bin
+          cmake -S . -B build/native-cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
+          cmake --build build/native-cli --target xppaut-headless
+      - name: Build the browser module
+        run: |
+          git clone --quiet --depth 1 --branch 4.0.20 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          sdk="$RUNNER_TEMP/emsdk"
+          "$sdk/emsdk" install 4.0.20
+          "$sdk/emsdk" activate 4.0.20
+          source "$sdk/emsdk_env.sh"
+          emcc --version
+          emcmake cmake -S tools/wasm_probe -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/web --target engine_probe xppaut_node
+          cp tools/wasm_probe/index.html build/web/engine_probe.mjs build/web/engine_probe.wasm build/page/
+      - name: Compare the browser trajectory with the native trajectory
+        run: |
+          python3 -m http.server --bind 127.0.0.1 -d build/page 8765 >build/web-server.log 2>&1 &
+          http=$!
+          trap 'kill "$http" 2>/dev/null || true' EXIT
+          for _ in {1..12}; do
+            curl --fail --silent http://127.0.0.1:8765/ > /dev/null && break
+            sleep 1
+          done
+          google-chrome --headless --disable-gpu --user-data-dir="$RUNNER_TEMP/chrome-wasm-probe" \
+            --dump-dom --virtual-time-budget=30000 http://127.0.0.1:8765/ >build/browser.html
+          grep -F 'data-status="pass"' build/browser.html
+      - name: Qualify Node against the native command line
+        run: |
+          node --version
+          python3 tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless \
+            --node build/web/xppaut-node --report build/qualification.json
+      - name: Compare with the unmodified XPPAUT reference
+        run: |
+          sudo apt-get update && sudo apt-get install -y libx11-dev
+          sh tests/build_reference.sh build/upstream
+          python3 tests/golden.py compare --exe build/web/xppaut-node \
+            --reference build/upstream/xppaut-reference --only ode/lecar
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wasm-probe
+          path: |
+            build/browser.html
+            build/page/
+            build/web-server.log
+            build/qualification.json

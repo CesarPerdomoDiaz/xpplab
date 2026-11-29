@@ -9,6 +9,14 @@
 
 typedef enum { FIG_TIME, FIG_PHASE, FIG_AUTO, FIG_AUTO2, FIG_COUNT } FigureKind;
 
+/* Phase-plane nullclines share the light palette with the white SVG export. */
+#define PHASE_X_NULL_LIGHT 0x976216u
+#define PHASE_Y_NULL_LIGHT 0x84245eu
+#define PHASE_X_NULL_DARK 0xf0c56fu
+#define PHASE_Y_NULL_DARK 0xda83b6u
+#define PHASE_X_NULL_WIDTH 3.0f
+#define PHASE_Y_NULL_WIDTH 2.0f
+
 /* The screen rectangle and axis limits of each figure, updated as the
    plots are drawn. */
 typedef struct {

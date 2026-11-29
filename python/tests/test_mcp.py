@@ -43,7 +43,8 @@ done
 
 TOOLS = {"check_model", "describe_model", "find_examples", "simulate",
          "equilibria", "sweep", "continuation", "spectrum", "lyapunov",
-         "limit_cycle", "phase_response", "fit", "bvp", "linearize",
+         "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
+         "phase_model", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
          "plot_phase_plane", "plot_bifurcation", "plot_table",
          "app_status", "app_command", "app_run"}
@@ -311,6 +312,37 @@ def test_limit_cycle_and_prc(session):
     assert p["prc"]["X"]["type"].startswith("II")
     with pytest.raises(ToolError, match="limit cycle"):
         session.phase_response(WELL, transient=10)
+
+
+def test_phase_tools_reproduce_their_results(session):
+    options = {"transient": 20, "values": {"w": 1.5}}
+    got = session.asymptotic_phase(CLOCK, {"x": 0.7, "y": 0.5}, **options)
+    curves = session.isochrons(CLOCK, count=3, length=0.5, **options)
+    reduced = session.phase_model(CLOCK, ["x'-x", "y'-y"], **options)
+    assert got["period"] == pytest.approx(2 * np.pi / 1.5, rel=1e-4)
+    assert got["period"] == curves["period"]
+    assert 0 <= got["phase"] < 1 and got["elapsed"] > 0
+    assert 0 < curves["floquet_multiplier"] < 1
+    assert [p["stable"] for p in reduced["locked_states"]] == [True, False]
+    assert reduced["locked_states"][1]["phase_difference"] == pytest.approx(
+        np.pi / 1.5, rel=1e-4)
+    for outcome, table_name in ((got, None), (curves, "curves"), (reduced, "reduced")):
+        scope = {}
+        try:
+            exec(outcome["python"], scope)
+            if table_name:
+                saved = np.loadtxt(outcome["csv"], delimiter=",", skiprows=1)
+                np.testing.assert_array_equal(scope[table_name].to_numpy(), saved)
+            else:
+                assert scope["phase"] == pytest.approx(got["phase"], abs=1e-12)
+                assert scope["elapsed"] == pytest.approx(got["elapsed"], abs=1e-11)
+        finally:
+            if "m" in scope:
+                scope["m"].close()
+    assert session.limit_cycle(CLOCK, transient=20)["period"] == pytest.approx(
+        2 * np.pi, rel=1e-4)
+    with pytest.raises(ToolError, match="did not come within"):
+        session.asymptotic_phase(CLOCK, [0, 0], tmax=0.01, **options)
 
 
 def test_fit_recovers_a_rate(session, tmp_path):

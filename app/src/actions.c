@@ -79,7 +79,7 @@ static void act_palette(App *a, int arg) { (void)arg, palette_open(a); }
 const char *const app_help_pages[] = {
     "welcome", "tutorial", "neuron-tutorial", "analysis", "auto", "tools", "figures",
     "odefile", "numerics", "commands", "xppaut", "matlab", "auto07p", "codim2", "about",
-    "reference"};
+    "reference", "whats-new"};
 const int app_nhelp_pages = (int)(sizeof app_help_pages / sizeof app_help_pages[0]);
 static void act_help(App *a, int arg) { ui_show_help(a, app_help_pages[arg]); }
 
@@ -235,6 +235,9 @@ const Action app_actions[] = {
              "Phase response curves of the limit cycle: one period and its adjoint.", AN_PRC),
     ANALYSIS("run.an.hfunction", "H function",
              "The weak-coupling interaction function of coupled oscillators.", AN_HFUNCTION),
+    ANALYSIS("run.an.phase_reduction", "Phase reduction",
+             "Interaction functions and locked phases of weakly coupled oscillators.",
+             AN_PHASE_REDUCTION),
     ANALYSIS("run.an.fit", "Fit to data", "Fit parameters to a data file by least squares.",
              AN_FIT),
     ANALYSIS("run.an.ensemble", "Ensemble of noisy runs",
@@ -316,7 +319,9 @@ const Action app_actions[] = {
          "XPP Lab for AUTO-07p users.", 12),
     HELP("help.codim2", false, "Codimension-two bifurcations", NULL,
          "Fold and Hopf curves, cusps and Bogdanov-Takens points, on a worked example.", 13),
-    HELP("help.about", true, "About XPP Lab", NULL, "The version, the licence and the credits.",
+    HELP("help.updates", true, "Check for updates", NULL,
+         "See the installed version, release history, and stable downloads.", 16),
+    HELP("help.about", false, "About XPP Lab", NULL, "The version, the licence and the credits.",
          14),
 };
 const int app_nactions = (int)(sizeof app_actions / sizeof app_actions[0]);
@@ -481,6 +486,7 @@ static const struct {
     {"cmd:auto steady", "continuation branch bifurcation"},
     {"cmd:auto from", "continuation branch bifurcation two-parameter periodic orbit"},
     {"cmd:auto orbit", "branch continuation"},
+    {"cmd:auto prepare", "branch continuation stable cycle adjoint phase isochrons"},
     {"cmd:auto save", "branch diagram"},
     {"cmd:auto load", "branch diagram"},
     {"cmd:range", "two parameter grid 2par brute force sweep lyapunov"},

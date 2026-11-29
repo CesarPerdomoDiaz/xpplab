@@ -21,6 +21,7 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from markdown.extensions.toc import slugify, unique  # noqa: E402
 import numpy as np  # noqa: E402
 
 try:  # an installed package (with its engine) wins over the source tree
@@ -313,6 +314,19 @@ def classics_page():
              "The example models that came with XPPAUT are on "
              "[their own page](xppaut.md).", ""]
     done = 0
+    # At a glance: a card per model, which links its section below (#125).
+    cards = ['<div class="grid cards gallery" markdown>', ""]
+    anchors = {}
+    used = {slugify("Gallery", "-")}
+    for section, names in SECTIONS:
+        unique(slugify(section, "-"), used)
+        for name in names:
+            title = TITLES.get(name, describe(CLASSICS / f"{name}.ode", limit=0)[0])
+            # The original gallery used Markdown heading slugs.
+            anchor = anchors[name] = unique(slugify(title, "-"), used)
+            cards += [f"-   [![{title}](img/classic-{name}.png)](#{anchor})", "",
+                      f"    **[{title}](#{anchor})**  ", f"    {section}", ""]
+    lines += cards + ["</div>", ""]
     for section, names in SECTIONS:
         lines += [f"## {section}", ""]
         for name in names:
@@ -325,7 +339,7 @@ def classics_page():
             fig.tight_layout(pad=0.4)
             fig.savefig(OUT / "img" / f"classic-{name}.png")
             plt.close(fig)
-            lines += [f"### {title}", "",
+            lines += [f"### {title} {{#{anchors[name]}}}", "",
                       f"![{title}](img/classic-{name}.png)", "",
                       f"*{caption}*", "", about, "",
                       "$$", EQUATIONS[name], "$$", "",
@@ -375,20 +389,30 @@ def xppaut_page(limit):
             break
     lines = ["# XPPAUT's example models", "",
              f"The {len(entries)} example models that ship with XPPAUT, run by "
-             "XPP Lab. Open any of them from the app's **Models** window, "
-             "or in Python with `xs.load(xs.example(\"name.ode\"))`. The "
-             "[gallery](index.md) has the classic systems.", ""]
+             "XPP Lab, each with its first variables against time. Open any of "
+             "them from the app's **Models** window, or in Python with "
+             "`xs.load(xs.example(\"name.ode\"))`. The "
+             "[gallery](index.md) has the classic systems.", "",
+             '<div class="gallery-filter" data-gallery-filter hidden>',
+             '  <label for="model-filter">Filter models</label>',
+             '  <input id="model-filter" type="search" aria-controls="xppaut-gallery">',
+             '  <span role="status"></span>',
+             '</div>', "",
+             '<div id="xppaut-gallery" class="grid cards gallery" markdown>', ""]
+    used = {slugify("XPPAUT's example models", "-")}
     for path, variables, params in entries:
         title, rest = describe(path)
         about = " ".join(x for x in (title if title != path.stem else "", rest) if x)
-        lines += [f"## {path.stem}", "",
-                  f"![{path.stem}](img/{path.stem}.png)", "",
-                  about or "No description in the file.", "",
-                  f"Variables: {', '.join(variables[:10])}"
+        anchor = unique(slugify(path.stem, "-"), used)
+        lines += [f"-   ![{path.stem}](img/{path.stem}.png)", "",
+                  f"    **{path.stem}** · [model file]({REPO}engine/xppaut/ode/{path.name})",
+                  f"    {{ #{anchor} }}", "",
+                  f"    {about or 'No description in the file.'}", "",
+                  f"    Variables: {', '.join(variables[:10])}"
                   f"{' ...' if len(variables) > 10 else ''}. "
                   f"Parameters: {', '.join(params[:10]) or 'none'}"
-                  f"{' ...' if len(params) > 10 else ''}. "
-                  f"[Model file]({REPO}engine/xppaut/ode/{path.name})", ""]
+                  f"{' ...' if len(params) > 10 else ''}.", ""]
+    lines += ["</div>", ""]
     (OUT / "xppaut.md").write_text("\n".join(lines), encoding="utf-8")
     return len(entries)
 

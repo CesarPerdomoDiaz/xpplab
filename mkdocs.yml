@@ -5,6 +5,9 @@ repo_url: https://github.com/CesarPerdomoDiaz/xpplab
 edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: build/site
+# The glossary's hover text, appended to every page, is no page itself.
+exclude_docs: |
+  includes/
 
 theme:
   name: material
@@ -19,6 +22,8 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
+    - content.action.edit
+    - content.tooltips
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -41,7 +46,10 @@ extra_css:
 # Mathematics: $...$ and $$...$$ in the pages, typeset by MathJax.
 extra_javascript:
   - javascripts/mathjax.js
+  - javascripts/gallery.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
+  - javascripts/phase-clock.js
+  - javascripts/phase-lock.js
 
 hooks:
   - tools/mkdocs_hooks.py
@@ -55,6 +63,11 @@ plugins:
           options:
             show_source: false
             docstring_style: google
+            # the Args sections say what each argument takes
+            docstring_options:
+              warn_missing_types: false
+              returns_multiple_items: false
+            docstring_section_style: list
             members_order: source
             show_root_heading: true
 
@@ -72,11 +85,19 @@ markdown_extensions:
   - md_in_html
   - pymdownx.tabbed:
       alternate_style: true
+  # The glossary's terms explained on hover, on every page (#125). The
+  # definitions are added when the site is built, so the pages the app's
+  # Help window shows stay as they are.
+  - abbr
+  - pymdownx.snippets:
+      base_path: [docs/includes]
+      auto_append: [abbreviations.md]
 
 nav:
   - Home: index.md
   - Get started:
       - Install: install.md
+      - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md
       - Trying XPP Lab: testing.md
@@ -107,11 +128,13 @@ nav:
       - Chemistry: learn/chemistry.md
       - Mechanics: learn/mechanics.md
       - Control: learn/control.md
+      - Phase and synchronization: learn/phase.md
       - "Aerospace: a kite on a tether": learn/kite.md
       - Gallery of classic models: gallery/index.md
       - XPPAUT's example models: gallery/xppaut.md
   - Reference:
       - Every command and action: reference/reference.md
+      - Glossary: glossary.md
       - run: reference/run.md
       - continue: reference/continue.md
       - many: reference/many.md
@@ -171,7 +194,10 @@ nav:
       - fourier: reference/fourier.md
       - power: reference/power.md
       - prc: reference/prc.md
+      - phase: reference/phase.md
+      - isochrons: reference/isochrons.md
       - hfun: reference/hfun.md
+      - phase_model: reference/phase_model.md
       - eq: reference/eq.md
       - eq all: reference/eq-all.md
       - shoot: reference/shoot.md
@@ -184,6 +210,7 @@ nav:
       - auto from: reference/auto-from.md
       - auto set: reference/auto-set.md
       - auto orbit: reference/auto-orbit.md
+      - auto prepare: reference/auto-prepare.md
       - auto save: reference/auto-save.md
       - auto load: reference/auto-load.md
       - auto reset: reference/auto-reset.md
@@ -194,11 +221,18 @@ nav:
   - Develop:
       - Vision: vision.md
       - Architecture: development/architecture.md
+      - Development handover: development/handover.md
+      - Building a release: development/releases.md
+      - Engine benchmarks: development/engine-benchmarks.md
       - Writing a reference page: development/reference-pages.md
       - Working with the maintainer agent: development/maintainer-agent.md
       - macOS plan: development/macos.md
       - ModelDB models: development/modeldb.md
       - "Design: isochrons and phase reduction": design/isochrons.md
-      - "Design: a compiled engine for large models": design/compiled-engine.md
+      - "Design: desktop updates": design/updates.md
+      - "Design: a model builder": design/model-builder.md
+      - "Design: importing SBML and NeuroML": design/import.md
+      - "Design: running in the browser": design/browser.md
+      - "Design: a compiled engine": design/compiled-engine.md
       - Upstream issues: upstream-issues.md
       - About and credits: manual/about.md

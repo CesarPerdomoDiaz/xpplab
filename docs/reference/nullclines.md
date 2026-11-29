@@ -20,8 +20,8 @@ nullclines off
 
 `nullclines` draws, in the Phase Plane, the two curves of the plotted
 variables: on the first, the first variable's derivative is zero; on the
-second, the second variable's is. They are drawn in red and green and
-redrawn whenever the window moves or a parameter changes. `nullclines off` hides them.
+second, the second variable's is. The curves are redrawn whenever the
+window moves or a parameter changes. `nullclines off` hides them.
 
 The other variables, if the model has more than two, are held at their
 initial values while the curves are computed.
@@ -54,8 +54,8 @@ m = xs.load(xs.example("lecar.ode"))
 vn, wn = m.nullclines("V", "W", (-0.6, 1.2), (-0.25, 1.2))
 ```
 
-The `V` nullcline (red) is an N-shaped curve, and the `W` nullcline (green)
-an S-shaped one that rises across it. They cross three times, at the three
+The `V` nullcline is an N-shaped curve. The `W` nullcline is an
+S-shaped curve that rises across it. They cross three times, at the three
 equilibria that [eq all](eq-all.md) lists: the stable node at
 `V` = −0.3825, the saddle at −0.1425 and the unstable focus at 0.0276.
 
@@ -78,8 +78,8 @@ m.set(iapp=0.1)
 vn, wn = m.nullclines("V", "W", (-0.6, 1.2), (-0.25, 1.2))
 ```
 
-The `V` nullcline moves up, the lower bend of the N lifts off the green
-curve, and only one crossing is left: the unstable focus, now at
+The `V` nullcline moves up, the lower bend of the N lifts off the `W`
+nullcline, and only one crossing is left: the unstable focus, now at
 `V` = 0.0443. The rest state and the threshold have met and vanished.
 
 How to read it. Where two crossings merge and disappear is a fold of
@@ -97,8 +97,9 @@ equilibrium left, the neuron fires repetitively.
 
 ## Results
 
-- **The Phase Plane** draws the first variable's nullcline in red and the
-  second's in green, and lists them in its legend.
+- **The Phase Plane** draws the first variable's nullcline as a thicker
+  gold curve and the second's as a thinner plum curve. The legend names
+  each variable. SVG exports use the light-theme colors.
 - **In Python** `m.nullclines()` returns two arrays of line segments, one
   for each nullcline, with columns x1, y1, x2, y2, for plotting or for
   finding crossings.

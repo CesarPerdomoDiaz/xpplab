@@ -19,7 +19,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 17
+API_VERSION = 19
 
 OK = 0
 ERR_STATE = -1
@@ -55,9 +55,31 @@ _ERROR_NAMES = {
 class EngineError(RuntimeError):
     """An error reported by the XPPAUT engine.
 
-    ``log`` holds everything the engine printed during the failing call,
-    which usually explains the problem (for example a syntax error in the
-    model file).
+    The message says what went wrong and ends with the last lines XPPAUT
+    printed, which usually explain it: a syntax error in the model file
+    names the formula, for example.
+
+    Attributes:
+        code (int): the engine's error code, negative.
+        kind (str): the code in words: ``"load"``, ``"name"``,
+            ``"range"``, ``"numeric"``, ``"state"`` or ``"fatal"``.
+        log (str): everything the engine printed during the failing call.
+
+    Examples:
+        >>> try:
+        ...     xs.Model.from_text("x' = -a*x\\ndone\\n")
+        ... except xs.EngineError as e:
+        ...     print(e.kind)
+        ...     print(e.log.strip())
+        load
+        illegal expression: A
+        -A*X
+         ^
+        A
+        ERROR compiling X'
+
+    See also:
+        [`Model.log`][xpplab.Model.log].
     """
 
     def __init__(self, message: str, code: int = 0, log: str = ""):
@@ -122,11 +144,25 @@ def _library_name() -> str:
 
 
 def find_engine_library() -> Path:
-    """Locate the engine library.
+    """The path of the engine library, XPPAUT compiled as a shared
+    library, that each [`Model`][xpplab.Model] loads.
 
-    The XPPLAB_ENGINE environment variable wins. Otherwise use the copy
-    installed inside the package, then a development build in the
-    repository's build/ directory.
+    The environment variable ``XPPLAB_ENGINE`` wins. Otherwise the copy
+    installed inside the package is used, then a development build in the
+    repository's ``build`` folder.
+
+    Returns:
+        The library's path.
+
+    Raises:
+        EngineError: no library was found.
+
+    Examples:
+        >>> xs.find_engine_library().name in ("libxppe.dll", "libxppe.so", "libxppe.dylib")
+        True
+
+    See also:
+        [Installation](../install.md).
     """
     env = os.environ.get("XPPLAB_ENGINE")
     if env:
@@ -144,6 +180,23 @@ def find_engine_library() -> Path:
         "to the path of " + _library_name())
 
 
+class SourceSpan(ctypes.Structure):
+    _fields_ = [("start", ctypes.c_size_t), ("end", ctypes.c_size_t)]
+
+    def bounds(self):
+        return self.start, self.end
+
+
+class SourceField(ctypes.Structure):
+    _fields_ = [("name", SourceSpan), ("value", SourceSpan)]
+
+
+class SourceItem(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_int), ("span", SourceSpan),
+                ("first_line", ctypes.c_size_t), ("line_count", ctypes.c_size_t),
+                ("field_count", ctypes.c_size_t)]
+
+
 _SIGNATURES = {
     "xppe_api_version": ([], ctypes.c_int),
     "xppe_version": ([], ctypes.c_char_p),
@@ -151,6 +204,19 @@ _SIGNATURES = {
                    ctypes.POINTER(ctypes.c_char_p)], ctypes.c_int),
     "xppe_log": ([], ctypes.c_char_p),
     "xppe_error": ([], ctypes.c_char_p),
+    "xppe_model_parse": ([ctypes.c_char_p, ctypes.c_size_t,
+                          ctypes.POINTER(ctypes.c_void_p)], ctypes.c_int),
+    "xppe_model_free": ([ctypes.c_void_p], None),
+    "xppe_model_text": ([ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)], ctypes.c_void_p),
+    "xppe_model_items": ([ctypes.c_void_p], ctypes.c_size_t),
+    "xppe_model_item": ([ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(SourceItem)], ctypes.c_int),
+    "xppe_model_field": ([ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t,
+                          ctypes.POINTER(SourceField)], ctypes.c_int),
+    "xppe_model_revision": ([ctypes.c_void_p], ctypes.c_uint64),
+    "xppe_model_edit_number": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int,
+                                ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    "xppe_model_undo": ([ctypes.c_void_p, ctypes.c_uint64], ctypes.c_int),
+    "xppe_model_redo": ([ctypes.c_void_p, ctypes.c_uint64], ctypes.c_int),
     "xppe_count": ([ctypes.c_int], ctypes.c_int),
     "xppe_name": ([ctypes.c_int, ctypes.c_int], ctypes.c_char_p),
     "xppe_get": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double)],
@@ -297,6 +363,7 @@ _SIGNATURES = {
     "xppe_auto_save": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_load": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_orbit": ([ctypes.c_int], ctypes.c_int),
+    "xppe_auto_prepare_cycle": ([ctypes.c_int, ctypes.c_int], ctypes.c_int),
     "xppe_auto_parameter_count": ([], ctypes.c_int),
     "xppe_auto_parameter_name": ([ctypes.c_int], ctypes.c_char_p),
     "xppe_auto_main_slot": ([ctypes.c_int], ctypes.c_int),

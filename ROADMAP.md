@@ -163,12 +163,17 @@ To do:
 
 ### M6 Release and community
 - [x] Windows portable zip, macOS `.dmg` bundle, Linux tarball (CPack),
-      built by the release workflow on a version tag
+      built and tested by the release workflow from a pinned source revision
 - [x] Universal macOS app (Apple Silicon and Intel, macOS 11+), checked
-      from the mounted `.dmg` in CI; on the preview release
+      from the mounted `.dmg` in CI and published in v0.2.0
 - [ ] macOS notarization and Windows code signing (need developer accounts)
-- [ ] Windows installer with `.ode` file association; Linux AppImage (CPack
-      makes only the zip, `.dmg` and tarball; no installer or AppImage yet)
+- [x] Windows installer (CPack's NSIS, per user, no administrator rights):
+      Start menu entry, optional desktop shortcut, optional **Open with**
+      registration, silent install, upgrade and uninstall. The release
+      workflow stages the installer alongside the ZIP. Both are in v0.2.0.
+- [x] Linux AppImage published in v0.2.0. Tested with FUSE on Ubuntu 22.04
+      and with extraction on Ubuntu, Debian, Fedora and Arch Linux.
+- [ ] Authenticated application updates
 - [x] Publish on GitHub and PyPI
 - [ ] Contact Bard Ermentrout; announce on the xppaut-l list, comp-neuro
       and SIAM DS
@@ -193,9 +198,17 @@ To do:
       parameter or in the complex plane (the Figure window, `xpplab.Figure`)
 - [x] Sensitivity of trajectories to parameters (`Model.sensitivity`, by
       variational equations)
-- [ ] Isochrons and phase reduction (design in
-      [docs/design/isochrons.md](docs/design/isochrons.md), which lists
-      the pieces)
+- [ ] Isochrons and phase reduction. The C API, Python and MCP expose
+      asymptotic phase, planar isochrons and a phase model for two weakly
+      coupled oscillators. The tutorial and notebook cover these workflows.
+      The desktop and batch command windows can measure planar phase
+      and plot isochrons of a stored cycle, with exact Python replay.
+      The Phase Plane offers direct access to both tools and point picking.
+      The native `phase_model` command plots interaction functions,
+      classifies phase locks and supports CSV export and Python replay.
+      Graphical preparation of a selected cycle and comparison with a
+      full coupled-system simulation remain open.
+      See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
 ### M8 Working with coding agents
@@ -229,10 +242,19 @@ To do:
       `python install PACKAGE` for more
 
 ### M11 Scale and reach
-- [ ] A compiled engine for large models, checked against XPPAUT's
-      (design note with measurements:
-      [docs/design/compiled-engine.md](docs/design/compiled-engine.md))
-- [ ] A model builder that writes the `.ode` file
-- [ ] SBML and NeuroML import
-- [ ] XPP Lab in the browser, with nothing to install
+- [ ] A compiled engine for large models. The
+      [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
+      provide reproducible profiling and raw numerical comparisons.
+      The [compiled-engine design](docs/design/compiled-engine.md) defines
+      a batch experiment and its bitwise acceptance checks.
+- [ ] A model builder that writes the `.ode` file (design in
+      [docs/design/model-builder.md](docs/design/model-builder.md), which lists
+      the pieces). Reversible parameter and initial-condition patches are
+      available in the private source layer.
+- [ ] SBML and NeuroML import. See the
+      [initial scope and conformance plan](docs/design/import.md).
+- [ ] XPP Lab in the browser, with nothing to install. The
+      [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
+      runs Morris–Lecar in Chrome and matches the native stored values bit for bit.
+      The [browser design](docs/design/browser.md) records the next checks.
 - [ ] An index of toolboxes that install with pip and appear in the app

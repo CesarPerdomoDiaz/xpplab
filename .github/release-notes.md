@@ -1,24 +1,16 @@
 **XPP Lab @VERSION@**: XPPAUT 8.0's engine, giving the same numbers as XPPAUT, with a desktop app for Windows, macOS and Linux and a Python package. It needs no X server, compiler or Terminal.
 
-## New in 0.1.3
+## Changes in @VERSION@
 
-- **Control design**, in the app (the *Linearise* tool) and in Python, with the same numbers in both:
-  - **Pole placement:** drag the closed loop's poles in the complex plane, or type them, and the feedback gain follows. *Simulate the closed loop* writes the model with each input replaced by the feedback law, opens it and runs it, so you see how far from the point the linear design still works (`lin.place_poles`, `lin.closed_loop`).
-  - **Optimal control (LQR):** the gain that minimises a weighted cost of the states and the inputs, for continuous models and maps (`lin.lqr`).
-  - **Root locus** over a gain or a parameter, with the values where a pole crosses into or out of stability: over a parameter, a Hopf point shows up as a pair crossing the imaginary axis (`lin.root_locus`, `m.root_locus`).
-- **Figures for papers:** the *Figure* window puts several plots, insets and labels with mathematical notation on one page, and exports it as PDF, SVG, EPS or PNG at any size. `xpplab.Figure` draws the same figure from Python.
-- **Many runs and shooting:** a batch of starting points with the flag that stopped each run, and runs along the eigenvectors of an equilibrium. Auxiliary quantities at a state and along a bifurcation diagram, and Floquet multipliers along a branch of periodic orbits.
-- **Sensitivity** to parameters along a trajectory, from the variational equations (`Model.sensitivity`).
-- **The Liapunov exponent is fixed.** XPPAUT computes it from the stored run, which keeps single precision, times included, so long runs went wrong: Lorenz to t = 1000 gave 7.6 for an exponent of about 0.9. XPP Lab now computes it during the integration in double precision, in *Statistics*, in *Range* and in `Model.lyapunov()`. XPPAUT's number is still there as `Model.lyapunov(stored=True)`.
-- **Learn by example:** a kite on a tether, from its Lagrangian to its bifurcations, and the neuron tutorial with the theory behind it. A *Coming from MATLAB* guide maps MATLAB's ODE and control functions to XPP Lab.
+@CHANGES@
 
 ## Download and run
 
 | Your computer | Download | The first time you open it |
 |---|---|---|
-| **Windows** 10 or 11, 64-bit | [XPPLab-Windows-x64.zip](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Windows-x64.zip) | Unzip it anywhere and run `xpplab.exe`. If Windows says "Windows protected your PC", click *More info*, then *Run anyway*. |
-| **macOS** 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-macOS.dmg) | Open it and drag the app to *Applications*. On macOS 15 and later, open the app once, then click *Open Anyway* in *System Settings > Privacy & Security*. On macOS 14 and earlier, Control-click the app and choose *Open*. |
-| **Linux**, x86-64 (built on Ubuntu 22.04) | [XPPLab-Linux-x86_64.tar.gz](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Linux-x86_64.tar.gz) | `tar xzf XPPLab-Linux-x86_64.tar.gz`, then run `XPPLab-Linux-x86_64/xpplab`. |
+| **Windows** 10 or 11, 64-bit | [XPPLab-Windows-x64.exe](@ASSET_PREFIX@XPPLab-Windows-x64.exe) (installer) or [XPPLab-Windows-x64.zip](@ASSET_PREFIX@XPPLab-Windows-x64.zip) | Run the installer, or unzip the zip anywhere and run `xpplab.exe`. If Windows says "Windows protected your PC", click *More info*, then *Run anyway*. |
+| **macOS** 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](@ASSET_PREFIX@XPPLab-macOS.dmg) | Open it and drag the app to *Applications*. On macOS 15 and later, open the app once, then click *Open Anyway* in *System Settings > Privacy & Security*. On macOS 14 and earlier, Control-click the app and choose *Open*. |
+| **Linux**, x86-64 (built on Ubuntu 22.04) | [AppImage](@ASSET_PREFIX@XPPLab-Linux-x86_64.AppImage) or [tarball](@ASSET_PREFIX@XPPLab-Linux-x86_64.tar.gz) | Mark the AppImage as executable and open it, or unpack the tarball and run `xpplab`. |
 
 The warnings appear because the apps are not yet signed with a paid certificate. The checksums at the end let you check a download.
 
@@ -28,9 +20,7 @@ The warnings appear because the apps are not yet signed with a paid certificate.
 
 The same engine, with AUTO, from Python 3.9 or newer on any of the three systems:
 
-```
-pip install xpplab==@VERSION@
-```
+@PYTHON_INSTALL@
 
 Then see the [Python guide](https://cesarperdomodiaz.github.io/xpplab/python/quickstart/).
 

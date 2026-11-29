@@ -505,6 +505,14 @@ static void selected_actions(App *a) {
             "or analyse it (XPPAUT's AUTO > File > Import orbit).");
     DocHover("auto orbit");
     DocButton(a, "auto orbit");
+    if (p->stable && !p->two_parameter) {
+      if (ButtonW("Prepare for phase analysis", -DocWidth()))
+        app_auto_prepare_cycle(a, u->selected, 400);
+      Tooltip("Integrate one period on an even grid. The selected branch "
+              "parameters and the output step stay active for phase analysis.");
+      DocHover("auto prepare");
+      DocButton(a, "auto prepare");
+    }
   }
 }
 

@@ -93,6 +93,7 @@ def test_doc_opens_the_page_of_a_command_or_a_method():
         assert xs.doc(m.auto.equilibria, open=False) == site + "auto-steady/"
         # a method that shares its name with a command opens its own page
         assert xs.doc(m.fit, open=False) == site + "fitdata/"
+        assert xs.doc(m.phase_model, open=False) == site + "phase_model/"
         assert xs.doc(m.auto.load, open=False) == site + "auto-load/"
         assert xs.doc(m.auto.save, open=False) == site + "auto-save/"
         assert xs.doc(m.auto.set, open=False) == site + "auto-set/"
@@ -285,16 +286,19 @@ def test_auto_save_load_and_reset_pages(tmp_path, monkeypatch):
     m, d = ns["m"], ns["d"]
     assert len(m.auto.diagram) == 49 and len(d) == 49
     assert [p.label for p in d.special("HB")] == [2, 3]
-    # without the reset: both runs, and two points labelled 2
+    # without the reset: both runs, the second's labels going on from the
+    # first's, its Hopf points 5 and 6 (#131: they were 2 and 3 again)
     m.auto.reset()
     first = m.auto.equilibria("iapp", parmax=0.3)
     second = m.auto.equilibria("iapp", parmax=0.5)
     assert len(first) == 24 and len(m.auto.diagram) == 73 and "73" in text
-    assert [p.label for p in second if p.label] == [1, 2, 3, 4]
-    assert [p.type for p in m.auto.diagram if p.label == 2] == ["HB", "HB"]
+    assert [p.label for p in first if p.label] == [1, 2, 3]
+    assert [p.label for p in second if p.label] == [4, 5, 6, 7]
+    assert [p.label for p in second.special("HB")] == [5, 6] and "5 and 6" in text
+    assert {p.branch for p in first} == {1} and {p.branch for p in second} == {2}
     # a continuation from a label carries on from the highest label
     orbits = m.auto.continue_from(second.first("HB"), "periodic", nmax=50)
-    assert [p.label for p in orbits if p.label][:2] == [5, 6]
+    assert [p.label for p in orbits if p.label][:2] == [8, 9]
     m.close()
 
 
@@ -979,6 +983,22 @@ def test_prc_page():
     assert round(t0 - next_peak({"V": x0["V"] - 1e-3, "W": x0["W"]}), 4) == -0.0587
     m.close()
     h.close()
+
+
+def test_phase_model_page():
+    _, examples = python_blocks("phase_model.md")
+    assert len(examples) == 2
+    with xs.load(ROOT / "tests" / "models" / "radial_clock.ode") as model:
+        model.run(total=math.tau, dt=math.tau / 400)
+        model.adjoint()
+        ns = {"m": model}
+        for source, expected in zip(examples, ([1.0, 0.0], [0.0, 1.0])):
+            exec(compile(source, "phase_model.md", "exec"), ns)
+            reduced = ns["reduced"]
+            found = np.isfinite(reduced["locked"])
+            np.testing.assert_allclose(reduced["locked"][found] / reduced.period,
+                                       [0.0, 0.5], atol=2e-4, rtol=0)
+            np.testing.assert_array_equal(reduced["stable"][found], expected)
 
 
 def test_hfun_page():

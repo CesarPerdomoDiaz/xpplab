@@ -31,6 +31,16 @@ extern "C" {
   X(int, xppe_load, (const char *, int, const char *const *))                 \
   X(const char *, xppe_log, (void))                                           \
   X(const char *, xppe_error, (void))                                         \
+  X(int, xppe_model_parse, (const char *, size_t, XppeModelSource **))         \
+  X(void, xppe_model_free, (XppeModelSource *))                                \
+  X(const char *, xppe_model_text, (const XppeModelSource *, size_t *))        \
+  X(size_t, xppe_model_items, (const XppeModelSource *))                       \
+  X(int, xppe_model_item, (const XppeModelSource *, size_t, XppeSourceItem *)) \
+  X(int, xppe_model_field, (const XppeModelSource *, size_t, size_t, XppeSourceField *)) \
+  X(uint64_t, xppe_model_revision, (const XppeModelSource *))                  \
+  X(int, xppe_model_edit_number, (XppeModelSource *, uint64_t, int, const char *, const char *)) \
+  X(int, xppe_model_undo, (XppeModelSource *, uint64_t))                        \
+  X(int, xppe_model_redo, (XppeModelSource *, uint64_t))                        \
   X(int, xppe_count, (int))                                                   \
   X(const char *, xppe_name, (int, int))                                      \
   X(int, xppe_get, (const char *, double *))                                  \
@@ -130,6 +140,7 @@ extern "C" {
   X(int, xppe_auto_save, (const char *))                                      \
   X(int, xppe_auto_load, (const char *))                                      \
   X(int, xppe_auto_orbit, (int))                                              \
+  X(int, xppe_auto_prepare_cycle, (int, int))                                 \
   X(int, xppe_auto_parameter_count, (void))                                   \
   X(const char *, xppe_auto_parameter_name, (int))                            \
   X(int, xppe_auto_main_slot, (int))                                          \

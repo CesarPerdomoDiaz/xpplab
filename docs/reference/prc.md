@@ -8,22 +8,29 @@ at each moment of the cycle advances or delays it.
 ```
 prc
 prc TRANSIENT
+prc stored
 ```
 
 - **In the app:** Run > Analyse the run > **Phase response** (XPPAUT's
   *Numerics > Averaging > Adjoint*).
 - **In Python:** `p = m.phase_response()`, with `transient=`; `p.period`
-  is the period.
+  is the period. For a stored cycle use `adj = m.adjoint()`.
 
 ## Description
 
 `prc` settles the model onto its limit cycle (for `TRANSIENT` time units,
-by default the total time), measures the period, integrates exactly one
-period, and computes XPPAUT's *adjoint* along it. The adjoint, one curve
+by default the total time), measures the period, integrates on the current
+output grid, and computes XPPAUT's *adjoint* along it. The adjoint, one curve
 per variable, is the infinitesimal phase response curve: for a small kick
 δ to variable `x` at a point of the cycle, the oscillation is advanced by
 about δ times the adjoint's `x` value there, in time units. A negative
 value means a delay.
+
+`prc stored` computes the adjoint of the current run. Use it after
+integrating one full period of a stable cycle yourself. The command
+keeps the stored run and gives the adjoint against its original time `T`.
+Use this form when the period is known and you want to set the output
+step to include both endpoints, for example before [isochrons](isochrons.md).
 
 The result is a table with the `phase` (0 to 1 over the period), the time
 `T`, and one column per variable. Phase 0 is where the settled run
@@ -101,7 +108,8 @@ response: right for small kicks, a guide for larger ones.
 ## Results
 
 - **The Analysis window** draws the curves against the phase.
-- **The table** has `phase`, `T` and one column per variable;
+- **The table** has `phase`, `T` and one column per variable. For
+  `prc stored` it begins with `T`.
   `export FILE.csv analysis` writes it, and `export FILE.csv` the period
   run.
 - **In Python** `m.phase_response()` returns the table, with the period in

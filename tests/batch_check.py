@@ -100,6 +100,13 @@ with tempfile.TemporaryDirectory() as t:
           and "Write: open FILE.ode" in r.stdout, "layout, theme, open: " + r.stdout[-500:])
     check(">> whos" not in r.stdout, "quit ends the commands: " + r.stdout[-300:])
 
+    r = run(["lecar.ode", "--keep-going", "-c", "run",
+             "-c", "phase 0 0", "-c", "phase 0 nan",
+             "-c", "isochrons 2.5 1", "-c", "isochrons 4"], work)
+    check("error: write phase X Y" in r.stdout and
+          "error: write isochrons" in r.stdout and
+          "adjoint" in r.stdout, "phase commands refuse invalid inputs and a missing adjoint")
+
     # python with a wrong word said which Python was in use instead
     r = run(["lecar.ode", "--keep-going", "-c", "python bogus", "-c", "python",
              "-c", "serve x"], work)
@@ -146,6 +153,29 @@ with tempfile.TemporaryDirectory() as t:
         check("error: BP #2 is a branch point of steady states" in r.stdout
               and "AUTO computed" in r.stdout.split(">> auto from 2 extend")[1],
               "switch at a steady branch point: " + r.stdout[-800:])
+
+    # a second auto steady numbered its labels from 1 again, and the first
+    # run's points could not be continued (#131)
+    r = run(["lecar.ode", "--keep-going", "-c", "use hopf", "-c", "auto set parmax=0.6 nmax=200",
+             "-c", "auto steady iapp", "-c", "set gk=2.4", "-c", "auto steady iapp",
+             "-c", "set gk=2", "-c", "auto from 2 periodic"], work)
+    second = r.stdout.split(">> set gk=2.4")[-1]
+    check("HB #6 at iapp = 0.315" in second and "HB #2 at" not in second
+          and "LP #12 at iapp = 0.248414" in second,
+          "a second run goes on numbering, and label 2 continues the first's Hopf point: "
+          + second[-800:])
+
+    # auto load took a diagram of another model (#131)
+    shutil.copy(examples / "fhn.ode", work)
+    run(["lecar.ode", "-c", "use hopf", "-c", "auto steady iapp", "-c", "auto save lecar.auto"],
+        work)
+    r = run(["fhn.ode", "--keep-going", "-c", "auto load lecar.auto"], work)
+    check("was not loaded: it is a diagram of a model with the variables V W and the "
+          "parameters iapp" in r.stdout, "auto load refuses another model: " + r.stdout[-600:])
+
+    # set took a name the model does not have without a word
+    r = run(["lecar.ode", "--keep-going", "-c", "set gna=1"], work)
+    check("error: unknown name gna" in r.stdout, "set refuses an unknown name: " + r.stdout[-400:])
 
     # fitdata reads the CSV that export writes (a header, commas)
     r = run(["lecar.ode", "--keep-going", "-c", "set iapp=0.1", "-c", "run",

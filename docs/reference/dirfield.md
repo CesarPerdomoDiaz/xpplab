@@ -60,8 +60,8 @@ the right of the `V` nullcline, the derivatives are (−1.38, 2.97): the
 arrow points up and to the left. At `V` = −0.5, `W` = 0.5, on the left,
 they are (−0.148, −0.669): down, and a little left.
 
-How to read it. Where an arrow crosses the red `V` nullcline it is
-vertical, and where it crosses the green `W` nullcline horizontal. Between
+Where an arrow crosses the `V` nullcline it is vertical. Where it
+crosses the `W` nullcline it is horizontal. Between
 the curves the arrows keep one of four directions, so the field and the
 nullclines together show a spike's path before any run: out to the right,
 up, back left along the top, and down to rest.

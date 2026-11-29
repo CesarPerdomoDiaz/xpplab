@@ -96,6 +96,7 @@ for (const [name, engine, options, viewport] of [
         await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("custom");
         await panel.getByLabel("End time").fill("2");
         await panel.getByLabel("Time step").fill("0.05");
+        await panel.getByLabel("Method").selectOption("rungekutta");
         const local = Buffer.from("# local-source-marker\r\nx'=-rate*x\r\npar rate=.5\r\ninit x=2\r\naux dbl=2*x\r\n@ total=60,dt=.5\r\ndone\r\n");
         const upload = panel.getByLabel("Open a local ODE file");
         await upload.setInputFiles({ name: "example.ode", mimeType: "text/plain", buffer: local });

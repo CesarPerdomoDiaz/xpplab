@@ -249,9 +249,11 @@ To do:
       provide reproducible profiling and raw numerical comparisons.
       The [compiled-engine design](docs/design/compiled-engine.md) defines
       a batch experiment and its bitwise acceptance checks.
-- [ ] A model builder that writes the `.ode` file. The public C source
-      handle and Python `ModelBuilder` support existing numeric parameter
-      and initial-condition edits, inspection and undo/redo. See the
+- [ ] A model builder that writes the `.ode` file. The desktop Editor,
+      public C source handle and Python `ModelBuilder` support existing
+      numeric parameter and initial-condition edits, inspection and
+      undo/redo. The [first-model tutorial](docs/learn/first-model.md)
+      demonstrates this workflow. See the
       [model-builder design](docs/design/model-builder.md) for later slices.
 - [ ] SBML and NeuroML import. See the
       [initial scope and conformance plan](docs/design/import.md).

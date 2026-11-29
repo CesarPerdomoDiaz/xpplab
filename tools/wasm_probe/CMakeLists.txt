@@ -8,7 +8,6 @@ add_subdirectory(../.. xpplab)
 
 add_executable(engine_probe probe.c)
 target_compile_features(engine_probe PRIVATE c_std_99)
-target_link_libraries(engine_probe PRIVATE xppengine)
 
 if(EMSCRIPTEN)
   # XPPAUT defines its own strupr and strlwr. Emscripten, like the MinGW
@@ -17,6 +16,7 @@ if(EMSCRIPTEN)
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h"
     -fno-pic
   )
+  target_link_libraries(engine_probe PRIVATE "-Wl,--whole-archive" xppengine "-Wl,--no-whole-archive")
   set_target_properties(engine_probe PROPERTIES SUFFIX ".mjs")
   target_link_options(engine_probe PRIVATE
     --no-entry
@@ -28,4 +28,6 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH
     -sSTACK_SIZE=4194304
   )
+else()
+  target_link_libraries(engine_probe PRIVATE xppengine)
 endif()

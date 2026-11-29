@@ -168,10 +168,12 @@ To do:
       from the mounted `.dmg` in CI; on the preview release
 - [ ] macOS notarization and Windows code signing (need developer accounts)
 - [x] Windows installer (CPack's NSIS, per user, no administrator rights):
-      Start menu entry, optional desktop shortcut, optional `.ode`
-      association, silent install and uninstall; unsigned, and not yet
-      attached to releases (`release.yml` needs to upload it)
-- [ ] Linux AppImage (CPack makes only the tarball; no AppImage yet)
+      Start menu entry, optional desktop shortcut, optional **Open with**
+      registration, silent install, upgrade and uninstall. The release
+      workflow stages the installer alongside the ZIP.
+- [ ] Linux AppImage build and distribution smoke tests (first release
+      workflow validation pending)
+- [ ] Authenticated application updates
 - [x] Publish on GitHub and PyPI
 - [ ] Contact Bard Ermentrout; announce on the xppaut-l list, comp-neuro
       and SIAM DS

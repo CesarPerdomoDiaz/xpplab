@@ -8,7 +8,7 @@ commands beyond the ones below.
 |---|---|
 | Windows 10 or 11, 64-bit | [Latest release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) for the installer if listed, or the [portable ZIP](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) |
 | macOS 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-macOS.dmg) |
-| Linux, x86-64 | [XPPLab-Linux-x86_64.tar.gz](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) |
+| Linux, x86-64 | [Latest release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) for the AppImage if listed, or the [tarball](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) |
 
 These links always give the newest release. Every release, with its notes
 and checksums, is on the
@@ -114,18 +114,19 @@ not start, run it from a terminal: the message says what is missing.
 
 ### AppImage
 
-The AppImage is the same folder in one file, for most distributions:
+Download `XPPLab-Linux-x86_64.AppImage` from the release's assets. On
+desktop Linux, mark the file as executable and open it. You can also run
+these commands:
 
 ```bash
-chmod +x XPP_Lab-*-x86_64.AppImage
-./XPP_Lab-*-x86_64.AppImage
+chmod +x XPPLab-Linux-x86_64.AppImage
+./XPPLab-Linux-x86_64.AppImage
 ```
 
-It needs FUSE 2 to mount itself. On a system without it (a container, or
-a minimal install), run it with
+If the system cannot mount the image with FUSE, use this command:
 
 ```bash
-./XPP_Lab-*-x86_64.AppImage --appimage-extract-and-run
+./XPPLab-Linux-x86_64.AppImage --appimage-extract-and-run
 ```
 
 or unpack it once with `--appimage-extract` and start

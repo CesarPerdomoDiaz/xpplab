@@ -14,6 +14,7 @@ DESKTOP = (
     "XPPLab-Windows-x64.zip",
     "XPPLab-macOS.dmg",
     "XPPLab-Linux-x86_64.tar.gz",
+    "XPPLab-Linux-x86_64.AppImage",
 )
 STABLE_VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 

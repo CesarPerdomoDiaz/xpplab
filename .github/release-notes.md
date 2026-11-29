@@ -10,7 +10,7 @@
 |---|---|---|
 | **Windows** 10 or 11, 64-bit | [XPPLab-Windows-x64.exe](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Windows-x64.exe) (installer) or [XPPLab-Windows-x64.zip](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Windows-x64.zip) | Run the installer, or unzip the zip anywhere and run `xpplab.exe`. If Windows says "Windows protected your PC", click *More info*, then *Run anyway*. |
 | **macOS** 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-macOS.dmg) | Open it and drag the app to *Applications*. On macOS 15 and later, open the app once, then click *Open Anyway* in *System Settings > Privacy & Security*. On macOS 14 and earlier, Control-click the app and choose *Open*. |
-| **Linux**, x86-64 (built on Ubuntu 22.04) | [XPPLab-Linux-x86_64.tar.gz](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Linux-x86_64.tar.gz) | `tar xzf XPPLab-Linux-x86_64.tar.gz`, then run `XPPLab-Linux-x86_64/xpplab`. |
+| **Linux**, x86-64 (built on Ubuntu 22.04) | [AppImage](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Linux-x86_64.AppImage) or [tarball](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/@TAG@/XPPLab-Linux-x86_64.tar.gz) | Mark the AppImage as executable and open it, or unpack the tarball and run `xpplab`. |
 
 The warnings appear because the apps are not yet signed with a paid certificate. The checksums at the end let you check a download.
 

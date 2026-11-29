@@ -201,10 +201,17 @@ jobs:
         run: |
           cd /tmp/pkg/XPPLab-Linux-x86_64
           sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$PWD/examples/lecar.ode" xvfb-run -a ./xpplab
+      - name: Build and start the Linux AppImage
+        run: |
+          tools/make_appimage.sh build
+          xvfb-run -a sh tests/appimage_check.sh build/XPPLab-Linux-x86_64.AppImage engine/xppaut/ode/lecar.ode
       - uses: actions/upload-artifact@v7
         with:
           name: app-linux
-          path: build/XPPLab-*.tar.gz
+          path: |
+            build/XPPLab-Linux-x86_64.tar.gz
+            build/XPPLab-Linux-x86_64.AppImage
+          if-no-files-found: error
 
   linux-distros:
     # The Linux package, unpacked and started on other distributions than
@@ -255,6 +262,9 @@ jobs:
           test -s shot.png
           # The console's own Python, really downloaded (curl here or wget).
           DISPLAY=:99 sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$PWD/examples/lecar.ode" ./xpplab
+          DISPLAY=:99 sh "$GITHUB_WORKSPACE/tests/appimage_check.sh" \
+            "$GITHUB_WORKSPACE/XPPLab-Linux-x86_64.AppImage" \
+            "$GITHUB_WORKSPACE/engine/xppaut/ode/lecar.ode"
 
   wheels:
     name: Wheel (${{ matrix.os }})

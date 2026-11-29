@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds XPP_Lab-<version>-x86_64.AppImage from the install tree that the
+# Builds XPPLab-Linux-x86_64.AppImage from the install tree that the
 # Linux tarball is made of (the CMake "app" component).
 #
 # usage: tools/make_appimage.sh BUILD_DIR [OUTPUT_DIR]
@@ -15,8 +15,11 @@ set -eu
 APPIMAGETOOL_VERSION=1.9.0
 APPIMAGETOOL_SHA256=46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1
 APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage
+RUNTIME_VERSION=20251108
+RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-x86_64
 
-[ $# -ge 1 ] || { echo "usage: $0 BUILD_DIR [OUTPUT_DIR]" >&2; exit 2; }
+[ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: $0 BUILD_DIR [OUTPUT_DIR]" >&2; exit 2; }
 src=$(cd "$(dirname "$0")/.." && pwd)
 build=$(cd "$1" && pwd)
 out=${2:-$build}
@@ -24,16 +27,14 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 [ "$(uname -m)" = x86_64 ] || { echo "only x86_64 is supported" >&2; exit 1; }
 
-version=$(sed -n 's/^CMAKE_PROJECT_VERSION:[A-Z]*=//p' "$build/CMakeCache.txt")
-[ -n "$version" ] || { echo "no version in $build/CMakeCache.txt" >&2; exit 1; }
-
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work"' 0
 appdir=$work/XPP_Lab.AppDir
 
 # The same files as the tarball, in one folder: the binaries find the engine,
 # SDL, examples/ and python/ beside themselves.
 cmake --install "$build" --component app --prefix "$appdir/usr/lib/xpplab"
+test -x "$appdir/usr/lib/xpplab/xpplab"
 mkdir -p "$appdir/usr/bin" "$appdir/usr/share/mime/packages" \
          "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/512x512/apps"
 ln -s ../lib/xpplab/xpplab "$appdir/usr/bin/xpplab"
@@ -48,10 +49,12 @@ cp "$src/app/resources/icon.png" "$appdir/.DirIcon"
 cp "$src/app/resources/icon.png" "$appdir/usr/share/icons/hicolor/512x512/apps/xpplab.png"
 
 tool=$work/appimagetool.AppImage
-curl -fsSL "$APPIMAGETOOL_URL" -o "$tool"
-echo "$APPIMAGETOOL_SHA256  $tool" | sha256sum -c -
+runtime=$work/runtime-x86_64
+curl -fsSL --retry 3 "$APPIMAGETOOL_URL" -o "$tool"
+curl -fsSL --retry 3 "$RUNTIME_URL" -o "$runtime"
+printf '%s  %s\n' "$APPIMAGETOOL_SHA256" "$tool" "$RUNTIME_SHA256" "$runtime" | sha256sum -c -
 chmod +x "$tool"
 
-file=$out/XPP_Lab-$version-x86_64.AppImage
-ARCH=x86_64 "$tool" --appimage-extract-and-run "$appdir" "$file"
+file=$out/XPPLab-Linux-x86_64.AppImage
+ARCH=x86_64 "$tool" --appimage-extract-and-run --runtime-file "$runtime" "$appdir" "$file"
 echo "$file"

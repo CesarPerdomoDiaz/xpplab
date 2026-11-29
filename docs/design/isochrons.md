@@ -2,7 +2,8 @@
 
 The C API implements asymptotic phase, planar isochrons and a
 phase-reduced model for two weakly coupled oscillators. The Python and
-MCP interfaces call this API. Desktop controls remain planned.
+MCP interfaces call this API. The desktop and batch command windows expose
+planar phase and isochrons of a stored cycle.
 The roadmap entry is *Isochrons and phase reduction* under M7.
 
 
@@ -326,6 +327,15 @@ prepare the cycle per call and return Python code to reproduce it.
 
 ### App (`app/src/app_analysis.c`, `ui_analysis.c`)
 
+The commands [phase](../reference/phase.md) and
+[isochrons](../reference/isochrons.md) use the current run and adjoint.
+A user with a known period can integrate one full period and use
+`prc stored` before either command. Analysis shows the isochrons on the
+state axes with the plotted run and can export them as CSV. The
+commands emit Python and the replay tests compare exported numbers.
+
+Planned controls:
+
 - *Averaging* gains **Isochrons**: draws the curves over the phase plane
   in the same plot as the cycle, with a count and a time limit;
   the command is `isochrons`. The asymptotic phase of a point is the
@@ -475,8 +485,8 @@ add `isochrons`, `phase` and `phasemodel` to the command tests and use
    against full simulations.
 4. **Python and MCP are implemented.** Both expose `asymptotic_phase`,
    `isochrons` and `phase_model` with reference documentation.
-5. **Desktop controls are planned.** Add the commands, the plot, the
-   echo lines and the app and replay tests.
+5. **The planar commands are implemented.** The desktop phase-plane
+   controls and phase model remain planned.
 6. **The phase tutorial is implemented.** It includes the Python guide,
    a notebook and examples of the desktop's adjoint and H function.
 7. **Later, optional**: isochrons on a grid (method C) as the stiff-model

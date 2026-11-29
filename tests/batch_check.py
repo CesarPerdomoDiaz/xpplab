@@ -100,6 +100,13 @@ with tempfile.TemporaryDirectory() as t:
           and "Write: open FILE.ode" in r.stdout, "layout, theme, open: " + r.stdout[-500:])
     check(">> whos" not in r.stdout, "quit ends the commands: " + r.stdout[-300:])
 
+    r = run(["lecar.ode", "--keep-going", "-c", "run",
+             "-c", "phase 0 0", "-c", "phase 0 nan",
+             "-c", "isochrons 2.5 1", "-c", "isochrons 4"], work)
+    check("error: write phase X Y" in r.stdout and
+          "error: write isochrons" in r.stdout and
+          "adjoint" in r.stdout, "phase commands refuse invalid inputs and a missing adjoint")
+
     # python with a wrong word said which Python was in use instead
     r = run(["lecar.ode", "--keep-going", "-c", "python bogus", "-c", "python",
              "-c", "serve x"], work)

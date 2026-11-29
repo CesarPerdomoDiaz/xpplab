@@ -1074,6 +1074,7 @@ class AnalysisMixin:
             (0.25, 0.0)
 
         See also:
+            [phase](../reference/phase.md) in the command window,
             [`isochrons`][xpplab.Model.isochrons] and
             [`phase_response`][xpplab.Model.phase_response].
         """
@@ -1132,6 +1133,7 @@ class AnalysisMixin:
             True
 
         See also:
+            [isochrons](../reference/isochrons.md) in the command window,
             [`asymptotic_phase`][xpplab.Model.asymptotic_phase] and
             [`phase_response`][xpplab.Model.phase_response].
         """

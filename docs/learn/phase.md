@@ -22,6 +22,7 @@ Copy this model into the desktop editor and press **Apply**, or use it
 as the text of `xs.Model.from_text` in Python.
 
 ```ode
+# lambda.ode
 par w=1.5,q=1.5
 g=1-x^2-y^2
 om=w+q*g
@@ -38,6 +39,22 @@ initial radius to see a trajectory converge to the unit circle. Run
 settling for 20 time units. Then run
 [`hfun X'-X; Y'-Y`](../reference/hfun.md) to explore diffusive coupling
 across both variables.
+
+With the initial conditions `x=1,y=0` from the example, the model is
+already on the unit circle. Run the following commands to store a full
+period of $2\pi/1.5$ before measuring [phase](../reference/phase.md) or
+plotting [isochrons](../reference/isochrons.md).
+
+```
+set x=1 y=0 total=4.1887902047863905 dt=0.0069813170079773175 nout=1 trans=0
+run
+prc stored
+phase 0.7 0.5
+isochrons 8 0.5
+```
+
+The command window reports about 0.135 cycles. The Analysis window
+draws the isochrons together with the stored run.
 
 ## Measure phase and draw isochrons
 

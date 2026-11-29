@@ -2,6 +2,7 @@
 #define XPP_ODE_SOURCE_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* Private source view for the model builder. Offsets refer to the original
  * bytes and use half-open ranges. This view does not load or validate a model. */
@@ -52,5 +53,33 @@ typedef struct {
  * xpp_ode_source_free(). */
 XppOdeSource *xpp_ode_source_read(const char *bytes, size_t length);
 void xpp_ode_source_free(XppOdeSource *source);
+
+typedef struct XppOdePatch XppOdePatch;
+
+typedef enum {
+  XPP_ODE_EDIT_OK,
+  XPP_ODE_EDIT_INVALID,
+  XPP_ODE_EDIT_NOT_FOUND,
+  XPP_ODE_EDIT_AMBIGUOUS,
+  XPP_ODE_EDIT_UNCHANGED,
+  XPP_ODE_EDIT_STALE,
+  XPP_ODE_EDIT_NO_MEMORY
+} XppOdeEditResult;
+
+/* Plan an edit of a single existing, unambiguous parameter or initial
+ * value. Only scalar decimal literals can be replaced. Names are matched
+ * case-insensitively, and supported declaration aliases share one scope. */
+XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeKind kind, const char *name,
+                                    const char *replacement, XppOdePatch **patch);
+
+/* Apply at the given revision and return an independent source view plus
+ * an inverse patch for revision + 1. The caller advances the revision on
+ * every text change, including manual edits and undo. Neither input is
+ * mutated. Outputs are null on failure. */
+XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revision,
+                                   const XppOdePatch *patch, XppOdeSource **edited,
+                                   XppOdePatch **inverse);
+void xpp_ode_patch_free(XppOdePatch *patch);
 
 #endif

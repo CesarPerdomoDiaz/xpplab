@@ -103,6 +103,7 @@ static void set_editor_text(App *a, const char *text) {
   }
   memcpy(a->editor, text, n + 1);
   a->editor_dirty = false;
+  a->editor_has_nul = false;
 }
 
 static void dir_of(const char *path, char *out, size_t len) {
@@ -254,6 +255,7 @@ void app_shutdown(App *a) {
   fig_free(&a->fg.fig);
   if (a->eng) xpp_instance_close(a->eng);
   a->eng = NULL;
+  app_builder_close(a);
   free(a->editor);
   free(a->log);
   free(a->echo.text);
@@ -517,6 +519,7 @@ static bool open_model(App *a, const char *path, bool run, const char *load_line
   }
   snprintf(a->model_name, sizeof a->model_name, "%s", base_of(path));
   set_editor_text(a, text);
+  a->editor_has_nul = memchr(text, '\0', len) != NULL;
   free(text);
   app_add_recent(a, a->model_path);
   outer = echo_begin(a);
@@ -673,6 +676,10 @@ static void copy_companions(const App *a, const char *copy) {
 }
 
 bool app_save_editor(App *a, const char *path) {
+  if (a->editor_has_nul) {
+    app_log(a, "error: the source has embedded NUL bytes and cannot be saved from the editor");
+    return false;
+  }
   FILE *f = app_fopen_utf8(path, "wb");
   if (!f) {
     app_log(a, "error: cannot write %s", path);

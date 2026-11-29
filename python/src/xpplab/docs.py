@@ -7,7 +7,7 @@ import webbrowser
 SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
-PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto save",
+PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto save", "builder",
          "auto load", "auto reset", "run", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",

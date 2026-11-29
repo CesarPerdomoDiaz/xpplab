@@ -237,6 +237,53 @@ static void snippets_menu(App *a) {
   }
 }
 
+static void builder_panel(App *a) {
+  if (!igCollapsingHeader_TreeNodeFlags("Model builder", ImGuiTreeNodeFlags_DefaultOpen)) return;
+  if (a->editor_has_nul) {
+    TextWrapped("This file contains NUL bytes. The editor shows only the text before the first NUL.");
+    return;
+  }
+  if (!app_builder_sync(a)) return;
+  if (ButtonW("Undo source edit", -1)) app_builder_history(a, false);
+  igSameLine(0, -1);
+  if (ButtonW("Redo source edit", -1)) app_builder_history(a, true);
+  igSameLine(0, -1);
+  DocButton(a, "builder");
+  xpp_engine_api *x = &a->builder_engine->api;
+  size_t count = x->xppe_model_items(a->builder);
+  if (!igBeginChild_Str("builder values", V2(0, 8 * igGetFrameHeightWithSpacing()),
+                        ImGuiChildFlags_Borders, 0)) {
+    igEndChild();
+    return;
+  }
+  bool edited = false;
+  for (size_t i = 0; i < count && !edited; ++i) {
+    XppeSourceItem item;
+    if (x->xppe_model_item(a->builder, i, &item) != XPPE_OK ||
+        (item.kind != XPPE_SOURCE_PARAMETER && item.kind != XPPE_SOURCE_INITIAL)) continue;
+    igPushID_Int((int)i);
+    for (size_t j = 0; j < item.field_count && !edited; ++j) {
+      XppeSourceField field;
+      if (x->xppe_model_field(a->builder, i, j, &field) != XPPE_OK) continue;
+      char name[APP_NAME_LEN], value[64], label[96];
+      size_t namesize = field.name.end - field.name.start;
+      size_t valuesize = field.value.end - field.value.start;
+      if (namesize >= sizeof name || valuesize >= sizeof value) continue;
+      snprintf(name, sizeof name, "%.*s", (int)namesize, a->editor + field.name.start);
+      snprintf(value, sizeof value, "%.*s", (int)valuesize, a->editor + field.value.start);
+      snprintf(label, sizeof label, "%s%s  (line %zu)", name,
+               item.kind == XPPE_SOURCE_INITIAL ? "(0)" : "", item.first_line);
+      igPushID_Int((int)j);
+      igSetNextItemWidth(8 * igGetFontSize());
+      if (igInputText(label, value, sizeof value, ImGuiInputTextFlags_EnterReturnsTrue, NULL, NULL))
+        edited = app_builder_edit(a, item.kind, name, value);
+      igPopID();
+    }
+    igPopID();
+  }
+  igEndChild();
+}
+
 void ui_editor(App *a) {
   int lines, i;
   float lh, gutter;
@@ -282,6 +329,8 @@ void ui_editor(App *a) {
     igPopStyleColor(1);
   }
 
+  builder_panel(a);
+
   /* Line numbers and text scroll together inside one child window. */
   lines = count_lines(a->editor);
   igPushFont(g_fonts.mono, 0.0f);
@@ -319,7 +368,8 @@ void ui_editor(App *a) {
     if (igInputTextMultiline("##text", a->editor, a->editor_cap,
                              V2(width, (lines + 2) * lh + 8),
                              ImGuiInputTextFlags_AllowTabInput |
-                                 ImGuiInputTextFlags_CallbackResize,
+                                 ImGuiInputTextFlags_CallbackResize |
+                                 (a->editor_has_nul ? ImGuiInputTextFlags_ReadOnly : 0),
                              resize_callback, a))
       a->editor_dirty = true;
     igPopStyleColor(3);

@@ -436,6 +436,11 @@ typedef struct App {
   char model_name[256];
   char *editor; /* the ODE file text being edited */
   size_t editor_cap;
+  xpp_instance *builder_engine;
+  XppeModelSource *builder;
+  char builder_path[1024];
+  bool builder_echo;
+  bool editor_has_nul;
   bool editor_dirty;
   char load_error[1024];
   int error_line; /* 1-based, or 0 when unknown */
@@ -540,6 +545,11 @@ bool app_open_text(App *a, const char *text, const char *name);
 bool app_derived_path(const App *a, const char *suffix, char *out, size_t len);
 bool app_apply_editor(App *a);  /* save the editor text and reload */
 bool app_save_editor(App *a, const char *path);
+bool app_builder_sync(App *a);
+bool app_builder_edit(App *a, int kind, const char *name, const char *value);
+bool app_builder_history(App *a, bool redo);
+bool app_builder_write(App *a, const char *path);
+void app_builder_close(App *a);
 /* Whether path is one of the examples that come with the app, which Save
    never overwrites: an edited example goes to a copy in Documents/XPP
    Lab, under the first free name that app_example_copy_path() gives. */

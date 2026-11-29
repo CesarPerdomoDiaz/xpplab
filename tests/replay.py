@@ -75,6 +75,9 @@ CASES = [
         "auto from 2 periodic", "export {out}/diagram.csv auto",
         "auto reset", "auto steady iapp", "export {out}/again.csv auto"]),
     # Counts are echoed as integers (nmax=600, not 600.0).
+    ("builder_source", "tests/models/logistic-builder.ode", [
+        "builder par RATE 1.25", "builder init x .75", "builder undo", "builder redo",
+        "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
@@ -383,7 +386,7 @@ def cells_equal(x, y):
 
 def compare(app_csv, py_csv):
     """None if the files hold the same numbers, else what differs."""
-    if py_csv.suffix == ".mat":
+    if py_csv.suffix in (".mat", ".ode"):
         if not py_csv.exists():
             return "%s: the script did not write it" % py_csv.name
         if py_csv.read_bytes() != app_csv.read_bytes():
@@ -549,6 +552,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     exported = sorted(list(d.glob("*.csv")) + list(d.glob("*.mat"))
                       + list(d.glob(UNICODE_DIR + "/*.mat"))
                       + list(d.glob(UNICODE_DIR + "/*.csv")))
+    if name == "builder_source":
+        edited = d / "edited.ode"
+        expected = model_file.read_bytes().replace(b".5,", b"1.25,").replace(b"x=1", b"x=.75")
+        if not edited.is_file() or edited.read_bytes() != expected:
+            problems.append("the builder should change only the selected scalar spans")
+        if edited.is_file():
+            exported.append(edited)
     if not exported:
         problems.append("the commands exported nothing")
     renamed = []

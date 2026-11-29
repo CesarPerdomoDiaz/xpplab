@@ -1,0 +1,152 @@
+#include "app.h"
+#include "file_utf8.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void app_builder_close(App *a) {
+  if (!a->builder_engine) return;
+  a->builder_engine->api.xppe_model_free(a->builder);
+  xpp_instance_close(a->builder_engine);
+  a->builder_engine = NULL;
+  a->builder = NULL;
+}
+
+bool app_builder_sync(App *a) {
+  if (a->editor_has_nul) {
+    app_log(a, "error: the source has embedded NUL bytes and cannot be edited in the builder");
+    return false;
+  }
+  if (!a->builder_engine) {
+    char error[256];
+    a->builder_engine = xpp_instance_open(a->engine_path, error, sizeof error);
+    if (!a->builder_engine) {
+      app_log(a, "error: cannot open the model builder: %s", error);
+      return false;
+    }
+  }
+  xpp_engine_api *x = &a->builder_engine->api;
+  size_t length = strlen(a->editor), last;
+  const char *source = x->xppe_model_text(a->builder, &last);
+  if (source && last == length && strcmp(a->builder_path, a->model_path) == 0 &&
+      memcmp(source, a->editor, length) == 0) return true;
+  XppeModelSource *draft;
+  if (x->xppe_model_parse(a->editor, length, &draft) != XPPE_OK) {
+    app_log(a, "error: %s", x->xppe_error());
+    return false;
+  }
+  x->xppe_model_free(a->builder);
+  a->builder = draft;
+  snprintf(a->builder_path, sizeof a->builder_path, "%s", a->model_path);
+  a->builder_echo = false;
+  return true;
+}
+
+static void echo_source(App *a) {
+  if (a->builder_echo) return;
+  static const char digits[] = "0123456789abcdef";
+  const unsigned char *source = (const unsigned char *)a->editor;
+  echo_line(a, "b = xs.ModelBuilder(bytes.fromhex(");
+  while (*source) {
+    char line[2049];
+    size_t offset = 0;
+    while (*source && offset + 2 < sizeof line) {
+      unsigned char c = *source++;
+      line[offset++] = digits[c >> 4];
+      line[offset++] = digits[c & 15];
+    }
+    line[offset] = '\0';
+    echo_line(a, "    \"%s\"", line);
+  }
+  if (!*a->editor) echo_line(a, "    \"\"");
+  echo_line(a, "))");
+  a->builder_echo = true;
+}
+
+static bool changed(App *a, int rc, bool outer, int kind, const char *name,
+                    const char *value, bool redo) {
+  xpp_engine_api *x = &a->builder_engine->api;
+  if (rc < 0) app_log(a, "error: %s", x->xppe_error());
+  if (rc <= 0) {
+    echo_end(a);
+    return false;
+  }
+  if (outer) {
+    echo_source(a);
+    if (name) {
+      char key[80], number[180];
+      echo_line(a, "b.%s(**{%s: %s})", kind == XPPE_SOURCE_PARAMETER ? "par" : "init",
+                echo_str(name, key, sizeof key), echo_str(value, number, sizeof number));
+    } else {
+      echo_line(a, "b.%s()", redo ? "redo" : "undo");
+    }
+  }
+  size_t length;
+  const char *text = x->xppe_model_text(a->builder, &length);
+  memcpy(a->editor, text, length);
+  a->editor[length] = '\0';
+  a->editor_dirty = true;
+  app_status(a, "Model source changed. Apply to reload and simulate.");
+  echo_end(a);
+  return true;
+}
+
+bool app_builder_edit(App *a, int kind, const char *name, const char *value) {
+  if (!app_builder_sync(a)) return false;
+  size_t length = strlen(a->editor), extra = strlen(value);
+  if (extra >= SIZE_MAX - length) return false;
+  if (length + extra + 1 > a->editor_cap) {
+    size_t cap = length + extra + 1;
+    char *buffer = realloc(a->editor, cap);
+    if (!buffer) {
+      app_log(a, "error: cannot enlarge the editor buffer");
+      return false;
+    }
+    a->editor = buffer;
+    a->editor_cap = cap;
+  }
+  xpp_engine_api *x = &a->builder_engine->api;
+  bool outer = echo_begin(a);
+  int rc = x->xppe_model_edit_number(a->builder, x->xppe_model_revision(a->builder),
+                                    kind, name, value);
+  return changed(a, rc, outer, kind, name, value, false);
+}
+
+bool app_builder_history(App *a, bool redo) {
+  if (!app_builder_sync(a)) return false;
+  xpp_engine_api *x = &a->builder_engine->api;
+  uint64_t revision = x->xppe_model_revision(a->builder);
+  bool outer = echo_begin(a);
+  int rc = redo ? x->xppe_model_redo(a->builder, revision)
+                : x->xppe_model_undo(a->builder, revision);
+  if (rc == 0) app_status(a, redo ? "No source edit to redo." : "No source edit to undo.");
+  return changed(a, rc, outer, 0, NULL, NULL, redo);
+}
+
+bool app_builder_write(App *a, const char *path) {
+  if (!app_builder_sync(a)) return false;
+  FILE *out = app_fopen_utf8(path, "wb");
+  if (!out) {
+    app_log(a, "error: cannot write %s", path);
+    return false;
+  }
+  bool ok = fputs(a->editor, out) != EOF;
+  ok = fclose(out) == 0 && ok;
+  if (!ok) {
+    app_log(a, "error: could not finish writing %s", path);
+    return false;
+  }
+  char absolute[2100], quoted[4300];
+  bool outer = echo_begin(a);
+  if (outer) {
+    echo_source(a);
+    echo_abs_path(path, absolute, sizeof absolute);
+    echo_line(a, "from pathlib import Path");
+    echo_line(a, "_ = Path(%s).write_bytes(b.source_bytes)",
+              echo_str(absolute, quoted, sizeof quoted));
+  }
+  echo_end(a);
+  app_log(a, "Wrote model draft to %s", path);
+  return true;
+}

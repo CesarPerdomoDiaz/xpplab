@@ -25,8 +25,10 @@ replays, including the new builder edit, undo, redo, export and run.
 The builder also replaces existing differential, map, fixed and auxiliary
 expressions. Seven model families matched hand-edited source and stored
 trajectories after an edit, undo and redo. The desktop offers five named
-starter models as independent editable copies. [Expression editor](https://github.com/CesarPerdomoDiaz/xpplab/pull/212) ·
-[New model templates](../reference/new.md)
+starter models as independent editable copies. The combined Windows
+build passed 48 exact desktop replays and preserved all 218 source
+fixtures. [Expression editor](https://github.com/CesarPerdomoDiaz/xpplab/pull/212) ·
+[Desktop templates](https://github.com/CesarPerdomoDiaz/xpplab/pull/214)
 
 The Bifurcation window can prepare a stable labelled AUTO orbit on a
 uniform grid. In Morris–Lecar the documented label 8 produced 401 rows,
@@ -79,9 +81,10 @@ writes ordinary XPPAUT source through Python, the command line and MCP.
 It passed all 231 eligible cases at the official suite's tolerances and
 refused 1,461 out-of-scope L3V2 files. The suite has another 131 cases
 without that variant. Native SBML import and NeuroML remain open.
-The package check builds and installs the development wheel before running
-the importer. The root build-directory exclusion is anchored so that the
-wheel includes `xpplab/builder.py`.
+The installed development wheel passed the full conformance check on
+Windows and Linux. The root build-directory exclusion is anchored so that
+the wheel includes `xpplab/builder.py`.
+[Linux wheel conformance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46289157054) ·
 [SBML compatibility and conformance](../design/import.md)
 
 The revised compiled-engine proposal uses the reproducible interpreter

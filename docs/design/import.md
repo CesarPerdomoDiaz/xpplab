@@ -151,9 +151,9 @@ Fixed here once; the converter, its tests and the app use them.
   and `TOLER`, not by the converter: the tests run with CVODE at
   `TOLER=1e-10`, `ATOL=1e-12` (or fixed-step Runge-Kutta with a small `DT`
   when the model has events; see the events section).
-- **Imported ids and names.** The id in the source is the *id*; the name in
-  the `.ode` file is the *name*. They are the same unless the id cannot be
-  used, and then the file says so in a comment (see Names).
+- **Imported ids and names.** The initial importer assigns short XPPAUT
+  names to SBML identifiers. The header of the generated `.ode` file
+  records each mapping, including renamed amount and concentration columns.
 
 
 ## What users get

@@ -143,6 +143,20 @@ The fixture does not add a development trust root to either installer.
 
 ## Installing an authenticated update
 
+The installer stages the extracted payload and its uninstaller in the
+installation directory before replacing active files. It keeps the prior
+files until the replacement completes. A failed replacement restores those
+files. If the installer stops during replacement, rerun the installer for
+that exact version to resume rollback. The pending state is in the
+`.xpplab-install` folder inside the installation directory. User files
+outside the package manifest are left in place.
+
+The optional `XPPS_INSTALLER_TEST_FAULTS=ON` build accepts the fault flags
+used by `tests/installer_check.py --fault-injection`. Ordinary packages
+omit those flags. The test covers a staging failure, a failed replacement,
+a Windows file lock taken after preflight and sudden process termination
+after the first replacements.
+
 Start with the per-user Windows installer. Check in a worker, respect
 the user's settings and wait until the app can exit safely. The update
 dialog should show both versions and the changes, offer postponement and

@@ -1890,10 +1890,12 @@ void app_command(App *a, const char *line_in) {
     } else if (!strcmp(action, "insert") && *skip_space(rest) && strlen(line_in) < sizeof line) {
       app_builder_insert(a, skip_space(rest));
       return;
-    } else if (!strcmp(action, "remove")) {
+    } else if (!strcmp(action, "remove") || !strcmp(action, "rename")) {
       char *kind = next_word(&rest), *name = next_word(&rest);
-      if (kind && name && !*skip_space(rest)) {
-        app_builder_remove(a, kind, name);
+      bool rename = !strcmp(action, "rename");
+      char *replacement = rename ? next_word(&rest) : NULL;
+      if (kind && name && (!rename || replacement) && !*skip_space(rest)) {
+        app_builder_manage(a, kind, name, replacement);
         return;
       }
     } else if ((!strcmp(action, "undo") || !strcmp(action, "redo")) && !*skip_space(rest)) {
@@ -1903,7 +1905,7 @@ void app_command(App *a, const char *line_in) {
       app_builder_write(a, skip_space(rest));
       return;
     }
-    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder remove KIND NAME, builder undo, builder redo or builder write FILE.ode");
+    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder remove KIND NAME, builder rename KIND NAME NEW_NAME, builder undo, builder redo or builder write FILE.ode");
   } else if (!strcmp(cmd, "save")) {
     char *p = skip_space(rest);
     if (*p)

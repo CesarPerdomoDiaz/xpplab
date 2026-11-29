@@ -87,6 +87,9 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
  * references in all supported statements. Opaque statements refuse removal. */
 XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revision,
                                     XppOdeKind kind, const char *name, XppOdePatch **patch);
+XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeKind kind, const char *name, const char *replacement,
+                                    XppOdePatch **patch);
 
 /* Apply at the given revision and return an independent source view plus
  * an inverse patch for revision + 1. The caller advances the revision on

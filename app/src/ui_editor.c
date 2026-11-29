@@ -283,29 +283,37 @@ static void builder_add(App *a) {
   igEndPopup();
 }
 
-static void builder_remove(App *a) {
-  static const struct { const char *label, *kind; } types[] = {
-    {"Differential equation", "ode"}, {"Map", "map"}, {"Parameter", "par"},
-    {"Initial value", "init"}, {"Auxiliary output", "aux"},
-    {"Fixed expression", "fixed"}, {"Integration setting", "option"},
-    {"Algebraic solver guess", "solve"},
+static void builder_manage(App *a) {
+  static const struct { const char *label, *kind; bool rename; } types[] = {
+    {"Differential equation", "ode", true}, {"Map", "map", true}, {"Parameter", "par", true},
+    {"Initial value", "init", false}, {"Auxiliary output", "aux", true},
+    {"Fixed expression", "fixed", true}, {"Integration setting", "option", false},
+    {"Algebraic solver guess", "solve", true},
   };
   static int selected;
-  static char name[APP_NAME_LEN];
-  if (igButton("Remove declaration…", V2(0, 0))) igOpenPopup_Str("Remove declaration", 0);
-  if (!igBeginPopup("Remove declaration", 0)) return;
+  static char name[APP_NAME_LEN], new_name[APP_NAME_LEN];
+  if (igButton("Manage declarations…", V2(0, 0))) igOpenPopup_Str("Manage declarations", 0);
+  if (!igBeginPopup("Manage declarations", 0)) return;
   if (igBeginCombo("Type", types[selected].label, 0)) {
     for (int i = 0; i < (int)(sizeof types / sizeof types[0]); ++i)
       if (igSelectable_Bool(types[i].label, i == selected, 0, V2(0, 0))) selected = i;
     igEndCombo();
   }
   igInputText("Name", name, sizeof name, 0, NULL, NULL);
+  if (types[selected].rename) igInputText("New name", new_name, sizeof new_name, 0, NULL, NULL);
   igBeginDisabled(!name[0]);
-  if (igButton("Remove", V2(0, 0)) && app_builder_remove(a, types[selected].kind, name)) {
-    name[0] = '\0';
+  bool edited = igButton("Remove", V2(0, 0)) && app_builder_manage(a, types[selected].kind, name, NULL);
+  igEndDisabled();
+  if (types[selected].rename) {
+    igSameLine(0, -1);
+    igBeginDisabled(!name[0] || !new_name[0]);
+    if (igButton("Rename", V2(0, 0))) edited = app_builder_manage(a, types[selected].kind, name, new_name);
+    igEndDisabled();
+  }
+  if (edited) {
+    name[0] = new_name[0] = '\0';
     igCloseCurrentPopup();
   }
-  igEndDisabled();
   igEndPopup();
 }
 
@@ -323,7 +331,7 @@ static void builder_panel(App *a) {
   DocButton(a, "builder");
   builder_add(a);
   igSameLine(0, -1);
-  builder_remove(a);
+  builder_manage(a);
   xpp_engine_api *x = &a->builder_engine->api;
   size_t count = x->xppe_model_items(a->builder);
   size_t rows = 0;

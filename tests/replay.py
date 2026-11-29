@@ -88,6 +88,7 @@ CASES = [
         "new blank", "builder insert x'=-k*x", "builder insert par k=2", "builder insert init x=3",
         "builder insert @ total=1", "builder insert aux square=x*x", "builder undo", "builder redo",
         "builder insert z'=-z", "builder insert init z=1", "builder remove ode Z", "builder undo", "builder redo",
+        "builder rename ode X statex", "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("synchronization", "tests/models/sync_clock.ode", [
         "set total=4.1887902047863905 dt=0.010471975511965976", "run", "prc stored",
@@ -595,7 +596,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             exported.append(edited)
     if name == "builder_blank":
         edited = d / "edited.ode"
-        expected = b"x'=-k*x\npar k=2\ninit x=3\n@ total=1\naux square=x*x\ndone\n"
+        expected = b"statex'=-k*statex\npar k=2\ninit statex=3\n@ total=1\naux square=statex*statex\ndone\n"
         if not edited.is_file() or edited.read_bytes() != expected:
             problems.append("the inserted declarations must precede the original terminator")
         if edited.is_file():

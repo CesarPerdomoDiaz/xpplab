@@ -612,16 +612,25 @@ static void skip_number(Cursor *c) {
   *c = exponent;
 }
 
-static bool expression_uses(const char *text, XppOdeSpan expression, const char *name) {
-  Cursor c = {text, expression.start, expression.end};
-  while (c.pos < c.end) {
-    char first = peek(c);
-    if (digit(first) || first == '.') skip_number(&c);
+static bool next_reference(Cursor *c, const char *name, XppOdeSpan *reference) {
+  while (c->pos < c->end) {
+    char first = peek(*c);
+    if (digit(first) || first == '.') skip_number(c);
     else if (ascii_letter(first)) {
-      if (name_matches(text, read_name(&c), name)) return true;
-    } else c.pos++;
+      XppOdeSpan word = read_name(c);
+      if (name_matches(c->bytes, word, name)) {
+        *reference = word;
+        return true;
+      }
+    } else c->pos++;
   }
   return false;
+}
+
+static bool expression_uses(const char *text, XppOdeSpan expression, const char *name) {
+  Cursor c = {text, expression.start, expression.end};
+  XppOdeSpan reference;
+  return next_reference(&c, name, &reference);
 }
 
 static XppOdeSpan removal_span(const XppOdeSource *source, XppOdeItem item, size_t index) {
@@ -671,10 +680,12 @@ XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revis
   if (declaration) {
     for (size_t i = 0; i < source->item_count; ++i) {
       XppOdeItem item = source->items[i];
-      if (i == owner || item.kind == XPP_ODE_PARAMETER || item.kind == XPP_ODE_INITIAL) continue;
+      if (i == owner || item.kind == XPP_ODE_PARAMETER) continue;
       for (size_t j = 0; j < item.field_count; ++j) {
-        XppOdeSpan value = source->fields[item.first_field + j].value;
-        if (expression_uses(source->bytes, value, name)) return XPP_ODE_EDIT_REFERENCED;
+        XppOdeField field = source->fields[item.first_field + j];
+        if (state && item.kind == XPP_ODE_INITIAL && name_matches(source->bytes, field.name, name))
+          continue;
+        if (expression_uses(source->bytes, field.value, name)) return XPP_ODE_EDIT_REFERENCED;
       }
     }
   }
@@ -689,6 +700,127 @@ XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revis
                         second.end - first.start, source->bytes + first.end, second.start - first.end);
   }
   return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
+}
+
+typedef struct {
+  XppOdeSpan *spans;
+  size_t count, capacity;
+} References;
+
+static bool remember_reference(References *refs, XppOdeSpan span) {
+  if (refs->count == refs->capacity) {
+    XppOdeSpan *spans = grow(refs->spans, &refs->capacity, sizeof *spans);
+    if (!spans) return false;
+    refs->spans = spans;
+  }
+  refs->spans[refs->count++] = span;
+  return true;
+}
+
+static XppOdeEditResult rename_references(const XppOdeSource *source, XppOdeKind kind,
+                                         const char *name, const char *replacement,
+                                         References *refs) {
+  bool state = kind == XPP_ODE_DIFFERENTIAL || kind == XPP_ODE_MAP;
+  bool found = false, named_initial = false;
+  size_t old_size = strlen(name), new_size = strlen(replacement);
+  bool same_symbol = name_matches(replacement, (XppOdeSpan){0, new_size}, name);
+  for (size_t i = 0; i < source->item_count; ++i) {
+    XppOdeItem item = source->items[i];
+    if (item.kind == XPP_ODE_DONE) break;
+    if (item.kind == XPP_ODE_OPAQUE) return XPP_ODE_EDIT_AMBIGUOUS;
+    bool definition = declaration_scope(item.kind) == XPP_ODE_FIXED;
+    size_t before = refs->count;
+    for (size_t j = 0; j < item.field_count; ++j) {
+      XppOdeField f = source->fields[item.first_field + j];
+      bool matches = name_matches(source->bytes, f.name, name);
+      bool initial = item.kind == XPP_ODE_INITIAL;
+      if (!matches && (definition || initial) && name_matches(source->bytes, f.name, replacement))
+        return XPP_ODE_EDIT_AMBIGUOUS;
+      if (matches && definition) {
+        if (found || item.kind != kind) return XPP_ODE_EDIT_AMBIGUOUS;
+        found = true;
+        if (!remember_reference(refs, f.name)) return XPP_ODE_EDIT_NO_MEMORY;
+      }
+      if (matches && initial) {
+        if (named_initial || !state) return XPP_ODE_EDIT_AMBIGUOUS;
+        named_initial = true;
+        if (!remember_reference(refs, f.name)) return XPP_ODE_EDIT_NO_MEMORY;
+      }
+      Cursor value = {source->bytes, f.value.start, f.value.end};
+      XppOdeSpan reference;
+      if (!same_symbol && expression_uses(source->bytes, f.value, replacement))
+        return XPP_ODE_EDIT_AMBIGUOUS;
+      while (next_reference(&value, name, &reference)) {
+        Cursor following = value;
+        skip_space(&following);
+        if (peek(following) == '(' || peek(following) == '\'') return XPP_ODE_EDIT_AMBIGUOUS;
+        if (item.kind == XPP_ODE_OPTION && !(state &&
+            (word_is(source->bytes, f.name, "xp") || word_is(source->bytes, f.name, "yp") ||
+             word_is(source->bytes, f.name, "zp") || word_is(source->bytes, f.name, "poivar"))))
+          return XPP_ODE_EDIT_AMBIGUOUS;
+        if (!remember_reference(refs, reference)) return XPP_ODE_EDIT_NO_MEMORY;
+      }
+    }
+    if (refs->count != before && new_size > old_size) {
+      size_t line = item.source.end - item.source.start;
+      if (line > SOURCE_DECLARATION_MAX || refs->count - before >
+          (SOURCE_DECLARATION_MAX - line) / (new_size - old_size)) return XPP_ODE_EDIT_INVALID;
+    }
+  }
+  return found ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NOT_FOUND;
+}
+
+XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeKind kind, const char *name, const char *replacement,
+                                    XppOdePatch **patch) {
+  if (!patch) return XPP_ODE_EDIT_INVALID;
+  *patch = NULL;
+  if (!source || !name || !replacement || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_SOLVE ||
+      declaration_scope(kind) != XPP_ODE_FIXED || kind == XPP_ODE_RESIDUAL)
+    return XPP_ODE_EDIT_INVALID;
+  Cursor old = {name, 0, strlen(name)}, next = {replacement, 0, strlen(replacement)};
+  if (!symbol_name(read_name(&old)) || old.pos != old.end ||
+      !symbol_name(read_name(&next)) || next.pos != next.end ||
+      word_is(replacement, (XppOdeSpan){0, next.end}, "t")) return XPP_ODE_EDIT_INVALID;
+
+  References refs = {0};
+  XppOdeEditResult result = rename_references(source, kind, name, replacement, &refs);
+  if (result != XPP_ODE_EDIT_OK) {
+    free(refs.spans);
+    return result;
+  }
+  size_t start = refs.spans[0].start, end = refs.spans[refs.count - 1].end;
+  size_t preserved = end - start - old.end * refs.count;
+  if (refs.count > (SIZE_MAX - preserved) / next.end) {
+    free(refs.spans);
+    return XPP_ODE_EDIT_NO_MEMORY;
+  }
+  size_t length = preserved + next.end * refs.count;
+  char *changed = malloc(length);
+  if (!changed) {
+    free(refs.spans);
+    return XPP_ODE_EDIT_NO_MEMORY;
+  }
+  size_t pos = start, written = 0;
+  for (size_t i = 0; i < refs.count; ++i) {
+    XppOdeSpan span = refs.spans[i];
+    size_t unchanged = span.start - pos;
+    memcpy(changed + written, source->bytes + pos, unchanged);
+    written += unchanged;
+    memcpy(changed + written, replacement, next.end);
+    written += next.end;
+    pos = span.end;
+  }
+  if (length == end - start && memcmp(changed, source->bytes + start, length) == 0) {
+    result = XPP_ODE_EDIT_UNCHANGED;
+  } else {
+    *patch = make_patch(revision, source->length, start, source->bytes + start, end - start,
+                        changed, length);
+    if (!*patch) result = XPP_ODE_EDIT_NO_MEMORY;
+  }
+  free(changed);
+  free(refs.spans);
+  return result;
 }
 
 XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revision,

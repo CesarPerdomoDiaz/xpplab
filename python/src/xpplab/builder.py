@@ -266,6 +266,35 @@ class ModelBuilder:
             raise ValueError("the declaration name contains a NUL byte")
         return self._command("xppe_model_remove", _KINDS.index(kind), name.encode("utf-8"))
 
+    def rename(self, kind: str, name: str, new_name: str) -> bool:
+        r"""Rename a definition and the references the builder can identify.
+
+        Args:
+            kind: ``ode``, ``map``, ``par``, ``aux``, ``fixed`` or ``solve``.
+            name: Existing declaration name.
+            new_name: Destination spelling. Matching ignores case.
+
+        Returns:
+            True after a change. The rename is a single undo step.
+
+        Raises:
+            EngineError: The definition is absent or a collision, opaque
+                statement, or ambiguous reference prevents renaming.
+
+        Examples:
+            >>> with xs.ModelBuilder("x'=-rate*x\npar rate=1\ndone\n") as b:
+            ...     b.rename("par", "rate", "decay")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`undo`][xpplab.ModelBuilder.undo].
+        """
+        if "\0" in name or "\0" in new_name:
+            raise ValueError("the declaration name contains a NUL byte")
+        return self._command("xppe_model_rename", _KINDS.index(kind), name.encode("utf-8"),
+                             new_name.encode("utf-8"))
+
     def undo(self) -> bool:
         r"""Undo the most recent edit and return whether anything changed.
 

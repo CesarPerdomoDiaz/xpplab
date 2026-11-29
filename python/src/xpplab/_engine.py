@@ -217,6 +217,8 @@ _SIGNATURES = {
                                 ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     "xppe_model_insert": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_char_p], ctypes.c_int),
     "xppe_model_remove": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int, ctypes.c_char_p], ctypes.c_int),
+    "xppe_model_rename": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int, ctypes.c_char_p,
+                            ctypes.c_char_p], ctypes.c_int),
     "xppe_model_edit_expression": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_size_t,
                                     ctypes.c_char_p], ctypes.c_int),
     "xppe_model_undo": ([ctypes.c_void_p, ctypes.c_uint64], ctypes.c_int),

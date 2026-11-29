@@ -15,9 +15,7 @@ if(EMSCRIPTEN)
   # headers, declares functions of the same names with different signatures.
   target_compile_options(xppengine_obj PRIVATE
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h"
-    -UHAVEDLL
     -fno-pic
-    -O0
   )
   set_target_properties(engine_probe PROPERTIES SUFFIX ".mjs")
   target_link_options(engine_probe PRIVATE

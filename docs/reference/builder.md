@@ -1,6 +1,6 @@
 # builder
 
-Edit the scalar declarations in the `.ode` source draft.
+Edit scalar declarations and expressions in the `.ode` source draft.
 
 ## Syntax
 
@@ -8,6 +8,7 @@ Edit the scalar declarations in the `.ode` source draft.
 builder
 builder par NAME VALUE
 builder init NAME VALUE
+builder expression LINE FORMULA
 builder undo
 builder redo
 builder write FILE.ode
@@ -20,7 +21,9 @@ model and simulate it, or use **Undo source edit** and **Redo source edit**.
 ## Description
 
 The builder edits an existing parameter or initial condition exactly
-where it is declared. It keeps the rest of the source, including comments,
+where it is declared. For a differential equation, map, fixed quantity
+or auxiliary, it replaces the expression at the displayed source line.
+It keeps the rest of the source, including comments,
 spacing and opaque statements. `builder write` writes a copy of the draft
 and leaves the original file and loaded model in place.
 
@@ -50,6 +53,8 @@ with xs.ModelBuilder.from_file("logistic.ode") as draft:
 
 Names ignore case. Use a finite decimal value in the source form,
 including scientific notation such as `1.25e-2`.
+Use a single-line expression with no leading or trailing space. XPPAUT
+checks the edited formula when the model is opened or applied.
 
 ## Results
 
@@ -64,10 +69,9 @@ source revision.
 
 ## Tips
 
-Use the source editor to add new declarations or change equations.
-Use the builder when a parameter or initial value already has a unique
-numeric declaration. To inspect another copy, export the current draft
-before opening a different model.
+Use the source editor to add new declarations or make multiline edits.
+To inspect another copy, export the current draft before opening a
+different model.
 
 ## Algorithms
 
@@ -81,6 +85,7 @@ An inverse patch restores the original bytes.
 | --- | --- |
 | Duplicate declaration or opaque source may define the value | Resolve the declaration explicitly in the source editor. |
 | Expression used as an initial value | Edit the expression in the source editor. |
+| No editable expression at this line | Check the line number. Use the source editor for continued lines and statements with inline comments or array notation. |
 | Embedded NUL bytes | Read or export the original bytes in Python. The desktop text buffer shows only the prefix it can display. |
 
 ## References

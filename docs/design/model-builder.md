@@ -532,8 +532,10 @@ beside the fixture when adding it.
    editor revision and old bytes and returns an inverse for the next
    revision. The independent public source handle in `xppe.h` owns its
    revision and history.
-   Python's `ModelBuilder` exposes the scalar slice and loads a snapshot
-   from the edited bytes. Insertion and expression edits are later steps.
+   Python's `ModelBuilder` exposes scalar edits and can load a snapshot
+   from the edited bytes. A line-based edit replaces the right-hand side
+   of a recognized single-line differential, map, fixed or auxiliary
+   declaration. Insertion is a later step.
 2. **Python: `xpplab.ModelBuilder`** (`python/src/xpplab/builder.py`,
    `__init__.py`, the reference page): the first editable scalar slice,
    comparison fixtures for decay and logistic growth, and source checks
@@ -543,13 +545,14 @@ beside the fixture when adding it.
    locations. Needs 1.
 4. **App: editing, the commands and the echo** (`app_builder.c`,
    `commands.c`, `echo.c`, `tests/app_check.py`, `tests/replay.py`): scalar
-   edits and Undo, with tests for stale actions, byte identity and replay.
+   and expression edits in the existing Editor, with a shared Undo stack
+   and tests for stale actions, byte identity and replay.
    Needs 2 and 3.
 5. **App: a blank form and the first-model tutorial** (`app_new_model`, the
    *New* menu). Needs 4.
 6. **Documentation** (`docs/manual/builder.md`, `odefile.md`, `mkdocs.yml`,
    the Help index): cover the verified form and its source limits.
-7. **Later slices:** add maps and other declaration forms with their own
+7. **Later slices:** add insertion and other declaration forms with their own
    fixtures and replay actions. DAE editing, arrays, whole-model renaming,
    removing or reordering declarations, and an MCP editing tool each need
    their own design review before implementation.

@@ -55,3 +55,45 @@ def test_ambiguous_or_opaque_draft_remains_unchanged():
         assert draft.items[0].kind == "other"
         with pytest.raises(UnicodeDecodeError):
             _ = draft.text
+
+
+def test_expression_edits_preserve_source_and_replay_history():
+    raw = (b"# oscillator\r\ndx/dt = y  \r\ny'= -x\n"
+           b"energy = x*x+y*y\r\naux rad = sqrt(energy)\n"
+           b"init x=1,y=0\n@ dt=.01,total=2\ndone\nlegacy trailer")
+    with xs.ModelBuilder(raw) as draft:
+        assert not draft.expression(3, "-x")
+        assert draft.expression(2, "2*y")
+        assert draft.expression(3, "-2*x")
+        edited = raw.replace(b"= y  ", b"= 2*y  ").replace(b"= -x", b"= -2*x")
+        assert draft.source_bytes == edited
+        assert draft.expression(4, "x^2 + y^2")
+        assert draft.expression(5, "energy - 1")
+        assert draft.undo() and draft.undo()
+        assert draft.source_bytes == edited
+        assert draft.redo() and draft.redo()
+        revised = edited.replace(b"x*x+y*y", b"x^2 + y^2").replace(b"sqrt(energy)", b"energy - 1")
+        assert draft.source_bytes == revised
+        with draft.model() as model:
+            run = model.run()
+            assert run["X"][-1] == pytest.approx(math.cos(4), abs=2e-5)
+            assert run["Y"][-1] == pytest.approx(-math.sin(4), abs=2e-5)
+            assert run["RAD"][-1] == pytest.approx(0, abs=2e-5)
+        for expression in ("", " y", "y ", "y\npar k=2", "y [1]", "y;done", "y\\", "x" * 1100):
+            with pytest.raises(xs.EngineError, match="single, bounded expression"):
+                draft.expression(2, expression)
+        for line in (1, 6, 9, 10, 99):
+            with pytest.raises(xs.EngineError, match="no editable expression"):
+                draft.expression(line, "y")
+        assert draft.source_bytes == revised
+
+
+def test_edit_map_expression_and_reject_unsupported_source():
+    raw = b"x(t+1)=x/2\ninit x=1\n@ meth=discrete,dt=1,total=4\ndone\nx'=0\n"
+    with xs.ModelBuilder(raw) as draft:
+        with pytest.raises(xs.EngineError, match="no editable expression"):
+            draft.expression(5, "1")
+        assert draft.expression(1, "x/4")
+        with draft.model() as model:
+            run = model.run()
+            assert run["X"][-1] == pytest.approx(4.0 ** -run["T"][-1])

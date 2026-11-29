@@ -39,6 +39,7 @@ extern "C" {
   X(int, xppe_model_field, (const XppeModelSource *, size_t, size_t, XppeSourceField *)) \
   X(uint64_t, xppe_model_revision, (const XppeModelSource *))                  \
   X(int, xppe_model_edit_number, (XppeModelSource *, uint64_t, int, const char *, const char *)) \
+  X(int, xppe_model_edit_expression, (XppeModelSource *, uint64_t, size_t, const char *)) \
   X(int, xppe_model_undo, (XppeModelSource *, uint64_t))                        \
   X(int, xppe_model_redo, (XppeModelSource *, uint64_t))                        \
   X(int, xppe_count, (int))                                                   \

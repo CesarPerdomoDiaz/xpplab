@@ -18,6 +18,40 @@ $(\theta-q\log r-\theta_0)/(2\pi)$ modulo 1. The reference angle
 $\theta_0$ is the angle at the first saved point of the one-period run.
 For $q=0$ the isochrons are rays. For $q=1.5$ they are logarithmic spirals.
 
+### Explore the radial clock
+
+Change the shear $q$ to straighten or bend the isochron. Advance the
+elapsed time and compare the state with the point on the unit cycle that
+has the same phase. The demonstration evaluates the exact solution with
+$w=1.5$ and reference angle zero.
+
+<section class="phase-clock" data-phase-clock hidden aria-label="Interactive radial clock">
+  <div class="phase-clock__controls">
+    <label>Shear <i>q</i> <span data-value="shear" aria-hidden="true"></span>
+      <input data-clock="shear" type="range" min="-2" max="2" step="0.1" value="1.5">
+    </label>
+    <label>Initial radius <span data-value="radius" aria-hidden="true"></span>
+      <input data-clock="radius" type="range" min="0.25" max="1.65" step="0.05" value="1.5">
+    </label>
+    <label>Initial angle (degrees) <span data-value="angle" aria-hidden="true"></span>
+      <input data-clock="angle" type="range" min="0" max="360" step="5" value="90">
+    </label>
+    <label>Elapsed time (periods) <span data-value="elapsed" aria-hidden="true"></span>
+      <input data-clock="elapsed" type="range" min="0" max="1" step="0.02" value="0">
+    </label>
+  </div>
+  <p class="phase-clock__legend">
+    <span class="phase-clock__orbit">Unit cycle</span>
+    <span class="phase-clock__isochron">Isochron</span>
+    <span class="phase-clock__state">State</span>
+    <span class="phase-clock__match">Same-phase point on cycle</span>
+  </p>
+  <canvas width="560" height="390" role="img" aria-label="Phase plane of the radial clock"></canvas>
+  <output aria-live="polite"></output>
+</section>
+
+## Run the clock in XPP Lab
+
 Copy this model into the desktop editor and press **Apply**, or use it
 as the text of `xs.Model.from_text` in Python.
 

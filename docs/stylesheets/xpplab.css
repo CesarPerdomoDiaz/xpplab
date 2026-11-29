@@ -22,6 +22,94 @@
   width: 1.7rem;
 }
 
+/* The radial-clock lesson. */
+.phase-clock {
+  --phase-clock-axes: #a4abbb;
+  --phase-clock-orbit: #25334d;
+  --phase-clock-isochron: #007d75;
+  --phase-clock-state: #a74c06;
+  padding: 0.8rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.35rem;
+}
+
+[data-md-color-scheme="slate"] .phase-clock {
+  --phase-clock-axes: #5d6680;
+  --phase-clock-orbit: #e8ecff;
+  --phase-clock-isochron: #60d8c9;
+  --phase-clock-state: #ffbb75;
+}
+
+.phase-clock__controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 1.2rem;
+}
+
+@media (max-width: 35rem) {
+  .phase-clock__controls {
+    grid-template-columns: 1fr;
+  }
+}
+
+.phase-clock__controls input {
+  display: block;
+  width: 100%;
+  accent-color: var(--phase-clock-isochron);
+}
+
+.phase-clock__controls span {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-clock canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+.phase-clock__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.85rem;
+  font-size: 0.7rem;
+}
+
+.phase-clock__legend span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: 0.15em;
+  width: 0.7rem;
+  margin-right: 0.25rem;
+  border-top: 2px solid var(--phase-clock-isochron);
+}
+
+.phase-clock__legend .phase-clock__orbit::before {
+  border-top: 2px dashed var(--phase-clock-orbit);
+}
+
+.phase-clock__legend .phase-clock__state::before,
+.phase-clock__legend .phase-clock__match::before {
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 2px solid var(--phase-clock-orbit);
+  border-radius: 50%;
+  vertical-align: 0;
+}
+
+.phase-clock__legend .phase-clock__state::before {
+  border-color: var(--phase-clock-state);
+  background: var(--phase-clock-state);
+}
+
+.phase-clock output {
+  display: block;
+  margin-block-start: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- The home page ---------------------------------------------------- */
 
 .xl-hero {

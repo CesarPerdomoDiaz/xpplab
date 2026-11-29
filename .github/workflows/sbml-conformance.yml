@@ -7,6 +7,7 @@ on:
       - ".github/workflows/sbml-conformance.yml"
       - "python/src/xpplab/sbml.py"
       - "python/tests/test_sbml.py"
+      - "pyproject.toml"
       - "tools/sbml_*.py"
       - "engine/**"
 
@@ -18,19 +19,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      PYTHONPATH: python/src
-      XPPLAB_ENGINE: ${{ github.workspace }}/build/engine/libxppe.so
       SBML_REVISION: cf38585fac5de8e0e90112febb62851ee2181816
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Build the XPPAUT engine and install the Python test dependencies
+      - name: Build and install the development wheel
         run: |
-          python -m pip install numpy pytest python-libsbml==5.21.2
-          cmake -S . -B build -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
-          cmake --build build --target xppe --parallel 2
+          python -m pip install build numpy pytest python-libsbml==5.21.2
+          python -m build --wheel --outdir build/dist -Ccmake.define.XPPS_BUILD_APP=OFF
+          python -m pip install --no-deps build/dist/xpplab-*.whl
       - name: Fetch the pinned official semantic suite
         run: |
           git init build/sbml-test-suite
@@ -41,6 +40,7 @@ jobs:
           test "$(git -C build/sbml-test-suite rev-parse HEAD)" = "$SBML_REVISION"
       - name: Compare the official references and run the independent analytic fixture
         run: |
+          xpplab-import build/sbml-test-suite/cases/semantic/00001/00001-sbml-l3v2.xml --out build/imported.ode
           python tools/sbml_conformance.py build/sbml-test-suite/cases/semantic build/sbml-conformance.json
           python -m pytest -q python/tests/test_sbml.py
       - uses: actions/upload-artifact@v7

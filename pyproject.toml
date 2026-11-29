@@ -65,7 +65,8 @@ wheel.py-api = "py3"
 cmake.build-type = "Release"
 build.targets = ["xppe"]
 install.components = ["python"]
-sdist.exclude = ["build*", "tests/golden", "docs/_build", ".github"]
+# Anchor the build directory pattern so it keeps xpplab/builder.py.
+sdist.exclude = ["/build*/", "tests/golden", "docs/_build", ".github"]
 
 [tool.scikit-build.cmake.define]
 XPPS_BUILD_TESTS = "OFF"

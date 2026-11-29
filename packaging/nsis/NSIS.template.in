@@ -32,6 +32,7 @@ Var PayloadName
 Var FailStage
 Var FailReplace
 Var StopReplace
+Var PauseReplace
 Var ReplacementCount
 !endif
 
@@ -88,6 +89,30 @@ FunctionEnd
   StrCpy $PayloadName "${PATH}"
   Call RestorePayloadFile
   IfErrors recovery_failed
+!macroend
+
+!macro RemoveStagedFile FILE
+  ${If} ${FileExists} "${FILE}"
+    Delete "${FILE}"
+    IfErrors recovery_failed
+  ${EndIf}
+!macroend
+
+!macro RemoveStagedDirectory DIRECTORY
+  ${If} ${FileExists} "${DIRECTORY}\*"
+    RMDir "${DIRECTORY}"
+    IfErrors recovery_failed
+  ${EndIf}
+!macroend
+
+!macro CleanPayload PATH
+  !insertmacro RemoveStagedFile "$TransactionDir\stage\${PATH}"
+  !insertmacro RemoveStagedFile "$TransactionDir\backup\${PATH}"
+!macroend
+
+!macro CleanPayloadDirectory PATH
+  !insertmacro RemoveStagedDirectory "$TransactionDir\stage\${PATH}"
+  !insertmacro RemoveStagedDirectory "$TransactionDir\backup\${PATH}"
 !macroend
 
 Function InstallPayloadFile
@@ -152,11 +177,17 @@ Function RecoverPayload
   ${EndIf}
   ; The owner marker identifies a staging directory created by this installer.
   SetOutPath "$INSTDIR"
-  RMDir /r "$TransactionDir\stage"
-  RMDir /r "$TransactionDir\backup"
+  !insertmacro ForEachPayload CleanPayload
+  !insertmacro ForEachPayloadDirectory CleanPayloadDirectory
+  !insertmacro RemoveStagedDirectory "$TransactionDir\stage"
+  !insertmacro RemoveStagedDirectory "$TransactionDir\backup"
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  !insertmacro RemoveStagedFile "$TransactionDir\.test-waiting"
+  !insertmacro RemoveStagedFile "$TransactionDir\.test-continue"
+!endif
   Delete "$TransactionDir\.version-${VERSION}"
+  IfErrors recovery_failed
   RMDir "$TransactionDir"
-  ClearErrors
   Return
 recovery_failed:
   SetErrors
@@ -229,6 +260,25 @@ Section "XPP Lab (required)" SecCore
   FileOpen $0 "$TransactionDir\.ready" w
   IfErrors payload_failed
   FileClose $0
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  ; Let the acceptance test take a real file lock after preflight.
+  ${If} $PauseReplace == "1"
+    FileOpen $0 "$TransactionDir\.test-waiting" w
+    IfErrors payload_failed
+    FileClose $0
+    StrCpy $0 0
+    ${While} $0 < 600
+      ${If} ${FileExists} "$TransactionDir\.test-continue"
+        ${Break}
+      ${EndIf}
+      Sleep 20
+      IntOp $0 $0 + 1
+    ${EndWhile}
+    ${IfNot} ${FileExists} "$TransactionDir\.test-continue"
+      Goto payload_failed
+    ${EndIf}
+  ${EndIf}
+!endif
   !insertmacro ForEachPayload InstallPayload
   Delete "$TransactionDir\.ready"
   IfErrors payload_failed
@@ -300,6 +350,7 @@ Function .onInit
   ${GetOptions} $R0 "/FAILSTAGE=" $FailStage
   ${GetOptions} $R0 "/FAILREPLACE=" $FailReplace
   ${GetOptions} $R0 "/STOPREPLACE=" $StopReplace
+  ${GetOptions} $R0 "/PAUSEREPLACE=" $PauseReplace
   StrCpy $ReplacementCount 0
 !endif
   ClearErrors

@@ -153,8 +153,9 @@ outside the package manifest are left in place.
 
 The optional `XPPS_INSTALLER_TEST_FAULTS=ON` build accepts the fault flags
 used by `tests/installer_check.py --fault-injection`. Ordinary packages
-omit those flags. The test covers a staging failure, a failed replacement
-and sudden process termination after the first replacements.
+omit those flags. The test covers a staging failure, a failed replacement,
+a Windows file lock taken after preflight and sudden process termination
+after the first replacements.
 
 Start with the per-user Windows installer. Check in a worker, respect
 the user's settings and wait until the app can exit safely. The update

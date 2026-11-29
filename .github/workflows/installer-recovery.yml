@@ -1,0 +1,73 @@
+name: Windows installer recovery
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/windows-update-rollback]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-nsis
+            mingw-w64-ucrt-x86_64-python
+      - name: Package the fault-enabled candidate
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF -DXPPS_INSTALLER_TEST_FAULTS=ON
+          cmake --build build
+          cd build && cpack -G NSIS
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Upgrade and recover as a new standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:SystemDrive 'xpplab-rollback-acceptance'
+          New-Item -ItemType Directory $scratch | Out-Null
+          $release = 'https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0'
+          $baseline = Join-Path $scratch 'XPPLab-0.2.0.exe'
+          Invoke-WebRequest "$release/XPPLab-Windows-x64.exe" -OutFile $baseline
+          $manifest = (Invoke-WebRequest "$release/SHA256SUMS").Content
+          if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
+          $match = [regex]::Match($manifest, '(?m)^([a-f0-9]{64})  XPPLab-Windows-x64\.exe\r?$')
+          if (!$match.Success -or (Get-FileHash $baseline).Hash -ne $match.Groups[1].Value) {
+            throw 'The public baseline installer has an unexpected SHA-256'
+          }
+          Copy-Item build/XPPLab-Windows-x64.exe,tests/installer_check.py,engine/xppaut/ode/lecar.ode $scratch
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          $python = (Get-Command python.exe).Source
+          $user = 'XPPLabRecovery'
+          $password = ConvertTo-SecureString ('!7aZ' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $account = New-LocalUser -Name $user -Password $password
+          Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
+          $credential = [PSCredential]::new("$env:COMPUTERNAME\$user", $password)
+          @"
+          @echo off
+          cd /d "$scratch"
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          "$python" -u installer_check.py XPPLab-Windows-x64.exe lecar.ode --required --previous XPPLab-0.2.0.exe --version $version --fault-injection
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii (Join-Path $scratch 'acceptance.cmd')
+          $output = Join-Path $scratch 'acceptance.log'
+          $errors = Join-Path $scratch 'acceptance.err'
+          $child = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+            -ArgumentList '/d','/c','acceptance.cmd' -WorkingDirectory $scratch -Credential $credential `
+            -LoadUserProfile -WindowStyle Hidden -RedirectStandardOutput $output -RedirectStandardError $errors -PassThru
+          if (-not $child.WaitForExit(480000)) { throw 'Installer recovery test timed out' }
+          Get-Content $output, $errors
+          if ($child.ExitCode) { throw "Installer recovery test exited $($child.ExitCode)" }

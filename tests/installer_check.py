@@ -178,8 +178,25 @@ def check_interrupted_upgrade(target):
     silent_install("/FAILREPLACE=4", expected=2)
     check(installed_files(target) == files and installed_registry() == registry,
           "a replacement failure restores every affected installed file")
+    transaction = target / ".xpplab-install"
+    process = subprocess.Popen(f'"{installer}" /S /PAUSEREPLACE=1')
+    try:
+        deadline = time.monotonic() + 15
+        while not (transaction / ".test-waiting").is_file():
+            if process.poll() is not None or time.monotonic() >= deadline:
+                fail("setup did not reach the pause after preflight")
+            time.sleep(0.05)
+        with deny_file_replacement(target / "xpplab.exe"):
+            (transaction / ".test-continue").touch()
+            check(process.wait(timeout=30) == 2, "setup detects a lock taken after preflight")
+        check(installed_files(target) == files and installed_registry() == registry,
+              "the late Windows file lock restores the previous package")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=10)
     silent_install("/STOPREPLACE=4", expected=23)
-    check((target / ".xpplab-install" / ".ready").exists() and
+    check((transaction / ".ready").exists() and
           installed_registry() == registry,
           "termination leaves a recovery record and the previous registry state")
     # A staging failure in the second attempt reveals the state after recovery

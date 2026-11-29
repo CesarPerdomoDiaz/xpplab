@@ -30,4 +30,4 @@ __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium"
            "EngineError", "METHODS", "load", "example", "doc", "find_engine_library", "app",
            "__version__"]
 
-__version__ = "0.1.3"
+__version__ = "0.3.0"

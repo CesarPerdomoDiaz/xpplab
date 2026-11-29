@@ -1,0 +1,62 @@
+// xpplab-update checks and stages updates for the Windows installer edition.
+package main
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+)
+
+const stableRepository = "https://cesarperdomodiaz.github.io/xpplab/updates/stable"
+
+// The production root is replaced through a reviewed source change after
+// key custody is established. There is no environment or command-line override.
+//
+//go:embed trust/production-root.json
+var productionRoot []byte
+
+func main() {
+	stage := flag.String("stage", "", "stage this exact version after verification")
+	installed := flag.String("installed", "", "installed XPP Lab version")
+	flag.Parse()
+	if flag.NArg() != 0 || *installed == "" {
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	var outcome result
+	var err error
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" ||
+		bytes.Equal(bytes.TrimSpace(productionRoot), []byte("null")) {
+		outcome = result{Status: "unconfigured"}
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		var cache string
+		cache, err = os.UserCacheDir()
+		if err == nil {
+			client := &http.Client{Timeout: 20 * time.Second}
+			outcome, err = (repository{
+				base: stableRepository, root: productionRoot,
+				cache: filepath.Join(cache, "XPP Lab", "updates", "stable"),
+				http:  client,
+			}).check(ctx, *installed, *stage)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(outcome); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

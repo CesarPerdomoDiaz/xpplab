@@ -1,0 +1,237 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gofrs/flock"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
+	"github.com/theupdateframework/go-tuf/v2/metadata/config"
+	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
+)
+
+const (
+	installerName = "XPPLab-Windows-x64.exe"
+	notesName     = "release-notes.md"
+	maxInstaller  = 128 << 20
+	maxNotes      = 128 << 10
+)
+
+type repository struct {
+	base  string
+	root  []byte
+	cache string
+	http  *http.Client
+}
+
+type result struct {
+	Status  string `json:"status"`
+	Version string `json:"version,omitempty"`
+	Notes   string `json:"notes,omitempty"`
+	Path    string `json:"path,omitempty"`
+}
+
+func stableVersion(value string) ([3]uint32, error) {
+	var parsed [3]uint32
+	parts := strings.Split(value, ".")
+	if len(parts) != len(parsed) {
+		return parsed, fmt.Errorf("expected a stable MAJOR.MINOR.PATCH version, got %q", value)
+	}
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 32)
+		if err != nil || part != strconv.FormatUint(n, 10) {
+			return parsed, fmt.Errorf("invalid stable version %q", value)
+		}
+		parsed[i] = uint32(n)
+	}
+	return parsed, nil
+}
+
+func newer(available, installed [3]uint32) bool {
+	for i := range available {
+		if available[i] != installed[i] {
+			return available[i] > installed[i]
+		}
+	}
+	return false
+}
+
+func (repo repository) check(ctx context.Context, installed, stage string) (result, error) {
+	current, err := stableVersion(installed)
+	if err != nil {
+		return result{}, err
+	}
+	if stage != "" {
+		if _, err := stableVersion(stage); err != nil {
+			return result{}, err
+		}
+	}
+	base, err := url.Parse(repo.base)
+	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil ||
+		base.RawQuery != "" || base.Fragment != "" {
+		return result{}, errors.New("update repository requires a fixed HTTPS URL")
+	}
+	if err := os.MkdirAll(repo.cache, 0700); err != nil {
+		return result{}, err
+	}
+	lock := flock.New(filepath.Join(repo.cache, "metadata.lock"))
+	locked, err := lock.TryLock()
+	if err != nil {
+		return result{}, err
+	}
+	if !locked {
+		return result{}, errors.New("another update check is already running")
+	}
+	defer lock.Close()
+
+	cfg, err := config.New(repo.base+"/metadata", repo.root)
+	if err != nil {
+		return result{}, err
+	}
+	cfg.RemoteTargetsURL = repo.base + "/targets"
+	cfg.LocalTargetsDir = filepath.Join(repo.cache, "downloads")
+	cfg.MetadataStore = metadataCache(repo.cache)
+	cfg.MaxDelegations = 1 // The release repository uses only top-level roles.
+
+	client := *repo.http
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("update repository redirects are disabled")
+	}
+	if err := cfg.SetDefaultFetcherHTTPClient(&client); err != nil {
+		return result{}, err
+	}
+	u, err := updater.NewContext(ctx, cfg)
+	if err != nil {
+		return result{}, err
+	}
+	if err := u.RefreshContext(ctx); err != nil {
+		return result{}, err
+	}
+	targets := u.GetTopLevelTargets()
+	if targets[installerName] == nil {
+		if stage != "" {
+			return result{}, errors.New("the selected installer is no longer available")
+		}
+		return result{Status: "no_update"}, nil
+	}
+	installer, err := u.GetTargetInfoContext(ctx, installerName)
+	if err != nil {
+		return result{}, err
+	}
+
+	var release struct {
+		Version string `json:"version"`
+		Channel string `json:"channel"`
+	}
+	if installer.Custom == nil || json.Unmarshal(*installer.Custom, &release) != nil ||
+		release.Channel != "stable" {
+		return result{}, errors.New("installer target requires signed stable release information")
+	}
+	available, err := stableVersion(release.Version)
+	if err != nil {
+		return result{}, err
+	}
+	if !newer(available, current) {
+		return result{Status: "no_update"}, nil
+	}
+	if !validTarget(installer, maxInstaller) {
+		return result{}, errors.New("installer target has invalid size or SHA-256")
+	}
+	if stage != "" && stage != release.Version {
+		return result{}, errors.New("the available release changed; check for updates again")
+	}
+	if targets[notesName] == nil {
+		return result{}, errors.New("the stable release has no authenticated release notes")
+	}
+	notes, err := u.GetTargetInfoContext(ctx, notesName)
+	if err != nil {
+		return result{}, err
+	}
+	if !validTarget(notes, maxNotes) {
+		return result{}, errors.New("release notes target has invalid size or SHA-256")
+	}
+	_, description, err := u.DownloadTargetContext(ctx, notes, "", "")
+	if err != nil {
+		return result{}, err
+	}
+	if !utf8.Valid(description) {
+		return result{}, errors.New("release notes are not UTF-8")
+	}
+	if stage == "" {
+		return result{Status: "available", Version: release.Version, Notes: string(description)}, nil
+	}
+
+	dir, err := os.MkdirTemp(cfg.LocalTargetsDir, "verified-")
+	if err != nil {
+		return result{}, err
+	}
+	path, _, err := u.DownloadTargetContext(ctx, installer, filepath.Join(dir, installerName), "")
+	if err != nil {
+		// Never return a path for an interrupted write or a failed check.
+		os.Remove(filepath.Join(dir, installerName))
+		os.Remove(dir)
+		return result{}, err
+	}
+	return result{Status: "staged", Version: release.Version, Path: path}, nil
+}
+
+func validTarget(target *metadata.TargetFiles, limit int64) bool {
+	return target.Length > 0 && target.Length <= limit && len(target.Hashes["sha256"]) == 32
+}
+
+type metadataCache string
+
+func (cache metadataCache) path(role string) (string, error) {
+	switch role {
+	case metadata.ROOT, metadata.TIMESTAMP, metadata.SNAPSHOT, metadata.TARGETS:
+		return filepath.Join(string(cache), role+".json"), nil
+	default:
+		return "", fmt.Errorf("unexpected TUF role %q", role)
+	}
+}
+
+func (cache metadataCache) Load(ctx context.Context, role string) ([]byte, error) {
+	path, err := cache.path(role)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+}
+
+func (cache metadataCache) Persist(ctx context.Context, role string, data []byte) error {
+	path, err := cache.path(role)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(string(cache), ".metadata-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err = file.Write(data); err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(file.Name(), path)
+}

@@ -15,7 +15,7 @@ static const char *tool_names[AN_COUNT] = {
     "Spectrum",    "Fourier series", "Histogram",      "2-D histogram",
     "Correlation", "Statistics",     "Phase response", "H function",
     "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons",
-    "Phase of a point"};
+    "Phase of a point", "Phase reduction"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -511,6 +511,54 @@ bool app_isochrons(App *a, int count, double length) {
   snprintf(a->focus, sizeof a->focus, "analysis");
   app_log(a, "%s", n->summary);
   app_status(a, "Isochrons computed");
+  return true;
+}
+
+/* Use the same stored one-period run as phase-of-a-point and isochrons. */
+static bool phase_reduction(App *a) {
+  xpp_engine_api *x = &a->eng->api;
+  AnalysisUI *n = &a->an;
+  const char **coupling;
+  bool outer;
+  int i, rc;
+  if (!a->have_traj) {
+    app_log(a, "error: prepare one full period and its adjoint with prc first");
+    return false;
+  }
+  coupling = malloc((size_t)a->nvars * sizeof(*coupling));
+  if (!coupling) {
+    app_log(a, "error: not enough memory for the coupling formulas");
+    return false;
+  }
+  for (i = 0; i < a->nvars; i++) coupling[i] = n->coupling[i];
+  outer = echo_begin(a);
+  rc = x->xppe_phase_model(a->nvars, coupling);
+  free(coupling);
+  if (rc != XPPE_OK) {
+    snprintf(n->summary, sizeof n->summary, "%s", x->xppe_error());
+    app_log(a, "error: %s", n->summary);
+    app_status(a, "Phase reduction failed: %s", n->summary);
+    echo_end(a);
+    return false;
+  }
+  fetch_result(a, 0);
+  n->res_tool = AN_PHASE_REDUCTION;
+  n->show_col = n->res.ncols - 4; /* H_odd */
+  snprintf(n->summary, sizeof n->summary,
+           "Weak positive coupling of two identical oscillators.");
+  if (outer) {
+    echo_line(a, "phase_coupling = []");
+    for (i = 0; i < a->nvars; i++) {
+      char formula[300];
+      echo_line(a, "phase_coupling.append(%s)",
+                echo_str(n->coupling[i], formula, sizeof formula));
+    }
+    echo_line(a, "reduced = m.phase_model(phase_coupling)");
+    snprintf(a->echo.table, sizeof a->echo.table, "reduced");
+  }
+  echo_end(a);
+  app_log(a, "Phase reduction: %d rows over one period.", n->res.nrows);
+  app_status(a, "Phase reduction computed");
   return true;
 }
 
@@ -1771,6 +1819,7 @@ bool app_analysis_run(App *a) {
     return app_isochrons(a, a->an.iso_count, a->an.iso_length);
   if (a->an.tool == AN_PHASE)
     return app_asymptotic_phase(a, a->an.phase_point, a->an.phase_delta, a->an.phase_tmax);
+  if (a->an.tool == AN_PHASE_REDUCTION) return phase_reduction(a);
   outer = echo_begin(a);
   ok = analysis_run(a, outer);
   echo_end(a);

@@ -79,6 +79,7 @@ const CommandInfo app_command_table[] = {
     {"phase", "X Y [DELTA [TMAX]]", "Find the asymptotic phase of a point.", NULL, NEED_RUN},
     {"isochrons", "[COUNT [LENGTH]]", "Compute isochrons of a stored planar cycle.", NULL, NEED_RUN},
     {"hfun", "F1; F2; ...", "H function: the weak-coupling interaction, one per variable.", NULL, NEED_MODEL, "Primed names are the other cell (V'-V)."},
+    {"phase_model", "F1; F2; ...", "Interaction functions and phase-locked solutions from a stored cycle.", NULL, NEED_RUN, "Give one coupling formula per variable after computing the adjoint."},
     {"fitdata", "FILE VARS COLS PARS", "Fit parameters to data.", NULL, NEED_MODEL, "VARS, COLS and PARS are comma lists, e.g.\nfitdata v.dat V 2 gca,gk"},
     {"linearize", NULL, "A and B at the equilibrium, its eigenvalues and controllability.", NULL, NEED_MODEL, "linearize [at eq|ic] [inputs] P1 P2 ...: A and B at the equilibrium (or the initial values), the eigenvalues, and whether the parameters P1 ... can steer every state (export F.csv analysis saves the table)."},
     {"poles", "P1 P2 ...", "The feedback gain K that gives A - B K these poles.", NULL, NEED_MODEL, "One pole per state: -2, -1+2i, -1-2i."},
@@ -680,6 +681,37 @@ static void cmd_analysis(App *a, const char *cmd, char *rest) {
       n->tool = AN_STATISTICS;
     }
   }
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
+  app_analysis_run(a);
+}
+
+static void cmd_phase_model(App *a, char *rest) {
+  char **formulas;
+  char *formula;
+  int i = 0;
+  if (!a->model_ok) return;
+  formulas = malloc((size_t)a->nvars * sizeof(*formulas));
+  if (!formulas) {
+    app_log(a, "error: not enough memory for the coupling formulas");
+    return;
+  }
+  for (formula = strtok(rest, ";"); formula && i < a->nvars;
+       formula = strtok(NULL, ";")) {
+    formula = skip_space(formula);
+    if (!*formula || strlen(formula) >= sizeof(a->an.coupling[0])) break;
+    formulas[i++] = formula;
+  }
+  if (formula || i != a->nvars) {
+    app_log(a, "error: phase_model needs %d semicolon-separated coupling formulas",
+            a->nvars);
+    free(formulas);
+    return;
+  }
+  for (i = 0; i < a->nvars; i++)
+    snprintf(a->an.coupling[i], sizeof(a->an.coupling[i]), "%s", formulas[i]);
+  free(formulas);
+  a->an.tool = AN_PHASE_REDUCTION;
   a->show_analysis = true;
   snprintf(a->focus, sizeof a->focus, "analysis");
   app_analysis_run(a);
@@ -1564,6 +1596,8 @@ void app_command(App *a, const char *line_in) {
     if (!a->nsets) app_log(a, "No parameter sets in this model.");
   } else if (!strcmp(cmd, "auto")) {
     cmd_auto(a, rest);
+  } else if (!strcmp(cmd, "phase_model")) {
+    cmd_phase_model(a, rest);
   } else if (!strcmp(cmd, "phase") || !strcmp(cmd, "isochrons")) {
     cmd_cycle(a, cmd, rest);
   } else if (!strcmp(cmd, "spectrum") || !strcmp(cmd, "psd") ||

@@ -17,6 +17,7 @@ Each case opens a window for a few seconds. The scripts need numpy.
 """
 import argparse
 import ast
+import csv
 import math
 import os
 import re
@@ -142,6 +143,10 @@ CASES = [
         "set x=1 y=0 total=4.1887902047863905 dt=0.0069813170079773175 nout=1 trans=0",
         "run", "prc stored", "phase 0.7 0.5",
         "isochrons 8 0.5", "export {out}/curves.csv analysis"]),
+    ("phase_reduction", "tests/models/radial_clock.ode", [
+        "set total=6.283185307179586 dt=0.015707963267948967", "run",
+        "prc stored", "phase_model X'-X; Y'-Y", "export {out}/attractive.csv analysis",
+        "phase_model X-X'; Y-Y'", "export {out}/repulsive.csv analysis"]),
     ("bvp", "dumbbvp.ode", ["bvp", "export {out}/bvp.csv"]),
     ("fit_csv", "lecar.ode", [
         "set iapp=0.1", "run", "export {out}/data.csv", "set gca=1.2 gk=1.8",
@@ -322,6 +327,9 @@ SCRIPT_LINES = {
     "planar_phase": [r"^adj = m\.adjoint\(\)",
                      r"^phase, elapsed = m\.asymptotic_phase\(",
                      r"^curves = m\.isochrons\(count=4, length=0\.25\)"],
+    "phase_reduction": [r"^adj = m\.adjoint\(\)",
+                        r"^reduced = m\.phase_model\(phase_coupling\)",
+                        r"^reduced = m\.phase_model\(phase_coupling\)"],
     "ani_grab": [r"(?i)initial_conditions.*\"t1\"", r"^sol = m\.run\(\)",
                  r"(?i)initial_conditions.*\"t2\"", r"^sol = m\.run\(\)"],
     # Each action's own line: the notes of the plot windows, then the same
@@ -508,6 +516,21 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                     (math.atan2(0.5, 0.7) - 1.5 * math.log(math.hypot(0.7, 0.5))) / math.tau)
         if not got or abs(float(got[1]) - expected) > 2e-4:
             problems.append("the asymptotic phase should be %.6f cycles" % expected)
+    if name == "phase_reduction":
+        for filename, expected in (("attractive.csv", [1.0, 0.0]),
+                                   ("repulsive.csv", [0.0, 1.0])):
+            try:
+                with (d / filename).open(newline="", encoding="utf-8") as stream:
+                    rows = list(csv.DictReader(stream))
+                locks = [(float(row["locked"]), float(row["stable"])) for row in rows
+                         if math.isfinite(float(row["locked"]))]
+                period = float(rows[-1]["phase"])
+                if (len(locks) != 2 or period <= 0 or
+                        any(abs(lock / period - 0.5 * i) > 2e-4 or stable != expected[i]
+                            for i, (lock, stable) in enumerate(locks))):
+                    problems.append(f"{filename} should have the in-phase and antiphase locks")
+            except (OSError, IndexError, KeyError, ValueError) as exc:
+                problems.append(f"{filename} has no valid locked-state table: {exc}")
     problems += ["app: " + l for l in errors]
     if not script.exists():
         return problems + ["the app saved no script"]

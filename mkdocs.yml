@@ -196,6 +196,7 @@ nav:
       - phase: reference/phase.md
       - isochrons: reference/isochrons.md
       - hfun: reference/hfun.md
+      - phase_model: reference/phase_model.md
       - eq: reference/eq.md
       - eq all: reference/eq-all.md
       - shoot: reference/shoot.md

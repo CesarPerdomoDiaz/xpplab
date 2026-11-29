@@ -1101,6 +1101,86 @@ class Session:
             out["notes"] = notes
         return out
 
+    def _phase_cycle(self, model, transient, variable, period):
+        args = {"align": True}
+        if transient is not None:
+            args["transient"] = transient
+        if variable is not None:
+            args["variable"] = _match(variable, model.variables, "variable")
+        if period is not None:
+            args["period"] = period
+        prc = model.phase_response(**args)
+        return prc, f"prc = m.phase_response({_kwargs(args)})"
+
+    @_guarded
+    def asymptotic_phase(self, model: str, point: list | dict, *,
+                         delta: float = 0.02, tmax: float = 100.0,
+                         values: dict | None = None, parameter_set: str | None = None,
+                         transient: float | None = None, variable: str | None = None,
+                         period: float | None = None) -> dict:
+        """The phase a point approaches on a stable limit cycle."""
+        entry, notes = self._entry(model)
+        with self._using(entry, values, parameter_set):
+            prc, prepare = self._phase_cycle(entry.model, transient, variable, period)
+            phase, elapsed = entry.model.asymptotic_phase(point, delta=delta, tmax=tmax)
+        out = {"model": entry.name, "period": _r(prc.period, 12), "point": point,
+               "phase": _r(phase, 12), "phase_units": "cycles from the first stored point",
+               "elapsed": _r(elapsed, 12), "delta": delta}
+        out["python"] = self._snippet(
+            entry, values, parameter_set, prepare,
+            f"phase, elapsed = m.asymptotic_phase({point!r}, delta={delta!r}, tmax={tmax!r})")
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
+    def isochrons(self, model: str, *, count: int = 12, length: float = 1.0,
+                  max_points: int = 600, max_periods: int = 0,
+                  offset: float = 0.0, spacing: float = 0.0,
+                  values: dict | None = None, parameter_set: str | None = None,
+                  transient: float | None = None, variable: str | None = None,
+                  period: float | None = None) -> dict:
+        """Isochrons of a stable planar limit cycle, as polyline data."""
+        entry, notes = self._entry(model)
+        args = {"count": count, "length": length, "max_points": max_points,
+                "max_periods": max_periods, "offset": offset, "spacing": spacing}
+        with self._using(entry, values, parameter_set):
+            prc, prepare = self._phase_cycle(entry.model, transient, variable, period)
+            curves = entry.model.isochrons(**args)
+        out = {"model": entry.name, "period": _r(prc.period, 12),
+               "phase_units": "cycles from the first stored point",
+               "floquet_multiplier": _r(curves.floquet_multiplier, 12),
+               "count": count, "columns": curves.columns,
+               "separator": "NaN rows separate curves",
+               "csv": self._write_csv(entry, "isochrons", {c: curves[c] for c in curves.columns}),
+               "python": self._snippet(entry, values, parameter_set, prepare,
+                                       f"curves = m.isochrons({_kwargs(args)})")}
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
+    def phase_model(self, model: str, coupling: list | dict, *,
+                    values: dict | None = None, parameter_set: str | None = None,
+                    transient: float | None = None, variable: str | None = None,
+                    period: float | None = None) -> dict:
+        """The phase reduction and locks of a weakly coupled pair."""
+        entry, notes = self._entry(model)
+        with self._using(entry, values, parameter_set):
+            _, prepare = self._phase_cycle(entry.model, transient, variable, period)
+            reduced = entry.model.phase_model(coupling)
+        locks = [{"phase_difference": _r(p, 12), "stable": bool(s)}
+                 for p, s in zip(reduced["locked"], reduced["stable"]) if np.isfinite(p)]
+        out = {"model": entry.name, "period": _r(reduced.period, 12),
+               "phase_units": "time", "stability": "for positive coupling strength",
+               "locked_states": locks, "columns": reduced.columns,
+               "csv": self._write_csv(entry, "phase-model", {c: reduced[c] for c in reduced.columns}),
+               "python": self._snippet(entry, values, parameter_set, prepare,
+                                       f"reduced = m.phase_model({coupling!r})")}
+        if notes:
+            out["notes"] = notes
+        return out
+
     @_guarded
     def fit(self, model: str, data: str, fit_variables: list[str],
             fit_parameters: list[str], columns: list[int] | None = None,

@@ -72,6 +72,16 @@ for V and `0` for the others.
 
 See [hfun](../reference/hfun.md).
 
+## Which points approach the same phase
+
+An isochron joins points that approach the same phase on a stable cycle.
+Asymptotic phase assigns a phase to one point. Phase reduction uses the
+adjoint and the H function to predict phase locking of a weakly coupled
+pair. The [phase tutorial](../learn/phase.md) explains these ideas and
+shows how to compute them in Python. Use **Phase response** and **H
+function** in the desktop Analysis window to inspect the adjoint and
+interaction function.
+
 ## Which parameters explain the data: fitting
 
 **Fit to data** adjusts parameters, and initial conditions, so that the

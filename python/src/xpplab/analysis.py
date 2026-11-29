@@ -88,7 +88,8 @@ class Table:
 
     The analysis methods return them: histograms, spectra, sweeps of
     equilibria, phase response curves, ... A column is read by its name,
-    which ignores case: ``t["count"]``. ``"count" in t`` tells whether there
+    which ignores case and prefers an exact match: ``t["count"]``.
+    ``"count" in t`` tells whether there
     is such a column, and ``len(t)`` is the number of rows.
 
     Args:
@@ -144,6 +145,8 @@ class Table:
         return list(self._data)
 
     def __getitem__(self, name: str) -> np.ndarray:
+        if name in self._data:
+            return self._data[name]
         for k, v in self._data.items():
             if k.lower() == name.lower():
                 return v
@@ -804,7 +807,7 @@ class AnalysisMixin:
 
     def limit_cycle(self, *, transient: float | None = None,
                     variable: str | None = None, period: float | None = None,
-                    total: float | None = None):
+                    total: float | None = None, align: bool = False):
         """Find one period of a stable limit cycle and leave it as the run.
 
         The model is integrated for ``transient`` time units to settle onto
@@ -822,6 +825,10 @@ class AnalysisMixin:
             period: the period, if it is known; then it is not measured.
             total: how long the run that measures the period is; by default
                 the longer of ``TOTAL`` and ``transient``.
+            align: adjust ``DT`` down so the output grid includes both
+                endpoints of the estimated period. Keep the adjusted step
+                on success for subsequent phase analysis, and restore
+                ``TRANS`` after recording the whole period.
 
         Returns:
             ``(period, orbit)``: the period and the one-period run, a
@@ -848,6 +855,10 @@ class AnalysisMixin:
         var = variable or self.variables[0]
         ics = {v: float(self.get(v)) for v in self.variables}
         old_total = float(self.get("TOTAL"))
+        if align:
+            old_dt = float(self.get("DT"))
+            old_trans = float(self.get("TRANS"))
+            aligned_dt = old_dt
 
         def settle_from_end(length):
             sol = self.run(total=float(length))
@@ -872,8 +883,23 @@ class AnalysisMixin:
                         settle, length = 2 * settle, 2 * length
             else:
                 settle_from_end(settle)
-            orbit = self.run(total=float(period))
+            if align:
+                nout = int(self.get("NOUT"))
+                if not (np.isfinite(period) and period > 0 and
+                        np.isfinite(old_dt) and old_dt > 0 and nout > 0):
+                    raise E.EngineError("aligning a cycle needs positive period, DT and NOUT")
+                steps = max(2, int(np.ceil(period / (old_dt * nout))))
+                dt = float(period) / (steps * nout)
+                orbit = self.run(total=float(period), dt=dt, trans=0)
+                if len(orbit) != steps + 1:
+                    raise E.EngineError("could not store both ends of the period; "
+                                        "check MAXSTOR and whether the run reached the end")
+                aligned_dt = dt
+            else:
+                orbit = self.run(total=float(period))
         finally:
+            if align:
+                self.set(DT=aligned_dt, TRANS=old_trans)
             self.set(TOTAL=old_total, **ics)
         return float(period), orbit
 
@@ -915,7 +941,8 @@ class AnalysisMixin:
 
     def phase_response(self, *, transient: float | None = None,
                        variable: str | None = None,
-                       period: float | None = None) -> Table:
+                       period: float | None = None,
+                       align: bool = False) -> Table:
         """The infinitesimal phase response curves of a stable limit cycle.
 
         One period is found with [`limit_cycle`][xpplab.Model.limit_cycle]
@@ -926,6 +953,8 @@ class AnalysisMixin:
             transient: as for [`limit_cycle`][xpplab.Model.limit_cycle].
             variable: as for [`limit_cycle`][xpplab.Model.limit_cycle].
             period: as for [`limit_cycle`][xpplab.Model.limit_cycle].
+            align: include both endpoints of the period and keep the adjusted
+                step, as for [`limit_cycle`][xpplab.Model.limit_cycle].
 
         Returns:
             A [`Table`][xpplab.Table]: ``phase`` (0 to 1), ``T``, then one
@@ -948,7 +977,7 @@ class AnalysisMixin:
             [`h_function`][xpplab.Model.h_function].
         """
         per, _ = self.limit_cycle(transient=transient, variable=variable,
-                                  period=period)
+                                  period=period, align=align)
         adj = self.adjoint()
         t = adj["T"]
         data = {"phase": (t - t[0]) / per}
@@ -992,14 +1021,186 @@ class AnalysisMixin:
             [hfun](../reference/hfun.md) in the command window;
             [`phase_response`][xpplab.Model.phase_response].
         """
+        arr = self._coupling_array(coupling)
+        self._engine.call("xppe_hfunction", len(arr), arr)
+        return self._result("H function")
+
+    def _coupling_array(self, coupling):
         if isinstance(coupling, dict):
             low = {k.lower(): v for k, v in coupling.items()}
-            formulas = [str(low.get(v.lower(), "0")) for v in self.variables]
+            formulas = [low.get(v.lower(), "0") for v in self.variables]
         else:
-            formulas = [str(c) for c in coupling]
-        arr = (ctypes.c_char_p * len(formulas))(*[_b(f) for f in formulas])
-        self._engine.call("xppe_hfunction", len(formulas), arr)
-        return self._result("H function")
+            formulas = list(coupling)
+        return (ctypes.c_char_p * len(formulas))(*map(_b, formulas))
+
+    def asymptotic_phase(self, point, *, delta: float = 0.02,
+                         tmax: float = 100.0) -> tuple[float, float]:
+        """The phase a point approaches on a stable limit cycle.
+
+        Compute [`phase_response`][xpplab.Model.phase_response] first, or
+        leave one period and its [`adjoint`][xpplab.Model.adjoint] as the
+        last run. XPPAUT integrates from the point until it is close to
+        that cycle, with an adjoint correction for the remaining distance.
+        Phase zero is the first stored point of the one-period run.
+
+        Args:
+            point: the state as a sequence in variable order or as a dict
+                by variable name. Omitted variables use their current
+                initial conditions.
+            delta: the distance to the cycle at which to stop.
+            tmax: maximum time to integrate, in the model's time units.
+        Returns:
+            ``(phase, elapsed)``: phase in cycles in [0, 1), and the time
+            taken to approach within ``delta`` of the cycle.
+        Raises:
+            ValueError: the point has the wrong size or non-finite values,
+                or the distance is non-finite.
+            KeyError: a dict key is not a variable.
+            EngineError: the cycle or adjoint is missing or stale, the
+                model is unsupported, or the point does not converge within
+                the given time and bounds.
+        Examples:
+            >>> m = xs.Model.from_text('''
+            ... x'=x*(1-x^2-y^2)-y
+            ... y'=y*(1-x^2-y^2)+x
+            ... init x=1,y=0
+            ... @ dt=0.015707963267948967,total=6.283185307179586
+            ... done
+            ... ''')
+            >>> orbit = m.run()
+            >>> _ = m.adjoint()
+            >>> phase, elapsed = m.asymptotic_phase([0, 1])
+            >>> round(phase, 3), elapsed
+            (0.25, 0.0)
+
+        See also:
+            [`isochrons`][xpplab.Model.isochrons] and
+            [`phase_response`][xpplab.Model.phase_response].
+        """
+        state = self._state(point)
+        if not np.isfinite(state).all() or not np.isfinite(delta):
+            raise ValueError("point and delta must be finite")
+        phase, elapsed = ctypes.c_double(), ctypes.c_double()
+        self._engine.call("xppe_asymptotic_phase", state, float(delta),
+                          float(tmax), ctypes.byref(phase), ctypes.byref(elapsed))
+        return phase.value, elapsed.value
+
+    def isochrons(self, count: int = 12, *, length: float = 1.0,
+                  max_points: int = 600, max_periods: int = 0,
+                  offset: float = 0.0, spacing: float = 0.0) -> Table:
+        """Curves of equal asymptotic phase around a stable planar cycle.
+
+        Call [`phase_response(align=True)`][xpplab.Model.phase_response] or
+        leave one full period and its adjoint as the last run.
+        The model must be autonomous and its integration
+        method must support backward time. Gear and Rosenbrock do not.
+        XPPAUT continues the curves backward from both sides of the cycle.
+
+        Args:
+            count: number of evenly spaced phases over one cycle.
+            length: maximum arc length from the cycle on either side.
+            max_points: maximum points per curve, at least 5.
+            max_periods: maximum backward periods. Zero uses 100.
+            offset: distance of the far end of the linear seed segment
+                from the cycle. Zero uses 1e-4.
+            spacing: target maximum gap between neighbouring points.
+                Zero uses one hundredth of ``length``.
+        Returns:
+            A [`Table`][xpplab.Table] with ``phase`` in cycles and a column
+            per variable. Rows of NaN separate the curves. The
+            ``floquet_multiplier`` attribute holds the transverse
+            multiplier of the cycle.
+        Raises:
+            ValueError: an integer exceeds the engine's range or a seed
+                distance or spacing is non-finite.
+            EngineError: the last run or adjoint is unsuitable, the model
+                or method is unsupported, or the computation fails.
+        Examples:
+            >>> m = xs.Model.from_text('''
+            ... x'=x*(1-x^2-y^2)-y
+            ... y'=y*(1-x^2-y^2)+x
+            ... init x=1,y=0
+            ... @ dt=0.015707963267948967,total=6.283185307179586
+            ... done
+            ... ''')
+            >>> orbit = m.run()
+            >>> _ = m.adjoint()
+            >>> curves = m.isochrons(count=4, length=0.25)
+            >>> curves.columns
+            ['phase', 'X', 'Y']
+            >>> bool(0 < curves.floquet_multiplier < 1)
+            True
+
+        See also:
+            [`asymptotic_phase`][xpplab.Model.asymptotic_phase] and
+            [`phase_response`][xpplab.Model.phase_response].
+        """
+        count, max_points, max_periods = map(int, (count, max_points, max_periods))
+        if any(ctypes.c_int(n).value != n for n in
+               (count, max_points, max_points + 1, max_periods)):
+            raise ValueError("count, max_points or max_periods is outside the engine's range")
+        if not np.isfinite([offset, spacing]).all():
+            raise ValueError("offset and spacing must be finite")
+        multiplier = ctypes.c_double()
+        self._engine.call("xppe_isochrons", count, float(length), max_points,
+                          max_periods, float(offset), float(spacing),
+                          ctypes.byref(multiplier))
+        table = self._result("Isochrons")
+        table.floquet_multiplier = multiplier.value
+        return table
+
+    def phase_model(self, coupling) -> Table:
+        """The phase reduction of two identical weakly coupled oscillators.
+
+        Compute [`phase_response`][xpplab.Model.phase_response] first, or
+        leave one period and its [`adjoint`][xpplab.Model.adjoint] as the
+        last run. The phase difference obeys ``dφ/dt = -2 ε H_odd(φ)``.
+
+        Args:
+            coupling: one formula per variable in model order, or a dict
+                by variable name with omitted terms treated as zero. A
+                primed variable refers to the other oscillator.
+        Returns:
+            A [`Table`][xpplab.Table] with ``phase`` in time units,
+            ``Z_<variable>`` for the adjoint, ``H``, ``H_odd``, and
+            ``H_even``. The ``locked`` and ``stable`` columns contain
+            the phase-locked differences and their stability for positive
+            coupling strength (1 stable, 0 unstable), padded with NaN.
+            The ``period`` attribute holds the period of the stored cycle.
+        Raises:
+            ValueError: a single string was supplied instead of a sequence
+                or a dict.
+            KeyError: a dict names a variable that does not exist.
+            EngineError: the cycle or adjoint is unsuitable, or a coupling
+                formula cannot be evaluated.
+        Examples:
+            >>> m = xs.Model.from_text('''
+            ... x'=x*(1-x^2-y^2)-y
+            ... y'=y*(1-x^2-y^2)+x
+            ... init x=1,y=0
+            ... @ dt=0.015707963267948967,total=6.283185307179586
+            ... done
+            ... ''')
+            >>> orbit = m.run()
+            >>> _ = m.adjoint()
+            >>> reduced = m.phase_model({"x": "x'-x", "y": "y'-y"})
+            >>> [round(float(phi), 3) for phi in reduced["locked"] if np.isfinite(phi)]
+            [0.0, 3.142]
+
+        See also:
+            [`h_function`][xpplab.Model.h_function] and
+            [`phase_response`][xpplab.Model.phase_response].
+        """
+        if isinstance(coupling, str):
+            raise ValueError("give coupling as a sequence of formulas or a dict by variable")
+        if isinstance(coupling, dict):
+            coupling = {self.variables[self._var_index(k)]: v
+                        for k, v in coupling.items()}
+        arr = self._coupling_array(coupling)
+        self._engine.call("xppe_phase_model", len(arr), arr)
+        table = self._result("Phase model")
+        table.period = float(table["phase"][-1])
+        return table
 
     # -- Boundary-value problems and animations ---------------------------------
 

@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 21
+#define XPPE_API_VERSION 22
 
 enum {
   XPPE_OK = 0,

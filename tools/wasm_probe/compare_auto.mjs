@@ -40,7 +40,7 @@ try {
     row.length === 9 && b[n].length === row.length &&
     row.slice(0, 4).every((value, k) => value === b[n][k]));
   const finite = [a, b].every(diagram => diagram.every(row => row.every(Number.isFinite)));
-  const periodic = [a, b].map(diagram => diagram.filter(row => row[8] > 0).length);
+  const periodic = [a, b].map(diagram => diagram.filter(row => row[0] < 0).length);
   const maxScaledDelta = fields && finite ? Math.max(...a.map((row, n) =>
     Math.max(...row.slice(4).map((value, k) => {
       const other = b[n][k + 4];
@@ -62,7 +62,8 @@ try {
     wasmLog: messages.join('\n'),
   };
   await writeFile(report, JSON.stringify(result, null, 2) + '\n');
-  console.log(JSON.stringify(result, null, 2));
+  const { nativeLog: _nativeLog, wasmLog: _wasmLog, ...summary } = result;
+  console.log(JSON.stringify(summary, null, 2));
   if ((code ?? 0) !== 0 || !finite || !periodic.every(count => count > 0)) process.exitCode = 1;
 } finally {
   await rm(work, { recursive: true, force: true });

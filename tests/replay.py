@@ -76,7 +76,9 @@ CASES = [
         "auto reset", "auto steady iapp", "export {out}/again.csv auto"]),
     # Counts are echoed as integers (nmax=600, not 600.0).
     ("builder_source", "tests/models/logistic-builder.ode", [
-        "builder par RATE 1.25", "builder init x .75", "builder undo", "builder redo",
+        "builder par RATE 1.25", "builder init x .75",
+        "builder expression 4 rate * x * (1 - x/carrying) - .1*x",
+        "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
@@ -561,8 +563,9 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     if name == "builder_source":
         edited = d / "edited.ode"
         expected = model_file.read_bytes().replace(b".5,", b"1.25,").replace(b"x=1", b"x=.75")
+        expected = expected.replace(b"rate*x*(1-x/carrying)", b"rate * x * (1 - x/carrying) - .1*x")
         if not edited.is_file() or edited.read_bytes() != expected:
-            problems.append("the builder should change only the selected scalar spans")
+            problems.append("the builder should change only the selected source spans")
         if edited.is_file():
             exported.append(edited)
     if not exported:

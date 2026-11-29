@@ -448,6 +448,21 @@ static XppOdePatch *make_patch(uint64_t revision, size_t length, size_t start,
   return patch;
 }
 
+static XppOdeEditResult replace_span(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeSpan value, size_t line_size,
+                                    const char *replacement, size_t new_size,
+                                    XppOdePatch **patch) {
+  size_t old_size = value.end - value.start;
+  if (line_size > SOURCE_DECLARATION_MAX ||
+      line_size - old_size + new_size > SOURCE_DECLARATION_MAX)
+    return XPP_ODE_EDIT_INVALID;
+  if (old_size == new_size && memcmp(source->bytes + value.start, replacement, old_size) == 0)
+    return XPP_ODE_EDIT_UNCHANGED;
+  *patch = make_patch(revision, source->length, value.start, source->bytes + value.start,
+                      old_size, replacement, new_size);
+  return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
+}
+
 XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revision,
                                     XppOdeKind kind, const char *name,
                                     const char *replacement, XppOdePatch **patch) {
@@ -481,17 +496,40 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
     }
   }
   if (!value.end) return XPP_ODE_EDIT_NOT_FOUND;
-  if (!decimal((Cursor){source->bytes, value.start, value.end}))
+  if (value.end - value.start > SOURCE_NUMBER_MAX ||
+      !decimal((Cursor){source->bytes, value.start, value.end}))
     return XPP_ODE_EDIT_INVALID;
-  size_t old_size = value.end - value.start;
-  if (old_size > SOURCE_NUMBER_MAX || line_size > SOURCE_DECLARATION_MAX ||
-      line_size - old_size + new_size > SOURCE_DECLARATION_MAX)
+  return replace_span(source, revision, value, line_size, replacement, new_size, patch);
+}
+
+XppOdeEditResult xpp_ode_expression_patch(const XppOdeSource *source, uint64_t revision,
+                                        size_t first_line, const char *replacement,
+                                        XppOdePatch **patch) {
+  if (!patch) return XPP_ODE_EDIT_INVALID;
+  *patch = NULL;
+  if (!source || !first_line || !replacement) return XPP_ODE_EDIT_INVALID;
+  size_t size = strlen(replacement);
+  if (!size || size > SOURCE_DECLARATION_MAX ||
+      space(replacement[0]) || space(replacement[size - 1]))
     return XPP_ODE_EDIT_INVALID;
-  if (old_size == new_size && memcmp(source->bytes + value.start, replacement, old_size) == 0)
-    return XPP_ODE_EDIT_UNCHANGED;
-  *patch = make_patch(revision, source->length, value.start, source->bytes + value.start,
-                      old_size, replacement, new_size);
-  return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
+  /* Keep the replacement on one physical line and within the source
+   * reader's editable grammar. XPPAUT checks the expression on load. */
+  for (size_t i = 0; i < size; ++i) {
+    unsigned char c = (unsigned char)replacement[i];
+    if (c != '\t' && (c < ' ' || c > '~' || strchr("#;[]\\", c)))
+      return XPP_ODE_EDIT_INVALID;
+  }
+  for (size_t i = 0; i < source->item_count; ++i) {
+    XppOdeItem item = source->items[i];
+    if (item.first_line > first_line) break;
+    if (item.first_line != first_line) continue;
+    if (item.kind == XPP_ODE_DIFFERENTIAL || item.kind == XPP_ODE_MAP ||
+        item.kind == XPP_ODE_FIXED || item.kind == XPP_ODE_AUXILIARY)
+      return replace_span(source, revision, source->fields[item.first_field].value,
+                          item.source.end - item.source.start, replacement, size, patch);
+    break;
+  }
+  return XPP_ODE_EDIT_NOT_FOUND;
 }
 
 XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revision,

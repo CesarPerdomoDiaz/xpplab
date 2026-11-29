@@ -68,7 +68,7 @@ static void echo_source(App *a) {
 }
 
 static bool changed(App *a, int rc, bool outer, int kind, const char *name,
-                    const char *value, bool redo) {
+                    const char *value, size_t line, bool redo) {
   xpp_engine_api *x = &a->builder_engine->api;
   if (rc < 0) app_log(a, "error: %s", x->xppe_error());
   if (rc <= 0) {
@@ -77,7 +77,10 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
   }
   if (outer) {
     echo_source(a);
-    if (name) {
+    if (line) {
+      char quoted[4096];
+      echo_line(a, "b.expression(%zu, %s)", line, echo_str(value, quoted, sizeof quoted));
+    } else if (name) {
       char key[80], number[180];
       echo_line(a, "b.%s(**{%s: %s})", kind == XPPE_SOURCE_PARAMETER ? "par" : "init",
                 echo_str(name, key, sizeof key), echo_str(value, number, sizeof number));
@@ -95,7 +98,7 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
   return true;
 }
 
-bool app_builder_edit(App *a, int kind, const char *name, const char *value) {
+static bool edit_source(App *a, int kind, const char *name, size_t line, const char *value) {
   if (!app_builder_sync(a)) return false;
   size_t length = strlen(a->editor), extra = strlen(value);
   if (extra >= SIZE_MAX - length) return false;
@@ -111,9 +114,18 @@ bool app_builder_edit(App *a, int kind, const char *name, const char *value) {
   }
   xpp_engine_api *x = &a->builder_engine->api;
   bool outer = echo_begin(a);
-  int rc = x->xppe_model_edit_number(a->builder, x->xppe_model_revision(a->builder),
-                                    kind, name, value);
-  return changed(a, rc, outer, kind, name, value, false);
+  uint64_t revision = x->xppe_model_revision(a->builder);
+  int rc = line ? x->xppe_model_edit_expression(a->builder, revision, line, value)
+                : x->xppe_model_edit_number(a->builder, revision, kind, name, value);
+  return changed(a, rc, outer, kind, name, value, line, false);
+}
+
+bool app_builder_edit(App *a, int kind, const char *name, const char *value) {
+  return edit_source(a, kind, name, 0, value);
+}
+
+bool app_builder_expression(App *a, size_t line, const char *expression) {
+  return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, line, expression);
 }
 
 bool app_builder_history(App *a, bool redo) {
@@ -124,7 +136,7 @@ bool app_builder_history(App *a, bool redo) {
   int rc = redo ? x->xppe_model_redo(a->builder, revision)
                 : x->xppe_model_undo(a->builder, revision);
   if (rc == 0) app_status(a, redo ? "No source edit to redo." : "No source edit to undo.");
-  return changed(a, rc, outer, 0, NULL, NULL, redo);
+  return changed(a, rc, outer, 0, NULL, NULL, 0, redo);
 }
 
 bool app_builder_write(App *a, const char *path) {

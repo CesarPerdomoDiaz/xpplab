@@ -49,7 +49,11 @@ Follow-up work includes
 [a WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/pull/197) and
 [native phase reduction](https://github.com/CesarPerdomoDiaz/xpplab/pull/198).
 The browser probe and native Linux engine agreed on all 601 rows of
-the seven Morris–Lecar columns. The revised [SBML design](https://github.com/CesarPerdomoDiaz/xpplab/pull/151)
+the seven Morris–Lecar columns. The [browser design](../design/browser.md)
+sets out the Node comparison and the first worker-backed lesson. The
+native phase reduction replay verifies phase-lock classification under
+both signs of coupling and reproduces its CSV exactly in Python.
+The revised [SBML design](https://github.com/CesarPerdomoDiaz/xpplab/pull/151)
 restricts the first importer to a testable subset. Key custody,
 installer recovery, graphical cycle selection and a complete editable
 model builder remain open.

@@ -1,16 +1,8 @@
 **XPP Lab @VERSION@**: XPPAUT 8.0's engine, giving the same numbers as XPPAUT, with a desktop app for Windows, macOS and Linux and a Python package. It needs no X server, compiler or Terminal.
 
-## New in 0.1.3
+## Changes in @VERSION@
 
-- **Control design**, in the app (the *Linearise* tool) and in Python, with the same numbers in both:
-  - **Pole placement:** drag the closed loop's poles in the complex plane, or type them, and the feedback gain follows. *Simulate the closed loop* writes the model with each input replaced by the feedback law, opens it and runs it, so you see how far from the point the linear design still works (`lin.place_poles`, `lin.closed_loop`).
-  - **Optimal control (LQR):** the gain that minimises a weighted cost of the states and the inputs, for continuous models and maps (`lin.lqr`).
-  - **Root locus** over a gain or a parameter, with the values where a pole crosses into or out of stability: over a parameter, a Hopf point shows up as a pair crossing the imaginary axis (`lin.root_locus`, `m.root_locus`).
-- **Figures for papers:** the *Figure* window puts several plots, insets and labels with mathematical notation on one page, and exports it as PDF, SVG, EPS or PNG at any size. `xpplab.Figure` draws the same figure from Python.
-- **Many runs and shooting:** a batch of starting points with the flag that stopped each run, and runs along the eigenvectors of an equilibrium. Auxiliary quantities at a state and along a bifurcation diagram, and Floquet multipliers along a branch of periodic orbits.
-- **Sensitivity** to parameters along a trajectory, from the variational equations (`Model.sensitivity`).
-- **The Liapunov exponent is fixed.** XPPAUT computes it from the stored run, which keeps single precision, times included, so long runs went wrong: Lorenz to t = 1000 gave 7.6 for an exponent of about 0.9. XPP Lab now computes it during the integration in double precision, in *Statistics*, in *Range* and in `Model.lyapunov()`. XPPAUT's number is still there as `Model.lyapunov(stored=True)`.
-- **Learn by example:** a kite on a tether, from its Lagrangian to its bifurcations, and the neuron tutorial with the theory behind it. A *Coming from MATLAB* guide maps MATLAB's ODE and control functions to XPP Lab.
+@CHANGES@
 
 ## Download and run
 

@@ -8,6 +8,10 @@ version of the Python package.
 
 In the source on GitHub, for the next release.
 
+**Installation.** A per-user Windows installer can add a desktop shortcut
+and register XPP Lab in the **Open with** menu for models. It upgrades the
+existing installation in place. The portable ZIP remains available.
+
 **Documentation to the standard of MATLAB's.**
 
 - Every command of the app has a reference page: every form, worked

@@ -51,9 +51,10 @@ if(WIN32)
   if(XPPS_MAKENSIS)
     list(APPEND CPACK_GENERATOR NSIS)
     set(CPACK_MODULE_PATH ${PROJECT_SOURCE_DIR}/packaging/nsis)
-    # One installer for the whole app: without this CPack stages the
-    # component in a subfolder, "app".
+    # Stage only the desktop component at the root of both packages.
+    unset(CPACK_COMPONENTS_ALL)
     set(CPACK_MONOLITHIC_INSTALL ON)
+    set(CPACK_INSTALL_CMAKE_PROJECTS "${PROJECT_BINARY_DIR};${PROJECT_NAME};app;/")
     set(CPACK_XPPS_ICON ${PROJECT_SOURCE_DIR}/app/resources/icon.ico)
     set(CPACK_NSIS_PACKAGE_NAME "XPP Lab")
     set(CPACK_NSIS_DISPLAY_NAME "XPP Lab")

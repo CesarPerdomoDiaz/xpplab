@@ -1,21 +1,12 @@
 """The Windows installer: a silent install and uninstall, and a model opened
 from the installed app.
 
-usage: installer_check.py XPPLab-Windows-x64.exe model.ode
+usage: installer_check.py XPPLab-Windows-x64.exe model.ode [--required]
 
-Two rounds, each into a folder whose name has spaces and non-ASCII letters:
-one with `/ASSOC=1` (the .ode association, over another handler of .ode that
-the test sets and the uninstaller must restore) and one with `/DESKTOP=1`
-(the desktop shortcut). Each round installs silently, checks the files, the
-registry and the shortcuts, opens a copy of the model from the installed
-app, started from another folder with the model's path as its first
-argument, then uninstalls silently and checks that the folder, the registry
-entries and the shortcuts are gone and that .ode is as it was before.
-
-Exits 77 (skipped) when this is not Windows, when the installer is not built
-(CPack makes it only when NSIS is installed: `cpack` in the build folder) or
-when the machine cannot open a window.
+Run in a Windows account without an existing XPP Lab installation.
+The release workflow requires an installer and a working display.
 """
+import argparse
 import ctypes
 import os
 import shutil
@@ -31,14 +22,20 @@ if sys.platform != "win32":
 
 import winreg
 
-installer, model = str(Path(sys.argv[1]).resolve()), Path(sys.argv[2]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("installer", type=Path)
+parser.add_argument("model", type=Path)
+parser.add_argument("--required", action="store_true")
+args = parser.parse_args()
+installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
-    print("no installer was built (it needs NSIS): " + installer)
-    sys.exit(77)
+    print("no installer was built: " + installer)
+    sys.exit(1 if args.required else 77)
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\XPPLab"
 APP = r"Software\XPPLab"
 ODE = r"Software\Classes\.ode"
 PROGID = r"Software\Classes\XPPLab.ode"
+OPEN_WITH = ODE + r"\OpenWithProgids"
 FOLDER = "ñandú é"
 
 
@@ -61,16 +58,18 @@ def exists(path):
 
 def special_folder(csidl):
     buf = ctypes.create_unicode_buffer(1024)
-    ctypes.windll.shell32.SHGetFolderPathW(0, csidl, 0, 0, buf)
+    if ctypes.windll.shell32.SHGetFolderPathW(0, csidl, 0, 0, buf):
+        raise OSError(f"cannot find Windows shell folder {csidl}")
     return Path(buf.value)
 
 
-start_menu = special_folder(0x02) / "XPP Lab.lnk"   # CSIDL_PROGRAMS
+start_menu = special_folder(0x02) / "XPP Lab" / "XPP Lab.lnk"
 desktop = special_folder(0x10) / "XPP Lab.lnk"      # CSIDL_DESKTOPDIRECTORY
 
 
 def state():
     return {"ode": read(ODE), "ode_key": exists(ODE),
+            "open_with": read(OPEN_WITH, "XPPLab.ode"),
             "progid": exists(PROGID), "app": exists(APP),
             "uninstall": exists(UNINSTALL), "start": start_menu.exists(),
             "desktop": desktop.exists()}
@@ -86,11 +85,14 @@ def check(ok, what):
     print("ok: " + what)
 
 
-def silent_install(option, target):
+def silent_install(*options, target=None, expected=0):
     # NSIS wants /D= last and unquoted, so the command line is a string.
-    cmd = f'"{installer}" /S {option} /D={target}'
+    cmd = f'"{installer}" /S ' + " ".join(options)
+    if target is not None:
+        cmd += f" /D={target}"
     r = subprocess.run(cmd, capture_output=True, timeout=300)
-    check(r.returncode == 0, f"the silent install ({option}) exits 0")
+    check(r.returncode == expected,
+          f"the silent install ({options}, {target}) exits {expected} (got {r.returncode})")
 
 
 def silent_uninstall(target):
@@ -99,10 +101,10 @@ def silent_uninstall(target):
     r = subprocess.run([str(target / "Uninstall.exe"), "/S"],
                        capture_output=True, timeout=300)
     check(r.returncode == 0, "the silent uninstall exits 0")
-    deadline = time.time() + 60
-    while target.exists() and time.time() < deadline:
-        time.sleep(0.5)
-    time.sleep(1)  # the registry and shortcut steps follow the files
+    deadline = time.monotonic() + 60
+    while (target / "Uninstall.exe").exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    check(not (target / "Uninstall.exe").exists(), "uninstaller finished removing files")
 
 
 def open_model(exe, work):
@@ -115,9 +117,13 @@ def open_model(exe, work):
     elsewhere.mkdir()
     shot = models / "captura.png"
     log = models / "registro.txt"
-    r = subprocess.run([str(exe), str(src), "--screenshot", str(shot),
+    env = dict(os.environ, PATH=os.pathsep.join(
+        str(Path(os.environ["SystemRoot"]) / part) for part in ("System32", "")),
+        XPPLAB_DOCUMENTS=str(work))
+    r = subprocess.run([str(exe), str(src), "--cmd", "run",
+                        "--cmd", "auto steady iapp", "--screenshot", str(shot),
                         "--log", str(log), "--frames", "4"],
-                       cwd=elsewhere, capture_output=True, text=True,
+                       cwd=elsewhere, capture_output=True, text=True, env=env,
                        timeout=120)
     err = Path(str(shot) + ".err")
     if r.returncode != 0 and err.exists() and any(
@@ -130,35 +136,41 @@ def open_model(exe, work):
     lines = log.read_text(encoding="utf-8").splitlines()
     check(any(line.startswith(f"Loaded {src.name}: ") for line in lines),
           f"the app loaded {src.name} from its first argument")
+    check(any(line == "AUTO computed 42 points." for line in lines),
+          "the installed engine ran AUTO on Morris-Lecar")
     return True
 
 
-def round_(option, assoc, desktop_shortcut):
-    # With the association, .ode starts out with another handler, which the
-    # uninstaller must put back.
+def round_(assoc, desktop_shortcut):
     other = "XPPLabTest.other"
-    if assoc and not exists(ODE):
+    created_ode = assoc and not exists(ODE)
+    if created_ode:
         winreg.SetValue(winreg.HKEY_CURRENT_USER, ODE, winreg.REG_SZ, other)
     try:
-        return round_inner(option, assoc, desktop_shortcut)
+        return round_inner(assoc, desktop_shortcut)
     finally:
-        if read(ODE) == other:
+        if created_ode and read(ODE) == other:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, ODE)
 
 
-def round_inner(option, assoc, desktop_shortcut):
+def round_inner(assoc, desktop_shortcut):
     with tempfile.TemporaryDirectory() as t:
         work = Path(t)
         target = work / FOLDER / "XPP Lab"
         before = state()
-        check(not before["uninstall"] and not before["app"],
-              "no XPP Lab is installed before the round")
+        options = ["/ASSOC=1"] if assoc else []
+        if desktop_shortcut:
+            options.append("/DESKTOP=1")
         try:
-            silent_install(option, target)
+            silent_install(*options, target=target)
             exe = target / "xpplab.exe"
             check(exe.exists() and (target / "Uninstall.exe").exists(),
                   "the app and the uninstaller are in the folder")
-            check((target / "libxppe.dll").exists(), "the engine is there")
+            for payload in ("libxppe.dll", "SDL3.dll", "xpplab-batch.exe", "LICENSE",
+                            "THIRD-PARTY-NOTICES.md", "examples/lecar.ode",
+                            "python/xpplab/__init__.py"):
+                check((target / payload).is_file(), f"installer includes {payload}")
+            check(not (target / "xpplab").exists(), "wheel-only files are excluded")
             now = state()
             check(now["uninstall"], "it is listed under Installed apps")
             check(read(UNINSTALL, "InstallLocation") == str(target),
@@ -168,23 +180,60 @@ def round_inner(option, assoc, desktop_shortcut):
                   "the desktop shortcut exists only when asked for")
             if assoc:
                 cmd = read(PROGID + r"\shell\open\command")
-                check(read(ODE) == "XPPLab.ode" and
-                      cmd == f'"{exe}" "%1"',
-                      ".ode opens with the installed xpplab.exe")
+                check(now["open_with"] == "" and cmd == f'"{exe}" "%1"',
+                      "the .ode Open with entry points to the installed app")
             else:
-                check(read(ODE) == before["ode"] and not now["progid"],
-                      "without /ASSOC=1 .ode is left alone")
+                check(not now["progid"] and now["open_with"] == before["open_with"],
+                      "without /ASSOC=1 Open with stays as it was")
+            check(now["ode"] == before["ode"], "the existing .ode default is preserved")
+            saved_model = target / "python" / "my model.ode"
+            shutil.copyfile(model, saved_model)
+            if assoc:
+                silent_install(target=work / "different folder", expected=2)
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL, 0,
+                                    winreg.KEY_SET_VALUE) as key:
+                    winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "99.0.0")
+                    silent_install(expected=2)
+                    winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "0.0.0")
+                silent_install()
+                check(state() == now and read(UNINSTALL, "InstallLocation") == str(target),
+                      "an upgrade reuses the custom folder and preserves optional entries")
+                check(read(UNINSTALL, "DisplayVersion") not in ("0.0.0", "99.0.0"),
+                      "the upgrade records its installed version")
             opened = open_model(exe, work)
         finally:
             uninstaller = target / "Uninstall.exe"
             if uninstaller.exists():
                 silent_uninstall(target)
-        check(not target.exists(), "the install folder is gone")
+        check(saved_model.read_bytes() == model.read_bytes(), "the upgrade and uninstall preserve user models")
+        check(not exe.exists() and not (target / "python/xpplab/__init__.py").exists(),
+              "the uninstall removed its own binaries and Python package")
         check(state() == before,
               "the registry and shortcuts are as before the install")
         return opened
 
 
-results = [round_("/ASSOC=1", True, False), round_("/DESKTOP=1", False, True)]
+before = state()
+check(not any(before[key] for key in ("uninstall", "app", "progid", "start"))
+      and before["open_with"] is None, "the test account has no XPP Lab installation")
+with tempfile.TemporaryDirectory() as occupied:
+    existing = Path(occupied) / "existing.ode"
+    existing.write_text("user model", encoding="utf-8")
+    silent_install(target=Path(occupied), expected=2)
+    check(existing.read_text(encoding="utf-8") == "user model" and state() == before,
+          "setup refuses a nonempty destination and leaves it intact")
+
+results = [round_(True, True)]
+created_shortcut = not desktop.exists()
+if created_shortcut:
+    desktop.write_bytes(b"existing shortcut")
+try:
+    original_shortcut = desktop.read_bytes()
+    results.append(round_(False, True))
+    check(desktop.read_bytes() == original_shortcut,
+          "setup and uninstall preserve a pre-existing desktop shortcut")
+finally:
+    if created_shortcut:
+        desktop.unlink(missing_ok=True)
 if not all(results):
-    sys.exit(77)
+    sys.exit(1 if args.required else 77)

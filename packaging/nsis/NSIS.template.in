@@ -6,7 +6,7 @@
 ;
 ; Silent use: XPPLab-Windows-x64.exe /S [/ASSOC=1] [/DESKTOP=1] [/D=folder]
 ; /D= must be the last argument and the folder must not be quoted.
-; /ASSOC=1 associates .ode files with XPP Lab, /DESKTOP=1 adds a desktop
+; /ASSOC=1 adds XPP Lab to Open with for .ode, /DESKTOP=1 adds a desktop
 ; shortcut; both are off unless asked for, as they are in the window.
 
 Unicode True
@@ -20,12 +20,14 @@ Unicode True
 !include "MUI2.nsh"
 !include "Sections.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
 !insertmacro GetParameters
 !insertmacro GetOptions
 
 Name "@CPACK_NSIS_PACKAGE_NAME@"
 OutFile "@CPACK_TOPLEVEL_DIRECTORY@/@CPACK_OUTPUT_FILE_NAME@"
 InstallDir "$LOCALAPPDATA\Programs\@CPACK_PACKAGE_INSTALL_DIRECTORY@"
+InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor @CPACK_NSIS_COMPRESSOR@
 @CPACK_NSIS_BRANDING_TEXT_CODE@
@@ -49,11 +51,47 @@ FunctionEnd
 
 Section "XPP Lab (required)" SecCore
   SectionIn RO
+  ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    ${If} $0 != $INSTDIR
+      MessageBox MB_OK|MB_ICONSTOP "XPP Lab is already installed in $0. Use that folder to upgrade, or uninstall XPP Lab before choosing a new folder." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    ReadRegStr $1 HKCU "${UNINST_KEY}" "DisplayVersion"
+    ${VersionCompare} "$1" "${VERSION}" $2
+    ${If} $2 == 1
+      MessageBox MB_OK|MB_ICONSTOP "XPP Lab $1 is already installed. Use an installer for that version or a newer one." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${Else}
+    ; A new install must not overwrite files in a user-selected directory.
+    FindFirst $0 $1 "$INSTDIR\*"
+    ${While} $1 != ""
+      ${If} $1 != "."
+      ${AndIf} $1 != ".."
+        FindClose $0
+        MessageBox MB_OK|MB_ICONSTOP "Choose a new or empty folder for XPP Lab." /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+      FindNext $0 $1
+    ${EndWhile}
+    FindClose $0
+  ${EndIf}
+
+  ClearErrors
   SetOutPath "$INSTDIR"
   File /r "${INST_DIR}\*.*"
-
   WriteUninstaller "$INSTDIR\@CPACK_NSIS_UNINSTALL_NAME@.exe"
-  CreateShortCut "$SMPROGRAMS\XPP Lab.lnk" "$INSTDIR\xpplab.exe" "" "$INSTDIR\xpplab.exe" 0
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONSTOP "Setup could not write the XPP Lab files. Close any running copies of XPP Lab and check that you can write to $INSTDIR." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  CreateDirectory "$SMPROGRAMS\XPP Lab"
+  CreateShortCut "$SMPROGRAMS\XPP Lab\XPP Lab.lnk" "$INSTDIR\xpplab.exe" "" "$INSTDIR\xpplab.exe" 0
 
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "@CPACK_NSIS_DISPLAY_NAME@"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
@@ -67,23 +105,21 @@ Section "XPP Lab (required)" SecCore
 SectionEnd
 
 Section /o "Desktop shortcut" SecDesktop
-  CreateShortCut "$DESKTOP\XPP Lab.lnk" "$INSTDIR\xpplab.exe" "" "$INSTDIR\xpplab.exe" 0
+  ${IfNot} ${FileExists} "$DESKTOP\XPP Lab.lnk"
+    ClearErrors
+    CreateShortCut "$DESKTOP\XPP Lab.lnk" "$INSTDIR\xpplab.exe" "" "$INSTDIR\xpplab.exe" 0
+    ${IfNot} ${Errors}
+      WriteRegDWORD HKCU "${APP_KEY}" "DesktopShortcut" 1
+    ${EndIf}
+  ${EndIf}
 SectionEnd
 
-; Only when the box is ticked. Remembers the previous handler of .ode, and
-; that this installer made the association, so that the uninstaller undoes
-; exactly this and nothing else.
-Section /o "Open .ode files with XPP Lab" SecAssoc
-  ; Installing again over XPP Lab keeps the handler recorded the first time.
-  ReadRegStr $0 HKCU "Software\Classes\.ode" ""
-  ${If} $0 != "${PROGID}"
-    WriteRegStr HKCU "${APP_KEY}" "PreviousOdeHandler" "$0"
-  ${EndIf}
+; Windows lets users choose the default handler in Open with.
+Section /o "Add XPP Lab to Open with for .ode files" SecAssoc
   WriteRegDWORD HKCU "${APP_KEY}" "OdeAssociation" 1
   WriteRegStr HKCU "Software\Classes\${PROGID}" "" "XPP Lab model"
   WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\xpplab.exe,0"
   WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\xpplab.exe" "%1"'
-  WriteRegStr HKCU "Software\Classes\.ode" "" "${PROGID}"
   WriteRegStr HKCU "Software\Classes\.ode\OpenWithProgids" "${PROGID}" ""
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
@@ -111,7 +147,7 @@ Section "Uninstall"
   ${If} $0 == 1
     ReadRegStr $1 HKCU "${APP_KEY}" "PreviousOdeHandler"
     ReadRegStr $2 HKCU "Software\Classes\.ode" ""
-    ; Restore the old handler only if nobody changed .ode since.
+    ; Restore a handler saved by the earlier installer prototype, when present.
     ${If} $2 == "${PROGID}"
       ${If} $1 == ""
         DeleteRegValue HKCU "Software\Classes\.ode" ""
@@ -125,16 +161,18 @@ Section "Uninstall"
     DeleteRegKey HKCU "Software\Classes\${PROGID}"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${EndIf}
+  ReadRegDWORD $0 HKCU "${APP_KEY}" "DesktopShortcut"
+  ${If} $0 == 1
+    Delete "$DESKTOP\XPP Lab.lnk"
+  ${EndIf}
   DeleteRegKey HKCU "${APP_KEY}"
   DeleteRegKey HKCU "${UNINST_KEY}"
 
-  Delete "$SMPROGRAMS\XPP Lab.lnk"
-  Delete "$DESKTOP\XPP Lab.lnk"
+  Delete "$SMPROGRAMS\XPP Lab\XPP Lab.lnk"
+  RMDir "$SMPROGRAMS\XPP Lab"
 
 @CPACK_NSIS_DELETE_FILES@
 @CPACK_NSIS_DELETE_DIRECTORIES@
-  ; Bytecode the app's Python console wrote beside the package.
-  RMDir /r "$INSTDIR\python"
   Delete "$INSTDIR\@CPACK_NSIS_UNINSTALL_NAME@.exe"
   RMDir "$INSTDIR"
 SectionEnd

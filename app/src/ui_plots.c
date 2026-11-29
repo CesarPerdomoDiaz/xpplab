@@ -265,19 +265,24 @@ static void draw_dirfield(App *a, ImPlotRect_c lim) {
   free(f);
 }
 
+static ImVec4_c nullcline_color(const App *a, bool y) {
+  if (y) return HEX(a->dark ? PHASE_Y_NULL_DARK : PHASE_Y_NULL_LIGHT);
+  return HEX(a->dark ? PHASE_X_NULL_DARK : PHASE_X_NULL_LIGHT);
+}
+
 static void draw_nullclines(App *a) {
   PhasePlane *p = &a->pp;
   ImPlotSpec_c s;
   char label[96];
   if (p->ncx_n > 0) {
-    s = Spec(COL_XNULL, 2.0f);
+    s = Spec(nullcline_color(a, false), PHASE_X_NULL_WIDTH);
     s.Flags = ImPlotLineFlags_Segments;
     s.Stride = (int)(2 * sizeof(float));
     snprintf(label, sizeof label, "%s nullcline", a->vars[p->xvar]);
     ImPlot_PlotLine_FloatPtrFloatPtr(label, p->ncx, p->ncx + 1, 2 * p->ncx_n, s);
   }
   if (p->ncy_n > 0) {
-    s = Spec(COL_YNULL, 2.0f);
+    s = Spec(nullcline_color(a, true), PHASE_Y_NULL_WIDTH);
     s.Flags = ImPlotLineFlags_Segments;
     s.Stride = (int)(2 * sizeof(float));
     snprintf(label, sizeof label, "%s nullcline", a->vars[p->yvar]);
@@ -289,6 +294,7 @@ static void draw_nullclines(App *a) {
    its label in the legend. */
 static void draw_frozen_nullclines(App *a) {
   PhasePlane *p = &a->pp;
+  ImVec4_c xcolor = nullcline_color(a, false), ycolor = nullcline_color(a, true);
   int k;
   for (k = 0; k < p->nfrozen; k++) {
     FrozenNullclines *f = &p->frozen[k];
@@ -296,7 +302,7 @@ static void draw_frozen_nullclines(App *a) {
     ImPlotSpec_c s;
     char label[200];
     if (p->show_frozen && !one) continue;
-    s = Spec(one ? COL_XNULL : faded(COL_XNULL), one ? 2.0f : 1.2f);
+    s = Spec(one ? xcolor : faded(xcolor), one ? PHASE_X_NULL_WIDTH : 1.6f);
     s.Flags = ImPlotLineFlags_Segments;
     s.Stride = (int)(2 * sizeof(float));
     if (one)
@@ -304,7 +310,8 @@ static void draw_frozen_nullclines(App *a) {
     else
       snprintf(label, sizeof label, "frozen %s nullclines", a->vars[p->xvar]);
     if (f->nx > 0) ImPlot_PlotLine_FloatPtrFloatPtr(label, f->x, f->x + 1, 2 * f->nx, s);
-    s.LineColor = one ? COL_YNULL : faded(COL_YNULL);
+    s.LineColor = one ? ycolor : faded(ycolor);
+    s.LineWeight = one ? PHASE_Y_NULL_WIDTH : 1.2f;
     if (one)
       snprintf(label, sizeof label, "%s nullcline, %s", a->vars[p->yvar], f->label);
     else
@@ -413,8 +420,61 @@ static int column_of_var(App *a, int v) {
   return -1;
 }
 
+/* Leave the next control on its own line when it would cross the panel. */
+static void phase_same_line(const char *label, float chrome) {
+  float width = igCalcTextSize(label, NULL, true, -1).x + chrome;
+  float gap = igGetStyle()->ItemSpacing.x;
+  float right = igGetCursorScreenPos().x + igGetContentRegionAvail().x;
+  if (igGetItemRectMax().x + gap + width <= right) igSameLine(0, gap);
+}
+
+static void phase_options(App *a, bool inline_controls) {
+  PhasePlane *p = &a->pp;
+  ImGuiStyle *style = igGetStyle();
+  const float button = 2 * style->FramePadding.x;
+  const float checkbox = igGetFrameHeight() + style->ItemInnerSpacing.x;
+  if (inline_controls) phase_same_line("Nullclines", checkbox);
+  if (igCheckbox("Nullclines", &p->nullclines)) {
+    p->nc_dirty = true;
+    a->echo.nc_written = false;
+  }
+  Tooltip("Thicker gold: where dx/dt = 0. Plum: where dy/dt = 0. "
+          "Equilibria are where they cross (N N).");
+  if (inline_controls) {
+    phase_same_line("Freeze...", button);
+    freeze_menu(a);
+  }
+  if (inline_controls) phase_same_line("Flow", checkbox);
+  igCheckbox("Flow", &p->dirfield);
+  Tooltip("The direction field (D D).");
+  if (inline_controls) phase_same_line("Click to start", checkbox);
+  igCheckbox("Click to start", &p->click_to_start);
+  Tooltip("Click anywhere in the plot to start a trajectory there, like "
+          "XPPAUT's Initial conds > Mouse.");
+  if (p->click_to_start) {
+    if (inline_controls) phase_same_line("Keep each", checkbox);
+    igCheckbox("Keep each", &p->click_keep);
+    Tooltip("Every click adds a trajectory and the earlier ones stay, so a few "
+            "clicks sketch the phase portrait (XPPAUT's Initial conds > mIce). "
+            "Erase (E) clears them; up to 16 are kept.");
+  }
+  if (inline_controls) phase_same_line("All equilibria", button);
+  if (Button("All equilibria")) {
+    app_command(a, "eq all");
+    if (!inline_controls) igCloseCurrentPopup();
+  }
+  Tooltip("Look for every equilibrium in this window from 100 random "
+          "starting points, and mark each with its stability (XPPAUT's Sing "
+          "pts > Monte Carlo; eq all N for more points).");
+}
+
 void ui_phase_plot(App *a) {
   PhasePlane *p = &a->pp;
+  ImGuiStyle *style = igGetStyle();
+  const float axis_width = 4.8f * igGetFontSize();
+  const float axis = axis_width + style->ItemInnerSpacing.x;
+  const float button = 2 * style->FramePadding.x;
+  bool compact;
   int k;
   if (!igBegin(WIN_PHASE, &a->show_phase, 0)) {
     igEnd();
@@ -426,46 +486,19 @@ void ui_phase_plot(App *a) {
     igEnd();
     return;
   }
-  igSetNextItemWidth(90);
+  compact = igGetContentRegionAvail().x < 25 * igGetFontSize();
+  igSetNextItemWidth(axis_width);
   if (Combo("x", &p->xvar, a->vars, a->nvars)) {
     p->nc_dirty = true;
     app_unfreeze_nullclines(a); /* they belong to the other plane */
   }
-  igSameLine(0, -1);
-  igSetNextItemWidth(90);
+  phase_same_line("y", axis);
+  igSetNextItemWidth(axis_width);
   if (Combo("y", &p->yvar, a->vars, a->nvars)) {
     p->nc_dirty = true;
     app_unfreeze_nullclines(a);
   }
-  igSameLine(0, 14);
-  if (igCheckbox("Nullclines", &p->nullclines)) {
-    p->nc_dirty = true;
-    a->echo.nc_written = false;
-  }
-  Tooltip("Red: where dx/dt = 0. Green: where dy/dt = 0. Equilibria are where "
-          "they cross (N N).");
-  igSameLine(0, -1);
-  freeze_menu(a);
-  igSameLine(0, -1);
-  igCheckbox("Flow", &p->dirfield);
-  Tooltip("The direction field (D D).");
-  igSameLine(0, -1);
-  igCheckbox("Click to start", &p->click_to_start);
-  Tooltip("Click anywhere in the plot to start a trajectory there, like "
-          "XPPAUT's Initial conds > Mouse.");
-  if (p->click_to_start) {
-    igSameLine(0, -1);
-    igCheckbox("Keep each", &p->click_keep);
-    Tooltip("Every click adds a trajectory and the earlier ones stay, so a few "
-            "clicks sketch the phase portrait (XPPAUT's Initial conds > mIce). "
-            "Erase (E) clears them; up to 16 are kept.");
-  }
-  igSameLine(0, -1);
-  if (Button("All equilibria")) app_command(a, "eq all");
-  Tooltip("Look for every equilibrium in this window from 100 random "
-          "starting points, and mark each with its stability (XPPAUT's Sing "
-          "pts > Monte Carlo; eq all N for more points).");
-  igSameLine(0, -1);
+  phase_same_line("Fit", button);
   {
     static unsigned fitted;
     if (Button("Fit") || fitted != a->fit_serial) {
@@ -474,9 +507,22 @@ void ui_phase_plot(App *a) {
     }
     fitted = a->fit_serial;
   }
-  igSameLine(0, -1);
+  if (compact) {
+    phase_same_line("Freeze...", button);
+    freeze_menu(a);
+    phase_same_line("Plot options...", button);
+    if (Button("Plot options...")) igOpenPopup_Str("phase_options", 0);
+    Tooltip("Show overlays, choose how clicks start runs, and find equilibria.");
+    if (igBeginPopup("phase_options", 0)) {
+      phase_options(a, false);
+      igEndPopup();
+    }
+  } else {
+    phase_options(a, true);
+  }
+  phase_same_line("Export...", button);
   ui_export_button(a, FIG_PHASE);
-  igSameLine(0, -1);
+  phase_same_line("Annotate...", button);
   ui_notes_menu(a, FIG_PHASE);
 
   if (ImPlot_BeginPlot("##phase", V2(-1, -1), ImPlotFlags_NoTitle)) {

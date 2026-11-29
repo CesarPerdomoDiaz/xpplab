@@ -11,6 +11,7 @@ exclude_docs: |
 
 theme:
   name: material
+  custom_dir: tools/docs-theme
   logo: images/logo.png
   favicon: images/logo.png
   features:
@@ -97,6 +98,7 @@ nav:
   - Home: index.md
   - Get started:
       - Install: install.md
+      - Documentation versions: versions.md
       - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md

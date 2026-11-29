@@ -11,6 +11,8 @@ the reference pages rank first in a search. Both are added here, not in
 the pages, which the app's Help window shows as they are.
 """
 
+import json
+from pathlib import Path
 import re
 from urllib.parse import urlencode
 
@@ -32,6 +34,14 @@ def feedback_link(page, config):
 
 
 def on_page_markdown(markdown, page, config, files):
+    if page.file.src_uri == "versions.md":
+        versions = json.loads(Path(__file__).with_name("docs_versions.json").read_text(encoding="utf-8"))
+        base = config["site_url"]
+        links = [f"- [Latest stable ({versions[0][0]})]({base}stable/)",
+                 f"- [Development]({base}dev/)"]
+        links.extend(f"- [{version}]({base}{version}/) · [Release notes]({config['repo_url']}/releases/tag/v{version})"
+                     for version, _ in versions)
+        markdown = markdown.replace("<!-- documentation versions -->", "\n".join(links))
     # A search for a command finds its reference page first (#125). Set
     # here, not in the page's front matter, which the app's Help window
     # would show as text.

@@ -166,6 +166,14 @@ authorizes the installer and release notes that the app can fetch.
 
 ## Development tests
 
+Build the desktop and its optional Go helper on Windows with
+`-DXPPS_BUILD_WINDOWS_UPDATER=ON`. An NSIS installation with that helper
+offers **Check stable channel** in **Help → Check for updates**. The
+helper runs asynchronously. The dialog can cancel a check and displays
+release notes as plain text after TUF verification. With the embedded
+production root set to `null`, the helper returns immediately without a
+network request. Portable copies continue to show the manual links.
+
 Run `go test -v ./...` in `updater/`. Tests generate separate Ed25519
 keys in memory for each TUF role and serve the signed fixtures over
 local TLS. They cover the stable channel, metadata rollback and expiry,

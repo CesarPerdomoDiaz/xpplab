@@ -149,9 +149,13 @@ set(APP_SOURCES
 )
 if(WIN32)
   enable_language(RC)
+  file(CONFIGURE OUTPUT "${GEN}/xpplab_version.h" CONTENT [=[
+#define XPPS_RC_VERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+#define XPPS_RC_VERSION_STRING "@PROJECT_VERSION@"
+]=] @ONLY)
   list(APPEND APP_SOURCES resources/xpplab.rc)
   set_source_files_properties(resources/xpplab.rc PROPERTIES OBJECT_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/xpplab.manifest;${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.ico")
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/xpplab.manifest;${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.ico;${GEN}/xpplab_version.h")
 endif()
 if(APPLE)
   set(MACOSX_BUNDLE_ICON_FILE icon.icns)
@@ -174,6 +178,7 @@ target_include_directories(xpplab PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api $
 target_link_libraries(xpplab PRIVATE xpps_gui xpps_fig SDL3::SDL3)
 if(WIN32)
   target_link_libraries(xpplab PRIVATE ws2_32) # the local channel's socket
+  target_include_directories(xpplab PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${GEN}>")
 endif()
 if(NOT WIN32)
   target_link_libraries(xpplab PRIVATE ${CMAKE_DL_LIBS} m)

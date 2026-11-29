@@ -14,6 +14,7 @@ from ._engine import EngineError, find_engine_library
 from .analysis import Table
 from .animation import Animation
 from .auto import Diagram, Point
+from .builder import ModelBuilder
 from .control import LQR, Linearization, RootLocus
 from .sensitivity import Sensitivity
 from .docs import doc
@@ -25,7 +26,7 @@ from . import app  # xs.app.connect(): drive the running desktop app
 
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium", "EquilibriumList", "Linearization",
            "LQR", "RootLocus",
-           "Diagram", "Point", "Table", "Figure", "Annotations", "Animation",
+           "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder",
            "EngineError", "METHODS", "load", "example", "doc", "find_engine_library", "app",
            "__version__"]
 

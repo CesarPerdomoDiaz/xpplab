@@ -49,6 +49,24 @@ Function un.onInit
   SetShellVarContext current
 FunctionEnd
 
+Function CheckPayloadWritable
+  Exch $0
+  Push $1
+  ${If} ${FileExists} "$0"
+    ; Probe GENERIC_WRITE with all share flags and OPEN_EXISTING, without
+    ; changing the file. Close the handle before NSIS extracts the payload.
+    System::Call 'kernel32::CreateFileW(w r0, i 0x40000000, i 7, p 0, i 3, i 0x80, p 0) p.r1'
+    ${If} $1 == -1
+      MessageBox MB_OK|MB_ICONSTOP "Setup cannot write $0. Close XPP Lab and any batch runs, check permissions, and try again." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r1)'
+  ${EndIf}
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Section "XPP Lab (required)" SecCore
   SectionIn RO
   ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
@@ -65,6 +83,7 @@ Section "XPP Lab (required)" SecCore
       SetErrorLevel 2
       Quit
     ${EndIf}
+    !include "xpplab-payload-checks.nsh"
   ${Else}
     ; A new install must not overwrite files in a user-selected directory.
     FindFirst $0 $1 "$INSTDIR\*"

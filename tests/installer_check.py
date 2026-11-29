@@ -1,7 +1,7 @@
 """The Windows installer: a silent install and uninstall, and a model opened
 from the installed app.
 
-usage: installer_check.py XPPLab-Windows-x64.exe model.ode [--required]
+usage: installer_check.py XPPLab-Windows-x64.exe model.ode [--required] [--previous INSTALLER]
 
 Run in a Windows account without an existing XPP Lab installation.
 The release workflow requires an installer and a working display.
@@ -14,6 +14,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from ctypes import wintypes
+from hashlib import sha256
 from pathlib import Path
 
 if sys.platform != "win32":
@@ -26,11 +29,14 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("installer", type=Path)
 parser.add_argument("model", type=Path)
 parser.add_argument("--required", action="store_true")
+parser.add_argument("--previous", type=Path, help="install this older package before the upgrade test")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
     print("no installer was built: " + installer)
     sys.exit(1 if args.required else 77)
+if args.previous is not None and not args.previous.is_file():
+    parser.error(f"previous installer does not exist: {args.previous}")
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\XPPLab"
 APP = r"Software\XPPLab"
 ODE = r"Software\Classes\.ode"
@@ -91,14 +97,70 @@ def native_path(path):
     return os.path.normpath(os.path.abspath(path))
 
 
-def silent_install(*options, target=None, expected=0):
+def silent_install(*options, target=None, expected=0, package=installer):
     # NSIS wants /D= last and unquoted, so the command line is a string.
-    cmd = f'"{installer}" /S ' + " ".join(options)
+    cmd = f'"{package}" /S ' + " ".join(options)
     if target is not None:
         cmd += f" /D={native_path(target)}"
     r = subprocess.run(cmd, capture_output=True, timeout=300)
     check(r.returncode == expected,
           f"the silent install ({options}, {target}) exits {expected} (got {r.returncode})")
+
+
+@contextmanager
+def deny_file_replacement(path):
+    """Allow reads and hold a real Windows handle that denies writes and deletion."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                    ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                    wintypes.HANDLE)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    # GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL
+    handle = kernel32.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x80, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def installed_files(target):
+    return {path.relative_to(target): sha256(path.read_bytes()).digest()
+            for path in target.rglob("*") if path.is_file()}
+
+
+def installed_registry():
+    paths = (UNINSTALL, APP, ODE, OPEN_WITH, PROGID, PROGID + r"\DefaultIcon",
+             PROGID + r"\shell\open\command")
+    snapshots = {}
+    for path in paths:
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path)
+        except FileNotFoundError:
+            continue
+        with key:
+            values = [winreg.EnumValue(key, i) for i in range(winreg.QueryInfoKey(key)[1])]
+            snapshots[path] = {name: (value, kind) for name, value, kind in values}
+    return snapshots
+
+
+def check_locked_upgrade(target):
+    # Give the upgrade something to replace even when both installers use the
+    # same payload.
+    readme = target / "README.md"
+    marked = readme.read_bytes() + b"\nInstaller acceptance marker\n"
+    readme.write_bytes(marked)
+    files, registry = installed_files(target), installed_registry()
+    for name in ("xpplab.exe", "xpplab-batch.exe", "SDL3.dll"):
+        with deny_file_replacement(target / name):
+            silent_install(expected=2)
+            check(installed_files(target) == files and installed_registry() == registry,
+                  f"upgrade leaves installed files and registry intact while {name} is locked")
+    silent_install()
+    check(readme.read_bytes() != marked, "the upgrade replaces files after the handle is closed")
 
 
 def silent_uninstall(target):
@@ -167,8 +229,9 @@ def round_inner(assoc, desktop_shortcut):
         options = ["/ASSOC=1"] if assoc else []
         if desktop_shortcut:
             options.append("/DESKTOP=1")
+        previous = str(args.previous.resolve()) if assoc and args.previous else None
         try:
-            silent_install(*options, target=target)
+            silent_install(*options, target=target, package=previous or installer)
             exe = target / "xpplab.exe"
             check(exe.exists() and (target / "Uninstall.exe").exists(),
                   "the app and the uninstaller are in the folder")
@@ -196,16 +259,17 @@ def round_inner(assoc, desktop_shortcut):
             shutil.copyfile(model, saved_model)
             if assoc:
                 silent_install(target=work / "different folder", expected=2)
+                previous_version = read(UNINSTALL, "DisplayVersion") if previous else "0.0.0"
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL, 0,
                                     winreg.KEY_SET_VALUE) as key:
                     winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "99.0.0")
                     silent_install(expected=2)
-                    winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "0.0.0")
-                silent_install()
+                    winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, previous_version)
+                check_locked_upgrade(target)
                 check(state() == now and
                       read(UNINSTALL, "InstallLocation") == native_path(target),
                       "an upgrade reuses the custom folder and preserves optional entries")
-                check(read(UNINSTALL, "DisplayVersion") not in ("0.0.0", "99.0.0"),
+                check(read(UNINSTALL, "DisplayVersion") not in (None, previous_version, "99.0.0"),
                       "the upgrade records its installed version")
             opened = open_model(exe, work)
         finally:

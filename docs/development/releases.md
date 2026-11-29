@@ -33,3 +33,13 @@ stable tag only after the package acceptance described above.
 
 Automatic updates require separate acceptance and signing setup.
 See [desktop updates](../design/updates.md).
+## Permanent archive
+
+Zenodo's GitHub integration can archive a public source repository when
+it publishes a release and assign a version DOI. For an existing tag,
+prepare a manual archive from the exact tagged source. Include the
+release sheet and checksum manifest so readers can identify the matching
+binaries. Check the archive metadata and attribution with the maintainer
+before publishing a record. Add the assigned version DOI to the citation
+metadata and release documentation after the record is public.
+[GitHub archiving guidance](https://docs.github.com/en/repositories/archiving-a-github-repository/referencing-and-citing-content)

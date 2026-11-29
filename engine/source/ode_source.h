@@ -24,7 +24,9 @@ typedef enum {
   XPP_ODE_INITIAL,
   XPP_ODE_OPTION,
   XPP_ODE_RESIDUAL,
-  XPP_ODE_SOLVE
+  XPP_ODE_SOLVE,
+  XPP_ODE_CONSTANT,
+  XPP_ODE_FUNCTION
 } XppOdeKind;
 
 typedef struct {

@@ -198,3 +198,49 @@ def test_edit_map_expression_and_reject_unsupported_source():
         with draft.model() as model:
             run = model.run()
             assert run["X"][-1] == pytest.approx(4.0 ** -run["T"][-1])
+
+
+def test_functions_constants_and_residuals_are_lossless():
+    with xs.ModelBuilder(b"# original\r\ndone\r\n") as draft:
+        for declaration in ("number k=1", "rate(q) = -k*q", "x'=rate(x)",
+                            "init x=1", "@ total=1", "@ dt=.01"):
+            assert draft.insert(declaration)
+        assert [item.kind for item in draft.items] == [
+            "comment", "number", "function", "ode", "init", "option", "option", "done",
+        ]
+        original = draft.source_bytes
+        assert draft.number(k="2.0")
+        assert draft.expression(3, "-2*k*q")
+        assert draft.rename("number", "k", "gain")
+        assert b"rate(q) = -2*gain*q\r\n" in draft.source_bytes
+        for _ in range(3):
+            assert draft.undo()
+        assert draft.source_bytes == original
+        for _ in range(3):
+            assert draft.redo()
+        with draft.model() as model:
+            assert model.run()["X"][-1] == pytest.approx(0.01831564, abs=2e-6)
+        with pytest.raises(xs.EngineError, match="refers"):
+            draft.remove("number", "gain")
+
+    with xs.ModelBuilder("x'=y\nsolv y=1\n0=y-x\ndone\n") as draft:
+        assert draft.expression(3, "y-2*x")
+        assert draft.text == "x'=y\nsolv y=1\n0=y-2*x\ndone\n"
+        assert draft.undo()
+        assert draft.text == "x'=y\nsolv y=1\n0=y-x\ndone\n"
+
+
+def test_function_builder_refuses_shadowing_and_invalid_signatures():
+    raw = b"par gain=2\nx'=-gain*x\nrate(gain)=-gain\ndone\n"
+    with xs.ModelBuilder(raw) as draft:
+        for name, replacement in (("gain", "rate2"), ("x", "gain")):
+            kind = "par" if name == "gain" else "ode"
+            with pytest.raises(xs.EngineError, match="ambiguous"):
+                draft.rename(kind, name, replacement)
+        assert draft.source_bytes == raw
+    with xs.ModelBuilder() as draft:
+        for declaration in ("f(q,Q)=q", "f(a,b,c,d,e,f,g,h,i,j)=a",
+                            "g(q,)=q", "number rate=1/3", "number rate=1e999"):
+            with pytest.raises(xs.EngineError, match="supported declaration"):
+                draft.insert(declaration)
+        assert draft.source_bytes == b"done\n"

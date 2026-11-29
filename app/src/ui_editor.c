@@ -240,11 +240,13 @@ static void snippets_menu(App *a) {
 
 static bool expression_kind(int kind) {
   return kind == XPPE_SOURCE_DIFFERENTIAL || kind == XPPE_SOURCE_MAP ||
-         kind == XPPE_SOURCE_FIXED || kind == XPPE_SOURCE_AUXILIARY;
+         kind == XPPE_SOURCE_FIXED || kind == XPPE_SOURCE_AUXILIARY ||
+         kind == XPPE_SOURCE_FUNCTION || kind == XPPE_SOURCE_RESIDUAL;
 }
 
 static bool editable_kind(int kind) {
-  return kind == XPPE_SOURCE_PARAMETER || kind == XPPE_SOURCE_INITIAL || expression_kind(kind);
+  return kind == XPPE_SOURCE_PARAMETER || kind == XPPE_SOURCE_INITIAL ||
+         kind == XPPE_SOURCE_CONSTANT || expression_kind(kind);
 }
 
 static void builder_add(App *a) {
@@ -253,12 +255,13 @@ static void builder_add(App *a) {
   } forms[] = {
     {"Differential equation", "", "'"}, {"Map", "", "(t+1)"},
     {"Parameter", "par ", ""}, {"Initial value", "init ", ""},
+    {"Constant", "number ", ""}, {"Function", "", ""},
     {"Auxiliary output", "aux ", ""}, {"Fixed expression", "", ""},
     {"Integration setting", "@ ", ""}, {"Algebraic residual", "0", ""},
     {"Algebraic solver guess", "solv ", ""},
   };
   static int kind;
-  static char name[APP_NAME_LEN], value[960];
+  static char name[128], value[960];
   if (igButton("Add declaration…", V2(0, 0))) igOpenPopup_Str("Add declaration", 0);
   if (!igBeginPopup("Add declaration", 0)) return;
   if (igBeginCombo("Type", forms[kind].label, 0)) {
@@ -267,11 +270,13 @@ static void builder_add(App *a) {
     igEndCombo();
   }
   bool residual = strcmp(forms[kind].prefix, "0") == 0;
-  if (!residual) igInputText("Name", name, sizeof name, 0, NULL, NULL);
+  bool function = strcmp(forms[kind].label, "Function") == 0;
+  if (!residual)
+    igInputText(function ? "Name and arguments" : "Name", name, sizeof name, 0, NULL, NULL);
   igInputText("Value or formula", value, sizeof value, 0, NULL, NULL);
   igBeginDisabled((!residual && !name[0]) || !value[0]);
   if (igButton("Add", V2(0, 0))) {
-    char declaration[1024];
+    char declaration[sizeof name + sizeof value + 16];
     snprintf(declaration, sizeof declaration, "%s%s%s=%s",
              forms[kind].prefix, residual ? "" : name, forms[kind].suffix, value);
     if (app_builder_insert(a, declaration)) {
@@ -289,6 +294,7 @@ static void builder_manage(App *a) {
     {"Initial value", "init", false}, {"Auxiliary output", "aux", true},
     {"Fixed expression", "fixed", true}, {"Integration setting", "option", false},
     {"Algebraic solver guess", "solve", true},
+    {"Constant", "number", true},
   };
   static int selected;
   static char name[APP_NAME_LEN], new_name[APP_NAME_LEN];
@@ -367,10 +373,13 @@ static void builder_panel(App *a) {
       if (namesize >= sizeof name || valuesize >= capacity) continue;
       snprintf(name, sizeof name, "%.*s", (int)namesize, a->editor + field.name.start);
       snprintf(value, sizeof value, "%.*s", (int)valuesize, a->editor + field.value.start);
-      const char *prefix = item.kind == XPPE_SOURCE_AUXILIARY ? "aux " : "";
+      const char *prefix = item.kind == XPPE_SOURCE_AUXILIARY ? "aux " :
+                           item.kind == XPPE_SOURCE_CONSTANT ? "number " :
+                           item.kind == XPPE_SOURCE_RESIDUAL ? "0" : "";
       const char *suffix = item.kind == XPPE_SOURCE_INITIAL ? "(0)" :
                            item.kind == XPPE_SOURCE_DIFFERENTIAL ? "'" :
-                           item.kind == XPPE_SOURCE_MAP ? "(t+1)" : "";
+                           item.kind == XPPE_SOURCE_MAP ? "(t+1)" :
+                           item.kind == XPPE_SOURCE_FUNCTION ? "(…)" : "";
       snprintf(label, sizeof label, "%s%s%s  (line %zu)", prefix, name, suffix, item.first_line);
       igPushID_Int((int)j);
       float available = igGetContentRegionAvail().x - igCalcTextSize(label, NULL, false, -1).x -

@@ -90,6 +90,12 @@ CASES = [
         "builder insert z'=-z", "builder insert init z=1", "builder remove ode Z", "builder undo", "builder redo",
         "builder rename ode X statex", "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("builder_function", "lecar.ode", [
+        "new blank", "builder insert number k=1", "builder insert rate(q)=-k*q",
+        "builder insert x'=rate(x)", "builder insert init x=1", "builder insert @ total=1",
+        "builder number k 2", "builder expression 2 -2*k*q", "builder rename number k gain",
+        "builder undo", "builder redo",
+        "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("synchronization", "tests/models/sync_clock.ode", [
         "set total=4.1887902047863905 dt=0.010471975511965976", "run", "prc stored",
         "phase_model X'-X; Y'-Y",

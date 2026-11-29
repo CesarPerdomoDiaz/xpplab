@@ -199,6 +199,30 @@ print(locked["LAG"][-1])  # about 0.102 cycles
 drifting.plot("LAG")
 ```
 
+### Measure the threshold
+
+Keep `KAPPA=0.015` and compare `DW=0.029` and `DW=0.031`.
+The full model with the smaller frequency difference settles at
+0.20879136 cycles. Starting 0.005 cycles either side of the predicted
+unstable lock at 0.29120864 gives the same final wrapped lag. The
+trajectory started above the unstable lock makes one additional turn.
+
+Above the threshold, one turn takes the time integral of the reciprocal
+angular drift. This gives a mean rate of
+$\sqrt{\Delta\omega^2-(2\kappa)^2}/(2\pi)$ cycles per time unit.
+Both the reduced and full runs measured 0.00124304 for `DW=0.031`.
+
+The two curves can agree on mean drift while their long transients differ.
+Over 6,000 time units the largest circular error was `2.2e-4` cycles
+with a 600-point interaction grid and a full-model RK4 step of `0.05`.
+Increasing the grid to 1,800 points alone gave `7.1e-5`. Halving the
+RK4 step alone gave `1.3e-4`. Doing both gave `3.5e-6`, which met the
+`1e-5` transient target for this symmetric model.
+
+Download the [threshold script](files/detuned-threshold.py) and save it
+alongside [coupled-clocks.ode](files/coupled-clocks.ode) to reproduce
+the checks.
+
 ### Compare phase and amplitude in the full model
 
 The two locked runs below have the same frequency-difference-to-coupling

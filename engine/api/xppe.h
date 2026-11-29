@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 20
+#define XPPE_API_VERSION 21
 
 enum {
   XPPE_OK = 0,
@@ -451,6 +451,16 @@ XPPE_API int xppe_asymptotic_phase(const double *x, double delta, double tmax,
    what xppe_hfunction() refuses. The run is left as it was. Since API
    version 16. */
 XPPE_API int xppe_phase_model(int n, const char *const *coupling);
+
+/* Integrate the first-order phase difference on the supplied output times,
+ * starting at observed[0]. H_odd has grid points over one period with the
+ * duplicate endpoint omitted. Detuning and phase differences are in cycles
+ * per time unit and cycles respectively. Both amplitude columns are optional.
+ * The result is time, reduced, observed, phase_error, and any amplitudes. */
+XPPE_API int xppe_phase_comparison(int nphase, const double *h_odd, double period,
+                                   double strength, double detuning, int nrows,
+                                   const double *time, const double *observed,
+                                   const double *amplitude1, const double *amplitude2);
 
 /* Isochrons of the planar limit cycle of the last run (method B of
    docs/design/isochrons.md), the curves of constant asymptotic phase, for

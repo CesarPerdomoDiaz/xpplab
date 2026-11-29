@@ -1205,6 +1205,59 @@ class AnalysisMixin:
         table.period = float(table["phase"][-1])
         return table
 
+    def phase_comparison(self, reduction: Table, full, *, strength: float, lag: str = "LAG",
+                         detuning: float = 0.0, amplitudes: tuple[str, str] | None = None) -> Table:
+        """Compare the reduced phase transient with a full coupled-system run.
+
+        Args:
+            reduction: a table from [`phase_model`][xpplab.Model.phase_model].
+            full: a trajectory from the complete model with increasing output times.
+            strength: the signed coefficient multiplying each coupling term.
+            lag: the full trajectory column for the phase of oscillator two
+                minus oscillator one, measured in cycles.
+            detuning: uncoupled frequency of oscillator two minus oscillator
+                one, in cycles per unit time.
+            amplitudes: optional pair of amplitude column names in the full run.
+
+        Returns:
+            A table of time, reduced and observed phase in cycles, and circular
+            phase error (observed minus reduced). The optional amplitudes use
+            their original units. The first observed point sets the reduced
+            initial phase. The loaded oscillator and its trajectory are kept.
+
+        Examples:
+            >>> with xs.load("coupled-clocks.ode") as pair:  # doctest: +SKIP
+            ...     comparison = m.phase_comparison(reduced, pair.run(), strength=0.015)
+            ...     _ = comparison.plot("reduced", "observed")
+
+        See also:
+            [`phase_model`][xpplab.Model.phase_model] and
+            [phase_compare](../reference/phase_compare.md),
+            [phase and synchronization](../learn/phase.md).
+        """
+        phase, h = reduction["phase"], reduction["H_odd"]
+        if len(phase) < 5 or len(h) != len(phase):
+            raise ValueError("the comparison requires one full phase interaction grid")
+        period = float(phase[-1])
+        if not np.allclose(phase, np.linspace(0, period, len(phase)), rtol=1e-9, atol=0):
+            raise ValueError("the phase interaction grid must be uniform")
+        columns = [full["T"], full[lag]]
+        if amplitudes is not None:
+            if len(amplitudes) != 2:
+                raise ValueError("provide two amplitude columns")
+            columns.extend(full[name] for name in amplitudes)
+        vectors = [np.ascontiguousarray(values, dtype=np.float64) for values in [h[:-1], *columns]]
+        nrows = len(vectors[1])
+        if any(v.ndim != 1 for v in vectors) or any(len(v) != nrows for v in vectors[1:]):
+            raise ValueError("trajectory columns must be one-dimensional and the same length")
+        pointer = ctypes.POINTER(ctypes.c_double)
+        interaction, time, observed, *radii = [v.ctypes.data_as(pointer) for v in vectors]
+        a1, a2 = radii if radii else (None, None)
+        with self._engine.batch():
+            self._engine.call("xppe_phase_comparison", len(h) - 1, interaction, period,
+                              strength, detuning, nrows, time, observed, a1, a2)
+            return self._result("Synchronization comparison")
+
     # -- Boundary-value problems and animations ---------------------------------
 
     def bvp(self, *, max_iterations: int = 0, tolerance: float = 0.0,

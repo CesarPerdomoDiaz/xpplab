@@ -1,7 +1,7 @@
 # Design: importing SBML and NeuroML models
 
-Status: proposal. Nothing in this note is built. The roadmap entry is
-*SBML and NeuroML import* under M11.
+Status: the first SBML subset and its test-suite inventory are defined
+below. The importer is still planned under *SBML and NeuroML import* in M11.
 
 Systems biology shares models as SBML, computational neuroscience as
 NeuroML. Importing them gives the models people already have to XPP Lab's
@@ -14,15 +14,88 @@ This note was written after trying the riskiest assumption, that a generated
 committed) is reported in [What the trial found](#what-the-trial-found), and
 the limits it hit are in the sections that deal with them.
 
+## First SBML implementation
+
+Start with SBML Level 3 Version 2 Core reaction systems. Require fixed
+positive compartment sizes with explicit spatial dimensions 1–3, literal
+initial species values, fixed parameters and literal constant
+stoichiometries. Kinetic laws can refer to species, compartments, constant
+global or local parameters, and time. The MathML subset is arithmetic,
+power, exp, ln, sin and cos. The first implementation validates SBML
+structure and references, then applies the subset checks before producing
+any `.ode` output. The tables below describe later expansion.
+
+For a species amount \(A\) in a compartment of size \(V\), an initial
+concentration \(C_0\) gives \(A_0 = V C_0\). In formulas the species
+identifier is \(A\) if `hasOnlySubstanceUnits` is true and \(A/V\)
+otherwise. Keep the amount as the integrated state and export concentration
+as a separate column where needed. Test-suite settings can request either
+quantity independently of how that identifier appears in formulas.
+
+The SBML reaction law gives an extent rate \(r_j\). The general amount
+equation is \(\dot A_i = f_i \sum_j \nu_{ij} r_j\), where species
+`conversionFactor` takes precedence over the model factor and the absence
+of both gives \(f_i=1\). The first importer refuses either factor with a
+diagnostic identifying the model or species. It also refuses changing
+compartments, all rules and assignments, events, function definitions,
+packages and other MathML constructs. A missing size or stoichiometry
+requires a diagnostic. [SBML Level 3 Version 2 Core, §§4.5, 4.6 and 4.11](https://sbml.org/specifications/sbml-level-3/version-2/core/release-2/sbml-level-3-version-2-release-2-core.pdf)
+
+Later support for concentration rate rules with changing size needs
+\(\dot A = V\dot C+C\dot V\). Concentration assignments need the applicable
+compartment size. A reaction-defined amount is preserved across an event
+that only changes its compartment. An event assigning both size and
+concentration requires the assigned size for the amount conversion, and
+the SBML trigger and assignment evaluation semantics still apply. Keep
+these combinations disabled until those cases have independent tests.
+[SBML Level 3 Version 2 Core, §§4.6.5 and 4.12.5](https://sbml.org/specifications/sbml-level-3/version-2/core/release-2/sbml-level-3-version-2-release-2-core.pdf)
+
+### Conformance target
+
+`tools/sbml_scope.py` inventories the official suite at the pinned
+revision. It records a reason for each excluded case, including cases
+without a Level 3 Version 2 Core variant, and a SHA-256 for each XML file
+read. The counts describe coverage of the proposed subset. Numerical
+conformance requires successful conversion and comparison with the
+suite's reference outputs.
+
+```sh
+git clone --depth 1 --single-branch --branch release --filter=blob:none \
+    --sparse https://github.com/sbmlteam/sbml-test-suite.git build/sbml-test-suite
+git -C build/sbml-test-suite rev-parse HEAD
+git -C build/sbml-test-suite sparse-checkout set cases/semantic
+python tools/sbml_scope.py build/sbml-test-suite/cases/semantic build/sbml-scope.json
+```
+
+On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 231 of 1,823
+cases fit the proposed subset. Refusals overlap. There were 59 cases
+with species conversion factors, 52 with model conversion factors and
+450 with events. First require all 231 eligible cases to pass or adjust
+the declared subset with a documented semantic reason and test. Each
+remaining case must receive a diagnostic that agrees with the inventory.
+[Official test-case format](https://sbml.org/software/sbml-test-suite/docs/test-case-details/)
+
+Manual XPPAUT translations of cases `00001` (amounts) and `00586`
+(concentrations, compartment size 1.5) matched both reference species at
+all 51 times. Maximum absolute differences were `6.3e-10` in amount and
+`7.1e-8` in concentration. In case `00586`, the state starts at amount
+2.25 for a concentration of 1.5. The kinetic law reads concentration
+and the exported concentration divides the integrated amount by 1.5.
+
+For NeuroML, prepare a separate scope and test process against jLEMS
+for a single supported point-cell type. Validate declared units,
+initial values, inputs and reset behavior before broadening coverage.
+The LEMS dynamics are the reference. [NeuroML and LEMS](https://docs.neuroml.org/Userdocs/NeuroMLv2AndLEMS.html)
+
 
 ## Conventions
 
 Fixed here once; the converter, its tests and the app use them.
 
-- **The state variable of a species is its amount** (substance), as SBML's
-  reactions define it: the kinetic law of a reaction is an amount per time,
-  and `d(amount)/dt` is the sum of stoichiometry times rate. A species
-  written in the model's math as a concentration (the SBML default,
+- **The state variable of a species is its amount** (substance). The
+  kinetic law of a reaction is an extent rate, and `d(amount)/dt` is the
+  stoichiometric sum scaled by the applicable conversion factor. A species
+  written in the model's math as a concentration
   `hasOnlySubstanceUnits="false"`) stands for `amount / compartment size`
   wherever it appears. This keeps a compartment that changes size correct
   without extra terms. When the size is 1 the two coincide. For every
@@ -70,10 +143,10 @@ Fixed here once; the converter, its tests and the app use them.
 
 ### SBML
 
-**Levels and versions.** All of them are read: Level 1 version 2, Level 2
-versions 1 to 5 and Level 3 versions 1 and 2. Level 3 version 2 is the
-target; the converter reads the differences in the source (Level 1 and 2
-kinetic laws and initial values) as the SBML specification describes them.
+**Possible expansion.** Level 1 version 2, Level 2 versions 1 to 5 and
+Level 3 version 1 each need their own interpretation of the source
+features and initial values. The first implementation targets Level 3
+Version 2 Core exclusively.
 The trial read the Level 3 file of each test case where there was one
 (version 2, else version 1), so the older levels are *not yet tested*; the
 conformance harness (piece 3) runs every level of every case.
@@ -89,7 +162,7 @@ conformance harness (piece 3) runs every level of every case.
 | parameter, constant | `par` |
 | parameter with a rate rule | state variable |
 | assignment rule (any symbol) | a fixed variable `name=expression`, in dependency order |
-| rate rule | the right-hand side of the state variable's equation (for a species in concentration, times the compartment size) |
+| rate rule | the right-hand side of the state variable's equation. With concentration, use the product rule for the amount equation |
 | reaction | a fixed variable `r_id` with the kinetic law, and its stoichiometry terms in the species' equations |
 | local parameter of a kinetic law | the number, written into the law |
 | function definition | substituted into each use (see the end of the mapping section) |
@@ -634,7 +707,7 @@ the model's own SED-ML where it has one. Pass: relative agreement 1e-4 plus
 1e-9 absolute on every species at 100 times over the model's own
 time scale. It runs by hand, as `modeldb.yml` does, not on every push.
 
-### Expected coverage (trial, one run)
+### Historical converter trial
 
 A throwaway converter of about 700 lines of Python (not committed) was
 run on all 1823 semantic cases at the suite's pinned commit, converting
@@ -656,11 +729,8 @@ fast reactions 34, missing MathML 12) and 327 that are gaps of the
 throwaway (stoichiometry by id or math 169, a compartment with no size 27,
 rational numbers 19, a species in a growing compartment 15, `arccos` and
 other names 11, event assignments that depend on each other 10, `xor` 10,
-and a tail). So if every gap closed and nothing else changed, the most the
-first version can pass is (1789 − 589) / 1789 = 67 %; the target to state
-in the piece-3 pull request is **at least 60 % of the time-course cases
-passing, no case wrong or failed that is not listed as a known deviation**,
-and the number reported afterwards. Of the 53 wrong results, 23 are among the 105 event cases that ran (the
+and a tail). The first-subset target above uses the committed inventory.
+Of the 53 wrong results, 23 are among the 105 event cases that ran (the
 timing described above is one cause, not the only one), 12 among the 158 that
 have an initial assignment (some already wrong at t = 0) and 5 among the 14
 that use Avogadro's number. The groups overlap. They were not diagnosed
@@ -706,20 +776,18 @@ not required by this design because the converter keeps its lists short.
 
 ## The pieces, one pull request each
 
-1. **SBML core, in Python.** `xpplab.importers.sbml`, `mathml`, `names`:
-   compartments, species, parameters, reactions and kinetic laws, rate and
-   assignment rules, function definitions, names (renames and comments),
-   line splitting, the `bound` and `dummy` handling, refusals; the
-   `import_model` function; closed-form tests 1, 2, 4 and 5 above and unit
-   tests of the name rule and of the line splitting. No engine change.
-2. **Initial assignments and events.** The scratch-model evaluation of
+1. **SBML core, in Python.** Implement the first subset with compartments,
+   species, parameters, reactions, kinetic laws, deterministic names and
+   explicit refusals. Exercise long expressions and reserved names.
+   Compare both species amounts and concentrations against the suite before
+   exposing `import_model`.
+2. **Later rules, initial assignments and events.** The scratch-model evaluation of
    initial values, `global` for events with its refusals and the ordering
    of assignments, the fixed-step choice; closed-form test 3; needs piece 1.
-3. **The conformance harness.** `tools/fetch_sbml_suite.py`,
+3. **The conformance harness.** Build with piece 1. `tools/fetch_sbml_suite.py`,
    `tests/sbml/manifest.json`, `tests/sbml_check.py` and the list of expected
    refusals; the first reported coverage and the fixes it asks for in
-   pieces 1 and 2 (stoichiometry by id, rational numbers, names of
-   operators). Needs 1 and 2.
+   pieces 1 and 2 as coverage expands.
 4. **App.** File > Import, the `import` command, the echo comment and `load`
    lines, the message when no Python is found, the `?` reference page, and
    the replay and `tests/app_check.py` cases; the echo case must check for

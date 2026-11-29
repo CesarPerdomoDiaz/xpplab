@@ -17,6 +17,15 @@ All eight downloaded package hashes matched, the notes identify 0.2.0, and
 the Windows installer bytes match the TUF upgrade fixture. The publishing
 job was skipped and 0.1.3 remains the public release.
 
+The exact 0.2.0 installer and AppImage also passed the fresh Windows
+standard-user shell-association and Ubuntu 22.04 FUSE checks. The release
+notes generator now links dry-run packages within the extracted bundle.
+Rendering the corrected preview notes against the verified assets preserved
+the entire checksum manifest. Tagged rendering still uses release URLs and
+the exact version for PyPI.
+[0.2.0 Windows and FUSE acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46266259785) ·
+[Release notes correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/188)
+
 The integrated Windows candidate passed all 20 CTest checks, including a
 separate required execution of the NSIS installer check, and 783 Python
 tests with one notebook runtime warning. All 42 candidate desktop replays
@@ -46,7 +55,8 @@ and Windows reports 0.2.0 for both executable version fields.
   The executable resource reads the CMake project version. Windows builds
   verified 0.1.3, a distinct 9.8.7 probe and the 0.2.0 candidate.
   [Version resource PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/175)
-- **Automatic updates.** The Windows helper uses Go TUF to verify role
+- **Automatic updates.** The disabled helper reached main in `80a9f8e`.
+  It uses Go TUF to verify role
   signatures, expiry, rollback protection, lengths and digests before
   staging an installer. A Windows test used isolated Ed25519 keys and
   local TLS to upgrade an installed 0.1.3 copy with a real 0.1.4 installer,
@@ -56,18 +66,21 @@ and Windows reports 0.2.0 for both executable version fields.
   metadata, downgrades, prereleases, corruption, truncation, cancellation
   and inaccessible storage. Cached root rotations are checked against
   the embedded anchor and metadata reads are bounded independently of
-  signed length declarations. The production helper returns `unconfigured`
-  before network access. Background scheduling, preferences, desktop
+  signed length declarations. Staging refuses a changed installer or notes
+  even when the version number is unchanged. The production helper returns
+  `unconfigured` before network access, and packages do not bundle it.
+  Background scheduling, preferences, desktop
   handoff, disk exhaustion, locked files and transactional installer
   recovery remain open. Stable service needs offline TUF root and targets
   custody, separate online snapshot and timestamp credentials, an HTTPS
   origin and a protected signing workflow. Authenticode and Apple Developer
   ID are separate distribution identities.
   [Updater prototype](https://github.com/CesarPerdomoDiaz/xpplab/pull/177) ·
-  [Helper CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46263012528)
-- **Installer lock preflight.** The follow-up detects existing locks on
-  packaged executables and DLLs before writing to the install folder. Real
-  Windows deny-write locks on both executables and SDL3 blocked an upgrade
+  [Helper CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46266099134)
+- **Installer lock preflight.** The change reached main in `5fa7eb7` and
+  detects existing locks on packaged executables and DLLs before writing
+  to the install folder. Real Windows deny-write locks on both executables
+  and SDL3 blocked an upgrade
   while preserving installed file hashes and registry values. Releasing the
   locks allowed the upgrade. A concurrent lock acquired after preflight
   and a later copy failure still need installer recovery.
@@ -75,12 +88,15 @@ and Windows reports 0.2.0 for both executable version fields.
 
 ### Science, desktop and website
 
-- **M7.** The design correction reached main in `0ebc93e`. The Python
-  methods and MCP tool call the C engine, with direct API and radial-clock
-  and lambda–omega comparisons, reproducible Python and CSV exports, a
+- **M7.** The design correction reached main in `0ebc93e` and the Python
+  and MCP interfaces in `ec90eff`. The methods call the C engine, with
+  direct API, radial-clock and lambda–omega comparisons, reproducible
+  Python and CSV exports, a
   tutorial, a scientific figure and an executed notebook. The Windows branch
   ran 783 Python tests, 19 CTest cases, all 42 existing session replays and
-  the goldens. Native PR #182 adds `prc stored`, `phase` and `isochrons`,
+  the goldens. The hosted Valgrind job passed with zero distinct XPP Lab
+  memory errors. Native analysis reached main in `0fbee8c` with
+  `prc stored`, `phase` and `isochrons`,
   phase-level and point-entry controls, plots with the stored run, CSV
   export and all 44 session replays checked. Light and dark screenshots
   are in the native worktree's `build/replay/learn_phase` and
@@ -89,6 +105,7 @@ and Windows reports 0.2.0 for both executable version fields.
   coupling workflows remain open.
   [Design PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/174) ·
   [Python and MCP PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/178) ·
+  [M7 Valgrind results](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46261381039/job/141341631800) ·
   [Native analysis PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/182) ·
   [M7 issue](https://github.com/CesarPerdomoDiaz/xpplab/issues/163)
 - **Desktop.** The compact layout reached main in `6b69f77`. The toolbar
@@ -111,9 +128,10 @@ and Windows reports 0.2.0 for both executable version fields.
   [Feedback PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/161) ·
   [Gallery PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/179) ·
   [Homepage and classroom PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/184)
-- **Interactive teaching.** The radial-clock lesson lets readers vary
-  shear, the starting point and elapsed periods without installing the
-  application. Its exact solution agreed with the C-backed phase calculation
+- **Interactive teaching.** The radial-clock lesson reached main in
+  `df3b798` and lets readers vary shear, the starting point and elapsed
+  periods without installing the application. Its exact solution agreed
+  with the C-backed phase calculation
   to within `4.71e-5` cycles at the two tested shears. Keyboard controls,
   the dark and light palettes and a 390-pixel viewport were exercised in
   the browser. This addition follows the original candidate.
@@ -126,9 +144,10 @@ and Windows reports 0.2.0 for both executable version fields.
   opaque source. Live XPPAUT fixtures verified the boundary, DAE behavior
   and analytic decay and logistic solutions. The combined design reached
   main in `e795589` and preserves the original proposal commits. The first
-  implementation adds a private read-only C source reader. It reproduced
-  218 shipped files byte for byte and passed all eight Windows headless
-  tests. Editable byte-span patches, the public API and form remain open.
+  implementation reached main in `2b9bb79` and adds a private read-only C
+  source reader. It reproduced 218 shipped files byte for byte and passed
+  all eight Windows headless tests. Editable byte-span patches, the public
+  API and form remain open.
   [Original proposal](https://github.com/CesarPerdomoDiaz/xpplab/pull/172) ·
   [Design follow-up](https://github.com/CesarPerdomoDiaz/xpplab/pull/181) ·
   [Source reader PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/186)
@@ -144,12 +163,13 @@ and Windows reports 0.2.0 for both executable version fields.
 
 ### Integration sequence
 
-Merge the remaining reviewed PRs after the relevant checks pass. Advance
-the candidate to integrated main and repeat the release dry run and checksum
-verification if package inputs change. Production publishing requires
-explicit authorization. The updater prototype needs installer recovery and
-safe desktop handoff tests with real packages before stable activation.
-The native M7 and teaching follow-ups can land independently of the updater.
+Advance the candidate to integrated main and repeat the release dry run
+and checksum verification before publishing the newer package inputs.
+Production publishing requires explicit authorization. The updater needs
+installer recovery and safe desktop handoff tests with real packages before
+stable activation. Next on the scientific side are cycle selection and the
+native phase-reduction workflow. The next model-builder increment should
+introduce reversible scalar patches with duplicate and alias resolution.
 
 ---
 

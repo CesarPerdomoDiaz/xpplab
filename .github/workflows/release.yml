@@ -1,20 +1,18 @@
 name: Release
 
-# Push a tag like v0.1.0 to build the desktop app for Windows, macOS and
-# Linux and the Python wheels, test each package as a user gets it, and
-# publish them in a GitHub release with checksums and notes
-# (.github/release-notes.md). Run it by hand (workflow dispatch) to build
-# the same packages as downloadable artifacts only.
-#
-# The packages keep the same names in every release, so that
-# releases/latest/download/<name> always points at the newest one.
+# Build and test an exact source revision. Publish the verified artifacts
+# from this run after acceptance, following docs/development/releases.md.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      previous_installer_run:
+        description: "Optional run ID for a verified older NSIS installer"
+        required: false
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   windows:
@@ -41,11 +39,30 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Retrieve the previous installer fixture
+        if: inputs.previous_installer_run != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: previous-release
+          run-id: ${{ inputs.previous_installer_run }}
+          github-token: ${{ github.token }}
       - name: Install, upgrade and uninstall the Windows package
         shell: pwsh
         timeout-minutes: 10
         run: |
-          python tests/installer_check.py build/XPPLab-Windows-x64.exe engine/xppaut/ode/lecar.ode --required
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $options = @('--required', '--version', $version, '--phase-model', 'tests/models/radial_clock.ode')
+          if (Test-Path previous-release) {
+            $old = 'previous-release/XPPLab-Windows-x64.exe'
+            $manifest = @(Get-Content previous-release/SHA256SUMS | Where-Object { $_ -cmatch '^[a-f0-9]{64}  XPPLab-Windows-x64\.exe$' })
+            if ($manifest.Count -ne 1 -or (Get-FileHash $old).Hash -ne $manifest[0].Split(' ')[0]) {
+              throw 'Previous installer checksum mismatch'
+            }
+            $options += @('--previous', $old)
+          }
+          python tests/installer_check.py build/XPPLab-Windows-x64.exe engine/xppaut/ode/lecar.ode @options
       # Unzipped elsewhere, with nothing from MSYS2 on PATH: a missing DLL
       # shows here, not on a user's machine.
       - name: The unzipped app starts and renders
@@ -54,6 +71,12 @@ jobs:
           $pkg = Join-Path $env:RUNNER_TEMP "pkg"
           Expand-Archive build\XPPLab-Windows-x64.zip $pkg
           $dir = Join-Path $pkg "XPPLab-Windows-x64"
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $resource = (Get-Item (Join-Path $dir 'xpplab.exe')).VersionInfo
+          if ($resource.FileVersion -ne $version -or $resource.ProductVersion -ne $version) {
+            throw "Windows version resources do not match $version"
+          }
           Get-ChildItem $dir | Select-Object Name, Length | Format-Table
           foreach ($f in "LICENSE", "THIRD-PARTY-NOTICES.md", "licenses\LGPL-2.1.txt", "examples\lecar.ode") {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "missing from the zip: $f" }
@@ -64,6 +87,18 @@ jobs:
                -ArgumentList 'examples/lecar.ode', '--cmd', '"auto steady iapp"', '--screenshot', 'shot.png', '--frames', '10'
           if (Test-Path (Join-Path $dir "shot.png.err")) { Get-Content (Join-Path $dir "shot.png.err") }
           if (-not (Test-Path (Join-Path $dir "shot.png"))) { throw "no screenshot (exit code $($p.ExitCode))" }
+      - name: Replay native phase analyses against the portable engine
+        shell: pwsh
+        run: |
+          python -m pip install numpy matplotlib pandas
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = Join-Path $env:RUNNER_TEMP 'pkg\XPPLab-Windows-x64'
+          python tests/replay.py --app (Join-Path $dir 'xpplab.exe') --only planar_phase,learn_phase --out phase-proof
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-phase-screenshots
+          path: phase-proof/*/shot.png
+          if-no-files-found: error
       # The console's own Python (python fetch), really downloaded: the
       # Python pinned for Windows, then NumPy and Matplotlib with pip, and a
       # line run with it (as tests/release_fetch.sh does elsewhere).
@@ -118,6 +153,10 @@ jobs:
           test -f /tmp/xpps/LICENSE && test -f /tmp/xpps/THIRD-PARTY-NOTICES.md
           bundle=$(ls -d /tmp/xpps/*.app | head -1)
           exe="$bundle/Contents/MacOS/$(defaults read "$bundle/Contents/Info" CFBundleExecutable)"
+          version=$(sed -n 's/^project(XPPLab VERSION \([^ ]*\) .*/\1/p' CMakeLists.txt)
+          test -n "$version"
+          test "$(defaults read "$bundle/Contents/Info" CFBundleShortVersionString)" = "$version"
+          test "$(defaults read "$bundle/Contents/Info" CFBundleVersion)" = "$version"
           echo "bundle: $bundle"
           test -f "$bundle/Contents/Resources/THIRD-PARTY-NOTICES.md"
           if ls "$bundle"/Contents/Resources/examples/*~ "$bundle"/Contents/Resources/examples/a.out 2>/dev/null; then
@@ -341,44 +380,10 @@ jobs:
       - name: Checksums and release notes
         run: |
           python3 tools/release_assets.py dist
+          git rev-parse HEAD > dist/SOURCE_COMMIT
           cat dist/SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: release-assets
           path: dist/
           if-no-files-found: error
-
-  publish:
-    needs: release-assets
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write      # to start pypi.yml
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-assets
-          path: dist
-      - uses: softprops/action-gh-release@v3
-        with:
-          name: XPP Lab ${{ github.ref_name }}
-          body_path: dist/notes.md
-          # GitHub's list of the changes since the last release follows the notes.
-          generate_release_notes: true
-          # A full release, never a pre-release: releases/latest, which the
-          # README's and the install guide's download links use, skips
-          # pre-releases.
-          prerelease: false
-          make_latest: true
-          files: |
-            dist/XPPLab-*
-            dist/*.whl
-            dist/SHA256SUMS
-      # A release published with this workflow's token starts no other
-      # workflow (GitHub's rule), so pypi.yml's release trigger never fires
-      # from here. Starting it by hand is the exception GitHub allows.
-      - name: Publish the wheels to PyPI
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pypi.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$GITHUB_REF_NAME"

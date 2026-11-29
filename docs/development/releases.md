@@ -1,0 +1,29 @@
+# Building a release
+
+Use patch releases for bug fixes and minor releases for compatible
+features. Keep experimental prereleases separate from stable downloads.
+Record the features included, test runs and package hashes in the handover.
+
+1. Set the same version in CMake, `pyproject.toml` and `CITATION.cff`.
+   Give that version a section in [What's new](../whats-new.md). CMake uses
+   the project version in the app and in Windows and macOS metadata.
+2. Dispatch `gh workflow run release.yml --ref BRANCH` for the candidate.
+   An optional `previous_installer_run` identifies a verified release
+   artifact with an older NSIS installer for the Windows upgrade test.
+3. Verify the candidate's source CI, the release workflow and the exact
+   packages. Download its `release-assets` artifact. Compare
+   `SOURCE_COMMIT` with the Actions head and intended tag commit, and
+   verify every package against `SHA256SUMS`.
+4. After merging the tested source, render the public notes from those
+   same packages with `python tools/release_assets.py DIST --tag vVERSION`.
+   Verify that the checksum manifest still matches. Stage the release with
+   the existing built files and the exact tested commit. Check the draft's
+   packages and hashes before publishing it. Tags do not start another build.
+5. Publishing on GitHub triggers the PyPI trusted publisher. It checks the
+   three wheel digests against the release manifest before uploading. Check
+   the GitHub and PyPI downloads and test clean installs from the public
+   files.
+
+The Windows installer and AppImage appear in the installation guide when
+the latest release includes them. Automatic updates require separate
+acceptance and signing setup. See [desktop updates](../design/updates.md).

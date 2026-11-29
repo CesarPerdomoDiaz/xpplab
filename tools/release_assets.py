@@ -42,7 +42,7 @@ def check_assets(directory, version):
     if wheels.keys() != {"manylinux", "macosx", "win"}:
         raise ValueError("expected one Linux, macOS and Windows wheel")
 
-    paths = sorted([*(directory / name for name in DESKTOP), *wheels.values()])
+    paths = sorted([*(directory / name for name in DESKTOP), *wheels.values()], key=lambda path: path.name)
     extra = sorted(set(directory.glob("XPPLab-*")) - set(paths))
     if extra:
         raise ValueError(f"unexpected desktop packages: {', '.join(p.name for p in extra)}")
@@ -61,6 +61,15 @@ def release_changes(heading):
     raise ValueError(f"missing release sheet section '## {heading}' in docs/whats-new.md")
 
 
+def python_install(paths, version, publish):
+    if publish:
+        return f"```\npython -m pip install xpplab=={version}\n```"
+    wheels = "\n".join(f"- [{path.name}](./{path.name})" for path in paths if path.suffix == ".whl")
+    return ("Extract this bundle, then choose the wheel for your platform and install it "
+            "with `python -m pip install ./<wheel-file>` using its filename.\n\n"
+            f"{wheels}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -74,15 +83,20 @@ def main():
         heading = version if publish else "Not released yet"
         changes = release_changes(heading)
         checksums = []
-        for path in check_assets(args.directory, version):
+        paths = check_assets(args.directory, version)
+        for path in paths:
             with path.open("rb") as package:
                 checksums.append(f"{hashlib.file_digest(package, 'sha256').hexdigest()}  {path.name}")
         checksum_text = "\n".join(checksums) + "\n"
         template = (ROOT / ".github/release-notes.md").read_text(encoding="utf-8")
-        notes = template.replace("@VERSION@", version).replace("@TAG@", tag)
+        asset_prefix = (f"https://github.com/CesarPerdomoDiaz/xpplab/releases/download/{tag}/"
+                        if publish else "./")
+        notes = template.replace("@VERSION@", version).replace("@ASSET_PREFIX@", asset_prefix)
+        notes = notes.replace("@PYTHON_INSTALL@", python_install(paths, version, publish))
         notes = notes.replace("@CHANGES@", changes)
         if not publish:
-            notes = "**Release preview from the current development branch.**\n\n" + notes
+            notes = ("**Release preview from the current development branch.** "
+                     "Extract the `release-assets` bundle to use the package links below.\n\n" + notes)
         notes += f"\n## Checksums (SHA-256)\n\n```text\n{checksum_text}```\n"
         (args.directory / "SHA256SUMS").write_text(checksum_text, encoding="utf-8", newline="\n")
         (args.directory / "notes.md").write_text(notes, encoding="utf-8", newline="\n")

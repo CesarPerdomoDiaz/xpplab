@@ -4,7 +4,7 @@
  *   xpplab [model.ode] [--cmd "command"]... [--then "command"]...
  *             [--screenshot out.bmp] [--frames N] [--size WxH] [--reset-layout]
  *             [--record DIR [--fps N] [--script FILE] [--at FRAME "command"]...]
- *             [--log FILE] [--serve | --no-serve]
+ *             [--log FILE] [--serve | --no-serve] [--import-sbml INPUT OUTPUT]
  *
  * --cmd runs a command-window command after start-up (repeatable); --then
  * runs one after the first few frames, once the windows exist.
@@ -34,6 +34,7 @@
 #include "channel.h"
 #include "pyconsole.h"
 #include "pyfetch.h"
+#include "sbml_import.h"
 #include "export.h"
 #include "gui_backend.h"
 #include "ui.h"
@@ -169,11 +170,12 @@ static bool read_script(const char *path) {
 int main(int argc, char **argv) {
   static App app;
   static char ini_path[1100], shot_path[1100], rec_path[1100], script_path[1100],
-      log_path[1100];
+      log_path[1100], sbml_path[1100], ode_path[1100];
   SDL_Window *window;
   SDL_Renderer *renderer;
   const char *base;
   const char *model = NULL, *shot = NULL, *record = NULL, *script = NULL, *logfile = NULL;
+  const char *sbml = NULL, *converted = NULL;
   const char *cmds[32], *later[32];
   int ncmds = 0, nlater = 0, frames = 12, width = 1500, height = 920, frame = 0, i;
   int fps = 20, saved = 0;
@@ -200,6 +202,10 @@ int main(int argc, char **argv) {
       script = argv[++i];
     else if (!strcmp(argv[i], "--log") && i + 1 < argc)
       logfile = argv[++i];
+    else if (!strcmp(argv[i], "--import-sbml") && i + 2 < argc) {
+      sbml = argv[++i];
+      converted = argv[++i];
+    }
     else if (!strcmp(argv[i], "--at") && i + 2 < argc) {
       int n = atoi(argv[++i]);
       add_timed(n, argv[++i]);
@@ -221,6 +227,8 @@ int main(int argc, char **argv) {
   shot = absolute(shot, shot_path, sizeof shot_path);
   record = absolute(record, rec_path, sizeof rec_path);
   logfile = absolute(logfile, log_path, sizeof log_path);
+  sbml = absolute(sbml, sbml_path, sizeof sbml_path);
+  converted = absolute(converted, ode_path, sizeof ode_path);
   scripted = shot || record;
   err_file = shot ? shot : record;
   if (script && !read_script(absolute(script, script_path, sizeof script_path))) {
@@ -309,6 +317,7 @@ int main(int argc, char **argv) {
     app_log(&app, ">> %s", cmds[i]);
     app_command(&app, cmds[i]);
   }
+  if (sbml && converted) sbml_import_start(&app, sbml, converted);
   if (serve == 1 || (serve == -1 && !scripted)) channel_start(&app);
 
   while (!app.quit) {
@@ -348,6 +357,7 @@ int main(int argc, char **argv) {
     channel_poll(&app);
     pyconsole_poll(&app);
     pyfetch_poll(&app);
+    sbml_import_poll(&app);
     if (frame == 4)
       for (i = 0; i < nlater; i++) {
         app_log(&app, ">> %s", later[i]);
@@ -421,6 +431,7 @@ int main(int argc, char **argv) {
   }
 
   pyfetch_cancel(&app);
+  sbml_import_stop();
   pyconsole_stop(&app);
   channel_stop(&app);
   app_shutdown(&app);

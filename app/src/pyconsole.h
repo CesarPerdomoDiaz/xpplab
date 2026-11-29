@@ -41,5 +41,7 @@ bool pyconsole_needs_python(void);
 void pyconsole_fetched(App *a, bool ok);
 /* This process's environment, as a child process can take it. */
 SDL_Environment *pyconsole_environment(void);
+bool pyconsole_find_python(App *a, char *out, size_t len, bool *launcher);
+SDL_Environment *pyconsole_model_environment(const App *a, const char *python);
 
 #endif

@@ -145,6 +145,7 @@ set(APP_SOURCES
   src/channel.c
   src/pyconsole.c
   src/pyfetch.c
+  src/sbml_import.c
   src/sha256.c
   ${GEN}/font_roboto.c
   ${GEN}/font_cousine.c

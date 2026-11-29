@@ -37,7 +37,10 @@ python tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless
 ```
 
 Use `--all` to measure the broader golden corpus. Each report includes
-status, dimensions, exact numerical digests and the first difference
-for each case. The browser smoke test separately checks the raw stored
+status, dimensions, exact numerical digests and the largest scaled
+difference for each case. When digests differ, the trace record contains
+the first differing row per column, the two time coordinates and values
+in hexadecimal, and the number of rows with changed time coordinates.
+The browser smoke test separately checks the raw stored
 trajectory bytes. This testing is for trusted local fixtures. User
 input in a browser still needs resource limits and cancellation.

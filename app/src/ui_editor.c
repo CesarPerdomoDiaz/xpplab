@@ -1,6 +1,7 @@
 /* The .ode file editor. */
 #include <ctype.h>
 #include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -237,6 +238,15 @@ static void snippets_menu(App *a) {
   }
 }
 
+static bool expression_kind(int kind) {
+  return kind == XPPE_SOURCE_DIFFERENTIAL || kind == XPPE_SOURCE_MAP ||
+         kind == XPPE_SOURCE_FIXED || kind == XPPE_SOURCE_AUXILIARY;
+}
+
+static bool editable_kind(int kind) {
+  return kind == XPPE_SOURCE_PARAMETER || kind == XPPE_SOURCE_INITIAL || expression_kind(kind);
+}
+
 static void builder_panel(App *a) {
   if (!igCollapsingHeader_TreeNodeFlags("Model builder", ImGuiTreeNodeFlags_DefaultOpen)) return;
   if (a->editor_has_nul) {
@@ -254,12 +264,11 @@ static void builder_panel(App *a) {
   size_t rows = 0;
   for (size_t i = 0; i < count && rows < 5; ++i) {
     XppeSourceItem item;
-    if (x->xppe_model_item(a->builder, i, &item) == XPPE_OK &&
-        (item.kind == XPPE_SOURCE_PARAMETER || item.kind == XPPE_SOURCE_INITIAL))
+    if (x->xppe_model_item(a->builder, i, &item) == XPPE_OK && editable_kind(item.kind))
       rows += item.field_count;
   }
   if (!rows) {
-    igTextDisabled("Add a parameter or initial condition in the source editor.");
+    igTextDisabled("Add an equation, parameter or initial condition in the source editor.");
     return;
   }
   float height = (float)(rows < 5 ? rows : 5) * igGetFrameHeightWithSpacing() +
@@ -272,24 +281,32 @@ static void builder_panel(App *a) {
   bool edited = false;
   for (size_t i = 0; i < count && !edited; ++i) {
     XppeSourceItem item;
-    if (x->xppe_model_item(a->builder, i, &item) != XPPE_OK ||
-        (item.kind != XPPE_SOURCE_PARAMETER && item.kind != XPPE_SOURCE_INITIAL)) continue;
+    if (x->xppe_model_item(a->builder, i, &item) != XPPE_OK || !editable_kind(item.kind)) continue;
+    bool expression = expression_kind(item.kind);
     igPushID_Int((int)i);
     for (size_t j = 0; j < item.field_count && !edited; ++j) {
       XppeSourceField field;
       if (x->xppe_model_field(a->builder, i, j, &field) != XPPE_OK) continue;
-      char name[APP_NAME_LEN], value[64], label[96];
+      char name[APP_NAME_LEN], value[1024], label[96];
       size_t namesize = field.name.end - field.name.start;
       size_t valuesize = field.value.end - field.value.start;
-      if (namesize >= sizeof name || valuesize >= sizeof value) continue;
+      size_t capacity = expression ? sizeof value : 64;
+      if (namesize >= sizeof name || valuesize >= capacity) continue;
       snprintf(name, sizeof name, "%.*s", (int)namesize, a->editor + field.name.start);
       snprintf(value, sizeof value, "%.*s", (int)valuesize, a->editor + field.value.start);
-      snprintf(label, sizeof label, "%s%s  (line %zu)", name,
-               item.kind == XPPE_SOURCE_INITIAL ? "(0)" : "", item.first_line);
+      const char *prefix = item.kind == XPPE_SOURCE_AUXILIARY ? "aux " : "";
+      const char *suffix = item.kind == XPPE_SOURCE_INITIAL ? "(0)" :
+                           item.kind == XPPE_SOURCE_DIFFERENTIAL ? "'" :
+                           item.kind == XPPE_SOURCE_MAP ? "(t+1)" : "";
+      snprintf(label, sizeof label, "%s%s%s  (line %zu)", prefix, name, suffix, item.first_line);
       igPushID_Int((int)j);
-      igSetNextItemWidth(8 * igGetFontSize());
-      if (igInputText(label, value, sizeof value, ImGuiInputTextFlags_EnterReturnsTrue, NULL, NULL))
-        edited = app_builder_edit(a, item.kind, name, value);
+      float available = igGetContentRegionAvail().x - igCalcTextSize(label, NULL, false, -1).x -
+                        igGetStyle()->ItemInnerSpacing.x;
+      igSetNextItemWidth(expression ? fmaxf(8 * igGetFontSize(), available) : 8 * igGetFontSize());
+      if (igInputText(label, value, capacity, ImGuiInputTextFlags_EnterReturnsTrue, NULL, NULL)) {
+        edited = expression ? app_builder_expression(a, item.first_line, value)
+                            : app_builder_edit(a, item.kind, name, value);
+      }
       igPopID();
     }
     igPopID();

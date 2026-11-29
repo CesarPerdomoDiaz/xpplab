@@ -73,6 +73,11 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
                                     XppOdeKind kind, const char *name,
                                     const char *replacement, XppOdePatch **patch);
 
+/* Replace the expression of an identified, supported source line. */
+XppOdeEditResult xpp_ode_expression_patch(const XppOdeSource *source, uint64_t revision,
+                                        size_t first_line, const char *replacement,
+                                        XppOdePatch **patch);
+
 /* Apply at the given revision and return an independent source view plus
  * an inverse patch for revision + 1. The caller advances the revision on
  * every text change, including manual edits and undo. Neither input is

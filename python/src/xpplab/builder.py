@@ -22,7 +22,7 @@ class _Item(NamedTuple):
 
 
 class ModelBuilder:
-    r"""An independent `.ode` draft with reversible scalar edits.
+    r"""An independent `.ode` draft with reversible source edits.
 
     Args:
         source: UTF-8 text or the original bytes of a model. A draft that
@@ -182,6 +182,33 @@ class ModelBuilder:
             [`par`][xpplab.ModelBuilder.par] and [`undo`][xpplab.ModelBuilder.undo].
         """
         return self._scalar("init", values)
+
+    def expression(self, line: int, expression: str) -> bool:
+        r"""Replace the right-hand side of an expression at a source line.
+
+        Args:
+            line: one-based line number from [`items`][xpplab.ModelBuilder.items].
+            expression: a single XPPAUT expression for an existing
+                differential equation, map, fixed quantity or auxiliary.
+
+        Returns:
+            True if the source changed. XPPAUT validates the changed
+                expression when [`model`][xpplab.ModelBuilder.model] loads it.
+
+        Examples:
+            >>> with xs.ModelBuilder("x'=-x\ninit x=1\ndone\n") as b:
+            ...     b.expression(1, "-2*x")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`undo`][xpplab.ModelBuilder.undo].
+        """
+        if not isinstance(line, int) or not 0 < line < 1 << (8 * ctypes.sizeof(ctypes.c_size_t)):
+            raise ValueError("line must be a positive source line number")
+        if "\0" in expression:
+            raise ValueError("the expression contains a NUL byte")
+        return self._command("xppe_model_edit_expression", line, expression.encode("utf-8"))
 
     def undo(self) -> bool:
         r"""Undo the most recent edit and return whether anything changed.

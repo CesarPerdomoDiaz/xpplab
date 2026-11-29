@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 19
+#define XPPE_API_VERSION 20
 
 enum {
   XPPE_OK = 0,
@@ -98,6 +98,11 @@ XPPE_API uint64_t xppe_model_revision(const XppeModelSource *source);
    history, or an XPPE_ERR_* code. Rejected actions change nothing. */
 XPPE_API int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
                                     int kind, const char *name, const char *value);
+/* Replace a supported differential, map, fixed or auxiliary expression at
+   a one-based line. Only the right-hand side changes. The result is a draft
+   and must still pass XPPAUT's parser on load. Uses the same undo history. */
+XPPE_API int xppe_model_edit_expression(XppeModelSource *source, uint64_t revision,
+                                       size_t line, const char *expression);
 XPPE_API int xppe_model_undo(XppeModelSource *source, uint64_t revision);
 XPPE_API int xppe_model_redo(XppeModelSource *source, uint64_t revision);
 

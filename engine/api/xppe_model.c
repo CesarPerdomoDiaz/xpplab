@@ -128,15 +128,7 @@ static int apply(XppeModelSource *source, Edit *edit) {
   return 1;
 }
 
-int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
-                           int kind, const char *name, const char *value) {
-  if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
-  if (kind != XPPE_SOURCE_PARAMETER && kind != XPPE_SOURCE_INITIAL)
-    return edit_status(XPP_ODE_EDIT_INVALID);
-  XppOdeKind declaration = kind == XPPE_SOURCE_PARAMETER ? XPP_ODE_PARAMETER : XPP_ODE_INITIAL;
-  XppOdePatch *patch;
-  XppOdeEditResult planned = xpp_ode_scalar_patch(source->view, revision, declaration, name, value, &patch);
-  if (planned != XPP_ODE_EDIT_OK) return edit_status(planned);
+static int record_edit(XppeModelSource *source, XppOdePatch *patch) {
   Edit *edit = malloc(sizeof *edit);
   if (!edit) {
     xpp_ode_patch_free(patch);
@@ -153,6 +145,29 @@ int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
   clear_history(source->redo);
   source->redo = NULL;
   return rc;
+}
+
+int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
+                           int kind, const char *name, const char *value) {
+  if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
+  if (kind != XPPE_SOURCE_PARAMETER && kind != XPPE_SOURCE_INITIAL)
+    return edit_status(XPP_ODE_EDIT_INVALID);
+  XppOdeKind declaration = kind == XPPE_SOURCE_PARAMETER ? XPP_ODE_PARAMETER : XPP_ODE_INITIAL;
+  XppOdePatch *patch;
+  XppOdeEditResult planned = xpp_ode_scalar_patch(source->view, revision, declaration, name, value, &patch);
+  return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
+}
+
+int xppe_model_edit_expression(XppeModelSource *source, uint64_t revision,
+                               size_t line, const char *expression) {
+  if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
+  XppOdePatch *patch;
+  XppOdeEditResult planned = xpp_ode_expression_patch(source->view, revision, line, expression, &patch);
+  if (planned == XPP_ODE_EDIT_INVALID)
+    return refused(XPPE_ERR_RANGE, "expected a single, bounded expression without source directives");
+  if (planned == XPP_ODE_EDIT_NOT_FOUND)
+    return refused(XPPE_ERR_NAME, "the source line has no editable expression");
+  return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
 }
 
 static int move_edit(XppeModelSource *source, uint64_t revision, Edit **from, Edit **to) {

@@ -6,9 +6,11 @@ Start a new model from a template, ready to edit.
 
 ```
 new
+new TEMPLATE
 ```
 
 - **In the app:** File > **New model** (Ctrl+N; ⌘N on a Mac).
+- **Choose a system:** File > **New from template**.
 - **In Python:** `m = xs.Model.from_text("...")`, with the model's text.
 
 ## Description
@@ -18,6 +20,10 @@ new
 own, apply them with **Apply** (Ctrl+Enter) or [save](save.md), and save it
 under a name of yours. Starting from a model
 that already runs saves looking up the format.
+
+The named templates copy a shipped model to **Documents/XPP Lab** and
+open that draft in the Editor. Each copy gets its own file name. Use the
+form to edit parameters, initial conditions and recognized equations.
 
 ## Examples
 
@@ -60,7 +66,8 @@ the same model as text.
 
 ## Settings
 
-`new` has no settings.
+Template names are `oscillator`, `pendulum`, `vanderpol`, `fhn` and
+`lorenz`. With no name, the original FitzHugh–Nagumo starter opens.
 
 ## Results
 
@@ -87,7 +94,8 @@ beyond its first run.
 
 ## When it fails
 
-`new` does not fail.
+Save or revert unsaved source before opening a named template. If the
+template is missing, check the application's installed examples folder.
 
 ## References
 

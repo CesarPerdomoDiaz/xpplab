@@ -548,8 +548,10 @@ beside the fixture when adding it.
    and expression edits in the existing Editor, with a shared Undo stack
    and tests for stale actions, byte identity and replay.
    Needs 2 and 3.
-5. **App: a blank form and the first-model tutorial** (`app_new_model`, the
-   *New* menu). Needs 4.
+5. **App: new models and the first-model tutorial** (`app_new_model`,
+   `app_new_template`, the *New* menu). Named templates make independent
+   copies of shipped models. New declarations can be entered in the
+   source editor.
 6. **Documentation** (`docs/manual/builder.md`, `odefile.md`, `mkdocs.yml`,
    the Help index): cover the verified form and its source limits.
 7. **Later slices:** add insertion and other declaration forms with their own

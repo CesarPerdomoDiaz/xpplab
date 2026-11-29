@@ -54,7 +54,13 @@ static const char *about[AN_COUNT] = {
     "the inputs can steer every state. The derivatives are extrapolated to "
     "zero step, so no step has to be chosen. With inputs that can, place the "
     "closed loop's poles and simulate it; draw a root locus over a gain or a "
-    "parameter. Not in XPPAUT; in Python, m.linearize()."};
+    "parameter. Not in XPPAUT; in Python, m.linearize().",
+    "Curves of equal asymptotic phase around a stable planar cycle. Prepare "
+    "a full period and its adjoint first, then choose the number of phase "
+    "levels and the length to trace on either side of the cycle.",
+    "The phase that a point approaches on a stable planar limit cycle. "
+    "Prepare a full period and its adjoint first. Phase zero is the first "
+    "point of that run."};
 
 /* The result's view stays where the user zoomed it when the same result is
    computed again; another one, or another scale, is shown whole. */
@@ -513,6 +519,8 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_FIT: return "fitdata";
   case AN_ENSEMBLE: return "ensemble";
   case AN_LINEARIZE: return "linearize";
+  case AN_ISOCHRONS: return "isochrons";
+  case AN_PHASE: return "phase";
   default: return "reference";
   }
 }
@@ -809,6 +817,38 @@ static void column_combo(App *a, const char *label, int *col) {
   }
 }
 
+static void phase_controls(App *a) {
+  AnalysisUI *n = &a->an;
+  bool changed = false;
+  if (a->nvars != 2) {
+    TextWrapped("Measuring phase needs a model with two ODE variables.");
+    return;
+  }
+  for (int i = 0; i < 2; i++) {
+    igPushID_Int(i);
+    igTextUnformatted(a->vars[i], NULL);
+    igSetNextItemWidth(-1);
+    changed |= InputDouble("##coordinate", &n->phase_point[i], "%.6g");
+    igPopID();
+  }
+  if (ButtonW("Use initial values", -1)) {
+    n->phase_point[0] = a->ic[0];
+    n->phase_point[1] = a->ic[1];
+    changed = true;
+  }
+  if (igCollapsingHeader_TreeNodeFlags("Approach settings", 0)) {
+    igTextUnformatted("Stop distance", NULL);
+    igSetNextItemWidth(-1);
+    changed |= InputDouble("##distance", &n->phase_delta, "%.6g");
+    Tooltip("Stop when the state is within this distance of the stored cycle.");
+    igTextUnformatted("Time limit", NULL);
+    igSetNextItemWidth(-1);
+    changed |= InputDouble("##time limit", &n->phase_tmax, "%.6g");
+    Tooltip("Maximum approach time in the model's time units.");
+  }
+  if (changed) n->phase_result[0] = '\0';
+}
+
 static void controls(App *a) {
   AnalysisUI *n = &a->an;
   int i;
@@ -908,6 +948,14 @@ static void controls(App *a) {
     linear_controls(a);
     igPushItemWidth(-90);
     break;
+  case AN_ISOCHRONS:
+    igInputInt("Phase levels", &n->iso_count, 1, 4, 0);
+    InputDouble("Arc length", &n->iso_length, "%.6g");
+    Tooltip("Maximum length from the cycle on either side.");
+    break;
+  case AN_PHASE:
+    phase_controls(a);
+    break;
   case AN_ENSEMBLE:
     igInputInt("Runs", &n->trials, 10, 100, 0);
     if (n->trials < 2) n->trials = 2;
@@ -951,6 +999,35 @@ static void plot_result(App *a) {
   Trajectory *r = &n->res;
   const double *x;
   int j;
+  if (n->tool == AN_PHASE) {
+    const Trajectory *run = &a->traj;
+    if (n->phase_result[0] && n->phase_run_serial == a->run_serial)
+      TextWrapped(n->phase_result);
+    else
+      TextWrapped("Prepare a stable cycle and its adjoint with Phase response. "
+                  "Enter the point, then press Compute.");
+    if (a->nvars == 2 && a->have_traj && run->nrows > 1) {
+      const double *coordinates[2] = {NULL, NULL};
+      for (j = 0; j < run->ncols; j++) {
+        if (SDL_strcasecmp(run->names[j], a->vars[0]) == 0) coordinates[0] = run->cols[j];
+        if (SDL_strcasecmp(run->names[j], a->vars[1]) == 0) coordinates[1] = run->cols[j];
+      }
+      if (!coordinates[0] || !coordinates[1]) return;
+      ImPlot_PushStyleVar_Vec2(ImPlotStyleVar_FitPadding, V2(0.12f, 0.12f));
+      if (ImPlot_BeginPlot("##phase-point", V2(-1, -1), ImPlotFlags_Equal)) {
+        ImPlot_SetupAxes(a->vars[0], a->vars[1], 0, 0);
+        ImPlot_PlotLine_doublePtrdoublePtr("Stored run", coordinates[0],
+            coordinates[1], run->nrows, Spec(HEX(0x4477aa), 2.0f));
+        if (isfinite(n->phase_point[0]) && isfinite(n->phase_point[1]))
+          ImPlot_PlotScatter_doublePtrdoublePtr("Point", n->phase_point,
+              n->phase_point + 1, 1, SpecMarker(HEX(a->dark ? 0xffbb75 : 0xa74c06),
+                                             ImPlotMarker_Circle, 5.0f));
+        ImPlot_EndPlot();
+      }
+      ImPlot_PopStyleVar(1);
+    }
+    return;
+  }
   if (n->have && n->res_tool == AN_LINEARIZE && n->lin.A) {
     linear_result(a);
     return;
@@ -964,6 +1041,30 @@ static void plot_result(App *a) {
     if (!n->summary[0])
       igTextDisabled("Choose a tool and press Compute. The tools analyse the "
                      "last run.");
+    return;
+  }
+  if (n->res_tool == AN_ISOCHRONS && r->ncols == 3) {
+    const char *xl = r->names[1], *yl = r->names[2];
+    const Trajectory *run = &a->traj;
+    int ix = -1, iy = -1;
+    for (j = 0; a->have_traj && j < run->ncols; j++) {
+      if (SDL_strcasecmp(run->names[j], xl) == 0) ix = j;
+      if (SDL_strcasecmp(run->names[j], yl) == 0) iy = j;
+    }
+    igTextDisabled("%d rows. Double-click to fit.", r->nrows);
+    if (ImPlot_BeginPlot("##isochrons", V2(-1, -1), ImPlotFlags_Equal)) {
+      bool follow = ui_view_follow(a, &result_view, xl, yl);
+      ImPlotAxisFlags fit = follow ? ImPlotAxisFlags_AutoFit : 0;
+      ImPlot_SetupAxes(xl, yl, fit, fit);
+      ImPlot_PlotLine_doublePtrdoublePtr("Isochrons", r->cols[1], r->cols[2],
+                                        r->nrows, Spec(HEX(0x4477aa), 2.0f));
+      if (ix >= 0 && iy >= 0)
+        ImPlot_PlotLine_doublePtrdoublePtr("Stored run", run->cols[ix],
+                                          run->cols[iy], run->nrows,
+                                          Spec(HEX(0xcc6677), 1.5f));
+      ui_view_end(&result_view, false);
+      ImPlot_EndPlot();
+    }
     return;
   }
   /* Tables with several result columns: choose what to plot. */

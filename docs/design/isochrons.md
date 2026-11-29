@@ -1,9 +1,9 @@
 # Design: isochrons and phase reduction
 
 The C API implements asymptotic phase, planar isochrons and a
-phase-reduced model for two weakly coupled oscillators. Their ctypes
-signatures and numerical tests are in place. Public Python methods,
-the MCP tool, desktop controls and teaching material are planned.
+phase-reduced model for two weakly coupled oscillators. The Python and
+MCP interfaces call this API. The desktop and batch command windows expose
+planar phase and isochrons of a stored cycle.
 The roadmap entry is *Isochrons and phase reduction* under M7.
 
 
@@ -317,15 +317,24 @@ no new UTF-8 path handling is needed.
 
 ### Python (`python/src/xpplab/analysis.py`)
 
-`Model.asymptotic_phase(point)`, `Model.isochrons(count=12, ...)` returning
-a `Table` ready for `xpplab.Figure`, and `Model.phase_model(coupling)`
-returning an object with `period`, `z`, `h`, `h_odd`, `locked`.
-These are thin ctypes wrappers like `adjoint` and `h_function`; they do
-not compute, apart from reshaping tables. An MCP tool in
-`python/src/xpplab/mcp/server.py` summarises the phase model for a coding
-agent, as the existing phase-response tool does.
+`Model.asymptotic_phase(point)` returns the phase and approach time.
+`Model.isochrons(count=12, ...)` returns a `Table` with a
+`floquet_multiplier` attribute. `Model.phase_model(coupling)` returns a
+`Table` with a `period` attribute and the C API columns.
+Use `Model.phase_response(align=True)` to prepare a cycle with both
+endpoints stored and compute its adjoint. The three matching MCP tools
+prepare the cycle per call and return Python code to reproduce it.
 
 ### App (`app/src/app_analysis.c`, `ui_analysis.c`)
+
+The commands [phase](../reference/phase.md) and
+[isochrons](../reference/isochrons.md) use the current run and adjoint.
+A user with a known period can integrate one full period and use
+`prc stored` before either command. Analysis shows the isochrons on the
+state axes with the plotted run and can export them as CSV. The
+commands emit Python and the replay tests compare exported numbers.
+
+Planned controls:
 
 - *Averaging* gains **Isochrons**: draws the curves over the phase plane
   in the same plot as the cycle, with a count and a time limit;
@@ -345,11 +354,10 @@ that the saved script writes the same CSV bit for bit.
 
 ### Documentation
 
-A section in `docs/manual/analysis.md` and `docs/python/analysis.md`, an entry
-in the API reference, and a notebook after the existing three (examples: the
-Morris-Lecar cycle in `engine/xppaut/ode/lecar.ode` and a neural pair, with
-H). The ROADMAP line links to this note and is ticked when the last piece
-lands.
+The [analysis guide](../python/analysis.md), API reference and
+[phase tutorial](../learn/phase.md) cover the Python methods. The
+tutorial and notebook use the lambda-omega oscillator, with radial
+isochrons at zero shear and spiral ones at nonzero shear.
 
 ## How it will be tested
 
@@ -475,12 +483,12 @@ add `isochrons`, `phase` and `phasemodel` to the command tests and use
 3. **The phase model is implemented in the C API.**
    `xppe_phase_model` has a coupled lambda-omega test and comparison
    against full simulations.
-4. **Python and MCP are planned.** Add `asymptotic_phase`, `isochrons`,
-   `phase_model`, the MCP tool and the reference docs.
-5. **Desktop controls are planned.** Add the commands, the plot, the
-   echo lines and the app and replay tests.
-6. **Teaching material is planned.** Add the manual section, Python
-   guide and a notebook.
+4. **Python and MCP are implemented.** Both expose `asymptotic_phase`,
+   `isochrons` and `phase_model` with reference documentation.
+5. **The planar commands are implemented.** The desktop phase-plane
+   controls and phase model remain planned.
+6. **The phase tutorial is implemented.** It includes the Python guide,
+   a notebook and examples of the desktop's adjoint and H function.
 7. **Later, optional**: isochrons on a grid (method C) as the stiff-model
    fallback, with the test that methods B and C draw the same curves where both
    work, to within the grid spacing; and isochrons of cycles in more than two

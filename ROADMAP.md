@@ -198,10 +198,13 @@ To do:
       parameter or in the complex plane (the Figure window, `xpplab.Figure`)
 - [x] Sensitivity of trajectories to parameters (`Model.sensitivity`, by
       variational equations)
-- [ ] Isochrons and phase reduction. The C API computes asymptotic phase,
-      planar isochrons and a phase model for two weakly coupled oscillators.
-      Public Python methods, MCP, desktop controls and teaching material
-      are pending. See the [design note](docs/design/isochrons.md).
+- [ ] Isochrons and phase reduction. The C API, Python and MCP expose
+      asymptotic phase, planar isochrons and a phase model for two weakly
+      coupled oscillators. The tutorial and notebook cover these workflows.
+      The desktop and batch command windows can measure planar phase
+      and plot isochrons of a stored cycle, with exact Python replay.
+      Direct phase-plane controls and the desktop phase model remain pending.
+      See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
 ### M8 Working with coding agents

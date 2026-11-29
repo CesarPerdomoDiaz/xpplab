@@ -48,6 +48,7 @@ extra_javascript:
   - javascripts/mathjax.js
   - javascripts/gallery.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
+  - javascripts/phase-clock.js
 
 hooks:
   - tools/mkdocs_hooks.py
@@ -126,6 +127,7 @@ nav:
       - Chemistry: learn/chemistry.md
       - Mechanics: learn/mechanics.md
       - Control: learn/control.md
+      - Phase and synchronization: learn/phase.md
       - "Aerospace: a kite on a tether": learn/kite.md
       - Gallery of classic models: gallery/index.md
       - XPPAUT's example models: gallery/xppaut.md
@@ -191,6 +193,8 @@ nav:
       - fourier: reference/fourier.md
       - power: reference/power.md
       - prc: reference/prc.md
+      - phase: reference/phase.md
+      - isochrons: reference/isochrons.md
       - hfun: reference/hfun.md
       - eq: reference/eq.md
       - eq all: reference/eq-all.md

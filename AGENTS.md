@@ -31,7 +31,8 @@ args = ["-m", "xpplab.mcp"]
 
 Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
 `equilibria`, `continuation` (AUTO), `sweep`, `limit_cycle`,
-`phase_response`, `spectrum`, `lyapunov`, `fit`, `bvp`, the control-design
+`phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`,
+`spectrum`, `lyapunov`, `fit`, `bvp`, the control-design
 tools `linearize`, `place_poles`, `lqr`, `root_locus` and `sensitivity`
 (pass the control parameters as `inputs`), the plots
 `plot_simulation`, `plot_phase_plane`, `plot_bifurcation`, `plot_table`,

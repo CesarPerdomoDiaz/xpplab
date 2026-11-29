@@ -26,7 +26,7 @@ jobs:
       - name: Launch with FUSE
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb fuse3 strace
+          sudo apt-get install -y xvfb fuse3
           uname -r
           if [ ! -e /dev/fuse ]; then
             sudo modprobe fuse
@@ -64,6 +64,8 @@ jobs:
           test -s app.png
           grep -F 'Loaded mi modelo.ode:' app.log
           grep -F 'AUTO computed 42 points.' app.log
+          "$mountpoint/usr/lib/xpplab/xpplab-batch" "$model" -c 'doc whats-new' | grep -F '/xpplab/whats-new'
+          sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$model" xvfb-run -a "$appimage"
 
   windows-standard-user:
     runs-on: windows-latest

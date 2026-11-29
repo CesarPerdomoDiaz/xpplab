@@ -52,11 +52,47 @@ def shell_open(model, work):
         kernel.CloseHandle(info.hProcess)
 
 
+def use_logged_on_profile():
+    # The parent starts us with alternate credentials and some of its own
+    # environment. Ask Windows for the profile of our actual process token.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    profile_api = ctypes.WinDLL("userenv", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                       ctypes.POINTER(wintypes.HANDLE)]
+    profile_api.GetUserProfileDirectoryW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+    token = wintypes.HANDLE()
+    if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x8, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        path = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(path))
+        if not profile_api.GetUserProfileDirectoryW(token, path, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.CloseHandle(token)
+    profile = Path(path.value)
+    user = subprocess.check_output(["whoami.exe"], text=True).strip().split("\\")[-1]
+    assert user.casefold() == "xpplabacceptance", f"unexpected test principal: {user}"
+    assert profile.name.casefold().startswith("xpplabacceptance"), f"unexpected profile: {profile}"
+    local = profile / "AppData" / "Local"
+    temp = local / "Temp"
+    os.environ.update(USERPROFILE=str(profile), LOCALAPPDATA=str(local),
+                      APPDATA=str(profile / "AppData" / "Roaming"),
+                      TEMP=str(temp), TMP=str(temp))
+    for folder in (profile / "Desktop", temp):
+        folder.mkdir(parents=True, exist_ok=True)
+    print(f"Using fresh profile {profile.name} for standard user {user}.")
+
+
 assert not ctypes.windll.shell32.IsUserAnAdmin(), "test account must be a standard user"
-assert Path.home().name.casefold().startswith("xpplabacceptance"), "test profile was not loaded"
+use_logged_on_profile()
 for tool in ("python.exe", "git.exe", "gcc.exe", "cmake.exe"):
     assert shutil.which(tool) is None, f"{tool} is visible to the test account"
-print(f"Loaded fresh standard-user profile {Path.home().name}. Developer tools absent from PATH.")
+print("Developer tools absent from the test account's PATH.")
 
 installer, example = (Path(arg).resolve() for arg in sys.argv[1:])
 subprocess.run([sys.executable, "-u", "installer_check.py", str(installer),

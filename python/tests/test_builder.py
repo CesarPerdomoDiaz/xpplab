@@ -40,6 +40,72 @@ def test_insertion_preserves_bytes_and_refuses_ambiguous_source():
             draft.insert("par k=1")
 
 
+def test_removal_preserves_grouped_fields_and_unrelated_source():
+    original = b"# example\r\npar spare=3, used=.5\ninit y=2, x=1\r\nx'=-used*x\ny'=-y\nDoNe\narchive"
+    with xs.ModelBuilder(original) as draft:
+        assert draft.remove("ode", "Y")
+        changed = original.replace(b"y'=-y\n", b"").replace(b"y=2, ", b"")
+        assert draft.source_bytes == changed
+        assert draft.undo() and draft.source_bytes == original
+        assert draft.redo() and draft.source_bytes == changed
+        assert draft.remove("par", "spare")
+        assert draft.source_bytes == changed.replace(b"spare=3, ", b"")
+        with draft.model() as model:
+            out = model.run(total=1, dt=0.01)
+            assert out["X"][-1] == pytest.approx(math.exp(-0.5), rel=3e-3)
+
+
+def test_removal_checks_references_without_reading_numeric_exponents_as_symbols():
+    original = b"par e=2, a=1\nx'=a*x+1e-2\n@ yp=x\ndone\n"
+    with xs.ModelBuilder(original) as draft:
+        for kind, name in (("par", "A"), ("ode", "X")):
+            with pytest.raises(xs.EngineError, match="another formula or setting"):
+                draft.remove(kind, name)
+            assert draft.source_bytes == original
+        assert draft.remove("par", "e")
+        assert b"+1e-2" in draft.source_bytes
+        assert draft.remove("option", "YP")
+        assert draft.remove("ode", "X")
+
+    with xs.ModelBuilder(b"#include part.ode\npar spare=1\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.remove("par", "spare")
+
+    with xs.ModelBuilder(b"par start=1\nx'=-x\nx(0)=start\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="another formula or setting"):
+            draft.remove("par", "start")
+
+
+def test_rename_changes_only_definition_and_matching_references():
+    original = b"# x stays in this comment\r\nx'=-gain*x+1e-2\ninit X=1\r\npar gain=2\naux x2=x*x\n@ xp=t,yp=x\nDoNe\nx trailer"
+    with xs.ModelBuilder(original) as draft:
+        with draft.model() as model:
+            baseline = model.run(total=1, dt=0.01)["X"].tolist()
+        assert draft.rename("ode", "X", "val")
+        expected = b"# x stays in this comment\r\nval'=-gain*val+1e-2\ninit val=1\r\npar gain=2\naux x2=val*val\n@ xp=t,yp=val\nDoNe\nx trailer"
+        assert draft.source_bytes == expected
+        with draft.model() as model:
+            assert model.run(total=1, dt=0.01)["VAL"].tolist() == baseline
+        assert draft.undo() and draft.source_bytes == original
+        assert draft.redo() and draft.source_bytes == expected
+
+
+def test_rename_refuses_collisions_and_opaque_or_ambiguous_statements():
+    fixtures = (
+        (b"x'=-x\npar X2=1\ndone\n", "x2"),
+        (b"x'=-x+Y\ndone\n", "y"),
+        (b"x'=-x(t-1)\ndone\n", "val"),
+        (b"x'=-x\n#include part.ode\ndone\n", "val"),
+        (b"x'=-x\n@ meth=x\ndone\n", "val"),
+    )
+    for original, new_name in fixtures:
+        with xs.ModelBuilder(original) as draft:
+            with pytest.raises(xs.EngineError, match="collision, ambiguous reference or opaque"):
+                draft.rename("ode", "x", new_name)
+            assert draft.source_bytes == original
+            assert not draft.undo()
+
+
 def test_source_edit_history_and_simulation(tmp_path):
     raw = "# café\r\nparam rate = .5, carrying=3\ninit x=1\r\nx'=rate*x*(1-x/carrying)\r\n@ dt=.01,total=2\ndone\r\nlegacy trailer".encode()
     path = tmp_path / "logistic.ode"

@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -164,6 +165,66 @@ func TestNoUpdate(t *testing.T) {
 				t.Fatalf("returned %+v", got)
 			}
 		})
+	}
+}
+
+func TestCachedRootsStayAnchored(t *testing.T) {
+	bootstrap := newFixture(t, nil)
+	rotated := newFixture(t, []byte("signed installer bytes"))
+	doc, err := metadata.Root().FromBytes(rotated.root)
+	requireOK(t, err)
+	doc.Signed.Version = 2
+	doc.Signatures = nil
+	_, err = doc.Sign(bootstrap.keys[metadata.ROOT])
+	requireOK(t, err)
+	rotated.files["/metadata/2.root.json"] = signedBytes(t, doc, rotated.keys[metadata.ROOT])
+	rotated.publish(t, 1, "0.1.4", "stable", time.Now().Add(time.Hour))
+	repo := rotated.server(t, nil)
+	repo.root = bootstrap.root
+
+	// An arbitrary root stored under the old unversioned name is ignored.
+	legacy := filepath.Join(repo.cache, "root.json")
+	requireOK(t, os.WriteFile(legacy, newFixture(t, nil).root, 0600))
+	for attempt := 0; attempt < 2; attempt++ {
+		got, err := repo.check(t.Context(), "0.1.3", "")
+		requireOK(t, err)
+		if got.Status != "available" || got.Version != "0.1.4" {
+			t.Fatalf("check after rotation returned %+v", got)
+		}
+		delete(rotated.files, "/metadata/2.root.json")
+	}
+
+	// Even a self-signed root at the right version needs the bootstrap signature.
+	doc.Signatures = nil
+	foreign := signedBytes(t, doc, rotated.keys[metadata.ROOT])
+	requireOK(t, os.WriteFile(filepath.Join(repo.cache, "2.root.json"), foreign, 0600))
+	if _, err := repo.check(t.Context(), "0.1.3", ""); err == nil ||
+		!strings.Contains(err.Error(), "verifying cached TUF root 2") {
+		t.Fatalf("cache root without bootstrap authorization: %v", err)
+	}
+}
+
+func TestMetadataLengthBound(t *testing.T) {
+	f := newFixture(t, []byte("installer"))
+	expires := time.Now().Add(time.Hour)
+	f.publish(t, 1, "0.1.4", "stable", expires)
+	oversize := bytes.Repeat([]byte{' '}, maxMetadata+1)
+	timestamp := metadata.Timestamp(expires)
+	timestamp.Signed.Meta["snapshot.json"] = metaFile(1, oversize)
+	f.files["/metadata/timestamp.json"] = signedBytes(t, timestamp, f.keys[metadata.TIMESTAMP])
+	f.files["/metadata/1.snapshot.json"] = oversize
+	repo := f.server(t, nil)
+	_, err := repo.check(t.Context(), "0.1.3", "")
+	var tooLong *metadata.ErrDownloadLengthMismatch
+	if !errors.As(err, &tooLong) {
+		t.Fatalf("signed oversized metadata was not stopped at the byte limit: %v", err)
+	}
+
+	cache := metadataCache{dir: repo.cache}
+	requireOK(t, os.WriteFile(filepath.Join(repo.cache, "snapshot.json"), oversize, 0600))
+	if _, err := cache.Load(t.Context(), metadata.SNAPSHOT); err == nil ||
+		!strings.Contains(err.Error(), "cached metadata exceeds") {
+		t.Fatalf("oversized cache entry was not rejected: %v", err)
 	}
 }
 

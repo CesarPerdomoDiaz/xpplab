@@ -5,17 +5,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gofrs/flock"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/config"
+	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
+	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 )
 
@@ -24,6 +28,7 @@ const (
 	notesName     = "release-notes.md"
 	maxInstaller  = 128 << 20
 	maxNotes      = 128 << 10
+	maxMetadata   = 2 << 20
 )
 
 type repository struct {
@@ -99,7 +104,7 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 	}
 	cfg.RemoteTargetsURL = repo.base + "/targets"
 	cfg.LocalTargetsDir = filepath.Join(repo.cache, "downloads")
-	cfg.MetadataStore = metadataCache(repo.cache)
+	cfg.MetadataStore = metadataCache{dir: repo.cache, root: repo.root, rootLimit: cfg.MaxRootRotations}
 	cfg.MaxDelegations = 1 // The release repository uses only top-level roles.
 
 	client := *repo.http
@@ -109,6 +114,7 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 	if err := cfg.SetDefaultFetcherHTTPClient(&client); err != nil {
 		return result{}, err
 	}
+	cfg.Fetcher = boundedFetcher{cfg.Fetcher.(fetcher.ContextFetcher), cfg.RemoteMetadataURL + "/"}
 	u, err := updater.NewContext(ctx, cfg)
 	if err != nil {
 		return result{}, err
@@ -188,18 +194,88 @@ func validTarget(target *metadata.TargetFiles, limit int64) bool {
 	return target.Length > 0 && target.Length <= limit && len(target.Hashes["sha256"]) == 32
 }
 
-type metadataCache string
+type boundedFetcher struct {
+	fetcher.ContextFetcher
+	metadataPrefix string
+}
+
+func (f boundedFetcher) DownloadFile(url string, limit int64, _ time.Duration) ([]byte, error) {
+	return f.DownloadFileContext(context.Background(), url, limit)
+}
+
+func (f boundedFetcher) DownloadFileContext(ctx context.Context, url string, limit int64) ([]byte, error) {
+	if strings.HasPrefix(url, f.metadataPrefix) {
+		// A signed reference may supply its own length. Keep an independent
+		// resource bound even when that value exceeds the TUF defaults.
+		limit = min(limit, maxMetadata)
+	}
+	return f.ContextFetcher.DownloadFileContext(ctx, url, limit)
+}
+
+type metadataCache struct {
+	dir       string
+	root      []byte
+	rootLimit int64
+}
 
 func (cache metadataCache) path(role string) (string, error) {
 	switch role {
-	case metadata.ROOT, metadata.TIMESTAMP, metadata.SNAPSHOT, metadata.TARGETS:
-		return filepath.Join(string(cache), role+".json"), nil
+	case metadata.TIMESTAMP, metadata.SNAPSHOT, metadata.TARGETS:
+		return filepath.Join(cache.dir, role+".json"), nil
 	default:
 		return "", fmt.Errorf("unexpected TUF role %q", role)
 	}
 }
 
+func (cache metadataCache) rootPath(version int64) string {
+	return filepath.Join(cache.dir, strconv.FormatInt(version, 10)+".root.json")
+}
+
+func readMetadata(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxMetadata+1))
+	if err == nil && len(data) > maxMetadata {
+		return nil, fmt.Errorf("cached metadata exceeds %d bytes", maxMetadata)
+	}
+	return data, err
+}
+
+func (cache metadataCache) loadRoot(ctx context.Context) ([]byte, error) {
+	// go-tuf makes Load(ROOT) its starting trust anchor. Rebuild that anchor
+	// from the embedded root and each sequential, signed rotation.
+	trusted, err := trustedmetadata.New(cache.root)
+	if err != nil {
+		return nil, err
+	}
+	last := cache.root
+	for rotations := int64(0); rotations <= cache.rootLimit; rotations++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		version := trusted.Root.Signed.Version + 1
+		data, err := readMetadata(cache.rootPath(version))
+		if errors.Is(err, os.ErrNotExist) {
+			return last, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if _, err := trusted.UpdateRoot(data); err != nil {
+			return nil, fmt.Errorf("verifying cached TUF root %d: %w", version, err)
+		}
+		last = data
+	}
+	return nil, errors.New("too many cached TUF root rotations")
+}
+
 func (cache metadataCache) Load(ctx context.Context, role string) ([]byte, error) {
+	if role == metadata.ROOT {
+		return cache.loadRoot(ctx)
+	}
 	path, err := cache.path(role)
 	if err != nil {
 		return nil, err
@@ -207,18 +283,31 @@ func (cache metadataCache) Load(ctx context.Context, role string) ([]byte, error
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return os.ReadFile(path)
+	return readMetadata(path)
 }
 
 func (cache metadataCache) Persist(ctx context.Context, role string, data []byte) error {
-	path, err := cache.path(role)
-	if err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(string(cache), ".metadata-")
+	if len(data) > maxMetadata {
+		return fmt.Errorf("metadata exceeds %d bytes", maxMetadata)
+	}
+	var path string
+	if role == metadata.ROOT {
+		doc, err := metadata.Root().FromBytes(data)
+		if err != nil {
+			return err
+		}
+		path = cache.rootPath(doc.Signed.Version)
+	} else {
+		var err error
+		path, err = cache.path(role)
+		if err != nil {
+			return err
+		}
+	}
+	file, err := os.CreateTemp(cache.dir, ".metadata-")
 	if err != nil {
 		return err
 	}

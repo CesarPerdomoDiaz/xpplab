@@ -44,6 +44,13 @@ accepts the installed version and the exact version to stage. The trust
 root, TLS configuration and origin are set at build time. The desktop
 and release workflow still use manual updating.
 
+Each check reconstructs the trusted root from the embedded root and any
+cached, sequentially numbered rotations. Go TUF verifies both the old
+and new root signatures before the helper passes a cached rotation to
+the library as current. An unversioned cache file never supplies trust.
+Local and fetched metadata have an independent 2 MiB limit, including
+when a signed reference advertises a larger length.
+
 The maintainer needs to establish custody for the TUF root, targets,
 snapshot and timestamp roles. Use separate keys and keep enough root keys
 offline to meet the chosen threshold after losing a device. Restrict access

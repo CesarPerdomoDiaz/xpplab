@@ -219,6 +219,7 @@ nav:
       - Vision: vision.md
       - Architecture: development/architecture.md
       - Development handover: development/handover.md
+      - Building a release: development/releases.md
       - Writing a reference page: development/reference-pages.md
       - Working with the maintainer agent: development/maintainer-agent.md
       - macOS plan: development/macos.md

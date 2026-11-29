@@ -163,7 +163,7 @@ To do:
 
 ### M6 Release and community
 - [x] Windows portable zip, macOS `.dmg` bundle, Linux tarball (CPack),
-      built by the release workflow on a version tag
+      built and tested by the release workflow from a pinned source revision
 - [x] Universal macOS app (Apple Silicon and Intel, macOS 11+), checked
       from the mounted `.dmg` in CI; on the preview release
 - [ ] macOS notarization and Windows code signing (need developer accounts)

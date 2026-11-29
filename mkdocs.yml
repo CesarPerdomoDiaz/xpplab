@@ -46,6 +46,7 @@ extra_css:
 # Mathematics: $...$ and $$...$$ in the pages, typeset by MathJax.
 extra_javascript:
   - javascripts/mathjax.js
+  - javascripts/gallery.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
 
 hooks:

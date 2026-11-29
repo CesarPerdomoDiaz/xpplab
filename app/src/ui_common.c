@@ -166,7 +166,8 @@ void ui_apply_theme(App *a) {
 
 enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
-       DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SBML, DLG_SBML_SAVE };
+       DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
+       DLG_SBML, DLG_SBML_SAVE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -208,6 +209,12 @@ void ui_dialog_import_sbml(App *a) {
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_SBML,
                          a->window, sbml_filters, 2, NULL, false);
+}
+
+void ui_dialog_sync_model(App *a) {
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_SYNC_MODEL,
+                         (SDL_Window *)a->window, ode_filters, 2, NULL, false);
 }
 
 static const SDL_DialogFileFilter ani_filters[] = {
@@ -341,6 +348,8 @@ void ui_dialog_poll(App *a) {
     with_extension(path, ".ode", target, sizeof target);
     sbml_import_start(a, dlg_sbml_source, target);
   }
+  if (kind == DLG_SYNC_MODEL)
+    snprintf(a->an.sync_path, sizeof a->an.sync_path, "%s", path);
   if (kind == DLG_ANI && app_ani_load(a, path)) a->show_ani = true;
   if (kind == DLG_SAVE_AS) {
     char p[1100];

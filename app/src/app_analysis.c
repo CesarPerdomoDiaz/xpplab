@@ -15,7 +15,7 @@ static const char *tool_names[AN_COUNT] = {
     "Spectrum",    "Fourier series", "Histogram",      "2-D histogram",
     "Correlation", "Statistics",     "Phase response", "H function",
     "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons",
-    "Phase of a point", "Phase reduction"};
+    "Phase of a point", "Phase reduction", "Synchronization comparison"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -67,6 +67,8 @@ void app_analysis_reset(App *a) {
   n->iso_length = 1.0;
   n->phase_delta = 0.02;
   n->phase_tmax = 100;
+  n->sync_strength = 0.015;
+  snprintf(n->sync_lag, sizeof n->sync_lag, "LAG");
   n->show_col = 1;
   n->log_y = true; /* spectra span decades */
   n->coupling = calloc((size_t)(a->nvars > 0 ? a->nvars : 1), sizeof *n->coupling);
@@ -560,6 +562,87 @@ static bool phase_reduction(App *a) {
   app_log(a, "Phase reduction: %d rows over one period.", n->res.nrows);
   app_status(a, "Phase reduction computed");
   return true;
+}
+
+static bool full_column(xpp_engine_api *engine, const char *name, int rows, double *values) {
+  for (int i = 0; i < engine->xppe_count(XPPE_COLUMNS); ++i)
+    if (SDL_strcasecmp(engine->xppe_name(XPPE_COLUMNS, i), name) == 0)
+      return engine->xppe_column(i, values, rows) == rows;
+  return false;
+}
+
+bool app_phase_comparison(App *a) {
+  AnalysisUI *n = &a->an;
+  bool amplitudes = n->sync_amp1[0] && n->sync_amp2[0];
+  if (!a->model_ok || !n->sync_path[0] || !n->sync_lag[0] ||
+      (!!n->sync_amp1[0] != !!n->sync_amp2[0])) {
+    app_log(a, "error: choose a full model and phase-difference column, and give both amplitude columns if used");
+    return false;
+  }
+  char full_path[2100], error[256];
+  echo_abs_path(n->sync_path, full_path, sizeof full_path);
+  xpp_instance *pair = xpp_instance_open(a->engine_path, error, sizeof error);
+  if (!pair) {
+    app_log(a, "error: cannot open a full model engine: %s", error);
+    return false;
+  }
+  xpp_engine_api *full = &pair->api;
+  double *samples = NULL;
+  bool ok = false;
+  if (full->xppe_load(full_path, 0, NULL) != XPPE_OK ||
+      full->xppe_run() != XPPE_OK || full->xppe_halt_flag()) {
+    app_log(a, "error: full model failed: %s", *full->xppe_error() ? full->xppe_error() : "integration stopped");
+    goto done;
+  }
+  int rows = full->xppe_rows();
+  if (rows < 2 || rows > 1000000 ||
+      !(samples = malloc((size_t)rows * (amplitudes ? 4 : 2) * sizeof *samples))) {
+    app_log(a, "error: the full model must provide between 2 and 1000000 sampled rows");
+    goto done;
+  }
+  const char *names[] = {"T", n->sync_lag, n->sync_amp1, n->sync_amp2};
+  for (int i = 0; i < (amplitudes ? 4 : 2); ++i) {
+    if (!full_column(full, names[i], rows, samples + (size_t)i * rows)) {
+      app_log(a, "error: the full model has no usable %s column", names[i]);
+      goto done;
+    }
+  }
+  if (!phase_reduction(a)) goto done;
+  const Trajectory *interaction = &n->res;
+  int phase_count = interaction->nrows - 1;
+  double period = interaction->cols[0][phase_count];
+  xpp_engine_api *x = &a->eng->api;
+  int rc = x->xppe_phase_comparison(phase_count, interaction->cols[interaction->ncols - 4],
+    period, n->sync_strength, n->sync_detuning, rows, samples, samples + rows,
+    amplitudes ? samples + 2 * rows : NULL, amplitudes ? samples + 3 * rows : NULL);
+  if (rc != XPPE_OK) {
+    app_log(a, "error: %s", x->xppe_error());
+    goto done;
+  }
+  fetch_result(a, 0);
+  n->res_tool = AN_PHASE_COMPARISON;
+  n->show_col = 1;
+  snprintf(n->summary, sizeof n->summary, "Observed and reduced phase differences in cycles");
+  if (echo_begin(a)) {
+    char path[4300], lag[180], amp1[180], amp2[180], amps[400];
+    snprintf(amps, sizeof amps, "%s", "None");
+    if (amplitudes)
+      snprintf(amps, sizeof amps, "(%s, %s)", echo_str(n->sync_amp1, amp1, sizeof amp1),
+               echo_str(n->sync_amp2, amp2, sizeof amp2));
+    echo_line(a, "with xs.load(%s) as pair:", echo_str(full_path, path, sizeof path));
+    echo_line(a, "    full = pair.run()");
+    echo_line(a, "comparison = m.phase_comparison(reduced, full, strength=%.17g, lag=%s, detuning=%.17g, amplitudes=%s)",
+              n->sync_strength, echo_str(n->sync_lag, lag, sizeof lag), n->sync_detuning, amps);
+    snprintf(a->echo.table, sizeof a->echo.table, "comparison");
+  }
+  echo_end(a);
+  app_log(a, "Synchronization comparison: %d samples.", rows);
+  app_status(a, "Synchronization comparison computed");
+  ok = true;
+done:
+  free(samples);
+  xpp_instance_close(pair);
+  return ok;
 }
 
 /* The period from upward crossings of the middle of the range, averaged
@@ -1820,6 +1903,7 @@ bool app_analysis_run(App *a) {
   if (a->an.tool == AN_PHASE)
     return app_asymptotic_phase(a, a->an.phase_point, a->an.phase_delta, a->an.phase_tmax);
   if (a->an.tool == AN_PHASE_REDUCTION) return phase_reduction(a);
+  if (a->an.tool == AN_PHASE_COMPARISON) return app_phase_comparison(a);
   outer = echo_begin(a);
   ok = analysis_run(a, outer);
   echo_end(a);

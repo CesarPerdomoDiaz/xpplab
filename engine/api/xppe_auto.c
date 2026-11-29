@@ -33,6 +33,7 @@ extern int AutoPar[8], NAutoPar, Auto_index_to_array[8];
 extern int SuppressBP, DiagFlag, NBifs, NODE, NUPAR;
 extern double constants[];
 extern char upar_names[MAXPAR][11];
+extern char uvar_names[MAXODE][12];
 
 void auto_run(void);
 int yes_reset_auto(void);
@@ -640,14 +641,18 @@ int xppe_auto_load(const char *path) {
   return XPPE_OK;
 }
 
+static const DIAGRAM *labelled_point(int label) {
+  for (const DIAGRAM *d = DiagFlag && label ? bifd : NULL; d; d = d->next)
+    if (d->lab == label) return d;
+  return NULL;
+}
+
 /* load_auto_orbitx() (Import orbit): the periodic orbit at a labelled point,
    one period from AUTO's restart data, becomes the current run. */
 int xppe_auto_orbit(int label) {
-  DIAGRAM *d;
   int rc;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  for (d = DiagFlag ? bifd : NULL; d; d = d->next)
-    if (d->lab == label && label != 0) break;
+  const DIAGRAM *d = labelled_point(label);
   if (!d) {
     xppe_set_error("no point with that label", NULL);
     return XPPE_ERR_NAME;
@@ -670,4 +675,84 @@ int xppe_auto_orbit(int label) {
     return XPPE_ERR_STATE;
   }
   return XPPE_OK;
+}
+
+int xppe_auto_prepare_cycle(int label, int intervals) {
+  static const char *const settings[] = {"TOTAL", "T0", "TRANS", "DT", "NOUT"};
+  double old[5], values[5], ics[MAXODE], parameters[8], maxstor, poimap;
+  int rc = xppe_require_phase_model("AUTO cycle preparation");
+  if (rc != XPPE_OK) return rc;
+  const DIAGRAM *d = labelled_point(label);
+  if (!d) {
+    xppe_set_error("no point with that label", NULL);
+    return XPPE_ERR_NAME;
+  }
+  if (d->ibr >= 0 || d->ntot >= 0 || d->flag2 || !isfinite(d->per) || d->per <= 0) {
+    xppe_set_error("choose a stable labelled orbit on a one-parameter branch", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if ((rc = xppe_get("MAXSTOR", &maxstor)) != XPPE_OK) return rc;
+  if ((rc = xppe_get("POIMAP", &poimap)) != XPPE_OK) return rc;
+  if (intervals < 8 || intervals > 20000 || (double)intervals + 1 > maxstor || poimap != 0) {
+    xppe_set_error("use 8 to 20000 intervals, room in MAXSTOR for both endpoints, and no Poincare section", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  values[0] = d->per;
+  values[1] = values[2] = 0;
+  values[3] = d->per / intervals;
+  values[4] = 1;
+  if (!(values[3] > 0)) {
+    xppe_set_error("the AUTO period is too small to sample", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int i = 0; i < 5; ++i)
+    if ((rc = xppe_get(settings[i], &old[i])) != XPPE_OK) return rc;
+  for (int i = 0; i < NODE; ++i) {
+    if (!isfinite(d->u0[i])) {
+      xppe_set_error("the AUTO point has non-finite state values", NULL);
+      return XPPE_ERR_NUMERIC;
+    }
+    if ((rc = xppe_get(uvar_names[i], &ics[i])) != XPPE_OK) return rc;
+  }
+  for (int i = 0; i < NAutoPar; ++i) {
+    if (!isfinite(d->par[i])) {
+      xppe_set_error("the AUTO point has non-finite parameter values", NULL);
+      return XPPE_ERR_NUMERIC;
+    }
+    if ((rc = xppe_get(upar_names[AutoPar[i]], &parameters[i])) != XPPE_OK) return rc;
+  }
+
+  for (int i = 0; i < NAutoPar; ++i)
+    if ((rc = xppe_set_number(upar_names[AutoPar[i]], d->par[i])) != XPPE_OK) goto restore;
+  for (int i = 0; i < NODE; ++i)
+    if ((rc = xppe_set_number(uvar_names[i], d->u0[i])) != XPPE_OK) goto restore;
+  for (int i = 0; i < 5; ++i)
+    if ((rc = xppe_set_number(settings[i], values[i])) != XPPE_OK) goto restore;
+  if ((rc = xppe_run()) != XPPE_OK) goto restore;
+  if (xppe_rows() != intervals + 1 || xppe_halt_flag() || xppe_ic_last() != XPPE_OK) {
+    xppe_set_error("the run did not store both endpoints of a full AUTO period", NULL);
+    rc = XPPE_ERR_NUMERIC;
+    goto restore;
+  }
+  for (int i = 0; i < NODE; ++i) {
+    double end, scale = fmax(1.0, fabs(d->uhi[i] - d->ulo[i]));
+    if ((rc = xppe_get(uvar_names[i], &end)) != XPPE_OK) goto restore;
+    if (!isfinite(end) || fabs(end - d->u0[i]) > 0.002 * scale) {
+      xppe_set_error("the orbit does not close at the AUTO period; check model parameters and integration accuracy", NULL);
+      rc = XPPE_ERR_NUMERIC;
+      goto restore;
+    }
+  }
+
+restore: {
+    char error[512];
+    if (rc != XPPE_OK) snprintf(error, sizeof error, "%s", xppe_error());
+    for (int i = 0; i < NODE; ++i) xppe_set_number(uvar_names[i], ics[i]);
+    for (int i = 0; i < (rc == XPPE_OK ? 3 : 5); ++i) xppe_set_number(settings[i], old[i]);
+    if (rc != XPPE_OK) {
+      for (int i = 0; i < NAutoPar; ++i) xppe_set_number(upar_names[AutoPar[i]], parameters[i]);
+      xppe_set_error("%s", error);
+    }
+    return rc;
+  }
 }

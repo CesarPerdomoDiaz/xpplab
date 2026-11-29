@@ -27,7 +27,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 17
+#define XPPE_API_VERSION 18
 
 enum {
   XPPE_OK = 0,
@@ -620,6 +620,10 @@ XPPE_API int xppe_auto_load(const char *path);
    AUTO's restart data, becomes the current run (read it with
    xppe_column()). Since API version 4. */
 XPPE_API int xppe_auto_orbit(int label);
+/* Integrate one uniformly sampled period from a stable labelled AUTO
+   orbit. Success keeps the branch parameters, DT and NOUT active for
+   analysis. Initial conditions, TOTAL, T0 and TRANS are restored. */
+XPPE_API int xppe_auto_prepare_cycle(int label, int intervals);
 
 /* AUTO works with up to 8 of the model's parameters ("slots"). */
 XPPE_API int xppe_auto_parameter_count(void);

@@ -45,14 +45,17 @@ DMG passed with the native and Rosetta executables. The package workflow
 also installed and tested a wheel on each platform.
 
 Windows, Linux, macOS, Linux desktop, AddressSanitizer and strict
-documentation passed on the corrected source. Valgrind has completed
-its engine and AUTO runs. The full Python run and final memory report
-are pending at this checkpoint.
+documentation passed on the corrected source. Valgrind completed the engine
+and AUTO checks and the instrumented Python suite. The Valgrind job ran
+710 Python tests and skipped 57 under its existing fixture configuration.
+The project report found zero distinct memory errors in XPP Lab code.
+The pinned 0.3.0 candidate is ready for publication approval.
 [Corrected source](https://github.com/CesarPerdomoDiaz/xpplab/tree/58a95a59d57fb3149019a8875f11d94ff94c723b) ·
 [Verified archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321074613/artifacts/15334706207) ·
 [Standard-user and FUSE tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321848714) ·
 [Fault recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321073445) ·
 [Corrected source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46320176943) ·
+[Valgrind logs](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46320176943/artifacts/15335717726) ·
 [Corrected docs and browser CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321172109)
 
 The [pendulum lesson](../learn/pendulum-builder.md) builds the two-state
@@ -78,12 +81,16 @@ Unicode paths and refused to overwrite an existing output file.
 [SBML suite](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321076288) ·
 [Desktop import](https://github.com/CesarPerdomoDiaz/xpplab/pull/225)
 
-The builder drafts extend the structured editor with guarded removal
-and rename, numeric constants, single-line function bodies and supported
-algebraic residuals. Undo and redo restore the source. These changes
-are outside the pinned candidate.
+Guarded removal and rename reached main after the package pin. Its full
+platform and Valgrind checks passed. The function and constant draft
+adds numeric constants, single-line function bodies and supported
+algebraic residuals. Its seven-family test checks exact bytes and
+trajectories. The clearer AUTO labels and detuned threshold lesson
+also reached main after the pin.
 [Removal and rename](https://github.com/CesarPerdomoDiaz/xpplab/pull/232) ·
-[Functions and constants](https://github.com/CesarPerdomoDiaz/xpplab/pull/236)
+[Functions and constants](https://github.com/CesarPerdomoDiaz/xpplab/pull/236) ·
+[AUTO display](https://github.com/CesarPerdomoDiaz/xpplab/pull/237) ·
+[Detuned threshold experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/238)
 
 The published manuals for 0.1.0 through 0.2.0 have pinned URLs. The stable
 alias and install links point to 0.2.0. The development lab passed the

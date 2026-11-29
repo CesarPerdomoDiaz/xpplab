@@ -98,10 +98,16 @@ jobs:
           $password = ConvertTo-SecureString ('!7aZ' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
           $account = New-LocalUser -Name $user -Password $password
           Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
+          $work = Join-Path $scratch 'temporary'
+          New-Item -ItemType Directory $work | Out-Null
+          icacls $work /grant "*$($account.SID.Value):(OI)(CI)M" | Out-Null
+          if ($LASTEXITCODE) { throw 'Cannot grant the test account its scratch directory' }
           $credential = [PSCredential]::new("$env:COMPUTERNAME\$user", $password)
           @"
           @echo off
-          if /i not "%USERNAME%"=="$user" exit /b 2
+          set "TEMP=$work"
+          set "TMP=$work"
+          set "XPPLAB_UPDATE_TEST_USER=$user"
           set "PATH=%SystemRoot%\System32;%SystemRoot%"
           set "XPPLAB_UPDATE_TEST_OLD=$baseline"
           set "XPPLAB_UPDATE_TEST_NEW=$scratch\XPPLab-Windows-x64.exe"

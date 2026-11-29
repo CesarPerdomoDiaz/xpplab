@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -19,6 +20,14 @@ const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\XPPLab
 // This opt-in development test exercises two real NSIS installers. It must
 // run in a test account with no pre-existing XPP Lab installation.
 func TestPackagedUpgrade(t *testing.T) {
+	if expect := os.Getenv("XPPLAB_UPDATE_TEST_USER"); expect != "" {
+		current, err := user.Current()
+		requireOK(t, err)
+		parts := strings.Split(current.Username, "\\")
+		if !strings.EqualFold(parts[len(parts)-1], expect) {
+			t.Fatalf("expected Windows test user %q, got %q", expect, current.Username)
+		}
+	}
 	oldPath := os.Getenv("XPPLAB_UPDATE_TEST_OLD")
 	newPath := os.Getenv("XPPLAB_UPDATE_TEST_NEW")
 	if oldPath == "" && newPath == "" {

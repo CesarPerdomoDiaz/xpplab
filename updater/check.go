@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,10 +41,16 @@ type repository struct {
 }
 
 type result struct {
-	Status  string `json:"status"`
-	Version string `json:"version,omitempty"`
-	Notes   string `json:"notes,omitempty"`
-	Path    string `json:"path,omitempty"`
+	Status      string `json:"status"`
+	Version     string `json:"version,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Notes       string `json:"notes,omitempty"`
+	Path        string `json:"path,omitempty"`
+}
+
+type releaseSelection struct {
+	version     string
+	fingerprint string
 }
 
 func stableVersion(value string) ([3]uint32, error) {
@@ -70,15 +78,21 @@ func newer(available, installed [3]uint32) bool {
 	return false
 }
 
-func (repo repository) check(ctx context.Context, installed, stage string) (result, error) {
+func (repo repository) check(ctx context.Context, installed string, selection releaseSelection) (result, error) {
 	current, err := stableVersion(installed)
 	if err != nil {
 		return result{}, err
 	}
-	if stage != "" {
-		if _, err := stableVersion(stage); err != nil {
+	staging := selection.version != ""
+	if staging {
+		if _, err := stableVersion(selection.version); err != nil {
 			return result{}, err
 		}
+		if digest, err := hex.DecodeString(selection.fingerprint); err != nil || len(digest) != sha256.Size {
+			return result{}, errors.New("staging requires the release fingerprint from discovery")
+		}
+	} else if selection.fingerprint != "" {
+		return result{}, errors.New("a release fingerprint requires a version to stage")
 	}
 	base, err := url.Parse(repo.base)
 	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil ||
@@ -124,7 +138,7 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 	}
 	targets := u.GetTopLevelTargets()
 	if targets[installerName] == nil {
-		if stage != "" {
+		if staging {
 			return result{}, errors.New("the selected installer is no longer available")
 		}
 		return result{Status: "no_update"}, nil
@@ -152,7 +166,7 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 	if !validTarget(installer, maxInstaller) {
 		return result{}, errors.New("installer target has invalid size or SHA-256")
 	}
-	if stage != "" && stage != release.Version {
+	if staging && selection.version != release.Version {
 		return result{}, errors.New("the available release changed; check for updates again")
 	}
 	if targets[notesName] == nil {
@@ -165,6 +179,10 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 	if !validTarget(notes, maxNotes) {
 		return result{}, errors.New("release notes target has invalid size or SHA-256")
 	}
+	fingerprint := releaseFingerprint(installer, notes)
+	if staging && selection.fingerprint != fingerprint {
+		return result{}, errors.New("the installer or release notes changed; check for updates again")
+	}
 	_, description, err := u.DownloadTargetContext(ctx, notes, "", "")
 	if err != nil {
 		return result{}, err
@@ -172,8 +190,8 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 	if !utf8.Valid(description) {
 		return result{}, errors.New("release notes are not UTF-8")
 	}
-	if stage == "" {
-		return result{Status: "available", Version: release.Version, Notes: string(description)}, nil
+	if !staging {
+		return result{Status: "available", Version: release.Version, Fingerprint: fingerprint, Notes: string(description)}, nil
 	}
 
 	dir, err := os.MkdirTemp(cfg.LocalTargetsDir, "verified-")
@@ -187,11 +205,21 @@ func (repo repository) check(ctx context.Context, installed, stage string) (resu
 		os.Remove(dir)
 		return result{}, err
 	}
-	return result{Status: "staged", Version: release.Version, Path: path}, nil
+	return result{Status: "staged", Version: release.Version, Fingerprint: fingerprint, Path: path}, nil
 }
 
 func validTarget(target *metadata.TargetFiles, limit int64) bool {
-	return target.Length > 0 && target.Length <= limit && len(target.Hashes["sha256"]) == 32
+	return target.Length > 0 && target.Length <= limit && len(target.Hashes["sha256"]) == sha256.Size
+}
+
+func releaseFingerprint(installer, notes *metadata.TargetFiles) string {
+	// Both digests have already been verified as fixed-size signed metadata.
+	// The fingerprint identifies the pair the caller saw during discovery.
+	var pair [2 * sha256.Size]byte
+	copy(pair[:sha256.Size], installer.Hashes["sha256"])
+	copy(pair[sha256.Size:], notes.Hashes["sha256"])
+	digest := sha256.Sum256(pair[:])
+	return hex.EncodeToString(digest[:])
 }
 
 type boundedFetcher struct {

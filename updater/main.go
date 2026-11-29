@@ -25,6 +25,7 @@ var productionRoot []byte
 
 func main() {
 	stage := flag.String("stage", "", "stage this exact version after verification")
+	fingerprint := flag.String("fingerprint", "", "installer and notes fingerprint returned by discovery")
 	installed := flag.String("installed", "", "installed XPP Lab version")
 	flag.Parse()
 	if flag.NArg() != 0 || *installed == "" {
@@ -48,7 +49,7 @@ func main() {
 				base: stableRepository, root: productionRoot,
 				cache: filepath.Join(cache, "XPP Lab", "updates", "stable"),
 				http:  client,
-			}).check(ctx, *installed, *stage)
+			}).check(ctx, *installed, releaseSelection{version: *stage, fingerprint: *fingerprint})
 		}
 	}
 	if err != nil {

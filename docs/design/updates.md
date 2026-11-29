@@ -40,9 +40,11 @@ for a future preview channel.
 The experimental helper in `updater/` checks and stages the installer.
 Its production root is the literal JSON value `null`, so the production
 build returns `unconfigured` before making a network request. The CLI
-accepts the installed version and the exact version to stage. The trust
-root, TLS configuration and origin are set at build time. The desktop
-and release workflow still use manual updating.
+accepts the installed version and the version and fingerprint from the
+discovery result to stage. The fingerprint binds the approved installer
+and release notes, including when the published version number stays the
+same. The trust root, TLS configuration and origin are set at build time.
+The desktop and release workflow still use manual updating.
 
 Each check reconstructs the trusted root from the embedded root and any
 cached, sequentially numbered rotations. Go TUF verifies both the old

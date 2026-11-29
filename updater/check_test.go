@@ -24,10 +24,12 @@ import (
 )
 
 type signedFixture struct {
-	root    []byte
-	keys    map[string]signature.SignerVerifier
-	files   map[string][]byte
-	payload []byte
+	root        []byte
+	keys        map[string]signature.SignerVerifier
+	files       map[string][]byte
+	payload     []byte
+	notes       string
+	fingerprint string
 }
 
 func newFixture(t *testing.T, payload []byte) *signedFixture {
@@ -35,6 +37,7 @@ func newFixture(t *testing.T, payload []byte) *signedFixture {
 	f := &signedFixture{
 		keys: make(map[string]signature.SignerVerifier), files: make(map[string][]byte),
 		payload: payload,
+		notes:   "# Release notes\n\nMorris–Lecar example is included.\n",
 	}
 	root := metadata.Root(time.Now().Add(time.Hour))
 	root.Signed.ConsistentSnapshot = true
@@ -81,8 +84,7 @@ func targetURL(target *metadata.TargetFiles) string {
 
 func (f *signedFixture) publish(t *testing.T, n int64, version, channel string, expires time.Time) string {
 	t.Helper()
-	const notes = "# Release notes\n\nMorris–Lecar example is included.\n"
-	description, err := metadata.TargetFile().FromBytes(notesName, []byte(notes), "sha256")
+	description, err := metadata.TargetFile().FromBytes(notesName, []byte(f.notes), "sha256")
 	requireOK(t, err)
 	installer, err := metadata.TargetFile().FromBytes(installerName, f.payload, "sha256")
 	requireOK(t, err)
@@ -90,6 +92,7 @@ func (f *signedFixture) publish(t *testing.T, n int64, version, channel string, 
 	requireOK(t, err)
 	raw := json.RawMessage(custom)
 	installer.Custom = &raw
+	f.fingerprint = releaseFingerprint(installer, description)
 
 	targets := metadata.Targets(expires)
 	targets.Signed.Version = n
@@ -111,7 +114,7 @@ func (f *signedFixture) publish(t *testing.T, n int64, version, channel string, 
 	f.files["/metadata/"+nstr+".targets.json"] = tg
 	f.files["/metadata/"+nstr+".snapshot.json"] = sn
 	f.files["/metadata/timestamp.json"] = ts
-	f.files[targetURL(description)] = []byte(notes)
+	f.files[targetURL(description)] = []byte(f.notes)
 	f.files[targetURL(installer)] = f.payload
 	return targetURL(installer)
 }
@@ -136,13 +139,13 @@ func TestCheckAndStage(t *testing.T) {
 	f := newFixture(t, []byte("signed installer bytes"))
 	f.publish(t, 1, "0.1.10", "stable", time.Now().Add(time.Hour))
 	repo := f.server(t, nil)
-	got, err := repo.check(t.Context(), "0.1.9", "")
+	got, err := repo.check(t.Context(), "0.1.9", releaseSelection{})
 	requireOK(t, err)
 	if got.Status != "available" || got.Version != "0.1.10" ||
 		!strings.Contains(got.Notes, "Morris–Lecar") || got.Path != "" {
 		t.Fatalf("check returned %+v", got)
 	}
-	got, err = repo.check(t.Context(), "0.1.9", "0.1.10")
+	got, err = repo.check(t.Context(), "0.1.9", releaseSelection{got.Version, got.Fingerprint})
 	requireOK(t, err)
 	if got.Status != "staged" || got.Version != "0.1.10" {
 		t.Fatalf("stage returned %+v", got)
@@ -159,7 +162,7 @@ func TestNoUpdate(t *testing.T) {
 		t.Run("release="+version, func(t *testing.T) {
 			f := newFixture(t, []byte("payload"))
 			f.publish(t, 1, version, "stable", time.Now().Add(time.Hour))
-			got, err := f.server(t, nil).check(t.Context(), "0.1.3", "")
+			got, err := f.server(t, nil).check(t.Context(), "0.1.3", releaseSelection{})
 			requireOK(t, err)
 			if got.Status != "no_update" {
 				t.Fatalf("returned %+v", got)
@@ -186,7 +189,7 @@ func TestCachedRootsStayAnchored(t *testing.T) {
 	legacy := filepath.Join(repo.cache, "root.json")
 	requireOK(t, os.WriteFile(legacy, newFixture(t, nil).root, 0600))
 	for attempt := 0; attempt < 2; attempt++ {
-		got, err := repo.check(t.Context(), "0.1.3", "")
+		got, err := repo.check(t.Context(), "0.1.3", releaseSelection{})
 		requireOK(t, err)
 		if got.Status != "available" || got.Version != "0.1.4" {
 			t.Fatalf("check after rotation returned %+v", got)
@@ -198,7 +201,7 @@ func TestCachedRootsStayAnchored(t *testing.T) {
 	doc.Signatures = nil
 	foreign := signedBytes(t, doc, rotated.keys[metadata.ROOT])
 	requireOK(t, os.WriteFile(filepath.Join(repo.cache, "2.root.json"), foreign, 0600))
-	if _, err := repo.check(t.Context(), "0.1.3", ""); err == nil ||
+	if _, err := repo.check(t.Context(), "0.1.3", releaseSelection{}); err == nil ||
 		!strings.Contains(err.Error(), "verifying cached TUF root 2") {
 		t.Fatalf("cache root without bootstrap authorization: %v", err)
 	}
@@ -214,7 +217,7 @@ func TestMetadataLengthBound(t *testing.T) {
 	f.files["/metadata/timestamp.json"] = signedBytes(t, timestamp, f.keys[metadata.TIMESTAMP])
 	f.files["/metadata/1.snapshot.json"] = oversize
 	repo := f.server(t, nil)
-	_, err := repo.check(t.Context(), "0.1.3", "")
+	_, err := repo.check(t.Context(), "0.1.3", releaseSelection{})
 	var tooLong *metadata.ErrDownloadLengthMismatch
 	if !errors.As(err, &tooLong) {
 		t.Fatalf("signed oversized metadata was not stopped at the byte limit: %v", err)
@@ -232,6 +235,7 @@ func TestRefusedUpdates(t *testing.T) {
 	for _, problem := range []string{
 		"wrong signer", "expired timestamp", "malformed timestamp", "metadata rollback",
 		"preview channel", "prerelease version", "changed release", "corrupt installer",
+		"same version with changed installer", "same version with changed notes",
 		"partial download", "redirect", "untrusted TLS", "cancelled download",
 		"unwritable staging directory",
 	} {
@@ -252,6 +256,7 @@ func TestRefusedUpdates(t *testing.T) {
 				selected = "0.1.5"
 			}
 			installer := f.publish(t, 1, version, channel, expires)
+			requested := releaseSelection{selected, f.fingerprint}
 			if problem == "corrupt installer" {
 				f.files[installer] = bytes.Repeat([]byte{'X'}, len(f.payload))
 			}
@@ -279,9 +284,15 @@ func TestRefusedUpdates(t *testing.T) {
 				repo.root = newFixture(t, nil).root
 			case "metadata rollback":
 				f.publish(t, 2, version, channel, expires)
-				_, err := repo.check(ctx, "0.1.3", "")
+				_, err := repo.check(ctx, "0.1.3", releaseSelection{})
 				requireOK(t, err)
 				f.publish(t, 1, version, channel, expires)
+			case "same version with changed installer":
+				f.payload = []byte("a different installer for the same version")
+				f.publish(t, 2, version, channel, expires)
+			case "same version with changed notes":
+				f.notes = "# Changed notes for the same version\n"
+				f.publish(t, 2, version, channel, expires)
 			case "untrusted TLS":
 				repo.http = &http.Client{}
 			case "cancelled download":
@@ -291,9 +302,13 @@ func TestRefusedUpdates(t *testing.T) {
 			case "unwritable staging directory":
 				requireOK(t, os.WriteFile(filepath.Join(repo.cache, "downloads"), nil, 0600))
 			}
-			got, err := repo.check(ctx, "0.1.3", selected)
+			got, err := repo.check(ctx, "0.1.3", requested)
 			if err == nil || got.Path != "" {
 				t.Fatalf("expected rejection without a staged path, got %+v (%v)", got, err)
+			}
+			if strings.HasPrefix(problem, "same version") &&
+				!strings.Contains(err.Error(), "installer or release notes changed") {
+				t.Fatalf("the release fingerprint should reject the new contents: %v", err)
 			}
 			files, err := filepath.Glob(filepath.Join(repo.cache, "downloads", "verified-*", installerName))
 			requireOK(t, err)

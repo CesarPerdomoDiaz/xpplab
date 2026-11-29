@@ -94,19 +94,19 @@ func TestPackagedUpgrade(t *testing.T) {
 	const model = "x'= -x\nx(0)=1\n@ total=2\ndone\n"
 	requireOK(t, os.WriteFile(userModel, []byte(model), 0600))
 
-	available, err := repo.check(ctx, oldVersion, "")
+	available, err := repo.check(ctx, oldVersion, releaseSelection{})
 	requireOK(t, err)
 	if available.Status != "available" || available.Version != newVersion || available.Notes == "" {
 		t.Fatalf("discovery returned %+v", available)
 	}
-	update, err := repo.check(ctx, oldVersion, newVersion)
+	update, err := repo.check(ctx, oldVersion, releaseSelection{available.Version, available.Fingerprint})
 	requireOK(t, err)
 	if update.Status != "staged" || update.Version != newVersion {
 		t.Fatalf("stage returned %+v", update)
 	}
 	runNSIS(t, ctx, update.Path, "")
 	verifyInstalledVersion(t, installed, newVersion)
-	current, err := repo.check(ctx, newVersion, "")
+	current, err := repo.check(ctx, newVersion, releaseSelection{})
 	requireOK(t, err)
 	if current.Status != "no_update" {
 		t.Fatalf("discovery after the upgrade returned %+v", current)

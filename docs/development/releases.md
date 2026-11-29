@@ -33,6 +33,7 @@ stable tag only after the package acceptance described above.
 
 Automatic updates require separate acceptance and signing setup.
 See [desktop updates](../design/updates.md).
+
 ## Permanent archive
 
 Zenodo's GitHub integration can archive a public source repository when
@@ -43,3 +44,13 @@ binaries. Check the archive metadata and attribution with the maintainer
 before publishing a record. Add the assigned version DOI to the citation
 metadata and release documentation after the record is public.
 [GitHub archiving guidance](https://docs.github.com/en/repositories/archiving-a-github-repository/referencing-and-citing-content)
+
+For 0.2.0, the release tag is `v0.2.0` and its source is
+`a5385f726a943696996078d694c0a968f787289f`. Preserve its release sheet,
+`SHA256SUMS` and the `SOURCE_COMMIT` file from the verified build. Record
+the version DOI once the archive has been checked and published. Include
+the publisher and license with the version-specific citation. Keep the
+version DOI alongside the general project citation for reproducibility.
+[0.2.0 release](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0) ·
+[Verified release build](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46268602742) ·
+[Zenodo software archiving](https://help.zenodo.org/docs/github/)

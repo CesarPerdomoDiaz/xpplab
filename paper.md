@@ -17,6 +17,9 @@ bibliography: paper.bib
 
 Draft for maintainer review. Confirm authorship, affiliation, research-use
 evidence and the AI disclosure before preparing a submission.
+This draft describes release 0.2.0. The first public release is dated
+25 October 2026. The project needs a longer public development record
+and verified evidence of research use before JOSS submission.
 
 # Summary
 
@@ -48,6 +51,10 @@ those operations into a runnable script. The documentation includes
 examples for use in the graphical interface and in a notebook. Instructors
 can give students one model and use a saved script to reproduce its plots
 or compare an observed bifurcation with a continuation result.
+Researchers who need to recheck a published `.ode` model can use the
+desktop to inspect its dynamics and preserve the session as a script.
+That script makes the numerical actions explicit alongside the original
+model, so a second researcher can rerun them with the same release.
 
 # State of the field
 
@@ -58,6 +65,10 @@ is a separate continuation and bifurcation package with an extensive
 command and file interface [@auto07p]. XPP Lab builds on those projects
 and preserves the desktop workflow for existing XPPAUT models while
 adding direct Python access and session export.
+The platform and interface work is maintained separately from the
+upstream solver sources. This keeps XPPAUT model compatibility at the
+center of the project, permits native packaging without X11, and makes
+local numerical fixes and upstream contributions reviewable in isolation.
 
 PyDSTool provides a programmable Python environment with support for
 hybrid models and reduction workflows [@clewley2012]. BifurcationKit
@@ -102,24 +113,23 @@ the public packages and computed a 42-point AUTO diagram. The release
 records link the underlying checks so these results can be independently
 examined and reproduced.
 
-The educational examples include an analysis of a radial oscillator
-whose phase and isochrons have a known solution. The exercise links the
-equations, graphical steps and Python analysis so students can compare
-a computed phase value with the formula. A lesson on coupled clocks
-uses a full nonlinear trajectory alongside a phase prediction. These
-examples establish reproducible uses of the software for teaching and
-analysis. Evidence of independent research adoption is a separate item
-for the maintainer to document before submission.
+The 0.2.0 radial-oscillator exercise links equations, graphical steps and
+Python code. Students can compare a computed phase and isochrons with a
+known solution. The main branch extends the lesson with an overlay
+of reduced and full nonlinear coupled-clock trajectories. That later
+workflow is development evidence for 0.3.0. The public release source,
+tests and issue history provide materials a reviewer can inspect. The
+maintainer still needs to document verified research use before submission.
 
 # AI usage disclosure
 
 OpenAI Codex (GPT-6 family) assisted with implementation, tests,
-documentation and drafting this paper. Claude and The Limit Cyclist
-also assisted earlier software development. Software claims in this
-draft were traced to the reference documentation, executable regression
-tests and identified release records. The maintainer will confirm tool
-versions where available and review the implementation choices and
-manuscript before making an author statement.
+documentation, and drafting and revising this paper. Claude and The
+Limit Cyclist also assisted earlier software development. Software claims
+in this draft were checked against the documentation, executable
+regressions and identified release records. The maintainer will confirm
+available tool versions, review the implementation choices and manuscript,
+and approve the final author disclosure.
 
 # Acknowledgements
 

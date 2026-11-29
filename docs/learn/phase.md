@@ -219,6 +219,22 @@ and the full system is needed for orbit shape and amplitude. This lag
 agreement is specific to the symmetric pair. Check the full model when
 the coupling is strong or the phase drift has a shallow zero.
 
+To overlay the reduced and observed lag, use
+[Synchronization comparison](../reference/phase_compare.md) on the
+single clock and choose the coupled model. For the two runs above,
+enter `DW/(2*pi)` as a number in **Detuning**, `LAG` as the lag column,
+and `RADIUS1` and `RADIUS2` as the amplitude columns. The largest
+circular error over either saved transient is less than `7e-8` cycles.
+
+For a comparison with coupling through `X` alone, remove the two
+diffusion terms from the coupled `Y` equations, set `DW=0`, and give
+`X'-X` and `0` as the coupling expressions for the single oscillator.
+With `KAPPA=0.024` the largest circular error over the run is about
+0.0040 cycles and clock 1 reaches a minimum radius of 0.990. With
+`KAPPA=0.4` the error grows to about 0.0503 cycles and the radius falls
+to 0.881. These errors use the full model's geometric lag, whose
+relationship to asymptotic phase changes as the radii depart from one.
+
 ```python
 import numpy as np
 import xpplab as xs

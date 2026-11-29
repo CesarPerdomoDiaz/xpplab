@@ -30,6 +30,23 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH
     -sSTACK_SIZE=4194304
   )
+
+  add_executable(xppaut_node ../../cli/xppaut_headless.c)
+  target_link_libraries(xppaut_node PRIVATE "-Wl,--whole-archive" xppengine "-Wl,--no-whole-archive")
+  set_target_properties(xppaut_node PROPERTIES SUFFIX ".mjs")
+  target_link_options(xppaut_node PRIVATE
+    -flto
+    -sMODULARIZE
+    -sEXPORT_ES6
+    -sENVIRONMENT=node
+    -sEXPORTED_RUNTIME_METHODS=callMain,FS
+    -sALLOW_MEMORY_GROWTH
+    -sSTACK_SIZE=4194304
+  )
+  configure_file(xppaut-node xppaut-node COPYONLY)
+  configure_file(xppaut-node.mjs xppaut-node.mjs COPYONLY)
+  file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/xppaut-node"
+    PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 else()
   target_link_libraries(engine_probe PRIVATE xppengine)
 endif()

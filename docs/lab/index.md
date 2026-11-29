@@ -1,6 +1,6 @@
 # Browser laboratory
 
-Run a bundled model with the XPPAUT engine on this device. Change the
+Run a bundled or local model with the XPPAUT engine on this device. Change the
 initial state or a parameter, then compare the time series and phase
 portrait. Download the exact model and settings to reproduce a run in
 the desktop application.
@@ -9,8 +9,17 @@ the desktop application.
   <form class="lab-controls">
     <label for="lab-model">Model</label>
     <select id="lab-model" name="model"></select>
-    <div role="group" aria-label="Differential equations">
+    <div data-model-equations role="group" aria-label="Differential equations">
       <pre data-equations></pre>
+    </div>
+    <div class="lab-editor" data-model-editor hidden>
+      <label for="lab-model-file">Open a local ODE file</label>
+      <input id="lab-model-file" name="model_file" type="file" accept=".ode,text/plain">
+      <label for="lab-model-source">ODE source</label>
+      <textarea id="lab-model-source" name="source" rows="10" maxlength="16384" spellcheck="false" aria-describedby="lab-local-policy"></textarea>
+      <p id="lab-local-policy">Use a self-contained scalar model. The integration controls below set the time and method for the run and the exported source.</p>
+      <button type="button" name="inspect" class="md-button">Inspect model</button>
+      <dl data-model-values hidden></dl>
     </div>
     <div class="lab-fields" data-model-inputs></div>
     <div class="lab-fields">
@@ -28,7 +37,7 @@ the desktop application.
   <p role="status" data-status aria-live="polite">Choose a model and run it.</p>
   <div class="lab-plots" data-plots hidden>
     <figure><figcaption>Time series<span data-series></span></figcaption>
-      <canvas data-time aria-label="Time series of both state variables" role="img"></canvas>
+      <canvas data-time aria-label="Time series of the plotted state variables" role="img"></canvas>
     </figure>
     <figure><figcaption>Phase portrait<span data-phase></span></figcaption>
       <canvas data-orbit aria-label="Phase portrait of the two state variables" role="img"></canvas>
@@ -43,6 +52,24 @@ its own internal steps. To resolve a fast oscillation, reduce the time step
 and shorten the run. See the
 [browser design](../design/browser.md) for numerical qualification and
 the [learning path](../learn/index.md) for exercises using the same engine.
+
+## Open your own model
+
+Choose **Local ODE model** and open a UTF-8 `.ode` file or paste source.
+Choose **Inspect model** to read the parameters and initial conditions
+with XPPAUT, then run the simulation. Time and method come from the form.
+The downloaded model includes those settings, and the CSV includes all
+output columns. The plots show the first two states, with a phase portrait
+when the model has at least two states.
+
+Local models support scalar differential equations, numeric `par` and
+`init` declarations, fixed quantities and `aux` outputs. Finish the
+source with `done`. The worker uses a fresh in-memory filesystem for
+each model and reads no supporting files. Includes, tables, arrays,
+maps, events and other XPPAUT directives are refused. The page does not
+send model source or results to a server. Limits are 16 KiB, 160 lines,
+480 characters per line, eight states, 32 parameters and 16 model
+output columns in addition to time.
 
 ## Measure a period
 

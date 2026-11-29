@@ -87,6 +87,60 @@ for (const [name, engine, options, viewport] of [
         await panel.getByLabel("Time step").fill("0.0001");
         await panel.getByRole("button", { name: "Run simulation" }).click();
         await status.filter({ hasText: "Use at least one" }).waitFor();
+        const localTraffic = [];
+        page.context().on("request", request => {
+            if (request.method() !== "GET" || request.url().includes("local-source-marker")) {
+                localTraffic.push(request.url());
+            }
+        });
+        await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("custom");
+        await panel.getByLabel("End time").fill("2");
+        await panel.getByLabel("Time step").fill("0.05");
+        await panel.getByLabel("Method").selectOption("rungekutta");
+        const local = Buffer.from("# local-source-marker\r\nx'=-rate*x\r\npar rate=.5\r\ninit x=2\r\naux dbl=2*x\r\n@ total=60,dt=.5\r\ndone\r\n");
+        const upload = panel.getByLabel("Open a local ODE file");
+        await upload.setInputFiles({ name: "example.ode", mimeType: "text/plain", buffer: local });
+        await status.filter({ hasText: "The file is open locally" }).waitFor();
+        const inspect = panel.getByRole("button", { name: "Inspect model" });
+        await inspect.click();
+        await status.filter({ hasText: "The model loaded successfully" }).waitFor();
+        assert.match(await panel.locator("[data-model-values]").innerText(), /rate = 0\.5/i);
+        assert.match(await panel.locator("[data-model-values]").innerText(), /X = 2/i);
+        const run = panel.getByRole("button", { name: "Run simulation" });
+        await run.click();
+        await status.filter({ hasText: "41 samples · Local model" }).waitFor();
+        assert.equal(await panel.locator("[data-orbit]").isVisible(), false);
+        downloaded = page.waitForEvent("download");
+        await panel.getByRole("button", { name: "Export CSV" }).click();
+        const [localHeader, ...localRows] = (await fs.readFile(await (await downloaded).path(), "utf8")).trim().split("\n");
+        assert.equal(localHeader, "T,X,DBL");
+        assert.equal(localRows.length, 41);
+        for (const row of localRows) {
+            const [t, x, dbl] = row.split(",").map(Number);
+            assert.ok(Math.abs(x - 2 * Math.exp(-0.5 * t)) < 2e-5);
+            assert.equal(dbl, 2 * x);
+        }
+        downloaded = page.waitForEvent("download");
+        await panel.getByRole("button", { name: "Download model" }).click();
+        const exported = await fs.readFile(await (await downloaded).path(), "utf8");
+        assert.match(exported, /total=2,dt=0\.05/);
+        assert.doesNotMatch(exported, /total=60/);
+        const text = panel.getByLabel("ODE source", { exact: true });
+        await text.fill("#include https://example.invalid/local-source-marker\nx'=0\ndone\n");
+        await inspect.click();
+        await status.filter({ hasText: "Includes are unavailable" }).waitFor();
+        await text.fill("table a support.tab\nx'=a(t)\ndone\n");
+        await inspect.click();
+        await status.filter({ hasText: "Supporting files" }).waitFor();
+        await text.fill("x'=missing_symbol\ndone\n");
+        await inspect.click();
+        await status.filter({ hasText: /error|parse|line|expression|symbol|load/i }).waitFor();
+        await upload.setInputFiles({ name: "oversized.ode", mimeType: "text/plain", buffer: Buffer.alloc(17000) });
+        await status.filter({ hasText: "exceeds 16 KiB" }).waitFor();
+        await text.fill(exported);
+        await run.click();
+        await status.filter({ hasText: "41 samples · Local model" }).waitFor();
+        assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
         console.log(`${name} passed CVODE, downloads, limits and both themes with harmonic error ${maxError}`);
     } finally {

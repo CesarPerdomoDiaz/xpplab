@@ -2,8 +2,13 @@ name: WebAssembly engine probe
 
 on:
   workflow_dispatch:
+    inputs:
+      full_corpus:
+        description: Record native and WebAssembly outcomes for the complete corpus
+        type: boolean
+        default: false
   push:
-    branches: [codex/wasm-engine-probe, codex/wasm-golden]
+    branches: [codex/wasm-engine-probe, codex/wasm-golden, codex/cycle-v-wasm-corpus]
 
 permissions:
   contents: read
@@ -59,6 +64,11 @@ jobs:
           sh tests/build_reference.sh build/upstream
           python3 tests/golden.py compare --exe build/web/xppaut-node \
             --reference build/upstream/xppaut-reference --only ode/lecar
+      - name: Inventory numerical differences across the complete corpus
+        if: inputs.full_corpus || github.ref_name == 'codex/cycle-v-wasm-corpus'
+        run: |
+          python3 tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless \
+            --node build/web/xppaut-node --all --inventory --report build/corpus-qualification.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -68,3 +78,4 @@ jobs:
             build/page/
             build/web-server.log
             build/qualification.json
+            build/corpus-qualification.json

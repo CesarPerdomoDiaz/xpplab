@@ -17,7 +17,7 @@
 
 #xpplab-browser [hidden] { display: none; }
 
-#xpplab-browser input, #xpplab-browser select {
+#xpplab-browser input, #xpplab-browser select, #xpplab-browser textarea {
   display: block;
   width: 100%;
   padding: 0.4rem 0.5rem;
@@ -26,6 +26,8 @@
   color: var(--md-default-fg-color);
   background: var(--md-default-bg-color);
 }
+#xpplab-browser .lab-editor label { display: block; margin-top: 0.65rem; }
+#xpplab-browser .lab-editor textarea { font-family: var(--md-code-font-family); resize: vertical; }
 
 #xpplab-browser pre {
   padding: 0.55rem;

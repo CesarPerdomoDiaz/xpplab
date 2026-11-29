@@ -3,8 +3,36 @@
 The [browser laboratory](../lab/index.md) implements the bounded worker
 for bundled models. The Node wrapper qualifies representative batch
 runs, and the Pages build tests the laboratory in Chrome and Firefox.
-Broader golden-corpus qualification, import of user-provided models
-and AUTO continuation are separate development steps.
+The full golden-corpus inventory below records the native and WebAssembly
+differences. Local models and AUTO have separate acceptance criteria.
+
+## Full corpus on Node
+
+Emscripten 4.0.20 and the native Linux headless executable ran all 197
+shipped golden fixtures and six additional method, table and error
+fixtures. Exit status and dimensions agreed in every case. Of the 197
+shipped fixtures, 170 produced identical values, ten produced no output
+in either runtime, and 17 had numerical differences. The five positive
+additional fixtures matched exactly. The additional invalid expression
+produced no output in either runtime. The unchanged 11-case gate and
+the original XPPAUT Morris–Lecar comparison also passed.
+[Full per-model report and timings](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46310634358)
+
+The differing fixtures are `cuplamdif`, `doubpend`, `duck`, `duckx`,
+`fr`, `geisel`, `hhred`, `idoubpend`, `itoy`, `nf3`, `r3b`,
+`sine-circel`, `toy_ok`, `waterwheel`, `wcring`, and the canonical
+`fp` and `sine-circle` fixtures. The reported maximum scaled differences
+range from about `6e-14` for `wcring` to `2` for `geisel`.
+The largest difference in `cuplamdif` is in a phase column reduced
+modulo \(2\pi\), with one value near \(2\pi\) and the other at zero.
+That observation identifies a branch-cut difference at that row. The
+causes and acceptable bounds of the other discrepancies remain open.
+
+Use the **full_corpus** workflow input or pass `--all --inventory` to
+`tools/wasm_probe/qualify.py` for a diagnostic report. The report includes
+each executable's elapsed time, including process startup. It does not
+measure peak memory. The full inventory does not qualify arbitrary
+models for bitwise use, and the native golden gate stays unchanged.
 
 A lesson page can run a small `.ode` model with the existing C engine.
 Start with a single lesson and a fixed set of bundled models. Let the

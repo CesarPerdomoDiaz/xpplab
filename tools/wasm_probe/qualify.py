@@ -1,10 +1,12 @@
 """Compare a Node XPPAUT executable with native XPPAUT in isolated folders."""
 
 import argparse
+from collections import Counter
 import json
 import shutil
 import sys
 import tempfile
+from time import perf_counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,7 +50,9 @@ def qualify(native, node, all_models):
                 with tempfile.TemporaryDirectory(dir=root) as isolated:
                     work = Path(isolated) / "model"
                     shutil.copytree(model.parent, work)
+                    started = perf_counter()
                     result, data = run_model(exe, work, work / model.name)
+                    result["wall_seconds"] = round(perf_counter() - started, 4)
                     results.append(result)
                     rows.append(data)
             a, b = results
@@ -59,7 +63,8 @@ def qualify(native, node, all_models):
                 detail = "output dimensions differ"
             elif a.get("sha256") != b.get("sha256"):
                 detail = compare(*rows, 0.0) or "exact numerical digest differs"
-            elif valid and a["status"] != "ok" and not all_models:
+            elif valid and a["status"] != "ok" and (not all_models or key in BUNDLED
+                                                   or key.startswith(("method/", "file/"))):
                 detail = "valid fixture did not produce a trajectory"
             elif not valid and a["status"] not in ("exit", "nooutput"):
                 detail = "invalid fixture was not rejected"
@@ -74,10 +79,14 @@ def main():
     parser.add_argument("--node", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--all", action="store_true", help="include all shipped golden fixtures")
+    parser.add_argument("--inventory", action="store_true",
+                        help="record differences without using them as an equality gate")
     args = parser.parse_args()
     cases = qualify(args.native.resolve(), args.node.resolve(), args.all)
     args.report.write_text(json.dumps(cases, indent=2) + "\n", encoding="utf-8")
-    return int(any(case["difference"] for case in cases))
+    print(json.dumps(Counter("different" if case["difference"] else case["native"]["status"]
+                             for case in cases), sort_keys=True))
+    return int(not args.inventory and any(case["difference"] for case in cases))
 
 
 if __name__ == "__main__":

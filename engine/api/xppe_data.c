@@ -21,6 +21,7 @@
 
 #include "xpplim.h"
 #include "do_fit.h"
+#include "cvode.h"
 
 extern float **storage;
 extern int storind, MAXSTOR;
@@ -715,6 +716,103 @@ static double periodic_cubic(const double *v, int N, double u, double *dv) {
           (-6 * s2 + 6 * s) * p2 + (3 * s2 - 2 * s) * m2;
   return (2 * s3 - 3 * s2 + 1) * p1 + (s3 - 2 * s2 + s) * m1 +
          (-2 * s3 + 3 * s2) * p2 + (s3 - s2) * m2;
+}
+
+typedef struct {
+  const double *h;
+  int n;
+  double scale, detuning;
+} PhaseDrift;
+
+static double wrap_cycles(double phase) {
+  double wrapped = fmod(phase, 1.0);
+  if (wrapped >= 0.5) return wrapped - 1.0;
+  if (wrapped < -0.5) return wrapped + 1.0;
+  return wrapped;
+}
+
+static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data) {
+  const PhaseDrift *d = data;
+  (void)n;
+  (void)t;
+  double u = d->n * wrap_cycles(y->data[0]);
+  dydt->data[0] = isfinite(u)
+      ? d->detuning - d->scale * periodic_cubic(d->h, d->n, u, NULL) : NAN;
+}
+
+int xppe_phase_comparison(int nphase, const double *h_odd, double period,
+                          double strength, double detuning, int nrows,
+                          const double *time, const double *observed,
+                          const double *amplitude1, const double *amplitude2) {
+  static const char *const names[] = {
+    "time", "reduced", "observed", "phase_error", "amplitude_1", "amplitude_2"
+  };
+  if (nphase < 4 || nphase > 1000000 || !h_odd || nrows < 2 || nrows > 1000000 ||
+      !time || !observed || (!!amplitude1 != !!amplitude2) ||
+      !isfinite(period) || period <= 0 || !isfinite(strength) || !isfinite(detuning)) {
+    xppe_set_error("expected a phase model, ordered output times and finite synchronization settings", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  PhaseDrift drift = {h_odd, nphase, (strength / period) * 2.0, detuning};
+  if (!isfinite(drift.scale)) {
+    xppe_set_error("phase comparison scale is too large", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int i = 0; i < nphase; ++i) {
+    if (!isfinite(h_odd[i]) || !isfinite(drift.scale * h_odd[i])) {
+      xppe_set_error("phase interaction grid contains an invalid value", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  }
+  for (int i = 0; i < nrows; ++i) {
+    if (!isfinite(time[i]) || !isfinite(observed[i]) || (i && time[i] <= time[i-1]) ||
+        (amplitude1 && (!isfinite(amplitude1[i]) || !isfinite(amplitude2[i])))) {
+      xppe_set_error("full trajectory requires finite values and strictly increasing output times", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  }
+  N_Vector y = N_VNew(1, NULL);
+  double *prediction = malloc((size_t)nrows * sizeof *prediction);
+  void *solver = NULL;
+  int rc = XPPE_ERR_STATE;
+  if (!y || !prediction) {
+    xppe_set_error("could not allocate phase comparison", NULL);
+    goto done;
+  }
+  prediction[0] = y->data[0] = wrap_cycles(observed[0]);
+  double rtol = 1e-9, atol = 1e-11, t = time[0], ropt[OPT_SIZE] = {0};
+  int iopt[OPT_SIZE] = {0};
+  solver = CVodeMalloc(1, phase_drift, t, y, ADAMS, FUNCTIONAL, SS,
+                       &rtol, &atol, &drift, NULL, FALSE, iopt, ropt, NULL);
+  if (!solver) {
+    xppe_set_error("could not initialize XPPAUT's phase comparison integrator", NULL);
+    goto done;
+  }
+  for (int i = 1; i < nrows; ++i) {
+    if (CVode(solver, time[i], y, &t, NORMAL) != SUCCESS || !isfinite(y->data[0])) {
+      xppe_set_error("the reduced phase did not reach the full trajectory's output time", NULL);
+      goto done;
+    }
+    prediction[i] = wrap_cycles(y->data[0]);
+  }
+  rc = xppe_result_start(nrows, amplitude1 ? 6 : 4, names);
+  if (rc != XPPE_OK) goto done;
+  for (int i = 0; i < nrows; ++i) {
+    double full = wrap_cycles(observed[i]);
+    xppe_result_put(0, i, time[i]);
+    xppe_result_put(1, i, prediction[i]);
+    xppe_result_put(2, i, full);
+    xppe_result_put(3, i, wrap_cycles(full - prediction[i]));
+    if (amplitude1) {
+      xppe_result_put(4, i, amplitude1[i]);
+      xppe_result_put(5, i, amplitude2[i]);
+    }
+  }
+done:
+  CVodeFree(solver);
+  if (y) N_VFree(y);
+  free(prediction);
+  return rc;
 }
 
 /* The zeros of the periodic grid function v[0..N-1] where it changes sign:

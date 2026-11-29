@@ -105,6 +105,19 @@ def test_radial_clock(clock):
     assert worst < 2e-4, worst
 
 
+def test_public_phase_matches_c(clock):
+    x = [-0.4, 0.8]
+    native = phase(clock, x, 0.02)
+    assert clock.asymptotic_phase({"x": x[0], "Y": x[1]}, tmax=50) == native
+    assert circ(native[0], (np.arctan2(x[1], x[0]) - clock.theta0) / (2 * np.pi)) < 2e-4
+    with pytest.raises(ValueError, match="expected 2 values"):
+        clock.asymptotic_phase(x[:1])
+    with pytest.raises(ValueError, match="finite"):
+        clock.asymptotic_phase([np.nan, 0])
+    with pytest.raises(xs.EngineError, match="did not come within"):
+        clock.asymptotic_phase([0, 0], tmax=0.02)
+
+
 def test_lambda_omega_has_curved_isochrons(lamom):
     """Phase = (theta - q ln r)/2pi (mod 1) with w = q = 1.5: the offset in
     r is delta = 0.02 at most, the error with the correction is

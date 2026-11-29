@@ -183,6 +183,17 @@ static int move_edit(XppeModelSource *source, uint64_t revision, Edit **from, Ed
   return rc;
 }
 
+int xppe_model_insert(XppeModelSource *source, uint64_t revision, const char *declaration) {
+  if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
+  XppOdePatch *patch;
+  XppOdeEditResult planned = xpp_ode_insert_patch(source->view, revision, declaration, &patch);
+  if (planned == XPP_ODE_EDIT_INVALID)
+    return refused(XPPE_ERR_RANGE, "expected one supported declaration with one field");
+  if (planned == XPP_ODE_EDIT_AMBIGUOUS)
+    return refused(XPPE_ERR_STATE, "a duplicate name or an opaque statement prevents insertion");
+  return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
+}
+
 int xppe_model_undo(XppeModelSource *source, uint64_t revision) {
   if (!source) return edit_status(XPP_ODE_EDIT_STALE);
   return move_edit(source, revision, &source->undo, &source->redo);

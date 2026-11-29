@@ -33,6 +33,8 @@ parser.add_argument("--required", action="store_true")
 parser.add_argument("--previous", type=Path, help="install this older package before the upgrade test")
 parser.add_argument("--version", help="expected version in Installed apps")
 parser.add_argument("--phase-model", type=Path, help="run the installed radial-clock phase analysis")
+parser.add_argument("--fault-injection", action="store_true",
+                    help="test a package built with XPPS_INSTALLER_TEST_FAULTS=ON")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
@@ -166,6 +168,27 @@ def check_locked_upgrade(target):
     check(readme.read_bytes() != marked, "the upgrade replaces files after the handle is closed")
 
 
+def check_interrupted_upgrade(target):
+    readme = target / "README.md"
+    readme.write_bytes(readme.read_bytes() + b"\nRollback acceptance marker\n")
+    files, registry = installed_files(target), installed_registry()
+    silent_install("/FAILSTAGE=1", expected=2)
+    check(installed_files(target) == files and installed_registry() == registry,
+          "a staging write failure leaves the previous package intact")
+    silent_install("/FAILREPLACE=4", expected=2)
+    check(installed_files(target) == files and installed_registry() == registry,
+          "a replacement failure restores every affected installed file")
+    silent_install("/STOPREPLACE=4", expected=23)
+    check((target / ".xpplab-install" / ".ready").exists() and
+          installed_registry() == registry,
+          "termination leaves a recovery record and the previous registry state")
+    # A staging failure in the second attempt reveals the state after recovery
+    # without committing another successful replacement over the restored files.
+    silent_install("/FAILSTAGE=1", expected=2)
+    check(installed_files(target) == files and installed_registry() == registry,
+          "rerunning the installer restores the interrupted package")
+
+
 def silent_uninstall(target):
     # The uninstaller copies itself to a temporary folder and returns at
     # once, so wait until the folder is gone.
@@ -286,6 +309,8 @@ def round_inner(assoc, desktop_shortcut):
                     winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "99.0.0")
                     silent_install(expected=2)
                     winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, previous_version)
+                if args.fault_injection:
+                    check_interrupted_upgrade(target)
                 check_locked_upgrade(target)
                 check(state() == now and
                       read(UNINSTALL, "InstallLocation") == native_path(target),

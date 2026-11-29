@@ -226,6 +226,7 @@ nav:
       - Vision: vision.md
       - Architecture: development/architecture.md
       - Development handover: development/handover.md
+      - XPPAUT 8.4.2 briefing: development/upstream-842.md
       - Building a release: development/releases.md
       - Engine benchmarks: development/engine-benchmarks.md
       - Writing a reference page: development/reference-pages.md

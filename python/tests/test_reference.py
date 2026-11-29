@@ -985,6 +985,22 @@ def test_prc_page():
     h.close()
 
 
+def test_phase_model_page():
+    _, examples = python_blocks("phase_model.md")
+    assert len(examples) == 2
+    with xs.load(ROOT / "tests" / "models" / "radial_clock.ode") as model:
+        model.run(total=math.tau, dt=math.tau / 400)
+        model.adjoint()
+        ns = {"m": model}
+        for source, expected in zip(examples, ([1.0, 0.0], [0.0, 1.0])):
+            exec(compile(source, "phase_model.md", "exec"), ns)
+            reduced = ns["reduced"]
+            found = np.isfinite(reduced["locked"])
+            np.testing.assert_allclose(reduced["locked"][found] / reduced.period,
+                                       [0.0, 0.5], atol=2e-4, rtol=0)
+            np.testing.assert_array_equal(reduced["stable"][found], expected)
+
+
 def test_hfun_page():
     text, blocks = python_blocks("hfun.md")
     assert len(blocks) == 2

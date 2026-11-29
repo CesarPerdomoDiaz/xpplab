@@ -45,9 +45,9 @@ DMG passed with the native and Rosetta executables. The package workflow
 also installed and tested a wheel on each platform.
 
 Windows, Linux, macOS, Linux desktop, AddressSanitizer and strict
-documentation passed on the corrected source. The engine and AUTO phases
-of Valgrind passed. The full Python Valgrind step is pending at this
-checkpoint.
+documentation passed on the corrected source. Valgrind has completed
+its engine and AUTO runs. The full Python run and final memory report
+are pending at this checkpoint.
 [Corrected source](https://github.com/CesarPerdomoDiaz/xpplab/tree/58a95a59d57fb3149019a8875f11d94ff94c723b) ·
 [Verified archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321074613/artifacts/15334706207) ·
 [Standard-user and FUSE tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321848714) ·
@@ -67,8 +67,9 @@ its command interface and captured the rendered desktop.
 [Corrected package workflow](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321074613)
 
 On the corrected Windows source, 21 native checks passed and all 49
-desktop sessions replayed exactly in Python. A local Python run passed
-755 tests and skipped 54 without the optional test dependencies. The native golden suite produced 187 identical
+desktop sessions replayed exactly in Python. With the optional test
+dependencies and desktop and batch fixtures available, all 815 Python
+tests passed. The native golden suite produced 187 identical
 outputs and ten expected no-output cases. The source reader preserved
 all 218 shipped byte fixtures. The candidate SBML suite passed all 231
 supported cases and refused 1,461 out-of-scope variants. The native
@@ -77,7 +78,12 @@ Unicode paths and refused to overwrite an existing output file.
 [SBML suite](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321076288) ·
 [Desktop import](https://github.com/CesarPerdomoDiaz/xpplab/pull/225)
 
-[The builder follow-up](https://github.com/CesarPerdomoDiaz/xpplab/pull/232) adds guarded declaration removal and rename with exact undo and redo. It is outside the pinned candidate.
+The builder drafts extend the structured editor with guarded removal
+and rename, numeric constants, single-line function bodies and supported
+algebraic residuals. Undo and redo restore the source. These changes
+are outside the pinned candidate.
+[Removal and rename](https://github.com/CesarPerdomoDiaz/xpplab/pull/232) ·
+[Functions and constants](https://github.com/CesarPerdomoDiaz/xpplab/pull/236)
 
 The published manuals for 0.1.0 through 0.2.0 have pinned URLs. The stable
 alias and install links point to 0.2.0. The development lab passed the
@@ -122,7 +128,7 @@ fixture keys. The same draft adds default-off startup checks and an
 authenticated update notification. The desktop still needs installer
 handoff and restart verification. Production trust is disabled.
 [Updater staging](https://github.com/CesarPerdomoDiaz/xpplab/pull/233) ·
-[Updater tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46322208688)
+[Updater tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46323145059)
 
 The [XPPAUT 8.4.2 briefing](upstream-842.md) compares the upstream tag and
 the original 8.0 import. The JOSS draft now distinguishes the published

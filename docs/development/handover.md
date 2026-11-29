@@ -36,6 +36,27 @@ values. The Chrome probe still matches raw stored Morris–Lecar values,
 and the unchanged golden harness compared the same case to unmodified
 XPPAUT. [Node qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46281875886)
 
+The browser laboratory runs a harmonic oscillator, a nonlinear pendulum
+and a radial clock in a local WebAssembly worker. Its acceptance checks
+exercise cancellation, restart, both download formats, the output limit
+and an analytical harmonic solution in Chrome and Firefox.
+[Browser laboratory](../lab/index.md) ·
+[Browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46285073288)
+
+Windows installer recovery passed an upgrade from the public 0.2.0
+installer on a newly created standard-user profile. A staging failure,
+a replacement error, a real Windows lock taken after preflight and
+process termination during replacement all preserved or restored the
+prior files. The test also checked the registry, a user model, successful
+upgrade and uninstall. Automatic updates are disabled.
+[Standard-user recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46285073556)
+
+The revised compiled-engine proposal uses the reproducible interpreter
+profiles and keeps the measured gain from banded CVODE separate from the
+future code-generation experiment. The paper and toolbox proposal are
+in a maintainer review draft. [Compiled-engine design](../design/compiled-engine.md) ·
+[Academic draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+
 ## Cycle III
 
 XPP Lab 0.2.0 was published on 29 November 2026. The release was built from

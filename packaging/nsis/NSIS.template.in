@@ -23,6 +23,18 @@ Unicode True
 !include "WordFunc.nsh"
 !insertmacro GetParameters
 !insertmacro GetOptions
+!insertmacro GetParent
+!include "xpplab-payload-manifest.nsh"
+
+Var TransactionDir
+Var PayloadName
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+Var FailStage
+Var FailReplace
+Var StopReplace
+Var PauseReplace
+Var ReplacementCount
+!endif
 
 Name "@CPACK_NSIS_PACKAGE_NAME@"
 OutFile "@CPACK_TOPLEVEL_DIRECTORY@/@CPACK_OUTPUT_FILE_NAME@"
@@ -67,8 +79,123 @@ Function CheckPayloadWritable
   Pop $0
 FunctionEnd
 
+!macro InstallPayload PATH
+  StrCpy $PayloadName "${PATH}"
+  Call InstallPayloadFile
+  IfErrors payload_failed
+!macroend
+
+!macro RestorePayload PATH
+  StrCpy $PayloadName "${PATH}"
+  Call RestorePayloadFile
+  IfErrors recovery_failed
+!macroend
+
+!macro RemoveStagedFile FILE
+  ${If} ${FileExists} "${FILE}"
+    Delete "${FILE}"
+    IfErrors recovery_failed
+  ${EndIf}
+!macroend
+
+!macro RemoveStagedDirectory DIRECTORY
+  ${If} ${FileExists} "${DIRECTORY}\*"
+    RMDir "${DIRECTORY}"
+    IfErrors recovery_failed
+  ${EndIf}
+!macroend
+
+!macro CleanPayload PATH
+  !insertmacro RemoveStagedFile "$TransactionDir\stage\${PATH}"
+  !insertmacro RemoveStagedFile "$TransactionDir\backup\${PATH}"
+!macroend
+
+!macro CleanPayloadDirectory PATH
+  !insertmacro RemoveStagedDirectory "$TransactionDir\stage\${PATH}"
+  !insertmacro RemoveStagedDirectory "$TransactionDir\backup\${PATH}"
+!macroend
+
+Function InstallPayloadFile
+  ClearErrors
+  ${If} ${FileExists} "$INSTDIR\$PayloadName"
+    ${GetParent} "$TransactionDir\backup\$PayloadName" $0
+    CreateDirectory "$0"
+    IfErrors payload_failed
+    Rename "$INSTDIR\$PayloadName" "$TransactionDir\backup\$PayloadName"
+    IfErrors payload_failed
+  ${EndIf}
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  IntOp $ReplacementCount $ReplacementCount + 1
+  ${If} $ReplacementCount == $FailReplace
+    Goto payload_failed
+  ${EndIf}
+!endif
+  ${GetParent} "$INSTDIR\$PayloadName" $0
+  CreateDirectory "$0"
+  IfErrors payload_failed
+  Rename "$TransactionDir\stage\$PayloadName" "$INSTDIR\$PayloadName"
+  IfErrors payload_failed
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  ${If} $ReplacementCount == $StopReplace
+    System::Call 'kernel32::GetCurrentProcess() p.r0'
+    System::Call 'kernel32::TerminateProcess(p r0, i 23)'
+    Goto payload_failed
+  ${EndIf}
+!endif
+  Return
+payload_failed:
+  SetErrors
+FunctionEnd
+
+Function RestorePayloadFile
+  ClearErrors
+  ${IfNot} ${FileExists} "$TransactionDir\stage\$PayloadName"
+  ${AndIf} ${FileExists} "$INSTDIR\$PayloadName"
+    ; Move the newer file back to staging. A restart can continue after
+    ; either move and must never overwrite an original backup.
+    Rename "$INSTDIR\$PayloadName" "$TransactionDir\stage\$PayloadName"
+    IfErrors recovery_failed
+  ${EndIf}
+  ${If} ${FileExists} "$TransactionDir\backup\$PayloadName"
+    ${If} ${FileExists} "$INSTDIR\$PayloadName"
+      Goto recovery_failed
+    ${EndIf}
+    Rename "$TransactionDir\backup\$PayloadName" "$INSTDIR\$PayloadName"
+    IfErrors recovery_failed
+  ${EndIf}
+  Return
+recovery_failed:
+  SetErrors
+FunctionEnd
+
+Function RecoverPayload
+  ClearErrors
+  ${If} ${FileExists} "$TransactionDir\.ready"
+    !insertmacro ForEachPayload RestorePayload
+    Delete "$TransactionDir\.ready"
+    IfErrors recovery_failed
+  ${EndIf}
+  ; The owner marker identifies a staging directory created by this installer.
+  SetOutPath "$INSTDIR"
+  !insertmacro ForEachPayload CleanPayload
+  !insertmacro ForEachPayloadDirectory CleanPayloadDirectory
+  !insertmacro RemoveStagedDirectory "$TransactionDir\stage"
+  !insertmacro RemoveStagedDirectory "$TransactionDir\backup"
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  !insertmacro RemoveStagedFile "$TransactionDir\.test-waiting"
+  !insertmacro RemoveStagedFile "$TransactionDir\.test-continue"
+!endif
+  Delete "$TransactionDir\.version-${VERSION}"
+  IfErrors recovery_failed
+  RMDir "$TransactionDir"
+  Return
+recovery_failed:
+  SetErrors
+FunctionEnd
+
 Section "XPP Lab (required)" SecCore
   SectionIn RO
+  StrCpy $TransactionDir "$INSTDIR\.xpplab-install"
   ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
   ${If} $0 != ""
     ${If} $0 != $INSTDIR
@@ -83,6 +210,19 @@ Section "XPP Lab (required)" SecCore
       SetErrorLevel 2
       Quit
     ${EndIf}
+  ${EndIf}
+
+  ${If} ${FileExists} "$TransactionDir\*"
+    ${IfNot} ${FileExists} "$TransactionDir\.version-${VERSION}"
+      MessageBox MB_OK|MB_ICONSTOP "Setup found an unrecognized staging directory at $TransactionDir. If an installation was interrupted, rerun the installer for that version." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    Call RecoverPayload
+    IfErrors recovery_failed
+  ${EndIf}
+  ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+  ${If} $0 != ""
     !include "xpplab-payload-checks.nsh"
   ${Else}
     ; A new install must not overwrite files in a user-selected directory.
@@ -101,14 +241,49 @@ Section "XPP Lab (required)" SecCore
   ${EndIf}
 
   ClearErrors
-  SetOutPath "$INSTDIR"
+  CreateDirectory "$TransactionDir"
+  IfErrors payload_failed
+  FileOpen $0 "$TransactionDir\.version-${VERSION}" w
+  IfErrors payload_failed
+  FileClose $0
+  SetOutPath "$TransactionDir\stage"
+  IfErrors payload_failed
   File /r "${INST_DIR}\*.*"
-  WriteUninstaller "$INSTDIR\@CPACK_NSIS_UNINSTALL_NAME@.exe"
-  ${If} ${Errors}
-    MessageBox MB_OK|MB_ICONSTOP "Setup could not write the XPP Lab files. Close any running copies of XPP Lab and check that you can write to $INSTDIR." /SD IDOK
-    SetErrorLevel 2
-    Quit
+  IfErrors payload_failed
+  WriteUninstaller "$TransactionDir\stage\@CPACK_NSIS_UNINSTALL_NAME@.exe"
+  IfErrors payload_failed
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  ${If} $FailStage == "1"
+    Goto payload_failed
   ${EndIf}
+!endif
+  FileOpen $0 "$TransactionDir\.ready" w
+  IfErrors payload_failed
+  FileClose $0
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  ; Let the acceptance test take a real file lock after preflight.
+  ${If} $PauseReplace == "1"
+    FileOpen $0 "$TransactionDir\.test-waiting" w
+    IfErrors payload_failed
+    FileClose $0
+    StrCpy $0 0
+    ${While} $0 < 600
+      ${If} ${FileExists} "$TransactionDir\.test-continue"
+        ${Break}
+      ${EndIf}
+      Sleep 20
+      IntOp $0 $0 + 1
+    ${EndWhile}
+    ${IfNot} ${FileExists} "$TransactionDir\.test-continue"
+      Goto payload_failed
+    ${EndIf}
+  ${EndIf}
+!endif
+  !insertmacro ForEachPayload InstallPayload
+  Delete "$TransactionDir\.ready"
+  IfErrors payload_failed
+  Call RecoverPayload
+
   CreateDirectory "$SMPROGRAMS\XPP Lab"
   CreateShortCut "$SMPROGRAMS\XPP Lab\XPP Lab.lnk" "$INSTDIR\xpplab.exe" "" "$INSTDIR\xpplab.exe" 0
 
@@ -121,6 +296,21 @@ Section "XPP Lab (required)" SecCore
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\@CPACK_NSIS_UNINSTALL_NAME@.exe" /S'
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+  Goto payload_done
+
+payload_failed:
+  ${If} ${FileExists} "$TransactionDir\.version-${VERSION}"
+    Call RecoverPayload
+    IfErrors recovery_failed
+  ${EndIf}
+  MessageBox MB_OK|MB_ICONSTOP "Setup could not replace the XPP Lab files. Close running copies of XPP Lab and check that you have space and write access." /SD IDOK
+  SetErrorLevel 2
+  Quit
+recovery_failed:
+  MessageBox MB_OK|MB_ICONSTOP "Setup could not restore all files. Close running copies of XPP Lab, then rerun this installer to resume recovery. Recovery files are in $TransactionDir." /SD IDOK
+  SetErrorLevel 2
+  Quit
+payload_done:
 SectionEnd
 
 Section /o "Desktop shortcut" SecDesktop
@@ -146,7 +336,23 @@ SectionEnd
 ; After the sections, whose indexes it uses.
 Function .onInit
   SetShellVarContext current
+  System::Call 'kernel32::SetLastError(i 0)'
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\XPPLabInstaller") p.r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+  ${OrIf} $1 == 183 ; ERROR_ALREADY_EXISTS
+    MessageBox MB_OK|MB_ICONSTOP "Another XPP Lab installer is running. Close it, then rerun setup." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   ${GetParameters} $R0
+!if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
+  ${GetOptions} $R0 "/FAILSTAGE=" $FailStage
+  ${GetOptions} $R0 "/FAILREPLACE=" $FailReplace
+  ${GetOptions} $R0 "/STOPREPLACE=" $StopReplace
+  ${GetOptions} $R0 "/PAUSEREPLACE=" $PauseReplace
+  StrCpy $ReplacementCount 0
+!endif
   ClearErrors
   ${GetOptions} $R0 "/ASSOC=" $R1
   ${IfNot} ${Errors}

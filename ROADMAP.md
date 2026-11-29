@@ -247,6 +247,8 @@ To do:
 - [ ] A compiled engine for large models. The
       [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
       provide reproducible profiling and raw numerical comparisons.
+      The [compiled-engine design](docs/design/compiled-engine.md) defines
+      a batch experiment and its bitwise acceptance checks.
 - [ ] A model builder that writes the `.ode` file. The public C source
       handle and Python `ModelBuilder` support existing numeric parameter
       and initial-condition edits, inspection and undo/redo. See the
@@ -254,9 +256,11 @@ To do:
 - [ ] SBML and NeuroML import. See the
       [initial scope and conformance plan](docs/design/import.md).
 - [ ] XPP Lab in the browser, with nothing to install. The
-      [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
-      runs Morris–Lecar in Chrome and matches the native stored values bit for bit.
+      [browser laboratory](docs/lab/index.md) runs bundled models in a worker
+      and exports `.ode` and CSV files. The WebAssembly probe matches
+      the native Morris–Lecar stored values bit for bit.
       The Node harness matched eleven representative cases across methods,
-      a delay system, an external table and invalid input.
+      a delay system, an external table and invalid input. Arbitrary model
+      import and AUTO qualification remain open.
       The [browser design](docs/design/browser.md) records the next checks.
 - [ ] An index of toolboxes that install with pip and appear in the app

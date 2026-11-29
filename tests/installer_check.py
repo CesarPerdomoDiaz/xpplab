@@ -33,6 +33,9 @@ parser.add_argument("--required", action="store_true")
 parser.add_argument("--previous", type=Path, help="install this older package before the upgrade test")
 parser.add_argument("--version", help="expected version in Installed apps")
 parser.add_argument("--phase-model", type=Path, help="run the installed radial-clock phase analysis")
+parser.add_argument("--fault-injection", action="store_true",
+                    help="test a package built with XPPS_INSTALLER_TEST_FAULTS=ON")
+parser.add_argument("--fresh-profile", metavar="USER", help="initialize shell folders for a new test account")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
@@ -67,13 +70,53 @@ def exists(path):
 
 def special_folder(csidl):
     buf = ctypes.create_unicode_buffer(1024)
-    if ctypes.windll.shell32.SHGetFolderPathW(0, csidl, 0, 0, buf):
-        raise OSError(f"cannot find Windows shell folder {csidl}")
+    status = ctypes.windll.shell32.SHGetFolderPathW(0, csidl, 0, 0, buf)
+    if status:
+        raise OSError(f"cannot find Windows shell folder {csidl} (HRESULT {status & 0xffffffff:#x})")
     return Path(buf.value)
 
 
-start_menu = special_folder(0x02) / "XPP Lab" / "XPP Lab.lnk"
-desktop = special_folder(0x10) / "XPP Lab.lnk"      # CSIDL_DESKTOPDIRECTORY
+def initialize_test_profile(expected_user):
+    # Start-Process with alternate credentials can inherit the caller's
+    # environment. Resolve the owner of the current token before using it.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    userenv = ctypes.WinDLL("userenv", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                       ctypes.POINTER(wintypes.HANDLE)]
+    userenv.GetUserProfileDirectoryW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR,
+                                                 ctypes.POINTER(wintypes.DWORD)]
+    token = wintypes.HANDLE()
+    if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x8, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        path = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(path))
+        if not userenv.GetUserProfileDirectoryW(token, path, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.CloseHandle(token)
+    profile = Path(path.value)
+    who = subprocess.check_output(["whoami.exe"], text=True).strip().rsplit("\\", 1)[-1]
+    if who.casefold() != expected_user.casefold() or not profile.name.casefold().startswith(who.casefold()):
+        raise OSError(f"unexpected recovery test account or profile: {who}, {profile.name}")
+    local, roaming = (profile / "AppData" / part for part in ("Local", "Roaming"))
+    temp = local / "Temp"
+    programs = roaming / "Microsoft/Windows/Start Menu/Programs"
+    desktop = profile / "Desktop"
+    for folder in (temp, programs, desktop):
+        folder.mkdir(parents=True, exist_ok=True)
+    os.environ.update(USERPROFILE=str(profile), LOCALAPPDATA=str(local), APPDATA=str(roaming),
+                      TEMP=str(temp), TMP=str(temp))
+    return programs, desktop
+
+
+programs, desktop_folder = (initialize_test_profile(args.fresh_profile) if args.fresh_profile
+                            else (special_folder(0x02), special_folder(0x10)))
+start_menu = programs / "XPP Lab" / "XPP Lab.lnk"
+desktop = desktop_folder / "XPP Lab.lnk"
 
 
 def state():
@@ -164,6 +207,44 @@ def check_locked_upgrade(target):
                   f"upgrade leaves installed files and registry intact while {name} is locked")
     silent_install()
     check(readme.read_bytes() != marked, "the upgrade replaces files after the handle is closed")
+
+
+def check_interrupted_upgrade(target):
+    readme = target / "README.md"
+    readme.write_bytes(readme.read_bytes() + b"\nRollback acceptance marker\n")
+    files, registry = installed_files(target), installed_registry()
+    silent_install("/FAILSTAGE=1", expected=2)
+    check(installed_files(target) == files and installed_registry() == registry,
+          "a staging write failure leaves the previous package intact")
+    silent_install("/FAILREPLACE=4", expected=2)
+    check(installed_files(target) == files and installed_registry() == registry,
+          "a replacement failure restores every affected installed file")
+    transaction = target / ".xpplab-install"
+    process = subprocess.Popen(f'"{installer}" /S /PAUSEREPLACE=1')
+    try:
+        deadline = time.monotonic() + 15
+        while not (transaction / ".test-waiting").is_file():
+            if process.poll() is not None or time.monotonic() >= deadline:
+                fail("setup did not reach the pause after preflight")
+            time.sleep(0.05)
+        with deny_file_replacement(target / "xpplab.exe"):
+            (transaction / ".test-continue").touch()
+            check(process.wait(timeout=30) == 2, "setup detects a lock taken after preflight")
+        check(installed_files(target) == files and installed_registry() == registry,
+              "the late Windows file lock restores the previous package")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=10)
+    silent_install("/STOPREPLACE=4", expected=23)
+    check((transaction / ".ready").exists() and
+          installed_registry() == registry,
+          "termination leaves a recovery record and the previous registry state")
+    # A staging failure in the second attempt reveals the state after recovery
+    # without committing another successful replacement over the restored files.
+    silent_install("/FAILSTAGE=1", expected=2)
+    check(installed_files(target) == files and installed_registry() == registry,
+          "rerunning the installer restores the interrupted package")
 
 
 def silent_uninstall(target):
@@ -286,6 +367,8 @@ def round_inner(assoc, desktop_shortcut):
                     winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "99.0.0")
                     silent_install(expected=2)
                     winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, previous_version)
+                if args.fault_injection:
+                    check_interrupted_upgrade(target)
                 check_locked_upgrade(target)
                 check(state() == now and
                       read(UNINSTALL, "InstallLocation") == native_path(target),

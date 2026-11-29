@@ -244,14 +244,27 @@ static void builder_panel(App *a) {
     return;
   }
   if (!app_builder_sync(a)) return;
-  if (ButtonW("Undo source edit", -1)) app_builder_history(a, false);
+  if (igButton("Undo source edit", V2(0, 0))) app_builder_history(a, false);
   igSameLine(0, -1);
-  if (ButtonW("Redo source edit", -1)) app_builder_history(a, true);
+  if (igButton("Redo source edit", V2(0, 0))) app_builder_history(a, true);
   igSameLine(0, -1);
   DocButton(a, "builder");
   xpp_engine_api *x = &a->builder_engine->api;
   size_t count = x->xppe_model_items(a->builder);
-  if (!igBeginChild_Str("builder values", V2(0, 8 * igGetFrameHeightWithSpacing()),
+  size_t rows = 0;
+  for (size_t i = 0; i < count && rows < 5; ++i) {
+    XppeSourceItem item;
+    if (x->xppe_model_item(a->builder, i, &item) == XPPE_OK &&
+        (item.kind == XPPE_SOURCE_PARAMETER || item.kind == XPPE_SOURCE_INITIAL))
+      rows += item.field_count;
+  }
+  if (!rows) {
+    igTextDisabled("Add a parameter or initial condition in the source editor.");
+    return;
+  }
+  float height = (float)(rows < 5 ? rows : 5) * igGetFrameHeightWithSpacing() +
+                 2 * igGetStyle()->WindowPadding.y;
+  if (!igBeginChild_Str("builder values", V2(0, height),
                         ImGuiChildFlags_Borders, 0)) {
     igEndChild();
     return;

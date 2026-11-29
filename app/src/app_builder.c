@@ -47,6 +47,8 @@ static void echo_source(App *a) {
   if (a->builder_echo) return;
   static const char digits[] = "0123456789abcdef";
   const unsigned char *source = (const unsigned char *)a->editor;
+  bool console = a->echo.console;
+  a->echo.console = false;
   echo_line(a, "b = xs.ModelBuilder(bytes.fromhex(");
   while (*source) {
     char line[2049];
@@ -61,6 +63,7 @@ static void echo_source(App *a) {
   }
   if (!*a->editor) echo_line(a, "    \"\"");
   echo_line(a, "))");
+  a->echo.console = console;
   a->builder_echo = true;
 }
 

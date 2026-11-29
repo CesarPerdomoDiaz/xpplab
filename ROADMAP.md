@@ -245,6 +245,8 @@ To do:
 - [ ] A compiled engine for large models. The
       [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
       provide reproducible profiling and raw numerical comparisons.
+      The [compiled-engine design](docs/design/compiled-engine.md) defines
+      a batch experiment and its bitwise acceptance checks.
 - [ ] A model builder that writes the `.ode` file (design in
       [docs/design/model-builder.md](docs/design/model-builder.md), which lists
       the pieces). Reversible parameter and initial-condition patches are

@@ -36,8 +36,9 @@ the desktop application.
 <link rel="stylesheet" href="assets/lab.css">
 <script type="module" src="assets/lab.mjs"></script>
 
-Runs are limited to 8,000 integration steps and eight seconds. To resolve
-a fast oscillation, reduce the time step and shorten the run. See the
+Runs are limited to 8,000 output intervals and eight seconds. CVODE chooses
+its own internal steps. To resolve a fast oscillation, reduce the time step
+and shorten the run. See the
 [browser design](../design/browser.md) for numerical qualification and
 the [learning path](../learn/index.md) for exercises using the same engine.
 

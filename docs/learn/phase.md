@@ -198,3 +198,35 @@ with xs.load("coupled-clocks.ode") as pair:
 print(locked["LAG"][-1])  # about 0.102 cycles
 drifting.plot("LAG")
 ```
+
+### Compare phase and amplitude in the full model
+
+The two locked runs below have the same frequency-difference-to-coupling
+ratio, \(\Delta\omega/(2\kappa)=0.75\). The phase equation predicts a lag
+of 0.134973 cycles in both runs. A full XPPAUT integration gives that lag
+and also shows how diffusion changes each clock's radius.
+
+| Coupling `KAPPA` | Frequency difference `DW` | Final `LAG` in cycles | Final radius of clock 1 |
+| ---: | ---: | ---: | ---: |
+| 0.024 | 0.036 | 0.1349734 | 0.995929 |
+| 0.400 | 0.600 | 0.1349733 | 0.929825 |
+
+In the desktop app, enter those two parameter pairs in turn and plot
+`LAG` in **Time Series**. The lag converges to the same value. Change
+the axes to `X1` and `Y1` in **Phase Plane** to see the smaller orbit
+under stronger coupling. The phase equation describes relative timing
+and the full system is needed for orbit shape and amplitude. This lag
+agreement is specific to the symmetric pair. Check the full model when
+the coupling is strong or the phase drift has a shallow zero.
+
+```python
+import numpy as np
+import xpplab as xs
+
+with xs.load("coupled-clocks.ode") as pair:
+    for kappa, dw in [(0.024, 0.036), (0.4, 0.6)]:
+        run = pair.run(kappa=kappa, dw=dw)
+        lag = run["LAG"][-1]
+        radius = np.hypot(run["X1"][-1], run["Y1"][-1])
+        print(f"{kappa:.3f}  {lag:.7f} cycles  radius {radius:.6f}")
+```

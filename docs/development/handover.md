@@ -1,5 +1,77 @@
 # Development handover
 
+## Cycle IV
+
+The public baseline is XPP Lab 0.2.0 at `a5385f726a94`. Development builds
+now identify themselves as 0.3.0 in CMake and Python. The phase reduction
+follow-up from Cycle III completed its remaining Valgrind check.
+[Development version](https://github.com/CesarPerdomoDiaz/xpplab/pull/203) ·
+[Phase reduction Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46275896309/job/141387069705)
+
+The public C source handle and `xpplab.ModelBuilder` expose inspection,
+existing parameter and initial-value edits, undo and redo. They preserve
+source bytes outside the edited spans. A builder can run a self-contained
+snapshot. The Windows build passed eight CTest cases, the golden result
+of 187 identical outputs and ten with no output, and 764 Python tests.
+[ModelBuilder](https://github.com/CesarPerdomoDiaz/xpplab/pull/205)
+
+The desktop Editor now exposes those fields beside the live `.ode`
+source. It uses the same source handle and follows the existing Apply
+and Save actions. The Windows combined build passed 47 exact desktop
+replays, including the new builder edit, undo, redo, export and run.
+[Desktop builder](https://github.com/CesarPerdomoDiaz/xpplab/pull/210) ·
+[First-model tutorial](../learn/first-model.md)
+
+The Bifurcation window can prepare a stable labelled AUTO orbit on a
+uniform grid. In Morris–Lecar the documented label 8 produced 401 rows,
+measured phase 0.25 cycles at row 100 and classified the in-phase lock as
+stable. The branch parameters and integration step stay active after
+success. An integration failure restores the previous settings and
+parameters. The action and phase-lock exports replayed exactly in Python.
+[AUTO preparation](https://github.com/CesarPerdomoDiaz/xpplab/pull/206)
+
+The coupled-clock lesson compares timing with amplitude. Two parameter
+pairs with the same predicted lag of 0.134973 cycles settled at radii
+0.995929 and 0.929825 in full XPPAUT runs. The first-order phase equation
+provides the relative timing. Full state simulation shows the change in
+orbit size. [Phase lesson](../learn/phase.md)
+
+The Node wrapper compared five shipped models, four integration-method
+fixtures, an external table and an invalid equation. All eleven matched
+native Linux execution status or output, dimensions and exact parsed
+values. The Chrome probe still matches raw stored Morris–Lecar values,
+and the unchanged golden harness compared the same case to unmodified
+XPPAUT. [Node qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46281875886)
+
+The browser laboratory runs a harmonic oscillator, a nonlinear pendulum
+and a radial clock in a local WebAssembly worker. Its acceptance checks
+exercise cancellation, restart, both download formats, the output limit
+and an analytical harmonic solution in Chrome and Firefox.
+The public GitHub Pages URL passed the same checks in Chrome at desktop
+width and Firefox at narrow width. The largest harmonic trajectory error
+was `1.75e-6` on both browsers.
+[Browser laboratory](../lab/index.md) ·
+[Browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46285073288)
+
+Windows installer recovery passed an upgrade from the public 0.2.0
+installer on a newly created standard-user profile. A staging failure,
+a replacement error, a real Windows lock taken after preflight and
+process termination during replacement all preserved or restored the
+prior files. The test also checked the registry, a user model, successful
+upgrade and uninstall. A separate local Windows run used the Go updater's
+isolated test keys and the ordinary packages to authenticate, stage and
+install 0.3.0 over 0.2.0 and reopen a preserved model. One ordinary
+uninstall check reported a leftover package file. Five immediate repeats
+removed every inspected file. The cause of the original result remains
+unresolved. Automatic production updates are disabled.
+[Standard-user recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46285073556)
+
+The revised compiled-engine proposal uses the reproducible interpreter
+profiles and keeps the measured gain from banded CVODE separate from the
+future code-generation experiment. The paper and toolbox proposal are
+in a maintainer review draft. [Compiled-engine design](../design/compiled-engine.md) ·
+[Academic draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+
 ## Cycle III
 
 XPP Lab 0.2.0 was published on 29 November 2026. The release was built from

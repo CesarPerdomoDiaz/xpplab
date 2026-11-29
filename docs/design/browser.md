@@ -1,5 +1,11 @@
 # Running XPP Lab in the browser
 
+The [browser laboratory](../lab/index.md) implements the bounded worker
+for bundled models. The Node wrapper qualifies representative batch
+runs, and the Pages build tests the laboratory in Chrome and Firefox.
+Broader golden-corpus qualification, import of user-provided models
+and AUTO continuation are separate development steps.
+
 A lesson page can run a small `.ode` model with the existing C engine.
 Start with a single lesson and a fixed set of bundled models. Let the
 page adjust parameters, plot the trajectory and download the model and

@@ -9,6 +9,9 @@ add_subdirectory(../.. xpplab)
 add_executable(engine_probe probe.c)
 target_compile_features(engine_probe PRIVATE c_std_99)
 
+add_executable(auto_probe EXCLUDE_FROM_ALL ../../tests/auto_smoke.c)
+target_compile_features(auto_probe PRIVATE c_std_99)
+
 if(EMSCRIPTEN)
   # XPPAUT defines its own strupr and strlwr. Emscripten, like the MinGW
   # headers, declares functions of the same names with different signatures.
@@ -63,6 +66,20 @@ if(EMSCRIPTEN)
     -sMAXIMUM_MEMORY=134217728
     -sSTACK_SIZE=4194304
   )
+
+  target_link_libraries(auto_probe PRIVATE "-Wl,--whole-archive" xppengine "-Wl,--no-whole-archive")
+  set_target_properties(auto_probe PROPERTIES SUFFIX ".mjs")
+  target_link_options(auto_probe PRIVATE
+    -flto
+    -sMODULARIZE
+    -sEXPORT_ES6
+    -sENVIRONMENT=node,worker
+    -sEXPORTED_RUNTIME_METHODS=callMain,FS,HEAPU8
+    -sALLOW_MEMORY_GROWTH
+    -sMAXIMUM_MEMORY=134217728
+    -sSTACK_SIZE=4194304
+  )
 else()
   target_link_libraries(engine_probe PRIVATE xppengine)
+  target_link_libraries(auto_probe PRIVATE xppengine)
 endif()

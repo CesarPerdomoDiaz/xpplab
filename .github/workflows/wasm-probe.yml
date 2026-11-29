@@ -7,6 +7,10 @@ on:
         description: Record native and WebAssembly outcomes for the complete corpus
         type: boolean
         default: false
+      probe_auto:
+        description: Compare experimental Morris-Lecar AUTO continuation
+        type: boolean
+        default: false
   push:
     branches: [codex/wasm-engine-probe, codex/wasm-golden, codex/cycle-v-wasm-corpus]
 
@@ -69,6 +73,14 @@ jobs:
         run: |
           python3 tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless \
             --node build/web/xppaut-node --all --inventory --report build/corpus-qualification.json
+      - name: Compare native and WebAssembly AUTO
+        if: inputs.probe_auto
+        run: |
+          cmake --build build/native --target auto_probe
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cmake --build build/web --target auto_probe
+          node tools/wasm_probe/compare_auto.mjs build/native/auto_probe build/web/auto_probe.mjs \
+            engine/xppaut/ode/lecar.ode build/auto-qualification.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -79,3 +91,4 @@ jobs:
             build/web-server.log
             build/qualification.json
             build/corpus-qualification.json
+            build/auto-qualification.json

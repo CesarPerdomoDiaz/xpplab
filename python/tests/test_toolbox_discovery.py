@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from xpplab._toolboxes import discover
+from xpplab._toolboxes import MANIFEST, discover
 
 
 def installed(tmp_path, package, identifier, *, manifest=True, first="0.3.0"):
@@ -15,7 +15,8 @@ def installed(tmp_path, package, identifier, *, manifest=True, first="0.3.0"):
         f"[xpplab.toolbox]\n{identifier} = experimental_demo:excursion\n", encoding="utf-8",
     )
     if manifest:
-        (dist / "xpplab-toolbox.json").write_text(json.dumps({
+        (dist / MANIFEST).parent.mkdir()
+        (dist / MANIFEST).write_text(json.dumps({
             "api": 1, "id": identifier, "xpplab_min": first, "xpplab_before": "1.0.0",
             "inputs": {"variable": "column"}, "columns": ["excursion"],
         }), encoding="utf-8")
@@ -47,3 +48,43 @@ def test_invalid_installed_toolboxes_are_visible_and_inactive(tmp_path):
     for tool, diagnostic in zip(items, ("duplicate", "duplicate", "incompatible", "missing")):
         with pytest.raises(ValueError, match=diagnostic):
             tool.activate()
+
+
+def test_typed_run_and_replay_do_not_load_on_validation_failure(tmp_path, monkeypatch):
+    import xpplab._toolboxes as extension
+    from xpplab import Table
+
+    class Model:
+        def last_run(self):
+            return ("X",)
+
+    installed(tmp_path, "demo", "trajectory-excursion")
+    (tmp_path / "experimental_demo.py").write_text(
+        "import numpy as np\n"
+        "from xpplab import Table\n"
+        "def excursion(model, variable):\n"
+        "    return Table({'excursion': np.array([2.0])})\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "experimental_demo", raising=False)
+    (toolbox,) = discover(distributions=metadata.distributions(path=[str(tmp_path)]))
+    monkeypatch.setattr(extension, "discover", lambda: (toolbox,))
+    model = Model()
+    with pytest.raises(ValueError, match="requires column"):
+        toolbox.run(model, variable="missing")
+    with pytest.raises(ValueError, match="inputs differ"):
+        toolbox.run(model)
+    with pytest.raises(ValueError, match="demo==2.0.0"):
+        extension.replay(model, identifier=toolbox.identifier, distribution="demo",
+                         version="2.0.0", xpplab_version=extension.__version__, values={"variable": "X"})
+    assert "experimental_demo" not in sys.modules
+    try:
+        table = toolbox.run(model, variable="X")
+        assert isinstance(table, Table)
+        assert table["excursion"].tolist() == [2.0]
+        env = {"m": model}
+        exec(toolbox.replay_line(model, variable="X"), env)
+        assert env["result"]["excursion"].tobytes() == table["excursion"].tobytes()
+    finally:
+        sys.modules.pop("experimental_demo", None)

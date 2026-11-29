@@ -52,27 +52,30 @@ before they can add replayable actions.
 
 ## Example
 
-A distribution named `xpplab-example-toolbox` could register one action:
+The `xpplab-example-toolbox` package in
+`examples/toolboxes/trajectory-excursion` registers one analysis. Its
+Hatchling configuration ships the JSON manifest as wheel metadata.
+[Wheel builder documentation](https://hatch.pypa.io/latest/plugins/builder/wheel/)
 
-```toml
-[project.entry-points."xpplab.toolbox"]
-trajectory-excursion = "example_toolbox:excursion"
-```
+Install the example explicitly in a development environment that has this
+branch of XPP Lab and Matplotlib. Build the wheel with
+`python -m pip wheel --no-deps examples/toolboxes/trajectory-excursion`.
+Install the resulting local wheel and run the example's `demo.py` in a
+scratch directory. Run the generated `excursion-replay.py` in a new
+process to repeat the calculation.
 
-```python
-import numpy as np
-import xpplab as xs
+The reference action measures the running maximum minus minimum for a
+stored trajectory column. For an oscillator started at unit displacement,
+the final excursion is two within `2e-5`. The installed Windows wheel
+returned 701 rows, exported a plot and reproduced the CSV byte for byte
+in a new process. Discovery read the manifest before importing the module.
+The runner validates inputs and the named numerical table. Replay
+checks both the XPP Lab and the toolbox distribution versions.
 
-
-def excursion(model, variable):
-    values = model.last_run()[variable]
-    return xs.Table({"excursion": np.array([float(np.ptp(values))])},
-                    title="Trajectory excursion")
-```
-
-The action returns the range of one stored column. A replay fixture opens
-a harmonic oscillator, integrates one period and checks the exported
-excursion against two and against the Python session.
+The demonstration covers the Python workflow. The desktop Analysis menu,
+worker process and settings integration remain open. The draft index
+in `examples/toolboxes/index.json` lists the source example. It is a
+review record for developers and has no install or activation behavior.
 
 ## Index and development order
 

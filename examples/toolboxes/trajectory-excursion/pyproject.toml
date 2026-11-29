@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling>=1.13"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xpplab-example-toolbox"
+version = "0.1.0"
+description = "Reference toolbox for the cumulative excursion of an XPP Lab trajectory"
+requires-python = ">=3.9"
+license = "GPL-2.0-or-later"
+dependencies = ["xpplab>=0.3,<0.4"]
+
+[project.entry-points."xpplab.toolbox"]
+trajectory-excursion = "xpplab_example_toolbox:excursion"
+
+[tool.hatch.build.targets.wheel]
+include = ["xpplab_example_toolbox.py"]
+
+[tool.hatch.build.targets.wheel.extra-metadata]
+"xpplab-toolbox.json" = "xpplab-toolbox.json"

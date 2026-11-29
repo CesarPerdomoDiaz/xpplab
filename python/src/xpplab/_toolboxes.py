@@ -6,13 +6,16 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from importlib import metadata
 import json
+import math
 import re
 
-from . import __version__
+import numpy as np
+
+from . import Table, __version__
 
 
 GROUP = "xpplab.toolbox"
-MANIFEST = "xpplab-toolbox.json"
+MANIFEST = "extra_metadata/xpplab-toolbox.json"
 API_VERSION = 1
 ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
 VERSION = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
@@ -37,6 +40,63 @@ class InstalledToolbox:
         if not callable(action):
             raise TypeError(f"toolbox {self.identifier!r} did not provide a callable")
         return action
+
+
+    def run(self, model, **values) -> Table:
+        """Validate inputs, explicitly activate the toolbox, and check its table."""
+        arguments = self._arguments(model, values)
+        table = self.activate()(model, **arguments)
+        if not isinstance(table, Table) or tuple(table.columns) != self.columns:
+            raise TypeError(f"toolbox {self.identifier!r} returned unexpected result columns")
+        columns = [np.asarray(table[name]) for name in self.columns]
+        if any(column.ndim != 1 or column.dtype.kind not in "biuf" for column in columns):
+            raise TypeError("toolbox results must be one-dimensional numerical columns")
+        if len({len(column) for column in columns}) != 1:
+            raise ValueError("toolbox result columns have different lengths")
+        return table
+
+    def replay_line(self, model, **values) -> str:
+        """Render a replay for a model whose preceding session is already saved."""
+        arguments = self._arguments(model, values)
+        return (
+            "from xpplab._toolboxes import replay\n"
+            f"result = replay(m, identifier={self.identifier!r}, "
+            f"distribution={self.distribution!r}, version={self.version!r}, "
+            f"xpplab_version={__version__!r}, values={arguments!r})"
+        )
+
+    def _arguments(self, model, values):
+        if self.diagnostic is not None:
+            raise ValueError(self.diagnostic)
+        declared = dict(self.inputs)
+        if values.keys() != declared.keys():
+            missing = sorted(declared.keys() - values.keys())
+            extra = sorted(values.keys() - declared.keys())
+            raise ValueError(f"toolbox inputs differ from the manifest ({missing=}, {extra=})")
+        trajectory = model.last_run() if "column" in declared.values() else None
+        for name, kind in self.inputs:
+            value = values[name]
+            if kind == "column":
+                valid = type(value) is str and value in trajectory
+            elif kind == "boolean":
+                valid = type(value) is bool
+            elif kind == "integer":
+                valid = type(value) is int
+            else:
+                valid = type(value) is int or (type(value) is float and math.isfinite(value))
+            if not valid:
+                raise ValueError(f"toolbox input {name!r} requires {kind}")
+        return {name: values[name] for name in declared}
+
+
+def replay(model, *, identifier, distribution, version, xpplab_version, values) -> Table:
+    """Replay an explicitly selected analysis with the recorded package versions."""
+    if xpplab_version != __version__:
+        raise ValueError(f"toolbox replay requires XPP Lab {xpplab_version}")
+    for tool in discover():
+        if tool.identifier == identifier and tool.distribution == distribution and tool.version == version:
+            return tool.run(model, **values)
+    raise ValueError(f"toolbox replay requires {distribution}=={version} ({identifier})")
 
 
 def _version(text):

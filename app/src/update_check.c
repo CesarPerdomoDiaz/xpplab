@@ -7,12 +7,15 @@
 #include "update_check.h"
 
 #ifdef _WIN32
-/* The helper verifies at most 128 KiB of notes, plus three protocol lines. */
-enum { RESPONSE_SIZE = (128 << 10) + 256 };
+/* The helper verifies at most 128 KiB of notes and emits at most one
+ * progress record per 512 KiB of the 128 MiB installer. */
+enum { NOTES_SIZE = 128 << 10, RESPONSE_SIZE = NOTES_SIZE + (16 << 10) };
 static SDL_Process *helper;
 static char response[RESPONSE_SIZE], message[256];
-static const char *notes;
-static size_t length;
+static char version[40], fingerprint[65], notes[NOTES_SIZE + 1], location[1200];
+static size_t length, progress_offset;
+static bool staging, cancelling;
+static unsigned long long received, total;
 
 static bool package_path(const App *app, const char *file, char *path, size_t capacity) {
   int written = snprintf(path, capacity, "%s%s", app->base_dir, file);
@@ -26,13 +29,19 @@ static bool helper_path(const App *app, char *path, size_t capacity) {
          package_path(app, "xpplab-update.exe", path, capacity);
 }
 
-static void start(const char *path) {
-  const char *const args[] = {path, "-desktop-check", "-installed", XPPS_VERSION, NULL};
-  length = 0;
-  notes = NULL;
+static void start(const char *path, bool stage) {
+  const char *const args[] = {path, "-desktop", "-installed", XPPS_VERSION,
+                              stage ? "-stage" : NULL, version, "-fingerprint", fingerprint, NULL};
+  length = progress_offset = 0;
+  received = total = 0;
+  staging = stage;
+  cancelling = false;
+  location[0] = '\0';
+  if (!stage) version[0] = fingerprint[0] = notes[0] = '\0';
   helper = SDL_CreateProcess(args, true);
-  snprintf(message, sizeof message, "%s", helper ? "Checking the stable update channel…"
-                                                  : "The update helper could not start.");
+  if (!helper) snprintf(message, sizeof message, "The update helper could not start.");
+  else if (stage) snprintf(message, sizeof message, "Checking the selected release before downloading…");
+  else snprintf(message, sizeof message, "Checking the stable update channel…");
 }
 
 static bool read_response(void) {
@@ -46,6 +55,23 @@ static bool read_response(void) {
     length += count;
   }
   response[length] = '\0';
+  while (staging && !strncmp(response + progress_offset, "progress ", 9)) {
+    char *line = response + progress_offset;
+    char *newline = strchr(line, '\n');
+    if (!newline) return length - progress_offset < 80;
+    unsigned long long done, size;
+    char extra;
+    *newline = '\0';
+    int fields = sscanf(line, "progress %llu %llu%c", &done, &size, &extra);
+    *newline = '\n';
+    if (fields != 2 || !size || size > (128ULL << 20) || done > size || done < received ||
+        (total && size != total)) return false;
+    received = done;
+    total = size;
+    progress_offset = (size_t)(newline - response) + 1;
+    if (!cancelling) snprintf(message, sizeof message, "%s", done == size
+      ? "Download finished. Verifying and saving the installer…" : "Downloading the installer…");
+  }
   return true;
 }
 
@@ -59,36 +85,78 @@ static char *take_line(char **next) {
 }
 
 static void show_response(void) {
-  char *rest = response;
-  const char *header = take_line(&rest), *status = take_line(&rest), *version = take_line(&rest);
-  if (!header || strcmp(header, "XPPLAB-UPDATE-1") || !status || !version) {
+  char *rest = response + progress_offset;
+  const char *header = take_line(&rest);
+  const char *status = take_line(&rest);
+  const char *selected_version = take_line(&rest);
+  const char *selected_fingerprint = take_line(&rest);
+  if (!header || strcmp(header, "XPPLAB-UPDATE-2") || !status || !selected_version || !selected_fingerprint) {
     snprintf(message, sizeof message, "The update helper returned an invalid response.");
   } else if (!strcmp(status, "unconfigured")) {
+    version[0] = fingerprint[0] = '\0';
     snprintf(message, sizeof message, "Authenticated update checks are disabled in this build.");
   } else if (!strcmp(status, "no_update")) {
+    version[0] = fingerprint[0] = '\0';
     snprintf(message, sizeof message, "No newer stable release is available.");
-  } else if (!strcmp(status, "available") && version[0] && strlen(version) < 40 &&
-             strspn(version, "0123456789.") == strlen(version)) {
+  } else if (!strcmp(status, "cancelled")) {
+    snprintf(message, sizeof message, "%s", staging ? "Installer download cancelled." : "Update check cancelled.");
+  } else if (staging && !strcmp(status, "staged") && !strcmp(selected_version, version) &&
+             !strcmp(selected_fingerprint, fingerprint) && *rest &&
+             strlen(rest) < sizeof location && !strpbrk(rest, "\r\n")) {
+    snprintf(location, sizeof location, "%s", rest);
+    snprintf(message, sizeof message, "The XPP Lab %s installer was verified and staged.", version);
+    version[0] = fingerprint[0] = '\0';
+  } else if (!staging && !strcmp(status, "available") && selected_version[0] &&
+             strlen(selected_version) < sizeof version &&
+             strspn(selected_version, "0123456789.") == strlen(selected_version) &&
+             strlen(selected_fingerprint) == 64 && strspn(selected_fingerprint, "0123456789abcdef") == 64 &&
+             strlen(rest) <= NOTES_SIZE) {
+    snprintf(version, sizeof version, "%s", selected_version);
+    snprintf(fingerprint, sizeof fingerprint, "%s", selected_fingerprint);
+    snprintf(notes, sizeof notes, "%s", rest);
     snprintf(message, sizeof message, "XPP Lab %s is available. Authenticated release notes follow.", version);
-    notes = rest;
   } else {
+    version[0] = fingerprint[0] = '\0';
     snprintf(message, sizeof message, "The update helper returned an invalid response.");
   }
 }
 
-void update_check_cancel(void) {
+static void request_cancel(void) {
+  SDL_IOStream *in = SDL_GetProcessInput(helper);
+  if (in && SDL_WriteIO(in, "C", 1) == 1) {
+    cancelling = true;
+    snprintf(message, sizeof message, "Cancelling the update operation…");
+  }
+}
+
+static void stop_helper(void) {
   if (!helper) return;
   SDL_KillProcess(helper, true);
   SDL_DestroyProcess(helper);
   helper = NULL;
-  snprintf(message, sizeof message, "Update check cancelled.");
+}
+
+void update_check_cancel(void) {
+  if (!helper) return;
+  if (!cancelling) request_cancel();
+  for (int attempt = 0; attempt < 50; ++attempt) {
+    if (SDL_WaitProcess(helper, false, NULL)) {
+      SDL_DestroyProcess(helper);
+      helper = NULL;
+      return;
+    }
+    (void)read_response();
+    SDL_Delay(20);
+  }
+  stop_helper();
 }
 
 void update_check_poll(void) {
   int code;
   if (!helper) return;
   if (!read_response()) {
-    update_check_cancel();
+    stop_helper();
+    version[0] = fingerprint[0] = '\0';
     snprintf(message, sizeof message, "The update helper returned an invalid response.");
     return;
   }
@@ -97,7 +165,12 @@ void update_check_poll(void) {
   SDL_DestroyProcess(helper);
   helper = NULL;
   if (complete && code == 0) show_response();
-  else snprintf(message, sizeof message, "Update check failed. Check your connection and try again.");
+  else {
+    version[0] = fingerprint[0] = '\0';
+    snprintf(message, sizeof message, "%s", staging
+      ? "Installer download or verification failed. Check the stable channel again."
+      : "Update check failed. Check your connection and try again.");
+  }
 }
 
 void update_check_panel(App *app) {
@@ -105,14 +178,22 @@ void update_check_panel(App *app) {
   bool installed = helper_path(app, path, sizeof path);
   if (!installed && !helper) return;
   igBeginDisabled(helper || !installed);
-  if (igButton("Check stable channel", V2(0, 0))) start(path);
+  if (igButton("Check stable channel", V2(0, 0))) start(path, false);
+  if (fingerprint[0]) {
+    igSameLine(0, -1);
+    if (igButton("Download verified installer", V2(0, 0))) start(path, true);
+  }
   igEndDisabled();
   if (helper) {
     igSameLine(0, -1);
-    if (igButton("Cancel check", V2(0, 0))) update_check_cancel();
+    igBeginDisabled(cancelling);
+    if (igButton("Cancel", V2(0, 0))) request_cancel();
+    igEndDisabled();
+    if (staging && total) igProgressBar((float)((double)received / (double)total), V2(-1, 0), NULL);
   }
   if (message[0]) TextWrapped(message);
-  if (notes && *notes) {
+  if (location[0]) TextWrapped(location);
+  if (notes[0]) {
     if (igBeginChild_Str("update notes", V2(0, 8 * igGetTextLineHeightWithSpacing()),
                          ImGuiChildFlags_Borders, 0)) TextWrapped(notes);
     igEndChild();

@@ -170,9 +170,13 @@ Build the desktop and its optional Go helper on Windows with
 `-DXPPS_BUILD_WINDOWS_UPDATER=ON`. An NSIS installation with that helper
 offers **Check stable channel** in **Help → Check for updates**. The
 helper runs asynchronously. The dialog can cancel a check and displays
-release notes as plain text after TUF verification. With the embedded
-production root set to `null`, the helper returns immediately without a
-network request. Portable copies continue to show the manual links.
+release notes as plain text after TUF verification. **Download verified
+installer** revalidates the same version, installer and notes before
+downloading. The dialog reports byte progress and displays the staged
+installer path after verification and an atomic rename. The user can
+cancel during the download. Installation and app restart remain manual.
+With the embedded production root set to `null`, the helper returns
+immediately without a network request. Portable copies show manual links.
 
 Run `go test -v ./...` in `updater/`. Tests generate separate Ed25519
 keys in memory for each TUF role and serve the signed fixtures over

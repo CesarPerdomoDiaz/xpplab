@@ -34,10 +34,11 @@ const (
 )
 
 type repository struct {
-	base  string
-	root  []byte
-	cache string
-	http  *http.Client
+	base     string
+	root     []byte
+	cache    string
+	http     *http.Client
+	progress func(received, total int64)
 }
 
 type result struct {
@@ -125,6 +126,13 @@ func (repo repository) check(ctx context.Context, installed string, selection re
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return errors.New("update repository redirects are disabled")
 	}
+	if repo.progress != nil {
+		transport := client.Transport
+		if transport == nil {
+			transport = http.DefaultTransport
+		}
+		client.Transport = progressTransport{transport, repo.progress}
+	}
 	if err := cfg.SetDefaultFetcherHTTPClient(&client); err != nil {
 		return result{}, err
 	}
@@ -195,7 +203,8 @@ func (repo repository) check(ctx context.Context, installed string, selection re
 	}
 
 	path, err := stageInstaller(ctx, cfg.LocalTargetsDir, installer.Length, installer.Hashes["sha256"], func(partial string) error {
-		_, _, err := u.DownloadTargetContext(ctx, installer, partial, "")
+		downloadContext := context.WithValue(ctx, observedLength{}, installer.Length)
+		_, _, err := u.DownloadTargetContext(downloadContext, installer, partial, "")
 		return err
 	})
 	if err != nil {

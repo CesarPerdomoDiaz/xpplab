@@ -25,7 +25,7 @@ done
 | `x' = f` or `dx/dt = f` | A differential equation. |
 | `x(t+1) = f` | A map (difference equation); use method `discrete`. |
 | `x(t) = f` | A Volterra integral equation (`f` may contain `int{...}`). |
-| `0 = f` | An algebraic constraint (with `solv` variables: a DAE). |
+| `0=f` | An algebraic constraint in a DAE. Keep `0=` together. |
 | `s = expression` | A fixed (intermediate) quantity, computed at each step. |
 | `aux name = expression` | An auxiliary output: plotted and saved, but not integrated. |
 
@@ -37,6 +37,7 @@ done
 | `init x=0.1, y=0` | Initial values (`x(0)=0.1` also works). |
 | `number pi2=6.2832` | A constant that cannot be changed while running. |
 | `f(u,v) = u^2 - v` | A user function, with up to 9 arguments. |
+| `solv y=1` or `solve y=1` | An algebraic unknown with a starting guess. Omit `=1` to start at zero. A DAE needs as many constraints as unknowns. |
 | `!d = 2*a` | A derived parameter, recomputed when parameters change. |
 | `table g g.tab` | A function tabulated in a file. |
 | `wiener w` | A Wiener process for noise; use `euler` or `backeul`. |

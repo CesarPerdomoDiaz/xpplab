@@ -1,8 +1,10 @@
 # Design: isochrons and phase reduction
 
-Status: proposal. This note describes the work; pieces 1
-(`xppe_asymptotic_phase`) and 3 (`xppe_phase_model`) exist, the others do not
-yet. The roadmap entry is *Isochrons and phase reduction* under M7.
+The C API implements asymptotic phase, planar isochrons and a
+phase-reduced model for two weakly coupled oscillators. Their ctypes
+signatures and numerical tests are in place. Public Python methods,
+the MCP tool, desktop controls and teaching material are planned.
+The roadmap entry is *Isochrons and phase reduction* under M7.
 
 
 ## Conventions
@@ -212,7 +214,8 @@ is strongly contracting (|λ| small), the isochrons wind up tightly and
 spiral near the cycle, and the segment and the refinement must follow them.
 (4) Backward integration of a stiff model is itself stiff in the other
 sense: the fast stable direction becomes the fast unstable one, so a stiff
-model needs small steps and may fail. Methods A and C are the fallback there.
+model needs small steps and may fail. Method A can estimate phase at
+individual points. Method C would add an optional grid-based fallback.
 
 ### C. Isochrons as level sets of the phase on a grid
 
@@ -300,10 +303,11 @@ output arguments:
   pair of variables, one polyline per phase separated by a row of NaN (the
   layout is fixed under method B). Method C as an option (`xppe_phase_grid`)
   in a later piece.
-- `xppe_phase_model(int n, const char *const *coupling)`: T, then the
-  table of phase (time units), Z for each variable, H, H_odd, H_even (the
-  columns of `xppe_hfunction` when it returns them, else computed from H as
-  in Conventions), and the locked states with their stability.
+- `xppe_phase_model(int n, const char *const *coupling)`: the phase
+  column in time units from 0 to T, Z for each variable, H, H_odd,
+  H_even, and the locked states with their stability. It takes the odd
+  and even columns from `xppe_hfunction` when available and otherwise
+  computes them from H as in Conventions.
 
 Each function that integrates calls XPPAUT's own step routines for the
 current method, as `xppe_lyapunov_integrate` does, and does not copy the
@@ -451,29 +455,32 @@ integration tolerance and δ.
 
 ### Python, app and replay
 
-Python tests in `python/tests` check the wrappers against the C numbers.
-`tests/app_check.py` runs the commands `isochrons`, `phase` and
-`phasemodel`, and `tests/replay.py` covers the echo. The sanitizer and
-valgrind jobs run the C tests as before.
+The tests in `python/tests` call the C API via ctypes. They check the
+phase against analytical solutions, the isochron curves against the
+closed forms and forward phase estimates, and the phase model against
+closed forms and full simulations. When public Python methods land,
+exercise them against the same benchmarks. When the app commands land,
+add `isochrons`, `phase` and `phasemodel` to the command tests and use
+`tests/replay.py` to compare the echo against Python.
 
 ## The pieces, one pull request each
 
-1. **C API: asymptotic phase** (`xppe_asymptotic_phase`), with the radial
-   clock and lambda-omega tests, the API version bump and the Python
-   signature.
-2. **C API: isochrons in the plane** (method B), with the closed-form
-   tests; refuses n > 2 for now. Its tests use only the closed forms, so it
-   does not depend on piece 1; if a test uses `xppe_asymptotic_phase`, it
-   depends on piece 1.
-3. **C API: the phase model** (`xppe_phase_model`: T, Z, H, locked states),
-   with the coupled lambda-omega test and the comparison with a full
-   simulation.
-4. **Python and MCP**: `asymptotic_phase`, `isochrons`, `phase_model`, the
-   MCP tool, the reference docs.
-5. **App**: the commands, the plot, the echo lines and the replay and
-   `app_check.py` tests.
-6. **Documentation**: the manual section, the Python page and a notebook;
-   ticks the roadmap line.
+1. **Asymptotic phase is implemented in the C API.**
+   `xppe_asymptotic_phase` has radial clock and lambda-omega tests and a
+   ctypes signature.
+2. **Planar isochrons are implemented in the C API.**
+   `xppe_isochrons` uses method B and accepts the solvers that integrate
+   backward. Tests compare with closed forms and `xppe_asymptotic_phase`.
+   Gear and Rosenbrock are refused.
+3. **The phase model is implemented in the C API.**
+   `xppe_phase_model` has a coupled lambda-omega test and comparison
+   against full simulations.
+4. **Python and MCP are planned.** Add `asymptotic_phase`, `isochrons`,
+   `phase_model`, the MCP tool and the reference docs.
+5. **Desktop controls are planned.** Add the commands, the plot, the
+   echo lines and the app and replay tests.
+6. **Teaching material is planned.** Add the manual section, Python
+   guide and a notebook.
 7. **Later, optional**: isochrons on a grid (method C) as the stiff-model
    fallback, with the test that methods B and C draw the same curves where both
    work, to within the grid spacing; and isochrons of cycles in more than two
@@ -481,7 +488,6 @@ valgrind jobs run the C tests as before.
 
 Piece 1 returns scalars and has no table. The isochron table (`phase`, then
 the plotted pair, one polyline per phase separated by a row of NaN) is fixed
-by piece 2, and the phase-model table by piece 3. Pieces 1 to 3 do not depend
-on each other, except that a test of piece 2 that calls
-`xppe_asymptotic_phase` needs piece 1 (as piece 2's entry says); 4 needs 1 to
-3, 5 needs 4, and 6 comes last.
+by piece 2, and the phase-model table by piece 3. The C calls share the
+adjoint of the current run. The Python layer uses the three C functions,
+and the app's session echo uses the Python methods.

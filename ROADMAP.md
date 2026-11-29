@@ -198,9 +198,10 @@ To do:
       parameter or in the complex plane (the Figure window, `xpplab.Figure`)
 - [x] Sensitivity of trajectories to parameters (`Model.sensitivity`, by
       variational equations)
-- [ ] Isochrons and phase reduction (design in
-      [docs/design/isochrons.md](docs/design/isochrons.md), which lists
-      the pieces)
+- [ ] Isochrons and phase reduction. The C API computes asymptotic phase,
+      planar isochrons and a phase model for two weakly coupled oscillators.
+      Public Python methods, MCP, desktop controls and teaching material
+      are pending. See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
 ### M8 Working with coding agents
@@ -235,7 +236,9 @@ To do:
 
 ### M11 Scale and reach
 - [ ] A compiled engine for large models, checked against XPPAUT's
-- [ ] A model builder that writes the `.ode` file
+- [ ] A model builder that writes the `.ode` file (design in
+      [docs/design/model-builder.md](docs/design/model-builder.md), which lists
+      the pieces)
 - [ ] SBML and NeuroML import
 - [ ] XPP Lab in the browser, with nothing to install
 - [ ] An index of toolboxes that install with pip and appear in the app

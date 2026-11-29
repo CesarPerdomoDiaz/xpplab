@@ -30,6 +30,7 @@ The full references are at the end of each page.
 
 | Page | Models | What you learn |
 |------|--------|----------------|
+| [Build a first model](first-model.md) | logistic growth | write an equation, edit parameters and check the numerical result |
 | [Neuroscience](neuroscience.md) | passive membrane, theta neuron, FitzHugh-Nagumo | equilibria and eigenvalues, excitability, saddle-node and Hopf onset of firing, relaxation oscillations |
 | [Ecology](ecology.md) | harvested population, Lotka-Volterra, Rosenzweig-MacArthur, competition | tipping points and hysteresis, conserved quantities, the paradox of enrichment, basins of attraction |
 | [Chemistry](chemistry.md) | consecutive reactions, Michaelis-Menten, Schlögl, Brusselator | exact solutions as tests, time scales and stiffness, bistability, chemical oscillators |

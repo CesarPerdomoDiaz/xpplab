@@ -121,6 +121,49 @@ and establish how to renew the timestamp while the release is unchanged.
   entities. Individual enrollment uses the standard fee.
   [Apple's fee-waiver requirements](https://developer.apple.com/help/account/membership/fee-waivers)
 
+## Maintainer setup
+
+Keep platform signing and TUF metadata credentials in separate accounts
+and storage. The platform signer identifies the Windows publisher. TUF
+authorizes the installer and release notes that the app can fetch.
+
+1. Decide who will approve Windows signing requests and whether to apply
+   for SignPath Foundation signing. XPP Lab already has a public source
+   repository and released Windows packages. The application should list
+   the dependencies and explain how XPP Lab embeds and modifies XPPAUT.
+   Ask SignPath to confirm which first-party binaries and installer it
+   would sign and which upstream binaries may remain unsigned within the
+   signed installer. Approval depends on that eligibility review.
+   [SignPath Foundation terms](https://signpath.org/terms)
+2. After acceptance, enable MFA for both GitHub and SignPath accounts,
+   name authors, reviewers and approvers, then publish the required
+   signing and privacy policy on the website and download page. Configure
+   the GitHub-hosted build as a trusted origin and confirm the product
+   name and version metadata restrictions. Add the SignPath organization
+   ID, project slug, signing policy slug and artifact configuration slug
+   to the release environment. Put the CI submitter's scoped token in the
+   protected `SIGNPATH_API_TOKEN` secret. A named approver approves each
+   signing request in SignPath.
+   [GitHub integration](https://docs.signpath.io/trusted-build-systems/github) ·
+   [SignPath accounts and roles](https://docs.signpath.io/users/)
+3. Name the TUF custodians and agree on the signing thresholds, loss and
+   rotation procedures, and expiry calendar. At a supervised key setup,
+   create the root and targets keys on their agreed offline devices and
+   keep encrypted recovery copies under separate custody. The public
+   root records the role keys and thresholds. The release environment can
+   hold the online timestamp credential and, if needed, a separate scoped
+   snapshot credential. Commit the reviewed public root only after a
+   different maintainer has checked its fingerprints and the rotation
+   rehearsal has succeeded. [TUF role definitions](https://theupdateframework.io/docs/metadata/)
+4. Dry-run a complete release with the actual Windows artifacts. Verify
+   the signed installer and timestamp with `signtool verify /pa /v` on
+   Windows, then run package acceptance and hash those signed bytes. Use
+   the exact same installer for the GitHub download and TUF target. Test a
+   clean install, an interrupted upgrade and an authenticated reinstall.
+   Check that the stable feed survives a Pages redeploy before authorizing
+   the first production update. The fixed feed origin is
+   `https://cesarperdomodiaz.github.io/xpplab/updates/stable`.
+
 ## Development tests
 
 Run `go test -v ./...` in `updater/`. Tests generate separate Ed25519

@@ -206,8 +206,10 @@ To do:
       The Phase Plane offers direct access to both tools and point picking.
       The native `phase_model` command plots interaction functions,
       classifies phase locks and supports CSV export and Python replay.
-      Graphical preparation of a selected cycle and comparison with a
-      full coupled-system simulation remain open.
+      [AUTO cycle preparation](docs/reference/auto-prepare.md) uses a stable
+      labelled orbit's state and parameters to sample one uniform period.
+      The [phase lesson](docs/learn/phase.md) compares reductions with the
+      full coupled equations. Integrated synchronization comparison remains open.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
@@ -247,16 +249,22 @@ To do:
       provide reproducible profiling and raw numerical comparisons.
       The [compiled-engine design](docs/design/compiled-engine.md) defines
       a batch experiment and its bitwise acceptance checks.
-- [ ] A model builder that writes the `.ode` file (design in
-      [docs/design/model-builder.md](docs/design/model-builder.md), which lists
-      the pieces). Reversible parameter and initial-condition patches are
-      available in the private source layer.
+- [ ] A model builder that writes the `.ode` file. The desktop Editor,
+      public C source handle and Python `ModelBuilder` support existing
+      numeric parameter and initial-condition edits, inspection and
+      undo/redo. The [first-model tutorial](docs/learn/first-model.md)
+      demonstrates this workflow. See the
+      [model-builder design](docs/design/model-builder.md) for later slices.
 - [ ] SBML and NeuroML import. The Python, command-line and MCP entry
       points support the initial fixed-compartment SBML subset. See the
       [compatibility matrix and conformance results](docs/design/import.md).
       Native import and NeuroML point cells remain open.
 - [ ] XPP Lab in the browser, with nothing to install. The
-      [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
-      runs Morris–Lecar in Chrome and matches the native stored values bit for bit.
+      [browser laboratory](docs/lab/index.md) runs bundled models in a worker
+      and exports `.ode` and CSV files. The WebAssembly probe matches
+      the native Morris–Lecar stored values bit for bit.
+      The Node harness matched eleven representative cases across methods,
+      a delay system, an external table and invalid input. Arbitrary model
+      import and AUTO qualification remain open.
       The [browser design](docs/design/browser.md) records the next checks.
 - [ ] An index of toolboxes that install with pip and appear in the app

@@ -11,7 +11,6 @@
 #include <psapi.h>
 #else
 #include <dlfcn.h>
-#include <sys/resource.h>
 #endif
 
 #include "parserslow.h"
@@ -103,8 +102,15 @@ static unsigned long peak_kib(void) {
   return GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)
     ? (unsigned long)(counters.PeakWorkingSetSize / 1024) : 0;
 #else
-  struct rusage usage;
-  return getrusage(RUSAGE_SELF, &usage) == 0 ? (unsigned long)usage.ru_maxrss : 0;
+  /* ru_maxrss can include the memory of the process that forked this probe. */
+  FILE *status = fopen("/proc/self/status", "r");
+  if (!status) return 0;
+  char line[256];
+  unsigned long peak = 0;
+  while (fgets(line, sizeof line, status))
+    if (sscanf(line, "VmHWM: %lu kB", &peak) == 1) break;
+  fclose(status);
+  return peak;
 #endif
 }
 

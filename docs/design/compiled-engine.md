@@ -47,6 +47,10 @@ A later Windows run measured each loaded interpreter and kernel in
 a fresh process, with a single stored trajectory and no reference copy.
 The median process peaks were 5,948 and 5,968 KiB at 10 states, 7,400
 and 7,436 KiB at 100 states, and 20,084 and 20,164 KiB at 1,000 states.
+Linux uses the current process image's VmHWM so that the Python
+launcher does not supply the peak for all three workloads.
+[Linux process memory fields](https://docs.kernel.org/6.13/filesystems/proc.html)
+
 Compiler subprocess memory is separate from these peaks. The original
 bitwise checks still run before the timing and memory report is written.
 

@@ -7,7 +7,8 @@ the desktop application.
 
 <section id="xpplab-browser" aria-label="XPP Lab simulator">
   <form class="lab-controls">
-    <label>Model <select name="model"></select></label>
+    <label for="lab-model">Model</label>
+    <select id="lab-model" name="model"></select>
     <pre data-equations aria-label="Differential equations"></pre>
     <div class="lab-fields" data-model-inputs></div>
     <div class="lab-fields">

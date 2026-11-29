@@ -15,6 +15,7 @@ for (const [name, engine, options, viewport] of [
     const browser = await engine.launch(options);
     try {
         const page = await browser.newPage({ viewport, acceptDownloads: true });
+        page.setDefaultTimeout(12000);
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
         await page.goto(url);
@@ -36,7 +37,7 @@ for (const [name, engine, options, viewport] of [
         assert.ok(maxError < 1e-5, `harmonic solution error ${maxError}`);
         await panel.screenshot({ path: path.join(artifacts, `${name}-harmonic.png`) });
 
-        await panel.getByLabel("Model", { exact: true }).selectOption("pendulum");
+        await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("pendulum");
         await panel.getByLabel("damping", { exact: true }).fill("0.3");
         await panel.getByLabel("Method").selectOption("cvode");
         downloaded = page.waitForEvent("download");

@@ -28,6 +28,11 @@ Unicode True
 
 Var TransactionDir
 Var PayloadName
+Var CleanupLog
+Var CleanupStage
+Var CleanupPath
+Var CleanupCode
+Var CleanupAttempt
 !if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
 Var FailStage
 Var FailReplace
@@ -57,9 +62,107 @@ SetCompressor @CPACK_NSIS_COMPRESSOR@
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+!macro AcquireInstallerMutex
+  System::Call 'kernel32::SetLastError(i 0)'
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\XPPLabInstaller") p.r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+  ${OrIf} $1 == 183 ; ERROR_ALREADY_EXISTS
+    MessageBox MB_OK|MB_ICONSTOP "Another XPP Lab setup operation is running. Close it, then try again." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+!macroend
+
 Function un.onInit
   SetShellVarContext current
+  !insertmacro AcquireInstallerMutex
+  ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+  ${If} $0 == ""
+  ${OrIf} $0 != $INSTDIR
+    MessageBox MB_OK|MB_ICONSTOP "The uninstall location does not match the installed XPP Lab entry." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  StrCpy $CleanupLog "$LOCALAPPDATA\XPPLab\uninstall.log"
+  CreateDirectory "$LOCALAPPDATA\XPPLab"
+  ClearErrors
+  FileOpen $0 "$CleanupLog" w
+  IfErrors log_ready
+  System::Call 'kernel32::GetCurrentProcessId() i.r1'
+  FileWriteUTF16LE $0 "XPP Lab ${VERSION} uninstall pid=$1 location=$INSTDIR$\r$\n"
+  FileClose $0
+log_ready:
+  ClearErrors
 FunctionEnd
+
+Function un.RecordCleanup
+  DetailPrint "$CleanupStage $CleanupPath (Win32 $CleanupCode)"
+  ClearErrors
+  FileOpen $0 "$CleanupLog" a
+  IfErrors end_log
+  FileSeek $0 0 END
+  FileWriteUTF16LE $0 "operation=$CleanupStage attempt=$CleanupAttempt win32=$CleanupCode path=$CleanupPath$\r$\n"
+  FileClose $0
+end_log:
+  ClearErrors
+FunctionEnd
+
+; Check delete access before changing the installation. The same sharing
+; checks still apply if a process opens the file before the actual delete.
+Function un.CleanupFile
+  StrCpy $CleanupPath "$INSTDIR\$PayloadName"
+  StrCpy $CleanupAttempt 0
+  ${Do}
+    IntOp $CleanupAttempt $CleanupAttempt + 1
+    ${If} $CleanupStage == "probe"
+      ; DELETE, all share flags, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL.
+      System::Call 'kernel32::CreateFileW(w "$CleanupPath", i 0x10000, i 7, p 0, i 3, i 0x80, p 0) p.r1 ?e'
+      Pop $CleanupCode
+      ${If} $1 != -1
+        System::Call 'kernel32::CloseHandle(p r1)'
+        Return
+      ${EndIf}
+    ${Else}
+      System::Call 'kernel32::DeleteFileW(w "$CleanupPath") i.r1 ?e'
+      Pop $CleanupCode
+      ${If} $1 != 0
+        Return
+      ${EndIf}
+    ${EndIf}
+    ${If} $CleanupCode == 2 ; ERROR_FILE_NOT_FOUND
+    ${OrIf} $CleanupCode == 3 ; ERROR_PATH_NOT_FOUND
+      Return
+    ${EndIf}
+    Call un.RecordCleanup
+    ${If} $CleanupCode != 5 ; ERROR_ACCESS_DENIED (also loaded image sections)
+    ${AndIf} $CleanupCode != 32 ; ERROR_SHARING_VIOLATION
+    ${AndIf} $CleanupCode != 33 ; ERROR_LOCK_VIOLATION
+      ${ExitDo}
+    ${EndIf}
+    ${If} $CleanupAttempt < 20
+      Sleep 100
+    ${EndIf}
+  ${LoopUntil} $CleanupAttempt >= 20
+  MessageBox MB_OK|MB_ICONSTOP "Uninstall could not remove $CleanupPath (Windows error $CleanupCode). Close XPP Lab and any batch or Python runs before retrying. See $CleanupLog for details." /SD IDOK
+  SetErrorLevel 2
+  Quit
+FunctionEnd
+
+!macro CheckUninstallPayload PATH
+  StrCpy $PayloadName "${PATH}"
+  Call un.CleanupFile
+!macroend
+
+!macro DeleteUninstallPayload PATH
+  !if "${PATH}" != "@CPACK_NSIS_UNINSTALL_NAME@.exe"
+    !insertmacro CheckUninstallPayload "${PATH}"
+  !endif
+!macroend
+
+!macro RemoveUninstallDirectory PATH
+  RMDir "$INSTDIR\${PATH}"
+!macroend
 
 Function CheckPayloadWritable
   Exch $0
@@ -336,15 +439,7 @@ SectionEnd
 ; After the sections, whose indexes it uses.
 Function .onInit
   SetShellVarContext current
-  System::Call 'kernel32::SetLastError(i 0)'
-  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\XPPLabInstaller") p.r0 ?e'
-  Pop $1
-  ${If} $0 == 0
-  ${OrIf} $1 == 183 ; ERROR_ALREADY_EXISTS
-    MessageBox MB_OK|MB_ICONSTOP "Another XPP Lab installer is running. Close it, then rerun setup." /SD IDOK
-    SetErrorLevel 2
-    Quit
-  ${EndIf}
+  !insertmacro AcquireInstallerMutex
   ${GetParameters} $R0
 !if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
   ${GetOptions} $R0 "/FAILSTAGE=" $FailStage
@@ -368,6 +463,22 @@ Function .onInit
 FunctionEnd
 
 Section "Uninstall"
+  ${If} ${FileExists} "$INSTDIR\.xpplab-install\*"
+    MessageBox MB_OK|MB_ICONSTOP "Setup found an interrupted upgrade. Rerun the installer for that version to recover the installation before uninstalling." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  SetOutPath "$TEMP"
+  StrCpy $CleanupStage "probe"
+  !insertmacro ForEachPayload CheckUninstallPayload
+  StrCpy $CleanupStage "delete"
+  !insertmacro ForEachPayload DeleteUninstallPayload
+  ; Keep the registered uninstall entry and its executable until the package
+  ; files are gone. A late lock leaves a runnable retry.
+  !insertmacro CheckUninstallPayload "@CPACK_NSIS_UNINSTALL_NAME@.exe"
+  !insertmacro ForEachPayloadDirectory RemoveUninstallDirectory
+  RMDir "$INSTDIR"
+
   ReadRegDWORD $0 HKCU "${APP_KEY}" "OdeAssociation"
   ${If} $0 == 1
     ReadRegStr $1 HKCU "${APP_KEY}" "PreviousOdeHandler"
@@ -396,8 +507,9 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\XPP Lab\XPP Lab.lnk"
   RMDir "$SMPROGRAMS\XPP Lab"
 
-@CPACK_NSIS_DELETE_FILES@
-@CPACK_NSIS_DELETE_DIRECTORIES@
-  Delete "$INSTDIR\@CPACK_NSIS_UNINSTALL_NAME@.exe"
-  RMDir "$INSTDIR"
+  StrCpy $CleanupStage "complete"
+  StrCpy $CleanupPath "$INSTDIR"
+  StrCpy $CleanupCode 0
+  StrCpy $CleanupAttempt 0
+  Call un.RecordCleanup
 SectionEnd

@@ -3,7 +3,7 @@ name: Windows installer recovery
 on:
   workflow_dispatch:
   push:
-    branches: [codex/windows-update-rollback]
+    branches: [codex/windows-update-rollback, codex/uninstall-cleanup-diagnostics]
 
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
           @echo off
           cd /d "$scratch"
           set "PATH=%SystemRoot%\System32;%SystemRoot%"
-          "$python" -u installer_check.py XPPLab-Windows-x64.exe lecar.ode --required --previous XPPLab-0.2.0.exe --version $version --fault-injection --fresh-profile $user
+          "$python" -u installer_check.py XPPLab-Windows-x64.exe lecar.ode --required --previous XPPLab-0.2.0.exe --version $version --fault-injection --uninstall-cleanup --fresh-profile $user
           exit /b %errorlevel%
           "@ | Set-Content -Encoding ascii (Join-Path $scratch 'acceptance.cmd')
           $output = Join-Path $scratch 'acceptance.log'

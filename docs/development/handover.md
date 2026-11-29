@@ -22,6 +22,14 @@ checksums. [GitHub release](https://github.com/CesarPerdomoDiaz/xpplab/releases/
 [PyPI](https://pypi.org/project/xpplab/0.2.0/) ·
 [PyPI publication](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46274163754)
 
+Public desktop smoke tests opened the downloaded dmg on macOS natively
+and under Rosetta, the AppImage under FUSE and the unpacked Linux tarball.
+All three computed 42 AUTO points on Morris–Lecar. The same run installed
+the public Windows executable as a standard user and reopened a Unicode
+model through the registered association. A clean PyPI install ran the
+radial clock and measured its expected quarter cycle.
+[Public desktop downloads check](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46274826704)
+
 The Windows development checkout passed 21 CTest cases, 783 Python
 tests and 44 exact desktop replay cases. The XPPAUT example regression
 returned `{"nooutput": 10, "ok": 187}`. The packaged app ran phase and
@@ -45,6 +53,14 @@ the seven Morris–Lecar columns. The revised [SBML design](https://github.com/C
 restricts the first importer to a testable subset. Key custody,
 installer recovery, graphical cycle selection and a complete editable
 model builder remain open.
+
+For graphical cycle selection, use a stable labelled AUTO point and its
+model parameters to prepare a uniformly sampled one-period simulation.
+The existing orbit display imports AUTO's adaptive mesh and leaves the
+model parameters in place. For Morris–Lecar label 8, preparing the cycle
+at the branch current with `phase_response(period=point.period,
+transient=200, align=True)` gave a 720-row coupling result and the
+in-phase and antiphase locks.
 
 ## Cycle II
 

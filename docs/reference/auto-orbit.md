@@ -19,9 +19,9 @@ auto orbit LABEL
 In the diagram a periodic orbit is two numbers: the largest and smallest
 value of one variable. `auto orbit LABEL` brings back the whole orbit that
 AUTO computed at that point, one period of it, and makes it the model's
-run. The Time Series and Phase Plane windows then show it, and every tool
-that works on the last run can use it: the phase response curve, the
-spectrum, the animation, the export to a file.
+run. The Time Series and Phase Plane windows show the orbit, and you can
+export its sampled values. Its samples are on AUTO's adaptive mesh.
+The current model parameters keep their values.
 
 AUTO keeps the whole orbit only at labelled points: the special points, the
 ends of a branch, and one point every **Label every** (`npr`) steps. To
@@ -137,9 +137,11 @@ phase.
 
 - To make a figure of how an orbit changes along a branch, turn **Keep
   curves** on and show the orbits of several labels one after another.
-- For the phase response curve of an orbit, show it with `auto orbit` and
-  then open the Analysis window: the adjoint needs a run of exactly one
-  period, which is what this gives.
+- For phase analysis, apply the stable branch point's parameter values,
+  let the model settle and simulate one period with uniform output
+  sampling. In the Morris–Lecar example, set `iapp` to `point.value` and
+  use `m.phase_response(period=point.period, transient=200, align=True)`.
+  This prepares the orbit and its adjoint for `m.phase_model`.
 - The 61 points of the default mesh draw a spike with corners. Compute the
   branch with `ntst=50` for a smooth one.
 - If the simulation and the orbit disagree, the simulation is usually the

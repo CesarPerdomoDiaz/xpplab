@@ -1,0 +1,145 @@
+name: Distribution acceptance
+
+on:
+  push:
+    branches: [codex/030-package-acceptance]
+
+env:
+  XPPLAB_RELEASE_RUN: "46317262716"
+  XPPLAB_APPIMAGE_SHA: "423a9d832bf2241a39c54c3201e268b9ae27f85dfe1669bbb069cf323a9de2d3"
+  XPPLAB_INSTALLER_SHA: "633ebb4d9adc29e1d85af4b0196c7255e6261456ca2f6b2777069f45821d2261"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  appimage-fuse:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-linux
+          path: released
+          run-id: ${{ env.XPPLAB_RELEASE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the candidate AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: released
+        run: |
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$XPPLAB_RELEASE_RUN" --jq .head_sha)
+          test "$actual" = "$(git rev-parse HEAD^)"
+          printf '%s  %s\n' "$XPPLAB_APPIMAGE_SHA" XPPLab-Linux-x86_64.AppImage | sha256sum -c -
+      - name: Launch with FUSE
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb fuse3
+          uname -r
+          if [ ! -e /dev/fuse ]; then
+            sudo modprobe fuse
+            if [ ! -e /dev/fuse ]; then
+              sudo mknod -m 0666 /dev/fuse c 10 229
+            fi
+          fi
+          ls -l /dev/fuse
+          grep fuse /proc/filesystems
+          appimage=$PWD/released/XPPLab-Linux-x86_64.AppImage
+          chmod +x "$appimage"
+          unset APPIMAGE_EXTRACT_AND_RUN
+          work=$(mktemp -d)
+          mkdir -p "$work/Modelos ñandú"
+          model="$work/Modelos ñandú/mi modelo.ode"
+          cp engine/xppaut/ode/lecar.ode "$model"
+          cd "$work"
+          export XPPLAB_DOCUMENTS="$work"
+          # Check the mounted payload separately from the app process. This
+          # proves the kernel mounted the filesystem without tracing fusermount.
+          timeout 30 "$appimage" --appimage-mount >mount.log 2>mount.err &
+          mount_job=$!
+          trap 'kill "$mount_job" 2>/dev/null || true; wait "$mount_job" 2>/dev/null || true' EXIT
+          for _ in {1..25}; do
+            [ -s mount.log ] && break
+            kill -0 "$mount_job" 2>/dev/null || break
+            sleep 1
+          done
+          cat mount.log mount.err
+          mountpoint=$(head -n 1 mount.log)
+          test -x "$mountpoint/usr/lib/xpplab/xpplab"
+          findmnt --mountpoint "$mountpoint" --output TARGET,FSTYPE,OPTIONS
+          findmnt --mountpoint "$mountpoint" --noheadings --output FSTYPE | grep '^fuse'
+          xvfb-run -a "$appimage" "$model" --cmd run --cmd 'auto steady iapp' --log app.log \
+            --screenshot app.png --frames 10
+          test -s app.png
+          grep -F 'Loaded mi modelo.ode:' app.log
+          grep -F 'AUTO computed 42 points.' app.log
+          "$mountpoint/usr/lib/xpplab/xpplab-batch" "$model" -c 'doc whats-new' | grep -F '/xpplab/whats-new'
+          sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$model" xvfb-run -a "$appimage"
+
+  windows-standard-user:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-windows
+          path: released
+          run-id: ${{ env.XPPLAB_RELEASE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify and install from a fresh non-administrator profile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:XPPLAB_RELEASE_RUN" --jq .head_sha
+          if ($LASTEXITCODE -ne 0 -or $actual -ne (git rev-parse HEAD^).Trim()) {
+            throw 'Release artifact source does not match the pinned candidate'
+          }
+          $installer = 'released\XPPLab-Windows-x64.exe'
+          if ((Get-FileHash $installer).Hash -ne $env:XPPLAB_INSTALLER_SHA) { throw 'Installer SHA-256 mismatch' }
+          $scratch = Join-Path $env:SystemDrive 'xpplab-acceptance'
+          New-Item -ItemType Directory $scratch | Out-Null
+          Copy-Item $installer,tests/installer_check.py,engine/xppaut/ode/lecar.ode,tests/models/radial_clock.ode $scratch
+          $baseline = Join-Path $scratch 'XPPLab-0.2.0.exe'
+          $release = 'https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0'
+          Invoke-WebRequest "$release/XPPLab-Windows-x64.exe" -OutFile $baseline
+          $manifest = (Invoke-WebRequest "$release/SHA256SUMS").Content
+          if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
+          $match = [regex]::Match($manifest, '(?m)^([a-f0-9]{64})  XPPLab-Windows-x64\.exe\r?$')
+          if (!$match.Success -or (Get-FileHash $baseline).Hash -ne $match.Groups[1].Value) {
+            throw 'Public baseline installer checksum mismatch'
+          }
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $user = 'XPPLabAcceptance'
+          $password = ConvertTo-SecureString ("!7aZ" + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $account = New-LocalUser -Name $user -Password $password
+          Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
+          $credential = [PSCredential]::new("$env:COMPUTERNAME\$user", $password)
+          $python = (Get-Command python.exe).Source
+          @"
+          @echo off
+          cd /d "$scratch"
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          "$python" -u installer_check.py XPPLab-Windows-x64.exe lecar.ode --required --version $version --previous XPPLab-0.2.0.exe --phase-model radial_clock.ode --uninstall-cleanup --fresh-profile $user
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii (Join-Path $scratch 'acceptance.cmd')
+          $output = Join-Path $scratch 'acceptance.log'
+          $errLog = Join-Path $scratch 'acceptance.err'
+          $child = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+            -ArgumentList '/d','/c','acceptance.cmd' -WorkingDirectory $scratch -Credential $credential `
+            -LoadUserProfile -WindowStyle Hidden -RedirectStandardOutput $output -RedirectStandardError $errLog -PassThru
+          if (-not $child.WaitForExit(480000)) { throw 'Windows acceptance test timed out' }
+          Get-Content $output, $errLog
+          if ($child.ExitCode) { throw "Windows acceptance exited $($child.ExitCode)" }

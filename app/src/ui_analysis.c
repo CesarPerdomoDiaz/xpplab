@@ -64,7 +64,10 @@ static const char *about[AN_COUNT] = {
     "Use a full period and its adjoint. Enter one coupling formula per "
     "variable. The odd interaction gives phase differences that lock for "
     "weak coupling of identical oscillators. Primed names refer to the "
-    "other oscillator."};
+    "other oscillator.",
+    "Compare first-order phase reduction with a separately simulated full "
+    "coupled model. Use a full period and its adjoint, and supply the full "
+    "model's phase difference in cycles."};
 
 /* The result's view stays where the user zoomed it when the same result is
    computed again; another one, or another scale, is shown whole. */
@@ -526,6 +529,7 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_ISOCHRONS: return "isochrons";
   case AN_PHASE: return "phase";
   case AN_PHASE_REDUCTION: return "phase_model";
+  case AN_PHASE_COMPARISON: return "phase_compare";
   default: return "reference";
   }
 }
@@ -933,7 +937,20 @@ static void controls(App *a) {
   case AN_PRC:
   case AN_HFUNCTION:
   case AN_PHASE_REDUCTION:
-    if (n->tool != AN_PHASE_REDUCTION) {
+  case AN_PHASE_COMPARISON:
+    if (n->tool == AN_PHASE_COMPARISON) {
+      igInputText("Full model", n->sync_path, sizeof n->sync_path, 0, NULL, NULL);
+      if (igButton("Choose full model…", V2(0, 0))) ui_dialog_sync_model(a);
+      InputDouble("Strength", &n->sync_strength, "%.8g");
+      Tooltip("Signed coefficient of each coupling term in the full model.");
+      InputDouble("Detuning", &n->sync_detuning, "%.8g");
+      Tooltip("Uncoupled frequency of oscillator two minus oscillator one, in cycles per unit time.");
+      igInputText("Lag column", n->sync_lag, sizeof n->sync_lag, 0, NULL, NULL);
+      Tooltip("Phase of oscillator two minus oscillator one, in cycles.");
+      igInputText("Amplitude 1", n->sync_amp1, sizeof n->sync_amp1, 0, NULL, NULL);
+      igInputText("Amplitude 2", n->sync_amp2, sizeof n->sync_amp2, 0, NULL, NULL);
+      Tooltip("Optional output columns from the full model. Give both or leave both empty.");
+    } else if (n->tool != AN_PHASE_REDUCTION) {
       InputDouble("Transient", &n->transient, "%.6g");
       Tooltip("Time to integrate before measuring the period, so the run "
               "settles onto the cycle. 0 uses the total time.");
@@ -1105,14 +1122,19 @@ static void plot_result(App *a) {
   }
   /* Tables with several result columns: choose what to plot. */
   if (n->res_tool != AN_HISTOGRAM2D && r->ncols > 2) {
+    bool comparison = n->res_tool == AN_PHASE_COMPARISON;
+    const char *selected = comparison && n->show_col <= 2 ? "Phase difference" : r->names[n->show_col];
     igSetNextItemWidth(160);
-    if (igBeginCombo("Show", r->names[n->show_col], 0)) {
+    if (igBeginCombo("Show", selected, 0)) {
       int columns = r->ncols - (n->res_tool == AN_PHASE_REDUCTION ? 2 : 0);
-      for (j = 1; j < columns; j++)
-        if (igSelectable_Bool(r->names[j], j == n->show_col, 0, V2(0, 0))) {
+      for (j = 1; j < columns; j++) {
+        if (comparison && j == 2) continue;
+        const char *label = comparison && j == 1 ? "Phase difference" : r->names[j];
+        if (igSelectable_Bool(label, j == n->show_col, 0, V2(0, 0))) {
           n->show_col = j;
           n->refit = true;
         }
+      }
       igEndCombo();
     }
     igSameLine(0, -1);
@@ -1129,7 +1151,9 @@ static void plot_result(App *a) {
     const char *xl = map ? a->cols[n->col] :
                      n->res_tool == AN_PHASE_REDUCTION ? "Phase difference (time units)" :
                      r->names[0];
-    const char *yl = map ? a->cols[n->col2] : r->names[show];
+    bool overlay = n->res_tool == AN_PHASE_COMPARISON && show <= 2;
+    const char *yl = map ? a->cols[n->col2] :
+                     overlay ? "Phase difference (cycles)" : r->names[show];
     bool was_zoomed = result_view.zoomed;
     bool follow = ui_view_follow(a, &result_view, xl, yl);
     if (follow && was_zoomed) n->refit = true; /* back to the framed view */
@@ -1156,16 +1180,22 @@ static void plot_result(App *a) {
     } else {
       const double *y = r->cols[show];
       bool log_y = n->res_tool == AN_SPECTRUM && n->log_y;
-      ImPlot_SetupAxes(xl, yl, 0, 0);
+      ImPlotAxisFlags fit = overlay && follow ? ImPlotAxisFlags_AutoFit : 0;
+      ImPlot_SetupAxes(xl, yl, fit, fit);
       if (log_y) ImPlot_SetupAxisScale_PlotScale(ImAxis_Y1, ImPlotScale_Log10);
-      if (n->refit && follow) {
+      if (n->refit && follow && !overlay) {
         double xmax = n->res_tool == AN_SPECTRUM || n->res_tool == AN_FOURIER
                           ? spectrum_extent(x, y, r->nrows)
                           : x[r->nrows - 1];
         frame_result(x, y, r->nrows, xmax, log_y);
         n->refit = false;
       }
-      if (n->res_tool == AN_HISTOGRAM) {
+      if (overlay) {
+        ImPlot_PlotLine_doublePtrdoublePtr("Reduced", x, r->cols[1], r->nrows,
+                                           Spec(HEX(0xd62728), 2.0f));
+        ImPlot_PlotLine_doublePtrdoublePtr("Observed", x, r->cols[2], r->nrows,
+                                           Spec(HEX(0x1f77b4), 2.0f));
+      } else if (n->res_tool == AN_HISTOGRAM) {
         double w = r->nrows > 1 ? x[1] - x[0] : 1;
         ImPlotSpec_c s = Spec(HEX(0x1f77b4), 1.0f);
         s.FillColor = HEX(0x1f77b4);

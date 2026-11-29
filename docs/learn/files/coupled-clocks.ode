@@ -10,5 +10,7 @@ x2'=x2*g2-y2*om2+kappa*(x1-x2)
 y2'=y2*g2+x2*om2+kappa*(y1-y2)
 init x1=1,y1=0,x2=0,y2=1
 aux lag=atan2(y2*x1-x2*y1,x1*x2+y1*y2)/(2*pi)
+aux radius1=sqrt(x1^2+y1^2)
+aux radius2=sqrt(x2^2+y2^2)
 @ meth=rungekutta,total=450,dt=0.03,nout=5,xp=t,yp=lag
 done

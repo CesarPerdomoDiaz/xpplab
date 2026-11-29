@@ -81,6 +81,7 @@ const CommandInfo app_command_table[] = {
     {"isochrons", "[COUNT [LENGTH]]", "Compute isochrons of a stored planar cycle.", NULL, NEED_RUN},
     {"hfun", "F1; F2; ...", "H function: the weak-coupling interaction, one per variable.", NULL, NEED_MODEL, "Primed names are the other cell (V'-V)."},
     {"phase_model", "F1; F2; ...", "Interaction functions and phase-locked solutions from a stored cycle.", NULL, NEED_RUN, "Give one coupling formula per variable after computing the adjoint."},
+    {"phase_compare", "STRENGTH DETUNING LAG A1 A2 FILE", "Compare phase reduction with a full coupled model.", NULL, NEED_RUN, "Use detuning in cycles per time unit. Give both amplitude columns or two dashes."},
     {"fitdata", "FILE VARS COLS PARS", "Fit parameters to data.", NULL, NEED_MODEL, "VARS, COLS and PARS are comma lists, e.g.\nfitdata v.dat V 2 gca,gk"},
     {"linearize", NULL, "A and B at the equilibrium, its eigenvalues and controllability.", NULL, NEED_MODEL, "linearize [at eq|ic] [inputs] P1 P2 ...: A and B at the equilibrium (or the initial values), the eigenvalues, and whether the parameters P1 ... can steer every state (export F.csv analysis saves the table)."},
     {"poles", "P1 P2 ...", "The feedback gain K that gives A - B K these poles.", NULL, NEED_MODEL, "One pole per state: -2, -1+2i, -1-2i."},
@@ -746,6 +747,28 @@ static void cmd_cycle(App *a, const char *cmd, char *rest) {
     app_asymptotic_phase(a, args, args[2], args[3]);
   else
     app_isochrons(a, (int)args[0], args[1]);
+}
+
+static void cmd_phase_compare(App *a, char *rest) {
+  AnalysisUI *n = &a->an;
+  char *strength = next_word(&rest), *detuning = next_word(&rest), *lag = next_word(&rest);
+  char *amp1 = next_word(&rest), *amp2 = next_word(&rest), *file = skip_space(rest);
+  if (!is_number(strength) || !is_number(detuning) || !lag || !amp1 || !amp2 || !*file ||
+      strlen(lag) >= sizeof n->sync_lag || strlen(amp1) >= sizeof n->sync_amp1 ||
+      strlen(amp2) >= sizeof n->sync_amp2 || strlen(file) >= sizeof n->sync_path) {
+    app_log(a, "error: write phase_compare STRENGTH DETUNING LAG A1 A2 FILE.ode");
+    return;
+  }
+  n->sync_strength = strtod(strength, NULL);
+  n->sync_detuning = strtod(detuning, NULL);
+  snprintf(n->sync_lag, sizeof n->sync_lag, "%s", lag);
+  snprintf(n->sync_amp1, sizeof n->sync_amp1, "%s", strcmp(amp1, "-") ? amp1 : "");
+  snprintf(n->sync_amp2, sizeof n->sync_amp2, "%s", strcmp(amp2, "-") ? amp2 : "");
+  snprintf(n->sync_path, sizeof n->sync_path, "%s", file);
+  n->tool = AN_PHASE_COMPARISON;
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
+  app_analysis_run(a);
 }
 
 /* A parameter's or a variable's value: the whole text must be a number.
@@ -1610,6 +1633,8 @@ void app_command(App *a, const char *line_in) {
     cmd_auto(a, rest);
   } else if (!strcmp(cmd, "phase_model")) {
     cmd_phase_model(a, rest);
+  } else if (!strcmp(cmd, "phase_compare")) {
+    cmd_phase_compare(a, rest);
   } else if (!strcmp(cmd, "phase") || !strcmp(cmd, "isochrons")) {
     cmd_cycle(a, cmd, rest);
   } else if (!strcmp(cmd, "spectrum") || !strcmp(cmd, "psd") ||

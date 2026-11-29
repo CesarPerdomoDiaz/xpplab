@@ -6,8 +6,8 @@
 #   BUILD_DIR   a finished build (cmake --build), made on the oldest supported
 #               system (Ubuntu 22.04): the AppImage has the same glibc baseline
 #               as the tarball. OUTPUT_DIR defaults to BUILD_DIR.
-# Needs: cmake, curl, sha256sum. Runs appimagetool with --appimage-extract-and-run,
-# so FUSE is not needed to build.
+# Needs: cmake, curl, sha256sum and desktop-file-validate (desktop-file-utils).
+# Runs appimagetool with --appimage-extract-and-run, so FUSE is not needed.
 set -eu
 
 # appimagetool, pinned. To update: download the new file, compute its
@@ -26,6 +26,10 @@ out=${2:-$build}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 [ "$(uname -m)" = x86_64 ] || { echo "only x86_64 is supported" >&2; exit 1; }
+command -v desktop-file-validate >/dev/null || {
+    echo "install desktop-file-utils to validate the AppImage desktop entry" >&2
+    exit 1
+}
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' 0

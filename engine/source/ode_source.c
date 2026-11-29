@@ -1,11 +1,15 @@
 #include "ode_source.h"
 
 #include <stdbool.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { SOURCE_NAME_MAX = 10 }; /* MXLEN in the XPPAUT expression parser. */
+/* Allow space for the compiler's command wrapper in MAXEXPLEN and
+ * its terminating zero in take_apart's 40-byte numeric token buffer. */
+enum { SOURCE_DECLARATION_MAX = 1016, SOURCE_NUMBER_MAX = 39 };
 
 typedef struct {
   const char *bytes;
@@ -399,3 +403,128 @@ void xpp_ode_source_free(XppOdeSource *source) {
   free((void *)source->fields);
   free(source);
 }
+
+struct XppOdePatch {
+  uint64_t revision;
+  size_t length, start, old_size, new_size;
+  char data[];
+};
+
+static bool name_matches(const char *bytes, XppOdeSpan span, const char *name) {
+  for (size_t i = span.start; i < span.end; i++, name++)
+    if (ascii_lower(bytes[i]) != ascii_lower(*name)) return false;
+  return *name == '\0';
+}
+
+static bool opaque_scalar_declaration(const XppOdeSource *source, XppOdeSpan span,
+                                      XppOdeKind kind, const char *name) {
+  Cursor line = physical_line(source->bytes, span.start,
+                              physical_end(source->bytes, span.end, span.start));
+  if (take(&line, "#include")) return true;
+  /* XPPAUT classifies command declarations by their first letter. A
+   * declaration the reader could not split may override a visible field. */
+  if (command_prefix(line, kind == XPP_ODE_PARAMETER ? "p" : "i")) return true;
+  if (kind == XPP_ODE_PARAMETER) return false;
+  XppOdeSpan target = read_name(&line);
+  skip_space(&line);
+  return name_matches(line.bytes, target, name) && take(&line, "(0)");
+}
+
+static XppOdePatch *make_patch(uint64_t revision, size_t length, size_t start,
+                              const char *old, size_t old_size,
+                              const char *replacement, size_t new_size) {
+  if (old_size > SIZE_MAX - sizeof(XppOdePatch) ||
+      new_size > SIZE_MAX - sizeof(XppOdePatch) - old_size) return NULL;
+  XppOdePatch *patch = malloc(sizeof *patch + old_size + new_size);
+  if (patch) {
+    patch->revision = revision;
+    patch->length = length;
+    patch->start = start;
+    patch->old_size = old_size;
+    patch->new_size = new_size;
+    memcpy(patch->data, old, old_size);
+    memcpy(patch->data + old_size, replacement, new_size);
+  }
+  return patch;
+}
+
+XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeKind kind, const char *name,
+                                    const char *replacement, XppOdePatch **patch) {
+  XppOdeSpan value = {0, 0};
+  size_t line_size = 0;
+  if (!patch) return XPP_ODE_EDIT_INVALID;
+  *patch = NULL;
+  if (!source || !name || !replacement ||
+      (kind != XPP_ODE_PARAMETER && kind != XPP_ODE_INITIAL))
+    return XPP_ODE_EDIT_INVALID;
+  Cursor symbol = {name, 0, strlen(name)};
+  if (!symbol_name(read_name(&symbol)) || symbol.pos != symbol.end)
+    return XPP_ODE_EDIT_INVALID;
+  size_t new_size = strlen(replacement);
+  char *end;
+  if (new_size > SOURCE_NUMBER_MAX || !decimal((Cursor){replacement, 0, new_size}) ||
+      !isfinite(strtod(replacement, &end)) || *end)
+    return XPP_ODE_EDIT_INVALID;
+  for (size_t i = 0; i < source->item_count; i++) {
+    XppOdeItem item = source->items[i];
+    if (item.kind == XPP_ODE_OPAQUE &&
+        opaque_scalar_declaration(source, item.source, kind, name))
+      return XPP_ODE_EDIT_AMBIGUOUS;
+    if (item.kind != kind) continue;
+    for (size_t j = 0; j < item.field_count; j++) {
+      XppOdeField field = source->fields[item.first_field + j];
+      if (!name_matches(source->bytes, field.name, name)) continue;
+      if (value.end) return XPP_ODE_EDIT_AMBIGUOUS;
+      value = field.value;
+      line_size = item.source.end - item.source.start;
+    }
+  }
+  if (!value.end) return XPP_ODE_EDIT_NOT_FOUND;
+  if (!decimal((Cursor){source->bytes, value.start, value.end}))
+    return XPP_ODE_EDIT_INVALID;
+  size_t old_size = value.end - value.start;
+  if (old_size > SOURCE_NUMBER_MAX || line_size > SOURCE_DECLARATION_MAX ||
+      line_size - old_size + new_size > SOURCE_DECLARATION_MAX)
+    return XPP_ODE_EDIT_INVALID;
+  if (old_size == new_size && memcmp(source->bytes + value.start, replacement, old_size) == 0)
+    return XPP_ODE_EDIT_UNCHANGED;
+  *patch = make_patch(revision, source->length, value.start, source->bytes + value.start,
+                      old_size, replacement, new_size);
+  return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
+}
+
+XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revision,
+                                   const XppOdePatch *patch, XppOdeSource **edited,
+                                   XppOdePatch **inverse) {
+  if (!edited || !inverse) return XPP_ODE_EDIT_INVALID;
+  *edited = NULL;
+  *inverse = NULL;
+  if (!source || !patch || revision == UINT64_MAX) return XPP_ODE_EDIT_INVALID;
+  if (patch->revision != revision || source->length != patch->length ||
+      memcmp(source->bytes + patch->start, patch->data, patch->old_size) != 0)
+    return XPP_ODE_EDIT_STALE;
+  size_t tail = patch->start + patch->old_size;
+  size_t kept = source->length - patch->old_size;
+  if (patch->new_size > SIZE_MAX - kept) return XPP_ODE_EDIT_NO_MEMORY;
+  size_t length = kept + patch->new_size;
+  char *bytes = malloc(length);
+  if (!bytes) return XPP_ODE_EDIT_NO_MEMORY;
+  memcpy(bytes, source->bytes, patch->start);
+  memcpy(bytes + patch->start, patch->data + patch->old_size, patch->new_size);
+  memcpy(bytes + patch->start + patch->new_size, source->bytes + tail,
+         source->length - tail);
+  XppOdeSource *view = xpp_ode_source_read(bytes, length);
+  free(bytes);
+  if (!view) return XPP_ODE_EDIT_NO_MEMORY;
+  *inverse = make_patch(revision + 1, length, patch->start, patch->data + patch->old_size,
+                        patch->new_size, patch->data, patch->old_size);
+  if (!*inverse) {
+    xpp_ode_source_free(view);
+    return XPP_ODE_EDIT_NO_MEMORY;
+  }
+  *edited = view;
+  return XPP_ODE_EDIT_OK;
+}
+
+void xpp_ode_patch_free(XppOdePatch *patch) { free(patch); }

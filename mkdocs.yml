@@ -49,6 +49,7 @@ extra_javascript:
   - javascripts/gallery.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
   - javascripts/phase-clock.js
+  - javascripts/phase-lock.js
 
 hooks:
   - tools/mkdocs_hooks.py
@@ -220,6 +221,8 @@ nav:
       - Vision: vision.md
       - Architecture: development/architecture.md
       - Development handover: development/handover.md
+      - Building a release: development/releases.md
+      - Engine benchmarks: development/engine-benchmarks.md
       - Writing a reference page: development/reference-pages.md
       - Working with the maintainer agent: development/maintainer-agent.md
       - macOS plan: development/macos.md
@@ -227,5 +230,6 @@ nav:
       - "Design: isochrons and phase reduction": design/isochrons.md
       - "Design: desktop updates": design/updates.md
       - "Design: a model builder": design/model-builder.md
+      - "Design: importing SBML and NeuroML": design/import.md
       - Upstream issues: upstream-issues.md
       - About and credits: manual/about.md

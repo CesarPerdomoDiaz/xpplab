@@ -525,7 +525,12 @@ beside the fixture when adding it.
 
 1. **Source reader and patches.** The private reader supplies byte ranges
    and opaque boundaries with identity tests across the example files.
-   Add reversible edits and a coherent public API in a later change
+   The private scalar patch can replace one existing numeric parameter or
+   initial value. Declaration aliases and case differences share one
+   namespace. It refuses duplicates and opaque declarations or includes
+   that could override the selected field. Applying a patch checks the
+   editor revision and old bytes and returns an inverse for the next
+   revision. Add compound edits and a coherent public API in later changes
    (`xppe.h`, `xpp_instance.h`, `python/src/xpplab/_engine.py`).
 2. **Python: `xpplab.ModelBuilder`** (`python/src/xpplab/builder.py`,
    `__init__.py`, the reference page): the first editable scalar slice,

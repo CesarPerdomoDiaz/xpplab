@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import os
 from pathlib import Path
 import re
 import tomllib
@@ -52,13 +51,15 @@ def check_assets(directory, version):
     return paths
 
 
-def release_changes(heading):
+def release_changes(version, publish):
     history = (ROOT / "docs/whats-new.md").read_text(encoding="utf-8")
     sections = re.split(r"^## (.+)$", history, flags=re.MULTILINE)
-    for title, content in zip(sections[1::2], sections[2::2]):
-        if title == heading and content.strip():
-            return content.strip()
-    raise ValueError(f"missing release sheet section '## {heading}' in docs/whats-new.md")
+    content = dict(zip(sections[1::2], (section.strip() for section in sections[2::2])))
+    if content.get(version):
+        return content[version]
+    if not publish and content.get("Not released yet"):
+        return content["Not released yet"]
+    raise ValueError(f"missing release sheet section '## {version}' in docs/whats-new.md")
 
 
 def python_install(paths, version, publish):
@@ -73,15 +74,15 @@ def python_install(paths, version, publish):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--tag", help="render public release notes for this matching tag")
     args = parser.parse_args()
     try:
         version = project_version()
         tag = f"v{version}"
-        publish = os.environ.get("GITHUB_EVENT_NAME") == "push"
-        if publish and os.environ.get("GITHUB_REF") != f"refs/tags/{tag}":
+        publish = args.tag is not None
+        if publish and args.tag != tag:
             raise ValueError(f"the release tag must match the stable project version {tag}")
-        heading = version if publish else "Not released yet"
-        changes = release_changes(heading)
+        changes = release_changes(version, publish)
         checksums = []
         paths = check_assets(args.directory, version)
         for path in paths:

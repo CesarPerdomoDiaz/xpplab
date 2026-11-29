@@ -32,9 +32,9 @@
 
 | Your computer | Download | Then |
 |---|---|---|
-| **Windows** 10 or 11, 64-bit | [Windows downloads](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) | Run the installer if listed, or unzip the [portable ZIP](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) and run `xpplab.exe` |
+| **Windows** 10 or 11, 64-bit | [Installer](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.exe) or [portable ZIP](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) | Run the installer, or unzip the archive and run `xpplab.exe` |
 | **macOS** 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-macOS.dmg) | Open it and drag the app to *Applications* |
-| **Linux**, x86-64 | [XPPLab-Linux-x86_64.tar.gz](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) | Unpack it and run `xpplab` |
+| **Linux**, x86-64 | [AppImage](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.AppImage) or [tarball](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) | Open the executable AppImage, or unpack the tarball and run `xpplab` |
 | **Python** 3.9 or later | `pip install xpplab` | `import xpplab` |
 
 Nothing else is needed: no X server, no compiler, no Terminal. The apps are

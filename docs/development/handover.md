@@ -1,5 +1,51 @@
 # Development handover
 
+## Cycle III
+
+XPP Lab 0.2.0 was published on 29 November 2026. The release was built from
+`a5385f726a943696996078d694c0a968f787289f`. It includes the latest
+integrated native planar phase controls, the Windows installer lock
+checks and the documentation updates. The release builder stages the
+native packages and wheels together with their SHA-256 manifest. The
+release tag identifies the build source. Automatic updates remain disabled.
+[Release build](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46268602742) ·
+[Source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46268602715) ·
+[Distribution acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46269883969)
+
+The published GitHub files were downloaded and checked against the
+staged files. PyPI used the same three wheel digests via its trusted
+publisher. The public Windows installer passed the upgrade, file-lock
+and uninstall checks again. The public portable ZIP reproduced AUTO
+and both phase sessions exactly. The release sheet records the exact source and package
+checksums. [GitHub release](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0) ·
+[SHA-256 manifest](https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0/SHA256SUMS) ·
+[PyPI](https://pypi.org/project/xpplab/0.2.0/) ·
+[PyPI publication](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46274163754)
+
+The Windows development checkout passed 21 CTest cases, 783 Python
+tests and 44 exact desktop replay cases. The XPPAUT example regression
+returned `{"nooutput": 10, "ok": 187}`. The packaged app ran phase and
+isochron examples on Windows. A fresh standard-user profile opened a
+Unicode model through the installed association, and the app produced
+42 Morris–Lecar AUTO points. Explorer on Windows 11 listed XPP Lab in
+**Open with**. The AppImage passed a FUSE launch on Ubuntu 22.04 and
+the release workflow checked the universal DMG on Apple silicon and
+under Rosetta.
+
+Follow-up work includes
+[reversible numerical source edits](https://github.com/CesarPerdomoDiaz/xpplab/pull/192),
+[interpreter and CVODE benchmarks](https://github.com/CesarPerdomoDiaz/xpplab/pull/193),
+[desktop phase tools](https://github.com/CesarPerdomoDiaz/xpplab/pull/194),
+[authenticated staging](https://github.com/CesarPerdomoDiaz/xpplab/pull/195),
+[a coupled-clock lesson](https://github.com/CesarPerdomoDiaz/xpplab/pull/196),
+[a WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/pull/197) and
+[native phase reduction](https://github.com/CesarPerdomoDiaz/xpplab/pull/198).
+The browser probe and native Linux engine agreed on all 601 rows of
+the seven Morris–Lecar columns. The revised [SBML design](https://github.com/CesarPerdomoDiaz/xpplab/pull/151)
+restricts the first importer to a testable subset. Key custody,
+installer recovery, graphical cycle selection and a complete editable
+model builder remain open.
+
 ## Cycle II
 
 The original `AUTO/xppstudio` checkout and Claude worktrees were preserved.

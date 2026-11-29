@@ -46,6 +46,13 @@ and release notes, including when the published version number stays the
 same. The trust root, TLS configuration and origin are set at build time.
 The desktop and release workflow still use manual updating.
 
+The helper downloads and verifies the installer under a temporary
+`.part` name. It checks the saved file against the signed length and
+SHA-256, flushes it and closes it before publishing the final name in the same
+directory. A failed or cancelled stage returns no installer path and
+cleans up its temporary files. The installed application stays usable
+throughout staging.
+
 Each check reconstructs the trusted root from the embedded root and any
 cached, sequentially numbered rotations. Go TUF verifies both the old
 and new root signatures before the helper passes a cached rotation to

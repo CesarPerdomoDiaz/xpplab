@@ -10,17 +10,54 @@ registration and its uninstall executable if a package file cannot be
 removed. The ordinary Windows package passed a 0.2.0 upgrade, persistent
 and transient locks, and complete removal of installed files. The
 original intermittent run still has no confirmed cause.
-[Uninstall cleanup](../design/updates.md#windows-uninstall-cleanup)
+[Uninstall cleanup](../design/updates.md#windows-uninstall-cleanup) ·
+[Original incident](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
 
-The 0.3.0 candidate is pinned to `910c84882f3eb2d29ab7c20f6fde2b84feba5c1c`.
+The first 0.3.0 candidate was pinned to `910c84882f3eb2d29ab7c20f6fde2b84feba5c1c`.
 The candidate includes the blank-draft builder, native synchronization
 comparison, desktop SBML import, local browser models, versioned manuals
 and Windows uninstall recovery. Production update trust remains disabled.
 The optional Windows update helper can discover a release asynchronously
 and show authenticated notes. The application has no update install handoff.
 [Pinned source](https://github.com/CesarPerdomoDiaz/xpplab/tree/910c84882f3eb2d29ab7c20f6fde2b84feba5c1c) ·
-[Package acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317262716) ·
+[Package workflow](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317262716) ·
 [Installer recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317265460)
+
+The first package archive contains the Windows installer and portable ZIP,
+Linux AppImage and tarball, universal macOS DMG, three installed-and-tested
+wheels, the release sheet, SHA-256 manifest and exact source revision.
+All eight file digests were independently recomputed from the final
+archive. The Windows and Linux package digests matched the separately
+recorded values. A fresh standard Windows account passed installation,
+upgrade, locked-file recovery and uninstall. The Linux AppImage computed
+a 42-point AUTO diagram from a read-only FUSE mount. The tarball passed
+on Ubuntu, Debian, Fedora and Arch. The macOS DMG passed with the native
+and Rosetta executables. The pinned Windows, Linux, macOS, Linux desktop,
+and AddressSanitizer jobs passed. The Valgrind engine and AUTO checks
+passed, and the full Python Valgrind step was still running at this
+checkpoint. XPP Lab 0.2.0 remains the current production release.
+[First candidate archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317262716/artifacts/15333142245) ·
+[Standard-user and FUSE checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46318505843) ·
+[First candidate source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317166538) ·
+[First candidate documentation CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317166547)
+
+The Windows desktop walkthrough found a stale phase plot after closing a
+model. An SVG export read freed state names and crashed. The fix clears
+plot state with the model. The regression crashes the first portable
+candidate and passes after the fix. The corrected source is
+`58a95a59d57fb3149019a8875f11d94ff94c723b`. The corrected packages are
+being rebuilt and tested.
+
+The [pendulum lesson](../learn/pendulum-builder.md) builds the two-state
+model from a blank draft. The recorded Windows run exported a 361-row
+trajectory, equilibria and an SVG phase portrait. Of the equilibria found
+by Newton iteration, three lie inside the plot. The researcher recording
+continued the Morris–Lecar steady and periodic branches through two Hopf
+points, with 275 exported rows. The saved Python sessions reproduced the
+numerical exports exactly. The recordings drove the application through
+its command interface and captured the rendered desktop.
+[Desktop export regression](https://github.com/CesarPerdomoDiaz/xpplab/pull/234) ·
+[Corrected package workflow](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321074613)
 
 On the integrated Windows builder and synchronization revision, all 49
 desktop sessions replayed exactly in Python. The full Python suite passed
@@ -33,6 +70,8 @@ Unicode paths and refused to overwrite an existing output file.
 [SBML suite](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317268022) ·
 [Desktop import](https://github.com/CesarPerdomoDiaz/xpplab/pull/225)
 
+[The builder follow-up](https://github.com/CesarPerdomoDiaz/xpplab/pull/232) adds guarded declaration removal and rename with exact undo and redo. It is outside the pinned candidate.
+
 The published manuals for 0.1.0 through 0.2.0 have pinned URLs. The stable
 alias and install links point to 0.2.0. The development lab passed the
 published-site tests in Chrome and Firefox. The full WebAssembly corpus
@@ -40,6 +79,15 @@ matched 170 shipped numerical runs, agreed on ten no-output cases and
 recorded 17 numerical differences. In the AUTO experiment, both targets
 found the same two Morris–Lecar Hopf points at the printed precision and
 computed 49 steady and 2,000 periodic points. The periodic labels differed.
+
+The corpus report uses the largest deviation scaled by the larger
+magnitude or one. At the reported maximum error, `r3b`, `wcring` and
+the two sine-circle fixtures differed by one stored single-precision
+step at the flagged cell. In `cuplamdif`, the maximum came from a
+wrapped phase auxiliary with a circular error of `1.93e-7` radians.
+Three pairs produced identical native and WebAssembly digest pairs.
+The larger discrepancies still need case-by-case trace qualification.
+The strict gate and corpus comparison retain their original tolerances.
 [Documentation versions](https://cesarperdomodiaz.github.io/xpplab/versions/) ·
 [Corpus report](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46310634358) ·
 [AUTO experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/228)
@@ -48,11 +96,21 @@ The compiled arithmetic probe matched raw RHS and complete RK4 output
 bit for bit at 10, 100 and 1,000 states on Windows and Ubuntu. The
 NeuroML point-cell probe matched a subthreshold voltage trace and five
 analytic spike times on a fixture validated by the official 2.3.1 schema.
-The toolbox draft discovers installed manifests without importing their
-entry points. These experiments remain separate from the candidate.
+The toolbox reference wheel discovers installed metadata without importing
+the action and validates its typed inputs. The 701-row reference analysis
+exported a plot and reproduced its CSV byte for byte in a new process.
+These experiments remain separate from the candidate.
 [Compiled RHS](https://github.com/CesarPerdomoDiaz/xpplab/pull/229) ·
 [NeuroML](https://github.com/CesarPerdomoDiaz/xpplab/pull/230) ·
 [Toolboxes](https://github.com/CesarPerdomoDiaz/xpplab/pull/226)
+
+The separate updater staging draft binds a download to the authenticated
+release selection, reports progress and cancels transfers safely. An
+actual Windows upgrade from the public 0.2.0 package passed with ephemeral
+fixture keys. The app still needs the install handoff and background
+settings. The production trust root is disabled.
+[Updater staging](https://github.com/CesarPerdomoDiaz/xpplab/pull/233) ·
+[Updater tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46319771398)
 
 The [XPPAUT 8.4.2 briefing](upstream-842.md) compares the upstream tag and
 the original 8.0 import. The JOSS draft now distinguishes the published

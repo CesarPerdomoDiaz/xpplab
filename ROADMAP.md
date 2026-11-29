@@ -196,7 +196,9 @@ To do:
 - [ ] Isochrons and phase reduction. The C API, Python and MCP expose
       asymptotic phase, planar isochrons and a phase model for two weakly
       coupled oscillators. The tutorial and notebook cover these workflows.
-      Desktop controls and replay remain pending.
+      The desktop and batch command windows can measure planar phase
+      and plot isochrons of a stored cycle, with exact Python replay.
+      Direct phase-plane controls and the desktop phase model remain pending.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 

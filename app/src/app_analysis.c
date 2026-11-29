@@ -14,7 +14,7 @@
 static const char *tool_names[AN_COUNT] = {
     "Spectrum",    "Fourier series", "Histogram",      "2-D histogram",
     "Correlation", "Statistics",     "Phase response", "H function",
-    "Fit to data", "Ensemble of noisy runs", "Linearise"};
+    "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -62,6 +62,8 @@ void app_analysis_reset(App *a) {
   n->bins2 = 20;
   n->auto_range = true;
   n->lags = 100;
+  n->iso_count = 12;
+  n->iso_length = 1.0;
   n->show_col = 1;
   n->log_y = true; /* spectra span decades */
   n->coupling = calloc((size_t)(a->nvars > 0 ? a->nvars : 1), sizeof *n->coupling);
@@ -402,6 +404,90 @@ static void fetch_result(App *a, double phase_of) {
   /* Phase response: phase, T, then the variables; show the first one. */
   if (extra && (n->show_col < 2 || n->show_col >= n->res.ncols))
     n->show_col = n->res.ncols > 2 ? 2 : 1;
+}
+
+bool app_stored_adjoint(App *a) {
+  xpp_engine_api *x = &a->eng->api;
+  AnalysisUI *n = &a->an;
+  bool outer = echo_begin(a);
+  if (x->xppe_adjoint(0, 0.0) != XPPE_OK) {
+    app_log(a, "error: %s", x->xppe_error());
+    echo_end(a);
+    return false;
+  }
+  fetch_result(a, 0);
+  n->res_tool = AN_PRC;
+  n->show_col = 1;
+  snprintf(n->summary, sizeof n->summary, "Adjoint of the stored run.");
+  if (outer) {
+    echo_line(a, "adj = m.adjoint()");
+    snprintf(a->echo.table, sizeof a->echo.table, "adj");
+  }
+  echo_end(a);
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
+  app_log(a, "Adjoint: %d points of the stored run.", n->res.nrows);
+  return true;
+}
+
+bool app_asymptotic_phase(App *a, const double point[2], double delta, double tmax) {
+  xpp_engine_api *x = &a->eng->api;
+  double phase, elapsed;
+  bool outer;
+  if (a->nvars != 2) {
+    app_log(a, "error: phase X Y needs a model with two ODE variables");
+    return false;
+  }
+  outer = echo_begin(a);
+  if (x->xppe_asymptotic_phase(point, delta, tmax, &phase, &elapsed) != XPPE_OK) {
+    app_log(a, "error: %s", x->xppe_error());
+    echo_end(a);
+    return false;
+  }
+  if (outer) {
+    char num[4][64];
+    echo_line(a, "phase, elapsed = m.asymptotic_phase([%s, %s], delta=%s, tmax=%s)",
+              echo_num(point[0], num[0], sizeof num[0]),
+              echo_num(point[1], num[1], sizeof num[1]),
+              echo_num(delta, num[2], sizeof num[2]),
+              echo_num(tmax, num[3], sizeof num[3]));
+  }
+  echo_end(a);
+  app_log(a, "Asymptotic phase %.10g cycles. Approach time %.10g.", phase, elapsed);
+  app_status(a, "Asymptotic phase %.6g cycles", phase);
+  return true;
+}
+
+bool app_isochrons(App *a, int count, double length) {
+  xpp_engine_api *x = &a->eng->api;
+  AnalysisUI *n = &a->an;
+  double multiplier;
+  bool outer = echo_begin(a);
+  if (x->xppe_isochrons(count, length, 600, 0, 0.0, 0.0, &multiplier) != XPPE_OK) {
+    app_log(a, "error: %s", x->xppe_error());
+    app_status(a, "Isochrons: %s", x->xppe_error());
+    echo_end(a);
+    return false;
+  }
+  fetch_result(a, 0);
+  n->res_tool = n->tool = AN_ISOCHRONS;
+  n->iso_count = count;
+  n->iso_length = length;
+  snprintf(n->summary, sizeof n->summary,
+           "%d equally spaced phase levels. Transverse Floquet multiplier %.6g.",
+           count, multiplier);
+  if (outer) {
+    char num[64];
+    echo_line(a, "curves = m.isochrons(count=%d, length=%s)",
+              count, echo_num(length, num, sizeof num));
+    snprintf(a->echo.table, sizeof a->echo.table, "curves");
+  }
+  echo_end(a);
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
+  app_log(a, "%s", n->summary);
+  app_status(a, "Isochrons computed");
+  return true;
 }
 
 /* The period from upward crossings of the middle of the range, averaged
@@ -1657,6 +1743,8 @@ static bool analysis_run(App *a, bool outer);
 bool app_analysis_run(App *a) {
   bool outer, ok;
   if (!a->model_ok) return false;
+  if (a->an.tool == AN_ISOCHRONS)
+    return app_isochrons(a, a->an.iso_count, a->an.iso_length);
   outer = echo_begin(a);
   ok = analysis_run(a, outer);
   echo_end(a);

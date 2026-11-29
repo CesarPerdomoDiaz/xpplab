@@ -76,6 +76,8 @@ short summary of a command instead.
 | [power](power.md) | The Fourier series as amplitudes and phases. |
 | [spectrum](spectrum.md) | The power spectral density of a column, or the cross spectrum or coherence of two. |
 | [prc](prc.md) | The phase response curves of a stable limit cycle. |
+| [phase](phase.md) | The asymptotic phase of a point in the plane. |
+| [isochrons](isochrons.md) | Curves of equal asymptotic phase around a planar cycle. |
 | [hfun](hfun.md) | The interaction function of two weakly coupled copies of an oscillator. |
 | [fitdata](fitdata.md) | Fit parameters and initial values to data, by least squares. |
 

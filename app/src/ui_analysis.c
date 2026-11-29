@@ -54,7 +54,10 @@ static const char *about[AN_COUNT] = {
     "the inputs can steer every state. The derivatives are extrapolated to "
     "zero step, so no step has to be chosen. With inputs that can, place the "
     "closed loop's poles and simulate it; draw a root locus over a gain or a "
-    "parameter. Not in XPPAUT; in Python, m.linearize()."};
+    "parameter. Not in XPPAUT; in Python, m.linearize().",
+    "Curves of equal asymptotic phase around a stable planar cycle. Prepare "
+    "a full period and its adjoint first, then choose the number of phase "
+    "levels and the length to trace on either side of the cycle."};
 
 /* The result's view stays where the user zoomed it when the same result is
    computed again; another one, or another scale, is shown whole. */
@@ -513,6 +516,7 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_FIT: return "fitdata";
   case AN_ENSEMBLE: return "ensemble";
   case AN_LINEARIZE: return "linearize";
+  case AN_ISOCHRONS: return "isochrons";
   default: return "reference";
   }
 }
@@ -908,6 +912,11 @@ static void controls(App *a) {
     linear_controls(a);
     igPushItemWidth(-90);
     break;
+  case AN_ISOCHRONS:
+    igInputInt("Phase levels", &n->iso_count, 1, 4, 0);
+    InputDouble("Arc length", &n->iso_length, "%.6g");
+    Tooltip("Maximum length from the cycle on either side.");
+    break;
   case AN_ENSEMBLE:
     igInputInt("Runs", &n->trials, 10, 100, 0);
     if (n->trials < 2) n->trials = 2;
@@ -964,6 +973,30 @@ static void plot_result(App *a) {
     if (!n->summary[0])
       igTextDisabled("Choose a tool and press Compute. The tools analyse the "
                      "last run.");
+    return;
+  }
+  if (n->res_tool == AN_ISOCHRONS && r->ncols == 3) {
+    const char *xl = r->names[1], *yl = r->names[2];
+    const Trajectory *run = &a->traj;
+    int ix = -1, iy = -1;
+    for (j = 0; a->have_traj && j < run->ncols; j++) {
+      if (SDL_strcasecmp(run->names[j], xl) == 0) ix = j;
+      if (SDL_strcasecmp(run->names[j], yl) == 0) iy = j;
+    }
+    igTextDisabled("%d rows. Double-click to fit.", r->nrows);
+    if (ImPlot_BeginPlot("##isochrons", V2(-1, -1), ImPlotFlags_Equal)) {
+      bool follow = ui_view_follow(a, &result_view, xl, yl);
+      ImPlotAxisFlags fit = follow ? ImPlotAxisFlags_AutoFit : 0;
+      ImPlot_SetupAxes(xl, yl, fit, fit);
+      ImPlot_PlotLine_doublePtrdoublePtr("Isochrons", r->cols[1], r->cols[2],
+                                        r->nrows, Spec(HEX(0x4477aa), 2.0f));
+      if (ix >= 0 && iy >= 0)
+        ImPlot_PlotLine_doublePtrdoublePtr("Stored run", run->cols[ix],
+                                          run->cols[iy], run->nrows,
+                                          Spec(HEX(0xcc6677), 1.5f));
+      ui_view_end(&result_view, false);
+      ImPlot_EndPlot();
+    }
     return;
   }
   /* Tables with several result columns: choose what to plot. */

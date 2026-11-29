@@ -78,9 +78,10 @@ An isochron joins points that approach the same phase on a stable cycle.
 Asymptotic phase assigns a phase to one point. Phase reduction uses the
 adjoint and the H function to predict phase locking of a weakly coupled
 pair. The [phase tutorial](../learn/phase.md) explains these ideas and
-shows how to compute them in Python. Use **Phase response** and **H
-function** in the desktop Analysis window to inspect the adjoint and
-interaction function.
+shows how to compute them in Python and at the command window. Use
+**Phase response** and **H function** in Analysis to inspect the adjoint
+and interaction function. Use [phase](../reference/phase.md) and
+[isochrons](../reference/isochrons.md) on the stored planar cycle.
 
 ## Which parameters explain the data: fitting
 

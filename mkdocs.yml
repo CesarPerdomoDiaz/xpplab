@@ -191,6 +191,8 @@ nav:
       - fourier: reference/fourier.md
       - power: reference/power.md
       - prc: reference/prc.md
+      - phase: reference/phase.md
+      - isochrons: reference/isochrons.md
       - hfun: reference/hfun.md
       - eq: reference/eq.md
       - eq all: reference/eq-all.md

@@ -123,6 +123,7 @@ nav:
       - Coding agents: agents.md
   - Learn by example:
       - Overview: learn/index.md
+      - Browser laboratory: lab/index.md
       - Neuroscience: learn/neuroscience.md
       - Ecology: learn/ecology.md
       - Chemistry: learn/chemistry.md

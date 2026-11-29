@@ -1,0 +1,37 @@
+#xpplab-browser .lab-controls {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.45rem;
+  padding: 1rem;
+}
+
+#xpplab-browser .lab-fields, #xpplab-browser .lab-plots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+#xpplab-browser .lab-plots {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+#xpplab-browser [hidden] { display: none; }
+
+#xpplab-browser input, #xpplab-browser select {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--md-default-fg-color--light);
+  border-radius: 0.2rem;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+}
+
+#xpplab-browser pre { padding: 0.55rem; background: var(--md-code-bg-color); }
+#xpplab-browser .lab-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#xpplab-browser button:disabled { cursor: default; opacity: 0.55; }
+#xpplab-browser :focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 3px; }
+#xpplab-browser figure { margin: 0; min-width: 0; }
+#xpplab-browser figcaption { margin: 0; text-align: left; font-weight: 600; }
+#xpplab-browser figcaption span { display: block; font-size: 0.72em; font-weight: normal; }
+#xpplab-browser canvas { display: block; width: 100%; height: 13rem; }

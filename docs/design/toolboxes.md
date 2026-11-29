@@ -17,6 +17,15 @@ compatible XPP Lab versions, typed input fields, result columns and
 paths to example models. Duplicate identifiers and incompatible
 versions are reported in the list.
 
+The experimental `xpplab._toolboxes` discovery reads
+`xpplab-toolbox.json` from the distribution's `.dist-info` directory.
+Each manifest declares `api`, `id`, `xpplab_min`, `xpplab_before`,
+`inputs` and `columns`. The minimum is inclusive and the upper bound is
+exclusive. Input values can describe numbers, integers, booleans and
+stored column names. Discovery does not import an entry point. Explicit
+activation imports it into the current Python process. Incompatible or
+duplicate entries remain visible with diagnostics and refuse activation.
+
 Show the distribution name, version and project URL when enabling a
 new toolbox. The user explicitly enables the locally installed package.
 Activation runs third-party code with the permissions of the console

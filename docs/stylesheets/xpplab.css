@@ -119,3 +119,25 @@
   display: block;
   margin: 0 auto;
 }
+
+.md-typeset .gallery-filter:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .4rem .6rem;
+  margin-block: 1rem;
+}
+
+.md-typeset .gallery-filter input {
+  flex: 1 1 12rem;
+  max-width: 100%;
+  border: 1px solid var(--md-default-fg-color--light);
+  border-radius: .2rem;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  padding: .35rem .55rem;
+}
+
+.md-typeset .grid.cards.gallery li[hidden] {
+  display: none;
+}

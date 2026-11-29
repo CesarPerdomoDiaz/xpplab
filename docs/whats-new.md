@@ -3,8 +3,7 @@
 [Check the latest stable release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest)
 to compare versions and download an update. The
 [release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
-has older packages and checksums. In the desktop app, open
-**Help > Check for updates** to see the installed version and this history.
+has older packages and checksums.
 
 ## Not released yet
 

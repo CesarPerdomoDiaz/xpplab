@@ -17,6 +17,13 @@ press **Compute**. **Use initial values** copies the current initial
 values into the form. **Approach settings** gives access to the stopping
 distance and time limit. Prepare the cycle and its adjoint before measuring.
 
+For a planar model, you can also open **Phase Plane > Phase analysis...**
+and choose **Measure phase by clicking**. Click a point to measure it
+using the current approach settings. The result opens in **Analysis**.
+Press **Esc** in the plot window to cancel a pending pick. The same menu
+opens **Phase response curves** to prepare the cycle or **Isochrons** to
+plot curves of equal phase.
+
 ## Description
 
 Enter the point in the model's variable order. The command estimates the

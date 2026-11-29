@@ -468,6 +468,34 @@ static void phase_options(App *a, bool inline_controls) {
           "pts > Monte Carlo; eq all N for more points).");
 }
 
+static void phase_tools(App *a) {
+  PhasePlane *p = &a->pp;
+  if (Button("Phase analysis...")) igOpenPopup_Str("phase_analysis", 0);
+  Tooltip("Prepare a planar cycle, measure phase at a point, or draw isochrons.");
+  if (igBeginPopup("phase_analysis", 0)) {
+    bool can_pick = a->have_traj && p->xvar != p->yvar;
+    igBeginDisabled(!can_pick);
+    if (igMenuItem_Bool("Measure phase by clicking", NULL, p->pick_phase, true)) {
+      p->pick_phase = !p->pick_phase;
+      if (p->pick_phase) a->an.phase_result[0] = '\0';
+    }
+    igEndDisabled();
+    if (!can_pick) igTextDisabled("Run the model and choose different plot axes.");
+    igSeparator();
+    int tool = -1;
+    if (igMenuItem_Bool("Phase response curves", NULL, false, true)) tool = AN_PRC;
+    if (igMenuItem_Bool("Phase of a point", NULL, false, true)) tool = AN_PHASE;
+    if (igMenuItem_Bool("Isochrons", NULL, false, true)) tool = AN_ISOCHRONS;
+    if (tool >= 0) {
+      p->pick_phase = false;
+      a->an.tool = tool;
+      a->show_analysis = true;
+      snprintf(a->focus, sizeof a->focus, "analysis");
+    }
+    igEndPopup();
+  }
+}
+
 void ui_phase_plot(App *a) {
   PhasePlane *p = &a->pp;
   ImGuiStyle *style = igGetStyle();
@@ -520,10 +548,23 @@ void ui_phase_plot(App *a) {
   } else {
     phase_options(a, true);
   }
+  if (a->nvars == 2) {
+    phase_same_line("Phase analysis...", button);
+    phase_tools(a);
+  }
   phase_same_line("Export...", button);
   ui_export_button(a, FIG_PHASE);
   phase_same_line("Annotate...", button);
   ui_notes_menu(a, FIG_PHASE);
+
+  if (p->pick_phase && (!a->have_traj || p->xvar == p->yvar ||
+                       (igIsWindowFocused(0) && igIsKeyPressed_Bool(ImGuiKey_Escape, false))))
+    p->pick_phase = false;
+  if (p->pick_phase) {
+    TextWrapped("Click a point to measure phase on the stored cycle. Esc cancels.");
+    if (a->an.phase_result[0] && a->an.phase_run_serial == a->run_serial)
+      TextWrapped(a->an.phase_result);
+  }
 
   if (ImPlot_BeginPlot("##phase", V2(-1, -1), ImPlotFlags_NoTitle)) {
     ImPlotRect_c lim;
@@ -583,13 +624,22 @@ void ui_phase_plot(App *a) {
     }
     if (p->show_equilibria) draw_equilibria(a);
 
-    /* A click without dragging starts a trajectory there. */
-    if (p->click_to_start && !app_note_armed(a, FIG_PHASE) && ImPlot_IsPlotHovered() &&
+    /* An explicit phase pick takes precedence over click-to-start. */
+    if ((p->pick_phase || p->click_to_start) && !app_note_armed(a, FIG_PHASE) &&
+        ImPlot_IsPlotHovered() &&
         igIsMouseReleased_Nil(ImGuiMouseButton_Left)) {
       ImVec2_c drag = igGetMouseDragDelta(ImGuiMouseButton_Left, 0);
       if (fabsf(drag.x) < 3 && fabsf(drag.y) < 3) {
         ImPlotPoint_c m = ImPlot_GetPlotMousePos(ImAxis_X1, ImAxis_Y1);
-        app_click_start(a, m.x, m.y);
+        if (p->pick_phase) {
+          double point[2];
+          point[p->xvar] = m.x;
+          point[p->yvar] = m.y;
+          if (app_asymptotic_phase(a, point, a->an.phase_delta, a->an.phase_tmax))
+            p->pick_phase = false;
+        } else {
+          app_click_start(a, m.x, m.y);
+        }
       }
     }
     ui_notes_draw(a, FIG_PHASE);

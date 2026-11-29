@@ -56,6 +56,7 @@ typedef struct {
 typedef struct {
   int xvar, yvar; /* indices of state variables */
   bool nullclines, dirfield, click_to_start, click_keep, show_equilibria;
+  bool pick_phase;
   double xlo, xhi, ylo, yhi; /* the window the nullclines were computed for */
   float *ncx, *ncy;          /* segments (x1,y1,x2,y2) */
   int ncx_n, ncy_n;

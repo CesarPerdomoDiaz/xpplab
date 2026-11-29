@@ -444,6 +444,7 @@ static bool load_engine(App *a) {
   a->pp.xvar = 0;
   a->pp.yvar = a->nvars > 1 ? 1 : 0;
   a->pp.nc_dirty = true;
+  a->pp.pick_phase = false;
   a->pp.fr_steps = 0; /* the Freeze form starts afresh for this model */
   /* Start the phase plane where the model file says (@ xp, yp, xlo, ...),
      as XPPAUT does. XP and YP count columns from 1; 0 means time. */

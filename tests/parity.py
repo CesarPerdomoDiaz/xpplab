@@ -251,6 +251,11 @@ def cases(fx, shipped):
         expect=[r"Equilibrium \(saddle\)", r"manifolds drawn"],
         files={"phase.svg": svg_ok, "phase.png": png_ok, "time.svg": svg_ok},
         frames=20)
+    add("phase_export_blank", "a blank draft invalidates the previous phase plot",
+        "lecar.ode", ["show phase"],
+        then=["new blank", "export {out}/closed-phase.svg phase"],
+        expect=[r"error: show the phase-plane first, then export it\."],
+        allow_errors=True, documents=True)
     # A PNG is the figure as it is on the screen: the Time Series shares its
     # place with the Phase Plane, so it is brought forward first.
     add("time_png", "the time series as a PNG", "lecar.ode", ["run", "show time"],

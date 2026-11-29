@@ -204,7 +204,10 @@ To do:
       The desktop and batch command windows can measure planar phase
       and plot isochrons of a stored cycle, with exact Python replay.
       The Phase Plane offers direct access to both tools and point picking.
-      Graphical preparation of a selected cycle remains open.
+      The native `phase_model` command plots interaction functions,
+      classifies phase locks and supports CSV export and Python replay.
+      Graphical preparation of a selected cycle and comparison with a
+      full coupled-system simulation remain open.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
@@ -251,4 +254,5 @@ To do:
 - [ ] XPP Lab in the browser, with nothing to install. The
       [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
       runs Morris–Lecar in Chrome and matches the native stored values bit for bit.
+      The [browser design](docs/design/browser.md) records the next checks.
 - [ ] An index of toolboxes that install with pip and appear in the app

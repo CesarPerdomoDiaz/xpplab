@@ -38,7 +38,11 @@ jobs:
           cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF
           cmake --build build
           cd build && cpack
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - name: Install, upgrade and uninstall the Windows package
+        shell: pwsh
         timeout-minutes: 10
         run: |
           python tests/installer_check.py build/XPPLab-Windows-x64.exe engine/xppaut/ode/lecar.ode --required

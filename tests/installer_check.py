@@ -85,11 +85,17 @@ def check(ok, what):
     print("ok: " + what)
 
 
+def native_path(path):
+    # On MSYS2 the temp directory can keep forward slashes. NSIS requires
+    # a native absolute path for its /D option and registered commands.
+    return os.path.normpath(os.path.abspath(path))
+
+
 def silent_install(*options, target=None, expected=0):
     # NSIS wants /D= last and unquoted, so the command line is a string.
     cmd = f'"{installer}" /S ' + " ".join(options)
     if target is not None:
-        cmd += f" /D={target}"
+        cmd += f" /D={native_path(target)}"
     r = subprocess.run(cmd, capture_output=True, timeout=300)
     check(r.returncode == expected,
           f"the silent install ({options}, {target}) exits {expected} (got {r.returncode})")
@@ -173,14 +179,14 @@ def round_inner(assoc, desktop_shortcut):
             check(not (target / "xpplab").exists(), "wheel-only files are excluded")
             now = state()
             check(now["uninstall"], "it is listed under Installed apps")
-            check(read(UNINSTALL, "InstallLocation") == str(target),
+            check(read(UNINSTALL, "InstallLocation") == native_path(target),
                   "the listing records the folder")
             check(now["start"], "the Start menu entry exists")
             check(now["desktop"] == (before["desktop"] or desktop_shortcut),
                   "the desktop shortcut exists only when asked for")
             if assoc:
                 cmd = read(PROGID + r"\shell\open\command")
-                check(now["open_with"] == "" and cmd == f'"{exe}" "%1"',
+                check(now["open_with"] == "" and cmd == f'"{native_path(exe)}" "%1"',
                       "the .ode Open with entry points to the installed app")
             else:
                 check(not now["progid"] and now["open_with"] == before["open_with"],
@@ -196,7 +202,8 @@ def round_inner(assoc, desktop_shortcut):
                     silent_install(expected=2)
                     winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "0.0.0")
                 silent_install()
-                check(state() == now and read(UNINSTALL, "InstallLocation") == str(target),
+                check(state() == now and
+                      read(UNINSTALL, "InstallLocation") == native_path(target),
                       "an upgrade reuses the custom folder and preserves optional entries")
                 check(read(UNINSTALL, "DisplayVersion") not in ("0.0.0", "99.0.0"),
                       "the upgrade records its installed version")

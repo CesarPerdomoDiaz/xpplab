@@ -5,16 +5,35 @@ to compare versions and download an update. The
 [release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
 has older packages and checksums.
 
-## Not released yet
+## 0.2.0
 
-In the source on GitHub, for the next release.
+**Phase analysis.** Python and MCP expose asymptotic phase, planar
+isochrons and the phase reduction of two weakly coupled oscillators. The
+desktop Analysis window can measure the phase of a point and plot
+isochrons against the stored orbit. Its commands can prepare the adjoint
+of a known period, export analysis tables and save reproducible Python
+sessions. The [phase lesson](https://cesarperdomodiaz.github.io/xpplab/learn/phase/)
+includes an interactive radial clock and a tested Jupyter notebook.
+Desktop phase locking and graphical cycle selection remain in development.
+
+**Desktop layout.** The toolbar wraps at narrow widths and the Workspace
+keeps the selected section when it switches to a menu. Phase Plane
+controls wrap or move into **Plot options**. The two nullclines use
+different colors and stroke weights, including in SVG export.
+
+**Website.** The searchable gallery retains existing model links. The
+homepage points to each platform's installation guide, respects reduced
+motion and links to the Morris–Lecar classroom sequence.
 
 **Installation.** A per-user Windows installer can add a desktop shortcut
 and register XPP Lab in the **Open with** menu for models. It upgrades the
 existing installation in place. The portable ZIP remains available.
 On x86-64 Linux, the desktop application also ships as one AppImage file.
+Windows setup checks for locked executables and DLLs before copying files
+during an upgrade. Help shows the installed version and links to the stable
+downloads. Updates are installed manually.
 
-**Documentation to the standard of MATLAB's.**
+**Reference and Help.**
 
 - Every command of the app has a reference page: every form, worked
   examples with their numbers, each setting, the mathematics, and what to

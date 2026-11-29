@@ -6,13 +6,14 @@ commands beyond the ones below.
 
 | Your computer | Download |
 |---|---|
-| Windows 10 or 11, 64-bit | [Latest release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) for the installer if listed, or the [portable ZIP](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) |
+| Windows 10 or 11, 64-bit | [Per-user installer](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.exe) or [portable ZIP](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) |
 | macOS 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-macOS.dmg) |
-| Linux, x86-64 | [Latest release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) for the AppImage if listed, or the [tarball](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) |
+| Linux, x86-64 | [AppImage](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.AppImage) or [tarball](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) |
 
-These links always give the newest release. Every release, with its notes
-and checksums, is on the
-[releases page](https://github.com/CesarPerdomoDiaz/xpplab/releases).
+These links give the latest stable release. To check the downloaded file,
+use its [SHA-256 checksum](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/SHA256SUMS).
+Older packages and their release notes are in the
+[release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases).
 
 The apps are not yet signed with a paid certificate (an Authenticode
 certificate on Windows, Apple's notarization on macOS). That is why

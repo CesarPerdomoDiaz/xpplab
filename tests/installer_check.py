@@ -9,6 +9,7 @@ The release workflow requires an installer and a working display.
 import argparse
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,8 @@ parser.add_argument("installer", type=Path)
 parser.add_argument("model", type=Path)
 parser.add_argument("--required", action="store_true")
 parser.add_argument("--previous", type=Path, help="install this older package before the upgrade test")
+parser.add_argument("--version", help="expected version in Installed apps")
+parser.add_argument("--phase-model", type=Path, help="run the installed radial-clock phase analysis")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
 if not Path(installer).exists():
@@ -209,6 +212,24 @@ def open_model(exe, work):
     return True
 
 
+def measure_phase(exe, work):
+    shot, log = work / "phase.png", work / "phase.log"
+    env = dict(os.environ, PATH=os.pathsep.join(
+        str(Path(os.environ["SystemRoot"]) / part) for part in ("System32", "")),
+        XPPLAB_DOCUMENTS=str(work))
+    result = subprocess.run([
+        str(exe), str(args.phase_model.resolve()),
+        "--cmd", "set total=6.283185307179586 dt=0.015707963267948967",
+        "--cmd", "run", "--cmd", "prc stored", "--cmd", "phase 0 0.8",
+        "--screenshot", str(shot), "--log", str(log), "--frames", "8",
+    ], cwd=work, env=env, capture_output=True, timeout=120)
+    check(result.returncode == 0 and shot.is_file() and log.is_file(),
+          "the installed app renders native phase analysis")
+    phase = re.search(r"Asymptotic phase ([0-9.eE+-]+) cycles", log.read_text(encoding="utf-8"))
+    check(phase and abs(float(phase[1]) - 0.25) < 2e-4,
+          "the installed radial clock measures one quarter of a cycle")
+
+
 def round_(assoc, desktop_shortcut):
     other = "XPPLabTest.other"
     created_ode = assoc and not exists(ODE)
@@ -271,7 +292,12 @@ def round_inner(assoc, desktop_shortcut):
                       "an upgrade reuses the custom folder and preserves optional entries")
                 check(read(UNINSTALL, "DisplayVersion") not in (None, previous_version, "99.0.0"),
                       "the upgrade records its installed version")
+            if args.version:
+                check(read(UNINSTALL, "DisplayVersion") == args.version,
+                      f"Installed apps reports {args.version}")
             opened = open_model(exe, work)
+            if opened and assoc and args.phase_model:
+                measure_phase(exe, work)
         finally:
             uninstaller = target / "Uninstall.exe"
             if uninstaller.exists():

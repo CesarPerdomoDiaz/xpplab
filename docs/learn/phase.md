@@ -151,3 +151,50 @@ same. The [phase notebook](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/
 checks both predictions and produces the plots above. See the
 [Python analysis guide](../python/analysis.md#asymptotic-phase-isochrons-and-phase-reduction)
 for method and export options.
+
+## When the clocks have different frequencies
+
+Let \(\delta\) be the angle of the second clock minus the angle of the
+first, in radians. If the uncoupled frequencies differ by
+\(\Delta\omega\), weak symmetric diffusion of strength \(\kappa\) gives
+\(\dot\delta=\Delta\omega-2\kappa\sin\delta\). A stable lock has zero
+drift with a negative slope. For \(0\le\Delta\omega<2\kappa\) it is at
+\(\arcsin(\Delta\omega/(2\kappa))\). At \(\Delta\omega=2\kappa\) the
+stable and unstable locks meet. Above that threshold the phase drifts.
+
+<section class="phase-clock" data-phase-lock hidden aria-label="Interactive phase locking">
+  <div class="phase-clock__controls">
+    <label>Frequency difference <span data-lock-value="detuning" aria-hidden="true"></span>
+      <input data-lock="detuning" type="range" min="0" max="0.05" step="0.001" value="0.018">
+    </label>
+    <label>Coupling strength <span data-lock-value="coupling" aria-hidden="true"></span>
+      <input data-lock="coupling" type="range" min="0.005" max="0.03" step="0.001" value="0.015">
+    </label>
+  </div>
+  <canvas width="560" height="260" role="img" aria-label="Angular drift against phase difference. A filled point marks a stable lock. An open point marks an unstable lock."></canvas>
+  <output aria-live="polite"></output>
+</section>
+
+Download [coupled-clocks.ode](files/coupled-clocks.ode) and open it in
+XPP Lab. This model integrates all four Cartesian states. The auxiliary
+`lag` wraps the angular difference into cycles from −0.5 to 0.5.
+
+1. Press **Run** and open **Time Series**. Plot `LAG` against time.
+   With `DW=0.018` and `KAPPA=0.015`, the clocks approach a constant
+   difference of about 0.102 cycles.
+2. Set `DW=0.036` in **Workspace > Parameters** and run again. The jumps in
+   `LAG` mark crossings of the wrap boundary. The second clock continues
+   gaining phase.
+3. With `DW=0.036`, increase `KAPPA` until a stable lock returns. Compare
+   the threshold in the full run with \(\Delta\omega/2\).
+
+```python
+import xpplab as xs
+
+with xs.load("coupled-clocks.ode") as pair:
+    locked = pair.run(dw=0.018)
+    drifting = pair.run(dw=0.036)
+
+print(locked["LAG"][-1])  # about 0.102 cycles
+drifting.plot("LAG")
+```

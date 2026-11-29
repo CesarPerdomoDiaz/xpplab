@@ -206,6 +206,71 @@ static bool source_item(const XppOdeSource *view, const char *prefix,
   return false;
 }
 
+static void scalar_patches(void) {
+  const char text[] = "# cafe\r\nparam Rate = .5, k=10\ninitial x=1\r\n"
+                      "x'=Rate*x*(1-x/k)\nset slow {rate=.25}\ndone";
+  const char changed[] = "# cafe\r\nparam Rate = 2.25e-1, k=10\ninitial x=1\r\n"
+                         "x'=Rate*x*(1-x/k)\nset slow {rate=.25}\ndone";
+  fixture = "reversible parameter patch";
+  XppOdeSource *view = round_trip(text, sizeof text - 1);
+  XppOdeSource *edited, *undone, *redone, *rejected;
+  XppOdePatch *patch, *undo, *redo, *again, *unused;
+  CHECK(xpp_ode_scalar_patch(view, 8, XPP_ODE_PARAMETER, "RATE", "2.25e-1", &patch)
+        == XPP_ODE_EDIT_OK);
+  CHECK(xpp_ode_patch_apply(view, 9, patch, &rejected, &unused) == XPP_ODE_EDIT_STALE);
+  CHECK(!rejected && !unused);
+  CHECK(xpp_ode_patch_apply(view, 8, patch, &edited, &undo) == XPP_ODE_EDIT_OK);
+  CHECK(edited->length == sizeof changed - 1);
+  CHECK(memcmp(edited->bytes, changed, edited->length) == 0);
+  CHECK(memcmp(view->bytes, text, view->length) == 0);
+  CHECK(xpp_ode_patch_apply(edited, 9, undo, &undone, &redo) == XPP_ODE_EDIT_OK);
+  CHECK(undone->length == sizeof text - 1 && memcmp(undone->bytes, text, undone->length) == 0);
+  CHECK(xpp_ode_patch_apply(undone, 10, redo, &redone, &again) == XPP_ODE_EDIT_OK);
+  CHECK(redone->length == sizeof changed - 1 && memcmp(redone->bytes, changed, redone->length) == 0);
+  xpp_ode_patch_free(patch);
+  xpp_ode_patch_free(undo);
+  xpp_ode_patch_free(redo);
+  xpp_ode_patch_free(again);
+  xpp_ode_source_free(edited);
+  xpp_ode_source_free(undone);
+  xpp_ode_source_free(redone);
+  CHECK(xpp_ode_scalar_patch(view, 10, XPP_ODE_INITIAL, "X", "1", &patch)
+        == XPP_ODE_EDIT_UNCHANGED && !patch);
+  CHECK(xpp_ode_scalar_patch(view, 10, XPP_ODE_INITIAL, "x", "-.125", &patch)
+        == XPP_ODE_EDIT_OK);
+  CHECK(xpp_ode_patch_apply(view, 10, patch, &edited, &undo) == XPP_ODE_EDIT_OK);
+  expected_field(edited, 2, 0, "x", "-.125");
+  xpp_ode_patch_free(patch);
+  xpp_ode_patch_free(undo);
+  xpp_ode_source_free(edited);
+  CHECK(xpp_ode_scalar_patch(view, 8, XPP_ODE_PARAMETER, "rate", "1e999", &patch)
+        == XPP_ODE_EDIT_INVALID && !patch);
+  CHECK(xpp_ode_scalar_patch(view, 8, XPP_ODE_PARAMETER, "k",
+                            "00000000000000000000000000000000000000001", &patch)
+        == XPP_ODE_EDIT_INVALID && !patch);
+  xpp_ode_source_free(view);
+
+  static const struct {
+    const char *text;
+    XppOdeKind kind;
+    XppOdeEditResult result;
+  } refusals[] = {
+    {"par x=1\nPARAMETER X=2\ndone\n", XPP_ODE_PARAMETER, XPP_ODE_EDIT_AMBIGUOUS},
+    {"par x=1\npara x=2\ndone\n", XPP_ODE_PARAMETER, XPP_ODE_EDIT_AMBIGUOUS},
+    {"par x=1\n#include constants.inc\ndone\n", XPP_ODE_PARAMETER, XPP_ODE_EDIT_AMBIGUOUS},
+    {"init x=1\nX(0)=2\ndone\n", XPP_ODE_INITIAL, XPP_ODE_EDIT_AMBIGUOUS},
+    {"x(0)=2*pi\ndone\n", XPP_ODE_INITIAL, XPP_ODE_EDIT_INVALID},
+    {"par y=1\ndone\n", XPP_ODE_PARAMETER, XPP_ODE_EDIT_NOT_FOUND}
+  };
+  for (size_t i = 0; i < sizeof refusals / sizeof refusals[0]; i++) {
+    fixture = refusals[i].text;
+    view = round_trip(fixture, strlen(fixture));
+    CHECK(xpp_ode_scalar_patch(view, 10, refusals[i].kind, "x", "3", &patch)
+          == refusals[i].result && !patch);
+    xpp_ode_source_free(view);
+  }
+}
+
 static void model_file(const char *path) {
   FILE *file = fopen(path, "rb");
   fixture = path;
@@ -241,6 +306,7 @@ int main(int argc, char **argv) {
   scalar_statements();
   opaque_boundaries();
   source_limits();
+  scalar_patches();
   for (int i = 1; i < argc; i++) model_file(argv[i]);
   printf("ODE source: scalar and opaque fixtures, %d shipped files preserved\n", argc - 1);
   return 0;

@@ -2,9 +2,8 @@ name: PyPI
 
 # Publishes a release's wheels to PyPI, so that `pip install xpplab`
 # works. PyPI trusts this workflow itself (trusted publishing): no PyPI
-# token is stored anywhere. release.yml starts it for the tag it has just
-# released (a release it publishes cannot trigger this workflow); it also
-# runs when a release is published by hand, and by hand for a given tag.
+# token is stored anywhere. It runs when the verified GitHub release is
+# published. A maintainer can also dispatch it for an existing release.
 on:
   release:
     types: [published]
@@ -37,9 +36,15 @@ jobs:
           for i in $(seq 1 30); do
             rm -rf dist && mkdir dist
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.whl' --dir dist || true
-            [ "$(ls dist/*.whl 2>/dev/null | wc -l)" -ge 3 ] && break
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir dist || true
+            [ "$(ls dist/*.whl 2>/dev/null | wc -l)" -eq 3 ] && [ -s dist/SHA256SUMS ] && break
             sleep 20
           done
           ls -la dist
-          [ "$(ls dist/*.whl | wc -l)" -ge 3 ] || { echo "::error::$TAG has fewer than three wheels"; exit 1; }
+          cd dist
+          grep -E '^[a-f0-9]{64}  [A-Za-z0-9_.-]+\.whl$' SHA256SUMS > wheel-checksums
+          [ "$(wc -l < wheel-checksums)" -eq 3 ] && [ "$(ls ./*.whl | wc -l)" -eq 3 ] || exit 1
+          cmp <(cut -c 67- wheel-checksums | sort) <(printf '%s\n' ./*.whl | cut -c 3- | sort)
+          sha256sum --check wheel-checksums
+          rm SHA256SUMS wheel-checksums
       - uses: pypa/gh-action-pypi-publish@release/v1

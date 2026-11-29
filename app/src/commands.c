@@ -89,6 +89,7 @@ const CommandInfo app_command_table[] = {
     {"locus", "gain LO HI [N]", "Root locus of the closed loop over a gain, a state or a parameter.", NULL, NEED_MODEL, "locus gain LO HI [N]: the poles of A - g B K for N gains g (K from poles). locus feedback INPUT STATE LO HI [N] feeds one state back; locus par P LO HI [N] follows the equilibrium as P changes (export F.csv locus saves it)."},
     {"open", "FILE", "Open a model file.", NULL, NEED_NONE},
     {"new", NULL, "Start a new model from a template.", NULL, NEED_NONE},
+    {"builder", "PAR|INIT|UNDO|REDO|WRITE", "Edit or export the model source in the editor.", NULL, NEED_NONE},
     {"save", NULL, "Save the model in the editor and reload it.", NULL, NEED_NONE},
     {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
     {"script", "FILE.py", "Save the session as a Python script that repeats it.", NULL, NEED_NONE},
@@ -1835,6 +1836,28 @@ void app_command(App *a, const char *line_in) {
       app_log(a, "Write: open FILE.ode (File > Open... chooses one)");
   } else if (!strcmp(cmd, "new")) {
     app_new_model(a);
+  } else if (!strcmp(cmd, "builder")) {
+    char *action = next_word(&rest);
+    if (!action) {
+      a->show_editor = true;
+      snprintf(a->focus, sizeof a->focus, "editor");
+      return;
+    }
+    if (!strcmp(action, "par") || !strcmp(action, "init")) {
+      char *name = next_word(&rest), *value = next_word(&rest);
+      if (name && value && !*skip_space(rest)) {
+        app_builder_edit(a, action[0] == 'p' ? XPPE_SOURCE_PARAMETER : XPPE_SOURCE_INITIAL,
+                         name, value);
+        return;
+      }
+    } else if ((!strcmp(action, "undo") || !strcmp(action, "redo")) && !*skip_space(rest)) {
+      app_builder_history(a, action[0] == 'r');
+      return;
+    } else if (!strcmp(action, "write") && *skip_space(rest)) {
+      app_builder_write(a, skip_space(rest));
+      return;
+    }
+    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder undo, builder redo or builder write FILE.ode");
   } else if (!strcmp(cmd, "save")) {
     char *p = skip_space(rest);
     if (*p)

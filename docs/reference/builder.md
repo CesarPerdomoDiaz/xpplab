@@ -1,0 +1,98 @@
+# builder
+
+Edit the scalar declarations in the `.ode` source draft.
+
+## Syntax
+
+```
+builder
+builder par NAME VALUE
+builder init NAME VALUE
+builder undo
+builder redo
+builder write FILE.ode
+```
+
+In the **Editor**, open **Model builder**, enter a value and press Enter.
+The source below the form shows the edit. Press **Apply** to reload the
+model and simulate it, or use **Undo source edit** and **Redo source edit**.
+
+## Description
+
+The builder edits an existing parameter or initial condition exactly
+where it is declared. It keeps the rest of the source, including comments,
+spacing and opaque statements. `builder write` writes a copy of the draft
+and leaves the original file and loaded model in place.
+
+## Examples
+
+### Change the growth rate of a logistic model
+
+From a model with `par rate=.5, carrying=3` and `init x=1`, set the growth
+rate and starting population before opening the exported model.
+
+```
+builder par rate 1.25
+builder init x .75
+builder write logistic-edited.ode
+open logistic-edited.ode
+```
+
+```python
+with xs.ModelBuilder.from_file("logistic.ode") as draft:
+    draft.par(rate=1.25)
+    draft.init(x=.75)
+    with draft.model() as model:
+        population = model.run()
+```
+
+## Settings
+
+Names ignore case. Use a finite decimal value in the source form,
+including scientific notation such as `1.25e-2`.
+
+## Results
+
+The editor shows the modified draft and marks it as dirty. Each accepted
+edit, undo, redo and export is written to the saved Python session.
+
+## More about
+
+A manual source edit starts a new undo history when the builder next
+reads it. Undo then operates only on changes made by the builder to that
+source revision.
+
+## Tips
+
+Use the source editor to add new declarations or change equations.
+Use the builder when a parameter or initial value already has a unique
+numeric declaration. To inspect another copy, export the current draft
+before opening a different model.
+
+## Algorithms
+
+The source reader locates the selected value by byte span. The same C
+patch implementation serves the editor and Python's `ModelBuilder`.
+An inverse patch restores the original bytes.
+
+## When it fails
+
+| Problem | What to do |
+| --- | --- |
+| Duplicate declaration or opaque source may define the value | Resolve the declaration explicitly in the source editor. |
+| Expression used as an initial value | Edit the expression in the source editor. |
+| Embedded NUL bytes | Read or export the original bytes in Python. The desktop text buffer shows only the prefix it can display. |
+
+## References
+
+See the [model-builder design](../design/model-builder.md) for the source
+formats and edit rules.
+
+## See also
+
+- [new](new.md), [save](save.md) and the [ODE format](../manual/odefile.md).
+- [Python API](../python/reference.md#model-source-editing).
+
+## Version history
+
+Added during XPP Lab 0.3.0 development.

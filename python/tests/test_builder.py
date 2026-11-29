@@ -5,6 +5,41 @@ import pytest
 import xpplab as xs
 
 
+def test_insertion_from_blank_and_engine_validation():
+    with xs.ModelBuilder() as draft:
+        for line in ("x'=-k*x", "par k=1", "init x=2", "aux square=x^2", "@ total=2",
+                     "@ dt=.025", "@ meth=rungekutta"):
+            assert draft.insert(line)
+        with draft.model() as model:
+            out = model.run()
+            assert out["X"][-1] == pytest.approx(2 * math.exp(-2), rel=1e-6)
+            assert out["SQUARE"][-1] == pytest.approx(4 * math.exp(-4), rel=1e-6)
+
+
+def test_insertion_preserves_bytes_and_refuses_ambiguous_source():
+    original = b"# mixed endings\nx'=-x\r\nDoNe\ntrailing opaque text"
+    with xs.ModelBuilder(original) as draft:
+        assert draft.insert("init x=1")
+        inserted = original.replace(b"DoNe", b"init x=1\r\nDoNe")
+        assert draft.source_bytes == inserted
+        for invalid in ("init X=2", "par x=2", "y'=0\npar injected=1", "@ total=1, dt=.02",
+                        "par bad=1e999"):
+            with pytest.raises(xs.EngineError):
+                draft.insert(invalid)
+            assert draft.source_bytes == inserted
+        assert draft.undo() and draft.source_bytes == original
+        assert draft.redo() and draft.source_bytes == inserted
+
+    with xs.ModelBuilder("x'=-x") as draft:
+        assert draft.insert("init x=1")
+        assert draft.source_bytes == b"x'=-x\ninit x=1\n"
+        assert draft.undo() and draft.source_bytes == b"x'=-x"
+
+    with xs.ModelBuilder("#include external.ode\nx'=-x\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="opaque statement"):
+            draft.insert("par k=1")
+
+
 def test_source_edit_history_and_simulation(tmp_path):
     raw = "# café\r\nparam rate = .5, carrying=3\ninit x=1\r\nx'=rate*x*(1-x/carrying)\r\n@ dt=.01,total=2\ndone\r\nlegacy trailer".encode()
     path = tmp_path / "logistic.ode"

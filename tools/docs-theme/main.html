@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block announce %}
+  {% if config.extra.docs_version %}
+    XPP Lab {{ config.extra.docs_version }} documentation.
+  {% else %}
+    Development documentation. Features may require a development build.
+  {% endif %}
+  <a href="https://cesarperdomodiaz.github.io/xpplab/stable/">Latest stable</a> ·
+  <a href="https://cesarperdomodiaz.github.io/xpplab/versions/">All versions</a>
+{% endblock %}

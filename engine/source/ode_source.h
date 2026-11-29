@@ -78,6 +78,10 @@ XppOdeEditResult xpp_ode_expression_patch(const XppOdeSource *source, uint64_t r
                                         size_t first_line, const char *replacement,
                                         XppOdePatch **patch);
 
+/* Insert one supported declaration before a known terminator or at EOF. */
+XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revision,
+                                    const char *declaration, XppOdePatch **patch);
+
 /* Apply at the given revision and return an independent source view plus
  * an inverse patch for revision + 1. The caller advances the revision on
  * every text change, including manual edits and undo. Neither input is

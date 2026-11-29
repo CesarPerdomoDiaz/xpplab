@@ -16,6 +16,7 @@
 #include "fig.h"
 #include "help_markup.h"
 #include "ui.h"
+#include "update_check.h"
 
 static char search[64];
 
@@ -560,8 +561,10 @@ void ui_help(App *a) {
     }
     igSeparator();
   }
-  if (page && strcmp(page->name, "whats-new") == 0)
+  if (page && strcmp(page->name, "whats-new") == 0) {
     igText("Installed version %s", XPPS_VERSION);
+    update_check_panel(a);
+  }
   if (igBeginChild_Str("helpbody", V2(0, 0), 0, 0)) {
     if (page)
       render_markdown(a, page->text);

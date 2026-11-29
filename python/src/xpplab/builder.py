@@ -210,6 +210,33 @@ class ModelBuilder:
             raise ValueError("the expression contains a NUL byte")
         return self._command("xppe_model_edit_expression", line, expression.encode("utf-8"))
 
+    def insert(self, declaration: str) -> bool:
+        r"""Insert one supported declaration into the source draft.
+
+        Args:
+            declaration: One equation, map, fixed expression, auxiliary,
+                parameter, initial value, option, residual, or solver guess.
+
+        Returns:
+            True after inserting before ``done`` or at the end of the draft.
+
+        Raises:
+            EngineError: The declaration is unsupported, duplicates a name in
+                its scope, or the draft has an opaque statement.
+
+        Examples:
+            >>> with xs.ModelBuilder("done\n") as b:
+            ...     b.insert("x'=-x")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`model`][xpplab.ModelBuilder.model] for engine validation.
+        """
+        if "\0" in declaration:
+            raise ValueError("the declaration contains a NUL byte")
+        return self._command("xppe_model_insert", declaration.encode("utf-8"))
+
     def undo(self) -> bool:
         r"""Undo the most recent edit and return whether anything changed.
 

@@ -35,6 +35,7 @@
 #include "pyconsole.h"
 #include "pyfetch.h"
 #include "sbml_import.h"
+#include "update_check.h"
 #include "export.h"
 #include "gui_backend.h"
 #include "ui.h"
@@ -358,6 +359,7 @@ int main(int argc, char **argv) {
     pyconsole_poll(&app);
     pyfetch_poll(&app);
     sbml_import_poll(&app);
+    update_check_poll();
     if (frame == 4)
       for (i = 0; i < nlater; i++) {
         app_log(&app, ">> %s", later[i]);
@@ -432,6 +434,7 @@ int main(int argc, char **argv) {
 
   pyfetch_cancel(&app);
   sbml_import_stop();
+  update_check_cancel();
   pyconsole_stop(&app);
   channel_stop(&app);
   app_shutdown(&app);

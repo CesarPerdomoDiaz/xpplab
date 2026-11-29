@@ -8,21 +8,23 @@ permissions:
   actions: read
   contents: read
 
+env:
+  PUBLIC_RELEASE: https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0
+
 jobs:
   appimage-fuse:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-assets
-          path: released
-          run-id: 46268602742
-          github-token: ${{ github.token }}
-      - name: Verify the candidate AppImage
-        working-directory: released
-        run: grep -F '  XPPLab-Linux-x86_64.AppImage' SHA256SUMS | sha256sum -c -
+      - name: Download the public Linux packages
+        run: |
+          mkdir released
+          cd released
+          for asset in SHA256SUMS XPPLab-Linux-x86_64.AppImage XPPLab-Linux-x86_64.tar.gz; do
+            curl --fail --location --silent --show-error --retry 2 "$PUBLIC_RELEASE/$asset" -o "$asset"
+          done
+          grep -E '  XPPLab-Linux-x86_64\.(AppImage|tar\.gz)$' SHA256SUMS | sha256sum -c -
       - name: Launch with FUSE
         run: |
           sudo apt-get update
@@ -66,6 +68,46 @@ jobs:
           grep -F 'AUTO computed 42 points.' app.log
           "$mountpoint/usr/lib/xpplab/xpplab-batch" "$model" -c 'doc whats-new' | grep -F '/xpplab/whats-new'
           sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$model" xvfb-run -a "$appimage"
+      - name: Open the public Linux tarball
+        run: |
+          root=$(mktemp -d)
+          tar -xzf released/XPPLab-Linux-x86_64.tar.gz -C "$root"
+          cd "$root/XPPLab-Linux-x86_64"
+          XPPLAB_DOCUMENTS="$root" xvfb-run -a ./xpplab examples/lecar.ode --cmd 'auto steady iapp' \
+            --screenshot "$root/tarball.png" --log "$root/tarball.log" --frames 10
+          test -s "$root/tarball.png"
+          grep -F 'XPP Lab 0.2.0' "$root/tarball.log"
+          grep -F 'AUTO computed 42 points.' "$root/tarball.log"
+
+  macos-dmg:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open the public macOS disk image
+        run: |
+          root=$(mktemp -d)
+          model="$GITHUB_WORKSPACE/engine/xppaut/ode/lecar.ode"
+          cd "$root"
+          for asset in SHA256SUMS XPPLab-macOS.dmg; do
+            curl --fail --location --silent --show-error --retry 2 "$PUBLIC_RELEASE/$asset" -o "$asset"
+          done
+          grep -F '  XPPLab-macOS.dmg' SHA256SUMS | shasum -a 256 -c -
+          yes | hdiutil attach XPPLab-macOS.dmg -mountpoint "$root/mounted" -nobrowse -readonly
+          trap 'hdiutil detach "$root/mounted"' EXIT
+          bundle=$(ls -d "$root/mounted/"*.app | head -1)
+          exe="$bundle/Contents/MacOS/$(defaults read "$bundle/Contents/Info" CFBundleExecutable)"
+          test "$(defaults read "$bundle/Contents/Info" CFBundleShortVersionString)" = 0.2.0
+          export XPPLAB_DOCUMENTS="$root"
+          "$exe" "$model" --cmd 'auto steady iapp' --screenshot native.png --log native.log --frames 10
+          test -s native.png
+          grep -F 'AUTO computed 42 points.' native.log
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            arch -x86_64 "$exe" "$model" --cmd 'auto steady iapp' \
+              --screenshot intel.png --log intel.log --frames 10
+            test -s intel.png
+            grep -F 'AUTO computed 42 points.' intel.log
+          fi
 
   windows-standard-user:
     runs-on: windows-latest
@@ -75,16 +117,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-assets
-          path: released
-          run-id: 46268602742
-          github-token: ${{ github.token }}
       - name: Verify and install from a fresh non-administrator profile
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory released | Out-Null
+          foreach ($asset in @('SHA256SUMS', 'XPPLab-Windows-x64.exe')) {
+            Invoke-WebRequest -Uri "$env:PUBLIC_RELEASE/$asset" -OutFile "released/$asset"
+          }
           $installer = 'released\XPPLab-Windows-x64.exe'
           $hashLine = Select-String -Path released\SHA256SUMS -Pattern '  XPPLab-Windows-x64.exe$'
           if ((Get-FileHash $installer).Hash -ne ($hashLine.Line -split ' ')[0]) { throw 'Installer SHA-256 mismatch' }

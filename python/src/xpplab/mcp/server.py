@@ -77,6 +77,12 @@ At = Annotated[Optional[Dict[str, float]], Field(description=(
 Format = Annotated[str, Field(description="'png' or 'svg'.")]
 Show = Annotated[bool, Field(description=(
     "Also return the PNG image itself, so you can look at it."))]
+CycleTransient = Annotated[Optional[float], Field(description=(
+    "Time to settle on the cycle before measuring it (default: total)."))]
+CycleVariable = Annotated[Optional[str], Field(description=(
+    "Variable whose crossings measure the period (default: the first)."))]
+CyclePeriod = Annotated[Optional[float], Field(description=(
+    "The period, if known. Otherwise it is measured from the model."))]
 
 
 def _json(result: dict) -> str:
@@ -343,6 +349,61 @@ def create_server(session: Optional[Session] = None):
         type II (advances and delays). The CSV holds phase, time and one
         column per variable."""
         return call("phase_response", model=model, values=values,
+                    parameter_set=parameter_set, transient=transient,
+                    variable=variable, period=period)
+
+    @tool
+    def asymptotic_phase(
+            model: ModelArg,
+            point: Annotated[Union[List[float], Dict[str, float]], Field(description=(
+                "State in variable order or by name. Omitted variables keep their initial values."))],
+            delta: Annotated[float, Field(description="Distance to the cycle at which to stop.")] = 0.02,
+            tmax: Annotated[float, Field(description="Maximum approach time in model units.")] = 100.0,
+            values: Values = None, parameter_set: ParameterSet = None,
+            transient: CycleTransient = None, variable: CycleVariable = None,
+            period: CyclePeriod = None,
+    ) -> str:
+        """Find the phase a point approaches on a stable limit cycle. Returns
+        phase in cycles from the first stored point and the approach time."""
+        return call("asymptotic_phase", model=model, point=point, delta=delta,
+                    tmax=tmax, values=values, parameter_set=parameter_set,
+                    transient=transient, variable=variable, period=period)
+
+    @tool
+    def isochrons(
+            model: ModelArg,
+            count: Annotated[int, Field(description="Number of equally spaced phases.")] = 12,
+            length: Annotated[float, Field(description="Maximum arc length per side.")] = 1.0,
+            max_points: Annotated[int, Field(description="Maximum points per curve.")] = 600,
+            max_periods: Annotated[int, Field(description="Backward periods. Zero uses 100.")] = 0,
+            offset: Annotated[float, Field(description="Seed radius. Zero uses 1e-4.")] = 0.0,
+            spacing: Annotated[float, Field(description="Target point gap. Zero uses length/100.")] = 0.0,
+            values: Values = None, parameter_set: ParameterSet = None,
+            transient: CycleTransient = None, variable: CycleVariable = None,
+            period: CyclePeriod = None,
+    ) -> str:
+        """Compute planar isochrons of an autonomous stable limit cycle.
+        Returns their CSV and the transverse Floquet multiplier. Plot the
+        two state columns against each other. NaN rows separate curves."""
+        return call("isochrons", model=model, count=count, length=length,
+                    max_points=max_points, max_periods=max_periods, offset=offset,
+                    spacing=spacing, values=values, parameter_set=parameter_set,
+                    transient=transient, variable=variable, period=period)
+
+    @tool
+    def phase_model(
+            model: ModelArg,
+            coupling: Annotated[Union[List[str], Dict[str, str]], Field(description=(
+                "One formula per ODE variable, in model order or by name. "
+                "Missing names use zero. A prime refers to the other oscillator."))],
+            values: Values = None, parameter_set: ParameterSet = None,
+            transient: CycleTransient = None, variable: CycleVariable = None,
+            period: CyclePeriod = None,
+    ) -> str:
+        """Reduce a weakly coupled identical pair to phase dynamics. Returns
+        phase locks and stability for positive coupling, with the adjoint and
+        interaction functions in a CSV."""
+        return call("phase_model", model=model, coupling=coupling, values=values,
                     parameter_set=parameter_set, transient=transient,
                     variable=variable, period=period)
 

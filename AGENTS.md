@@ -4,6 +4,8 @@ Notes for coding agents (Codex and others) working in this repository,
 either to use XPP Lab for a dynamical-systems question or to change it.
 `CLAUDE.md` imports this file, so Claude Code reads the same rules.
 README.md has the overview and ROADMAP.md what is planned.
+See `docs/development/handover.md` for the latest development baseline,
+active integration work and verification results.
 
 XPP Lab is XPPAUT 8.0, Bard Ermentrout's ODE and AUTO bifurcation tool,
 rebuilt around its unchanged numerical code: a C engine with an API
@@ -29,7 +31,8 @@ args = ["-m", "xpplab.mcp"]
 
 Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
 `equilibria`, `continuation` (AUTO), `sweep`, `limit_cycle`,
-`phase_response`, `spectrum`, `lyapunov`, `fit`, `bvp`, the control-design
+`phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`,
+`spectrum`, `lyapunov`, `fit`, `bvp`, the control-design
 tools `linearize`, `place_poles`, `lqr`, `root_locus` and `sensitivity`
 (pass the control parameters as `inputs`), the plots
 `plot_simulation`, `plot_phase_plane`, `plot_bifurcation`, `plot_table`,

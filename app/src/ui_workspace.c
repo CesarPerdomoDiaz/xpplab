@@ -17,15 +17,23 @@ static bool matches(const char *name) {
 
 static void parameters_tab(App *a) {
   int i;
+  ImGuiStyle *style = igGetStyle();
+  const float gap = style->ItemInnerSpacing.x * 0.5f;
+  const float range_width = igCalcTextSize("..", NULL, true, -1).x +
+                            2 * style->FramePadding.x;
+  const bool inline_slider = igGetContentRegionAvail().x >= 10 * igGetFontSize();
   ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                        ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
   igSetNextItemWidth(-1);
   igInputTextWithHint("##filter", "Filter parameters...", filter, sizeof filter,
                       0, NULL, NULL);
-  if (!igBeginTable("params", 3, tf, V2(0, 0), 0)) return;
-  igTableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 80, 0);
-  igTableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 76, 0);
-  igTableSetupColumn("Slider", ImGuiTableColumnFlags_WidthStretch, 0, 0);
+  if (!igBeginTable(inline_slider ? "params" : "params_narrow",
+                    inline_slider ? 3 : 2, tf, V2(0, 0), 0)) return;
+  igTableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch,
+                     inline_slider ? 0.26f : 0.43f, 0);
+  igTableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch,
+                     inline_slider ? 0.34f : 0.57f, 0);
+  if (inline_slider) igTableSetupColumn("Slider", ImGuiTableColumnFlags_WidthStretch, 0.40f, 0);
   igTableHeadersRow();
   for (i = 0; i < a->npars; i++) {
     ParamUI *p = &a->par[i];
@@ -34,8 +42,10 @@ static void parameters_tab(App *a) {
     igPushID_Int(i);
     igTableNextRow(0, 0);
     igTableSetColumnIndex(0);
+    bool clipped = igCalcTextSize(a->pars[i], NULL, false, -1).x > igGetContentRegionAvail().x;
     igAlignTextToFramePadding();
     igTextUnformatted(a->pars[i], NULL);
+    if (clipped) Tooltip(a->pars[i]);
     igTableSetColumnIndex(1);
     igSetNextItemWidth(-1);
     if (igInputDouble("##v", &v, 0, 0, "%.6g",
@@ -44,12 +54,11 @@ static void parameters_tab(App *a) {
       if (v < p->lo) p->lo = v;
       if (v > p->hi) p->hi = v;
     }
-    igTableSetColumnIndex(2);
-    igSetNextItemWidth(-28);
-    if (igSliderScalar("##s", ImGuiDataType_Double, &v, &p->lo, &p->hi, "%.4g",
-                       0))
+    if (inline_slider) igTableSetColumnIndex(2);
+    igSetNextItemWidth(-(range_width + gap));
+    if (igSliderScalar("##s", ImGuiDataType_Double, &v, &p->lo, &p->hi, "%.4g", 0))
       app_set_param(a, i, v);
-    igSameLine(0, 2);
+    igSameLine(0, gap);
     if (igSmallButton("..")) igOpenPopup_Str("range", 0);
     Tooltip("Change the slider range.");
     if (igBeginPopup("range", 0)) {
@@ -70,28 +79,37 @@ static void parameters_tab(App *a) {
   igEndTable();
 }
 
+static bool buttons_fit(const char *first, const char *second) {
+  ImGuiStyle *style = igGetStyle();
+  return igCalcTextSize(first, NULL, true, -1).x +
+             igCalcTextSize(second, NULL, true, -1).x +
+             4 * style->FramePadding.x + style->ItemSpacing.x <=
+         igGetContentRegionAvail().x;
+}
+
 static void initial_tab(App *a) {
   int i;
   ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                        ImGuiTableFlags_ScrollY;
   static char target[128], formula[512];
-  bool go;
-  if (Button("From end of last run")) app_command(a, "ic last");
+  bool go, alongside = buttons_fit("Use last point", "From equilibrium");
+  if (Button("Use last point")) app_command(a, "ic last");
   Tooltip("Start the next run where the last one ended (XPPAUT: I L).");
-  igSameLine(0, -1);
+  if (alongside) igSameLine(0, -1);
   if (Button("From equilibrium") && a->neq > 0) {
     for (i = 0; i < a->nvars; i++) app_set_ic(a, i, a->eq[a->neq - 1].x[i]);
   }
   Tooltip("Use the last equilibrium found as the initial value.");
-  if (Button("From end, time goes on")) app_command(a, "ic shift");
+  if (Button("Continue in time")) app_command(a, "ic shift");
   Tooltip("Start where the last run ended, and let the time go on from there: "
           "the start time T0 becomes the time the run ended (XPPAUT's Initial "
           "conds > Shift, I S). It matters for models that depend on t, such "
           "as a periodic forcing.");
+  alongside = buttons_fit("From file...", "Save to file...");
   if (Button("From file...")) ui_dialog_ics(a, false);
   Tooltip("Read the initial values from a text file: one number per variable, "
           "in the order of the table (XPPAUT's Initial conds > File, I F).");
-  igSameLine(0, -1);
+  if (alongside) igSameLine(0, -1);
   if (Button("Save to file...")) ui_dialog_ics(a, true);
   Tooltip("Write these initial values to a text file, one per line, exactly.");
   igSeparatorText("From a formula");
@@ -637,7 +655,30 @@ static void many_tab(App *a) {
   }
 }
 
+enum {
+  WS_PARAMETERS, WS_INITIAL, WS_NUMERICS, WS_SETS, WS_RANGE, WS_MANY, WS_PYTHON, WS_COUNT
+};
+
+static const struct {
+  const char *label;
+  void (*draw)(App *a);
+} workspace_sections[WS_COUNT] = {
+    {"Parameters", parameters_tab},
+    {"Initial values", initial_tab},
+    {"Numerics", numerics_tab},
+    {"Sets", sets_tab},
+    {"Range", sweep_tab},
+    {"Many runs", many_tab},
+    {"Python", python_tab},
+};
+
 void ui_workspace(App *a) {
+  static int selected = WS_PARAMETERS;
+  static bool was_compact;
+  ImGuiStyle *style = igGetStyle();
+  float tabs_width = (WS_COUNT - 1) * style->ItemInnerSpacing.x;
+  bool compact, reveal;
+  int i;
   if (!igBegin(WIN_WORKSPACE, &a->show_workspace, 0)) {
     igEnd();
     return;
@@ -647,40 +688,42 @@ void ui_workspace(App *a) {
     igEnd();
     return;
   }
-  if (igBeginTabBar("ws", 0)) {
-    if (igBeginTabItem("Parameters", NULL, 0)) {
-      parameters_tab(a);
-      igEndTabItem();
+
+  for (i = 0; i < WS_COUNT; i++)
+    tabs_width += igCalcTextSize(workspace_sections[i].label, NULL, true, -1).x +
+                  2 * style->FramePadding.x + 1;
+  compact = tabs_width > igGetContentRegionAvail().x;
+  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python;
+  if (a->reveal_ics) selected = WS_INITIAL;
+  if (a->sw.reveal) selected = WS_RANGE;
+  if (a->reveal_python) selected = WS_PYTHON;
+
+  if (compact) {
+    igSetNextItemWidth(-1);
+    if (igBeginCombo("##Workspace section", workspace_sections[selected].label, 0)) {
+      for (i = 0; i < WS_COUNT; i++) {
+        if (igSelectable_Bool(workspace_sections[i].label, i == selected, 0, V2(0, 0)))
+          selected = i;
+        if (i == selected) igSetItemDefaultFocus();
+      }
+      igEndCombo();
     }
-    if (igBeginTabItem("Initial values", NULL,
-                       a->reveal_ics ? ImGuiTabItemFlags_SetSelected : 0)) {
-      initial_tab(a);
-      igEndTabItem();
+    workspace_sections[selected].draw(a);
+  } else if (igBeginTabBar("ws", 0)) {
+    bool select_tab = reveal || was_compact;
+    for (i = 0; i < WS_COUNT; i++) {
+      ImGuiTabItemFlags flags = select_tab && i == selected ? ImGuiTabItemFlags_SetSelected : 0;
+      if (igBeginTabItem(workspace_sections[i].label, NULL, flags)) {
+        if (!select_tab) selected = i;
+        workspace_sections[i].draw(a);
+        igEndTabItem();
+      }
     }
-    if (igBeginTabItem("Numerics", NULL, 0)) {
-      numerics_tab(a);
-      igEndTabItem();
-    }
-    if (igBeginTabItem("Sets", NULL, 0)) {
-      sets_tab(a);
-      igEndTabItem();
-    }
-    if (igBeginTabItem("Range", NULL, a->sw.reveal ? ImGuiTabItemFlags_SetSelected : 0)) {
-      sweep_tab(a);
-      igEndTabItem();
-    }
-    if (igBeginTabItem("Many runs", NULL, 0)) {
-      many_tab(a);
-      igEndTabItem();
-    }
-    if (igBeginTabItem("Python", NULL, a->reveal_python ? ImGuiTabItemFlags_SetSelected : 0)) {
-      python_tab(a);
-      igEndTabItem();
-    }
-    a->sw.reveal = false;
-    a->reveal_ics = false;
-    a->reveal_python = false;
     igEndTabBar();
   }
+  was_compact = compact;
+  a->sw.reveal = false;
+  a->reveal_ics = false;
+  a->reveal_python = false;
   igEnd();
 }

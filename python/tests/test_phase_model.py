@@ -117,6 +117,23 @@ def test_repulsive_coupling_flips_the_stability(pair):
     assert abs(lk[1] - PERIOD / 2) < 1e-3 and st[1]
 
 
+def test_public_reduction_matches_c(pair):
+    native = phase_model(pair, DIFF)
+    reduced = pair.phase_model({"x": DIFF[0], "Y": DIFF[1]})
+    assert isinstance(reduced, xs.Table)
+    assert reduced.columns == list(native)
+    assert reduced.period == pytest.approx(PERIOD, abs=1e-9)
+    for name in reduced.columns:
+        np.testing.assert_array_equal(reduced[name], native[name])
+    _, hodd, _ = closed_forms(reduced["phase"])
+    np.testing.assert_allclose(reduced["H_odd"], hodd, atol=1e-3)
+    np.testing.assert_array_equal(pair.phase_model(DIFF).to_numpy(), reduced.to_numpy())
+    with pytest.raises(KeyError, match="no variable"):
+        pair.phase_model({"z": "z'-z"})
+    with pytest.raises(ValueError, match="sequence of formulas"):
+        pair.phase_model("x'-x")
+
+
 # Tolerances by method: the first-order methods store a cycle that is
 # only first-order accurate (and euler's adjoint is built on it), the rest
 # are as good as the default one. Found by running: euler 3e-2, the others

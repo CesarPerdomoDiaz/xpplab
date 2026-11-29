@@ -274,6 +274,60 @@ def test_points_on_a_curve_have_its_asymptotic_phase():
                 assert min(d, 1 - d) < 1e-3, (ph[i], got.value, r[i])
 
 
+@pytest.mark.parametrize("meth", ["rungekutta", "5dp", "cvode"])
+def test_public_lambda_omega_curves_match_c(meth, tmp_path):
+    with xs.load(MODELS / "lambda_omega.ode") as m:
+        theta0 = lambda_omega(m, meth)
+        curves = m.isochrons(COUNT, length=1, spacing=0.05)
+        native, multiplier = isochrons(m, length=1)
+        np.testing.assert_array_equal(curves.to_numpy(), native.to_numpy())
+        assert curves.floquet_multiplier == multiplier
+        path = tmp_path / "curves.csv"
+        curves.to_csv(path)
+        np.testing.assert_array_equal(np.loadtxt(path, delimiter=",", skiprows=1),
+                                      curves.to_numpy())
+        for ph, x, y in polylines(curves):
+            radius = np.hypot(x, y)
+            mask = radius > 0.05
+            err = circ(np.arctan2(y, x) - Q * np.log(radius), theta0 + 2 * np.pi * ph)
+            assert err[mask].max() < SPIRAL[meth]
+            away = np.flatnonzero(radius > 1.1)
+            assert len(away)
+            k = away[len(away) // 2]
+            got, _ = m.asymptotic_phase([x[k], y[k]])
+            d = abs(got - ph[k])
+            assert min(d, 1 - d) < 1e-3
+        with pytest.raises(ValueError, match="outside the engine's range"):
+            m.isochrons(max_points=ctypes.c_int(2**31 - 1).value)
+        m.run(total=3.0)
+        with pytest.raises(xs.EngineError, match="adjoint"):
+            m.isochrons()
+
+
+def test_public_aligned_cycle_includes_both_endpoints():
+    with xs.load(MODELS / "radial_clock.ode") as m:
+        m.set(dt=0.01, nout=2, trans=1)
+        options = m.options
+        prc = m.phase_response(period=2 * np.pi, transient=20, align=True)
+        assert prc["T"][0] == 0.0
+        assert prc["phase"][-1] == pytest.approx(1, abs=1e-7)
+        assert 0 < m.get("DT") <= options["DT"]
+        assert m.options == {**options, "DT": m.get("DT")}
+        assert m.isochrons(2, length=0.3).floquet_multiplier == pytest.approx(
+            np.exp(-2 * np.pi), rel=1e-5)
+
+
+def test_public_isochron_phase_column_and_state_named_phase():
+    source = (MODELS / "radial_clock.ode").read_text(encoding="utf-8").replace("x", "phase")
+    with xs.Model.from_text(source) as m:
+        set_cycle(m, 2 * np.pi)
+        m.adjoint()
+        table = m.isochrons(2, length=0.2)
+        assert table.columns == ["phase", "PHASE", "Y"]
+        assert set(table["phase"][np.isfinite(table["phase"])]) == {0, 0.5}
+        assert np.nanmax(table["PHASE"]) > 0.8
+
+
 def test_refusals():
     name = "radial_clock.ode"
     # no adjoint

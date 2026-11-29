@@ -166,6 +166,8 @@ enum {
   AN_FIT,         /* fit parameters to data */
   AN_ENSEMBLE,    /* mean and variance over many noisy runs */
   AN_LINEARIZE,   /* A, B, eigenvalues, controllability at a point */
+  AN_ISOCHRONS,
+  AN_PHASE,       /* asymptotic phase of a point on the phase plane */
   AN_COUNT
 };
 
@@ -231,6 +233,11 @@ typedef struct {
   int lags;
   bool use_fft;
   double transient;    /* phase response: time to settle onto the cycle */
+  int iso_count;       /* phase levels for isochrons */
+  double iso_length;   /* maximum arc length from the cycle */
+  double phase_point[2], phase_delta, phase_tmax;
+  unsigned phase_run_serial;
+  char phase_result[256];
   char (*coupling)[128]; /* H function: one formula per variable */
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];
@@ -659,6 +666,9 @@ void app_free_trajectory(Trajectory *t);
 void app_analysis_reset(App *a); /* a model was loaded: defaults, no result */
 void app_analysis_free(App *a);
 bool app_analysis_run(App *a);   /* run a->an.tool on the last run */
+bool app_stored_adjoint(App *a);
+bool app_asymptotic_phase(App *a, const double point[2], double delta, double tmax);
+bool app_isochrons(App *a, int count, double length);
 /* The last linearisation as CSV: the columns of Linearization.to_csv(). */
 bool app_export_linear_csv(App *a, const char *path);
 /* Pole placement on the last linearisation: the gain for the poles in

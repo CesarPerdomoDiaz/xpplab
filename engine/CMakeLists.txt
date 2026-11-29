@@ -204,6 +204,11 @@ if(WIN32)
   target_link_options(xppe PRIVATE -static-libgcc -static)
 endif()
 
+# The builder's source view is a private library. Its reader can be tested
+# without loading XPPAUT or exporting a new ABI.
+add_library(xpp_ode_source STATIC EXCLUDE_FROM_ALL source/ode_source.c)
+target_include_directories(xpp_ode_source PUBLIC source)
+
 # Inside a Python wheel the library lives next to the package code.
 if(SKBUILD)
   install(TARGETS xppe

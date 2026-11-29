@@ -1,6 +1,7 @@
 /* Commands typed in the command window. Toolbar buttons and XPPAUT's
    keyboard commands run through here too, so both always behave alike. */
 #include <ctype.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +75,9 @@ const CommandInfo app_command_table[] = {
     {"xcorr", "COL [COL2] [LAGS]", "Auto- or cross-correlation of the last run.", NULL, NEED_RUN},
     {"mean", "COL", "Mean, deviation and Liapunov exponent of a column.", NULL, NEED_RUN},
     {"ensemble", NULL, "Average many runs of a noisy model: mean and variance at each time.", NULL, NEED_MODEL, "ensemble [N]: stocHastic > Compute; export F.csv analysis saves the mean and variance."},
-    {"prc", NULL, "Phase response curves of the limit cycle.", NULL, NEED_MODEL},
+    {"prc", NULL, "Phase response curves of the limit cycle.", NULL, NEED_MODEL, "prc [TRANSIENT] measures one period. prc stored computes the adjoint of an already stored full period."},
+    {"phase", "X Y [DELTA [TMAX]]", "Find the asymptotic phase of a point.", NULL, NEED_RUN},
+    {"isochrons", "[COUNT [LENGTH]]", "Compute isochrons of a stored planar cycle.", NULL, NEED_RUN},
     {"hfun", "F1; F2; ...", "H function: the weak-coupling interaction, one per variable.", NULL, NEED_MODEL, "Primed names are the other cell (V'-V)."},
     {"fitdata", "FILE VARS COLS PARS", "Fit parameters to data.", NULL, NEED_MODEL, "VARS, COLS and PARS are comma lists, e.g.\nfitdata v.dat V 2 gca,gk"},
     {"linearize", NULL, "A and B at the equilibrium, its eigenvalues and controllability.", NULL, NEED_MODEL, "linearize [at eq|ic] [inputs] P1 P2 ...: A and B at the equilibrium (or the initial values), the eigenvalues, and whether the parameters P1 ... can steer every state (export F.csv analysis saves the table)."},
@@ -588,7 +591,15 @@ static void cmd_analysis(App *a, const char *cmd, char *rest) {
     snprintf(n->lin_inputs, sizeof n->lin_inputs, "%s", list);
   } else if (!strcmp(cmd, "prc")) {
     n->tool = AN_PRC;
-    if ((w = next_word(&rest)) && is_number(w)) n->transient = atof(w);
+    w = next_word(&rest);
+    if (w && !strcmp(w, "stored")) {
+      if (next_word(&rest))
+        app_log(a, "error: prc stored takes no further arguments");
+      else
+        app_stored_adjoint(a);
+      return;
+    }
+    if (is_number(w)) n->transient = atof(w);
   } else if (!strcmp(cmd, "hfun")) {
     int i = 0;
     char *f;
@@ -674,6 +685,35 @@ static void cmd_analysis(App *a, const char *cmd, char *rest) {
   app_analysis_run(a);
 }
 
+static void cmd_cycle(App *a, const char *cmd, char *rest) {
+  const bool phase = !strcmp(cmd, "phase");
+  const int limit = phase ? 4 : 2;
+  double args[4] = {phase ? 0 : 12, phase ? 0 : 1, 0.02, 100};
+  int n = 0;
+  char *w;
+  if (!a->model_ok) {
+    app_log(a, "error: open a model first");
+    return;
+  }
+  while ((w = next_word(&rest))) {
+    if (n == limit || !is_number(w) || !isfinite(args[n] = strtod(w, NULL)))
+      break;
+    n++;
+  }
+  if (w || (phase && (n < 2 || args[2] <= 0 || args[3] <= 0)) ||
+      (!phase && (args[0] < 1 || args[0] > INT_MAX ||
+                  args[0] != floor(args[0]) || args[1] <= 0))) {
+    app_log(a, "%s", phase
+           ? "error: write phase X Y [DELTA [TMAX]] with finite coordinates and positive limits"
+           : "error: write isochrons [COUNT [LENGTH]] with a positive whole count and length");
+    return;
+  }
+  if (phase)
+    app_asymptotic_phase(a, args, args[2], args[3]);
+  else
+    app_isochrons(a, (int)args[0], args[1]);
+}
+
 /* A parameter's or a variable's value: the whole text must be a number.
    atof() read "abc" as 0 and "2*0.05" as 2, so a typo set a wrong value
    without a word. */
@@ -705,12 +745,8 @@ static void cmd_set(App *a, char *rest) {
       } else if ((i = app_find_var(a, tok)) >= 0) {
         if (set_number(a, tok, eq + 1, &v)) app_set_ic(a, i, v);
       } else {
-        double v;
-        /* XPPAUT takes options this app does not list, and ignores names
-           it does not know: say so, in case of a typo. */
-        if (a->model_ok && a->eng->api.xppe_get(tok, &v) != XPPE_OK)
-          app_log(a, "note: %s is not a parameter, variable or option the app "
-                     "knows; XPPAUT may ignore it", tok);
+        /* an option; a name that is no option either is refused by the
+           engine, which logs "error: unknown name NAME" */
         app_set_option(a, tok, eq + 1);
       }
     }
@@ -1528,6 +1564,8 @@ void app_command(App *a, const char *line_in) {
     if (!a->nsets) app_log(a, "No parameter sets in this model.");
   } else if (!strcmp(cmd, "auto")) {
     cmd_auto(a, rest);
+  } else if (!strcmp(cmd, "phase") || !strcmp(cmd, "isochrons")) {
+    cmd_cycle(a, cmd, rest);
   } else if (!strcmp(cmd, "spectrum") || !strcmp(cmd, "psd") ||
              !strcmp(cmd, "fourier") || !strcmp(cmd, "fft") ||
              !strcmp(cmd, "power") || !strcmp(cmd, "hist") ||

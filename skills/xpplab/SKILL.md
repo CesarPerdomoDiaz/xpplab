@@ -15,7 +15,7 @@ as a library. Its MCP server, `xpplab`, gives you these tools:
 | Equilibria | `equilibria` (Newton, eigenvalues, stability) |
 | Bifurcations | `continuation` (AUTO), `plot_bifurcation` |
 | Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value) |
-| Oscillations | `limit_cycle`, `phase_response`, `spectrum`, `lyapunov` |
+| Oscillations | `limit_cycle`, `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `spectrum`, `lyapunov` |
 | Data | `fit` (Levenberg-Marquardt), `bvp` (shooting), `plot_table` |
 | Control design | `linearize`, `place_poles`, `lqr`, `root_locus`, `sensitivity` |
 | In the researcher's open app | `app_status`, `app_command` (any command-window command), `app_run`: the app's plots follow |
@@ -191,5 +191,13 @@ orbits = m.auto.continue_from(d.first("HB"), "periodic", ntst=50)
 m.auto.diagram.plot("V")
 prc = m.phase_response()                   # with I set where it oscillates
 ```
+
+For phase analysis of an autonomous stable cycle, prepare a full period
+with `m.phase_response(align=True)`. Keep the run and its adjusted
+integration step in place. Then use `m.asymptotic_phase(point)` for phase
+in cycles relative to the first stored point, `m.isochrons()` for the
+curves in two dimensions, or `m.phase_model({"V": "V'-V"})` for the
+phase locks of a weakly coupled pair. The corresponding MCP tools prepare
+their cycle in each call. Use the snippets they return to reproduce it.
 
 To start the server yourself: `python -m xpplab.mcp` (stdio).

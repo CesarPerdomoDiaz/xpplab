@@ -112,6 +112,9 @@ the server saves it under the work folder.
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
+| `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
+| `isochrons` | The equal-phase curves of a planar cycle, their CSV and the transverse Floquet multiplier. Plot the two state columns. NaN rows separate the curves. |
+| `phase_model` | The phase locks of a weakly coupled identical pair and their stability for positive coupling. The CSV contains the adjoint and the interaction function. |
 | `spectrum`, `lyapunov` | Welch spectra with their peaks; the largest Liapunov exponent. |
 | `fit`, `bvp` | Parameter fitting to data; boundary-value problems by shooting. |
 | `linearize` | A and B at an equilibrium (the parameters in `inputs` are the controls), eigenvalues, stability, controllability matrix and rank. |
@@ -139,6 +142,11 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
   diagram, and its labels can be continued from later. A continuation from
   a label reuses the values and AUTO settings of the call that computed
   it. Editing the file, or `reset=true`, clears the diagram.
+- **Phase analyses.** The three tools prepare a cycle and adjoint inside
+  each request. Supply `period` if known or `variable` and `transient`
+  to guide period estimation. For `phase_model`, pass one coupling
+  formula per variable or a dict such as `{"V": "V'-V"}`. A prime names
+  the other oscillator's variable. See the [phase tutorial](learn/phase.md).
 - **Compact results, full data in files.** Results are one line of JSON.
   Whole runs, spectra, sweeps and diagrams go to CSV files in the work
   folder: `--workdir`, else `$XPPLAB_WORKDIR`, else `./xpplab-out`.

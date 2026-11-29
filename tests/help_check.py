@@ -5,7 +5,8 @@
 
 Checks that
   1. every page of docs/manual opens from the Help menu (the Help entries of
-     the palette) and with `help NAME`, and the Help menu opens no other page;
+     the palette) and with `help NAME`. The menu also opens the reference
+     index and release history.
   2. `help` has an entry for every command of the command table, in the
      table's order, and `help COMMAND` prints that command's entry;
   3. `help` of an unknown topic says so and names every page;
@@ -21,8 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from palette_check import ALIASES  # noqa: E402
-# a chapter of the manual, or a page of the reference (docs/reference)
-PAGE = re.compile(r"/(?:manual|reference)/([A-Za-z0-9_-]+)\s*$")
+# A manual chapter, command reference page or top-level page.
+PAGE = re.compile(r"/xpplab/(?:(?:manual|reference)/)?([A-Za-z0-9_-]+)\s*$")
 
 
 def batch(exe, model, cmds, *extra):
@@ -89,9 +90,12 @@ def main():
         if name not in from_menu:
             problems.append("the page '%s' is not in the Help menu" % name)
     for page in from_menu:
-        # the index of the reference pages is in the menu too
-        if page not in pages and page != "reference":
-            problems.append("the Help menu opens '%s', which is not in docs/manual" % page)
+        if page not in pages and page not in ("reference", "whats-new"):
+            problems.append("the Help menu opens unexpected page '%s'" % page)
+    if from_menu.get("whats-new") != "Help: Check for updates":
+        problems.append("Check for updates must open the release history")
+    if opens(exe, model, "doc whats-new") != "whats-new":
+        problems.append("doc whats-new must open the release history")
 
     commands = [l for k, l in rows if k == "command"]
     if len(commands) < 60:

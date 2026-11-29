@@ -36,10 +36,10 @@
 /* What the window would do. */
 void ui_show_help(App *a, const char *page) {
   const doc_page *p = page && *page ? docs_find(page) : NULL;
+  const char *dir = p ? p->dir : page && *page ? "manual" : "";
   app_log(a, "The manual is in the desktop app (Help) and at "
              "https://cesarperdomodiaz.github.io/xpplab/%s%s%s",
-          p ? p->dir : page && *page ? "manual" : "", page && *page ? "/" : "",
-          page && *page ? page : "");
+          dir, dir[0] ? "/" : "", page && *page ? page : "");
 }
 
 void ui_console_prefill(App *a, const char *text) {

@@ -3,8 +3,14 @@ name: Documentation
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "python/**", "mkdocs.yml", "tools/**", "README.md"]
+    paths: ["docs/**", "python/**", "mkdocs.yml", "tools/**", "README.md", ".github/workflows/docs.yml"]
   workflow_dispatch:
+
+# Pages accepts one active deployment. Let it finish before publishing the
+# newest queued commit.
+concurrency:
+  group: xpplab-pages
+  cancel-in-progress: false
 
 permissions:
   contents: read

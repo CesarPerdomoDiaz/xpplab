@@ -200,6 +200,26 @@ omit those flags. The test covers a staging failure, a failed replacement,
 a Windows file lock taken after preflight and sudden process termination
 after the first replacements.
 
+### Windows uninstall cleanup
+
+The uninstaller checks the package manifest for files Windows will allow
+it to delete. It retries transient sharing errors and verifies each file
+removal. If a file stays locked, the uninstall executable and Installed
+apps entry remain available so the user can close the process and retry.
+An interrupted upgrade must be recovered before uninstalling. The log at
+`%LOCALAPPDATA%\XPPLab\uninstall.log` records the uninstall worker PID,
+failed file, attempt number and Windows error code.
+
+Holding a real non-delete-sharing handle on
+`python/xpplab/__init__.py` reproduced a false success in the previous
+development installer. It left that file behind and removed its own
+uninstaller and registry entry. This confirms a failure mode. The
+transient event observed in Cycle IV lacked the file and process evidence
+needed to identify its cause. The ordinary development installer now
+passes the command-line acceptance case with the same persistent lock
+and with the lock released after a recorded retry. User models are
+preserved and all installed package files are checked on success.
+
 Start with the per-user Windows installer. Check in a worker, respect
 the user's settings and wait until the app can exit safely. The update
 dialog should show both versions and the changes, offer postponement and

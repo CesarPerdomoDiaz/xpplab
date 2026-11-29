@@ -35,6 +35,8 @@ parser.add_argument("--version", help="expected version in Installed apps")
 parser.add_argument("--phase-model", type=Path, help="run the installed radial-clock phase analysis")
 parser.add_argument("--fault-injection", action="store_true",
                     help="test a package built with XPPS_INSTALLER_TEST_FAULTS=ON")
+parser.add_argument("--uninstall-cleanup", action="store_true",
+                    help="test a persistent and a transient lock of an installed file")
 parser.add_argument("--fresh-profile", metavar="USER", help="initialize shell folders for a new test account")
 args = parser.parse_args()
 installer, model = str(args.installer.resolve()), args.model.resolve()
@@ -248,15 +250,57 @@ def check_interrupted_upgrade(target):
 
 
 def silent_uninstall(target):
-    # The uninstaller copies itself to a temporary folder and returns at
-    # once, so wait until the folder is gone.
+    # NSIS starts a second process to run the uninstall.
     r = subprocess.run([str(target / "Uninstall.exe"), "/S"],
                        capture_output=True, timeout=300)
     check(r.returncode == 0, "the silent uninstall exits 0")
     deadline = time.monotonic() + 60
-    while (target / "Uninstall.exe").exists() and time.monotonic() < deadline:
+    while ((target / "Uninstall.exe").exists() or exists(UNINSTALL)) and time.monotonic() < deadline:
         time.sleep(0.1)
-    check(not (target / "Uninstall.exe").exists(), "uninstaller finished removing files")
+    check(not (target / "Uninstall.exe").exists() and not exists(UNINSTALL),
+          "the uninstall worker removed its executable and registration")
+
+
+def check_uninstall_locks(target, work):
+    # Run NSIS's actual uninstall worker and wait for its own exit code.
+    worker = work / "uninstall-worker.exe"
+    shutil.copyfile(target / "Uninstall.exe", worker)
+    command = f'"{worker}" /S _?={native_path(target)}'
+    log = special_folder(0x1c) / "XPPLab" / "uninstall.log"
+    data = target / "python" / "xpplab" / "__init__.py"
+    files, registry = installed_files(target), installed_registry()
+    with deny_file_replacement(data):
+        process = subprocess.run(command, cwd=work, timeout=45)
+        check(process.returncode == 2 and installed_files(target) == files and
+              installed_registry() == registry,
+              "a persistent lock leaves every installed file and registry value intact")
+    report = log.read_text(encoding="utf-16-le")
+    check("win32=32" in report and str(data) in report and "operation=complete" not in report,
+          "the uninstall log names the locked Python package file and sharing error")
+    print(report.strip().splitlines()[-1])
+
+    with deny_file_replacement(data):
+        process = subprocess.Popen(command, cwd=work)
+        deadline = time.monotonic() + 10
+        try:
+            while True:
+                try:
+                    report = log.read_text(encoding="utf-16-le", errors="ignore")
+                except OSError:
+                    report = ""
+                if f"pid={process.pid} " in report and "operation=probe" in report and "win32=32" in report:
+                    break
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    fail("the new uninstall worker did not report the held file")
+                time.sleep(.025)
+        except BaseException:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=10)
+            raise
+    check(process.wait(timeout=45) == 0, "the uninstall worker succeeds when the transient lock closes")
+    report = log.read_text(encoding="utf-16-le")
+    check("operation=complete" in report, "the uninstall log records completed cleanup")
 
 
 def open_model(exe, work):
@@ -381,13 +425,16 @@ def round_inner(assoc, desktop_shortcut):
             opened = open_model(exe, work)
             if opened and assoc and args.phase_model:
                 measure_phase(exe, work)
+            package_files = set(installed_files(target)) - {saved_model.relative_to(target)}
+            if assoc and args.uninstall_cleanup:
+                check_uninstall_locks(target, work)
         finally:
             uninstaller = target / "Uninstall.exe"
             if uninstaller.exists():
                 silent_uninstall(target)
         check(saved_model.read_bytes() == model.read_bytes(), "the upgrade and uninstall preserve user models")
-        check(not exe.exists() and not (target / "python/xpplab/__init__.py").exists(),
-              "the uninstall removed its own binaries and Python package")
+        leftovers = [str(path) for path in sorted(package_files) if (target / path).exists()]
+        check(not leftovers, f"the uninstall removed all installed package files (leftovers: {leftovers})")
         check(state() == before,
               "the registry and shortcuts are as before the install")
         return opened

@@ -1,5 +1,17 @@
 # Development handover
 
+## Cycle V
+
+A real lock on `python/xpplab/__init__.py` reproduced a false successful
+uninstall in the previous development package. The worker removed its
+registration and left the file. The new uninstaller logs the worker,
+file and Windows error, retries transient sharing failures and retains
+registration and its uninstall executable if a package file cannot be
+removed. The ordinary Windows package passed a 0.2.0 upgrade, persistent
+and transient locks, and complete removal of installed files. The
+original intermittent run still has no confirmed cause.
+[Uninstall cleanup](../design/updates.md#windows-uninstall-cleanup)
+
 ## Cycle IV
 
 The public baseline is XPP Lab 0.2.0 at `a5385f726a94`. Development builds

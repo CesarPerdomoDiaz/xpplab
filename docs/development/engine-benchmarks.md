@@ -47,7 +47,7 @@ for bit.
 ## First measurements
 
 Windows 11 build 26200, Ryzen 7 8840HS, 8 cores, MSYS2 UCRT64 GCC 16.2,
-Ninja Release with `-O3 -DNDEBUG` and `-ffp-contract=off`, CPython 3.12.10
+Ninja Release with the engine's `-O2 -DNDEBUG -ffp-contract=off`, CPython 3.12.10
 and NumPy 2.5.4. Engine source was
 `a5385f726a943696996078d694c0a968f787289f` and the engine DLL SHA-256 was
 `5f367017ab3daeb545f27ef612ecc1c6d24ade0226a45e777094718b9963b271`.

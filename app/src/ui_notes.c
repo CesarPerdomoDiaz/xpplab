@@ -46,8 +46,10 @@ void ui_notes_menu(App *a, int where) {
           "coordinates (XPPAUT's Text, etc. menu). They stay with the plot "
           "through new runs, and the Figure window and the SVG export draw them.");
   if (t->mode >= 0 && t->plot == where) {
-    igSameLine(0, -1);
+    if (where == FIG_PHASE) igPushTextWrapPos(0);
+    else igSameLine(0, -1);
     igTextDisabled("Click the plot to place the %s (Esc cancels).", kind_names[t->mode]);
+    if (where == FIG_PHASE) igPopTextWrapPos();
   }
   if (!igBeginPopup("annotate", 0)) return;
   igSetNextItemWidth(260);

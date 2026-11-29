@@ -54,8 +54,6 @@ static inline ImVec4_c HEX(unsigned rgb) {
 #define COL_STABLE_PER HEX(0x2ca02c)
 #define COL_UNSTABLE_PER HEX(0x1f77b4)
 #define COL_SPECIAL HEX(0xff7f0e)
-#define COL_XNULL HEX(0xd62728)
-#define COL_YNULL HEX(0x2ca02c)
 
 /* Short forms for cimgui calls that take many default arguments. */
 bool Button(const char *label);

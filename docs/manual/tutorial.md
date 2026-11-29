@@ -47,8 +47,9 @@ automatically.
 ## 3. The phase plane
 
 Open the **Phase Plane** tab. The trajectory is drawn in the (v, w) plane.
+At narrow widths, **Plot options...** holds the overlay and click controls.
 
-- Tick **Nullclines**. The red curve is where dv/dt = 0, the green one where
+- Tick **Nullclines**. The thicker gold curve is where dv/dt = 0, the plum one where
   dw/dt = 0. Where they cross the system has an **equilibrium**.
 - Tick **Flow** to see the direction field: which way the state moves from
   each point.

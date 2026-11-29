@@ -15,10 +15,12 @@ if(EMSCRIPTEN)
   target_compile_options(xppengine_obj PRIVATE
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h"
     -fno-pic
+    -flto
   )
   target_link_libraries(engine_probe PRIVATE "-Wl,--whole-archive" xppengine "-Wl,--no-whole-archive")
   set_target_properties(engine_probe PROPERTIES SUFFIX ".mjs")
   target_link_options(engine_probe PRIVATE
+    -flto
     --no-entry
     -sMODULARIZE
     -sEXPORT_ES6

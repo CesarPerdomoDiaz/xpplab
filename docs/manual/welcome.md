@@ -23,7 +23,7 @@ numerical code. Any XPPAUT `.ode` file works here as it is.
 | Window | What it is for |
 |---|---|
 | Models | Example models and recent files. Hover a name for a description. |
-| Workspace | Parameters (with sliders), initial values, numerics, parameter sets. |
+| Workspace | Parameters, initial values, numerics, sets, Range, Many runs, and Python. Use the section selector when the panel is narrow. |
 | Editor | The `.ode` file. Press Ctrl+Enter to apply changes. |
 | Time Series | Variables against time. |
 | Phase Plane | One variable against another, with nullclines and flow. |

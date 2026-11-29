@@ -639,8 +639,9 @@ static void default_layout(App *a, ImGuiID dock, ImVec2_c size) {
 
 void ui_draw(App *a) {
   const ImGuiViewport *vp = igGetMainViewport();
-  const float toolbar_h = igGetFrameHeight() + 14.0f;
+  const ImVec2_c toolbar_pad = V2(8, 6);
   const float status_h = igGetFrameHeight() + 4.0f;
+  float toolbar_h, toolbar_width;
   ImGuiID dock;
   ImGuiWindowFlags host =
       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
@@ -658,11 +659,14 @@ void ui_draw(App *a) {
   ui_menu_bar(a);
 
   /* Toolbar, dock area and status bar stacked inside the work area. */
+  toolbar_width = vp->WorkSize.x - 2 * (toolbar_pad.x + igGetStyle()->WindowBorderSize);
+  toolbar_h = ui_toolbar(a, toolbar_width, false) +
+              2 * (toolbar_pad.y + igGetStyle()->WindowBorderSize);
   igSetNextWindowPos(vp->WorkPos, ImGuiCond_Always, V2(0, 0));
   igSetNextWindowSize(V2(vp->WorkSize.x, toolbar_h), ImGuiCond_Always);
-  igPushStyleVar_Vec2(ImGuiStyleVar_WindowPadding, V2(8, 6));
+  igPushStyleVar_Vec2(ImGuiStyleVar_WindowPadding, toolbar_pad);
   if (igBegin("##toolbar", NULL, host | ImGuiWindowFlags_NoScrollbar))
-    ui_toolbar(a, toolbar_h);
+    ui_toolbar(a, toolbar_width, true);
   igEnd();
   igPopStyleVar(1);
 

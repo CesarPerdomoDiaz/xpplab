@@ -78,7 +78,8 @@ bool Combo(const char *label, int *current, char (*items)[APP_NAME_LEN],
 /* Panels. */
 void ui_draw(App *a);
 void ui_menu_bar(App *a);
-void ui_toolbar(App *a, float height);
+/* Measure the required height, or draw the toolbar at the same width. */
+float ui_toolbar(App *a, float width, bool draw);
 void ui_status_bar(App *a, float height);
 void ui_browser(App *a);
 void ui_workspace(App *a);

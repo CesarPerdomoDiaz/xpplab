@@ -72,7 +72,7 @@ def main(exe, model):
         linked |= {(n, src.name) for n in re.findall(r'Doc(?:Button\(a, |Hover\()"([^"]+)"', code)}
         linked |= {(n, src.name) for n in re.findall(r'app_command\(a, "doc ([^"]+)"\)', code)}
         if src.name == "ui_menu.c":
-            bar = code[code.index("void ui_toolbar"):]
+            bar = code[code.index("float ui_toolbar("):]
             linked |= {(n, src.name) for n in re.findall(r',\s*"([a-z][a-z0-9 ]*)"\)\)', bar)}
         if "tool_doc(" in code:
             body = code[code.index("static const char *tool_doc"):]

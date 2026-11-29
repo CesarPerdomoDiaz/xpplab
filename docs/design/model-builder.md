@@ -530,8 +530,10 @@ beside the fixture when adding it.
    namespace. It refuses duplicates and opaque declarations or includes
    that could override the selected field. Applying a patch checks the
    editor revision and old bytes and returns an inverse for the next
-   revision. Add compound edits and a coherent public API in later changes
-   (`xppe.h`, `xpp_instance.h`, `python/src/xpplab/_engine.py`).
+   revision. The independent public source handle in `xppe.h` owns its
+   revision and history.
+   Python's `ModelBuilder` exposes the scalar slice and loads a snapshot
+   from the edited bytes. Insertion and expression edits are later steps.
 2. **Python: `xpplab.ModelBuilder`** (`python/src/xpplab/builder.py`,
    `__init__.py`, the reference page): the first editable scalar slice,
    comparison fixtures for decay and logistic growth, and source checks

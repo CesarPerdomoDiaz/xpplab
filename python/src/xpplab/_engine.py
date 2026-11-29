@@ -19,7 +19,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 17
+API_VERSION = 18
 
 OK = 0
 ERR_STATE = -1
@@ -180,6 +180,23 @@ def find_engine_library() -> Path:
         "to the path of " + _library_name())
 
 
+class SourceSpan(ctypes.Structure):
+    _fields_ = [("start", ctypes.c_size_t), ("end", ctypes.c_size_t)]
+
+    def bounds(self):
+        return self.start, self.end
+
+
+class SourceField(ctypes.Structure):
+    _fields_ = [("name", SourceSpan), ("value", SourceSpan)]
+
+
+class SourceItem(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_int), ("span", SourceSpan),
+                ("first_line", ctypes.c_size_t), ("line_count", ctypes.c_size_t),
+                ("field_count", ctypes.c_size_t)]
+
+
 _SIGNATURES = {
     "xppe_api_version": ([], ctypes.c_int),
     "xppe_version": ([], ctypes.c_char_p),
@@ -187,6 +204,19 @@ _SIGNATURES = {
                    ctypes.POINTER(ctypes.c_char_p)], ctypes.c_int),
     "xppe_log": ([], ctypes.c_char_p),
     "xppe_error": ([], ctypes.c_char_p),
+    "xppe_model_parse": ([ctypes.c_char_p, ctypes.c_size_t,
+                          ctypes.POINTER(ctypes.c_void_p)], ctypes.c_int),
+    "xppe_model_free": ([ctypes.c_void_p], None),
+    "xppe_model_text": ([ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)], ctypes.c_void_p),
+    "xppe_model_items": ([ctypes.c_void_p], ctypes.c_size_t),
+    "xppe_model_item": ([ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(SourceItem)], ctypes.c_int),
+    "xppe_model_field": ([ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t,
+                          ctypes.POINTER(SourceField)], ctypes.c_int),
+    "xppe_model_revision": ([ctypes.c_void_p], ctypes.c_uint64),
+    "xppe_model_edit_number": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int,
+                                ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    "xppe_model_undo": ([ctypes.c_void_p, ctypes.c_uint64], ctypes.c_int),
+    "xppe_model_redo": ([ctypes.c_void_p, ctypes.c_uint64], ctypes.c_int),
     "xppe_count": ([ctypes.c_int], ctypes.c_int),
     "xppe_name": ([ctypes.c_int, ctypes.c_int], ctypes.c_char_p),
     "xppe_get": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double)],

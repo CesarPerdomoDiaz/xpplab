@@ -25,6 +25,10 @@ method.
 
 ::: xpplab.find_engine_library
 
+## Model source editing
+
+::: xpplab.ModelBuilder
+
 ## Runs
 
 ::: xpplab.Trajectory

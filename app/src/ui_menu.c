@@ -87,9 +87,37 @@ void ui_menu_bar(App *a) {
   igEndMainMenuBar();
 }
 
-/* A toolbar button; doc names its reference page, which F1 over it opens. */
-static bool tool(const char *label, const char *tip, bool enabled, const char *doc) {
+typedef struct {
+  float width, used;
+  int rows;
+  bool draw;
+} Toolbar;
+
+static float label_width(const char *label) {
+  return igCalcTextSize(label, NULL, true, -1.0f).x;
+}
+
+/* Measure and draw with the same row breaks. Widths include each control's
+   frame, text and any inline label. */
+static bool toolbar_item(Toolbar *bar, float width, float gap) {
+  if (bar->used > 0 && bar->used + gap + width <= bar->width) {
+    bar->used += gap + width;
+    if (bar->draw) igSameLine(0, gap);
+  } else {
+    bar->used = width;
+    bar->rows++;
+  }
+  return bar->draw;
+}
+
+/* Doc names the reference page, which F1 over the button opens. */
+static bool tool(Toolbar *bar, const char *label, const char *tip, bool enabled,
+                 const char *doc) {
+  ImGuiStyle *style = igGetStyle();
   bool clicked;
+  if (!toolbar_item(bar, label_width(label) + 2 * style->FramePadding.x,
+                    style->ItemSpacing.x))
+    return false;
   igBeginDisabled(!enabled);
   clicked = igButton(label, V2(0, 0));
   igEndDisabled();
@@ -103,48 +131,54 @@ static bool tool(const char *label, const char *tip, bool enabled, const char *d
     igPopTextWrapPos();
     igEndTooltip();
   }
-  igSameLine(0, 6);
   return clicked;
 }
 
-void ui_toolbar(App *a, float height) {
-  bool ok = a->model_ok;
-  (void)height;
-  if (tool("New", "Start a new model from a template (" MOD "N).", true, "new"))
+float ui_toolbar(App *a, float width, bool draw) {
+  Toolbar bar = {.width = width, .draw = draw};
+  ImGuiStyle *style = igGetStyle();
+  const float gap = style->ItemSpacing.x;
+  const float inner = style->ItemInnerSpacing.x;
+  const float frame = igGetFrameHeight();
+  const bool ok = a->model_ok;
+  const bool has_bvp = ok && a->nbcs > 0;
+  const bool has_animation = ok && a->ani.loaded;
+
+  if (tool(&bar, "New", "Start a new model from a template (" MOD "N).", true, "new"))
     app_new_model(a);
-  if (tool("Open", "Open an XPPAUT .ode file (" MOD "O).", true, "open")) ui_dialog_open(a);
-  if (tool("Save", "Save the model and reload it (" MOD "S).", a->editor[0] != 0, "save"))
+  if (tool(&bar, "Open", "Open an XPPAUT .ode file (" MOD "O).", true, "open")) ui_dialog_open(a);
+  if (tool(&bar, "Save", "Save the model and reload it (" MOD "S).", a->editor[0] != 0, "save"))
     app_apply_editor(a);
-  igTextDisabled("|");
-  igSameLine(0, 6);
-  igPushStyleColor_Vec4(ImGuiCol_Button, HEX(0x2e7d32));
-  igPushStyleColor_Vec4(ImGuiCol_ButtonHovered, HEX(0x388e3c));
-  igPushStyleColor_Vec4(ImGuiCol_Text, HEX(0xffffff));
-  if (tool("  Run  ", "Integrate from the current initial values (F5, or I G).",
+  if (draw) {
+    igPushStyleColor_Vec4(ImGuiCol_Button, HEX(0x2e7d32));
+    igPushStyleColor_Vec4(ImGuiCol_ButtonHovered, HEX(0x388e3c));
+    igPushStyleColor_Vec4(ImGuiCol_Text, HEX(0xffffff));
+  }
+  if (tool(&bar, "  Run  ", "Integrate from the current initial values (F5, or I G).",
            ok, "run"))
     app_run(a);
-  igPopStyleColor(3);
-  if (tool("Equilibrium",
+  if (draw) igPopStyleColor(3);
+  if (tool(&bar, "Equilibrium",
            "Find a steady state near the current initial values with "
            "Newton's method, and show its stability (S G).",
            ok, "eq"))
     app_command(a, "eq");
-  if (tool("Nullclines",
+  if (tool(&bar, "Nullclines",
            "Draw the curves where dx/dt = 0 and dy/dt = 0 in the phase plane "
            "(N N). Equilibria sit where they cross.",
            ok && a->nvars > 1, "nullclines"))
     app_command(a, a->pp.nullclines ? "nullclines off" : "nullclines");
-  if (tool("Flow", "Show the direction field in the phase plane (D D).",
+  if (tool(&bar, "Flow", "Show the direction field in the phase plane (D D).",
            ok && a->nvars > 1, "dirfield"))
     app_command(a, "dirfield");
-  if (tool("Bifurcation",
+  if (tool(&bar, "Bifurcation",
            "Open the AUTO window: follow equilibria and periodic orbits as a "
            "parameter changes.",
            ok, "auto steady")) {
     a->show_auto = true;
     igSetWindowFocus_Str(WIN_AUTO);
   }
-  if (tool("Analysis",
+  if (tool(&bar, "Analysis",
            "Spectra, histograms, correlations, Liapunov exponents, phase "
            "response curves and curve fitting on the last run; the "
            "linearisation at an equilibrium.",
@@ -152,52 +186,71 @@ void ui_toolbar(App *a, float height) {
     a->show_analysis = true;
     igSetWindowFocus_Str(WIN_ANALYSIS);
   }
-  if (ok && a->nbcs > 0 &&
-      tool("Solve BVP",
+  if (has_bvp &&
+      tool(&bar, "Solve BVP",
            "Solve the boundary-value problem: shoot from the initial values "
            "until the model's bndry conditions hold (XPPAUT's Bndryval).",
            true, "bvp"))
     app_command(a, "bvp");
-  if (ok && a->ani.loaded &&
-      tool("Animate", "Play the model's animation (.ani file) over the run.",
+  if (has_animation &&
+      tool(&bar, "Animate", "Play the model's animation (.ani file) over the run.",
            true, "ani")) {
     a->show_ani = true;
     igSetWindowFocus_Str(WIN_ANI);
   }
-  igTextDisabled("|");
-  igSameLine(0, 6);
   if (ok) {
-    double total = a->total;
-    igTextUnformatted("Total time", NULL);
-    igSameLine(0, 4);
-    igSetNextItemWidth(90);
-    if (InputDouble("##total", &total, "%g")) {
-      char v[64];
-      snprintf(v, sizeof v, "%.17g", total);
-      app_set_option(a, "TOTAL", v);
+    const float total_input = 5.0f * igGetFontSize();
+    const float method_input = 7.0f * igGetFontSize();
+    const float total_width = label_width("Total time") + inner + total_input;
+    const float method_width = label_width("Method") + inner + method_input;
+    const float live_width = frame + inner + label_width("Live");
+    const float keep_width = frame + inner + label_width("Keep curves");
+    const float settings_width = total_width + method_width + live_width + keep_width + 3 * gap;
+    const float section_gap = bar.rows == 1 ? 2 * gap : gap;
+
+    /* Keep the numerical settings together when a whole row can hold them. */
+    if (settings_width <= width && bar.used + section_gap + settings_width > width)
+      bar.used = 0;
+
+    if (toolbar_item(&bar, total_width, section_gap)) {
+      double total = a->total;
+      igAlignTextToFramePadding();
+      igTextUnformatted("Total time", NULL);
+      igSameLine(0, inner);
+      igSetNextItemWidth(total_input);
+      if (InputDouble("##total", &total, "%g")) {
+        char v[64];
+        snprintf(v, sizeof v, "%.17g", total);
+        app_set_option(a, "TOTAL", v);
+      }
+      Tooltip("How long to integrate (the TOTAL option).");
     }
-    Tooltip("How long to integrate (the TOTAL option).");
-    igSameLine(0, 10);
-    igTextUnformatted("Method", NULL);
-    igSameLine(0, 4);
-    igSetNextItemWidth(120);
-    if (igBeginCombo("##meth", app_method_name(a->meth), 0)) {
-      int i;
-      for (i = 0; i < 15; i++)
-        if (igSelectable_Bool(app_method_name(i), i == a->meth, 0, V2(0, 0)))
-          app_set_option(a, "METH", app_method_name(i));
-      igEndCombo();
+    if (toolbar_item(&bar, method_width, gap)) {
+      igAlignTextToFramePadding();
+      igTextUnformatted("Method", NULL);
+      igSameLine(0, inner);
+      igSetNextItemWidth(method_input);
+      if (igBeginCombo("##meth", app_method_name(a->meth), 0)) {
+        int i;
+        for (i = 0; i < 15; i++)
+          if (igSelectable_Bool(app_method_name(i), i == a->meth, 0, V2(0, 0)))
+            app_set_option(a, "METH", app_method_name(i));
+        igEndCombo();
+      }
+      Tooltip("The integrator. See Help > Numerical methods for advice.");
     }
-    Tooltip("The integrator. See Help > Numerical methods for advice.");
-    igSameLine(0, 10);
-    igCheckbox("Live", &a->live);
-    Tooltip("Rerun automatically whenever you change a parameter or an "
-            "initial value.");
-    igSameLine(0, 6);
-    igCheckbox("Keep curves", &a->keep_curves);
-    Tooltip("Keep earlier trajectories on the plots so you can compare "
-            "them. Use E (erase) to clear.");
+    if (toolbar_item(&bar, live_width, gap)) {
+      igCheckbox("Live", &a->live);
+      Tooltip("Rerun automatically whenever you change a parameter or an "
+              "initial value.");
+    }
+    if (toolbar_item(&bar, keep_width, gap)) {
+      igCheckbox("Keep curves", &a->keep_curves);
+      Tooltip("Keep earlier trajectories on the plots so you can compare "
+              "them. Use E (erase) to clear.");
+    }
   }
+  return bar.rows * frame + (bar.rows - 1) * style->ItemSpacing.y;
 }
 
 void ui_status_bar(App *a, float height) {

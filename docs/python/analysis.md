@@ -140,6 +140,59 @@ identical, symmetrically coupled oscillators the phase difference obeys
 dφ/dt = −2ε Hodd(φ), so the zeros of `Hodd` where it slopes upward are the
 stable phase-locked states.
 
+## Asymptotic phase, isochrons and phase reduction
+
+Prepare an autonomous stable cycle with
+[`phase_response(align=True)`][xpplab.Model.phase_response]. The option
+adjusts `DT` down so the output grid includes both ends of the measured
+period. Leave that run, its adjoint and its integration settings in place
+until the analysis finishes. When an exact period is known, pass it with
+`period=...`. The [phase tutorial](../learn/phase.md) starts from a model
+with a known answer.
+
+```python
+prc = m.phase_response(align=True)
+cycle = m.last_run()
+phase, elapsed = m.asymptotic_phase({"V": -15, "W": 0.3})
+curves = m.isochrons(count=8, length=0.25, spacing=0.005)
+reduced = m.phase_model({"V": "V'-V"})
+```
+
+`asymptotic_phase` reports a phase in cycles in `[0, 1)` measured from
+the first stored point. `elapsed` is the approach time in the model's time
+units. A point outside the basin, or one that has not approached the
+cycle by `tmax`, raises `EngineError`.
+
+`isochrons` needs exactly two ODE variables and an integration method
+that can run backward. Gear and Rosenbrock cannot. Its table contains
+`phase` and the two variables. A row of NaNs separates each curve.
+Draw the state columns against one another, and overlay the stored cycle.
+The table's `floquet_multiplier` measures transverse contraction over one
+period. The length and point limits can truncate the curves.
+
+```python
+ax = cycle.plot("W", x="V")
+ax.plot(curves["V"], curves["W"], color="tab:orange")
+curves.to_csv("isochrons.csv")
+```
+
+`phase_model` returns a table with the stored `period`, phase in time
+units, the `Z_*` adjoint columns, and the full, odd and even interaction
+functions. The `locked` and `stable` columns list phase differences and
+their stability for positive weak coupling. Blank slots are stored as
+NaN. This first-order approximation applies to weak coupling of two
+identical oscillators near their stable cycles.
+
+```python
+import numpy as np
+
+reduced.plot("H_odd")
+reduced.to_csv("phase-model.csv")
+for difference, stable in zip(reduced["locked"], reduced["stable"]):
+    if np.isfinite(difference):
+        print(difference / reduced.period, bool(stable))  # report cycles
+```
+
 ## Fitting a model to data
 
 ```python

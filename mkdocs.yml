@@ -125,6 +125,7 @@ nav:
       - Chemistry: learn/chemistry.md
       - Mechanics: learn/mechanics.md
       - Control: learn/control.md
+      - Phase and synchronization: learn/phase.md
       - "Aerospace: a kite on a tether": learn/kite.md
       - Gallery of classic models: gallery/index.md
       - XPPAUT's example models: gallery/xppaut.md

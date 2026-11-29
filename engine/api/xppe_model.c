@@ -194,6 +194,27 @@ int xppe_model_insert(XppeModelSource *source, uint64_t revision, const char *de
   return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
 }
 
+int xppe_model_remove(XppeModelSource *source, uint64_t revision, int kind, const char *name) {
+  static const XppOdeKind types[] = {
+    [XPPE_SOURCE_DIFFERENTIAL] = XPP_ODE_DIFFERENTIAL, [XPPE_SOURCE_MAP] = XPP_ODE_MAP,
+    [XPPE_SOURCE_FIXED] = XPP_ODE_FIXED, [XPPE_SOURCE_AUXILIARY] = XPP_ODE_AUXILIARY,
+    [XPPE_SOURCE_PARAMETER] = XPP_ODE_PARAMETER, [XPPE_SOURCE_INITIAL] = XPP_ODE_INITIAL,
+    [XPPE_SOURCE_OPTION] = XPP_ODE_OPTION, [XPPE_SOURCE_SOLVE] = XPP_ODE_SOLVE,
+  };
+  if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
+  if ((size_t)kind >= sizeof types / sizeof *types || types[kind] == XPP_ODE_OPAQUE)
+    return refused(XPPE_ERR_RANGE, "expected a removable declaration kind");
+  XppOdePatch *patch;
+  XppOdeEditResult planned = xpp_ode_remove_patch(source->view, revision, types[kind], name, &patch);
+  if (planned == XPP_ODE_EDIT_AMBIGUOUS)
+    return refused(XPPE_ERR_STATE, "a duplicate name or an opaque statement prevents removal");
+  if (planned == XPP_ODE_EDIT_REFERENCED)
+    return refused(XPPE_ERR_STATE, "another formula or setting refers to this declaration");
+  if (planned == XPP_ODE_EDIT_NOT_FOUND)
+    return refused(XPPE_ERR_NAME, "no declaration of that kind and name");
+  return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
+}
+
 int xppe_model_undo(XppeModelSource *source, uint64_t revision) {
   if (!source) return edit_status(XPP_ODE_EDIT_STALE);
   return move_edit(source, revision, &source->undo, &source->redo);

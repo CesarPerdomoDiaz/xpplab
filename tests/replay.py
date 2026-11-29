@@ -87,6 +87,7 @@ CASES = [
     ("builder_blank", "lecar.ode", [
         "new blank", "builder insert x'=-k*x", "builder insert par k=2", "builder insert init x=3",
         "builder insert @ total=1", "builder insert aux square=x*x", "builder undo", "builder redo",
+        "builder insert z'=-z", "builder insert init z=1", "builder remove ode Z", "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("synchronization", "tests/models/sync_clock.ode", [
         "set total=4.1887902047863905 dt=0.010471975511965976", "run", "prc stored",

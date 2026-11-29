@@ -134,6 +134,32 @@ bool app_builder_insert(App *a, const char *declaration) {
   return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, 0, declaration, true);
 }
 
+bool app_builder_remove(App *a, const char *kind, const char *name) {
+  static const char *const kinds[] = {
+    [XPPE_SOURCE_DIFFERENTIAL] = "ode", [XPPE_SOURCE_MAP] = "map", [XPPE_SOURCE_FIXED] = "fixed",
+    [XPPE_SOURCE_AUXILIARY] = "aux", [XPPE_SOURCE_PARAMETER] = "par", [XPPE_SOURCE_INITIAL] = "init",
+    [XPPE_SOURCE_OPTION] = "option", [XPPE_SOURCE_SOLVE] = "solve",
+  };
+  int index;
+  for (index = 0; index < (int)(sizeof kinds / sizeof *kinds); ++index)
+    if (kinds[index] && !strcmp(kinds[index], kind)) break;
+  if (index == (int)(sizeof kinds / sizeof *kinds)) {
+    app_log(a, "error: choose ode, map, fixed, aux, par, init, option or solve");
+    return false;
+  }
+  if (!app_builder_sync(a)) return false;
+  xpp_engine_api *x = &a->builder_engine->api;
+  bool outer = echo_begin(a);
+  int rc = x->xppe_model_remove(a->builder, x->xppe_model_revision(a->builder), index, name);
+  if (rc > 0 && outer) {
+    char quoted[2500];
+    echo_source(a);
+    echo_line(a, "b.remove(\"%s\", %s)", kinds[index], echo_str(name, quoted, sizeof quoted));
+  }
+  if (rc < 0) app_status(a, "%s", x->xppe_error());
+  return changed(a, rc, false, 0, NULL, NULL, 0, false, false);
+}
+
 bool app_builder_expression(App *a, size_t line, const char *expression) {
   return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, line, expression, false);
 }

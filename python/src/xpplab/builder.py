@@ -237,6 +237,35 @@ class ModelBuilder:
             raise ValueError("the declaration contains a NUL byte")
         return self._command("xppe_model_insert", declaration.encode("utf-8"))
 
+    def remove(self, kind: str, name: str) -> bool:
+        r"""Remove an unreferenced named declaration from the draft.
+
+        Args:
+            kind: ``ode``, ``map``, ``par``, ``init``, ``aux``, ``fixed``,
+                ``option`` or ``solve``.
+            name: Name to remove. Matching ignores case.
+
+        Returns:
+            True after removing the declaration. Removing a state also
+                removes its explicit initial value in the same undo step.
+
+        Raises:
+            EngineError: The declaration is missing, used or ambiguous,
+                or the draft contains opaque source.
+
+        Examples:
+            >>> with xs.ModelBuilder("x'=-x\npar spare=1\ndone\n") as b:
+            ...     b.remove("par", "spare")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`undo`][xpplab.ModelBuilder.undo].
+        """
+        if "\0" in name:
+            raise ValueError("the declaration name contains a NUL byte")
+        return self._command("xppe_model_remove", _KINDS.index(kind), name.encode("utf-8"))
+
     def undo(self) -> bool:
         r"""Undo the most recent edit and return whether anything changed.
 

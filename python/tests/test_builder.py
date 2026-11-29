@@ -40,6 +40,38 @@ def test_insertion_preserves_bytes_and_refuses_ambiguous_source():
             draft.insert("par k=1")
 
 
+def test_removal_preserves_grouped_fields_and_unrelated_source():
+    original = b"# example\r\npar spare=3, used=.5\ninit y=2, x=1\r\nx'=-used*x\ny'=-y\nDoNe\narchive"
+    with xs.ModelBuilder(original) as draft:
+        assert draft.remove("ode", "Y")
+        changed = original.replace(b"y'=-y\n", b"").replace(b"y=2, ", b"")
+        assert draft.source_bytes == changed
+        assert draft.undo() and draft.source_bytes == original
+        assert draft.redo() and draft.source_bytes == changed
+        assert draft.remove("par", "spare")
+        assert draft.source_bytes == changed.replace(b"spare=3, ", b"")
+        with draft.model() as model:
+            out = model.run(total=1, dt=0.01)
+            assert out["X"][-1] == pytest.approx(math.exp(-0.5), rel=3e-3)
+
+
+def test_removal_checks_references_without_reading_numeric_exponents_as_symbols():
+    original = b"par e=2, a=1\nx'=a*x+1e-2\n@ yp=x\ndone\n"
+    with xs.ModelBuilder(original) as draft:
+        for kind, name in (("par", "A"), ("ode", "X")):
+            with pytest.raises(xs.EngineError, match="another formula or setting"):
+                draft.remove(kind, name)
+            assert draft.source_bytes == original
+        assert draft.remove("par", "e")
+        assert b"+1e-2" in draft.source_bytes
+        assert draft.remove("option", "YP")
+        assert draft.remove("ode", "X")
+
+    with xs.ModelBuilder(b"#include part.ode\npar spare=1\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.remove("par", "spare")
+
+
 def test_source_edit_history_and_simulation(tmp_path):
     raw = "# café\r\nparam rate = .5, carrying=3\ninit x=1\r\nx'=rate*x*(1-x/carrying)\r\n@ dt=.01,total=2\ndone\r\nlegacy trailer".encode()
     path = tmp_path / "logistic.ode"

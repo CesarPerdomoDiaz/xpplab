@@ -100,6 +100,11 @@ foreach(dir manual reference)
     string(APPEND DOC_TABLE "  {\"${stem}\", \"${dir}\", (const char *)${sym}},\n")
   endforeach()
 endforeach()
+# The website and the Help menu share this release history.
+embed_file(${PROJECT_SOURCE_DIR}/docs/whats-new.md doc_whats_new ${GEN}/doc_whats_new.c)
+list(APPEND DOC_SOURCES ${GEN}/doc_whats_new.c)
+string(APPEND DOC_DECLS "extern const unsigned char doc_whats_new[];\n")
+string(APPEND DOC_TABLE "  {\"whats-new\", \"\", (const char *)doc_whats_new},\n")
 file(WRITE ${GEN}/docs_index.c
   "/* Generated: the embedded manual pages. */\n"
   "#include \"docs.h\"\n${DOC_DECLS}"

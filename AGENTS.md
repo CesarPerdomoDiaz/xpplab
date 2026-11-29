@@ -4,6 +4,8 @@ Notes for coding agents (Codex and others) working in this repository,
 either to use XPP Lab for a dynamical-systems question or to change it.
 `CLAUDE.md` imports this file, so Claude Code reads the same rules.
 README.md has the overview and ROADMAP.md what is planned.
+See `docs/development/handover.md` for the latest development baseline,
+active integration work and verification results.
 
 XPP Lab is XPPAUT 8.0, Bard Ermentrout's ODE and AUTO bifurcation tool,
 rebuilt around its unchanged numerical code: a C engine with an API

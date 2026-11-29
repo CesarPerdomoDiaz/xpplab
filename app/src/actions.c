@@ -79,7 +79,7 @@ static void act_palette(App *a, int arg) { (void)arg, palette_open(a); }
 const char *const app_help_pages[] = {
     "welcome", "tutorial", "neuron-tutorial", "analysis", "auto", "tools", "figures",
     "odefile", "numerics", "commands", "xppaut", "matlab", "auto07p", "codim2", "about",
-    "reference"};
+    "reference", "whats-new"};
 const int app_nhelp_pages = (int)(sizeof app_help_pages / sizeof app_help_pages[0]);
 static void act_help(App *a, int arg) { ui_show_help(a, app_help_pages[arg]); }
 
@@ -316,7 +316,9 @@ const Action app_actions[] = {
          "XPP Lab for AUTO-07p users.", 12),
     HELP("help.codim2", false, "Codimension-two bifurcations", NULL,
          "Fold and Hopf curves, cusps and Bogdanov-Takens points, on a worked example.", 13),
-    HELP("help.about", true, "About XPP Lab", NULL, "The version, the licence and the credits.",
+    HELP("help.updates", true, "Check for updates", NULL,
+         "See the installed version, release history, and stable downloads.", 16),
+    HELP("help.about", false, "About XPP Lab", NULL, "The version, the licence and the credits.",
          14),
 };
 const int app_nactions = (int)(sizeof app_actions / sizeof app_actions[0]);

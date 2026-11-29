@@ -32,11 +32,20 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-nsis
             mingw-w64-ucrt-x86_64-python
       - run: |
           cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF
           cmake --build build
           cd build && cpack
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install, upgrade and uninstall the Windows package
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          python tests/installer_check.py build/XPPLab-Windows-x64.exe engine/xppaut/ode/lecar.ode --required
       # Unzipped elsewhere, with nothing from MSYS2 on PATH: a missing DLL
       # shows here, not on a user's machine.
       - name: The unzipped app starts and renders
@@ -84,7 +93,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: app-windows
-          path: build/XPPLab-*.zip
+          path: |
+            build/XPPLab-Windows-x64.exe
+            build/XPPLab-Windows-x64.zip
+          if-no-files-found: error
 
   macos:
     runs-on: macos-latest
@@ -171,7 +183,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev \
-            wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev xvfb
+            wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev xvfb \
+            desktop-file-utils
       - run: |
           cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF -DXPPS_FETCH_SDL3=ON
           cmake --build build
@@ -193,10 +206,17 @@ jobs:
         run: |
           cd /tmp/pkg/XPPLab-Linux-x86_64
           sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$PWD/examples/lecar.ode" xvfb-run -a ./xpplab
+      - name: Build and start the Linux AppImage
+        run: |
+          tools/make_appimage.sh build
+          xvfb-run -a sh tests/appimage_check.sh build/XPPLab-Linux-x86_64.AppImage engine/xppaut/ode/lecar.ode
       - uses: actions/upload-artifact@v7
         with:
           name: app-linux
-          path: build/XPPLab-*.tar.gz
+          path: |
+            build/XPPLab-Linux-x86_64.tar.gz
+            build/XPPLab-Linux-x86_64.AppImage
+          if-no-files-found: error
 
   linux-distros:
     # The Linux package, unpacked and started on other distributions than
@@ -247,6 +267,9 @@ jobs:
           test -s shot.png
           # The console's own Python, really downloaded (curl here or wget).
           DISPLAY=:99 sh "$GITHUB_WORKSPACE/tests/release_fetch.sh" "$PWD/examples/lecar.ode" ./xpplab
+          DISPLAY=:99 sh "$GITHUB_WORKSPACE/tests/appimage_check.sh" \
+            "$GITHUB_WORKSPACE/XPPLab-Linux-x86_64.AppImage" \
+            "$GITHUB_WORKSPACE/engine/xppaut/ode/lecar.ode"
 
   wheels:
     name: Wheel (${{ matrix.os }})
@@ -297,35 +320,50 @@ jobs:
           name: wheel-${{ matrix.os }}
           path: wheelhouse/*.whl
 
-  publish:
+  release-assets:
     needs: [windows, macos, linux, linux-distros, wheels]
-    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release notes
+        run: |
+          python3 tools/release_assets.py dist
+          cat dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: release-assets
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: write      # to start pypi.yml
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: release-assets
           path: dist
-          merge-multiple: true
-      - name: Checksums and release notes
-        run: |
-          # every file at the top of dist/, wherever its artifact put it
-          find dist -mindepth 2 -type f -exec mv -t dist {} +
-          for f in XPPLab-Windows-x64.zip XPPLab-macOS.dmg XPPLab-Linux-x86_64.tar.gz; do
-            test -f "dist/$f" || { echo "::error::$f is missing"; exit 1; }
-          done
-          (cd dist && sha256sum XPPLab-* *.whl > SHA256SUMS && cat SHA256SUMS)
-          version="${GITHUB_REF_NAME#v}"
-          sed -e "s/@VERSION@/$version/g" -e "s/@TAG@/$GITHUB_REF_NAME/g" \
-              .github/release-notes.md > notes.md
-          { echo; echo "## Checksums (SHA-256)"; echo; echo '```text'; cat dist/SHA256SUMS; echo '```'; } >> notes.md
       - uses: softprops/action-gh-release@v3
         with:
           name: XPP Lab ${{ github.ref_name }}
-          body_path: notes.md
+          body_path: dist/notes.md
           # GitHub's list of the changes since the last release follows the notes.
           generate_release_notes: true
           # A full release, never a pre-release: releases/latest, which the

@@ -1,12 +1,18 @@
 # What's new
 
-What changed in each version of XPP Lab, newest first. Each [release's page](https://github.com/CesarPerdomoDiaz/xpplab/releases)
-on GitHub has the downloads; `pip install xpplab==0.1.3` installs a given
-version of the Python package.
+[Check the latest stable release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest)
+to compare versions and download an update. The
+[release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
+has older packages and checksums.
 
 ## Not released yet
 
 In the source on GitHub, for the next release.
+
+**Installation.** A per-user Windows installer can add a desktop shortcut
+and register XPP Lab in the **Open with** menu for models. It upgrades the
+existing installation in place. The portable ZIP remains available.
+On x86-64 Linux, the desktop application also ships as one AppImage file.
 
 **Documentation to the standard of MATLAB's.**
 

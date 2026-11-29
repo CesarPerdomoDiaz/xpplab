@@ -122,70 +122,103 @@ done:
   free(ys2);
 }
 
+enum { AUTO_POINT_LABELS = 256 };
+
+typedef struct {
+  ImVec2_c top, bottom;
+} LabelBounds;
+
+static void draw_point_label(const char *text, ImVec2_c pixel, LabelBounds plot,
+                             LabelBounds *labels, int *count) {
+  if (*count == AUTO_POINT_LABELS || !isfinite(pixel.x) || !isfinite(pixel.y) ||
+      pixel.x < plot.top.x || pixel.x > plot.bottom.x ||
+      pixel.y < plot.top.y || pixel.y > plot.bottom.y) return;
+  const float gap = 0.5f * igGetFontSize();
+  ImVec2_c size = igCalcTextSize(text, NULL, false, -1);
+  const bool left = pixel.x + gap + size.x > plot.bottom.x;
+  const bool below = pixel.y - gap - size.y < plot.top.y;
+  ImVec2_c top = V2(left ? pixel.x - gap - size.x : pixel.x + gap,
+                    below ? pixel.y + gap : pixel.y - gap - size.y);
+  LabelBounds box = {top, V2(top.x + size.x, top.y + size.y)};
+  if (box.top.x < plot.top.x || box.bottom.y > plot.bottom.y) return;
+  const float padding = 2;
+  for (int i = 0; i < *count; ++i) {
+    LabelBounds other = labels[i];
+    if (box.top.x < other.bottom.x + padding && box.bottom.x + padding > other.top.x &&
+        box.top.y < other.bottom.y + padding && box.bottom.y + padding > other.top.y)
+      return;
+  }
+  labels[(*count)++] = box;
+  ImDrawList_AddText_Vec2(ImPlot_GetPlotDrawList(), top,
+                         igGetColorU32_Col(ImGuiCol_Text, 1), text, NULL);
+}
+
 static void draw_special(App *a, bool two_param) {
-  enum { MAXL = 256 };
   AutoUI *u = &a->au;
-  ImVec2_c drawn[MAXL];
-  char drawn_type[MAXL][4];
-  int ndrawn = 0, i;
-  for (i = 0; i < u->count; i++) {
-    const xppe_auto_point_info *p = &u->info[i];
-    double x, y;
-    if (!p->label || (p->two_parameter != 0) != two_param) continue;
-    if (!p->type_name[0] && i != u->selected) continue;
-    x = p->par1;
-    y = two_param ? p->par2 : yvalue(a, i, 0);
-    {
-      /* AUTO often passes the same point several times (closed loops of
-         orbits, or a periodic branch that climbs at a fixed parameter and
-         flags a limit point at every step): mark and label it once. */
-      ImVec2_c px = ImPlot_PlotToPixels_double(x, y, ImAxis_X1, ImAxis_Y1);
-      int k;
-      bool crowded = false, named = p->type_name[0] && strcmp(p->type_name, "EP") != 0;
-      if (named)
-        for (k = 0; k < ndrawn; k++)
-          if (fabsf(drawn[k].x - px.x) < 18 && fabsf(drawn[k].y - px.y) < 14 &&
-              strcmp(drawn_type[k], p->type_name) == 0)
-            crowded = true;
-      if (crowded && i != u->selected) continue;
-      {
-        ImPlotSpec_c s = SpecMarker(i == u->selected ? HEX(0xffd600) : COL_SPECIAL,
-                                    ImPlotMarker_Circle,
-                                    i == u->selected ? 6.0f : 4.0f);
-        ImPlot_PlotScatter_doublePtrdoublePtr("##sp", &x, &y, 1, s);
-      }
-      if (named && !crowded) {
-        ImPlot_PlotText(p->type_name, x, y, V2(12, -10), Spec(COL_SPECIAL, 1.0f));
-        if (ndrawn < MAXL) {
-          drawn[ndrawn] = px;
-          snprintf(drawn_type[ndrawn], 4, "%s", p->type_name);
-          ndrawn++;
-        }
-      }
+  ImVec2_c marked[AUTO_POINT_LABELS];
+  char marked_type[AUTO_POINT_LABELS][4];
+  LabelBounds labels[AUTO_POINT_LABELS];
+  int marks = 0, label_count = 0;
+  ImVec2_c top = ImPlot_GetPlotPos(), size = ImPlot_GetPlotSize();
+  LabelBounds plot = {top, V2(top.x + size.x, top.y + size.y)};
+  /* Reserve the selected point's label before placing any nearby labels. */
+  if (u->selected >= 0 && u->selected < u->count) {
+    const xppe_auto_point_info *p = &u->info[u->selected];
+    if (p->label && (p->two_parameter != 0) == two_param) {
+      char label[32];
+      snprintf(label, sizeof label, "%s #%d", p->type_name[0] ? p->type_name : "Point", p->label);
+      double y = two_param ? p->par2 : yvalue(a, u->selected, 0);
+      draw_point_label(label, ImPlot_PlotToPixels_double(p->par1, y, ImAxis_X1, ImAxis_Y1),
+                       plot, labels, &label_count);
     }
+  }
+  for (int i = 0; i < u->count; ++i) {
+    const xppe_auto_point_info *p = &u->info[i];
+    bool selected = i == u->selected;
+    if (!p->label || (p->two_parameter != 0) != two_param || (!p->type_name[0] && !selected))
+      continue;
+    double x = p->par1, y = two_param ? p->par2 : yvalue(a, i, 0);
+    ImVec2_c pixel = ImPlot_PlotToPixels_double(x, y, ImAxis_X1, ImAxis_Y1);
+    bool repeated = false, named = p->type_name[0] && strcmp(p->type_name, "EP") != 0;
+    /* Preserve separate markers for different point types. Repeated
+       crossings of the same type share a marker at this zoom. */
+    if (named)
+      for (int k = 0; k < marks && !repeated; ++k)
+        repeated = fabsf(marked[k].x - pixel.x) < 18 && fabsf(marked[k].y - pixel.y) < 14 &&
+                   strcmp(marked_type[k], p->type_name) == 0;
+    if (repeated && !selected) continue;
+    ImPlotSpec_c style = SpecMarker(selected ? HEX(0xffd600) : COL_SPECIAL, ImPlotMarker_Circle,
+                                   selected ? 6.0f : 4.0f);
+    ImPlot_PlotScatter_doublePtrdoublePtr("##sp", &x, &y, 1, style);
+    if (named && !repeated && marks < AUTO_POINT_LABELS) {
+      marked[marks] = pixel;
+      snprintf(marked_type[marks++], sizeof marked_type[0], "%s", p->type_name);
+    }
+    if (named && !selected)
+      draw_point_label(p->type_name, pixel, plot, labels, &label_count);
   }
 }
 
-/* Select the labelled point nearest to the mouse (in screen terms). */
-static void pick_point(App *a, bool two_param) {
+/* Find the labelled point nearest the pointer in normalized plot coordinates. */
+static int nearby_point(App *a, bool two_param, double radius_squared) {
   AutoUI *u = &a->au;
   ImPlotPoint_c m = ImPlot_GetPlotMousePos(ImAxis_X1, ImAxis_Y1);
   ImPlotRect_c lim = ImPlot_GetPlotLimits(ImAxis_X1, ImAxis_Y1);
-  double sx = lim.X.Max - lim.X.Min, sy = lim.Y.Max - lim.Y.Min, best = 1e300;
-  int i, pick = -1;
-  for (i = 0; i < u->count; i++) {
+  double sx = lim.X.Max - lim.X.Min, sy = lim.Y.Max - lim.Y.Min;
+  double best = radius_squared;
+  int pick = -1;
+  for (int i = 0; i < u->count; ++i) {
     const xppe_auto_point_info *p = &u->info[i];
-    double dx, dy, d;
     if (!p->label || (p->two_parameter != 0) != two_param) continue;
-    dx = (p->par1 - m.x) / sx;
-    dy = ((two_param ? p->par2 : yvalue(a, i, 0)) - m.y) / sy;
-    d = dx * dx + dy * dy;
-    if (d < best) {
-      best = d;
+    double dx = (p->par1 - m.x) / sx;
+    double dy = ((two_param ? p->par2 : yvalue(a, i, 0)) - m.y) / sy;
+    double distance = dx * dx + dy * dy;
+    if (distance < best) {
+      best = distance;
       pick = i;
     }
   }
-  if (pick >= 0 && best < 0.0025) u->selected = pick;
+  return pick;
 }
 
 /* Is point i inside the window AUTO was asked to cover? AUTO checks Par
@@ -322,9 +355,17 @@ static void diagram_plot(App *a, bool two_param) {
     }
     draw_branches(a, two_param);
     draw_special(a, two_param);
-    if (!app_note_armed(a, two_param ? FIG_AUTO2 : FIG_AUTO) && ImPlot_IsPlotHovered() &&
-        igIsMouseClicked_Bool(ImGuiMouseButton_Left, false))
-      pick_point(a, two_param);
+    if (!app_note_armed(a, two_param ? FIG_AUTO2 : FIG_AUTO) && ImPlot_IsPlotHovered()) {
+      bool click = igIsMouseClicked_Bool(ImGuiMouseButton_Left, false);
+      int pick = nearby_point(a, two_param, click ? 0.0025 : 0.0004);
+      if (pick >= 0) {
+        const xppe_auto_point_info *p = &u->info[pick];
+        if (click) u->selected = pick;
+        else igSetTooltip("%s #%d\n%s\n%s = %.8g",
+                          p->type_name[0] ? p->type_name : "Point", p->label, describe(p),
+                          xname, p->par1);
+      }
+    }
     ui_notes_draw(a, two_param ? FIG_AUTO2 : FIG_AUTO);
     ui_figure_limits(two_param ? FIG_AUTO2 : FIG_AUTO);
     ui_view_end(v, false);

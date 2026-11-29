@@ -93,6 +93,7 @@ def test_doc_opens_the_page_of_a_command_or_a_method():
         assert xs.doc(m.auto.equilibria, open=False) == site + "auto-steady/"
         # a method that shares its name with a command opens its own page
         assert xs.doc(m.fit, open=False) == site + "fitdata/"
+        assert xs.doc(m.phase_model, open=False) == site + "phase_model/"
         assert xs.doc(m.auto.load, open=False) == site + "auto-load/"
         assert xs.doc(m.auto.save, open=False) == site + "auto-save/"
         assert xs.doc(m.auto.set, open=False) == site + "auto-set/"

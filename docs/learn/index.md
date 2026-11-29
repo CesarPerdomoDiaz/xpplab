@@ -67,6 +67,26 @@ the software changes.
 The exercises are for you to do. Their solutions are folded below them:
 open one only after you tried.
 
+## Classroom sequence
+
+Use the same Morris–Lecar model through three exercises so students can
+connect trajectories, equilibria and bifurcations.
+
+1. **Simulation.** Follow [Rest and firing](../manual/neuron-tutorial.md#1-simulate-rest-and-firing)
+   with the `hopf` parameter set. Record a time series at applied current
+   0.1 (rest) and 0.3 (sustained firing). Write down the integration settings.
+2. **Phase plane.** Use the [nullclines](../manual/neuron-tutorial.md#2-the-phase-plane-and-the-nullclines)
+   to locate equilibria. Predict stability and test
+   the prediction with trajectories from two nearby initial points.
+3. **Continuation.** Use the [AUTO guide](../manual/auto.md) to follow the
+   steady states in applied current, then continue periodic orbits from
+   a Hopf point. Annotate one figure to connect the two runs from exercise
+   1 with the steady-state and periodic branches.
+
+For assessment, collect the `.ode` file, the annotated figure and the
+[saved Python session](../reference/script.md). Have students replay the
+session and explain the observed stability in a few sentences.
+
 ## What you need
 
 - The Python package (`pip install "xpplab[all]"`), which brings NumPy,

@@ -21,7 +21,14 @@ Windows, macOS and Linux, and in Python.
 [Get started in 5 minutes](manual/welcome.md){ .md-button }
 [Python](python/quickstart.md){ .md-button }
 
-![The Morris-Lecar model in the desktop app: as the current iapp rises and falls, the slider, the nullclines, the trajectory and the time series all follow at once](images/demo.gif){ .xl-demo }
+[Windows](install.md#windows) · [macOS](install.md#macos) ·
+[Linux](install.md#linux) · [Release notes](whats-new.md)
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="images/demo-still.webp">
+  <img class="xl-demo" src="images/demo.gif" width="1100" height="620"
+       alt="XPP Lab showing the Morris–Lecar model with parameter controls, voltage and recovery time series, and the phase plane.">
+</picture>
 
 </div>
 
@@ -73,7 +80,8 @@ Windows, macOS and Linux, and in Python.
     predator and prey, the heat equation: twenty-one familiar systems, ready to
     run. Then worked examples by field, from neurons to a kite.
 
-    [Gallery](gallery/index.md) · [Learn by example](learn/index.md)
+    [Gallery](gallery/index.md) · [Learn by example](learn/index.md) ·
+    [Classroom sequence](learn/index.md#classroom-sequence)
 
 -   **Look something up**
 
@@ -140,4 +148,8 @@ m.auto.continue_from(d.first("HB"), "periodic")
 m.auto.diagram.plot("V")
 ```
 
-![AUTO in the desktop app: the steady states of the Morris-Lecar model with their Hopf points, then the branch of periodic orbits](images/bifurcation.gif)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="images/bifurcation.png">
+  <img src="images/bifurcation.gif" loading="lazy"
+       alt="AUTO continuation of the Morris–Lecar model, showing steady states, Hopf points and a branch of periodic orbits.">
+</picture>

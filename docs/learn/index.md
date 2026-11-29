@@ -35,6 +35,7 @@ The full references are at the end of each page.
 | [Chemistry](chemistry.md) | consecutive reactions, Michaelis-Menten, Schlögl, Brusselator | exact solutions as tests, time scales and stiffness, bistability, chemical oscillators |
 | [Aerospace: a kite on a tether](kite.md) | single-line kite, from the Lagrangian to the lab | fold and subcritical Hopf, unstable orbits and Floquet multipliers, tether tension, invariant manifolds, which flights survive, scaling of the minimum wind, figures for a report |
 | [Control](control.md) | inverted pendulum, unstable reactor | linearisation, controllability, pole placement, LQR, the closed loop on the nonlinear model |
+| [Phase and synchronization](phase.md) | clocks with and without shear | asymptotic phase, isochrons, phase response and locks of a coupled pair |
 | [Mechanics](mechanics.md) | pendulum, pendulum on a rotating hoop, pendulum with a vibrating support, van der Pol, forced pendulum | energy and Lagrange's theorem, pitchfork and Hopf bifurcations, averaging, parametric resonance, period doubling and chaos |
 
 ## How a page works
@@ -78,10 +79,10 @@ open one only after you tried.
 ## Notebooks
 
 If you prefer to work in Jupyter, the repository's `notebooks/` folder has
-three short guided notebooks: first steps, bifurcations and control, all on
-the Morris-Lecar model. Open them with `pip install "xpplab[all]" jupyterlab`
-and `jupyter lab notebooks/`; see the [Python quick
-start](../python/quickstart.md#notebooks).
+guided notebooks on first steps, bifurcations, control, and phase
+synchronization. Open them with `pip install "xpplab[all]" jupyterlab`
+and `jupyter lab notebooks/`. See the
+[Python quick start](../python/quickstart.md#notebooks).
 
 ## Where to look things up
 

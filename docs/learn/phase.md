@@ -1,0 +1,102 @@
+# Phase and synchronization
+
+A stable limit cycle attracts nearby trajectories. Their distance from
+the cycle shrinks, but they can approach different points at any given
+time. The **asymptotic phase** of an initial state says where it ends up
+relative to a reference trajectory on the cycle. An **isochron** is a
+curve of initial states with the same asymptotic phase.
+
+![The phase plane with equal-phase rays and spirals, and the odd interaction function of the coupled pair](../images/phase-tutorial.png)
+
+## A clock with a known answer
+
+In this system the radius follows $\dot r=r(1-r^2)$, so the circle $r=1$
+is a stable cycle. The angle follows $\dot\theta=w+q(1-r^2)$, so a point
+inside or outside the cycle can move at a different angular speed.
+Since $d(\theta-q\log r)/dt=w$, the phase in cycles is
+$(\theta-q\log r-\theta_0)/(2\pi)$ modulo 1. The reference angle
+$\theta_0$ is the angle at the first saved point of the one-period run.
+For $q=0$ the isochrons are rays. For $q=1.5$ they are logarithmic spirals.
+
+Copy this model into the desktop editor and press **Apply**, or use it
+as the text of `xs.Model.from_text` in Python.
+
+```ode
+par w=1.5,q=1.5
+g=1-x^2-y^2
+om=w+q*g
+x'=x*g-y*om
+y'=y*g+x*om
+init x=1,y=0
+@ meth=rungekutta,dt=0.005,total=40,xp=x,yp=y
+done
+```
+
+In the desktop app, open the phase plane and run the model. Change the
+initial radius to see a trajectory converge to the unit circle. Run
+[`prc 20`](../reference/prc.md) to compute the phase response after
+settling for 20 time units. Then run
+[`hfun X'-X; Y'-Y`](../reference/hfun.md) to explore diffusive coupling
+across both variables.
+
+## Measure phase and draw isochrons
+
+```python
+import numpy as np
+
+period = 2 * np.pi / m.get("w")
+prc = m.phase_response(period=period, transient=20, align=True)
+cycle = m.last_run()
+curves = m.isochrons(count=8, length=0.5)
+phase, elapsed = m.asymptotic_phase([0.7, 0.5])
+
+ax = cycle.plot("Y", x="X", color="black")
+ax.plot(curves["X"], curves["Y"], color="tab:blue")
+ax.set_aspect("equal")
+```
+
+The alignment option adjusts the time step so the stored orbit includes
+both ends of one period. Keep that run and its adjoint while measuring
+phase. The approach time reports how long XPPAUT integrated before coming
+within the chosen distance of the cycle. Points outside the basin may
+have no asymptotic phase. The transverse Floquet multiplier
+`curves.floquet_multiplier` is about $\exp(-2T)$ here, with $T=2\pi/w$.
+It gives the factor by which a small radial displacement contracts in
+one period.
+
+The **infinitesimal phase response curve** is the gradient of time
+phase on the orbit. A small kick $\Delta x$ makes a time shift of about
+$Z\cdot\Delta x$. XPPAUT normalises $Z$ so $Z\cdot f=1$. Divide by the
+period to convert that shift to cycles. Plot `prc.plot("X", "Y")` and
+compare the sensitivity to the two kick directions around the cycle.
+
+## Predict phase locking
+
+For a weakly coupled pair of identical clocks, the phase reduction
+describes how the two phases interact. The averaged interaction
+function $H(\phi)$ uses the adjoint and the coupling evaluated along the
+cycle. The phase difference $\phi=\theta_2-\theta_1$, here measured in
+**time units**, obeys $\dot\phi=-2\epsilon H_{\rm odd}(\phi)$ to first
+order in coupling strength $\epsilon$.
+
+```python
+reduced = m.phase_model({"X": "X'-X", "Y": "Y'-Y"})
+reduced.plot("H_odd")
+found = np.isfinite(reduced["locked"])
+list(zip(reduced["locked"][found] / reduced.period,
+         reduced["stable"][found].astype(bool)))
+```
+
+The odd interaction is $H_{\rm odd}(\phi)=\sin(w\phi)/w$ for this
+coupling. A positive slope at a zero gives a stable lock for positive
+coupling. The outputs are therefore close to `(0.0, True)` and
+`(0.5, False)` in cycles. Reverse both coupling formulas to swap
+their stability. Near a zero with very small slope the first-order
+prediction is sensitive to numerical error and to higher-order effects.
+
+Try setting `q=0` and recomputing the full cycle and adjoint. The
+isochrons straighten while the odd interaction of this pair stays the
+same. The [phase notebook](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/notebooks/04_phase.ipynb)
+checks both predictions and produces the plots above. See the
+[Python analysis guide](../python/analysis.md#asymptotic-phase-isochrons-and-phase-reduction)
+for method and export options.

@@ -1,0 +1,38 @@
+name: Windows updater
+
+on:
+  pull_request:
+    paths: ['updater/**', '.github/workflows/updater.yml']
+  push:
+    branches: [main]
+    paths: ['updater/**', '.github/workflows/updater.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-download:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: updater
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: updater/go.mod
+          cache-dependency-path: updater/go.sum
+      - run: go test -v ./...
+      - if: runner.os == 'Linux'
+        run: go test -race ./...
+      - run: go vet ./...
+      - name: Check the release build without a production root
+        shell: bash
+        run: |
+          result=$(go run . -installed 0.1.3)
+          test "$result" = '{"status":"unconfigured"}'

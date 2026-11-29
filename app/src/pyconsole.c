@@ -56,7 +56,7 @@ static bool is_file(const char *p) {
 /* The user's choice, $XPPLAB_PYTHON, else XPP Lab's own once fetched, else
    the first python on PATH (on Windows pythonw.exe, which opens no console
    window), else the py launcher. */
-static bool find_python(App *a, char *out, size_t len, bool *launcher) {
+bool pyconsole_find_python(App *a, char *out, size_t len, bool *launcher) {
   const char *env = getenv("XPPLAB_PYTHON"), *path = getenv("PATH");
 #ifdef _WIN32
   static const char *names[] = {"pythonw.exe", "python.exe"};
@@ -144,6 +144,29 @@ static bool is_ours(const char *exe) {
   return SDL_strncasecmp(exe, dir, strlen(dir)) == 0;
 }
 
+SDL_Environment *pyconsole_model_environment(const App *a, const char *python) {
+  char pp[4200];
+  bool ours = is_ours(python);
+  const char *old = ours ? NULL : getenv("PYTHONPATH");
+#ifdef _WIN32
+  const char *separator = ";";
+#else
+  const char *separator = ":";
+#endif
+  snprintf(pp, sizeof pp, "%spython%s%s", a->base_dir, old && *old ? separator : "", old ? old : "");
+  SDL_Environment *env = pyconsole_environment();
+  if (!env) return NULL;
+  SDL_SetEnvironmentVariable(env, "PYTHONPATH", pp, true);
+  if (ours) {
+    SDL_UnsetEnvironmentVariable(env, "PYTHONHOME");
+    SDL_SetEnvironmentVariable(env, "PYTHONNOUSERSITE", "1", true);
+  }
+  SDL_SetEnvironmentVariable(env, "XPPLAB_ENGINE", a->engine_path, true);
+  SDL_SetEnvironmentVariable(env, "PYTHONIOENCODING", "utf-8", true);
+  SDL_SetEnvironmentVariable(env, "PYTHONUNBUFFERED", "1", true);
+  return env;
+}
+
 /* What to do without a usable Python: fetch ours, or choose one. */
 static void offer(App *a) {
   int mb = pyfetch_megabytes();
@@ -157,20 +180,19 @@ static void offer(App *a) {
 }
 
 static bool start(App *a) {
-  char python[1100], pkg[1100], pp[4200], *old;
+  char python[1100];
   const char *args[8];
-  bool launcher, ours;
+  bool launcher;
   int n = 0;
   SDL_Environment *env;
   SDL_PropertiesID props;
   if (proc) return true;
   if (pyfetch_running()) return false; /* lines wait for the Python on its way */
-  if (!find_python(a, python, sizeof python, &launcher)) {
+  if (!pyconsole_find_python(a, python, sizeof python, &launcher)) {
     app_log(a, "error: the console found no Python on this computer.");
     offer(a);
     return false;
   }
-  ours = is_ours(python);
 #ifdef _WIN32
   { /* pythonw.exe beside a python.exe: the same Python, without a console */
     size_t n = strlen(python);
@@ -182,24 +204,9 @@ static bool start(App *a) {
   }
 #endif
   channel_start(a); /* app and m in the console come through it */
-  snprintf(pkg, sizeof pkg, "%spython", a->base_dir);
-  /* XPP Lab's own Python takes nothing from another Python's settings. */
-  old = ours ? NULL : getenv("PYTHONPATH");
-#ifdef _WIN32
-  snprintf(pp, sizeof pp, "%s%s%s", pkg, old && *old ? ";" : "", old ? old : "");
-#else
-  snprintf(pp, sizeof pp, "%s%s%s", pkg, old && *old ? ":" : "", old ? old : "");
-#endif
-  env = pyconsole_environment();
-  SDL_SetEnvironmentVariable(env, "PYTHONPATH", pp, true);
-  if (ours) {
-    SDL_UnsetEnvironmentVariable(env, "PYTHONHOME");
-    SDL_SetEnvironmentVariable(env, "PYTHONNOUSERSITE", "1", true);
-  }
-  SDL_SetEnvironmentVariable(env, "XPPLAB_ENGINE", a->engine_path, true);
+  env = pyconsole_model_environment(a, python);
+  if (!env) return false;
   if (channel_path()[0]) SDL_SetEnvironmentVariable(env, "XPPLAB_CHANNEL", channel_path(), true);
-  SDL_SetEnvironmentVariable(env, "PYTHONIOENCODING", "utf-8", true);
-  SDL_SetEnvironmentVariable(env, "PYTHONUNBUFFERED", "1", true);
   args[n++] = python;
   if (launcher) args[n++] = "-3";
   args[n++] = "-u";

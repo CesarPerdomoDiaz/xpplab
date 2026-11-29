@@ -247,6 +247,42 @@ static bool editable_kind(int kind) {
   return kind == XPPE_SOURCE_PARAMETER || kind == XPPE_SOURCE_INITIAL || expression_kind(kind);
 }
 
+static void builder_add(App *a) {
+  static const struct {
+    const char *label, *prefix, *suffix;
+  } forms[] = {
+    {"Differential equation", "", "'"}, {"Map", "", "(t+1)"},
+    {"Parameter", "par ", ""}, {"Initial value", "init ", ""},
+    {"Auxiliary output", "aux ", ""}, {"Fixed expression", "", ""},
+    {"Integration setting", "@ ", ""}, {"Algebraic residual", "0", ""},
+    {"Algebraic solver guess", "solv ", ""},
+  };
+  static int kind;
+  static char name[APP_NAME_LEN], value[960];
+  if (igButton("Add declaration…", V2(0, 0))) igOpenPopup_Str("Add declaration", 0);
+  if (!igBeginPopup("Add declaration", 0)) return;
+  if (igBeginCombo("Type", forms[kind].label, 0)) {
+    for (int i = 0; i < (int)(sizeof forms / sizeof forms[0]); ++i)
+      if (igSelectable_Bool(forms[i].label, i == kind, 0, V2(0, 0))) kind = i;
+    igEndCombo();
+  }
+  bool residual = strcmp(forms[kind].prefix, "0") == 0;
+  if (!residual) igInputText("Name", name, sizeof name, 0, NULL, NULL);
+  igInputText("Value or formula", value, sizeof value, 0, NULL, NULL);
+  igBeginDisabled((!residual && !name[0]) || !value[0]);
+  if (igButton("Add", V2(0, 0))) {
+    char declaration[1024];
+    snprintf(declaration, sizeof declaration, "%s%s%s=%s",
+             forms[kind].prefix, residual ? "" : name, forms[kind].suffix, value);
+    if (app_builder_insert(a, declaration)) {
+      name[0] = value[0] = '\0';
+      igCloseCurrentPopup();
+    }
+  }
+  igEndDisabled();
+  igEndPopup();
+}
+
 static void builder_panel(App *a) {
   if (!igCollapsingHeader_TreeNodeFlags("Model builder", ImGuiTreeNodeFlags_DefaultOpen)) return;
   if (a->editor_has_nul) {
@@ -259,6 +295,7 @@ static void builder_panel(App *a) {
   if (igButton("Redo source edit", V2(0, 0))) app_builder_history(a, true);
   igSameLine(0, -1);
   DocButton(a, "builder");
+  builder_add(a);
   xpp_engine_api *x = &a->builder_engine->api;
   size_t count = x->xppe_model_items(a->builder);
   size_t rows = 0;
@@ -268,7 +305,7 @@ static void builder_panel(App *a) {
       rows += item.field_count;
   }
   if (!rows) {
-    igTextDisabled("Add an equation, parameter or initial condition in the source editor.");
+    igTextDisabled("Add a differential equation or map to define a state.");
     return;
   }
   float height = (float)(rows < 5 ? rows : 5) * igGetFrameHeightWithSpacing() +

@@ -6,6 +6,7 @@ Start a new model from a template, ready to edit.
 
 ```
 new
+new blank
 new TEMPLATE
 ```
 
@@ -24,6 +25,9 @@ that already runs saves looking up the format.
 The named templates copy a shipped model to **Documents/XPP Lab** and
 open that draft in the Editor. Each copy gets its own file name. Use the
 form to edit parameters, initial conditions and recognized equations.
+**Blank model** creates a separate file with only `done` and opens it
+in the Editor. Use [Model builder](builder.md) to add equations and
+other declarations before applying the draft.
 
 ## Examples
 

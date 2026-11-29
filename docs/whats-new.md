@@ -5,6 +5,49 @@ to compare versions and download an update. The
 [release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
 has older packages and checksums.
 
+## 0.3.0
+
+**Build models in the Editor.** Start with a blank draft or one of five
+templates. Add a differential equation, map, parameter, initial value,
+auxiliary, fixed expression, integration option or algebraic declaration.
+Undo and redo restore the source bytes. The same edits replay in Python.
+Use the text editor for removals, dependency-aware renames and functions.
+[Model builder](https://cesarperdomodiaz.github.io/xpplab/reference/builder/)
+
+**Compare synchronization.** Overlay the phase difference predicted by
+phase reduction with a full coupled-model trajectory. Export the signed
+circular phase error and two optional amplitude traces. The radial-clock
+lesson measures how the approximation changes when stronger coupling
+alters the orbit. The comparison uses a phase observable supplied by the
+full model. [Phase and synchronization](https://cesarperdomodiaz.github.io/xpplab/learn/phase/)
+
+**Import SBML in the desktop app.** The File menu converts supported
+Level 3 Version 2 Core reaction models to ordinary `.ode` files, ready to
+inspect, edit and run. Install `xpplab[sbml]` in the Python interpreter
+selected in the app. The converter preserves the input XML and validates
+its supported subset before opening the result.
+[SBML compatibility](https://cesarperdomodiaz.github.io/xpplab/design/import/)
+
+**Run local models in the browser.** Paste or open a bounded scalar model,
+set its parameters and initial conditions, and export the ODE or CSV.
+Source stays in the browser. The WebAssembly corpus agreed on output
+status and dimensions for all 197 shipped fixtures and matched 170
+numerically. Ten produced no output in either engine. Seventeen had
+numerical differences that remain under investigation. AUTO runs in the
+native packages. [Browser laboratory](https://cesarperdomodiaz.github.io/xpplab/lab/)
+
+**Windows setup.** Uninstall retries transient file locks and reports the
+blocking file if it cannot finish. Users can retry without reinstalling.
+Production updating is disabled. Install upgrades from the published
+packages. Windows offers a per-user installer and portable ZIP. Linux
+x86-64 offers an AppImage and tarball. The universal macOS DMG works on
+Apple silicon and Intel. Python wheels are available on all three
+platforms. [Installation guide](https://cesarperdomodiaz.github.io/xpplab/install/)
+
+**Numerical reference.** The native release checks the existing XPPAUT
+8.0 reference suite and exact desktop-to-Python replay. The checksums
+and source commit accompany the package artifacts.
+
 ## 0.2.0
 
 **Phase analysis.** Python and MCP expose asymptotic phase, planar

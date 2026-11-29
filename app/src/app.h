@@ -550,6 +550,7 @@ bool app_apply_editor(App *a);  /* save the editor text and reload */
 bool app_save_editor(App *a, const char *path);
 bool app_builder_sync(App *a);
 bool app_builder_edit(App *a, int kind, const char *name, const char *value);
+bool app_builder_insert(App *a, const char *declaration);
 bool app_builder_expression(App *a, size_t line, const char *expression);
 bool app_builder_history(App *a, bool redo);
 bool app_builder_write(App *a, const char *path);

@@ -6,6 +6,7 @@
 
 #include "export.h"
 #include "ui.h"
+#include "sbml_import.h"
 
 UiFonts g_fonts;
 
@@ -165,10 +166,12 @@ void ui_apply_theme(App *a) {
 
 enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
-       DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL };
+       DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
+       DLG_SBML, DLG_SBML_SAVE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
+static char dlg_sbml_source[1024];
 static bool dlg_ready;
 static int dlg_figure; /* the figure a PNG/SVG export is for */
 
@@ -188,12 +191,24 @@ static const SDL_DialogFileFilter ode_filters[] = {
     {"XPPAUT models (*.ode)", "ode"}, {"All files", "*"}};
 static const SDL_DialogFileFilter csv_filters[] = {
     {"CSV files (*.csv)", "csv"}, {"MATLAB files (*.mat)", "mat"}, {"All files", "*"}};
+static const SDL_DialogFileFilter sbml_filters[] = {
+    {"SBML models (*.sbml, *.xml)", "sbml;xml"}, {"All files", "*"}};
 
 void ui_dialog_open(App *a) {
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_OPEN,
                          (SDL_Window *)a->window, ode_filters, 2,
                          a->examples_dir, false);
+}
+
+void ui_dialog_import_sbml(App *a) {
+  if (a->editor_dirty) {
+    app_status(a, "Save or revert the current draft before importing.");
+    return;
+  }
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_SBML,
+                         a->window, sbml_filters, 2, NULL, false);
 }
 
 void ui_dialog_sync_model(App *a) {
@@ -323,6 +338,16 @@ void ui_dialog_poll(App *a) {
   dlg_ready = false;
   SDL_UnlockMutex(dlg_lock);
   if (kind == DLG_OPEN) app_open(a, path);
+  if (kind == DLG_SBML) {
+    snprintf(dlg_sbml_source, sizeof dlg_sbml_source, "%s", path);
+    SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_SBML_SAVE,
+                           a->window, ode_filters, 1, NULL);
+  }
+  if (kind == DLG_SBML_SAVE) {
+    char target[1100];
+    with_extension(path, ".ode", target, sizeof target);
+    sbml_import_start(a, dlg_sbml_source, target);
+  }
   if (kind == DLG_SYNC_MODEL)
     snprintf(a->an.sync_path, sizeof a->an.sync_path, "%s", path);
   if (kind == DLG_ANI && app_ani_load(a, path)) a->show_ani = true;

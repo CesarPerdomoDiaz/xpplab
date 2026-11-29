@@ -1,7 +1,17 @@
 # Design: importing SBML and NeuroML models
 
-The 0.3.0 development build supports the first SBML subset through
-Python, the `xpplab-import` command and MCP. NeuroML is a separate M11 task.
+The 0.3.0 development build supports the first SBML subset through the
+desktop app, Python, the `xpplab-import` command and MCP. NeuroML is a
+separate M11 task.
+
+In the desktop app, choose **File → Import SBML**. Select the SBML XML
+and a new `.ode` file for the result. The converter uses the Python
+selected in XPP Lab. Install `xpplab[sbml]` in that environment and use
+`python use PATH` in the command window to select it if needed. The app
+opens the generated source for inspection before running it. Conversion
+errors appear in the log. The original XML is kept and an existing ODE
+file is refused. The desktop can also start the same workflow with
+`xpplab --import-sbml model.xml converted.ode`.
 
 Systems biology shares models as SBML, computational neuroscience as
 NeuroML. Importing them gives the models people already have to XPP Lab's

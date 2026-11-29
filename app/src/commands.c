@@ -1887,6 +1887,9 @@ void app_command(App *a, const char *line_in) {
           return;
         }
       }
+    } else if (!strcmp(action, "insert") && *skip_space(rest) && strlen(line_in) < sizeof line) {
+      app_builder_insert(a, skip_space(rest));
+      return;
     } else if ((!strcmp(action, "undo") || !strcmp(action, "redo")) && !*skip_space(rest)) {
       app_builder_history(a, action[0] == 'r');
       return;
@@ -1894,7 +1897,7 @@ void app_command(App *a, const char *line_in) {
       app_builder_write(a, skip_space(rest));
       return;
     }
-    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder expression LINE FORMULA, builder undo, builder redo or builder write FILE.ode");
+    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder undo, builder redo or builder write FILE.ode");
   } else if (!strcmp(cmd, "save")) {
     char *p = skip_space(rest);
     if (*p)

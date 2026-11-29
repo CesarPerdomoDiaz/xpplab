@@ -244,6 +244,26 @@ cases (which are not time courses).
 
 ### NeuroML: what is realistic
 
+The experimental importer qualifies a single standalone NeuroML 2
+`iafCell`. It generates an ordinary XPPAUT model using mV, ms and pA.
+The constant injected current is an explicit caller input. XPPAUT's
+upward threshold event resets the voltage and counts spikes. The
+fixture passed the official 2.3.1 XSD and checked the complete
+subthreshold voltage trace and five spike times against the analytic
+solution. See the [official iafCell definition](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#iafcell)
+and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd23606e683eaa0dd58dd2c3b2a7ed58/Schemas/NeuroML2/NeuroML_v2.3.1.xsd).
+
+| NeuroML 2.3.1 construct | Experimental result |
+| --- | --- |
+| Isolated `iafCell` with finite electrical quantities and initial and reset voltages below threshold | Converted and checked against analytic voltage and spike times. |
+| Initial voltage at or above threshold | Refused because this requires matching the semantics of an event at initialization. |
+| Refractory cells, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
+| Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
+
+Cross-checks against a jLEMS reference run and additional point-cell
+types are separate qualification tasks. The experiment has no public
+desktop, CLI or Python import entry point.
+
 NeuroML 2 is the XML layer; the behaviour of its components is defined in
 LEMS, a second language in which each *ComponentType* has parameters, state
 variables, derived variables and `OnCondition` events. The question is how

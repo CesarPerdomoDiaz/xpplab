@@ -246,3 +246,13 @@ with xs.load("coupled-clocks.ode") as pair:
         radius = np.hypot(run["X1"][-1], run["Y1"][-1])
         print(f"{kappa:.3f}  {lag:.7f} cycles  radius {radius:.6f}")
 ```
+
+### Couple two van der Pol oscillators
+
+The [van der Pol comparison script](files/coupled-vanderpol.py) starts two
+identical oscillators one fifth of a cycle apart and couples their `Y`
+equations. It uses each full trajectory's asymptotic phase as the lag
+observable. Using a measured period of 6.6633 time units, the largest
+circular error over 90 time units increased from 0.00351 cycles at
+strength 0.03 to 0.03123 cycles at strength 0.3. The strong case ends
+in phase in both trajectories, while its transient shows a larger error.

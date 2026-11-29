@@ -12,6 +12,54 @@ and transient locks, and complete removal of installed files. The
 original intermittent run still has no confirmed cause.
 [Uninstall cleanup](../design/updates.md#windows-uninstall-cleanup)
 
+The 0.3.0 candidate is pinned to `910c84882f3eb2d29ab7c20f6fde2b84feba5c1c`.
+The candidate includes the blank-draft builder, native synchronization
+comparison, desktop SBML import, local browser models, versioned manuals
+and Windows uninstall recovery. Production update trust remains disabled.
+The optional Windows update helper can discover a release asynchronously
+and show authenticated notes. The application has no update install handoff.
+[Pinned source](https://github.com/CesarPerdomoDiaz/xpplab/tree/910c84882f3eb2d29ab7c20f6fde2b84feba5c1c) ·
+[Package acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317262716) ·
+[Installer recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317265460)
+
+On the integrated Windows builder and synchronization revision, all 49
+desktop sessions replayed exactly in Python. The full Python suite passed
+787 tests and skipped 28. The native golden suite produced 187 identical
+outputs and ten expected no-output cases. The source reader preserved
+all 218 shipped byte fixtures. The candidate SBML suite passed all 231
+supported cases and refused 1,461 out-of-scope variants. The native
+app also converted, opened and ran a two-state reaction model with
+Unicode paths and refused to overwrite an existing output file.
+[SBML suite](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46317268022) ·
+[Desktop import](https://github.com/CesarPerdomoDiaz/xpplab/pull/225)
+
+The published manuals for 0.1.0 through 0.2.0 have pinned URLs. The stable
+alias and install links point to 0.2.0. The development lab passed the
+published-site tests in Chrome and Firefox. The full WebAssembly corpus
+matched 170 shipped numerical runs, agreed on ten no-output cases and
+recorded 17 numerical differences. In the AUTO experiment, both targets
+found the same two Morris–Lecar Hopf points at the printed precision and
+computed 49 steady and 2,000 periodic points. The periodic labels differed.
+[Documentation versions](https://cesarperdomodiaz.github.io/xpplab/versions/) ·
+[Corpus report](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46310634358) ·
+[AUTO experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/228)
+
+The compiled arithmetic probe matched raw RHS and complete RK4 output
+bit for bit at 10, 100 and 1,000 states on Windows and Ubuntu. The
+NeuroML point-cell probe matched a subthreshold voltage trace and five
+analytic spike times on a fixture validated by the official 2.3.1 schema.
+The toolbox draft discovers installed manifests without importing their
+entry points. These experiments remain separate from the candidate.
+[Compiled RHS](https://github.com/CesarPerdomoDiaz/xpplab/pull/229) ·
+[NeuroML](https://github.com/CesarPerdomoDiaz/xpplab/pull/230) ·
+[Toolboxes](https://github.com/CesarPerdomoDiaz/xpplab/pull/226)
+
+The [XPPAUT 8.4.2 briefing](upstream-842.md) compares the upstream tag and
+the original 8.0 import. The JOSS draft now distinguishes the published
+0.2.0 evidence from later work. The manuscript and version DOI remain
+for maintainer review and archive preparation.
+[JOSS draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+
 ## Cycle IV
 
 The public baseline is XPP Lab 0.2.0 at `a5385f726a94`. Development builds

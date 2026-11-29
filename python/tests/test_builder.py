@@ -1,5 +1,6 @@
 import math
 
+import numpy as np
 import pytest
 
 import xpplab as xs
@@ -244,3 +245,83 @@ def test_function_builder_refuses_shadowing_and_invalid_signatures():
             with pytest.raises(xs.EngineError, match="supported declaration"):
                 draft.insert(declaration)
         assert draft.source_bytes == b"done\n"
+
+
+@pytest.mark.parametrize(
+    "declarations, handwritten",
+    [
+        (
+            ("x'=-a*x", "par a=.5", "init x=2", "@ total=4", "@ dt=.01"),
+            "par a=.5\ninit x=2\nx'= -a*x\n@ total=4,dt=.01\n",
+        ),
+        (
+            ("x'=r*x*(1-x/k)", "par r=1", "par k=10", "init x=1",
+             "aux half=x/2", "@ total=5", "@ dt=.01"),
+            "par r=1,k=10\ninit x=1\nx'= r*x*(1-x/k)\naux half=x/2\n@ total=5,dt=.01\n",
+        ),
+        (
+            ("x(t+1)=r*x*(1-x)", "par r=2", "init x=.25",
+             "@ meth=discrete", "@ dt=1", "@ total=10"),
+            "par r=2\ninit x=.25\nx(t+1)= r*x*(1-x)\n@ meth=discrete,dt=1,total=10\n",
+        ),
+        (
+            ("v'=v-v^3/3-w+i", "w'=eps*(v+a-b*w)", "par i=.5", "par a=.7",
+             "par b=.8", "par eps=.08", "init v=-1", "init w=1",
+             "@ total=40", "@ dt=.05"),
+            "v'=v-v^3/3-w+i\nw'=eps*(v+a-b*w)\npar i=.5,a=.7,b=.8,eps=.08\n"
+            "init v=-1,w=1\n@ total=40,dt=.05\n",
+        ),
+        (
+            ("x'=-y", "init x=3", "solv y=1", "solve z=0", "0=y+z-2", "0=y-z",
+             "aux yout=y", "aux zout=z", "@ total=2", "@ dt=.01", "@ newt_tol=1e-9"),
+            "init x=3\nx'= -y\nsolv y=1\nsolve z=0\n0=y+z-2\n0=y-z\n"
+            "aux yout=y\naux zout=z\n@ total=2,dt=.01,newt_tol=1e-9\n",
+        ),
+        (
+            ("x'=y", "y'=-spring(x)", "number strength=1", "spring(q)=strength*q",
+             "init x=1", "init y=0", "@ total=5", "@ dt=.01"),
+            "number strength=1\nspring(q) = strength*q\nx'=y\ny'=-spring(x)\n"
+            "init x=1,y=0\n@ total=5,dt=.01\n",
+        ),
+    ],
+    ids=["decay", "logistic", "map", "fitzhugh-nagumo", "algebraic", "harmonic"],
+)
+def test_structural_edits_preserve_model_family_dynamics(declarations, handwritten):
+    with xs.ModelBuilder(b"# source\r\ndone\r\n") as draft:
+        for declaration in declarations:
+            assert draft.insert(declaration)
+        expected = ("\r\n".join(("# source", *declarations, "done")) + "\r\n").encode()
+        assert draft.source_bytes == expected
+        assert draft.insert("number proberate=3")
+        assert draft.insert("aux probeaux=proberate")
+        with pytest.raises(xs.EngineError, match="refers"):
+            draft.remove("number", "proberate")
+        assert draft.rename("number", "proberate", "probeunit")
+        assert draft.undo() and draft.redo()
+        assert draft.remove("aux", "probeaux")
+        assert draft.remove("number", "probeunit")
+        assert draft.source_bytes == expected
+        with draft.model() as edited, xs.Model.from_text(handwritten + "done\n") as original:
+            left, right = edited.run(), original.run()
+            assert left.columns == right.columns
+            for column in left.columns:
+                np.testing.assert_array_equal(left[column], right[column])
+
+
+def test_opaque_model_family_keeps_scalar_edits_and_rejects_structural_edits():
+    source = xs.example("lecar.ode")
+    with xs.ModelBuilder.from_file(source) as draft:
+        expected = draft.source_bytes
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.insert("number probeunit=3")
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.rename("par", "iapp", "drive")
+        assert draft.source_bytes == expected
+        assert draft.par(iapp=.12)
+        with draft.model() as edited, xs.load(source) as original:
+            left, right = edited.run(), original.run(iapp=.12)
+            assert left.columns == right.columns
+            for column in left.columns:
+                np.testing.assert_array_equal(left[column], right[column])
+        assert draft.undo()
+        assert draft.source_bytes == expected

@@ -23,6 +23,11 @@ Record the features included, test runs and package hashes in the handover.
    three wheel digests against the release manifest before uploading. Check
    the GitHub and PyPI downloads and test clean installs from the public
    files.
+6. Add the published version and peeled tag commit as the first entry in
+   `tools/docs_versions.json`. The Pages build puts each archived manual
+   at its version URL, gives the first one the `/stable/` alias, and keeps
+   the development site at `/dev/` and its existing URLs. Check the
+   version chooser and a deep link from the archived install guide.
 
 Publish fixes as patch versions when they can ship independently.
 Use a minor version for an independently usable scientific or desktop

@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -61,6 +63,8 @@ jobs:
         with:
           name: browser-lab-acceptance
           path: build/lab-check/
+      - name: Build the pinned release documentation
+        run: python tools/build_docs_versions.py build/site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/site

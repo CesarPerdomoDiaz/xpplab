@@ -312,6 +312,11 @@ _SIGNATURES = {
                         ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
     "xppe_phase_model": ([ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)],
                          ctypes.c_int),
+    "xppe_phase_comparison": (
+        [ctypes.c_int, ctypes.POINTER(ctypes.c_double), ctypes.c_double, ctypes.c_double,
+         ctypes.c_double, ctypes.c_int, ctypes.POINTER(ctypes.c_double),
+         ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double),
+         ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
     "xppe_fit": ([ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_char_p,
                   ctypes.c_char_p, ctypes.c_char_p, ctypes.c_double,
                   ctypes.c_double, ctypes.c_int], ctypes.c_int),

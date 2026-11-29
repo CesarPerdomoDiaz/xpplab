@@ -1,0 +1,9 @@
+# A sheared radial clock with period 2*pi/w.
+g=1-x^2-y^2
+om=w+q*g
+x'=x*g-y*om
+y'=y*g+x*om
+par w=1.5,q=1.5
+init x=1,y=0
+@ meth=rungekutta
+done

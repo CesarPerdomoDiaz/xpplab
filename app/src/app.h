@@ -170,6 +170,7 @@ enum {
   AN_ISOCHRONS,
   AN_PHASE,       /* asymptotic phase of a point on the phase plane */
   AN_PHASE_REDUCTION, /* interaction functions and locked phase differences */
+  AN_PHASE_COMPARISON,
   AN_COUNT
 };
 
@@ -241,6 +242,8 @@ typedef struct {
   unsigned phase_run_serial;
   char phase_result[256];
   char (*coupling)[128]; /* one coupling formula per variable */
+  char sync_path[1024], sync_lag[APP_NAME_LEN], sync_amp1[APP_NAME_LEN], sync_amp2[APP_NAME_LEN];
+  double sync_strength, sync_detuning;
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];
   bool log_y;
@@ -685,6 +688,7 @@ void app_free_trajectory(Trajectory *t);
 void app_analysis_reset(App *a); /* a model was loaded: defaults, no result */
 void app_analysis_free(App *a);
 bool app_analysis_run(App *a);   /* run a->an.tool on the last run */
+bool app_phase_comparison(App *a);
 bool app_stored_adjoint(App *a);
 bool app_asymptotic_phase(App *a, const double point[2], double delta, double tmax);
 bool app_isochrons(App *a, int count, double length);

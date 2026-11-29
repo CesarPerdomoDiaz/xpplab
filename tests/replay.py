@@ -88,6 +88,11 @@ CASES = [
         "new blank", "builder insert x'=-k*x", "builder insert par k=2", "builder insert init x=3",
         "builder insert @ total=1", "builder insert aux square=x*x", "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("synchronization", "tests/models/sync_clock.ode", [
+        "set total=4.1887902047863905 dt=0.010471975511965976", "run", "prc stored",
+        "phase_model X'-X; Y'-Y",
+        "phase_compare 0.015 0.002864788975654116 LAG RADIUS1 RADIUS2 ../../docs/learn/files/coupled-clocks.ode",
+        "export {out}/synchronization.csv analysis"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),

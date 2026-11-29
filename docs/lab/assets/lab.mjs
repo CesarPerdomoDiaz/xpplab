@@ -1,13 +1,17 @@
-import { MODELS, sourceFor } from "./models.mjs";
+import { MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
 const picker = form.elements.model;
 const status = panel.querySelector("[data-status]");
 const plots = panel.querySelector("[data-plots]");
+const editor = panel.querySelector("[data-model-editor]");
+const information = panel.querySelector("[data-model-values]");
+const equationGroup = panel.querySelector("[data-model-equations]");
 let worker, timer, result;
 
 for (const [id, model] of Object.entries(MODELS)) picker.add(new Option(model.title, id));
+picker.add(new Option("Local ODE model", "custom"));
 
 function field(name, title, value, min, max) {
     const label = document.createElement("label");
@@ -24,12 +28,15 @@ function field(name, title, value, min, max) {
 }
 
 function selectModel() {
+    const custom = picker.value === "custom";
+    editor.hidden = !custom;
+    equationGroup.hidden = custom;
     const model = MODELS[picker.value];
-    panel.querySelector("[data-equations]").textContent = model.equations.join("\n");
+    panel.querySelector("[data-equations]").textContent = model?.equations.join("\n") ?? "";
     panel.querySelector("[data-model-inputs]").replaceChildren(
-        ...Object.entries(model.parameters).map(([name, [value, min, max]]) =>
+        ...Object.entries(model?.parameters ?? {}).map(([name, [value, min, max]]) =>
             field(`par_${name}`, name, value, min, max)),
-        ...Object.entries(model.states).map(([name, value]) =>
+        ...Object.entries(model?.states ?? {}).map(([name, value]) =>
             field(`init_${name}`, `${name} at t=0`, value, -10, 10)),
     );
 }
@@ -38,13 +45,14 @@ function finish(message) {
     worker?.terminate();
     worker = undefined;
     clearTimeout(timer);
-    for (const control of form.querySelectorAll("input, select, button")) control.disabled = false;
+    for (const control of form.querySelectorAll("input, select, textarea, button")) control.disabled = false;
     form.elements.cancel.disabled = true;
     form.elements.csv.disabled = !result;
     status.textContent = message;
 }
 
-const fields = () => Object.fromEntries(new FormData(form));
+const fields = () => Object.fromEntries([...new FormData(form)]
+    .filter(([name]) => name !== "model_file"));
 
 function draw(canvas, x, series, equalScale = false) {
     const rect = canvas.getBoundingClientRect();
@@ -97,11 +105,30 @@ function draw(canvas, x, series, equalScale = false) {
 
 function render() {
     if (!result) return;
-    const { names, columns: [t, x, y] } = result;
-    panel.querySelector("[data-series]").textContent = `${names[0]} in blue, ${names[1]} in orange, against time`;
-    panel.querySelector("[data-phase]").textContent = `${names[0]} horizontal, ${names[1]} vertical`;
-    draw(panel.querySelector("[data-time]"), t, [x, y]);
-    draw(panel.querySelector("[data-orbit]"), x, [y], true);
+    const { states, columns: [t, x, y] } = result;
+    const pair = states.length >= 2;
+    panel.querySelector("[data-series]").textContent = pair
+        ? `${states[0]} in blue, ${states[1]} in orange, against time` : `${states[0]} against time`;
+    const orbit = panel.querySelector("[data-orbit]");
+    orbit.closest("figure").hidden = !pair;
+    draw(panel.querySelector("[data-time]"), t, pair ? [x, y] : [x]);
+    if (pair) {
+        panel.querySelector("[data-phase]").textContent = `${states[0]} horizontal, ${states[1]} vertical`;
+        draw(orbit, x, [y], true);
+    }
+}
+
+function showValues(values) {
+    if (!values) return;
+    const describe = entries => entries.map(([name, value]) => `${name} = ${value}`).join(", ") || "None";
+    information.replaceChildren();
+    for (const [label, entries] of [["Initial conditions", values.initial], ["Parameters", values.parameters]]) {
+        const term = document.createElement("dt"), detail = document.createElement("dd");
+        term.textContent = label;
+        detail.textContent = describe(entries);
+        information.append(term, detail);
+    }
+    information.hidden = false;
 }
 
 function download(name, content, type) {
@@ -113,18 +140,18 @@ function download(name, content, type) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-form.addEventListener("submit", event => {
-    event.preventDefault();
+function evaluateModel(inspect) {
     if (worker) return;
-    const settings = fields();
+    const settings = { ...fields(), inspect };
     try {
         sourceFor(settings);
         result = undefined;
         plots.hidden = true;
+        information.hidden = true;
         const current = new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });
         worker = current;
-        status.textContent = "Running XPPAUT…";
-        for (const control of form.querySelectorAll("input, select, button")) control.disabled = true;
+        status.textContent = inspect ? "Reading the model…" : "Running XPPAUT…";
+        for (const control of form.querySelectorAll("input, select, textarea, button")) control.disabled = true;
         form.elements.cancel.disabled = false;
         timer = setTimeout(() => finish("The run reached its eight-second limit."), 8000);
         current.onerror = () => { if (worker === current) finish("The browser engine could not start."); };
@@ -134,23 +161,48 @@ form.addEventListener("submit", event => {
                 finish(data.error);
                 return;
             }
-            result = { model: settings.model, names: Object.keys(MODELS[settings.model].states), columns: data.columns };
+            showValues(data.values);
+            if (inspect) {
+                finish("The model loaded successfully.");
+                return;
+            }
+            result = { model: settings.model, names: data.names, states: data.states, columns: data.columns };
             plots.hidden = false;
             render();
-            finish(`${result.columns[0].length} samples · ${MODELS[settings.model].title}`);
+            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}`);
         };
         current.postMessage(settings);
     } catch (error) {
         finish(error.message);
     }
+}
+
+form.addEventListener("submit", event => {
+    event.preventDefault();
+    evaluateModel(false);
 });
+form.elements.inspect.addEventListener("click", () => evaluateModel(true));
 
 form.addEventListener("input", event => {
     if (event.target === picker) selectModel();
     result = undefined;
     plots.hidden = true;
+    information.hidden = true;
     form.elements.csv.disabled = true;
     status.textContent = "Settings changed. Run the model to update the plots.";
+});
+form.elements.model_file.addEventListener("change", async () => {
+    const file = form.elements.model_file.files[0];
+    if (!file) return;
+    try {
+        if (file.size > MAX_SOURCE_BYTES) throw Error("The model exceeds 16 KiB.");
+        const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+        if (worker || picker.value !== "custom" || form.elements.model_file.files[0] !== file) return;
+        form.elements.source.value = source;
+        status.textContent = "The file is open locally. Inspect or run it.";
+    } catch (error) {
+        status.textContent = error.message;
+    }
 });
 form.elements.cancel.addEventListener("click", () => finish("Simulation cancelled."));
 form.elements.ode.addEventListener("click", () => {
@@ -160,9 +212,9 @@ form.elements.ode.addEventListener("click", () => {
 });
 form.elements.csv.addEventListener("click", () => {
     if (!result) return;
-    const { names, columns: [t, x, y], model } = result;
-    const rows = [`T,${names.join(",")}`];
-    for (let i = 0; i < t.length; ++i) rows.push(`${t[i]},${x[i]},${y[i]}`);
+    const { names, columns, model } = result;
+    const rows = [names.join(",")];
+    for (let i = 0; i < columns[0].length; ++i) rows.push(columns.map(column => column[i]).join(","));
     download(`${model}.csv`, rows.join("\n") + "\n", "text/csv");
 });
 

@@ -33,10 +33,21 @@ inside `xppe_run`, including integrator work and XPPAUT storage. Model
 load, Python trajectory collection and numerical verification take
 place outside the timers. The RHS loop includes a Python-to-C call.
 Use `--case chain-cvode --size 1000 --component run --repeat 40` to
-focus a native sampling profiler on one workload. Profile with symbols
-to separate RHS evaluation, Jacobian work, matrix factorization and
-storage. Independent call timings cannot give that breakdown by
-subtraction.
+focus a native sampling profiler on one workload. For a scoped timing
+breakdown with a GNU-compatible linker, build the standalone profiling
+program and use one of the generated models:
+
+```sh
+cmake -S tools/engine_profile -B build/engine-profile -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/engine-profile --target profile_run
+build/engine-profile/profile_run build/benchmark-baseline/chain-cvode-1000.ode 20
+```
+
+The executable times `my_rhs` and the CVODE dense and banded
+factorization and backsolve calls where they cross C translation units.
+The rest includes Jacobian bookkeeping, integrator work, storage and
+timer overhead. The two measured regions are disjoint for these
+fixtures. The timers are linked only into the profiling executable.
 
 The diffusion trajectory is checked against exponentiation in the
 discrete sine basis. A separate check uses the exact mean phase of
@@ -70,10 +81,24 @@ size of the linear algebra problem. It requires the actual dependency
 pattern to fit the specified bandwidth. The periodic ring has corner
 entries in its Jacobian and is outside this tridiagonal comparison.
 
-The 1,000-state explicit runs spent roughly 68–92 ms per trajectory.
-One isolated RHS evaluation cost about 54 μs for the diffusion chain
-and 57–81 μs for the ring. With 1,200 RK4 stages, these costs make the
-explicit workloads candidates for direct profiling. A compiled evaluator
-has yet to be built or measured with these fixtures. Keep the
-interpreted engine as the reference while measuring where the actual
-integrator spends its time.
+On the same machine, direct timers on the native integration recorded
+these shares in 20 runs of each 1,000-state fixture:
+
+| Workload | RHS | CVODE factorization and backsolve | Other |
+| --- | ---: | ---: | ---: |
+| Diffusion, RK4 | 92.5% | | 7.5% |
+| Diffusion, dense CVODE | 49.7% | 41.5% | 8.8% |
+| Diffusion, banded CVODE | 51.5% | 17.8% | 30.6% |
+| Phase ring, RK4 | 93.6% | | 6.4% |
+
+Dense CVODE called the RHS 84,860 times across these runs. Banded CVODE
+called it 5,100 times. With a perfect accelerator that eliminated all
+RHS time, the upper bound for both CVODE workloads would be roughly
+2×. The explicit runs spent much more time in the RHS, which makes
+them the first candidates for an expression-evaluation experiment.
+Actual speedups will be smaller because compiling expressions would
+only accelerate part of the RHS. A compiled evaluator has yet to
+be measured with these fixtures. Use the interpreted engine as the
+reference and check every stored value before comparing time.
+A MinGW `gprof` build produced no function samples on this host,
+so the reported profiling shares use direct timers.

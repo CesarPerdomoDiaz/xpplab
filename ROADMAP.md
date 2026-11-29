@@ -206,8 +206,10 @@ To do:
       The Phase Plane offers direct access to both tools and point picking.
       The native `phase_model` command plots interaction functions,
       classifies phase locks and supports CSV export and Python replay.
-      Graphical preparation of a selected cycle and comparison with a
-      full coupled-system simulation remain open.
+      [AUTO cycle preparation](docs/reference/auto-prepare.md) uses a stable
+      labelled orbit's state and parameters to sample one uniform period.
+      The [phase lesson](docs/learn/phase.md) compares reductions with the
+      full coupled equations. Integrated synchronization comparison remains open.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
@@ -245,14 +247,16 @@ To do:
 - [ ] A compiled engine for large models. The
       [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
       provide reproducible profiling and raw numerical comparisons.
-- [ ] A model builder that writes the `.ode` file (design in
-      [docs/design/model-builder.md](docs/design/model-builder.md), which lists
-      the pieces). Reversible parameter and initial-condition patches are
-      available in the private source layer.
+- [ ] A model builder that writes the `.ode` file. The public C source
+      handle and Python `ModelBuilder` support existing numeric parameter
+      and initial-condition edits, inspection and undo/redo. See the
+      [model-builder design](docs/design/model-builder.md) for later slices.
 - [ ] SBML and NeuroML import. See the
       [initial scope and conformance plan](docs/design/import.md).
 - [ ] XPP Lab in the browser, with nothing to install. The
       [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
       runs Morris–Lecar in Chrome and matches the native stored values bit for bit.
+      The Node harness matched eleven representative cases across methods,
+      a delay system, an external table and invalid input.
       The [browser design](docs/design/browser.md) records the next checks.
 - [ ] An index of toolboxes that install with pip and appear in the app

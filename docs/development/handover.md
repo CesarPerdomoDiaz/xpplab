@@ -1,5 +1,41 @@
 # Development handover
 
+## Cycle IV
+
+The public baseline is XPP Lab 0.2.0 at `a5385f726a94`. Development builds
+now identify themselves as 0.3.0 in CMake and Python. The phase reduction
+follow-up from Cycle III completed its remaining Valgrind check.
+[Development version](https://github.com/CesarPerdomoDiaz/xpplab/pull/203) ·
+[Phase reduction Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46275896309/job/141387069705)
+
+The public C source handle and `xpplab.ModelBuilder` expose inspection,
+existing parameter and initial-value edits, undo and redo. They preserve
+source bytes outside the edited spans. A builder can run a self-contained
+snapshot. The Windows build passed eight CTest cases, the golden result
+of 187 identical outputs and ten with no output, and 764 Python tests.
+[ModelBuilder](https://github.com/CesarPerdomoDiaz/xpplab/pull/205)
+
+The Bifurcation window can prepare a stable labelled AUTO orbit on a
+uniform grid. In Morris–Lecar the documented label 8 produced 401 rows,
+measured phase 0.25 cycles at row 100 and classified the in-phase lock as
+stable. The branch parameters and integration step stay active after
+success. An integration failure restores the previous settings and
+parameters. The action and phase-lock exports replayed exactly in Python.
+[AUTO preparation](https://github.com/CesarPerdomoDiaz/xpplab/pull/206)
+
+The coupled-clock lesson compares timing with amplitude. Two parameter
+pairs with the same predicted lag of 0.134973 cycles settled at radii
+0.995929 and 0.929825 in full XPPAUT runs. The first-order phase equation
+provides the relative timing. Full state simulation shows the change in
+orbit size. [Phase lesson](../learn/phase.md)
+
+The Node wrapper compared five shipped models, four integration-method
+fixtures, an external table and an invalid equation. All eleven matched
+native Linux execution status or output, dimensions and exact parsed
+values. The Chrome probe still matches raw stored Morris–Lecar values,
+and the unchanged golden harness compared the same case to unmodified
+XPPAUT. [Node qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46281875886)
+
 ## Cycle III
 
 XPP Lab 0.2.0 was published on 29 November 2026. The release was built from

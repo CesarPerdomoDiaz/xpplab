@@ -320,6 +320,7 @@ int main(int argc, char **argv) {
   }
   if (sbml && converted) sbml_import_start(&app, sbml, converted);
   if (serve == 1 || (serve == -1 && !scripted)) channel_start(&app);
+  update_check_startup(&app);
 
   while (!app.quit) {
     SDL_Event ev;

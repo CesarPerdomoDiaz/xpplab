@@ -14,7 +14,7 @@ static SDL_Process *helper;
 static char response[RESPONSE_SIZE], message[256];
 static char version[40], fingerprint[65], notes[NOTES_SIZE + 1], location[1200];
 static size_t length, progress_offset;
-static bool staging, cancelling;
+static bool staging, cancelling, startup_check;
 static unsigned long long received, total;
 
 static bool package_path(const App *app, const char *file, char *path, size_t capacity) {
@@ -35,7 +35,7 @@ static void start(const char *path, bool stage) {
   length = progress_offset = 0;
   received = total = 0;
   staging = stage;
-  cancelling = false;
+  cancelling = startup_check = false;
   location[0] = '\0';
   if (!stage) version[0] = fingerprint[0] = notes[0] = '\0';
   helper = SDL_CreateProcess(args, true);
@@ -173,19 +173,33 @@ void update_check_poll(void) {
   }
 }
 
+void update_check_startup(App *app) {
+  char path[1200];
+  if (!app->ephemeral && app->check_updates_at_startup &&
+      helper_path(app, path, sizeof path)) {
+    start(path, false);
+    startup_check = helper != NULL;
+  }
+}
+
+bool update_check_available(void) {
+  return !helper && fingerprint[0];
+}
+
 void update_check_panel(App *app) {
   char path[1200];
   bool installed = helper_path(app, path, sizeof path);
   if (!installed && !helper) return;
+  igBeginDisabled(!installed);
+  if (igCheckbox("Check for updates on startup", &app->check_updates_at_startup) &&
+      !app->check_updates_at_startup && helper && startup_check && !cancelling)
+    request_cancel();
+  igEndDisabled();
   igBeginDisabled(helper || !installed);
   if (igButton("Check stable channel", V2(0, 0))) start(path, false);
-  if (fingerprint[0]) {
-    igSameLine(0, -1);
-    if (igButton("Download verified installer", V2(0, 0))) start(path, true);
-  }
+  if (fingerprint[0] && igButton("Download verified installer", V2(0, 0))) start(path, true);
   igEndDisabled();
   if (helper) {
-    igSameLine(0, -1);
     igBeginDisabled(cancelling);
     if (igButton("Cancel", V2(0, 0))) request_cancel();
     igEndDisabled();
@@ -200,6 +214,8 @@ void update_check_panel(App *app) {
   }
 }
 #else
+void update_check_startup(App *app) { (void)app; }
+bool update_check_available(void) { return false; }
 void update_check_panel(App *app) { (void)app; }
 void update_check_poll(void) {}
 void update_check_cancel(void) {}

@@ -178,6 +178,13 @@ cancel during the download. Installation and app restart remain manual.
 With the embedded production root set to `null`, the helper returns
 immediately without a network request. Portable copies show manual links.
 
+**Check for updates on startup** is off by default. When enabled, a
+normal installed session checks once in the background at launch. The
+menu bar shows **Update available** only after the helper authenticates
+a newer version. This opens the same notes and manual download controls.
+Disabling the preference cancels an active startup check. Scripted
+recordings skip startup checks.
+
 Run `go test -v ./...` in `updater/`. Tests generate separate Ed25519
 keys in memory for each TUF role and serve the signed fixtures over
 local TLS. They cover the stable channel, metadata rollback and expiry,

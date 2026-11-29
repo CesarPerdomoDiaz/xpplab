@@ -1,8 +1,10 @@
 # What's new
 
-What changed in each version of XPP Lab, newest first. Each [release's page](https://github.com/CesarPerdomoDiaz/xpplab/releases)
-on GitHub has the downloads; `pip install xpplab==0.1.3` installs a given
-version of the Python package.
+[Check the latest stable release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest)
+to compare versions and download an update. The
+[release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
+has older packages and checksums. In the desktop app, open
+**Help > Check for updates** to see the installed version and this history.
 
 ## Not released yet
 

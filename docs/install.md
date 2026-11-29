@@ -157,6 +157,15 @@ The wheels are also attached to each
 [release](https://github.com/CesarPerdomoDiaz/xpplab/releases). Then
 follow the [Python quick start](python/quickstart.md).
 
+## Updating
+
+Open **Help > Check for updates** to see the installed version and release
+history. Follow **Check the latest stable release** to compare versions
+and choose a download. Close the app before replacing it. For the
+Windows installer, run the new installer for the same installation
+folder. For portable packages, unpack the new copy into a fresh
+folder and reopen your models from your workspace.
+
 ## Checking a download
 
 Each release lists the SHA-256 checksum of every file, in its notes and in

@@ -41,7 +41,8 @@ static void follow_link(App *a, const char *target) {
     app_log(a, ">> %s", target + 4);
     app_command(a, target + 4);
   } else if (strncmp(target, "http", 4) == 0) {
-    SDL_OpenURL(target);
+    if (!SDL_OpenURL(target))
+      app_log(a, "Cannot open %s: %s", target, SDL_GetError());
   } else {
     char name[64];
     const char *slash = strrchr(target, '/'), *dot;
@@ -554,6 +555,8 @@ void ui_help(App *a) {
     }
     igSeparator();
   }
+  if (page && strcmp(page->name, "whats-new") == 0)
+    igText("Installed version %s", XPPS_VERSION);
   if (igBeginChild_Str("helpbody", V2(0, 0), 0, 0)) {
     if (page)
       render_markdown(a, page->text);

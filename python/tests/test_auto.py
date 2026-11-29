@@ -52,6 +52,12 @@ def test_prepare_stable_cycle_for_phase_analysis(lecar_hopf):
     assert all(m.get(key) == value for key, value in old.items())
 
     point = branch.label(8)
+    bound = m.get("BOUND")
+    m.set(BOUND=0.01)
+    with pytest.raises(xs.EngineError, match="endpoints of a full AUTO period"):
+        m.auto.prepare_cycle(point)
+    assert all(m.get(key) == value for key, value in old.items())
+    m.set(BOUND=bound)
     sol = m.auto.prepare_cycle(point)
     assert len(sol) == 401
     assert sol.t[-1] == pytest.approx(point.period, abs=2e-6)

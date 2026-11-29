@@ -19,7 +19,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 18
+API_VERSION = 19
 
 OK = 0
 ERR_STATE = -1

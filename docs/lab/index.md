@@ -9,7 +9,9 @@ the desktop application.
   <form class="lab-controls">
     <label for="lab-model">Model</label>
     <select id="lab-model" name="model"></select>
-    <pre data-equations aria-label="Differential equations"></pre>
+    <div role="group" aria-label="Differential equations">
+      <pre data-equations></pre>
+    </div>
     <div class="lab-fields" data-model-inputs></div>
     <div class="lab-fields">
       <label>End time <input name="total" type="number" value="20" min="0.01" max="1000" step="any" required></label>

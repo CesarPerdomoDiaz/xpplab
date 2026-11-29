@@ -46,7 +46,7 @@ jobs:
           cp build/lab-wasm/lab_engine.mjs build/lab-wasm/lab_engine.wasm build/site/lab/assets/
       - name: Test the built lab in Chrome and Firefox
         run: |
-          npm install --prefix build/lab-test playwright@1.58.0
+          npm install --prefix build/lab-test playwright@1.58.0 axe-core@4.11.1
           build/lab-test/node_modules/.bin/playwright install --with-deps firefox
           python3 -m http.server --bind 127.0.0.1 -d build/site 8765 >build/lab-server.log 2>&1 &
           server=$!

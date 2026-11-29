@@ -6,7 +6,18 @@ import path from "node:path";
 const [url, modules, artifacts] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
+const { source: axe } = require("axe-core");
 await fs.mkdir(artifacts, { recursive: true });
+
+async function setPalette(page, scheme) {
+    await page.locator("body").evaluate(async (body, value) => {
+        body.setAttribute("data-md-color-scheme", value);
+        // Wait until the site's palette transitions finish before measuring contrast.
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const transitions = document.getAnimations().filter(animation => animation instanceof CSSTransition);
+        await Promise.allSettled(transitions.map(animation => animation.finished));
+    }, scheme);
+}
 
 for (const [name, engine, options, viewport] of [
     ["chrome", chromium, { channel: "chrome" }, { width: 1366, height: 900 }],
@@ -37,6 +48,22 @@ for (const [name, engine, options, viewport] of [
         assert.ok(maxError < 1e-5, `harmonic solution error ${maxError}`);
         await panel.screenshot({ path: path.join(artifacts, `${name}-harmonic.png`) });
 
+        await page.addScriptTag({ content: axe });
+        const palette = await page.locator("body").getAttribute("data-md-color-scheme");
+        for (const scheme of ["default", "slate"]) {
+            await setPalette(page, scheme);
+            const violations = await panel.evaluate(async section => {
+                const report = await window.axe.run(section, {
+                    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+                });
+                return report.violations.map(rule => ({
+                    rule: rule.id, targets: rule.nodes.map(node => node.target),
+                }));
+            });
+            assert.deepEqual(violations, [], `${name} accessibility violations in ${scheme}`);
+        }
+        await setPalette(page, palette);
+
         await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("pendulum");
         await panel.getByLabel("damping", { exact: true }).fill("0.3");
         await panel.getByLabel("Method").selectOption("cvode");
@@ -61,7 +88,7 @@ for (const [name, engine, options, viewport] of [
         await panel.getByRole("button", { name: "Run simulation" }).click();
         await status.filter({ hasText: "Use at least one" }).waitFor();
         assert.deepEqual(failures, []);
-        console.log(`${name}: harmonic error ${maxError}, CVODE restart, both downloads and step limit passed`);
+        console.log(`${name} passed CVODE, downloads, limits and both themes with harmonic error ${maxError}`);
     } finally {
         await browser.close();
     }

@@ -56,6 +56,8 @@ and an analytical harmonic solution in Chrome and Firefox.
 The public GitHub Pages URL passed the same checks in Chrome at desktop
 width and Firefox at narrow width. The largest harmonic trajectory error
 was `1.75e-6` on both browsers.
+The browser acceptance also checks automated WCAG contrast and labeling
+rules in both the light and dark palettes.
 [Browser laboratory](../lab/index.md) ·
 [Browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46285073288)
 

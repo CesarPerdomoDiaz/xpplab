@@ -63,7 +63,8 @@ def qualify(native, node, all_models):
                 detail = "output dimensions differ"
             elif a.get("sha256") != b.get("sha256"):
                 detail = compare(*rows, 0.0) or "exact numerical digest differs"
-            elif valid and a["status"] != "ok" and (not all_models or key in BUNDLED or not key.startswith("ode/")):
+            elif valid and a["status"] != "ok" and (not all_models or key in BUNDLED
+                                                   or key.startswith(("method/", "file/"))):
                 detail = "valid fixture did not produce a trajectory"
             elif not valid and a["status"] not in ("exit", "nooutput"):
                 detail = "invalid fixture was not rejected"

@@ -81,5 +81,8 @@ XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revisi
                                    const XppOdePatch *patch, XppOdeSource **edited,
                                    XppOdePatch **inverse);
 void xpp_ode_patch_free(XppOdePatch *patch);
+/* Only for the owner of a linear undo history. Apply still checks the
+ * expected source bytes. Ordinary pending patches keep their revision. */
+void xpp_ode_patch_set_revision(XppOdePatch *patch, uint64_t revision);
 
 #endif

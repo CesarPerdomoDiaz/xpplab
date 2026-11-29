@@ -107,6 +107,7 @@ the server saves it under the work folder.
 | `check_model` | Loads a model and reports parse errors with the line, the expression with a caret, and a hint ("did you mean sin?"). Warns about empty values and non-finite right-hand sides. |
 | `describe_model` | Variables and initial values, parameters and defaults, auxiliary columns, named sets, numerical options, AUTO settings. |
 | `find_examples` | Searches the example models that ship with XPPAUT. |
+| `import_sbml` | Converts a supported SBML reaction model to a new `.ode` file in the work folder. Install `xpplab[mcp,sbml]` to use it. |
 | `simulate` | One integration: min, max, mean and final value of each column, what the run does in the end (steady, periodic with its period, damped, not settled), warnings, and a CSV file. |
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |

@@ -66,6 +66,16 @@ removed every inspected file. The cause of the original result remains
 unresolved. Automatic production updates are disabled.
 [Standard-user recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46285073556)
 
+The initial SBML importer validates fixed-compartment reaction models and
+writes ordinary XPPAUT source through Python, the command line and MCP.
+It passed all 231 eligible cases at the official suite's tolerances and
+refused 1,461 out-of-scope L3V2 files. The suite has another 131 cases
+without that variant. Native SBML import and NeuroML remain open.
+The package check builds and installs the development wheel before running
+the importer. The root build-directory exclusion is anchored so that the
+wheel includes `xpplab/builder.py`.
+[SBML compatibility and conformance](../design/import.md)
+
 The revised compiled-engine proposal uses the reproducible interpreter
 profiles and keeps the measured gain from banded CVODE separate from the
 future code-generation experiment. The paper and toolbox proposal are

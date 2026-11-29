@@ -1,0 +1,291 @@
+"""Translate a fixed-compartment SBML reaction model into XPPAUT source."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from math import isfinite
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+from ._engine import EngineError
+from .model import Model, load
+
+
+_CORE = "{http://www.sbml.org/sbml/level3/version2/core}"
+_MATH = "{http://www.w3.org/1998/Math/MathML}"
+_TRUE = {"true", "1"}
+_TIME = "http://www.sbml.org/sbml/symbols/time"
+_SKIP = {_CORE + n for n in ("notes", "annotation", "listOfUnitDefinitions")}
+_OPERATORS = {
+    "plus": (2, None, "+"), "times": (2, None, "*"), "minus": (1, 2, "-"),
+    "divide": (2, 2, "/"), "power": (2, 2, "^"), "exp": (1, 1, "exp"),
+    "ln": (1, 1, "ln"), "sin": (1, 1, "sin"), "cos": (1, 1, "cos"),
+}
+_UNSUPPORTED = {
+    "listOfRules": "rules", "listOfInitialAssignments": "initial assignments",
+    "listOfEvents": "events", "listOfConstraints": "constraints",
+    "listOfFunctionDefinitions": "functions",
+}
+
+
+@dataclass(frozen=True)
+class _ReactionModel:
+    source: str
+    amounts: dict[str, str]
+    concentrations: dict[str, str]
+    values: dict[str, str]
+
+
+def _children(node, group, item):
+    return node.findall(f"{_CORE}{group}/{_CORE}{item}")
+
+
+def _number(text, context):
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        value = float("nan")
+    if not isfinite(value):
+        raise ValueError(f"{context} requires a finite literal")
+    return value
+
+
+def _formula(node, symbols):
+    tag = node.tag.removeprefix(_MATH)
+    if tag == "ci" and not len(node):
+        name = (node.text or "").strip()
+        if name in symbols:
+            return symbols[name]
+        raise ValueError(f"unsupported MathML identifier {name!r}")
+    if tag == "cn" and not len(node) and node.get("type", "real") in {"real", "integer"}:
+        return f"({_number(node.text, 'MathML number'):.17g})"
+    if tag == "csymbol" and not len(node) and node.get("definitionURL") == _TIME:
+        return "t"
+    if tag != "apply" or not len(node):
+        raise ValueError(f"unsupported MathML element {tag}")
+    operator = node[0].tag.removeprefix(_MATH)
+    if operator not in _OPERATORS or len(node[0]):
+        raise ValueError(f"unsupported MathML operator {operator}")
+    minimum, maximum, op = _OPERATORS[operator]
+    count = len(node) - 1
+    if count < minimum or (maximum is not None and count > maximum):
+        raise ValueError(f"unsupported MathML operand count for {operator}")
+    args = [_formula(operand, symbols) for operand in list(node)[1:]]
+    if op.isalpha():
+        return f"{op}({args[0]})"
+    if count == 1:
+        return f"(-{args[0]})"
+    return "(" + op.join(args) + ")"
+
+
+def _reject_extensions(root):
+    if not root.tag.startswith(_CORE) or any(key.startswith("{") for key in root.attrib):
+        raise ValueError("unsupported SBML package or foreign extension")
+    for child in root:
+        if child.tag not in _SKIP and child.tag != _MATH + "math":
+            _reject_extensions(child)
+
+
+def _read_model(path):
+    try:
+        xml = path.read_text(encoding="utf-8-sig")
+    except UnicodeError as error:
+        raise ValueError("SBML import requires UTF-8 XML") from error
+    if "<!DOCTYPE" in xml:
+        raise ValueError("SBML import rejects XML document type declarations")
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError as error:
+        raise ValueError(f"invalid SBML XML: {error}") from error
+    if root.tag != _CORE + "sbml" or root.get("level") != "3" or root.get("version") != "2":
+        raise ValueError("import requires SBML Level 3 Version 2 Core")
+    _reject_extensions(root)
+    try:
+        import libsbml
+    except ImportError as error:
+        raise ImportError("install xpplab[sbml] to validate and import SBML") from error
+    doc = libsbml.readSBMLFromString(xml)
+    doc.setConsistencyChecks(libsbml.LIBSBML_CAT_UNITS_CONSISTENCY, False)
+    doc.setConsistencyChecks(libsbml.LIBSBML_CAT_MODELING_PRACTICE, False)
+    doc.checkConsistency()
+    for i in range(doc.getNumErrors()):
+        message = doc.getError(i)
+        if message.getSeverity() >= libsbml.LIBSBML_SEV_ERROR:
+            raise ValueError(f"invalid SBML at line {message.getLine()}: {message.getMessage().strip()}")
+    model = root.find(_CORE + "model")
+    if model is None:
+        raise ValueError("missing SBML model")
+    return model
+
+
+def _compile_sbml(path: Path) -> _ReactionModel:
+    model = _read_model(path)
+    for tag, feature in _UNSUPPORTED.items():
+        if model.find(_CORE + tag) is not None:
+            raise ValueError(f"unsupported SBML {feature}")
+    if "conversionFactor" in model.attrib:
+        raise ValueError("unsupported SBML model conversion factor")
+
+    comments = [f"# SBML Level 3 Version 2 Core model {model.get('id', '(unnamed)')}",
+                "# Source time and units are retained without rescaling."]
+    for attribute in ("timeUnits", "substanceUnits", "volumeUnits", "areaUnits",
+                      "lengthUnits", "extentUnits"):
+        if attribute in model.attrib:
+            comments.append(f"# {attribute} = {model.get(attribute)}")
+    for definition in _children(model, "listOfUnitDefinitions", "unitDefinition"):
+        for unit in _children(definition, "listOfUnits", "unit"):
+            components = ", ".join(f"{key}={unit.get(key)}"
+                                   for key in ("kind", "exponent", "scale", "multiplier"))
+            comments.append(f"# unit {definition.attrib['id']}: {components}")
+    lines = []
+    symbols, values, volumes = {}, {}, {}
+    amounts, concentrations, derivatives, reactions, observables = {}, {}, {}, [], []
+    parameter_count = 0
+
+    def parameter(name, value):
+        nonlocal parameter_count
+        parameter_count += 1
+        lines.append(f"par {name}={value:.17g}")
+
+    def remember(identifier, name, element, unit_attr):
+        units = element.get(unit_attr)
+        comments.append(f"# {name} = {identifier}" + (f" (units: {units})" if units else ""))
+
+    for i, compartment in enumerate(_children(model, "listOfCompartments", "compartment"), 1):
+        ident = compartment.attrib["id"]
+        size = _number(compartment.get("size"), f"compartment {ident}")
+        dimensions = _number(compartment.get("spatialDimensions"), f"dimensions of {ident}")
+        if compartment.get("constant") not in _TRUE or size <= 0 or dimensions not in {1, 2, 3}:
+            raise ValueError(f"compartment {ident} requires a fixed positive size and dimensions 1–3")
+        name = f"sbv{i}"
+        parameter(name, size)
+        remember(ident, name, compartment, "units")
+        symbols[ident] = values[ident] = name
+        volumes[ident] = (name, size)
+
+    for i, item in enumerate(_children(model, "listOfParameters", "parameter"), 1):
+        ident = item.attrib["id"]
+        if item.get("constant") not in _TRUE:
+            raise ValueError(f"parameter {ident} must be fixed")
+        name = f"sbp{i}"
+        parameter(name, _number(item.get("value"), f"parameter {ident}"))
+        remember(ident, name, item, "units")
+        symbols[ident] = values[ident] = name
+
+    for i, species in enumerate(_children(model, "listOfSpecies", "species"), 1):
+        ident = species.attrib["id"]
+        if "conversionFactor" in species.attrib:
+            raise ValueError(f"unsupported SBML conversion factor for species {ident}")
+        volume, size = volumes[species.attrib["compartment"]]
+        initial = [kind for kind in ("initialAmount", "initialConcentration") if kind in species.attrib]
+        if len(initial) != 1:
+            raise ValueError(f"species {ident} requires one literal initial amount or concentration")
+        amount = _number(species.get(initial[0]), f"species {ident}")
+        if initial[0] == "initialConcentration":
+            amount *= size
+        if not isfinite(amount) or amount < 0:
+            raise ValueError(f"species {ident} gives an invalid initial amount")
+        name, conc = f"sba{i}", f"sbc{i}"
+        remember(ident, name, species, "substanceUnits")
+        comments.append(f"# {conc} = concentration of {ident}")
+        if species.get("constant") in _TRUE or species.get("boundaryCondition") in _TRUE:
+            parameter(name, amount)
+            amounts[ident] = f"sbo{i}"
+            observables.append(f"aux {amounts[ident]}={name}")
+        else:
+            derivatives[ident] = []
+            amounts[ident] = name
+            lines.append(f"init {name}={amount:.17g}")
+        concentrations[ident] = conc
+        concentration = f"({name}/{volume})"
+        symbols[ident] = name if species.get("hasOnlySubstanceUnits") in _TRUE else concentration
+        observables.append(f"aux {conc}={concentration}")
+
+    for i, reaction in enumerate(_children(model, "listOfReactions", "reaction"), 1):
+        ident = reaction.attrib["id"]
+        if reaction.get("fast") in _TRUE:
+            raise ValueError(f"unsupported fast reaction {ident}")
+        law = reaction.find(_CORE + "kineticLaw")
+        formula = law.find(_MATH + "math") if law is not None else None
+        if formula is None or len(formula) != 1:
+            raise ValueError(f"reaction {ident} requires one kinetic law expression")
+        local = {}
+        for item in _children(law, "listOfLocalParameters", "localParameter"):
+            key = item.attrib["id"]
+            local[key] = f"({_number(item.get('value'), f'local parameter {key} of {ident}'):.17g})"
+        rate = f"sbr{i}"
+        try:
+            reactions.append(f"{rate}={_formula(formula[0], symbols | local)}")
+        except (ValueError, RecursionError) as error:
+            raise ValueError(f"kinetic law of reaction {ident}: {error}") from error
+        comments.append(f"# {rate} = rate of reaction {ident}")
+        for sign, group in ((-1, "listOfReactants"), (1, "listOfProducts")):
+            for ref in _children(reaction, group, "speciesReference"):
+                species = ref.attrib["species"]
+                coefficient = _number(ref.get("stoichiometry"), f"stoichiometry of {species} in {ident}")
+                if ref.get("constant") not in _TRUE or coefficient < 0:
+                    raise ValueError(f"reaction {ident} requires constant stoichiometry for species {species}")
+                if species in derivatives and coefficient:
+                    derivatives[species].append(f"({sign * coefficient:.17g})*{rate}")
+
+    if not reactions:
+        raise ValueError("SBML model requires at least one reaction")
+    equation_count = max(1, len(derivatives)) + len(reactions) + len(observables) + len(values)
+    if parameter_count >= 400 or equation_count >= 5000:
+        raise ValueError("SBML model exceeds XPPAUT's parameter or equation limit")
+    equations = [f"{amounts[name]}'=" + ("+".join(terms) or "0")
+                 for name, terms in derivatives.items()]
+    if not equations:
+        equations.append("sbzero'=0")
+    fixed_values = [f"aux sbu{i}={name}" for i, name in enumerate(values.values(), 1)]
+    value_outputs = {ident: f"sbu{i}" for i, ident in enumerate(values, 1)}
+    content = lines + reactions + equations + observables + fixed_values + ["done"]
+    if any(len(line) >= 1016 for line in content):
+        raise ValueError("a generated SBML declaration exceeds XPPAUT's line limit")
+    return _ReactionModel("\n".join(comments + content) + "\n", amounts, concentrations, value_outputs)
+
+
+def import_model(path: str | Path, *, out: str | Path | None = None) -> Model:
+    """Import a supported SBML reaction model and open the resulting ODE file.
+
+    Args:
+        path: the source SBML file.
+        out: new output ODE file. Defaults to the source path with a `.ode` suffix.
+
+    Returns:
+        An open XPPAUT model whose source is the converted ODE file.
+
+    Examples:
+        >>> with xs.import_model("reaction.xml", out="reaction.ode") as model:  # doctest: +SKIP
+        ...     run = model.run(total=10)
+
+    See also:
+        [SBML import scope](../design/import.md) and [`load`][xpplab.load].
+    """
+    path = Path(path)
+    target = Path(out) if out is not None else path.with_suffix(".ode")
+    if target.suffix.lower() != ".ode":
+        raise ValueError("the SBML output path must end in .ode")
+    source = _compile_sbml(path).source
+    stream = target.open("x", encoding="utf-8", newline="\n")
+    try:
+        with stream:
+            stream.write(source)
+        return load(target)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path, help="source SBML XML file")
+    parser.add_argument("--out", type=Path, help="new ODE file (default: source with .ode suffix)")
+    args = parser.parse_args(argv)
+    try:
+        with import_model(args.path, out=args.out) as model:
+            print(model.path)
+    except (ValueError, OSError, ImportError, EngineError) as error:
+        parser.error(str(error))
+    return 0

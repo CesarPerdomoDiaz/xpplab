@@ -1,0 +1,50 @@
+name: SBML conformance
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/sbml-conformance.yml"
+      - "python/src/xpplab/sbml.py"
+      - "python/tests/test_sbml.py"
+      - "pyproject.toml"
+      - "tools/sbml_*.py"
+      - "engine/**"
+
+permissions:
+  contents: read
+
+jobs:
+  semantic-suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SBML_REVISION: cf38585fac5de8e0e90112febb62851ee2181816
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build and install the development wheel
+        run: |
+          python -m pip install build numpy pytest python-libsbml==5.21.2
+          python -m build --wheel --outdir build/dist -Ccmake.define.XPPS_BUILD_APP=OFF
+          python -m pip install --no-deps build/dist/xpplab-*.whl
+      - name: Fetch the pinned official semantic suite
+        run: |
+          git init build/sbml-test-suite
+          git -C build/sbml-test-suite remote add origin https://github.com/sbmlteam/sbml-test-suite.git
+          git -C build/sbml-test-suite sparse-checkout set cases/semantic
+          git -C build/sbml-test-suite fetch --filter=blob:none --depth=1 origin "$SBML_REVISION"
+          git -C build/sbml-test-suite checkout --detach FETCH_HEAD
+          test "$(git -C build/sbml-test-suite rev-parse HEAD)" = "$SBML_REVISION"
+      - name: Compare the official references and run the independent analytic fixture
+        run: |
+          xpplab-import build/sbml-test-suite/cases/semantic/00001/00001-sbml-l3v2.xml --out build/imported.ode
+          python tools/sbml_conformance.py build/sbml-test-suite/cases/semantic build/sbml-conformance.json
+          python -m pytest -q python/tests/test_sbml.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sbml-conformance
+          path: build/sbml-conformance.json

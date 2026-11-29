@@ -255,8 +255,10 @@ To do:
       undo/redo. The [first-model tutorial](docs/learn/first-model.md)
       demonstrates this workflow. See the
       [model-builder design](docs/design/model-builder.md) for later slices.
-- [ ] SBML and NeuroML import. See the
-      [initial scope and conformance plan](docs/design/import.md).
+- [ ] SBML and NeuroML import. The Python, command-line and MCP entry
+      points support the initial fixed-compartment SBML subset. See the
+      [compatibility matrix and conformance results](docs/design/import.md).
+      Native import and NeuroML point cells remain open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [browser laboratory](docs/lab/index.md) runs bundled models in a worker
       and exports `.ode` and CSV files. The WebAssembly probe matches

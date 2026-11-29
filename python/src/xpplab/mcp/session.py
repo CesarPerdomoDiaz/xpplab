@@ -37,6 +37,7 @@ from .. import _engine as E
 from ..analysis import _period
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model
+from ..sbml import import_model
 from .diagnose import diagnose, lint
 
 __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
@@ -464,6 +465,19 @@ class Session:
         return "\n".join(lines)
 
     # -- tools: models ------------------------------------------------------------
+
+    @_guarded
+    def import_sbml(self, path: str) -> dict:
+        """Convert supported SBML to a new .ode file in the work folder."""
+        source = (self.cwd / Path(path).expanduser()).resolve()
+        output = self._output(source, "sbml", "ode")
+        try:
+            with import_model(source, out=output) as model:
+                return {"source": str(source), "path": str(output),
+                        "variables": model.variables, "columns": model.columns,
+                        "python": f"import xpplab as xs\nm = xs.load({output.as_posix()!r})"}
+        except (OSError, ImportError) as error:
+            raise ToolError(str(error)) from None
 
     @_guarded
     def check_model(self, model: str) -> dict:

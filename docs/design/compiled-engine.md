@@ -38,6 +38,11 @@ repeated runs of this short, parameterized fixture.
 | 100 | 72.22 / 2.32 ms | 5.14 / 0.66 ms | 0.337 s | 7.5 MiB | 75 runs |
 | 1,000 | 711.41 / 22.09 ms | 41.38 / 3.69 ms | 1.194 s | 22.0 MiB | 32 runs |
 
+Ubuntu with GCC 15.2 passed the same exact acceptance at all three sizes.
+At 1,000 states it measured 618.74 / 12.61 ms for the RHS,
+39.82 / 2.90 ms for RK4 and about 19 repeated runs to amortize setup.
+[Linux benchmark record](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46316224919)
+
 Ten thousand states exceed the bundled XPPAUT build's size limit. The
 probe does not cover math-library calls, events, fixed or auxiliary
 quantities, stiff methods, or Apple platforms. Keep the experiment

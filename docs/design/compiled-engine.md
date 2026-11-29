@@ -43,6 +43,13 @@ At 1,000 states it measured 618.74 / 12.61 ms for the RHS,
 39.82 / 2.90 ms for RK4 and about 19 repeated runs to amortize setup.
 [Linux benchmark record](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46316224919)
 
+A later Windows run measured each loaded interpreter and kernel in
+a fresh process, with a single stored trajectory and no reference copy.
+The median process peaks were 5,948 and 5,968 KiB at 10 states, 7,400
+and 7,436 KiB at 100 states, and 20,084 and 20,164 KiB at 1,000 states.
+Compiler subprocess memory is separate from these peaks. The original
+bitwise checks still run before the timing and memory report is written.
+
 Ten thousand states exceed the bundled XPPAUT build's size limit. The
 probe does not cover math-library calls, events, fixed or auxiliary
 quantities, stiff methods, or Apple platforms. Keep the experiment

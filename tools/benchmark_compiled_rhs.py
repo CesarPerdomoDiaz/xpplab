@@ -34,6 +34,15 @@ def measure(probe, compiler, count):
         metrics = {name: median(run[name] for run in runs) for name in runs[0]}
         saved = metrics["interpreter_run_s"] - metrics["compiled_run_s"]
         setup = emit_seconds + compile_seconds + metrics["kernel_load_s"]
+        for mode, extra in (("interpreter", []), ("compiled", [library])):
+            samples = [
+                json.loads(subprocess.check_output(
+                    [probe, "memory", model, *extra], cwd=work, text=True))
+                for _ in range(3)
+            ]
+            if any(sample["rows"] != metrics["rows"] for sample in samples):
+                raise RuntimeError(f"{mode} memory run stored a different number of rows")
+            metrics[f"{mode}_peak_kib"] = median(sample["peak_kib"] for sample in samples)
         return {**metrics, "emit_s": emit_seconds, "compiler_s": compile_seconds,
                 "kernel_bytes": library.stat().st_size,
                 "break_even_runs": setup / saved if saved > 0 else None}

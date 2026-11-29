@@ -207,9 +207,26 @@ static int benchmark(const char *library) {
   return 0;
 }
 
+/* Each mode gets a fresh process and stores only its active trajectory. */
+static int measure_memory(const char *library) {
+  if (library) {
+    compiled = load_kernel(library);
+    if (!compiled) return 1;
+    use_compiled = 1;
+  }
+  if (xppe_set_number("gain", 4) != XPPE_OK || xppe_run() != XPPE_OK ||
+      (library && !compiled_calls) || xppe_rows() < 2) return 1;
+  unsigned long peak = peak_kib();
+  if (!peak) return 1;
+  printf("{\"rows\":%d,\"peak_kib\":%lu}\n", xppe_rows(), peak);
+  return 0;
+}
+
 int main(int argc, char **argv) {
-  if ((argc != 3 && argc != 4) || (strcmp(argv[1], "emit") && strcmp(argv[1], "measure")) ||
-      sizeof(int) != 4 || sizeof(double) != 8 || FLT_EVAL_METHOD != 0) return 2;
+  if (argc < 3 || argc > 4 || sizeof(int) != 4 || sizeof(double) != 8 ||
+      FLT_EVAL_METHOD != 0) return 2;
+  if (strcmp(argv[1], "emit") && strcmp(argv[1], "measure") &&
+      strcmp(argv[1], "memory")) return 2;
   if (xppe_load(argv[2], 0, NULL) != XPPE_OK || NODE <= 0 || FIX_VAR || NMarkov ||
       xppe_count(XPPE_COLUMNS) != NODE + 1) {
     fprintf(stderr, "Expected the pure RK4 diffusion fixture. %s\n", xppe_error());
@@ -217,5 +234,6 @@ int main(int argc, char **argv) {
   }
   if (argc == 3 && !strcmp(argv[1], "emit")) return emit_kernel();
   if (argc == 4 && !strcmp(argv[1], "measure")) return benchmark(argv[3]);
+  if (!strcmp(argv[1], "memory")) return measure_memory(argc == 4 ? argv[3] : NULL);
   return 2;
 }

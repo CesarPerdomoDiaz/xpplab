@@ -15,6 +15,8 @@ method.
 
 ::: xpplab.load
 
+::: xpplab.import_model
+
 ::: xpplab.example
 
 ::: xpplab.Model

@@ -41,7 +41,7 @@ init x=0.2,y=0
 done
 """
 
-TOOLS = {"check_model", "describe_model", "find_examples", "simulate",
+TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "equilibria", "sweep", "continuation", "spectrum", "lyapunov",
          "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "fit", "bvp", "linearize",

@@ -1,7 +1,7 @@
 # Design: importing SBML and NeuroML models
 
-Status: the first SBML subset and its test-suite inventory are defined
-below. The importer is still planned under *SBML and NeuroML import* in M11.
+The 0.3.0 development build supports the first SBML subset through
+Python, the `xpplab-import` command and MCP. NeuroML is a separate M11 task.
 
 Systems biology shares models as SBML, computational neuroscience as
 NeuroML. Importing them gives the models people already have to XPP Lab's
@@ -24,6 +24,18 @@ global or local parameters, and time. The MathML subset is arithmetic,
 power, exp, ln, sin and cos. The first implementation validates SBML
 structure and references, then applies the subset checks before producing
 any `.ode` output. The tables below describe later expansion.
+
+| Feature | Initial support |
+| --- | --- |
+| SBML Level 3 Version 2 Core | Fixed-compartment reaction models in UTF-8. libSBML checks structure and references. |
+| Species amounts and concentrations | Amounts are integrated. Requested concentrations are exposed separately, including for boundary and constant species. |
+| Compartments and stoichiometry | Literal positive size, constant dimensions 1–3, literal finite nonnegative coefficients. |
+| Parameters and time | Fixed global and reaction-local literals, local shadowing, and the SBML time symbol. Units and time scale are preserved. |
+| MathML | Literal integers and reals, arithmetic, power, exponential, natural logarithm, sine and cosine. |
+| Identifiers | Case-sensitive SBML IDs map to distinct generated XPPAUT names, including native reserved names and case-only differences. The `.ode` header records the mapping. |
+| Units | Source units are recorded as comments. libSBML unit consistency checks and unit conversion are outside this subset. |
+| Changing values and extensions | Rules, initial assignments, events, constraints, function definitions, conversion factors, packages and other MathML constructs are refused. |
+| Desktop | Open the generated `.ode` in the normal Editor. A native SBML file picker is pending. |
 
 For a species amount \(A\) in a compartment of size \(V\), an initial
 concentration \(C_0\) gives \(A_0 = V C_0\). In formulas the species
@@ -81,6 +93,28 @@ all 51 times. Maximum absolute differences were `6.3e-10` in amount and
 `7.1e-8` in concentration. In case `00586`, the state starts at amount
 2.25 for a concentration of 1.5. The kinetic law reads concentration
 and the exported concentration divides the integrated amount by 1.5.
+
+The importer matched all 231 eligible cases at the published tolerances
+on the pinned revision. It refused all 1,461 out-of-scope files that
+provide an L3V2 variant. Another 131 cases lack that variant. Imported
+cases `00001` and `00586` had maximum absolute errors of `6.27e-10` and
+`7.04e-8`. Cases `01807` and `01808` exercised IDs differing only by
+case. A separate two-compartment analytic fixture checks non-unit
+stoichiometry, global and local parameter shadowing, a boundary species,
+and a time-dependent source.
+
+```sh
+python -m pip install ".[sbml]"
+xpplab-import model.xml --out model.ode
+PYTHONPATH=python/src python tools/sbml_conformance.py \
+    build/sbml-test-suite/cases/semantic build/sbml-conformance.json
+```
+
+Use a development build containing the importer for these commands. From
+Python, `xs.import_model("model.xml", out="model.ode")` opens the generated
+file. For MCP, install `xpplab[mcp,sbml]` and pass the local path to
+`import_sbml`. The returned `.ode` path works in the desktop Editor and in
+the other MCP model tools. An existing output file is preserved.
 
 For NeuroML, prepare a separate scope and test process against jLEMS
 for a single supported point-cell type. Validate declared units,

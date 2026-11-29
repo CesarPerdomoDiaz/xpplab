@@ -251,8 +251,10 @@ To do:
       [docs/design/model-builder.md](docs/design/model-builder.md), which lists
       the pieces). Reversible parameter and initial-condition patches are
       available in the private source layer.
-- [ ] SBML and NeuroML import. See the
-      [initial scope and conformance plan](docs/design/import.md).
+- [ ] SBML and NeuroML import. The Python, command-line and MCP entry
+      points support the initial fixed-compartment SBML subset. See the
+      [compatibility matrix and conformance results](docs/design/import.md).
+      Native import and NeuroML point cells remain open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
       runs Morris–Lecar in Chrome and matches the native stored values bit for bit.

@@ -115,6 +115,14 @@ def create_server(session: Optional[Session] = None):
     # -- models ------------------------------------------------------------------
 
     @tool
+    def import_sbml(
+            path: Annotated[str, Field(description="Path to a local SBML Level 3 Version 2 Core XML file.")],
+    ) -> str:
+        """Import a supported fixed-compartment SBML reaction model. Requires
+        xpplab[sbml]. Returns a new .ode file in the server's work folder."""
+        return call("import_sbml", path=path)
+
+    @tool
     def check_model(model: ModelArg) -> str:
         """Load a model and report whether it parses. Errors come with the line
         number, the offending expression with a caret, and a hint (e.g. a

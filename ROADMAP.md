@@ -203,7 +203,8 @@ To do:
       coupled oscillators. The tutorial and notebook cover these workflows.
       The desktop and batch command windows can measure planar phase
       and plot isochrons of a stored cycle, with exact Python replay.
-      Direct phase-plane controls and the desktop phase model remain pending.
+      The Phase Plane offers direct access to both tools and point picking.
+      Graphical preparation of a selected cycle remains open.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
@@ -238,11 +239,16 @@ To do:
       `python install PACKAGE` for more
 
 ### M11 Scale and reach
-- [ ] A compiled engine for large models, checked against XPPAUT's
+- [ ] A compiled engine for large models. The
+      [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
+      provide reproducible profiling and raw numerical comparisons.
 - [ ] A model builder that writes the `.ode` file (design in
       [docs/design/model-builder.md](docs/design/model-builder.md), which lists
-      the pieces)
+      the pieces). Reversible parameter and initial-condition patches are
+      available in the private source layer.
 - [ ] SBML and NeuroML import. See the
       [initial scope and conformance plan](docs/design/import.md).
-- [ ] XPP Lab in the browser, with nothing to install
+- [ ] XPP Lab in the browser, with nothing to install. The
+      [WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
+      runs Morris–Lecar in Chrome and matches the native stored values bit for bit.
 - [ ] An index of toolboxes that install with pip and appear in the app

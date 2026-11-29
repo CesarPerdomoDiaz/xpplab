@@ -79,7 +79,14 @@ Upload content-addressed targets and versioned metadata before replacing
 `timestamp.json`. Verify the published repository with the embedded root
 and establish how to renew the timestamp while the release is unchanged.
 
-- **Windows.** Obtain an Authenticode signing identity from a trusted
+- **Windows.** SignPath Foundation offers free Authenticode signing for
+  accepted open-source projects. Its terms require verifiable builds,
+  multi-factor authentication, a public signing policy and manual release
+  approval. XPP Lab includes a modified upstream engine, so confirm how the
+  Foundation applies its upstream rules before relying on this option.
+  [SignPath Foundation eligibility](https://signpath.org/terms)
+
+  A project-owned Authenticode identity is available from a trusted
   certificate provider or through Azure Artifact Signing. Sign and timestamp
   the application and installer in the release workflow before computing
   TUF target hashes. Microsoft's published Basic price is USD 9.99 per
@@ -108,6 +115,11 @@ and establish how to renew the timestamp while the release is unchanged.
   [Apple Developer ID](https://developer.apple.com/developer-id/) ·
   [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) ·
   [Enrollment and fees](https://developer.apple.com/help/account/membership/program-enrollment/)
+
+  Apple offers a fee waiver for eligible legal entities such as nonprofit
+  organizations, accredited educational institutions and government
+  entities. Individual enrollment uses the standard fee.
+  [Apple's fee-waiver requirements](https://developer.apple.com/help/account/membership/fee-waivers)
 
 ## Development tests
 

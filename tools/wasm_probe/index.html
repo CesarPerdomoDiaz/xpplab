@@ -24,7 +24,7 @@ try {
   const view = new DataView(actual.buffer, actual.byteOffset, actual.byteLength);
   const rows = view.getUint32(0, true);
   const columns = view.getUint32(4, true);
-  if (!rows || !columns || actual.length !== 8 + 4 * rows * columns || native.length !== actual.length) {
+  if (rows !== 601 || columns !== 7 || actual.length !== 8 + 4 * rows * columns || native.length !== actual.length) {
     throw new Error("trajectory size mismatch");
   }
   const difference = actual.findIndex((value, index) => value !== native[index]);

@@ -1,6 +1,7 @@
 name: WebAssembly engine probe
 
 on:
+  workflow_dispatch:
   push:
     branches: [codex/wasm-engine-probe]
 

@@ -171,8 +171,8 @@ To do:
       Start menu entry, optional desktop shortcut, optional **Open with**
       registration, silent install, upgrade and uninstall. The release
       workflow stages the installer alongside the ZIP.
-- [ ] Linux AppImage build and distribution smoke tests (first release
-      workflow validation pending)
+- [ ] Linux AppImage in a public release. The release workflow builds it
+      and tests extraction on Ubuntu, Debian, Fedora and Arch Linux.
 - [ ] Authenticated application updates
 - [x] Publish on GitHub and PyPI
 - [ ] Contact Bard Ermentrout; announce on the xppaut-l list, comp-neuro

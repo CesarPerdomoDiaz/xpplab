@@ -14,7 +14,7 @@ their tests before deciding whether they need further integration.
 `codex/distribution-release` starts from the current GitHub main through
 the installer proposal. It incorporates the AppImage proposal with its
 original authorship. The Limit Cyclist's branches remain available for
-normal maintainer review.
+normal maintainer review. [Distribution integration draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/173)
 
 ## Changes and validation
 
@@ -25,8 +25,10 @@ normal maintainer review.
   release smoke test installs, upgrades and uninstalls, launches AUTO
   from an external path with spaces and accented characters under a
   Windows-only PATH, and checks for preserved user data. The test
-  passed locally. A clean Windows account without developer tools and
-  Explorer's Open with UI still need manual acceptance testing.
+  passed locally and on the hosted Windows runner. A local installer
+  fixture labelled 0.1.2 also upgraded to 0.1.3 in the same folder and
+  was rejected when run again. A clean Windows VM and Explorer's
+  Open with UI still need manual acceptance testing.
   [Windows integration commit](https://github.com/CesarPerdomoDiaz/xpplab/commit/6e90ac3)
 - **Linux.** The release workflow builds the AppImage beside the
   tarball and tests the extracted payload across distributions. Tool
@@ -46,7 +48,14 @@ normal maintainer review.
   The wheel job uncovered README example tests that imported from the
   checkout even when run against a wheel. Both examples now pass with
   the locally built Windows wheel and its packaged engine.
-  [Wheel test fix](https://github.com/CesarPerdomoDiaz/xpplab/commit/34e9227)
+  [Wheel test fix](https://github.com/CesarPerdomoDiaz/xpplab/commit/34e9227) ·
+  [Combined dry run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46257600604)
+
+  The combined dry run passed for all three desktop platforms and
+  all three wheels, and skipped publication. Its release sheet and
+  eight package hashes were verified after downloading the bundle.
+  The universal DMG launched on Apple silicon and under Rosetta.
+  [Release assets](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46257600604/artifacts/15308708772)
 - **Manual updates.** Help > Check for updates shows the installed
   version and the same release history as the website. The stable link
   opens in the browser when selected. The GUI page was inspected on
@@ -57,18 +66,19 @@ normal maintainer review.
   [Desktop update design](../design/updates.md)
 
 The inherited Windows checkout passed 18 CTest cases and 441 Python
-cases, with 10 skips. The distribution baseline passed 20 CTest cases,
-including the installer, and 736 Python cases with optional dependencies
-and desktop examples skipped in that run. With the optional dependencies
-and desktop app, 767 tests passed. Three MCP SDK tests initially skipped
-because the isolated pywin32 import path was missing. A separate run of
-all 41 MCP cases passed after adding the path. Both baselines returned
+cases, with 10 skips. The distribution baseline passed 20 CTest cases
+including the installer, and all 770 Python tests with the desktop app
+and optional dependencies. Both baselines returned
 `{"nooutput": 10, "ok": 187}` and reproduced the session replay exports
 exactly. The site passed strict MkDocs after regenerating its 21 classic
 and 141 XPPAUT gallery entries. The published v0.1.3 ZIP was also tested
 against its published checksum and ran the Morris–Lecar AUTO example
 from an external Unicode path. The Windows runs use MSYS2 UCRT64 and a
 CPython 3.12 test environment.
+
+At this checkpoint the source CI checks for Windows, Linux, macOS,
+the Linux desktop app and AddressSanitizer had passed on the
+distribution code. The longer Valgrind jobs were still running.
 
 ## Maintainer pull requests
 
@@ -96,16 +106,16 @@ for ownership before taking another task.
 
 ## Next work
 
-1. Finish the release dry run and verify the actual AppImage, universal
-   macOS DMG, three wheels, Windows packages and generated release assets.
-   Verify a normal FUSE launch on a Linux desktop and the installer in a
-   clean account when those environments are available.
+1. Verify a normal FUSE launch on a Linux desktop and the installer in
+   a clean Windows account, including choosing XPP Lab in Open with.
 2. Establish private update key custody, a Windows signing identity and
    an Apple Developer ID before enabling unattended updates. Plan
    installer recovery, version channels and controlled update fixtures.
-3. For M7, the engine already implements asymptotic phase, planar
-   isochrons and the phase-reduced model. Align the design page with
-   the code, then evaluate the Python API and tests proposed in
-   [#163](https://github.com/CesarPerdomoDiaz/xpplab/issues/163) and
-   [#164](https://github.com/CesarPerdomoDiaz/xpplab/issues/164).
-   Keep golden comparisons and numerical validation in the shared API.
+3. At smaller window sizes, the toolbar clips controls and the
+   Workspace tabs abbreviate their labels. Check those controls and
+   phase-plane color distinguishability in a desktop usability pass.
+4. For M7, the design and roadmap correction is ready for review.
+   All 93 analytical and numerical tests for asymptotic phase,
+   planar isochrons and phase reduction passed on Windows. Next are
+   the public Python methods in [#163](https://github.com/CesarPerdomoDiaz/xpplab/issues/163).
+   [M7 documentation PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/174)

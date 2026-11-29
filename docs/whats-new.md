@@ -9,10 +9,30 @@ has older packages and checksums.
 
 In the source on GitHub, for the next release.
 
+**Phase analysis.** Python and MCP can compute asymptotic phase, planar
+isochrons and the phase model for two weakly coupled oscillators. The
+methods call the same C engine and have checks against analytical
+solutions. The [phase analysis tutorial](https://cesarperdomodiaz.github.io/xpplab/learn/phase/)
+and its notebook show the radial clock and lambda-omega oscillator and
+explain the assumptions behind the results. Desktop commands and plots
+for the three analyses are still in development.
+
+**Desktop layout.** At smaller widths the main toolbar wraps, including
+its numerical controls. The Workspace switches from tabs to a section
+selector when space is limited, keeping the current section. Help shows
+the installed version and release history and opens the stable download
+page on request.
+
 **Installation.** A per-user Windows installer can add a desktop shortcut
 and register XPP Lab in the **Open with** menu for models. It upgrades the
 existing installation in place. The portable ZIP remains available.
 On x86-64 Linux, the desktop application also ships as one AppImage file.
+The Windows portable ZIP and Linux tarball are also included. Release
+notes and SHA-256 checksums are generated when staging packages.
+
+**Model gallery.** The XPPAUT examples have a filter by name and
+description. Existing links to individual examples and classic models
+keep their destinations.
 
 **Documentation to the standard of MATLAB's.**
 

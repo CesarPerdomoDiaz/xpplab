@@ -4,6 +4,7 @@
 #include "export.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -750,6 +751,69 @@ void app_new_model(App *a) {
       "@ xlo=-2.5, xhi=2.5, ylo=-1, yhi=2.5\n"
       "done\n";
   app_open_text(a, tmpl, "untitled.ode");
+}
+
+const AppModelTemplate app_model_templates[] = {
+  {"oscillator", "Harmonic oscillator", "classics/oscillator.ode"},
+  {"pendulum", "Nonlinear pendulum", "classics/pendulum.ode"},
+  {"vanderpol", "Van der Pol oscillator", "classics/vanderpol.ode"},
+  {"fhn", "FitzHugh-Nagumo model", "fhn.ode"},
+  {"lorenz", "Lorenz system", "classics/lorenz.ode"},
+  {NULL, NULL, NULL}
+};
+
+static bool write_template(const char *dir, const char *name, const char *text, size_t len,
+                           char *out, size_t capacity) {
+  for (unsigned int n = 1; n != 0; ++n) {
+    int wrote = snprintf(out, capacity, "%s" SEP "%s-untitled-%u.ode", dir, name, n);
+    if (wrote < 0 || (size_t)wrote >= capacity) return false;
+    FILE *file = app_fopen_utf8(out, "wbx");
+    if (!file) {
+      if (errno == EEXIST) continue;
+      return false;
+    }
+    bool ok = fwrite(text, 1, len, file) == len;
+    if (fclose(file) != 0) ok = false;
+    if (!ok) SDL_RemovePath(out);
+    return ok;
+  }
+  return false;
+}
+
+bool app_new_template(App *a, const char *name) {
+  const AppModelTemplate *tmpl = app_model_templates;
+  while (tmpl->name && SDL_strcasecmp(tmpl->name, name) != 0) ++tmpl;
+  if (!tmpl->name) {
+    app_log(a, "error: unknown model template '%s'; type 'doc new' for the template names", name);
+    return false;
+  }
+  if (a->editor_dirty) {
+    app_status(a, "Save or revert the current draft before opening a template.");
+    app_log(a, "error: the editor has unsaved changes");
+    return false;
+  }
+  char source[1200], dir[1024], path[1024];
+  int n = snprintf(source, sizeof source, "%s/%s", a->examples_dir, tmpl->example);
+  size_t len;
+  char *text = n >= 0 && (size_t)n < sizeof source ? read_file(source, &len) : NULL;
+  if (!text) {
+    app_log(a, "error: cannot read the shipped %s template", tmpl->label);
+    return false;
+  }
+  bool saved = copies_dir(dir, sizeof dir) && write_template(dir, tmpl->name, text, len, path, sizeof path);
+  free(text);
+  if (!saved) {
+    app_log(a, "error: cannot create a new %s draft in Documents/XPP Lab", tmpl->label);
+    return false;
+  }
+  char absolute[2100], quoted[4300], load_line[4400];
+  echo_abs_path(source, absolute, sizeof absolute);
+  snprintf(load_line, sizeof load_line, "m = xs.load(%s)", echo_str(absolute, quoted, sizeof quoted));
+  if (!open_model(a, path, true, load_line)) return false;
+  a->show_editor = true;
+  snprintf(a->focus, sizeof a->focus, "editor");
+  app_status(a, "Created %s. Edit the draft and press Apply.", a->model_name);
+  return true;
 }
 
 /* ---- Values -------------------------------------------------------------- */

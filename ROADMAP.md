@@ -251,9 +251,11 @@ To do:
       a batch experiment and its bitwise acceptance checks.
 - [ ] A model builder that writes the `.ode` file. The desktop Editor,
       public C source handle and Python `ModelBuilder` support existing
-      numeric parameter and initial-condition edits, inspection and
-      undo/redo. The [first-model tutorial](docs/learn/first-model.md)
-      demonstrates this workflow. See the
+      parameter, initial-condition and expression edits with exact
+      source undo and redo.
+      The desktop offers five [named templates](docs/reference/new.md).
+      The [first-model tutorial](docs/learn/first-model.md) demonstrates
+      the workflow. See the
       [model-builder design](docs/design/model-builder.md) for later slices.
 - [ ] SBML and NeuroML import. The Python, command-line and MCP entry
       points support the initial fixed-compartment SBML subset. See the

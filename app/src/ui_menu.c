@@ -61,6 +61,11 @@ static void draw_menu(App *a, const char *menu) {
       continue;
     }
     draw_item(a, x);
+    if (!strcmp(x->id, "file.new") && igBeginMenu("New from template", true)) {
+      for (const AppModelTemplate *tmpl = app_model_templates; tmpl->name; ++tmpl)
+        if (igMenuItem_Bool(tmpl->label, NULL, false, true)) app_new_template(a, tmpl->name);
+      igEndMenu();
+    }
     if (!strcmp(x->id, "file.open")) menu_open_recent(a);
     i++;
   }

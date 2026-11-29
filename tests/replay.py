@@ -80,6 +80,10 @@ CASES = [
         "builder expression 4 rate * x * (1 - x/carrying) - .1*x",
         "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("builder_template", "lecar.ode", [
+        "new oscillator", "export {out}/original.csv", "new oscillator",
+        "builder expression 6 -(1.1*k*x+c*v)/m", "builder write {out}/edited.ode",
+        "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
@@ -506,8 +510,9 @@ def run_case(app, engine, out, name, model, cmds, timeout):
              "--frames", "8", "--log", str(log)]
     problems = []
     try:
+        env = dict(os.environ, XPPLAB_DOCUMENTS=str(d)) if name == "builder_template" else None
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
-                           errors="replace")
+                           errors="replace", env=env)
         if r.returncode != 0:
             problems.append("the app exited with %s: %s" % (
                 r.returncode, (r.stderr or "").strip()[-300:]))
@@ -566,6 +571,16 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         expected = expected.replace(b"rate*x*(1-x/carrying)", b"rate * x * (1 - x/carrying) - .1*x")
         if not edited.is_file() or edited.read_bytes() != expected:
             problems.append("the builder should change only the selected source spans")
+        if edited.is_file():
+            exported.append(edited)
+    if name == "builder_template":
+        source = (ROOT / "examples" / "classics" / "oscillator.ode").read_bytes()
+        drafts = sorted((d / "XPP Lab").glob("oscillator-untitled-*.ode"))
+        if len(drafts) != 2 or any(p.read_bytes() != source for p in drafts):
+            problems.append("both new drafts should be independent copies of the shipped source")
+        edited = d / "edited.ode"
+        if not edited.is_file() or edited.read_bytes() != source.replace(b"-(k*x+c*v)/m", b"-(1.1*k*x+c*v)/m"):
+            problems.append("the new template's edited copy is incorrect")
         if edited.is_file():
             exported.append(edited)
     if not exported:

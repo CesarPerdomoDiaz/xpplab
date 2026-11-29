@@ -22,6 +22,12 @@ replays, including the new builder edit, undo, redo, export and run.
 [Desktop builder](https://github.com/CesarPerdomoDiaz/xpplab/pull/210) ·
 [First-model tutorial](../learn/first-model.md)
 
+The builder also replaces existing differential, map, fixed and auxiliary
+expressions. Seven model families matched hand-edited source and stored
+trajectories after an edit, undo and redo. The desktop offers five named
+starter models as independent editable copies. [Expression editor](https://github.com/CesarPerdomoDiaz/xpplab/pull/212) ·
+[New model templates](../reference/new.md)
+
 The Bifurcation window can prepare a stable labelled AUTO orbit on a
 uniform grid. In Morris–Lecar the documented label 8 produced 401 rows,
 measured phase 0.25 cycles at row 100 and classified the in-phase lock as

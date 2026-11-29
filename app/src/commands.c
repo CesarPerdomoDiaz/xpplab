@@ -88,7 +88,7 @@ const CommandInfo app_command_table[] = {
     {"closedloop", NULL, "Write the closed loop as a model next to this one and open it.", NULL, NEED_MODEL, "closedloop [FILE]: the loop is u = u0 - K (x - x*)."},
     {"locus", "gain LO HI [N]", "Root locus of the closed loop over a gain, a state or a parameter.", NULL, NEED_MODEL, "locus gain LO HI [N]: the poles of A - g B K for N gains g (K from poles). locus feedback INPUT STATE LO HI [N] feeds one state back; locus par P LO HI [N] follows the equilibrium as P changes (export F.csv locus saves it)."},
     {"open", "FILE", "Open a model file.", NULL, NEED_NONE},
-    {"new", NULL, "Start a new model from a template.", NULL, NEED_NONE},
+    {"new", "[TEMPLATE]", "Start a new model from a template.", NULL, NEED_NONE},
     {"builder", "PAR|INIT|EXPRESSION|UNDO|REDO|WRITE", "Edit or export the model source in the editor.", NULL, NEED_NONE},
     {"save", NULL, "Save the model in the editor and reload it.", NULL, NEED_NONE},
     {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
@@ -1835,7 +1835,10 @@ void app_command(App *a, const char *line_in) {
     else /* it did nothing, without a word */
       app_log(a, "Write: open FILE.ode (File > Open... chooses one)");
   } else if (!strcmp(cmd, "new")) {
-    app_new_model(a);
+    char *name = next_word(&rest);
+    if (!name) app_new_model(a);
+    else if (!*skip_space(rest)) app_new_template(a, name);
+    else app_log(a, "error: use new with one template name");
   } else if (!strcmp(cmd, "builder")) {
     char *action = next_word(&rest);
     if (!action) {

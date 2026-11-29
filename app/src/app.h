@@ -557,6 +557,11 @@ void app_builder_close(App *a);
 bool app_is_example(const App *a, const char *path);
 bool app_example_copy_path(const App *a, char *out, size_t len);
 void app_new_model(App *a);
+typedef struct {
+  const char *name, *label, *example;
+} AppModelTemplate;
+extern const AppModelTemplate app_model_templates[];
+bool app_new_template(App *a, const char *name);
 void app_refresh_values(App *a);
 
 /* Values */

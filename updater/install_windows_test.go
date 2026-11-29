@@ -106,6 +106,16 @@ func TestPackagedUpgrade(t *testing.T) {
 	}
 	runNSIS(t, ctx, update.Path, "")
 	verifyInstalledVersion(t, installed, newVersion)
+	if os.Getenv("XPPLAB_UPDATE_TEST_REQUIRE_HELPER") == "1" {
+		helper := exec.CommandContext(ctx, filepath.Join(installed, "xpplab-update.exe"),
+			"-desktop", "-installed", newVersion)
+		helper.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		output, err := helper.CombinedOutput()
+		requireOK(t, err)
+		if strings.TrimSpace(string(output)) != "XPPLAB-UPDATE-2\nunconfigured" {
+			t.Fatalf("packaged helper with disabled trust returned %q", output)
+		}
+	}
 	current, err := repo.check(ctx, newVersion, releaseSelection{})
 	requireOK(t, err)
 	if current.Status != "no_update" {

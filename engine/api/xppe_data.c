@@ -934,7 +934,7 @@ static double cycle_nearest(const double *y, double *pos, double *gam,
    work on the cycle and adjoint of the last run, and need the run to be that
    period on the same grid of output steps. On success *h is the output step
    and *period the period of the stored cycle. */
-static int require_cycle(const char *what, double *h, double *period) {
+int xppe_require_phase_model(const char *what) {
   int rc;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (DelayFlag || NKernel > 0) {
@@ -956,6 +956,12 @@ static int require_cycle(const char *what, double *h, double *period) {
                    "there, the free integration is not", what);
     return XPPE_ERR_STATE;
   }
+  return XPPE_OK;
+}
+
+static int require_cycle(const char *what, double *h, double *period) {
+  int rc = xppe_require_phase_model(what);
+  if (rc != XPPE_OK) return rc;
   if ((rc = require_current_adjoint(what)) != XPPE_OK) return rc;
   if (adj_len < 2) {
     xppe_set_error("%s needs a cycle of at least 2 stored points", what);

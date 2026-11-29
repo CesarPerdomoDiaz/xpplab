@@ -126,12 +126,13 @@ add_library(xppengine_obj OBJECT
   api/xppe_ani.c
   api/xppe_mat.c
   api/xppe_file.c
+  api/xppe_model.c
   $<$<BOOL:${WIN32}>:platform/compat/dlfcn_win.c>
 )
 
 target_include_directories(xppengine_obj
   PUBLIC api
-  PRIVATE xppaut platform/nullx/include platform/embed
+  PRIVATE xppaut platform/nullx/include platform/embed source
 )
 
 target_compile_definitions(xppengine_obj PRIVATE
@@ -204,10 +205,12 @@ if(WIN32)
   target_link_options(xppe PRIVATE -static-libgcc -static)
 endif()
 
-# The builder's source view is a private library. Its reader can be tested
-# without loading XPPAUT or exporting a new ABI.
+# The reader is also tested independently of the rest of XPPAUT.
 add_library(xpp_ode_source STATIC EXCLUDE_FROM_ALL source/ode_source.c)
 target_include_directories(xpp_ode_source PUBLIC source)
+set_target_properties(xpp_ode_source PROPERTIES C_VISIBILITY_PRESET hidden)
+target_link_libraries(xppengine PRIVATE xpp_ode_source)
+target_link_libraries(xppe PRIVATE xpp_ode_source)
 
 # Inside a Python wheel the library lives next to the package code.
 if(SKBUILD)

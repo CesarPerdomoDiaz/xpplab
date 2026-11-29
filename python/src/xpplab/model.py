@@ -203,10 +203,26 @@ class Model(AnalysisMixin):
             [new](../reference/new.md) in the command window;
             [`xs.load`][xpplab.load].
         """
-        d = Path(tempfile.mkdtemp(prefix="xpplab-model-"))
-        p = d / name
-        p.write_text(text)
-        return cls(p, **kw)
+        return cls._from_source_bytes(text.encode("utf-8"), name, **kw)
+
+    @classmethod
+    def _from_source_bytes(cls, source: bytes, name: str, **kw) -> "Model":
+        if Path(name).name != name or name in ("", ".", ".."):
+            raise ValueError("the model name must be a file name")
+        directory = tempfile.TemporaryDirectory(prefix="xpplab-model-")
+        try:
+            path = Path(directory.name) / name
+            path.write_bytes(source)
+            model = cls(path, **kw)
+        except BaseException:
+            try:
+                directory.cleanup()
+            except OSError:
+                # A failed XPPAUT load can leave its input open on Windows.
+                pass
+            raise
+        model._source_directory = directory
+        return model
 
     # -- names and values -------------------------------------------------
 
@@ -1815,6 +1831,11 @@ class Model(AnalysisMixin):
             [quit](../reference/quit.md) in the command window.
         """
         self._engine.close()
+        if hasattr(self, "_source_directory"):
+            try:
+                self._source_directory.cleanup()
+            except OSError:
+                pass
 
     def __enter__(self) -> "Model":
         return self

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import xpplab as xs
@@ -39,6 +40,38 @@ def test_settings_roundtrip(lecar_hopf):
     lecar_hopf.auto.set(nmax=123, ds=0.005)
     assert lecar_hopf.auto.get("nmax") == 123
     assert lecar_hopf.auto.settings["ds"] == pytest.approx(0.005)
+
+
+def test_prepare_stable_cycle_for_phase_analysis(lecar_hopf):
+    m = lecar_hopf
+    steady = m.auto.equilibria("iapp")
+    branch = m.auto.continue_from(steady.first("HB"), "periodic", nmax=50, npr=10)
+    old = {key: m.get(key) for key in ("IAPP", "DT", "NOUT", "V", "W", "TOTAL", "T0", "TRANS")}
+    with pytest.raises(xs.EngineError, match="stable labelled"):
+        m.auto.prepare_cycle(branch.label(5))
+    assert all(m.get(key) == value for key, value in old.items())
+
+    point = branch.label(8)
+    bound = m.get("BOUND")
+    m.set(BOUND=0.01)
+    with pytest.raises(xs.EngineError, match="endpoints of a full AUTO period"):
+        m.auto.prepare_cycle(point)
+    assert all(m.get(key) == value for key, value in old.items())
+    m.set(BOUND=bound)
+    sol = m.auto.prepare_cycle(point)
+    assert len(sol) == 401
+    assert sol.t[-1] == pytest.approx(point.period, abs=2e-6)
+    assert np.diff(sol.t) == pytest.approx(point.period / 400, abs=2e-6)
+    assert m.get("IAPP") == point.value and m.get("NOUT") == 1
+    assert m.get("DT") == pytest.approx(point.period / 400)
+    assert all(m.get(key) == old[key] for key in ("V", "W", "TOTAL", "T0", "TRANS"))
+    m.adjoint()
+    phase, _ = m.asymptotic_phase([sol["V"][100], sol["W"][100]])
+    assert phase == pytest.approx(0.25, abs=2e-5)
+    reduction = m.phase_model({"V": "V'-V"})
+    locked = np.isfinite(reduction["locked"])
+    assert reduction["locked"][locked] / point.period == pytest.approx([0, 0.5])
+    assert list(reduction["stable"][locked]) == [1, 0]
     with pytest.raises(KeyError):
         lecar_hopf.auto.set(bogus=1)
 

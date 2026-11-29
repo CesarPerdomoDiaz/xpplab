@@ -486,6 +486,7 @@ static const struct {
     {"cmd:auto steady", "continuation branch bifurcation"},
     {"cmd:auto from", "continuation branch bifurcation two-parameter periodic orbit"},
     {"cmd:auto orbit", "branch continuation"},
+    {"cmd:auto prepare", "branch continuation stable cycle adjoint phase isochrons"},
     {"cmd:auto save", "branch diagram"},
     {"cmd:auto load", "branch diagram"},
     {"cmd:range", "two parameter grid 2par brute force sweep lyapunov"},

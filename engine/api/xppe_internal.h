@@ -60,4 +60,7 @@ void xppe_match_eigenvalues(int n, const double *pre, const double *pim, double 
     xpps_guard_set(NULL);                                              \
   } while (0)
 
+/* Models supported by analysis along a uniformly sampled cycle. */
+int xppe_require_phase_model(const char *what);
+
 #endif

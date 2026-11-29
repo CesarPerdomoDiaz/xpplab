@@ -528,3 +528,7 @@ XppOdeEditResult xpp_ode_patch_apply(const XppOdeSource *source, uint64_t revisi
 }
 
 void xpp_ode_patch_free(XppOdePatch *patch) { free(patch); }
+
+void xpp_ode_patch_set_revision(XppOdePatch *patch, uint64_t revision) {
+  patch->revision = revision;
+}

@@ -15,6 +15,9 @@
 #ifndef XPPE_H
 #define XPPE_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 17
+#define XPPE_API_VERSION 19
 
 enum {
   XPPE_OK = 0,
@@ -59,6 +62,44 @@ XPPE_API int xppe_load(const char *ode_path, int noptions,
 XPPE_API const char *xppe_log(void);
 /* A one-line description of the last error (never NULL). */
 XPPE_API const char *xppe_error(void);
+
+/* Source editing is independent of the loaded model. A source handle owns
+   its bytes and history. Spans are half-open byte ranges and line numbers
+   start at one. Source text is borrowed until the next accepted edit or free. */
+typedef struct XppeModelSource XppeModelSource;
+typedef struct { size_t start, end; } XppeSourceSpan;
+typedef struct { XppeSourceSpan name, value; } XppeSourceField;
+typedef struct {
+  int kind;
+  XppeSourceSpan span;
+  size_t first_line, line_count, field_count;
+} XppeSourceItem;
+
+enum {
+  XPPE_SOURCE_OPAQUE, XPPE_SOURCE_BLANK, XPPE_SOURCE_COMMENT,
+  XPPE_SOURCE_DONE, XPPE_SOURCE_TRAILER, XPPE_SOURCE_DIFFERENTIAL,
+  XPPE_SOURCE_MAP, XPPE_SOURCE_FIXED, XPPE_SOURCE_AUXILIARY,
+  XPPE_SOURCE_PARAMETER, XPPE_SOURCE_INITIAL, XPPE_SOURCE_OPTION,
+  XPPE_SOURCE_RESIDUAL, XPPE_SOURCE_SOLVE
+};
+
+XPPE_API int xppe_model_parse(const char *bytes, size_t length,
+                              XppeModelSource **out);
+XPPE_API void xppe_model_free(XppeModelSource *source);
+XPPE_API const char *xppe_model_text(const XppeModelSource *source, size_t *length);
+XPPE_API size_t xppe_model_items(const XppeModelSource *source);
+XPPE_API int xppe_model_item(const XppeModelSource *source, size_t index,
+                             XppeSourceItem *out);
+XPPE_API int xppe_model_field(const XppeModelSource *source, size_t item,
+                              size_t index, XppeSourceField *out);
+XPPE_API uint64_t xppe_model_revision(const XppeModelSource *source);
+/* Edit one existing numeric parameter or initial condition. Undo and redo
+   use the same revision check. Return 1 if changed, 0 for a no-op or empty
+   history, or an XPPE_ERR_* code. Rejected actions change nothing. */
+XPPE_API int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
+                                    int kind, const char *name, const char *value);
+XPPE_API int xppe_model_undo(XppeModelSource *source, uint64_t revision);
+XPPE_API int xppe_model_redo(XppeModelSource *source, uint64_t revision);
 
 XPPE_API int xppe_count(int list);
 XPPE_API const char *xppe_name(int list, int index);
@@ -620,6 +661,10 @@ XPPE_API int xppe_auto_load(const char *path);
    AUTO's restart data, becomes the current run (read it with
    xppe_column()). Since API version 4. */
 XPPE_API int xppe_auto_orbit(int label);
+/* Integrate one uniformly sampled period from a stable labelled AUTO
+   orbit. Success keeps the branch parameters, DT and NOUT active for
+   analysis. Initial conditions, TOTAL, T0 and TRANS are restored. */
+XPPE_API int xppe_auto_prepare_cycle(int label, int intervals);
 
 /* AUTO works with up to 8 of the model's parameters ("slots"). */
 XPPE_API int xppe_auto_parameter_count(void);

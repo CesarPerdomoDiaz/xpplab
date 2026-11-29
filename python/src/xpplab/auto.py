@@ -800,6 +800,42 @@ class Auto:
         self._eng.call("xppe_auto_orbit", label)
         return self._model._collect()
 
+    def prepare_cycle(self, point: Point | int, *, intervals: int = 400):
+        """Prepare one uniformly sampled period of a stable labelled orbit.
+
+        The engine uses AUTO's period and initial point for a new run.
+        The branch parameters, DT and NOUT remain active for phase analysis.
+        Initial conditions, TOTAL, T0 and TRANS are restored.
+
+        Args:
+            point: a stable, labelled periodic point or its integer label.
+            intervals: number of output intervals in the closed period.
+
+        Returns:
+            A [`Trajectory`][xpplab.Trajectory] including both endpoints.
+
+        Raises:
+            EngineError: the point is unsuitable, the run failed or the cycle did not close.
+
+        Examples:
+            >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
+            >>> d = m.auto.equilibria("iapp")
+            >>> branch = m.auto.continue_from(d.first("HB"), "periodic", nmax=50, npr=10)
+            >>> len(m.auto.prepare_cycle(branch.label(8)))
+            401
+
+        See also:
+            [auto prepare](../reference/auto-prepare.md) in the command window;
+            [`Model.adjoint`][xpplab.Model.adjoint].
+        """
+        from operator import index
+        label = point.label if isinstance(point, Point) else int(point)
+        steps = index(intervals)
+        if not 8 <= steps <= 20000:
+            raise ValueError("use 8 to 20000 output intervals")
+        self._eng.call("xppe_auto_prepare_cycle", label, steps)
+        return self._model._collect()
+
     def along(self, column: str, points=None):
         """An output column along the diagram: at each steady state its
         value there, and over each periodic orbit its smallest and largest

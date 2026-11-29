@@ -53,6 +53,7 @@ const CommandInfo app_command_table[] = {
     {"auto save", "FILE.auto", "Save the diagram, AUTO's settings and restart data.", NULL, NEED_BRANCH},
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
+    {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
     {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows the equilibrium (Sing pts > Range). NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
     {"kinescope capture", NULL, "Take a picture of a figure for the Kinescope.", "K C", NEED_MODEL, "kinescope capture [FIG]: FIG is time, phase, auto or auto2. Also: kinescope stop, show K, save F.gif [MS], frames BASE (PNG files), film [FIG]."},
     {"kinescope play", NULL, "Play the Kinescope's pictures.", "K A", NEED_NONE, "kinescope play [MS] sets the time per picture."},
@@ -908,7 +909,7 @@ static void cmd_auto(App *a, char *rest) {
       app_auto_save(a, p);
     else
       app_auto_load(a, p);
-  } else if (!strcmp(w, "orbit")) {
+  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare")) {
     char *lab = next_word(&rest);
     int i, label = lab ? atoi(lab) : 0, point = -1;
     for (i = 0; i < a->au.count; i++)
@@ -917,7 +918,17 @@ static void cmd_auto(App *a, char *rest) {
       app_log(a, "error: no point labelled %s", lab ? lab : "?");
     else {
       a->au.selected = point;
-      app_auto_orbit(a, point);
+      if (!strcmp(w, "orbit")) {
+        app_auto_orbit(a, point);
+      } else {
+        char *count = next_word(&rest), *end;
+        long intervals = count ? strtol(count, &end, 10) : 400;
+        if ((count && *end) || intervals < 8 || intervals > 20000 || *skip_space(rest)) {
+          app_log(a, "Write: auto prepare LABEL [INTERVALS from 8 to 20000]");
+          return;
+        }
+        app_auto_prepare_cycle(a, point, (int)intervals);
+      }
     }
   } else if (!strcmp(w, "set")) {
     char *tok = strtok(rest, " ,;");

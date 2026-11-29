@@ -738,6 +738,7 @@ void app_auto_refresh(App *a);
 bool app_auto_save(App *a, const char *path);
 bool app_auto_load(App *a, const char *path);
 bool app_auto_orbit(App *a, int point);
+bool app_auto_prepare_cycle(App *a, int point, int intervals);
 bool app_auto_push_settings(App *a);
 /* Actions available from a diagram point, as (label, key) pairs. */
 int app_auto_actions(App *a, int point, const char **labels, const char **keys,

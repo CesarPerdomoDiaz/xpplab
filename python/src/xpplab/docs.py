@@ -7,14 +7,14 @@ import webbrowser
 SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
-PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto save", "builder",
+PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto save",
          "auto load", "auto reset", "run", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",
          "dirfield", "click", "freeze", "erase",
          "mean", "hist", "xcorr", "spectrum", "hist2d", "bvp",
          "nullclines freeze", "nullclines play", "nullclines unfreeze",
-         "export", "shoot", "view3d", "ani", "prc", "hfun", "fourier", "power", "script", "echo", "many", "set", "get", "open", "new", "save", "doc", "help",
+         "export", "shoot", "view3d", "ani", "prc", "hfun", "fourier", "power", "script", "echo", "many", "set", "get", "open", "new", "builder", "save", "doc", "help",
          "show", "hide", "layout", "theme", "palette", "clear", "quit", "annotate",
          "ensemble", "linearize", "poles", "lqr", "locus", "closedloop", "ic", "fit", "fitdata",
          "kinescope capture", "kinescope play", "kinescope clear", "py", "python",
@@ -23,7 +23,8 @@ PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto save", "bui
 #: The method of the package that does what a command does.
 #: A method of a class, ``Class.method``, wins over a bare name.
 METHODS = {"equilibria": "auto steady", "continue_from": "auto from",
-           "orbit": "auto orbit", "Auto.save": "auto save", "Auto.load": "auto load",
+           "orbit": "auto orbit", "Auto.prepare_cycle": "auto prepare",
+           "Auto.save": "auto save", "Auto.load": "auto load",
            "Auto.set": "auto set", "reset": "auto reset", "Model.run": "run",
            "equilibrium": "eq", "find_equilibria": "eq all",
            "Model.nullclines": "nullclines",

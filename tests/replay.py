@@ -81,6 +81,10 @@ CASES = [
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
+    ("auto_phase", "lecar.ode", [
+        "use hopf", "auto steady iapp", "auto set nmax=50 npr=10",
+        "auto from 2 periodic", "auto prepare 8", "export {out}/cycle.csv",
+        "prc stored", "phase_model V'-V; 0", "export {out}/locks.csv analysis"]),
     ("auto_files", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=220", "auto steady iapp",
         "auto from 2 periodic", "auto save {out}/d.auto", "auto reset",
@@ -330,6 +334,8 @@ SCRIPT_LINES = {
     "planar_phase": [r"^adj = m\.adjoint\(\)",
                      r"^phase, elapsed = m\.asymptotic_phase\(",
                      r"^curves = m\.isochrons\(count=4, length=0\.25\)"],
+    "auto_phase": [r"^sol = m\.auto\.prepare_cycle\(8, intervals=400\)",
+                   r"^adj = m\.adjoint\(\)", r"^reduced = m\.phase_model\(phase_coupling\)"],
     "phase_reduction": [r"^adj = m\.adjoint\(\)",
                         r"^reduced = m\.phase_model\(phase_coupling\)",
                         r"^reduced = m\.phase_model\(phase_coupling\)"],

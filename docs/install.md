@@ -6,9 +6,9 @@ commands beyond the ones below.
 
 | Your computer | Download |
 |---|---|
-| Windows 10 or 11, 64-bit | [XPPLab-Windows-x64.zip](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) |
+| Windows 10 or 11, 64-bit | [Latest release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) for the installer if listed, or the [portable ZIP](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Windows-x64.zip) |
 | macOS 11 or later, Apple silicon or Intel | [XPPLab-macOS.dmg](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-macOS.dmg) |
-| Linux, x86-64 | [XPPLab-Linux-x86_64.tar.gz](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) |
+| Linux, x86-64 | [Latest release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest) for the AppImage if listed, or the [tarball](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest/download/XPPLab-Linux-x86_64.tar.gz) |
 
 These links always give the newest release. Every release, with its notes
 and checksums, is on the
@@ -21,6 +21,40 @@ steps below show how.
 
 ## Windows
 
+### With the installer
+
+1. Download `XPPLab-Windows-x64.exe` from the release's assets and run it.
+2. If Windows shows "Windows protected your PC", click **More info**, then
+   **Run anyway**. Windows asks only the first time. The installer is not
+   signed yet, which is why it asks.
+3. The installer lists what to add. XPP Lab itself and its Start menu entry
+   are always installed. Two boxes are off until you tick them:
+    - **Desktop shortcut**.
+    - **Add XPP Lab to Open with for .ode files**. Use Windows' **Open with**
+      menu to launch a model. You can also choose XPP Lab as the default
+      there.
+4. Click **Install**, then open **XPP Lab** from the Start menu.
+
+The installer needs no administrator rights. It puts XPP Lab in
+`%LOCALAPPDATA%\Programs\XPP Lab` for your user only; the folder page lets
+you choose another empty folder. To upgrade, close XPP Lab, run the newer
+installer and accept the existing installation folder.
+
+To remove XPP Lab, open **Settings > Apps > Installed apps**, choose **XPP
+Lab** and click **Uninstall**. This removes the packaged files, the
+shortcuts created by the installer and its entry in **Open with**.
+Keep your models and results in a workspace outside the installation
+folder, especially if you edit a bundled example.
+
+To install or remove with no windows, for example on many computers, run
+`XPPLab-Windows-x64.exe /S`. Add `/ASSOC=1` to register with **Open with** and
+`/DESKTOP=1` for the desktop shortcut; neither is added unless you ask.
+`/D=C:\Users\you\XPP Lab` chooses the folder; it must come last and have no
+quotes.
+The uninstaller is `Uninstall.exe` in the install folder, also with `/S`.
+
+### Without installing
+
 1. Download `XPPLab-Windows-x64.zip` and unzip it anywhere: your
    Documents, the Desktop or a USB stick. It needs no installation and no
    administrator rights.
@@ -28,9 +62,20 @@ steps below show how.
 3. If Windows shows "Windows protected your PC", click **More info**, then
    **Run anyway**. Windows asks only the first time.
 
+To remove XPP Lab, delete the folder.
+
+### What is installed
+
 The folder holds the app, the engine (`libxppe.dll`), SDL (`SDL3.dll` and
 `libiconv-2.dll`), XPPAUT's example models in `examples`, and the licences.
-To remove XPP Lab, delete the folder.
+
+### Opening a model
+
+`xpplab.exe` takes the path of a model as its first argument, so a
+double-click on an `.ode` file (if XPP Lab is your Windows default), **Open with**,
+a dragged file and `xpplab.exe model.ode` in a terminal all open it. The
+folder you start from does not matter, and the path may have spaces and
+letters such as `ñ` or `é`.
 
 ## macOS
 
@@ -67,6 +112,35 @@ wherever you put it. It is built on Ubuntu 22.04 and needs a desktop with
 X11 or Wayland and OpenGL, which every desktop distribution has. If it does
 not start, run it from a terminal: the message says what is missing.
 
+### AppImage
+
+Download `XPPLab-Linux-x86_64.AppImage` from the release's assets. On
+desktop Linux, mark the file as executable and open it. You can also run
+these commands:
+
+```bash
+chmod +x XPPLab-Linux-x86_64.AppImage
+./XPPLab-Linux-x86_64.AppImage
+```
+
+If the system cannot mount the image with FUSE, use this command:
+
+```bash
+./XPPLab-Linux-x86_64.AppImage --appimage-extract-and-run
+```
+
+or unpack it once with `--appimage-extract` and start
+`squashfs-root/AppRun`. It holds the app, the engine (`libxppe.so`) and
+SDL (`libSDL3.so`); the system's C library, X11 or Wayland, and OpenGL
+come from your distribution, as with the tarball. It is built on Ubuntu
+22.04, so it needs glibc 2.35 or later. The Help pages are inside the
+program, and `python fetch` downloads into your own user folder (or
+`XPPLAB_RUNTIME_DIR`), so neither depends on the read-only image.
+
+The image carries a `.desktop` file and a MIME type for `.ode` files, which
+tools such as AppImageLauncher use to add XPP Lab to the menu and to open
+`.ode` files with it.
+
 ## Python
 
 The Python package runs the same engine, AUTO included, on Python 3.9 or
@@ -82,6 +156,15 @@ For plots and data frames, add the extras: `pip install "xpplab[all]"`.
 The wheels are also attached to each
 [release](https://github.com/CesarPerdomoDiaz/xpplab/releases). Then
 follow the [Python quick start](python/quickstart.md).
+
+## Updating
+
+Open **Help > Check for updates** to see the installed version and release
+history. Follow **Check the latest stable release** to compare versions
+and choose a download. Close the app before replacing it. For the
+Windows installer, run the new installer for the same installation
+folder. For portable packages, unpack the new copy into a fresh
+folder and reopen your models from your workspace.
 
 ## Checking a download
 

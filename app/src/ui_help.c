@@ -41,7 +41,8 @@ static void follow_link(App *a, const char *target) {
     app_log(a, ">> %s", target + 4);
     app_command(a, target + 4);
   } else if (strncmp(target, "http", 4) == 0) {
-    SDL_OpenURL(target);
+    if (!SDL_OpenURL(target))
+      app_log(a, "Cannot open %s: %s", target, SDL_GetError());
   } else {
     char name[64];
     const char *slash = strrchr(target, '/'), *dot;
@@ -515,16 +516,21 @@ static void render_markdown(App *a, const char *text) {
 
 void ui_help(App *a) {
   const doc_page *page;
+  float width, row;
+  bool stacked;
   int i;
   if (!igBegin(WIN_HELP, &a->show_help, 0)) {
     igEnd();
     return;
   }
   page = docs_find(a->help_page);
-  if (igBeginChild_Str("helpnav", V2(0, igGetFrameHeightWithSpacing() * 1.2f), 0,
+  width = igGetContentRegionAvail().x;
+  row = igGetFrameHeightWithSpacing();
+  stacked = width < 18.0f * igGetFontSize();
+  if (igBeginChild_Str("helpnav", V2(0, row * (stacked ? 2.0f : 1.0f)), 0,
                        ImGuiWindowFlags_NoScrollbar)) {
     char title[128];
-    igSetNextItemWidth(170);
+    igSetNextItemWidth(stacked ? -1 : width * 0.58f);
     if (igBeginCombo("##page", page ? docs_title(page, title, sizeof title) : "Contents",
                      0)) {
       for (i = 0; doc_pages[i].name; i++) {
@@ -536,9 +542,9 @@ void ui_help(App *a) {
       }
       igEndCombo();
     }
-    igSameLine(0, -1);
+    if (!stacked) igSameLine(0, -1);
     igSetNextItemWidth(-1);
-    igInputTextWithHint("##search", "Search the manual...", search, sizeof search, 0,
+    igInputTextWithHint("##search", "Search help", search, sizeof search, 0,
                         NULL, NULL);
   }
   igEndChild();
@@ -554,6 +560,8 @@ void ui_help(App *a) {
     }
     igSeparator();
   }
+  if (page && strcmp(page->name, "whats-new") == 0)
+    igText("Installed version %s", XPPS_VERSION);
   if (igBeginChild_Str("helpbody", V2(0, 0), 0, 0)) {
     if (page)
       render_markdown(a, page->text);

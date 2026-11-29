@@ -213,10 +213,12 @@ nav:
   - Develop:
       - Vision: vision.md
       - Architecture: development/architecture.md
+      - Development handover: development/handover.md
       - Writing a reference page: development/reference-pages.md
       - Working with the maintainer agent: development/maintainer-agent.md
       - macOS plan: development/macos.md
       - ModelDB models: development/modeldb.md
       - "Design: isochrons and phase reduction": design/isochrons.md
+      - "Design: desktop updates": design/updates.md
       - Upstream issues: upstream-issues.md
       - About and credits: manual/about.md

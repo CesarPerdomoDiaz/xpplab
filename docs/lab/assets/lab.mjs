@@ -46,7 +46,7 @@ function finish(message) {
 
 const fields = () => Object.fromEntries(new FormData(form));
 
-function draw(canvas, x, series) {
+function draw(canvas, x, series, equalScale = false) {
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(rect.width * dpr);
@@ -56,10 +56,17 @@ function draw(canvas, x, series) {
     ctx.scale(dpr, dpr);
     const dark = document.body.dataset.mdColorScheme === "slate";
     const colors = dark ? ["#6dc3ff", "#ffae80"] : ["#14598d", "#aa492d"];
-    const pad = 37, w = width - pad - 10, h = height - pad - 10;
-    const xmin = Math.min(...x), xmax = Math.max(...x);
-    const ymin = Math.min(...series.map(y => Math.min(...y)));
-    const ymax = Math.max(...series.map(y => Math.max(...y)));
+    const pad = 47, w = width - pad - 10, h = height - pad - 10;
+    let xmin = Math.min(...x), xmax = Math.max(...x);
+    let ymin = Math.min(...series.map(y => Math.min(...y)));
+    let ymax = Math.max(...series.map(y => Math.max(...y)));
+    if (equalScale) {
+        const unit = Math.max((xmax - xmin) / w, (ymax - ymin) / h) || 1 / w;
+        const cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
+        [xmin, xmax] = [cx - unit * w / 2, cx + unit * w / 2];
+        [ymin, ymax] = [cy - unit * h / 2, cy + unit * h / 2];
+    }
+    const tick = (value, span) => Math.abs(value) < 0.0005 * span ? "0" : value.toPrecision(3);
     ctx.font = "10px system-ui";
     ctx.fillStyle = dark ? "#ccd0df" : "#404751";
     for (let i = 0; i <= 4; ++i) {
@@ -70,9 +77,9 @@ function draw(canvas, x, series) {
         ctx.moveTo(gx, 10); ctx.lineTo(gx, 10 + h);
         ctx.stroke();
         ctx.textAlign = "right";
-        ctx.fillText((ymax - fraction * (ymax - ymin)).toPrecision(3), pad - 4, gy + 3);
+        ctx.fillText(tick(ymax - fraction * (ymax - ymin), ymax - ymin), pad - 4, gy + 3);
         ctx.textAlign = i === 4 ? "right" : "center";
-        ctx.fillText((xmin + fraction * (xmax - xmin)).toPrecision(3), gx, 24 + h);
+        ctx.fillText(tick(xmin + fraction * (xmax - xmin), xmax - xmin), gx, 24 + h);
     }
     for (const [index, values] of series.entries()) {
         ctx.strokeStyle = colors[index];
@@ -94,7 +101,7 @@ function render() {
     panel.querySelector("[data-series]").textContent = `${names[0]} in blue, ${names[1]} in orange, against time`;
     panel.querySelector("[data-phase]").textContent = `${names[0]} horizontal, ${names[1]} vertical`;
     draw(panel.querySelector("[data-time]"), t, [x, y]);
-    draw(panel.querySelector("[data-orbit]"), x, [y]);
+    draw(panel.querySelector("[data-orbit]"), x, [y], true);
 }
 
 function download(name, content, type) {

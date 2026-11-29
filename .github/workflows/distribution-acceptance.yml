@@ -64,3 +64,49 @@ jobs:
           test -s app.png
           grep -F 'Loaded mi modelo.ode:' app.log
           grep -F 'AUTO computed 42 points.' app.log
+
+  windows-standard-user:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: released
+          run-id: 46257600604
+          github-token: ${{ github.token }}
+      - name: Verify and install from a fresh non-administrator profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = 'released\XPPLab-Windows-x64.exe'
+          $hashLine = Select-String -Path released\SHA256SUMS -Pattern '  XPPLab-Windows-x64.exe$'
+          if ((Get-FileHash $installer).Hash -ne ($hashLine.Line -split ' ')[0]) { throw 'Installer SHA-256 mismatch' }
+          $scratch = Join-Path $env:SystemDrive 'xpplab-acceptance'
+          New-Item -ItemType Directory $scratch | Out-Null
+          Copy-Item $installer,tests/installer_check.py,engine/xppaut/ode/lecar.ode,tests/installer_shell_check.py $scratch
+          $user = 'XPPLabAcceptance'
+          $password = ConvertTo-SecureString ("!7aZ" + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $account = New-LocalUser -Name $user -Password $password
+          Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
+          $credential = [PSCredential]::new("$env:COMPUTERNAME\$user", $password)
+          $python = (Get-Command python.exe).Source
+          @"
+          @echo off
+          cd /d "$scratch"
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          "$python" -u installer_shell_check.py XPPLab-Windows-x64.exe lecar.ode
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii (Join-Path $scratch 'acceptance.cmd')
+          $output = Join-Path $scratch 'acceptance.log'
+          $errLog = Join-Path $scratch 'acceptance.err'
+          $child = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+            -ArgumentList '/d','/c','acceptance.cmd' -WorkingDirectory $scratch -Credential $credential `
+            -LoadUserProfile -RedirectStandardOutput $output -RedirectStandardError $errLog -PassThru
+          if (-not $child.WaitForExit(480000)) { throw 'Windows acceptance test timed out' }
+          Get-Content $output, $errLog
+          if ($child.ExitCode) { throw "Windows acceptance exited $($child.ExitCode)" }

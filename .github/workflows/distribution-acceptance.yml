@@ -1,0 +1,66 @@
+name: Distribution acceptance
+
+on:
+  push:
+    branches: [codex/distribution-acceptance]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  appimage-fuse:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: released
+          run-id: 46257600604
+          github-token: ${{ github.token }}
+      - name: Verify the candidate AppImage
+        working-directory: released
+        run: grep -F '  XPPLab-Linux-x86_64.AppImage' SHA256SUMS | sha256sum -c -
+      - name: Launch with FUSE
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb fuse3 strace
+          uname -r
+          if [ ! -e /dev/fuse ]; then
+            sudo modprobe fuse
+            if [ ! -e /dev/fuse ]; then
+              sudo mknod -m 0666 /dev/fuse c 10 229
+            fi
+          fi
+          ls -l /dev/fuse
+          grep fuse /proc/filesystems
+          appimage=$PWD/released/XPPLab-Linux-x86_64.AppImage
+          chmod +x "$appimage"
+          unset APPIMAGE_EXTRACT_AND_RUN
+          work=$(mktemp -d)
+          mkdir -p "$work/Modelos ñandú"
+          model="$work/Modelos ñandú/mi modelo.ode"
+          cp engine/xppaut/ode/lecar.ode "$model"
+          cd "$work"
+          export XPPLAB_DOCUMENTS="$work"
+          # Check the mounted payload separately from the app process. This
+          # proves the kernel mounted the filesystem without tracing fusermount.
+          timeout 30 "$appimage" --appimage-mount >mount.log 2>mount.err &
+          mount_job=$!
+          trap 'kill "$mount_job" 2>/dev/null || true; wait "$mount_job" 2>/dev/null || true' EXIT
+          for _ in {1..25}; do
+            [ -s mount.log ] && break
+            kill -0 "$mount_job" 2>/dev/null || break
+            sleep 1
+          done
+          cat mount.log mount.err
+          mountpoint=$(head -n 1 mount.log)
+          test -x "$mountpoint/usr/lib/xpplab/xpplab"
+          findmnt --mountpoint "$mountpoint" --output TARGET,FSTYPE,OPTIONS
+          xvfb-run -a "$appimage" "$model" --cmd run --cmd 'auto steady iapp' --log app.log \
+            --screenshot app.png --frames 10
+          test -s app.png
+          grep -F 'Loaded mi modelo.ode:' app.log
+          grep -F 'AUTO computed 42 points.' app.log

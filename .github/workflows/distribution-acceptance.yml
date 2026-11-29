@@ -18,7 +18,7 @@ jobs:
         with:
           name: release-assets
           path: released
-          run-id: 46257600604
+          run-id: 46261874244
           github-token: ${{ github.token }}
       - name: Verify the candidate AppImage
         working-directory: released
@@ -79,7 +79,7 @@ jobs:
         with:
           name: release-assets
           path: released
-          run-id: 46257600604
+          run-id: 46261874244
           github-token: ${{ github.token }}
       - name: Verify and install from a fresh non-administrator profile
         shell: pwsh

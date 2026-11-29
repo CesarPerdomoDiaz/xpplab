@@ -167,6 +167,7 @@ enum {
   AN_ENSEMBLE,    /* mean and variance over many noisy runs */
   AN_LINEARIZE,   /* A, B, eigenvalues, controllability at a point */
   AN_ISOCHRONS,
+  AN_PHASE,       /* asymptotic phase of a point on the phase plane */
   AN_COUNT
 };
 
@@ -234,6 +235,9 @@ typedef struct {
   double transient;    /* phase response: time to settle onto the cycle */
   int iso_count;       /* phase levels for isochrons */
   double iso_length;   /* maximum arc length from the cycle */
+  double phase_point[2], phase_delta, phase_tmax;
+  unsigned phase_run_serial;
+  char phase_result[256];
   char (*coupling)[128]; /* H function: one formula per variable */
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];

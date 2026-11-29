@@ -80,8 +80,10 @@ adjoint and the H function to predict phase locking of a weakly coupled
 pair. The [phase tutorial](../learn/phase.md) explains these ideas and
 shows how to compute them in Python and at the command window. Use
 **Phase response** and **H function** in Analysis to inspect the adjoint
-and interaction function. Use [phase](../reference/phase.md) and
-[isochrons](../reference/isochrons.md) on the stored planar cycle.
+and interaction function. **Phase of a point** measures the phase of a
+coordinate pair on the stored planar cycle. Use **Isochrons** to plot the
+curves of constant phase. See [phase](../reference/phase.md) and
+[isochrons](../reference/isochrons.md) for the matching commands.
 
 ## Which parameters explain the data: fitting
 

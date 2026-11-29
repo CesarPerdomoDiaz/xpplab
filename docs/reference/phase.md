@@ -12,6 +12,11 @@ phase X Y DELTA TMAX
 
 In Python, use `phase, elapsed = m.asymptotic_phase([x, y])`.
 
+In **Analysis**, select **Phase of a point**, enter the coordinates and
+press **Compute**. **Use initial values** copies the current initial
+values into the form. **Approach settings** gives access to the stopping
+distance and time limit. Prepare the cycle and its adjoint before measuring.
+
 ## Description
 
 Enter the point in the model's variable order. The command estimates the

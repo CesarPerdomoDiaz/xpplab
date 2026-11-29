@@ -14,7 +14,8 @@
 static const char *tool_names[AN_COUNT] = {
     "Spectrum",    "Fourier series", "Histogram",      "2-D histogram",
     "Correlation", "Statistics",     "Phase response", "H function",
-    "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons"};
+    "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons",
+    "Phase of a point"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -64,6 +65,8 @@ void app_analysis_reset(App *a) {
   n->lags = 100;
   n->iso_count = 12;
   n->iso_length = 1.0;
+  n->phase_delta = 0.02;
+  n->phase_tmax = 100;
   n->show_col = 1;
   n->log_y = true; /* spectra span decades */
   n->coupling = calloc((size_t)(a->nvars > 0 ? a->nvars : 1), sizeof *n->coupling);
@@ -432,15 +435,27 @@ bool app_stored_adjoint(App *a) {
 
 bool app_asymptotic_phase(App *a, const double point[2], double delta, double tmax) {
   xpp_engine_api *x = &a->eng->api;
+  AnalysisUI *n = &a->an;
   double phase, elapsed;
   bool outer;
+  n->phase_run_serial = a->run_serial;
   if (a->nvars != 2) {
-    app_log(a, "error: phase X Y needs a model with two ODE variables");
+    snprintf(n->phase_result, sizeof n->phase_result,
+             "Measuring phase needs a model with two ODE variables.");
+    app_log(a, "error: %s", n->phase_result);
+    return false;
+  }
+  if (!isfinite(point[0]) || !isfinite(point[1]) || !isfinite(delta) ||
+      !isfinite(tmax) || delta <= 0 || tmax <= 0) {
+    snprintf(n->phase_result, sizeof n->phase_result,
+             "Enter finite coordinates, a positive distance and a positive time limit.");
+    app_log(a, "error: %s", n->phase_result);
     return false;
   }
   outer = echo_begin(a);
   if (x->xppe_asymptotic_phase(point, delta, tmax, &phase, &elapsed) != XPPE_OK) {
-    app_log(a, "error: %s", x->xppe_error());
+    snprintf(n->phase_result, sizeof n->phase_result, "%s", x->xppe_error());
+    app_log(a, "error: %s", n->phase_result);
     echo_end(a);
     return false;
   }
@@ -453,8 +468,17 @@ bool app_asymptotic_phase(App *a, const double point[2], double delta, double tm
               echo_num(tmax, num[3], sizeof num[3]));
   }
   echo_end(a);
-  app_log(a, "Asymptotic phase %.10g cycles. Approach time %.10g.", phase, elapsed);
+  n->phase_point[0] = point[0];
+  n->phase_point[1] = point[1];
+  n->phase_delta = delta;
+  n->phase_tmax = tmax;
+  snprintf(n->phase_result, sizeof n->phase_result,
+           "Asymptotic phase %.10g cycles. Approach time %.10g.", phase, elapsed);
+  app_log(a, "%s", n->phase_result);
   app_status(a, "Asymptotic phase %.6g cycles", phase);
+  n->tool = AN_PHASE;
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
   return true;
 }
 
@@ -1745,6 +1769,8 @@ bool app_analysis_run(App *a) {
   if (!a->model_ok) return false;
   if (a->an.tool == AN_ISOCHRONS)
     return app_isochrons(a, a->an.iso_count, a->an.iso_length);
+  if (a->an.tool == AN_PHASE)
+    return app_asymptotic_phase(a, a->an.phase_point, a->an.phase_delta, a->an.phase_tmax);
   outer = echo_begin(a);
   ok = analysis_run(a, outer);
   echo_end(a);

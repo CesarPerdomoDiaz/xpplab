@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,12 +24,23 @@ const stableRepository = "https://cesarperdomodiaz.github.io/xpplab/updates/stab
 //go:embed trust/production-root.json
 var productionRoot []byte
 
+func writeDesktopCheck(w io.Writer, outcome result) error {
+	switch outcome.Status {
+	case "unconfigured", "no_update", "available":
+		_, err := fmt.Fprintf(w, "XPPLAB-UPDATE-1\n%s\n%s\n%s", outcome.Status, outcome.Version, outcome.Notes)
+		return err
+	default:
+		return fmt.Errorf("unexpected desktop discovery status %q", outcome.Status)
+	}
+}
+
 func main() {
 	stage := flag.String("stage", "", "stage this exact version after verification")
 	fingerprint := flag.String("fingerprint", "", "installer and notes fingerprint returned by discovery")
 	installed := flag.String("installed", "", "installed XPP Lab version")
+	desktop := flag.Bool("desktop-check", false, "write the desktop discovery response")
 	flag.Parse()
-	if flag.NArg() != 0 || *installed == "" {
+	if flag.NArg() != 0 || *installed == "" || (*desktop && (*stage != "" || *fingerprint != "")) {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -56,7 +68,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(outcome); err != nil {
+	if *desktop {
+		err = writeDesktopCheck(os.Stdout, outcome)
+	} else {
+		err = json.NewEncoder(os.Stdout).Encode(outcome)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

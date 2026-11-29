@@ -14,6 +14,7 @@ option(XPPS_BUILD_TESTS "Build the regression tests" ON)
 option(XPPS_BUILD_APP "Build the desktop application (needs SDL3)" ON)
 option(XPPS_FETCH_SDL3 "Build SDL3 from source if it is not installed" OFF)
 option(XPPS_INSTALLER_TEST_FAULTS "Build Windows installer fault hooks for acceptance tests" OFF)
+option(XPPS_BUILD_WINDOWS_UPDATER "Build the Windows authenticated discovery helper (requires Go)" OFF)
 
 add_subdirectory(engine)
 if(XPPS_BUILD_CLI)

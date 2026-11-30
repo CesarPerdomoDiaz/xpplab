@@ -101,6 +101,15 @@ def test_check_model_inline_text_and_warnings(session):
     assert "not finite" in joined
 
 
+@pytest.mark.parametrize("ending, warned", [
+    ("done\n", False), ("d\n", False), ("D\n", False),
+    ("dy/dt = -x\n", True), ("", True)])
+def test_check_model_accepts_the_ways_xppaut_ends_a_model(session, ending, warned):
+    r = session.check_model("x' = -x\ninit x=1\n" + ending)
+    assert r["ok"]
+    assert any("done" in w for w in r["warnings"]) == warned
+
+
 def test_other_tools_explain_a_broken_model(session, tmp_path):
     with pytest.raises(ToolError, match="line 1.*Call check_model"):
         session.simulate(write(tmp_path, "bad.ode", "x' = -x + q\ndone\n"))

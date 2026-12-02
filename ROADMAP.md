@@ -263,7 +263,8 @@ To do:
       the workflow. See the
       [model-builder design](docs/design/model-builder.md) for later slices.
 - [ ] SBML and NeuroML import. The desktop, Python, command-line and MCP
-      entry points support the initial fixed-compartment SBML subset. See the
+      entry points support fixed-compartment SBML reaction models, including
+      model-wide and species-specific conversion factors. See the
       [compatibility matrix and conformance results](docs/design/import.md).
       NeuroML point cells remain open.
 - [ ] XPP Lab in the browser, with nothing to install. The

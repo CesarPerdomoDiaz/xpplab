@@ -63,7 +63,8 @@ typedef enum {
   XPP_ODE_EDIT_AMBIGUOUS,
   XPP_ODE_EDIT_UNCHANGED,
   XPP_ODE_EDIT_STALE,
-  XPP_ODE_EDIT_NO_MEMORY
+  XPP_ODE_EDIT_NO_MEMORY,
+  XPP_ODE_EDIT_REFERENCED
 } XppOdeEditResult;
 
 /* Plan an edit of a single existing, unambiguous parameter or initial
@@ -81,6 +82,14 @@ XppOdeEditResult xpp_ode_expression_patch(const XppOdeSource *source, uint64_t r
 /* Insert one supported declaration before a known terminator or at EOF. */
 XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revision,
                                     const char *declaration, XppOdePatch **patch);
+
+/* Remove a named declaration and an associated initial value after checking
+ * references in all supported statements. Opaque statements refuse removal. */
+XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeKind kind, const char *name, XppOdePatch **patch);
+XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revision,
+                                    XppOdeKind kind, const char *name, const char *replacement,
+                                    XppOdePatch **patch);
 
 /* Apply at the given revision and return an independent source view plus
  * an inverse patch for revision + 1. The caller advances the revision on

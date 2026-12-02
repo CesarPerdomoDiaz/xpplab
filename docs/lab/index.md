@@ -36,11 +36,19 @@ the desktop application.
   </form>
   <p role="status" data-status aria-live="polite">Choose a model and run it.</p>
   <div class="lab-plots" data-plots hidden>
-    <figure><figcaption>Time series<span data-series></span></figcaption>
-      <canvas data-time aria-label="Time series of the plotted state variables" role="img"></canvas>
+    <figure><figcaption>Time series<span id="lab-series" data-series></span></figcaption>
+      <div class="lab-axes" data-series-controls>
+        <label>First time series <select data-first></select></label>
+        <label>Second time series <select data-second></select></label>
+      </div>
+      <canvas data-time aria-label="Time series" aria-describedby="lab-series" role="img"></canvas>
     </figure>
-    <figure><figcaption>Phase portrait<span data-phase></span></figcaption>
-      <canvas data-orbit aria-label="Phase portrait of the two state variables" role="img"></canvas>
+    <figure><figcaption>Phase portrait<span id="lab-phase" data-phase></span></figcaption>
+      <div class="lab-axes">
+        <label>Horizontal axis <select data-horizontal></select></label>
+        <label>Vertical axis <select data-vertical></select></label>
+      </div>
+      <canvas data-orbit aria-label="Phase portrait" aria-describedby="lab-phase" role="img"></canvas>
     </figure>
   </div>
 </section>
@@ -49,9 +57,16 @@ the desktop application.
 
 Runs are limited to 8,000 output intervals and eight seconds. CVODE chooses
 its own internal steps. To resolve a fast oscillation, reduce the time step
-and shorten the run. See the
-[browser design](../design/browser.md) for numerical qualification and
-the [learning path](../learn/index.md) for exercises using the same engine.
+and shorten the run. The [logistic growth lesson](../learn/first-model.md)
+compares a population curve with its exact solution. See the
+[learning path](../learn/index.md) for other exercises and the
+[browser design](../design/browser.md) for numerical qualification.
+
+After a run, select any state or auxiliary output for the time series.
+Choose **None** for the second time series to plot a single curve. With
+two or more outputs, you can also choose both axes of the phase portrait.
+Changing a plot redraws the saved trajectory. If you change a parameter
+and run the model again, the plots keep your selections.
 
 ## Open your own model
 
@@ -59,8 +74,7 @@ Choose **Local ODE model** and open a UTF-8 `.ode` file or paste source.
 Choose **Inspect model** to read the parameters and initial conditions
 with XPPAUT, then run the simulation. Time and method come from the form.
 The downloaded model includes those settings, and the CSV includes all
-output columns. The plots show the first two states, with a phase portrait
-when the model has at least two states.
+output columns.
 
 Local models support scalar differential equations, numeric `par` and
 `init` declarations, fixed quantities and `aux` outputs. Finish the
@@ -70,6 +84,16 @@ maps, events and other XPPAUT directives are refused. The page does not
 send model source or results to a server. Limits are 16 KiB, 160 lines,
 480 characters per line, eight states, 32 parameters and 16 model
 output columns in addition to time.
+
+## Explore the Lorenz attractor
+
+Choose **Lorenz attractor**, set **End time** to `40` and **Time step** to
+`0.01`, then run the model.
+In the phase portrait, keep **X** on the horizontal axis and choose **Z**
+on the vertical axis to see the two lobes. Switch the vertical axis back
+to **Y** to view the same trajectory from another direction. To follow
+the height of the trajectory over time, choose **Z** as the first time
+series and **None** as the second.
 
 ## Measure a period
 

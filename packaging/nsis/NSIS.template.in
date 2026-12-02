@@ -174,6 +174,11 @@ Function CheckPayloadWritable
     System::Call 'kernel32::CreateFileW(w r0, i 0x40000000, i 7, p 0, i 3, i 0x80, p 0) p.r1'
     ${If} $1 == -1
       MessageBox MB_OK|MB_ICONSTOP "Setup cannot write $0. Close XPP Lab and any batch runs, check permissions, and try again." /SD IDOK
+      ; Preflight has not replaced any file. Keep the pending receipt so
+      ; the previous desktop can explain why the handoff did not finish.
+      ${If} $UpdateVersion != ""
+        Exec '"$INSTDIR\xpplab.exe"'
+      ${EndIf}
       SetErrorLevel 2
       Quit
     ${EndIf}

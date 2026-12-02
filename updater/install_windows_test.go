@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -117,6 +118,8 @@ func TestPackagedUpgrade(t *testing.T) {
 		t.Fatalf("stage returned %+v", update)
 	}
 	if handoff := os.Getenv("XPPLAB_UPDATE_TEST_HANDOFF"); handoff != "" {
+		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update, "locked")
+		verifyInstalledVersion(t, installed, oldVersion)
 		if fault := os.Getenv("XPPLAB_UPDATE_TEST_ROLLBACK"); fault != "" {
 			bytes, err := os.ReadFile(fault)
 			requireOK(t, err)
@@ -127,7 +130,7 @@ func TestPackagedUpgrade(t *testing.T) {
 			requireOK(t, err)
 			staged, err := testRepo.check(ctx, oldVersion, releaseSelection{choice.Version, choice.Fingerprint})
 			requireOK(t, err)
-			runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, choice, staged, true)
+			runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, choice, staged, "replace")
 			verifyInstalledVersion(t, installed, oldVersion)
 			restored, err := os.ReadFile(userModel)
 			requireOK(t, err)
@@ -138,7 +141,7 @@ func TestPackagedUpgrade(t *testing.T) {
 				t.Fatalf("rolled-back installation retains a transaction: %v", err)
 			}
 		}
-		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update, false)
+		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update, "")
 	} else {
 		runNSIS(t, ctx, update.Path, "")
 	}
@@ -182,7 +185,7 @@ func TestPackagedUpgrade(t *testing.T) {
 
 // Exercise the exact C verification, launch and receipt path used by the
 // desktop. Only the test adapter receives the selection from the fixture.
-func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, oldVersion, newVersion string, available, update result, rollback bool) {
+func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, oldVersion, newVersion string, available, update result, failure string) {
 	t.Helper()
 	work := t.TempDir()
 	channel := filepath.Join(work, "restarted.json")
@@ -190,7 +193,7 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 		cmd := exec.CommandContext(ctx, launcher, installed, oldVersion, newVersion, update.Path, notes, available.Fingerprint)
 		cmd.Dir = work
 		cmd.Env = append(os.Environ(), "XPPLAB_CHANNEL="+channel, "XPPLAB_DOCUMENTS="+work)
-		if rollback {
+		if failure == "replace" {
 			cmd.Env = append(cmd.Env, "XPPLAB_UPDATE_TEST_FAILREPLACE=4")
 		}
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -212,6 +215,14 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 		t.Fatal("the launcher accepted a modified installer")
 	}
 
+	if failure == "locked" {
+		path, err := windows.UTF16PtrFromString(filepath.Join(installed, "xpplab.exe"))
+		requireOK(t, err)
+		file, err := windows.CreateFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ,
+			nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+		requireOK(t, err)
+		defer windows.CloseHandle(file)
+	}
 	cmd := launch(available.Notes)
 	input, err := cmd.StdinPipe()
 	requireOK(t, err)
@@ -268,7 +279,7 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 	}
 	requireOK(t, decoder.Decode(&hello))
 	expected := newVersion
-	if rollback {
+	if failure != "" {
 		expected = oldVersion
 	}
 	if !hello.OK || hello.Version != expected {
@@ -278,9 +289,9 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 	requireOK(t, err)
 	pending, _, err := key.GetStringValue("PendingUpdateVersion")
 	key.Close()
-	if rollback && (err != nil || pending != newVersion) {
+	if failure != "" && (err != nil || pending != newVersion) {
 		t.Errorf("the incomplete upgrade lost its receipt: version %q, err %v", pending, err)
-	} else if !rollback && err != registry.ErrNotExist {
+	} else if failure == "" && err != registry.ErrNotExist {
 		t.Errorf("the installed app did not acknowledge the pending version: %v", err)
 	}
 	requireOK(t, encoder.Encode(map[string]string{"token": endpoint.Token, "op": "command", "text": "quit"}))

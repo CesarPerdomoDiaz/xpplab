@@ -12,6 +12,11 @@ export const MODELS = {
         title: "Nonlinear pendulum", states: { Theta: 1.5, V: 0 }, parameters: { damping: [0.1, 0, 5] },
         equations: ["theta'=v", "v'=-sin(theta)-damping*v"],
     },
+    henon: {
+        title: "Hénon map", kind: "map", states: { X: 0, Y: 0 },
+        parameters: { a: [1.4, -2, 2], b: [0.3, -1, 1] },
+        equations: ["x(t+1)=1-a*x^2+y", "y(t+1)=b*x"],
+    },
     clock: {
         title: "Radial clock", states: { X: 0.5, Y: 0 }, parameters: { rate: [1, 0.1, 5] },
         equations: ["x'=rate*x*(1-x^2-y^2)-y", "y'=rate*y*(1-x^2-y^2)+x"],
@@ -33,12 +38,20 @@ const decimal = "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?";
 const scalar = `${identifier}\\s*=\\s*${decimal}`;
 const expression = "[A-Za-z0-9_().,+*/^<>=&|! \\t-]+";
 const differential = new RegExp(`^(?:${identifier}'|d${identifier}/dt)\\s*=\\s*${expression}$`, "i");
+const mapEquation = new RegExp(`^${identifier}\\(t\\+1\\)\\s*=\\s*${expression}$`, "i");
 const values = new RegExp(`^(par|param|params|parameter|init|initial)\\s+${scalar}(?:(?:\\s*,\\s*|\\s+)${scalar})*$`, "i");
 const initial = new RegExp(`^${identifier}\\(0\\)\\s*=\\s*${decimal}$`, "i");
 const formula = new RegExp(`^(?:aux\\s+)?${identifier}\\s*=\\s*${expression}$`, "i");
 const localOption = new RegExp(`^(?:(?:total|dt)=${decimal}|meth=(?:rungekutta|cvode)|nout=1|maxstor=${MAX_STEPS + 2})$`, "i");
+const mapOption = new RegExp(`^(?:(?:total|dt|xlo|xhi|ylo|yhi)=${decimal}|(?:xp|yp)=${identifier}|meth=discrete|nout=1|maxstor=[1-9][0-9]*)$`, "i");
 
-function localSource(raw, integration) {
+export function isMapModel(name, source) {
+    if (name !== "custom") return MODELS[name]?.kind === "map";
+    return typeof source === "string" && source.length <= MAX_SOURCE_BYTES &&
+        source.split(/\r?\n/).some(line => mapEquation.test(line.trim()));
+}
+
+function localSource(raw, integration, map) {
     if (typeof raw !== "string" || raw.length > MAX_SOURCE_BYTES ||
         new TextEncoder().encode(raw).length > MAX_SOURCE_BYTES) throw Error("The model exceeds 16 KiB.");
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(raw) || /\r(?!\n)/u.test(raw)) {
@@ -46,6 +59,8 @@ function localSource(raw, integration) {
     }
     const lines = raw.split(/\r?\n/);
     if (lines.length > 160) throw Error("Use at most 160 lines.");
+    const stateEquation = map ? mapEquation : differential;
+    const option = map ? mapOption : localOption;
     let states = 0, end = false;
     const output = [];
     for (const [index, line] of lines.entries()) {
@@ -63,20 +78,23 @@ function localSource(raw, integration) {
             output.push(integration, line);
         } else if (trimmed.startsWith("@")) {
             const settings = trimmed.slice(1).trim().split(/[\s,]+/);
-            if (!settings.every(setting => localOption.test(setting))) {
+            if (!settings.every(setting => option.test(setting))) {
+                if (map) throw error("Use discrete map settings or axis limits and names. The Iterations control sets the run length.");
                 throw error("Only browser integration settings may appear in an option line. Use the controls below the source.");
             }
-        } else if (differential.test(trimmed)) {
+        } else if (stateEquation.test(trimmed)) {
             states++;
             output.push(line);
+        } else if (map && differential.test(trimmed)) {
+            throw error("Use either map equations or differential equations in a model. Mixed systems are unavailable.");
         } else if (values.test(trimmed) || initial.test(trimmed) || formula.test(trimmed)) {
             output.push(line);
         } else {
-            throw error("Use scalar ODEs, numeric parameters and initial values, fixed expressions or auxiliary outputs. Supporting files and other directives are unavailable.");
+            throw error("Use scalar ODEs or x(t+1) map equations, numeric parameters and initial values, fixed expressions or auxiliary outputs. Supporting files and other directives are unavailable.");
         }
     }
     if (!end) throw Error("End the model with DONE.");
-    if (!states || states > MAX_STATES) throw Error(`Use between one and ${MAX_STATES} differential equations.`);
+    if (!states || states > MAX_STATES) throw Error(`Use between one and ${MAX_STATES} ${map ? "map" : "differential"} equations.`);
     return output.join("\n");
 }
 
@@ -89,17 +107,28 @@ function number(text, min, max, label) {
     return value;
 }
 
-export function sourceFor(inputs) {
-    const { model: name, method } = inputs;
-    if (name !== "custom" && !Object.hasOwn(MODELS, name)) throw Error("Choose a model.");
+function integrationFor(inputs, map) {
+    if (map) {
+        const iterations = number(inputs.iterations, 1, MAX_STEPS, "Iterations");
+        if (!Number.isInteger(iterations)) throw Error("Iterations must be a whole number.");
+        return `@ total=${iterations},dt=1,meth=discrete,nout=1,maxstor=${MAX_STEPS + 2}`;
+    }
+    const { method } = inputs;
     if (method !== "rungekutta" && method !== "cvode") throw Error("Choose an integration method.");
     const total = number(inputs.total, 0.01, 1000, "End time");
     const dt = number(inputs.dt, 0.0001, 1, "Time step");
     if (dt > total || Math.ceil(total / dt) > MAX_STEPS) {
         throw Error(`Use at least one and at most ${MAX_STEPS.toLocaleString()} steps.`);
     }
-    const integration = `@ total=${total},dt=${dt},meth=${method},nout=1,maxstor=${MAX_STEPS + 2}`;
-    if (name === "custom") return localSource(inputs.source, integration);
+    return `@ total=${total},dt=${dt},meth=${method},nout=1,maxstor=${MAX_STEPS + 2}`;
+}
+
+export function sourceFor(inputs) {
+    const name = inputs.model;
+    if (name !== "custom" && !Object.hasOwn(MODELS, name)) throw Error("Choose a model.");
+    const map = isMapModel(name, inputs.source);
+    const integration = integrationFor(inputs, map);
+    if (name === "custom") return localSource(inputs.source, integration, map);
     const model = MODELS[name];
     const par = Object.entries(model.parameters).map(([key, [, min, max]]) =>
         `${key}=${number(inputs[`par_${key}`], min, max, key)}`);

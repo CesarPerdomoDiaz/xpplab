@@ -4,6 +4,12 @@
   padding: 1rem;
 }
 
+#xpplab-browser fieldset.lab-fields {
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
 #xpplab-browser .lab-fields, #xpplab-browser .lab-plots {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

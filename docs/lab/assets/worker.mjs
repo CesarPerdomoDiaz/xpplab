@@ -1,5 +1,5 @@
 import makeEngine from "./lab_engine.mjs";
-import { MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, sourceFor } from "./models.mjs";
+import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
     try {
@@ -26,8 +26,11 @@ self.onmessage = async ({ data }) => {
             return;
         }
         checked(wasm._xppe_run());
-        if (wasm._xppe_halt_flag()) throw Error("The integration stopped before reaching the end time.");
+        if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
         const count = wasm._xppe_rows();
+        if (isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1) {
+            throw Error(`The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.`);
+        }
         if (count < 2 || count > MAX_STEPS + 1) throw Error("The engine returned an unexpected number of samples.");
         const dest = wasm._malloc(count * 8);
         if (!dest) throw Error("The browser engine ran out of memory.");

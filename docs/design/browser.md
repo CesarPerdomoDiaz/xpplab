@@ -2,7 +2,8 @@
 
 The [browser laboratory](../lab/index.md) implements the bounded worker
 for bundled models. The Node wrapper qualifies representative batch
-runs, and the Pages build tests the laboratory in Chrome and Firefox.
+runs. Pull requests affecting the lab and the Pages build run the same
+Chrome and Firefox acceptance suite against a freshly compiled module.
 The full golden-corpus inventory below records the native and WebAssembly
 differences. Local models and AUTO have separate acceptance criteria.
 
@@ -51,11 +52,18 @@ each executable's elapsed time, including process startup. It does not
 measure peak memory. The full inventory does not qualify arbitrary
 models for bitwise use, and the native golden gate stays unchanged.
 
-A lesson page can run a small `.ode` model with the existing C engine.
-Start with a single lesson and a fixed set of bundled models. Let the
-page adjust parameters, plot the trajectory and download the model and
-the data. This keeps the initial interface small enough to use alongside
-an explanation, on a phone or with a keyboard.
+## Discrete maps
+
+The lab runs the Hénon map and local models written with `x(t+1)=...` through
+XPPAUT's discrete method. Each result includes the starting state and one row
+per iteration. Both plots show the iterates as points. On import, the lab
+replaces the desktop run length and storage settings with its bounded
+settings. Desktop `xp`/`yp` axis choices and plot limits are discarded.
+
+The first 100 Hénon iterations matched between the native Windows engine and
+the WebAssembly module. At 8,000 iterations a periodic quarter-turn map
+matched at every point, including its auxiliary output. The long chaotic
+Hénon trajectories first differed at iteration 2,869 on these builds.
 
 ## What the build proves
 
@@ -70,50 +78,31 @@ interface or more fixtures. [Probe source and build instructions](https://github
 [Verified run and artifacts](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46273406599)
 
 LLVM link-time optimization resolves the legacy tentative definitions
-in this build. The Windows Emscripten builds tried so far hit frontend
-compiler crashes, so use Linux for the reproducible browser build. The
-engine source includes the C translation of AUTO and its file handling.
-The browser test only exercises integration, and AUTO continuation and
-its scratch files would require a separate test.
+in this build. Emscripten 4.0.20 also builds the lab module on Windows
+with Ninja. The lab exposes integration through the C API. Browser AUTO
+continuation and its scratch files require separate qualification.
 
 ## Front end and hosting
 
-| Option | Fit for the first lesson |
-| --- | --- |
-| Compile SDL3, ImGui and ImPlot | Reuses desktop controls and plots. A browser build would also have to adapt the event loop, graphics, file dialogs, font assets and the Python console. Its download size and keyboard behavior need separate measurements. |
-| Use HTML controls and call the C API from a web worker | Keeps the article and controls accessible together. The worker can load the existing module and return a trajectory array. We would maintain a small plot and parameter form for this lesson. |
+The lab uses HTML controls and a dedicated, single-threaded worker. The
+worker loads the model into Emscripten's in-memory filesystem and returns
+the stored trajectory to the page. A cancelled run terminates its worker.
+Parameter edits start a fresh run, while changing plot axes redraws the
+stored data. If every pair of selected coordinates coincides, the phase
+portrait draws one point. This records the observed trajectory without
+assigning a stability classification.
 
-Use HTML and a dedicated worker for the first lesson. Keep integration
-single-threaded inside the worker and terminate the worker to cancel a
-run. Use a fresh worker after cancellation. WebAssembly pthreads need
-cross-origin isolation, which this design avoids. Package the pinned
-module, loader and lesson files together in the regular GitHub Pages
-build so the page can use same-origin URLs. Check file types and sizes
-against the deployed site before linking it publicly. [Emscripten pthread constraints](https://emscripten.org/docs/porting/pthreads.html)
+The page accepts bounded local scalar models and offers model and CSV
+downloads. External includes, arbitrary supporting files, the desktop
+Python console and AUTO continuation are outside the current lab.
+The Pages build packages the module, loader and site together with
+same-origin URLs. Deployment runs on the public repository's main branch.
+Pull requests can run the build and acceptance tests with read-only
+repository permissions.
 
-Put bundled models into Emscripten's in-memory filesystem. Read and
-write only within that filesystem, with downloads handed back to the
-page. Defer local file imports, includes from user files, native file
-dialogs, AUTO and the Python console until their separate workflows
-have tests. Include limits for model size, trajectory length and run
-time before accepting arbitrary model text. [Emscripten filesystems](https://emscripten.org/docs/porting/files/file_systems_overview.html)
+## Open scientific checks
 
-## Development order
-
-1. Add a Node wrapper that accepts the headless command's model and
-   output arguments. Give it an isolated virtual working directory and
-   the fixture's supporting files. Use `golden.py compare` against the
-   unmodified native XPPAUT executable where it runs the same command.
-   First test a single explicit ODE and Morris–Lecar, then add the full
-   fixture set, matching exit status, output shape and values with
-   `--rtol 0`. Record the reason for each unsupported fixture and keep
-   the native regression count unchanged. Keep the browser binary
-   comparison as a separate smoke test of the actual page runtime.
-2. Add the worker, runtime limits and cancellation to a local lesson
-   prototype. Exercise parameter changes, invalid values, downloading
-   a CSV and restarting the worker after an interrupted run. Compare
-   the exported data with the native API for the same settings.
-3. Package the module for the static site and add an optional run
-   button to one lesson. Record raw and compressed download sizes and
-   timings, check the actual deployed lesson in multiple browsers, and
-   keep the desktop model link available from the same page.
+Investigate the 17 differences in the full Node inventory and document
+their causes and error bounds on the affected models. Exercise AUTO labels,
+stability and branch data against native continuation before exposing
+browser continuation in a lesson.

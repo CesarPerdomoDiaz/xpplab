@@ -1,0 +1,33 @@
+"""Replay the actual browser downloads with the installed native XPPAUT engine."""
+
+import argparse
+import csv
+from pathlib import Path
+
+import numpy as np
+
+import xpplab
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("artifacts", type=Path)
+    args = parser.parse_args()
+    for browser in ("chrome", "firefox"):
+        for case, rows in (("henon-20", 21), ("henon-100", 101), ("rotation-8000", 8001)):
+            prefix = args.artifacts / f"{browser}-{case}"
+            with xpplab.load(prefix.with_suffix(".ode")) as model:
+                native = model.run()
+            with prefix.with_suffix(".csv").open(newline="", encoding="utf-8") as file:
+                data = csv.reader(file)
+                columns = next(data)
+                samples = np.array(list(data), dtype=float)
+            assert columns == native.columns, f"{prefix.name} columns {columns} vs {native.columns}"
+            assert samples.shape == (rows, len(columns)), f"{prefix.name} shape {samples.shape}"
+            for col, name in enumerate(columns):
+                np.testing.assert_array_equal(samples[:, col], native[name], err_msg=f"{prefix.name} {name}")
+            print(f"{prefix.name} matched native at all {rows} rows across {len(columns)} columns")
+
+
+if __name__ == "__main__":
+    main()

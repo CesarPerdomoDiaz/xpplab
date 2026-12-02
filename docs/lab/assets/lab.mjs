@@ -1,4 +1,4 @@
-import { MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
+import { isMapModel, MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
@@ -16,7 +16,7 @@ let worker, timer, result;
 let plotSchema;
 
 for (const [id, model] of Object.entries(MODELS)) picker.add(new Option(model.title, id));
-picker.add(new Option("Local ODE model", "custom"));
+picker.add(new Option("Local .ode file or source", "custom"));
 
 function field(name, title, value, min, max) {
     const label = document.createElement("label");
@@ -32,6 +32,14 @@ function field(name, title, value, min, max) {
     return label;
 }
 
+function updateRunControls() {
+    const map = isMapModel(picker.value, form.elements.source.value);
+    for (const [group, active] of [[form.elements.ode_settings, !map], [form.elements.map_settings, map]]) {
+        group.hidden = !active;
+        group.disabled = !active;
+    }
+}
+
 function selectModel() {
     const custom = picker.value === "custom";
     editor.hidden = !custom;
@@ -44,6 +52,7 @@ function selectModel() {
         ...Object.entries(model?.states ?? {}).map(([name, value]) =>
             field(`init_${name}`, `${name} at t=0`, value, -10, 10)),
     );
+    updateRunControls();
 }
 
 function finish(message) {
@@ -73,6 +82,7 @@ function draw(canvas, x, series, equalScale = false) {
     let xmin = Math.min(...x), xmax = Math.max(...x);
     let ymin = Math.min(...series.map(y => Math.min(...y)));
     let ymax = Math.max(...series.map(y => Math.max(...y)));
+    const singlePoint = equalScale && xmin === xmax && ymin === ymax;
     if (equalScale) {
         const unit = Math.max((xmax - xmin) / w, (ymax - ymin) / h) || 1 / w;
         const cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
@@ -95,13 +105,22 @@ function draw(canvas, x, series, equalScale = false) {
         ctx.fillText(tick(xmin + fraction * (xmax - xmin), xmax - xmin), gx, 24 + h);
     }
     for (const [index, values] of series.entries()) {
+        if (singlePoint) {
+            ctx.fillStyle = colors[index];
+            ctx.beginPath();
+            ctx.arc(pad + w / 2, 10 + h / 2, 3, 0, 2 * Math.PI);
+            ctx.fill();
+            continue;
+        }
         ctx.strokeStyle = colors[index];
+        ctx.fillStyle = colors[index];
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let i = 0; i < x.length; ++i) {
             const px = pad + (x[i] - xmin) * w / (xmax - xmin || 1);
             const py = 10 + h - (ymax === ymin ? h / 2 : (values[i] - ymin) * h / (ymax - ymin));
-            if (i) ctx.lineTo(px, py);
+            if (result.discrete) ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+            else if (i) ctx.lineTo(px, py);
             else ctx.moveTo(px, py);
         }
         ctx.stroke();
@@ -192,6 +211,7 @@ function evaluateModel(inspect) {
             result = { model: settings.model, names: data.names, states: data.states, columns: data.columns };
             configurePlots(result);
             plots.hidden = false;
+            result.discrete = isMapModel(settings.model, settings.source);
             render();
             finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}`);
         };
@@ -210,6 +230,7 @@ plots.addEventListener("change", render);
 
 form.addEventListener("input", event => {
     if (event.target === picker) selectModel();
+    if (event.target === form.elements.source) updateRunControls();
     result = undefined;
     plots.hidden = true;
     information.hidden = true;
@@ -224,6 +245,7 @@ form.elements.model_file.addEventListener("change", async () => {
         const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         if (worker || picker.value !== "custom" || form.elements.model_file.files[0] !== file) return;
         form.elements.source.value = source;
+        updateRunControls();
         status.textContent = "The file is open locally. Inspect or run it.";
     } catch (error) {
         status.textContent = error.message;

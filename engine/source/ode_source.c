@@ -648,13 +648,21 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
   return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
 }
 
+/* XPPAUT removes whitespace before compiling a formula. Walk its logical
+ * characters while keeping physical byte offsets for lossless edit patches. */
+static void advance_formula(Cursor *c) {
+  c->pos++;
+  while (c->pos < c->end && strchr(" \t\r\n\v\f", peek(*c))) c->pos++;
+}
+
 static void skip_number(Cursor *c) {
-  while (digit(peek(*c)) || peek(*c) == '.') c->pos++;
+  while (digit(peek(*c)) || peek(*c) == '.') advance_formula(c);
   Cursor exponent = *c;
-  if (!take(&exponent, "e")) return;
-  if (peek(exponent) == '+' || peek(exponent) == '-') exponent.pos++;
+  if (ascii_lower(peek(exponent)) != 'e') return;
+  advance_formula(&exponent);
+  if (peek(exponent) == '+' || peek(exponent) == '-') advance_formula(&exponent);
   if (!digit(peek(exponent))) return;
-  while (digit(peek(exponent))) exponent.pos++;
+  while (digit(peek(exponent))) advance_formula(&exponent);
   *c = exponent;
 }
 
@@ -663,12 +671,20 @@ static bool next_reference(Cursor *c, const char *name, XppOdeSpan *reference) {
     char first = peek(*c);
     if (digit(first) || first == '.') skip_number(c);
     else if (ascii_letter(first)) {
-      XppOdeSpan word = read_name(c);
-      if (name_matches(c->bytes, word, name)) {
+      XppOdeSpan word = {c->pos, c->pos};
+      const char *wanted = name;
+      bool matches = true;
+      do {
+        if (!*wanted || ascii_lower(peek(*c)) != ascii_lower(*wanted)) matches = false;
+        if (*wanted) wanted++;
+        word.end = c->pos + 1;
+        advance_formula(c);
+      } while (ascii_letter(peek(*c)) || digit(peek(*c)) || peek(*c) == '_');
+      if (matches && !*wanted) {
         *reference = word;
         return true;
       }
-    } else c->pos++;
+    } else advance_formula(c);
   }
   return false;
 }
@@ -815,8 +831,10 @@ static XppOdeEditResult rename_references(const XppOdeSource *source, XppOdeKind
     }
     if (refs->count != before && new_size > old_size) {
       size_t line = item.source.end - item.source.start;
+      for (size_t j = before; j < refs->count; ++j)
+        line -= refs->spans[j].end - refs->spans[j].start;
       if (line > SOURCE_DECLARATION_MAX || refs->count - before >
-          (SOURCE_DECLARATION_MAX - line) / (new_size - old_size)) return XPP_ODE_EDIT_INVALID;
+          (SOURCE_DECLARATION_MAX - line) / new_size) return XPP_ODE_EDIT_INVALID;
     }
   }
   return found ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NOT_FOUND;
@@ -842,7 +860,9 @@ XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revis
     return result;
   }
   size_t start = refs.spans[0].start, end = refs.spans[refs.count - 1].end;
-  size_t preserved = end - start - old.end * refs.count;
+  size_t preserved = end - start;
+  for (size_t i = 0; i < refs.count; ++i)
+    preserved -= refs.spans[i].end - refs.spans[i].start;
   if (refs.count > (SIZE_MAX - preserved) / next.end) {
     free(refs.spans);
     return XPP_ODE_EDIT_NO_MEMORY;

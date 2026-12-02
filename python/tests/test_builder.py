@@ -273,6 +273,26 @@ def test_function_management_preserves_calls_and_rejects_ambiguous_names():
             draft.rename("function", "f", "g")
 
 
+def test_guarded_edits_follow_xppaut_whitespace_and_preserve_unrelated_source():
+    raw = (b"# rate stays here\r\nrate(q)=-q\r\nnumber e=2\r\n"
+           b"x'=R \tA te (r a\tt e(x)) + 1 e - 3\r\ninit x=1\r\ndone\r\n")
+    with xs.ModelBuilder(raw) as draft:
+        revision = draft._engine.call("xppe_model_revision", draft._source)
+        with pytest.raises(xs.EngineError, match="refers"):
+            draft.remove("function", "rate")
+        assert draft.source_bytes == raw
+        assert draft._engine.call("xppe_model_revision", draft._source) == revision
+        assert draft.rename("function", "rate", "f")
+        expected = raw.replace(b"rate(q)", b"f(q)").replace(b"R \tA te ", b"f ").replace(b"r a\tt e(", b"f(")
+        assert draft.source_bytes == expected
+        with draft.model() as renamed, xs.Model.from_text(raw.decode()) as original:
+            np.testing.assert_array_equal(renamed.run()["X"], original.run()["X"])
+        assert draft.undo() and draft.source_bytes == raw
+        assert draft.redo() and draft.source_bytes == expected
+        assert draft.remove("number", "e")  # the split scientific exponent is numeric
+        assert b"1 e - 3" in draft.source_bytes
+
+
 def test_function_builder_refuses_shadowing_and_invalid_signatures():
     raw = b"par gain=2\nx'=-gain*x\nrate(gain)=-gain\ndone\n"
     with xs.ModelBuilder(raw) as draft:

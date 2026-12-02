@@ -1,6 +1,136 @@
 # Development handover
 
-## December integration review
+## Qualified development baseline, 2 December 2026
+
+The qualified 0.3.0 source is `7e16213b1abccf32526f254d3fd39086cfb31029`.
+Its merge into `main`, `0eb08457fe20f5b5575a711f4da2731c284b4128`, contains
+that commit and has the identical tree `7e6c2c1246f485a5b10a038b3bc0686a6790c9b1`.
+The archive records the qualified source in `SOURCE_COMMIT`. Subsequent
+documentation has its own commit. Version 0.2.0 is the published release.
+Its 13 asset IDs, sizes and SHA-256 digests matched the pre-integration
+inventory. The maintainer has not authorized a 0.3.0 publication.
+[Source](https://github.com/CesarPerdomoDiaz/xpplab/tree/7e16213b1abccf32526f254d3fd39086cfb31029) ·
+[Integration](https://github.com/CesarPerdomoDiaz/xpplab/pull/250) ·
+[Published 0.2.0](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0)
+
+### Changes included in this session
+
+Each hash below is the actual merge commit on `main`. The discrete-map
+history includes the original `68fb6da8e9fc3775b04974a19586d950e2f4096b`.
+
+| PR | Change | Merge commit |
+| --- | --- | --- |
+| [240](https://github.com/CesarPerdomoDiaz/xpplab/pull/240) | Accept the XPPAUT bare `d` model terminator in diagnostics | `ba5f29df4d96e4bec58a1c658733ce1c76b4394e` |
+| [241](https://github.com/CesarPerdomoDiaz/xpplab/pull/241) | Browser trajectory selectors and Lorenz preset | `69ba1f016d1620a64065ce8292aabafb94dc3ba3` |
+| [243](https://github.com/CesarPerdomoDiaz/xpplab/pull/243) | First-model logistic growth lesson and browser deep link | `cf0399e27b7d5a318f5091b2cfbdce4b9de06ac4` |
+| [244](https://github.com/CesarPerdomoDiaz/xpplab/pull/244) | Fixed SBML model and species reaction conversion factors | `8872e60ff993bcecb65ecb1056bd7637c57d39cb` |
+| [242](https://github.com/CesarPerdomoDiaz/xpplab/pull/242) | Detuned phase locking, scaled interpolation and reduced integration | `58ae2bc16cfcb9c6540894ef2d9e94d12df5e69a` |
+| [248](https://github.com/CesarPerdomoDiaz/xpplab/pull/248) | Visible stationary points and a read-only browser PR check | `0ab247d555fcf497b4904b5da18a77d04f14f016` |
+| [249](https://github.com/CesarPerdomoDiaz/xpplab/pull/249) | Discrete maps, plot choice, iteration bounds and downloaded models | `c0c54b76bd2855cdcb5ad79b871f05c85000a5a2` |
+| [236](https://github.com/CesarPerdomoDiaz/xpplab/pull/236) | API 26 builder, guarded constant/function edits, isolated replay and a subnormal phase-root correction | `4debe11534350e8045de0de5a512117816767f98` |
+| [233](https://github.com/CesarPerdomoDiaz/xpplab/pull/233) | Authenticated Windows update staging, handoff, restart and recovery | `eb51bb0d0ad64ac16b06b99415344399fb400554` |
+| [230](https://github.com/CesarPerdomoDiaz/xpplab/pull/230) | Single-cell NeuroML experiment checked against jLEMS on five inputs | `44c9e29eb81a398b54af4e632c0518b2f2c78ec7` |
+| [229](https://github.com/CesarPerdomoDiaz/xpplab/pull/229) | Compiled arithmetic experiment checked on Windows and Linux | `de40d1e2341166085a3c1e9a65191b4520875062` |
+| [228](https://github.com/CesarPerdomoDiaz/xpplab/pull/228) | Compare native and WebAssembly AUTO diagrams and Floquet multipliers | `11a41146d68dca491629f1e367fea7bfbc32d05b` |
+| [226](https://github.com/CesarPerdomoDiaz/xpplab/pull/226) | Opt-in Python toolbox discovery and reproducible table output | `c43ac85069032df8d32ca596fa8cfa77eddb7bcd` |
+| [250](https://github.com/CesarPerdomoDiaz/xpplab/pull/250) | Correct the roadmap and qualify the archived packages | `0eb08457fe20f5b5575a711f4da2731c284b4128` |
+
+### Scientific and package results on the qualified source
+
+| Check | Result and evidence |
+| --- | --- |
+| Native and Python | The local Windows run with all optional test dependencies passed 910 Python tests with no skips and one notebook event-loop warning. All 20 non-installer CTests passed. All 52 desktop sessions replayed exactly. All 218 model-source fixtures retained their bytes. The native corpus reproduced 187 golden outputs and 10 expected no-output cases. |
+| Memory and platforms | Windows, macOS, Ubuntu, the SDL3 desktop and AddressSanitizer passed. The Valgrind configuration ran 790 Python tests and skipped 57. Its report found zero distinct memory errors involving XPP Lab. [Full CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965213701) · [Raw Valgrind logs](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965213701/artifacts/15657602975) |
+| SBML | At suite commit `cf38585fac5de8e0e90112febb62851ee2181816`, 246 eligible cases passed, 1,446 variants received explicit unsupported-semantics refusals, and 131 cases had no Level 3 Version 2 variant. [Conformance run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965256465) |
+| Phase roots | Two independent high-precision oracles checked 90 and 180 signed near-seam cases within one binary64 ULP. The installed Windows wheel reproduced the near-seam crossing at `0x1.279a74590331cp-540` cycles. Coordinates of two distinct crossings can round to the same exported value. [Regression and review](https://github.com/CesarPerdomoDiaz/xpplab/pull/236#discussion_r4775045628) |
+| Distribution | All 13 packaging jobs passed, including three installed wheels, the macOS DMG, four Linux distributions and a real AppImage FUSE mount. A fresh Windows standard user upgraded from published 0.2.0 with the archived NSIS setup (72 assertions). A separate fault-enabled run executed 80 assertions. The signed handoff exercised interruption, recovery and restart. [Packages](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965236238) · [Fault recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965256454) · [Authenticated handoff](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965259041) |
+| WebAssembly | All 197 shipped examples agreed on execution outcome and output dimensions. Of those, 170 matched numerically, 10 produced the expected empty output, and 17 differed numerically. Six extra fixtures bring the totals to 175 matches, 11 empty and 17 numerical differences. Fresh-engine Chrome and Firefox acceptance passed. [Corpus and raw AUTO comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965359136) · [Browser PR check](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46975613994) |
+
+The downloaded archive is 50,237,290 bytes. Its SHA-256 is
+`2305f3c2d37c4f335121ff0ebd9141411045f0b8ca3411c73e8ae5583390b767`.
+The enclosed `SHA256SUMS` digest is
+`78dbcb5dfc4b279c6eac0f7bc4ed6fd7618e9509b197fa5ecf3cdd6f8a6fa76b`.
+All eight payloads were independently hashed after download. Actions
+artifacts have a retention limit. These fingerprints also identify a
+retained local copy after that limit.
+[Artifact metadata](https://api.github.com/repos/CesarPerdomoDiaz/xpplab/actions/artifacts/15653943305) ·
+[Download archive while retained](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965236238/artifacts/15653943305)
+
+| Payload | SHA-256 |
+| --- | --- |
+| Linux x86_64 AppImage | `eee243db9c91962ee1ef8cdbb524754ece269ed1e34a215dd2c709b72c6d4390` |
+| Linux x86_64 tarball | `7c9c867f3f3bae4d9f6618c80ac038ab9ff08b3ef9bf4a1ea87842ece6203067` |
+| Windows x64 setup | `3b8d7b073172b60dd2ed2696bc29a08317fcf11884b8130fe2ae4545d23e62c0` |
+| Windows x64 ZIP | `f0d721a8542858e98e1fda4fb14a875bab0c78b125b343757e8af0f60df9029f` |
+| Universal macOS DMG | `3cac2ae09e62d829add88a1ccbb27e21d1d6f843d4f32d4843d35f12301866e7` |
+| Universal macOS wheel | `df14ccde113d7e20d4bbcf2897c93b612fa286a6f6bf95ae4f9662a7164ecf7a` |
+| Linux x86_64 wheel | `e125becd7c54a1bd40f89fc66e4aa6a64b0b70f1e4aaa87eab39245d94bf3050` |
+| Windows AMD64 wheel | `a5f22d7c0bd49833ceda51b1c6e2521113003cf9fa90647d1645d9995057ea9a` |
+
+### Reproduce the public browser check
+
+The live integration deployment passed desktop Chrome (1366 × 900)
+and narrow Firefox (393 × 850). All 16 downloaded models and CSVs
+matched the qualified browser files byte for byte. Both logistic CSVs
+had 201 data rows. Their SHA-256 digests were
+`c2adbe3c20307c9ccffbe90691b53ad17615241ed493f7616a9149ce41bf7a74`
+(original) and
+`38d218a59177402578f2d5d0eba4a42d56124ac12db4412e6dac0271b313a87d`
+(edited). The Hénon comparisons covered 20 and 100 iterations. The
+periodic rotation covered 8,000 and included its auxiliary output.
+Stationary plots, cancellation, worker recovery, accessibility and lesson
+navigation passed in both browsers. Seven mathematical expressions
+rendered exactly once in each browser when the renderer was available.
+Blocking its CDN produced no uncaught error.
+[Public deployment record](https://api.github.com/repos/CesarPerdomoDiaz/xpplab/deployments/8239493159/statuses) ·
+[Build and deploy](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46976957164) ·
+[Hosted comparison files](https://api.github.com/repos/CesarPerdomoDiaz/xpplab/actions/artifacts/15657549643)
+
+From the qualified checkout, use Python 3.12, Node.js and installed
+Chrome Stable. The following commands run the interaction and download
+checks against the public development site. The native comparison reads
+the files saved by each browser. The hosted workflow also builds the
+WebAssembly engine from source with Emscripten 4.0.20.
+
+```sh
+python -m pip install .
+npm install --prefix build/review-lab-test playwright@1.58.0 axe-core@4.11.1
+npm exec --prefix build/review-lab-test -- playwright install --with-deps firefox
+node tools/wasm_probe/check_lab.mjs https://cesarperdomodiaz.github.io/xpplab/dev/lab/ build/review-lab-test build/review-live
+python tools/wasm_probe/compare_map_exports.py build/review-live
+```
+
+### What to validate next
+
+1. Reproduce the pinned source from a clean checkout. Use the build and
+   replay commands in the repository's `AGENTS.md`. Compare the package
+   `SOURCE_COMMIT` and eight checksums above before testing an installer.
+   The signed updater used fixture trust. Production enablement requires
+   the maintainer's signing and key-custody decisions. The original cause
+   of the intermittent uninstall report remains open.
+   [Pinned build and test commands](https://github.com/CesarPerdomoDiaz/xpplab/blob/7e16213b1abccf32526f254d3fd39086cfb31029/AGENTS.md#build-and-test) ·
+   [Updater design](../design/updates.md) · [Issue 235](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
+2. Keep browser AUTO experimental. Native and WebAssembly each found 49
+   steady and 2,000 periodic points, but the Linux comparison differed on
+   705 periodic stability flags, 209 types and 216 labels by point ordinal.
+   The first stability difference was at point 224. Compare the same
+   section of the physical branch by parameter, period and Floquet
+   spectra before considering a public control.
+3. Keep the interpreter as the numerical reference. The compiled evaluator
+   matched the sampled expressions and trajectories on Windows and Linux.
+   NeuroML currently covers a single supported point-cell family. Expand
+   either experiment only with an independent comparison for the new
+   cases. Toolbox loading remains explicit. A maintained index and
+   desktop discovery are separate work.
+   [Benchmark evidence](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46953640298) ·
+   [Import scope](../design/import.md)
+4. Guarded removal and renaming already shipped in development via #232.
+   The next builder proposal asks for all dependent line numbers and one
+   undoable replacement of a parameter by its numeric value. Preserve
+   opaque input and replay the action from a saved desktop session.
+   [Builder proposal](https://github.com/CesarPerdomoDiaz/xpplab/issues/247)
+
+## Earlier December integration review
 
 The published release is [0.2.0](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0).
 The package acceptance below applies to the earlier 0.3.0 source

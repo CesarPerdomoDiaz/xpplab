@@ -1,12 +1,14 @@
 # XPP Lab roadmap
 
 XPP Lab is XPPAUT, the dynamical-systems and bifurcation tool by Bard
-Ermentrout, rebuilt for today. The numerical engine is XPPAUT 8.0's own C
-code, AUTO included, kept bit-for-bit identical. Around it we build what
-XPPAUT never had: a one-command install on Windows, macOS and Linux, a
-Python API, and a modern desktop app with real documentation.
+Ermentrout, rebuilt around XPPAUT 8.0's C engine and bundled AUTO.
+The native reference suite compares numerical output with unmodified
+XPPAUT. The project adds Windows, macOS and Linux packages, a Python API
+and a desktop app.
 
-Where it is going, in a page: [docs/vision.md](docs/vision.md).
+The [development handover](docs/development/handover.md) identifies the
+published release, the qualified development source and its test results.
+The [project vision](docs/vision.md) describes the longer-term goals.
 
 ## Strategy: one engine, three front ends
 
@@ -141,7 +143,6 @@ Done:
 - [x] Curve fitting, spectra and histograms, correlations, Liapunov
       exponents, adjoints, phase response curves, H functions
 
-To do:
 - [x] Nullclines and grab points in animations
 - [x] Several plots in one figure, with insets (the Figure window, `figure`)
 - [x] Text, Make window, Graphic stuff (free labels and arrows: text, arrows and markers on plots, `annotate`)
@@ -261,7 +262,8 @@ To do:
       Public entry points continue to use the interpreter.
 - [ ] A model builder that writes the `.ode` file. The desktop Editor,
       public C source handle and Python `ModelBuilder` support existing
-      parameter, initial-condition and expression edits with exact
+      parameter, initial-condition, numeric constant, single-line function
+      body and supported expression edits with exact
       source undo and redo.
       The desktop offers five [named templates and a blank draft](docs/reference/new.md).
       Structural insertion, guarded removal and whole-token renaming share
@@ -275,8 +277,8 @@ To do:
       entry points support fixed-compartment SBML reaction models, including
       model-wide and species-specific conversion factors. See the
       [compatibility matrix and conformance results](docs/design/import.md).
-      A private single-cell NeuroML experiment compares `iafCell` voltage
-      traces and spike times with jLEMS. General NeuroML import remains open.
+      An experimental single-cell NeuroML converter compares `iafCell`
+      voltage traces and spike times with jLEMS. General NeuroML import remains open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [browser laboratory](docs/lab/index.md) runs bundled models in a worker
       and exports `.ode` and CSV files. The [first-model lesson](docs/learn/first-model.md)

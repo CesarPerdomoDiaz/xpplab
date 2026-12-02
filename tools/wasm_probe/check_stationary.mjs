@@ -60,8 +60,8 @@ export async function checkStationary(page, panel, setPalette, downloadText) {
         ["x'=1e-18\ny'=0\ninit x=0,y=0\ndone", xs => {
             assert.ok(xs.at(-1) > 0 && xs.at(-1) < 1e-17);
         }],
-        ["x'=if(t<1)then(1)else(0)\ny'=0\ninit x=0,y=0\ndone", xs => {
-            assert.ok(xs[0] < xs.at(-1));
+        ["x'=if(x<1)then(1)else(0)\ny'=0\ninit x=0,y=0\ndone", xs => {
+            assert.ok(xs[0] === 0 && xs.at(-1) >= 1);
             assert.ok(xs.slice(-10).every(x => x === xs.at(-1)));
         }],
     ]) {

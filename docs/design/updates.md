@@ -174,14 +174,17 @@ release notes as plain text after TUF verification. **Download verified
 installer** revalidates the same version, installer and notes before
 downloading. The dialog reports byte progress and displays the staged
 installer path after verification and an atomic rename. The user can
-cancel during the download. Installation and app restart remain manual.
+cancel during the download. **Install and restart XPP Lab** is available
+after staging. Save or revert any editor changes first. This action closes
+the app, applies the selected release and reopens the installed desktop.
+The startup message confirms the running version.
 With the embedded production root set to `null`, the helper returns
 immediately without a network request. Portable copies show manual links.
 
 **Check for updates on startup** is off by default. When enabled, a
 normal installed session checks once in the background at launch. The
 menu bar shows **Update available** only after the helper authenticates
-a newer version. This opens the same notes and manual download controls.
+a newer version. This opens the same release notes and download controls.
 Disabling the preference cancels an active startup check. Scripted
 recordings skip startup checks.
 
@@ -201,9 +204,28 @@ In a test account without an existing installation, run
 `go test -run TestPackagedUpgrade -v`. The test signs the newer installer
 with its ephemeral fixture keys, stages it, runs it after the earlier app
 has closed, starts the new app on a preserved model and uninstalls it.
-The fixture does not add a development trust root to either installer.
+The hosted standard-user fixture builds a small driver for the desktop
+launcher. It checks refusal after an installer or notes change, holds the
+old process open during handoff, and checks the restarted app's version
+over its private session channel. Neither installer contains a development
+trust root.
 
 ## Installing an authenticated update
+
+The desktop checks its registered per-user version and install directory.
+It locks the staged file against writes and deletion, hashes that open
+file and the release notes again, and checks the pair against the
+fingerprint returned by the authenticated helper. Setup inherits the file
+lock and a handle to the closing app. It waits for that process to exit
+before replacing any package files.
+
+The pending version is recorded under the current user's XPP Lab registry
+key. Setup checks the target version before installation and its registered
+version and location after installation. The restarted application clears
+the pending value only when its own version and installation match. If the
+earlier version reopens, the update panel reports the incomplete update
+and lets the user check the stable channel again. An interrupted replacement
+can also be recovered by rerunning the same verified installer.
 
 The installer stages the extracted payload and its uninstaller in the
 installation directory before replacing active files. It keeps the prior

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -113,7 +116,11 @@ func TestPackagedUpgrade(t *testing.T) {
 	if update.Status != "staged" || update.Version != newVersion {
 		t.Fatalf("stage returned %+v", update)
 	}
-	runNSIS(t, ctx, update.Path, "")
+	if handoff := os.Getenv("XPPLAB_UPDATE_TEST_HANDOFF"); handoff != "" {
+		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update)
+	} else {
+		runNSIS(t, ctx, update.Path, "")
+	}
 	verifyInstalledVersion(t, installed, newVersion)
 	if os.Getenv("XPPLAB_UPDATE_TEST_REQUIRE_HELPER") == "1" {
 		helper := exec.CommandContext(ctx, filepath.Join(installed, "xpplab-update.exe"),
@@ -150,6 +157,105 @@ func TestPackagedUpgrade(t *testing.T) {
 		!strings.Contains(string(out), "Loaded my-model.ode:") {
 		t.Fatalf("updated application or preserved model did not load:\n%s", out)
 	}
+}
+
+// Exercise the exact C verification, launch and receipt path used by the
+// desktop. Only the test adapter receives the selection from the fixture.
+func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, oldVersion, newVersion string, available, update result) {
+	t.Helper()
+	work := t.TempDir()
+	channel := filepath.Join(work, "restarted.json")
+	launch := func(notes string) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, launcher, installed, oldVersion, newVersion, update.Path, notes, available.Fingerprint)
+		cmd.Dir = work
+		cmd.Env = append(os.Environ(), "XPPLAB_CHANNEL="+channel, "XPPLAB_DOCUMENTS="+work)
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		return cmd
+	}
+	if err := launch("changed notes").Run(); err == nil {
+		t.Fatal("the launcher accepted a different authenticated selection")
+	}
+	// Flip one byte in a copy to prove the actual launcher checks the
+	// installer again. Keep the fixture's original signed installer intact.
+	payload, err := os.ReadFile(update.Path)
+	requireOK(t, err)
+	payload[len(payload)-1] ^= 1
+	altered := filepath.Join(work, installerName)
+	requireOK(t, os.WriteFile(altered, payload, 0600))
+	bad := launch(available.Notes)
+	bad.Args[4] = altered
+	if err := bad.Run(); err == nil {
+		t.Fatal("the launcher accepted a modified installer")
+	}
+
+	cmd := launch(available.Notes)
+	input, err := cmd.StdinPipe()
+	requireOK(t, err)
+	output, err := cmd.StdoutPipe()
+	requireOK(t, err)
+	requireOK(t, cmd.Start())
+	defer input.Close()
+	line, err := bufio.NewReader(output).ReadString('\n')
+	requireOK(t, err)
+	if strings.TrimSpace(line) != "waiting for application shutdown" {
+		t.Fatalf("unexpected handoff response %q", line)
+	}
+	verifyInstalledVersion(t, installed, oldVersion)
+	if file, err := os.OpenFile(update.Path, os.O_WRONLY, 0); err == nil {
+		file.Close()
+		t.Fatal("the installer lost its verified-file lock before shutdown")
+	}
+	_, err = input.Write([]byte("Q\n"))
+	requireOK(t, err)
+	requireOK(t, cmd.Wait())
+
+	var endpoint struct {
+		Port  int
+		Token string
+		PID   int
+	}
+	for {
+		data, err := os.ReadFile(channel)
+		if err == nil && json.Unmarshal(data, &endpoint) == nil && endpoint.Port > 0 && endpoint.PID > 0 {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("installer did not restart the app before the timeout")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	app, err := os.FindProcess(endpoint.PID)
+	requireOK(t, err)
+	defer app.Release()
+	t.Cleanup(func() {
+		if _, err := os.Stat(channel); err == nil {
+			t.Errorf("restarted app did not stop cleanly")
+		}
+	})
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", endpoint.Port), 5*time.Second)
+	requireOK(t, err)
+	defer conn.Close()
+	requireOK(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
+	encoder, decoder := json.NewEncoder(conn), json.NewDecoder(conn)
+	requireOK(t, encoder.Encode(map[string]string{"token": endpoint.Token, "op": "hello"}))
+	var hello struct {
+		OK      bool
+		Version string
+	}
+	requireOK(t, decoder.Decode(&hello))
+	if !hello.OK || hello.Version != newVersion {
+		t.Errorf("restarted app reports %+v", hello)
+	}
+	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\XPPLab`, registry.QUERY_VALUE)
+	requireOK(t, err)
+	_, _, err = key.GetStringValue("PendingUpdateVersion")
+	key.Close()
+	if err != registry.ErrNotExist {
+		t.Errorf("the installed app did not acknowledge the pending version: %v", err)
+	}
+	requireOK(t, encoder.Encode(map[string]string{"token": endpoint.Token, "op": "command", "text": "quit"}))
+	_, err = app.Wait()
+	requireOK(t, err)
 }
 
 func runNSIS(t *testing.T, ctx context.Context, path, extra string) {

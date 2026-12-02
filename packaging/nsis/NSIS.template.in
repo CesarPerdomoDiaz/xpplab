@@ -33,6 +33,7 @@ Var CleanupStage
 Var CleanupPath
 Var CleanupCode
 Var CleanupAttempt
+Var UpdateVersion
 !if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
 Var FailStage
 Var FailReplace
@@ -259,6 +260,12 @@ Function RestorePayloadFile
     Rename "$INSTDIR\$PayloadName" "$TransactionDir\stage\$PayloadName"
     IfErrors recovery_failed
   ${EndIf}
+  ; A fully rolled-back installation can reopen. Its receipt will show
+  ; the pending version so the user can retry the authenticated update.
+  ${If} $UpdateVersion != ""
+  ${AndIfNot} ${FileExists} "$TransactionDir\*"
+    Exec '"$INSTDIR\xpplab.exe"'
+  ${EndIf}
   ${If} ${FileExists} "$TransactionDir\backup\$PayloadName"
     ${If} ${FileExists} "$INSTDIR\$PayloadName"
       Goto recovery_failed
@@ -268,6 +275,9 @@ Function RestorePayloadFile
   ${EndIf}
   Return
 recovery_failed:
+  ${If} $UpdateVersion != ""
+    MessageBox MB_OK|MB_ICONSTOP "XPP Lab could not finish recovering the installation. Close running copies and rerun this same verified installer. Recovery files are in $TransactionDir."
+  ${EndIf}
   SetErrors
 FunctionEnd
 
@@ -441,6 +451,29 @@ Function .onInit
   SetShellVarContext current
   !insertmacro AcquireInstallerMutex
   ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATEVERSION=" $UpdateVersion
+  ${IfNot} ${Errors}
+    ${GetOptions} $R0 "/WAITAPP=" $R1
+    ReadRegStr $R2 HKCU "${APP_KEY}" "PendingUpdateVersion"
+    ReadRegStr $R3 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${If} $UpdateVersion != "${VERSION}"
+    ${OrIf} $R2 != $UpdateVersion
+    ${OrIf} $R3 == ""
+    ${OrIf} $R3 != $INSTDIR
+    ${OrIf} $R1 == ""
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    ; Wait for the process handle inherited from the running app.
+    ; A reused PID cannot make setup wait on a different application.
+    System::Call 'kernel32::WaitForSingleObject(p rR1, i 60000) i.rR2'
+    System::Call 'kernel32::CloseHandle(p rR1)'
+    ${If} $R2 != 0
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${EndIf}
 !if "@CPACK_XPPS_TEST_FAULTS@" == "ON"
   ${GetOptions} $R0 "/FAILSTAGE=" $FailStage
   ${GetOptions} $R0 "/FAILREPLACE=" $FailReplace
@@ -459,6 +492,25 @@ Function .onInit
   ${IfNot} ${Errors}
   ${AndIf} $R1 == "1"
     !insertmacro SelectSection ${SecDesktop}
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $UpdateVersion != ""
+    ReadRegStr $0 HKCU "${UNINST_KEY}" "DisplayVersion"
+    ReadRegStr $1 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${If} $0 != $UpdateVersion
+    ${OrIf} $1 != $INSTDIR
+      MessageBox MB_OK|MB_ICONSTOP "XPP Lab could not confirm the registered version and folder. Rerun the verified installer to repair the installation."
+      SetErrorLevel 2
+      Return
+    ${EndIf}
+    ClearErrors
+    Exec '"$INSTDIR\xpplab.exe"'
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONSTOP "XPP Lab was installed but could not restart. Open it from the Start menu to confirm the installed version."
+      SetErrorLevel 2
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 

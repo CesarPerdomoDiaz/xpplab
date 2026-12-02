@@ -7,6 +7,7 @@
 #include "update_check.h"
 
 #ifdef _WIN32
+#include "update_handoff.h"
 /* The helper verifies at most 128 KiB of notes and emits at most one
  * progress record per 512 KiB of the 128 MiB installer. */
 enum { NOTES_SIZE = 128 << 10, RESPONSE_SIZE = NOTES_SIZE + (16 << 10) };
@@ -105,7 +106,6 @@ static void show_response(void) {
              strlen(rest) < sizeof location && !strpbrk(rest, "\r\n")) {
     snprintf(location, sizeof location, "%s", rest);
     snprintf(message, sizeof message, "The XPP Lab %s installer was verified and staged.", version);
-    version[0] = fingerprint[0] = '\0';
   } else if (!staging && !strcmp(status, "available") && selected_version[0] &&
              strlen(selected_version) < sizeof version &&
              strspn(selected_version, "0123456789.") == strlen(selected_version) &&
@@ -175,6 +175,17 @@ void update_check_poll(void) {
 
 void update_check_startup(App *app) {
   char path[1200];
+  char expected[40];
+  if (!app->ephemeral && update_receipt(app->base_dir, XPPS_VERSION, expected, sizeof expected)) {
+    if (!strcmp(expected, XPPS_VERSION))
+      snprintf(message, sizeof message, "Update confirmed. XPP Lab %s is running.", XPPS_VERSION);
+    else
+      snprintf(message, sizeof message, "The update to %s did not complete. XPP Lab %s is running. "
+               "Recheck the stable channel to retry.", expected, XPPS_VERSION);
+    app_status(app, "%s", message);
+    app_log(app, "%s", message);
+    return;
+  }
   if (!app->ephemeral && app->check_updates_at_startup &&
       helper_path(app, path, sizeof path)) {
     start(path, false);
@@ -197,7 +208,20 @@ void update_check_panel(App *app) {
   igEndDisabled();
   igBeginDisabled(helper || !installed);
   if (igButton("Check stable channel", V2(0, 0))) start(path, false);
-  if (fingerprint[0] && igButton("Download verified installer", V2(0, 0))) start(path, true);
+  if (fingerprint[0] && !location[0] && igButton("Download verified installer", V2(0, 0)))
+    start(path, true);
+  if (location[0]) {
+    if (app->editor_dirty) TextWrapped("Save or revert the model in the editor before installing.");
+    igBeginDisabled(app->editor_dirty);
+    if (igButton("Install and restart XPP Lab", V2(0, 0))) {
+      if (update_install(app->base_dir, XPPS_VERSION, version, location, notes, fingerprint))
+        app->quit = true;
+      else
+        snprintf(message, sizeof message, "The installer could not be verified and started. "
+                 "Check the stable channel again.");
+    }
+    igEndDisabled();
+  }
   igEndDisabled();
   if (helper) {
     igBeginDisabled(cancelling);

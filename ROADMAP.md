@@ -268,7 +268,9 @@ To do:
       NeuroML point cells remain open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [browser laboratory](docs/lab/index.md) runs bundled models in a worker
-      and exports `.ode` and CSV files. The WebAssembly probe matches
+      and exports `.ode` and CSV files. The [first-model lesson](docs/learn/first-model.md)
+      opens its logistic growth experiment directly in the lab.
+      The WebAssembly probe matches
       the native Morris–Lecar stored values bit for bit.
       The Node harness matched eleven representative cases across methods,
       a delay system, an external table and invalid input. Local source

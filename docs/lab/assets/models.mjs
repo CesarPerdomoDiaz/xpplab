@@ -3,6 +3,11 @@ export const MODELS = {
         title: "Harmonic oscillator", states: { X: 1, Y: 0 }, parameters: { omega: [1, 0.1, 10] },
         equations: ["x'=y", "y'=-omega^2*x"],
     },
+    logistic: {
+        title: "Logistic growth", states: { X: 1 },
+        parameters: { rate: [0.5, 0, 5], carrying: [3, 0.1, 10] },
+        equations: ["x'=rate*x*(1-x/carrying)"],
+    },
     pendulum: {
         title: "Nonlinear pendulum", states: { Theta: 1.5, V: 0 }, parameters: { damping: [0.1, 0, 5] },
         equations: ["theta'=v", "v'=-sin(theta)-damping*v"],

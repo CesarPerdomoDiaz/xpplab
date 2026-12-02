@@ -218,6 +218,14 @@ form.elements.csv.addEventListener("click", () => {
     download(`${model}.csv`, rows.join("\n") + "\n", "text/csv");
 });
 
+const firstModelLesson = new URLSearchParams(window.location.search).get("lesson") === "first-model";
+if (firstModelLesson) {
+    picker.value = "logistic";
+    form.elements.total.value = "2";
+    form.elements.dt.value = "0.01";
+    form.elements.method.value = "rungekutta";
+}
 selectModel();
+if (firstModelLesson) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkFirstModel } from "./check_first_model.mjs";
 
 const [url, modules, artifacts] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
@@ -27,6 +28,7 @@ for (const [name, engine, options, viewport] of [
     try {
         const page = await browser.newPage({ viewport, acceptDownloads: true });
         page.setDefaultTimeout(12000);
+        await checkFirstModel(page, url, artifacts, name);
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
         await page.goto(url);

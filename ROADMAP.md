@@ -48,9 +48,10 @@ The milestones in the order the work follows. The engine and the two front
 ends came first; then XPPAUT parity, so that its users lose nothing; then
 the app and Python as one environment; then analysis beyond XPPAUT; then
 scale. The other milestones (documentation, releases, coding agents) run
-alongside. The milestone in brackets is the one in progress.
+alongside. Work continues on analysis and on the model-builder,
+interchange and browser features in M11.
 
-Path: M0 → M1 → M2 → M3 → M4 → M10 → M9 → [M7] → M11
+Path: M0 → M1 → M2 → M3 → M4 → M10 → M9 → M7 → M11
 
 ## Milestones
 
@@ -257,8 +258,10 @@ To do:
       parameter, initial-condition and expression edits with exact
       source undo and redo.
       The desktop offers five [named templates and a blank draft](docs/reference/new.md).
-      Structural insertion uses the same patch history. Dependency-aware
-      removal and renaming remain open.
+      Structural insertion, guarded removal and whole-token renaming share
+      the same undo history. Removal refuses referenced names. Renaming
+      refuses ambiguous or opaque references. A state's explicit initial
+      condition changes with its declaration in the same undo step.
       The [first-model tutorial](docs/learn/first-model.md) demonstrates
       the workflow. See the
       [model-builder design](docs/design/model-builder.md) for later slices.

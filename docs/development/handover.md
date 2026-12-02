@@ -1,5 +1,24 @@
 # Development handover
 
+## December integration review
+
+The published release is [0.2.0](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0).
+The package acceptance below applies to the earlier 0.3.0 source
+`58a95a59d57fb3149019a8875f11d94ff94c723b`. Subsequent source changes
+require their own artifact digests, operating-system checks, numerical
+references and installer runs before release.
+
+The integration at `8872e60ff993bcecb65ecb1056bd7637c57d39cb` includes the
+model terminator diagnostic, browser trajectory selectors and Lorenz preset,
+logistic lesson, and fixed SBML reaction conversion factors. On that source
+834 Python tests passed, 50 desktop sessions replayed exactly, and 187
+goldens matched with ten expected no-output cases. All 246 eligible SBML
+cases matched their references. The Windows installer test skipped on that
+build. A subsequent live check of its Pages deployment in desktop Chrome
+and narrow Firefox downloaded the logistic model and both 201-row CSVs.
+The original and edited trajectories end at 1.728350639 and 2.407212019.
+[Integration diff](https://github.com/CesarPerdomoDiaz/xpplab/compare/66142de...8872e60)
+
 ## Cycle V
 
 A real lock on `python/xpplab/__init__.py` reproduced a false successful
@@ -13,7 +32,7 @@ original intermittent run still has no confirmed cause.
 [Uninstall cleanup](../design/updates.md#windows-uninstall-cleanup) ·
 [Original incident](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
 
-The integrated 0.3.0 candidate is
+The previously qualified 0.3.0 candidate was built from
 `58a95a59d57fb3149019a8875f11d94ff94c723b`. It includes the blank-draft
 builder, native synchronization comparison, desktop SBML import, local
 browser models, versioned manuals and Windows uninstall recovery.
@@ -49,7 +68,7 @@ documentation passed on the corrected source. Valgrind completed the engine
 and AUTO checks and the instrumented Python suite. The Valgrind job ran
 710 Python tests and skipped 57 under its existing fixture configuration.
 The project report found zero distinct memory errors in XPP Lab code.
-The pinned 0.3.0 candidate is ready for publication approval.
+These results qualified that particular source and its recorded artifacts.
 [Corrected source](https://github.com/CesarPerdomoDiaz/xpplab/tree/58a95a59d57fb3149019a8875f11d94ff94c723b) ·
 [Verified archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321074613/artifacts/15334706207) ·
 [Standard-user and FUSE tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321848714) ·
@@ -305,8 +324,8 @@ in-phase and antiphase locks.
 ## Cycle II
 
 The original `AUTO/xppstudio` checkout and Claude worktrees were preserved.
-Use GitHub `main` as the integration base. The untagged **0.2.0** candidate
-at `b823271` aligns the desktop, Python and citation versions. It includes
+The then-untagged **0.2.0** candidate
+at `b823271` aligned the desktop, Python and citation versions. It included
 distribution, Windows version information, the compact layout, M7 Python
 and MCP, and the gallery changes below. It uses the manual update path.
 [Candidate branch](https://github.com/CesarPerdomoDiaz/xpplab/tree/codex/release-preview-0.2.0) ·

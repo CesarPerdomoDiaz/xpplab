@@ -87,6 +87,9 @@ binary exponents of the detuning and interaction terms before subtracting
 them, then scales each segment before forming its slopes. Root positions
 and stability therefore remain available even when all sampled physical
 velocities round to zero in the exported table.
+Phase comparison measures elapsed integration time in a power-of-two unit
+chosen from the requested time span. Its exported times retain their
+original units.
 
 ## When it fails
 
@@ -97,7 +100,7 @@ A nonzero drift with no isolated locks and no representable nonzero sample
 also gives a range error. A table with zero sampled drift and an empty lock
 list then unambiguously identifies an all-neutral result. Phase comparison
 reports a range error if a nonzero derivative required by the integrator
-lies outside its numerical range.
+lies outside its numerical range in the scaled time units.
 
 ## References
 

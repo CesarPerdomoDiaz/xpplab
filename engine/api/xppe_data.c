@@ -729,7 +729,7 @@ typedef struct {
 
 typedef struct {
   ScaledVelocity *nodes;
-  int n, range_error;
+  int n, time_exponent, range_error;
 } PhaseDrift;
 
 typedef struct {
@@ -819,7 +819,7 @@ static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data
     if (k < 0) k += d->n;
     if (drift_segment(d, k, polynomial, &exponent)) {
       double value = drift_polynomial(polynomial, u - grid, NULL);
-      double velocity = scalbn(value, exponent);
+      double velocity = scalbn(value, exponent + d->time_exponent);
       if (isfinite(velocity) && (velocity != 0 || value == 0)) {
         dydt->data[0] = velocity;
         return;
@@ -830,6 +830,12 @@ static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data
      step, keeping an unrepresentable trial derivative out of the solver. */
   d->range_error = 1;
   dydt->data[0] = 0;
+}
+
+static double scaled_elapsed(double time, double start, int exponent) {
+  if (start < 0 && time > DBL_MAX + start)
+    return scalbn(time, -exponent) - scalbn(start, -exponent);
+  return scalbn(time - start, -exponent);
 }
 
 int xppe_phase_comparison(int nphase, const double *h_odd, double period,
@@ -854,6 +860,16 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
       return XPPE_ERR_RANGE;
     }
   }
+  /* The scalar equation is autonomous. Integrate over an elapsed time
+     interval of order one and apply the inverse change of units to its RHS.
+     CVODE then sees the same problem when clocks differ by a power of two,
+     even at physical time scales where its step-size arithmetic overflows.
+     For opposite-sign endpoints, half the span fits even if the span doesn't. */
+  double start = time[0], end = time[nrows-1];
+  if (start < 0 && end > DBL_MAX + start)
+    drift.time_exponent = 1 + ilogb(end * .5 - start * .5);
+  else
+    drift.time_exponent = ilogb(end - start);
   N_Vector y = N_VNew(1, NULL);
   double *prediction = malloc((size_t)nrows * sizeof *prediction);
   void *solver = NULL;
@@ -863,7 +879,7 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
     goto done;
   }
   prediction[0] = y->data[0] = wrap_cycles(observed[0]);
-  double rtol = 1e-9, atol = 1e-11, t = time[0], ropt[OPT_SIZE] = {0};
+  double rtol = 1e-9, atol = 1e-11, t = 0, ropt[OPT_SIZE] = {0};
   int iopt[OPT_SIZE] = {0};
   solver = CVodeMalloc(1, phase_drift, t, y, ADAMS, FUNCTIONAL, SS,
                        &rtol, &atol, &drift, NULL, FALSE, iopt, ropt, NULL);
@@ -872,7 +888,13 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
     goto done;
   }
   for (int i = 1; i < nrows; ++i) {
-    int step = CVode(solver, time[i], y, &t, NORMAL);
+    double output_time = scaled_elapsed(time[i], start, drift.time_exponent);
+    if (output_time <= t) {
+      xppe_set_error("phase comparison output times coincide at the scaled integration precision", NULL);
+      rc = XPPE_ERR_RANGE;
+      goto done;
+    }
+    int step = CVode(solver, output_time, y, &t, NORMAL);
     if (drift.range_error) {
       xppe_set_error("interpolated phase velocity is outside the integrator's numerical range", NULL);
       rc = XPPE_ERR_RANGE;
@@ -918,23 +940,22 @@ static double drift_polynomial(const DriftCubic polynomial[2], double s,
     p = &polynomial[1];
     s = 1 - s;
   }
-  if (bound) {
-    *bound = ((fabs(p->a)*s + fabs(p->b))*s + fabs(p->c))*s + fabs(p->d);
-    /* A stationary value decides whether two roots meet. Compensated
-       Horner retains its sign one binary64 ulp to either side of threshold,
-       with the same binary64 operations in the app and Python host. */
-    const double coefficients[] = {p->b, p->c, p->d};
-    double high = p->a, low = 0;
-    for (int j = 0; j < 3; ++j) {
-      double product = high * s, sum = product + coefficients[j];
-      double part = sum - product;
-      double roundoff = (product - (sum - part)) + (coefficients[j] - part);
-      low = low * s + (fma(high, s, -product) + roundoff);
-      high = sum;
-    }
-    return high + low;
+  double magnitude = ((fabs(p->a)*s + fabs(p->b))*s + fabs(p->c))*s + fabs(p->d);
+  if (bound) *bound = magnitude;
+  double value = ((p->a * s + p->b) * s + p->c) * s + p->d;
+  if (fabs(value) > 16 * DBL_EPSILON * magnitude || s == 0) return value;
+  /* Compensated Horner distinguishes two roots near a grazing lock and
+     their positions when cancellation in ordinary Horner rounds to zero. */
+  const double coefficients[] = {p->b, p->c, p->d};
+  double high = p->a, low = 0;
+  for (int j = 0; j < 3; ++j) {
+    double product = high * s, sum = product + coefficients[j];
+    double part = sum - product;
+    double roundoff = (product - (sum - part)) + (coefficients[j] - part);
+    low = low * s + (fma(high, s, -product) + roundoff);
+    high = sum;
   }
-  return ((p->a * s + p->b) * s + p->c) * s + p->d;
+  return high + low;
 }
 
 /* Bound the monotone pieces by the real zeros of the quadratic derivative. */

@@ -89,9 +89,11 @@ def test_hidden_locks_at_detuned_threshold_are_invariant_to_rescaling(model):
                                            (1.125, [1.5/4], [0]), (1.15625, [], [])]:
             locks = model.phase_locks(grid, strength=scale, detuning=scale*detuning)
             check_locks(locks, phases, stability)
-    below = model.phase_locks(grid, strength=1, detuning=math.nextafter(1.125, 0.0))
-    assert below["locked"][0] < .375 < below["locked"][1]
-    np.testing.assert_array_equal(below["stability"][:2], [1, -1])
+    for ulps in [1, 3, 300]:
+        separation = ulps * math.ulp(1.125)
+        below = model.phase_locks(grid, strength=1, detuning=1.125 - separation)
+        offset = math.sqrt(2 * separation) / 4
+        check_locks(below, [.375 - offset, .375 + offset], [1, -1], atol=math.ulp(.375))
     above = model.phase_locks(grid, strength=1, detuning=math.nextafter(1.125, 2.0))
     check_locks(above, [], [])
 
@@ -157,6 +159,29 @@ def test_huge_interaction_small_strength_full_comparison(model):
             np.testing.assert_allclose(actual["reduced"], expected["reduced"], atol=1e-12, rtol=0)
             if initial == detuning == 0:
                 np.testing.assert_array_equal(actual["reduced"], 0)
+
+
+def test_comparison_invariant_to_time_unit(model):
+    grid = interaction([0, 1, .8125, -.5, -1, -.25])
+    times = np.array([0, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2])
+    observed = np.full(times.size, .1953125)
+    reference = model.phase_comparison(grid, {"T": times, "LAG": observed}, strength=1, detuning=.125)
+    assert .025 < reference["reduced"][-1] < .026
+    for exponent in [-600, 600]:
+        unit = 2.0**exponent
+        full = {"T": times / unit, "LAG": observed}
+        result = model.phase_comparison(grid, full, strength=unit, detuning=.125*unit)
+        np.testing.assert_array_equal(result["time"], full["T"])
+        np.testing.assert_array_equal(result["reduced"], reference["reduced"])
+
+
+def test_comparison_time_span_larger_than_binary64(model):
+    maximum = sys.float_info.max
+    grid = interaction([0]*4)
+    full = {"T": [-maximum, 0, maximum], "LAG": [.125]*3}
+    result = model.phase_comparison(grid, full, strength=0)
+    np.testing.assert_array_equal(result["time"], full["T"])
+    np.testing.assert_array_equal(result["reduced"], .125)
 
 
 def test_two_interior_locks_merge_then_disappear(model):

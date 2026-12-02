@@ -100,7 +100,8 @@ CASES = [
         "phase_model X'-X; Y'-Y",
         "phase_locks 0.015 0.002864788975654116", "export {out}/locked.csv analysis",
         "phase_locks 0.015 -0.006", "export {out}/drifting.csv analysis",
-        "phase_locks 0 0", "export {out}/neutral.csv analysis"]),
+        "phase_locks 0 0", "export {out}/neutral.csv analysis",
+        "phase_locks 5e-324 0", "export {out}/subnormal.csv analysis"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
@@ -358,6 +359,7 @@ SCRIPT_LINES = {
                      r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=.*?\)",
                      r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=-",
                      r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=0\.0, detuning=0\.0\)",
+                     r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=.*?e-324, detuning=0\.0\)",
                      r"^locks\.to_csv\("],
     "planar_phase": [r"^adj = m\.adjoint\(\)",
                      r"^phase, elapsed = m\.asymptotic_phase\(",

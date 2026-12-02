@@ -369,6 +369,20 @@ def test_phase_locks_without_isolated_roots(session, detuning, regime):
     assert locks["locked_states"] == []
 
 
+def test_phase_locks_with_subnormal_strength(session):
+    ordinary = session.phase_locks(CLOCK, ["x'-x", "y'-y"], strength=1, transient=20)
+    locks = session.phase_locks(CLOCK, ["x'-x", "y'-y"], strength=float.fromhex("0x1p-1074"),
+                               transient=20)
+    assert locks["regime"] == "isolated locks"
+    roots = {s["stability"]: s["phase_difference"] for s in locks["locked_states"]}
+    reference = {s["stability"]: s["phase_difference"] for s in ordinary["locked_states"]}
+    assert roots.keys() == reference.keys() == {"stable", "unstable"}
+    for stability, phase in roots.items():
+        assert phase == pytest.approx(reference[stability], abs=1e-12)
+    assert min(roots["stable"], 1 - roots["stable"]) < 1e-4
+    assert roots["unstable"] == pytest.approx(.5, abs=1e-4)
+
+
 def test_fit_recovers_a_rate(session, tmp_path):
     t = np.linspace(0, 5, 26)
     data = tmp_path / "decay.dat"

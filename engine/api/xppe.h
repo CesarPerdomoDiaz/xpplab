@@ -475,8 +475,10 @@ XPPE_API int xppe_phase_comparison(int nphase, const double *h_odd, double perio
  * roots in increasing phase in [0,1), and +1 for a stable, -1 for an
  * unstable or 0 for a nonhyperbolic root. Shorter columns are NaN-padded.
  * Constant drift has no isolated roots, including when every phase is
- * stationary. A partly stationary interval cannot be represented and
- * returns XPPE_ERR_RANGE. Since API version 25. */
+ * stationary. Roots and slopes are classified before rounding drift to
+ * binary64, so isolated locks can coexist with zero sampled drift. A partly
+ * stationary interval or a rootless nonzero drift that rounds to zero at
+ * every node returns XPPE_ERR_RANGE. Since API version 25. */
 XPPE_API int xppe_phase_locks(int nphase, const double *h_odd, double period,
                               double strength, double detuning);
 

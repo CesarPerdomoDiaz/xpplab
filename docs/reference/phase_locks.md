@@ -82,12 +82,22 @@ The engine uses the periodic cubic interaction from [phase comparison](phase_com
 For phase difference `p` in cycles and period `T`, the drift is
 `detuning - 2*strength*H_odd(p*T)/T`. The classifier examines the
 extrema between stored samples as well as the samples themselves.
+The integrator and classifier use the same cubic. The engine aligns the
+binary exponents of the detuning and interaction terms before subtracting
+them, then scales each segment before forming its slopes. Root positions
+and stability therefore remain available even when all sampled physical
+velocities round to zero in the exported table.
 
 ## When it fails
 
 Prepare a uniformly sampled cycle and supply finite strength and detuning.
 A drift that vanishes identically over only part of the period contains a
 continuous interval of locks. The classifier reports that case as an error.
+A nonzero drift with no isolated locks and no representable nonzero sample
+also gives a range error. A table with zero sampled drift and an empty lock
+list then unambiguously identifies an all-neutral result. Phase comparison
+reports a range error if a nonzero derivative required by the integrator
+lies outside its numerical range.
 
 ## References
 

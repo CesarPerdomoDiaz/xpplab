@@ -600,11 +600,16 @@ static bool detuned_phase_locks(App *a) {
   while (count < n->res.nrows && isfinite(n->res.cols[2][count])) ++count;
   if (count)
     snprintf(n->summary, sizeof n->summary, "%d isolated phase lock%s.", count, count == 1 ? "" : "s");
-  else if (n->res.cols[1][0] == 0)
-    snprintf(n->summary, sizeof n->summary, "Zero drift at every phase difference. All phases are neutrally locked.");
-  else
-    snprintf(n->summary, sizeof n->summary, "The phase difference drifts %s over the whole cycle.",
-             n->res.cols[1][0] > 0 ? "forward" : "backward");
+  else {
+    /* A nonzero drift can round to zero at an individual grid point. */
+    int i = 0;
+    while (i < n->res.nrows && n->res.cols[1][i] == 0) ++i;
+    if (i == n->res.nrows)
+      snprintf(n->summary, sizeof n->summary, "Zero drift at every phase difference. All phases are neutrally locked.");
+    else
+      snprintf(n->summary, sizeof n->summary, "The phase difference drifts %s over the whole cycle.",
+               n->res.cols[1][i] > 0 ? "forward" : "backward");
+  }
   if (outer) {
     char strength[64], detuning[64];
     echo_phase_model(a);

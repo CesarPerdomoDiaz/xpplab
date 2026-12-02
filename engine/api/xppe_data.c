@@ -719,14 +719,50 @@ static double periodic_cubic(const double *v, int N, double u, double *dv) {
          (-2 * s3 + 3 * s2) * p2 + (s3 - s2) * m2;
 }
 
+/* A physical velocity can be below the smallest binary64 sample even when
+   the phase and stability of its zeros are well defined. Keep its exponent
+   separate until exporting a sample or passing a derivative to CVODE. */
 typedef struct {
-  const double *h;
-  int n;
-  double scale, detuning;
+  double fraction;
+  int exponent;
+} ScaledVelocity;
+
+typedef struct {
+  ScaledVelocity *nodes;
+  int n, range_error;
 } PhaseDrift;
 
-static double phase_velocity(const PhaseDrift *d, double interaction) {
-  return d->detuning - d->scale * interaction;
+typedef struct {
+  long double a, b, c, d;
+} DriftCubic;
+
+static int drift_segment(const PhaseDrift *drift, int k, DriftCubic polynomial[2], int *exponent);
+static long double drift_polynomial(const DriftCubic polynomial[2], long double s, long double *bound);
+
+static ScaledVelocity binary_parts(double value) {
+  ScaledVelocity result;
+  result.fraction = frexp(value, &result.exponent);
+  return result;
+}
+
+/* (detuning*period - 2*strength*h) / period. Align the products' exponents
+   before multiplying. The fused residual recovers cancellation even when
+   the two rounded products are identical. All input fractions are < 1. */
+static ScaledVelocity drift_node(ScaledVelocity detuning, ScaledVelocity period,
+                                 ScaledVelocity strength, double h) {
+  if (strength.fraction == 0 || h == 0) return detuning;
+  ScaledVelocity sample = binary_parts(h);
+  int coupling_exp = 1 + strength.exponent + sample.exponent;
+  int detuning_exp = detuning.exponent + period.exponent;
+  int common_exp = coupling_exp;
+  if (detuning.fraction != 0 && detuning_exp > common_exp) common_exp = detuning_exp;
+  double s = scalbn(strength.fraction, coupling_exp - common_exp);
+  double d = scalbn(detuning.fraction, detuning_exp - common_exp);
+  double product = s * sample.fraction;
+  double difference = fma(d, period.fraction, -product) + fma(-s, sample.fraction, product);
+  ScaledVelocity node = binary_parts(difference / period.fraction);
+  if (node.fraction != 0) node.exponent += common_exp - period.exponent;
+  return node;
 }
 
 static int prepare_phase_drift(PhaseDrift *drift, int n, const double *h,
@@ -736,16 +772,25 @@ static int prepare_phase_drift(PhaseDrift *drift, int n, const double *h,
     xppe_set_error("expected a phase model and finite synchronization settings", NULL);
     return XPPE_ERR_RANGE;
   }
-  *drift = (PhaseDrift){h, n, (strength / period) * 2.0, detuning};
-  if (!isfinite(drift->scale)) {
-    xppe_set_error("phase interaction scale is too large", NULL);
-    return XPPE_ERR_RANGE;
+  *drift = (PhaseDrift){.nodes = malloc((size_t)n * sizeof *drift->nodes), .n = n};
+  if (!drift->nodes) {
+    xppe_set_error("out of memory preparing the phase drift", NULL);
+    return XPPE_ERR_STATE;
   }
+  ScaledVelocity d = binary_parts(detuning), p = binary_parts(period), s = binary_parts(strength);
   for (int i = 0; i < n; ++i) {
-    if (!isfinite(h[i]) || !isfinite(phase_velocity(drift, h[i]))) {
+    if (!isfinite(h[i])) {
       xppe_set_error("phase interaction grid contains an invalid value", NULL);
+      free(drift->nodes);
       return XPPE_ERR_RANGE;
     }
+    ScaledVelocity node = drift_node(d, p, s, h[i]);
+    if (!isfinite(scalbn(node.fraction, node.exponent))) {
+      xppe_set_error("phase drift at a grid point exceeds the output range", NULL);
+      free(drift->nodes);
+      return XPPE_ERR_RANGE;
+    }
+    drift->nodes[i] = node;
   }
   return XPPE_OK;
 }
@@ -758,12 +803,29 @@ static double wrap_cycles(double phase) {
 }
 
 static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data) {
-  const PhaseDrift *d = data;
+  PhaseDrift *d = data;
   (void)n;
   (void)t;
   double u = d->n * wrap_cycles(y->data[0]);
-  dydt->data[0] = isfinite(u)
-      ? phase_velocity(d, periodic_cubic(d->h, d->n, u, NULL)) : NAN;
+  DriftCubic polynomial[2];
+  int exponent;
+  if (isfinite(u)) {
+    double grid = floor(u);
+    int k = (int)grid;
+    if (k < 0) k += d->n;
+    if (drift_segment(d, k, polynomial, &exponent)) {
+      long double value = drift_polynomial(polynomial, u - grid, NULL);
+      double velocity = (double)scalbnl(value, exponent);
+      if (isfinite(velocity) && (velocity != 0 || value == 0)) {
+        dydt->data[0] = velocity;
+        return;
+      }
+    }
+  }
+  /* This CVODE RHS has no status return. Reject the integration after the
+     step, keeping an unrepresentable trial derivative out of the solver. */
+  d->range_error = 1;
+  dydt->data[0] = 0;
 }
 
 int xppe_phase_comparison(int nphase, const double *h_odd, double period,
@@ -784,6 +846,7 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
     if (!isfinite(time[i]) || !isfinite(observed[i]) || (i && time[i] <= time[i-1]) ||
         (amplitude1 && (!isfinite(amplitude1[i]) || !isfinite(amplitude2[i])))) {
       xppe_set_error("full trajectory requires finite values and strictly increasing output times", NULL);
+      free(drift.nodes);
       return XPPE_ERR_RANGE;
     }
   }
@@ -805,7 +868,13 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
     goto done;
   }
   for (int i = 1; i < nrows; ++i) {
-    if (CVode(solver, time[i], y, &t, NORMAL) != SUCCESS || !isfinite(y->data[0])) {
+    int step = CVode(solver, time[i], y, &t, NORMAL);
+    if (drift.range_error) {
+      xppe_set_error("interpolated phase velocity is outside the integrator's numerical range", NULL);
+      rc = XPPE_ERR_RANGE;
+      goto done;
+    }
+    if (step != SUCCESS || !isfinite(y->data[0])) {
       xppe_set_error("the reduced phase did not reach the full trajectory's output time", NULL);
       goto done;
     }
@@ -828,6 +897,7 @@ done:
   CVodeFree(solver);
   if (y) N_VFree(y);
   free(prediction);
+  free(drift.nodes);
   return rc;
 }
 
@@ -835,10 +905,6 @@ done:
    taking its four node velocities. Write that same Catmull-Rom segment as
    a polynomial to isolate all of its roots, including hidden crossings
    between nodes of equal sign. Work in a local unit interval. */
-typedef struct {
-  long double a, b, c, d;
-} DriftCubic;
-
 static long double drift_polynomial(const DriftCubic polynomial[2], long double s,
                                     long double *bound) {
   /* Evaluate from the nearest endpoint to retain small endpoint velocities
@@ -848,8 +914,22 @@ static long double drift_polynomial(const DriftCubic polynomial[2], long double 
     p = &polynomial[1];
     s = 1 - s;
   }
-  if (bound)
+  if (bound) {
     *bound = ((fabsl(p->a)*s + fabsl(p->b))*s + fabsl(p->c))*s + fabsl(p->d);
+    /* A stationary value decides whether two roots meet. Compensated
+       Horner retains its sign one binary64 ulp to either side of threshold,
+       including where long double has binary64 precision. */
+    const long double coefficients[] = {p->b, p->c, p->d};
+    long double high = p->a, low = 0;
+    for (int j = 0; j < 3; ++j) {
+      long double product = high * s, sum = product + coefficients[j];
+      long double part = sum - product;
+      long double roundoff = (product - (sum - part)) + (coefficients[j] - part);
+      low = low * s + (fmal(high, s, -product) + roundoff);
+      high = sum;
+    }
+    return high + low;
+  }
   return ((p->a * s + p->b) * s + p->c) * s + p->d;
 }
 
@@ -893,25 +973,37 @@ typedef struct {
   int stability;
 } PhaseLock;
 
-/* The right endpoint belongs to the following segment, including at the
-   period boundary. A nonconstant cubic has at most three isolated roots. */
-static int segment_locks(const double *v, int n, int k, PhaseLock locks[3]) {
-  double prev = v[(k+n-1) % n], left = v[k], right = v[(k+1) % n], next = v[(k+2) % n];
-  double maxabs = fmax(fmax(fabs(prev), fabs(left)), fmax(fabs(right), fabs(next)));
-  if (maxabs == 0) return -1; /* globally flat drift is handled by the caller */
-
-  /* Scaling by a power of two preserves signs and keeps coefficients and
-     their discriminant in range even for very weak or very strong coupling. */
-  int exponent;
-  frexp(maxabs, &exponent);
-  long double l = scalbnl(left, -exponent), r = scalbnl(right, -exponent);
-  long double m0 = (r - scalbnl(prev, -exponent)) / 2;
-  long double m1 = (scalbnl(next, -exponent) - l) / 2;
-  if (l == 0 && r == 0 && m0 == 0 && m1 == 0) return -1;
+/* One representation for the integrator and classifier. Scale four node
+   velocities together before subtracting them to form the cubic slopes. */
+static int drift_segment(const PhaseDrift *drift, int k, DriftCubic polynomial[2], int *exponent) {
+  int n = drift->n;
+  const int index[4] = {(k+n-1) % n, k, (k+1) % n, (k+2) % n};
+  int largest = INT_MIN;
+  for (int j = 0; j < 4; ++j) {
+    ScaledVelocity v = drift->nodes[index[j]];
+    if (v.fraction != 0 && v.exponent > largest) largest = v.exponent;
+  }
+  *exponent = largest == INT_MIN ? 0 : largest;
+  long double values[4];
+  for (int j = 0; j < 4; ++j) {
+    ScaledVelocity v = drift->nodes[index[j]];
+    values[j] = scalbnl(v.fraction, v.exponent - *exponent);
+    if (values[j] == 0 && v.fraction != 0) return 0;
+  }
+  long double l = values[1], r = values[2];
+  long double m0 = (r - values[0]) / 2, m1 = (values[3] - l) / 2;
   long double rise = r - l;
   long double a = m0 + m1 - 2*rise;
-  DriftCubic polynomial[2] = {{a, 3*rise - 2*m0 - m1, m0, l},
-                              {-a, -3*rise + 2*m1 + m0, -m1, r}};
+  polynomial[0] = (DriftCubic){a, 3*rise - 2*m0 - m1, m0, l};
+  polynomial[1] = (DriftCubic){-a, -3*rise + 2*m1 + m0, -m1, r};
+  return 1;
+}
+
+/* The right endpoint belongs to the following segment, including at the
+   period boundary. A nonconstant cubic has at most three isolated roots. */
+static int segment_locks(const DriftCubic polynomial[2], int n, int k, PhaseLock locks[3]) {
+  long double l = polynomial[0].d, r = polynomial[1].d, m0 = polynomial[0].c;
+  if (l == 0 && r == 0 && m0 == 0 && polynomial[1].c == 0) return -1;
   long double cuts[4], values[4];
   int nc = drift_partitions(&polynomial[0], cuts), nr = 0;
   values[0] = l;
@@ -920,7 +1012,7 @@ static int segment_locks(const double *v, int n, int k, PhaseLock locks[3]) {
     long double bound, f = drift_polynomial(polynomial, cuts[j], &bound);
     /* A repeated root gives a stationary value of zero to rounding error.
        Apply this test only at stationary points, never to ordinary nodes. */
-    values[j] = fabsl(f) <= 8 * LDBL_EPSILON * bound ? 0 : f;
+    values[j] = fabsl(f) <= 16 * LDBL_EPSILON * LDBL_EPSILON * bound ? 0 : f;
   }
   for (int j = 0; j < nc-1; ++j) {
     long double f = values[j], g = values[j+1], root;
@@ -934,7 +1026,9 @@ static int segment_locks(const double *v, int n, int k, PhaseLock locks[3]) {
     } else {
       continue;
     }
-    double phase = (double)((k + root) / n);
+    /* Return a binary64 phase. The desktop executable and the Python host
+       can use different x87 precision controls for long-double arithmetic. */
+    double phase = (k + (double)root) / n;
     locks[nr++] = (PhaseLock){fmin(phase, nextafter(1., 0.)), stability};
   }
   return nr;
@@ -946,17 +1040,23 @@ int xppe_phase_locks(int nphase, const double *h_odd, double period,
   PhaseDrift drift;
   int rc = prepare_phase_drift(&drift, nphase, h_odd, period, strength, detuning);
   if (rc != XPPE_OK) return rc;
-  double *v = malloc((size_t)nphase * sizeof *v);
   PhaseLock *locks = NULL;
-  int nr = 0, capacity = 0, constant = 1;
-  if (!v) goto no_memory;
+  int nr = 0, capacity = 0, constant = 1, any_sample = 0;
   for (int k = 0; k < nphase; ++k) {
-    v[k] = phase_velocity(&drift, h_odd[k]);
-    if (v[k] != v[0]) constant = 0;
+    ScaledVelocity v = drift.nodes[k];
+    if (v.fraction != drift.nodes[0].fraction || v.exponent != drift.nodes[0].exponent) constant = 0;
+    if (scalbn(v.fraction, v.exponent) != 0) any_sample = 1;
   }
   for (int k = 0; !constant && k < nphase; ++k) {
     PhaseLock local[3];
-    int count = segment_locks(v, nphase, k, local);
+    DriftCubic polynomial[2];
+    int exponent;
+    if (!drift_segment(&drift, k, polynomial, &exponent)) {
+      xppe_set_error("phase drift segment spans more than the interpolation precision supports", NULL);
+      rc = XPPE_ERR_RANGE;
+      goto done;
+    }
+    int count = segment_locks(polynomial, nphase, k, local);
     if (count < 0) {
       xppe_set_error("the phase drift is zero on an interval; locks there are not isolated", NULL);
       rc = XPPE_ERR_RANGE;
@@ -972,12 +1072,20 @@ int xppe_phase_locks(int nphase, const double *h_odd, double period,
     memcpy(locks + nr, local, (size_t)count * sizeof *local);
     nr += count;
   }
+  /* The public table expresses drift in binary64 physical units. A table
+     without roots and with only zero samples denotes an all-neutral drift. */
+  if (nr == 0 && !any_sample && (!constant || drift.nodes[0].fraction != 0)) {
+    xppe_set_error("nonzero phase drift is too small to represent in the output table", NULL);
+    rc = XPPE_ERR_RANGE;
+    goto done;
+  }
   int rows = nr > nphase+1 ? nr : nphase+1;
   rc = xppe_result_start(rows, 4, names);
   if (rc != XPPE_OK) goto done;
   for (int i = 0; i < rows; ++i) {
     xppe_result_put(0, i, i <= nphase ? (double)i / nphase : NAN);
-    xppe_result_put(1, i, i <= nphase ? v[i % nphase] : NAN);
+    ScaledVelocity v = drift.nodes[i % nphase];
+    xppe_result_put(1, i, i <= nphase ? scalbn(v.fraction, v.exponent) : NAN);
     xppe_result_put(2, i, i < nr ? locks[i].phase : NAN);
     xppe_result_put(3, i, i < nr ? locks[i].stability : NAN);
   }
@@ -987,7 +1095,7 @@ no_memory:
   rc = XPPE_ERR_STATE;
 done:
   free(locks);
-  free(v);
+  free(drift.nodes);
   return rc;
 }
 

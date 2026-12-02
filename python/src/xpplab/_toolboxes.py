@@ -124,6 +124,8 @@ def _load_manifest(dist, entry, installed_version):
         for name, kind in inputs.items()
     ):
         raise ValueError("invalid toolbox input definitions")
+    if inputs.keys() & {"model", "self"}:
+        raise ValueError("toolbox inputs cannot be named 'model' or 'self'")
     if not isinstance(columns, list) or not columns or any(
         not isinstance(name, str) or not name.isidentifier() for name in columns
     ) or len(set(columns)) != len(columns):

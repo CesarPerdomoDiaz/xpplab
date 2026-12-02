@@ -7,7 +7,7 @@ import pytest
 from xpplab._toolboxes import MANIFEST, discover
 
 
-def installed(tmp_path, package, identifier, *, manifest=True, first="0.3.0"):
+def installed(tmp_path, package, identifier, *, manifest=True, first="0.3.0", inputs=None):
     dist = tmp_path / f"{package}-1.0.0.dist-info"
     dist.mkdir()
     (dist / "METADATA").write_text(f"Name: {package}\nVersion: 1.0.0\n", encoding="utf-8")
@@ -18,8 +18,19 @@ def installed(tmp_path, package, identifier, *, manifest=True, first="0.3.0"):
         (dist / MANIFEST).parent.mkdir()
         (dist / MANIFEST).write_text(json.dumps({
             "api": 1, "id": identifier, "xpplab_min": first, "xpplab_before": "1.0.0",
-            "inputs": {"variable": "column"}, "columns": ["excursion"],
+            "inputs": {"variable": "column"} if inputs is None else inputs, "columns": ["excursion"],
         }), encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["model", "self"])
+def test_discovery_refuses_inputs_reserved_by_the_runner(tmp_path, monkeypatch, name):
+    installed(tmp_path, "demo", "trajectory-excursion", inputs={name: "number"})
+    monkeypatch.delitem(sys.modules, "experimental_demo", raising=False)
+    toolbox, = discover(distributions=metadata.distributions(path=[str(tmp_path)]))
+    assert name in toolbox.diagnostic
+    with pytest.raises(ValueError, match="toolbox inputs cannot be named"):
+        toolbox.activate()
+    assert "experimental_demo" not in sys.modules
 
 
 def test_discovery_reads_metadata_and_imports_only_on_activation(tmp_path, monkeypatch):

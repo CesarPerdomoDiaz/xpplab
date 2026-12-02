@@ -116,7 +116,8 @@ class Point:
             circle's terms: $e^{\\lambda}$ for steady states and the
             Floquet multipliers for orbits. A point is stable when all of
             them are inside the unit circle (for orbits, apart from the
-            trivial multiplier 1).
+            trivial multiplier 1). Components are NaN when AUTO did not
+            calculate a spectrum for this point, including a periodic restart.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
@@ -178,7 +179,7 @@ class Point:
         """
         if self.periodic:
             return None
-        with np.errstate(divide="ignore"):
+        with np.errstate(divide="ignore", invalid="ignore"):
             return np.log(self.multipliers.astype(complex))
 
     @property
@@ -1091,8 +1092,12 @@ class Auto:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
             >>> d = m.auto.equilibria("iapp")
             >>> orbits = m.auto.continue_from(d.first("HB"), "periodic", nmax=50)
-            >>> orbits.special()
-            [<LP #5: unstable periodic, iapp=0.248415, norm=0.381873, period=25.7585>, <LP #6: unstable periodic, iapp=0.465697, norm=0.548541, period=19.061>]
+            >>> [(p.type, p.label) for p in orbits.special()]
+            [('LP', 5), ('LP', 6)]
+
+        A fold of cycles has a neutral transverse multiplier. The stable
+        flag describes the numerical sample, which can fall on either
+        side of the fold. Inspect neighboring cycles to see the change.
             >>> curve = m.auto.continue_from(2, "two-parameter", second="gca", nmax=100)
             >>> curve[5]
             <point: unstable steady state, iapp=0.280238, gca=1.01067, norm=0.290812>

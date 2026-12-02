@@ -100,9 +100,35 @@ same-origin URLs. Deployment runs on the public repository's main branch.
 Pull requests can run the build and acceptance tests with read-only
 repository permissions.
 
-## Open scientific checks
+## Periodic-orbit stability
+
+The experimental AUTO worker runs the native continuation code compiled
+to WebAssembly. AUTO chooses its step and mesh adaptively. In the archived
+Morris–Lecar run, periodic point 224 on Linux had a voltage excursion of
+0.00470. Point 224 in WebAssembly had an excursion of 0.02272 and a different
+period. These are separate cycles. Reconstructing the native cycle also
+exposed an incorrect stability flag: its transverse multiplier was reported
+as 0.999837, while an independent periodic solve gives 1.001657.
+[Original diagrams and spectra](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965359136)
+
+For a planar autonomous periodic orbit, a time shift gives a neutral
+multiplier of one. The transverse multiplier is the exponential of the
+Jacobian trace integrated over the orbit. XPP Lab computes this integral on
+the accepted AUTO mesh with AUTO's existing model Jacobian and quadrature.
+Higher-dimensional cycles use AUTO's general Floquet solver. A starting
+point with no measured spectrum now exports NaN components.
+[Deflated Floquet method](https://doi.org/10.1137/0728075)
+
+The scientific check reconstructs the inner and outer cycles at the same
+applied current, verifies their geometry and periods, and checks their
+stability separately. At current 0.26 the inner cycle has period 15.10565
+and transverse multiplier 1.57414 (unstable). The outer cycle has period
+18.39323 and multiplier 0.0000580055 (stable). At the lower fold the
+true cycle is marginal. A numerical fold marker can land on either side.
+The experimental worker runs also check the full diagrams and spectra
+in Chrome and Firefox. This qualification covers the Morris–Lecar example.
 
 Investigate the 17 differences in the full Node inventory and document
-their causes and error bounds on the affected models. Exercise AUTO labels,
-stability and branch data against native continuation before exposing
-browser continuation in a lesson.
+their causes and error bounds on the affected models. Browser lessons
+for broader AUTO use still need independent higher-dimensional
+period-doubling and torus benchmarks and a bounded public worker interface.

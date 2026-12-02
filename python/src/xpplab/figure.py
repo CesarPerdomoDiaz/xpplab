@@ -1024,7 +1024,7 @@ _QUANTITY = re.compile(r"^(re|im)(\d+)$|^mu(\d+)_(re|im|abs)$")
 
 
 def _sorted_eigenvalues(p) -> np.ndarray:
-    with np.errstate(divide="ignore"):
+    with np.errstate(divide="ignore", invalid="ignore"):
         ev = np.log(np.asarray(p.multipliers, dtype=complex))
     return np.array(sorted(ev, key=lambda z: (-z.real, -z.imag)))
 

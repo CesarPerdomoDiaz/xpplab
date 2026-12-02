@@ -59,6 +59,9 @@ void init_auto(ndim,nicp,nbc,ips,irs,ilp,ntst,isp,isw,nmx,npr,
   /* here are the constants that we do not allow the user to change */
   int nnbc;
   int i;
+  /* XPP Lab fix: continuation runs can reuse branch and point numbers. A new run
+     starts without a spectrum until AUTO evaluates that point. */
+  my_ev.pt = 0;
   xAuto.iad=aauto.iad;   
   xAuto.iplt=0;
   xAuto.mxbf=aauto.mxbf;
@@ -125,8 +128,8 @@ void send_eigen(ibr,ntot,n,ev)
 {
   int i;
   double er,cs,sn;
-  my_ev.pt=abs(ntot);
-  my_ev.br=abs(ibr);
+  my_ev.pt=ntot;
+  my_ev.br=ibr;
   for(i=0;i<n;i++){
     er=exp((ev+i)->r);
     cs=cos((ev+i)->i);
@@ -142,8 +145,8 @@ void send_mult(ibr,ntot,n,ev)
      doublecomplex *ev;
 {
   int i;
-  my_ev.pt=abs(ntot);
-  my_ev.br=abs(ibr);
+  my_ev.pt=ntot;
+  my_ev.br=ibr;
   for(i=0;i<n;i++){
     my_ev.evr[i]=(ev+i)->r;
     my_ev.evi[i]=(ev+i)->i;
@@ -169,13 +172,18 @@ int get_bif_type(ibr,ntot,lab)
 void addbif(iap_type *iap, rap_type *rap, integer ntots, integer ibrs, double *par,integer *icp,int lab, double *a, double *uhigh, double *ulow, double *u0, double *ubar)
 {
   int type;
-  /*int evflag=0; Not used*/
   int icp1=icp[0],icp2=icp[1],icp3=icp[2],icp4=icp[3];
   double    per=par[10];
   /* printf("In add bif \n"); */
   type=get_bif_type(ibrs,ntots,lab);
 
-  /*if(my_ev.br==abs(*ibr)&&my_ev.pt==abs(*ntot)){evflag=1;}*/
+  /* XPP Lab fix: a restart is saved before its Floquet calculation. Only attach a
+     spectrum produced for this point and consume the capture once. */
+  if (my_ev.br != iap->ibr || my_ev.pt != iap->ntot) {
+    for (int i = 0; i < NAUTO; ++i)
+      my_ev.evr[i] = my_ev.evi[i] = NAN;
+  }
+  my_ev.pt = 0;
   if(iap->ntot==1)
   {
     add_point(par,per,uhigh,ulow,ubar,*a,type,0,lab,

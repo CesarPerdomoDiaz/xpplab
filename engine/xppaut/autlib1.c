@@ -6660,6 +6660,35 @@ fnbpbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
 
 
 /*     ------ --------- -------- ------ */
+/* XPP Lab fix: for a planar autonomous cycle, the transverse multiplier
+   is exp(integral trace(Df) dt). Use AUTO's Jacobian and its quadrature
+   on the accepted orbit. A pencil formed during Newton iteration can
+   put this multiplier on the wrong side of +1 near a Hopf point. */
+static double planar_log_multiplier(const iap_type *iap, const rap_type *rap,
+    double *par, const integer *icp, integer stride, const double *ups,
+    const double *dtm)
+{
+  double weights[8], state[2], f[2], jac[4], dfdp[2 * NPARX];
+  double integral = 0.;
+  int nonconstant = 0;
+  wint(iap->ncol + 1, weights);
+  for (integer interval = 0; interval < iap->ntst; ++interval) {
+    double weighted_trace = 0.;
+    for (integer k = 0; k <= iap->ncol; ++k) {
+      /* The right endpoint is the first state of the next mesh interval. */
+      integer offset = k == iap->ncol ? interval + 1 : interval + 2 * k * stride;
+      state[0] = ups[offset];
+      state[1] = ups[offset + stride];
+      if (state[0] != ups[0] || state[1] != ups[stride])
+        nonconstant = 1;
+      funi(iap, rap, 2, state, state, icp, par, 1, f, jac, dfdp);
+      weighted_trace += weights[k] * (jac[0] + jac[3]);
+    }
+    integral += dtm[interval] * weighted_trace;
+  }
+  return nonconstant ? par[10] * integral : NAN;
+}
+
 doublereal 
 fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chng, FUNI_TYPE((*funi)), BCNI_TYPE((*bcni)), ICNI_TYPE((*icni)), doublereal *p0, doublereal *p1, doublecomplex *ev, doublereal *rlcur, doublereal *rlold, doublereal *rldot, integer *ndxloc, doublereal *ups, doublereal *uoldps, doublereal *udotps, doublereal *upoldp, doublereal *fa, doublereal *fc, doublereal *dups, doublereal *tm, doublereal *dtm, doublereal *thl, doublereal *thu, integer *iuz, doublereal *vuz)
 {
@@ -6713,11 +6742,22 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
 
   flowkm(&ndim, p0, p1, &iid, wrk, ev);
   free(wrk);
-  /* Find the multiplier closest to z=1. */
-  /* send_mult here! */
+  int planar = ndim == 2 && iap->ips == 2 && funi == fnps && par[10] > 0. &&
+               iap->ncol >= 2 && iap->ncol <= 7;
+  double log_mu = 0.;
+  if (planar) {
+    log_mu = planar_log_multiplier(iap, rap, par, icp, *ndxloc, ups, dtm);
+    planar = isfinite(log_mu);
+    if (planar) {
+      ev[1].r = exp(log_mu);
+      ev[1].i = 0.;
+    }
+  }
+  /* FLOWKM puts its phase estimate first. Keep that independent accuracy
+     check when the transverse mode was computed on the accepted orbit. */
   send_mult(ibr,ntot+1,ndim,(doublecomplex *)&ev[0]);
   amin = RLARGE;
-  for (j = 0; j < ndim; ++j) {
+  for (j = 0; !planar && j < ndim; ++j) {
     doublecomplex tmp;
     tmp.r = ev[j].r - 1., tmp.i = ev[j].i;
     azm1 = z_abs(&tmp);
@@ -6811,12 +6851,12 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
   } else {
     nins1 = 1;
     for (i = 1; i < ndim; ++i) {
-      if (z_abs(&ev[i]) <= 1.) {
+      if (planar ? log_mu <= 0. : z_abs(&ev[i]) <= 1.) {
 	++nins1;
       }
     }
     if (isp == 2) {
-      if (d_imag(&ev[1]) == 0. && ev[1].r > 0.) {
+      if (planar || (d_imag(&ev[1]) == 0. && ev[1].r > 0.)) {
 	/*            *Ignore if second multiplier is real positive */
 	d = 0.;
       } else {

@@ -174,7 +174,10 @@ To do:
       workflow stages the installer alongside the ZIP. Both are in v0.2.0.
 - [x] Linux AppImage published in v0.2.0. Tested with FUSE on Ubuntu 22.04
       and with extraction on Ubuntu, Debian, Fedora and Arch Linux.
-- [ ] Authenticated application updates
+- [ ] Production authenticated application updates. The experimental Windows
+      path stages an authenticated installer, hands off after an explicit
+      restart decision, and checks the installed version. Production trust
+      requires signing keys and an approved custody policy.
 - [x] Publish on GitHub and PyPI
 - [ ] Contact Bard Ermentrout; announce on the xppaut-l list, comp-neuro
       and SIAM DS
@@ -252,7 +255,9 @@ To do:
       [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
       provide reproducible profiling and raw numerical comparisons.
       The [compiled-engine design](docs/design/compiled-engine.md) defines
-      a batch experiment and its bitwise acceptance checks.
+      an isolated batch experiment. On Windows and Linux its diffusion and
+      time-dependent rational workloads matched the interpreter before timing.
+      Public entry points continue to use the interpreter.
 - [ ] A model builder that writes the `.ode` file. The desktop Editor,
       public C source handle and Python `ModelBuilder` support existing
       parameter, initial-condition and expression edits with exact
@@ -269,7 +274,8 @@ To do:
       entry points support fixed-compartment SBML reaction models, including
       model-wide and species-specific conversion factors. See the
       [compatibility matrix and conformance results](docs/design/import.md).
-      NeuroML point cells remain open.
+      A private single-cell NeuroML experiment compares `iafCell` voltage
+      traces and spike times with jLEMS. General NeuroML import remains open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [browser laboratory](docs/lab/index.md) runs bundled models in a worker
       and exports `.ode` and CSV files. The [first-model lesson](docs/learn/first-model.md)
@@ -282,4 +288,7 @@ To do:
       17 numerical differences. Broader model support and browser AUTO
       remain open.
       The [browser design](docs/design/browser.md) records the next checks.
-- [ ] An index of toolboxes that install with pip and appear in the app
+- [ ] An index of toolboxes that install with pip and appear in the app.
+      The experimental Python toolbox contract supports explicit activation,
+      typed inputs and version-pinned table replay. The desktop menu and
+      a maintained public index remain open.

@@ -42,8 +42,8 @@ difference for each case. When digests differ, the trace record contains
 the first differing row per column, the two time coordinates and values
 in hexadecimal, and the number of rows with changed time coordinates.
 The browser smoke test separately checks the raw stored
-trajectory bytes. This testing is for trusted local fixtures. User
-the public lab implements its own worker, cancellation and input limits.
+trajectory bytes. This testing uses trusted local fixtures. The public
+lab implements its own worker, cancellation and input limits.
 
 ## AUTO comparison
 
@@ -67,3 +67,10 @@ can have different spacing. Pointwise differences alone cannot establish
 different orbit families. Refine the step and mesh on matched orbits near
 the first disagreement before exposing browser
 continuation. The experimental target is separate from the public lab.
+
+The Linux comparison first differed in stability at periodic point 224.
+The native multiplier magnitudes were 0.999956 and 0.999837, versus
+1.000002 and 1.039747 in WebAssembly. Their currents already differed
+by 0.0002363. Comparing these two adaptive points as though the
+parameters were identical would overstate what the test establishes.
+[Raw diagrams, spectra and comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46948742588)

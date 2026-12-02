@@ -15,7 +15,7 @@ as a library. Its MCP server, `xpplab`, gives you these tools:
 | Equilibria | `equilibria` (Newton, eigenvalues, stability) |
 | Bifurcations | `continuation` (AUTO), `plot_bifurcation` |
 | Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value) |
-| Oscillations | `limit_cycle`, `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `spectrum`, `lyapunov` |
+| Oscillations | `limit_cycle`, `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `phase_locks`, `spectrum`, `lyapunov` |
 | Data | `fit` (Levenberg-Marquardt), `bvp` (shooting), `plot_table` |
 | Control design | `linearize`, `place_poles`, `lqr`, `root_locus`, `sensitivity` |
 | In the researcher's open app | `app_status`, `app_command` (any command-window command), `app_run`: the app's plots follow |

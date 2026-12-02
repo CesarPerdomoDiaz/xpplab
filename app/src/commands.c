@@ -81,6 +81,7 @@ const CommandInfo app_command_table[] = {
     {"isochrons", "[COUNT [LENGTH]]", "Compute isochrons of a stored planar cycle.", NULL, NEED_RUN},
     {"hfun", "F1; F2; ...", "H function: the weak-coupling interaction, one per variable.", NULL, NEED_MODEL, "Primed names are the other cell (V'-V)."},
     {"phase_model", "F1; F2; ...", "Interaction functions and phase-locked solutions from a stored cycle.", NULL, NEED_RUN, "Give one coupling formula per variable after computing the adjoint."},
+    {"phase_locks", "STRENGTH DETUNING", "Find and classify phase locks of detuned oscillators.", NULL, NEED_RUN, "Use the phase_model coupling formulas and a frequency difference in cycles per unit time."},
     {"phase_compare", "STRENGTH DETUNING LAG A1 A2 FILE", "Compare phase reduction with a full coupled model.", NULL, NEED_RUN, "Use detuning in cycles per time unit. Give both amplitude columns or two dashes."},
     {"fitdata", "FILE VARS COLS PARS", "Fit parameters to data.", NULL, NEED_MODEL, "VARS, COLS and PARS are comma lists, e.g.\nfitdata v.dat V 2 gca,gk"},
     {"linearize", NULL, "A and B at the equilibrium, its eigenvalues and controllability.", NULL, NEED_MODEL, "linearize [at eq|ic] [inputs] P1 P2 ...: A and B at the equilibrium (or the initial values), the eigenvalues, and whether the parameters P1 ... can steer every state (export F.csv analysis saves the table)."},
@@ -766,6 +767,26 @@ static void cmd_phase_compare(App *a, char *rest) {
   snprintf(n->sync_amp2, sizeof n->sync_amp2, "%s", strcmp(amp2, "-") ? amp2 : "");
   snprintf(n->sync_path, sizeof n->sync_path, "%s", file);
   n->tool = AN_PHASE_COMPARISON;
+  a->show_analysis = true;
+  snprintf(a->focus, sizeof a->focus, "analysis");
+  app_analysis_run(a);
+}
+
+static void cmd_phase_locks(App *a, char *rest) {
+  char *strength = next_word(&rest), *detuning = next_word(&rest);
+  double k, difference;
+  if (!a->model_ok) {
+    app_log(a, "error: open a model first");
+    return;
+  }
+  if (!is_number(strength) || !is_number(detuning) || next_word(&rest) ||
+      !isfinite(k = strtod(strength, NULL)) || !isfinite(difference = strtod(detuning, NULL))) {
+    app_log(a, "error: write phase_locks STRENGTH DETUNING with two finite numbers");
+    return;
+  }
+  a->an.sync_strength = k;
+  a->an.sync_detuning = difference;
+  a->an.tool = AN_PHASE_LOCKS;
   a->show_analysis = true;
   snprintf(a->focus, sizeof a->focus, "analysis");
   app_analysis_run(a);
@@ -1635,6 +1656,8 @@ void app_command(App *a, const char *line_in) {
     cmd_phase_model(a, rest);
   } else if (!strcmp(cmd, "phase_compare")) {
     cmd_phase_compare(a, rest);
+  } else if (!strcmp(cmd, "phase_locks")) {
+    cmd_phase_locks(a, rest);
   } else if (!strcmp(cmd, "phase") || !strcmp(cmd, "isochrons")) {
     cmd_cycle(a, cmd, rest);
   } else if (!strcmp(cmd, "spectrum") || !strcmp(cmd, "psd") ||

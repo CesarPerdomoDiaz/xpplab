@@ -204,6 +204,7 @@ nav:
       - isochrons: reference/isochrons.md
       - hfun: reference/hfun.md
       - phase_model: reference/phase_model.md
+      - phase_locks: reference/phase_locks.md
       - phase_compare: reference/phase_compare.md
       - eq: reference/eq.md
       - eq all: reference/eq-all.md

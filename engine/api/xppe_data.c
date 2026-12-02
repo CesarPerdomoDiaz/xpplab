@@ -10,6 +10,7 @@
  * itself is never changed.
  */
 #include <ctype.h>
+#include <float.h>
 #include <limits.h>
 #include <math.h>
 #include <setjmp.h>
@@ -724,6 +725,31 @@ typedef struct {
   double scale, detuning;
 } PhaseDrift;
 
+static double phase_velocity(const PhaseDrift *d, double interaction) {
+  return d->detuning - d->scale * interaction;
+}
+
+static int prepare_phase_drift(PhaseDrift *drift, int n, const double *h,
+                               double period, double strength, double detuning) {
+  if (n < 4 || n > 1000000 || !h || !isfinite(period) || period <= 0 ||
+      !isfinite(strength) || !isfinite(detuning)) {
+    xppe_set_error("expected a phase model and finite synchronization settings", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  *drift = (PhaseDrift){h, n, (strength / period) * 2.0, detuning};
+  if (!isfinite(drift->scale)) {
+    xppe_set_error("phase interaction scale is too large", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int i = 0; i < n; ++i) {
+    if (!isfinite(h[i]) || !isfinite(phase_velocity(drift, h[i]))) {
+      xppe_set_error("phase interaction grid contains an invalid value", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  }
+  return XPPE_OK;
+}
+
 static double wrap_cycles(double phase) {
   double wrapped = fmod(phase, 1.0);
   if (wrapped >= 0.5) return wrapped - 1.0;
@@ -737,7 +763,7 @@ static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data
   (void)t;
   double u = d->n * wrap_cycles(y->data[0]);
   dydt->data[0] = isfinite(u)
-      ? d->detuning - d->scale * periodic_cubic(d->h, d->n, u, NULL) : NAN;
+      ? phase_velocity(d, periodic_cubic(d->h, d->n, u, NULL)) : NAN;
 }
 
 int xppe_phase_comparison(int nphase, const double *h_odd, double period,
@@ -747,23 +773,13 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
   static const char *const names[] = {
     "time", "reduced", "observed", "phase_error", "amplitude_1", "amplitude_2"
   };
-  if (nphase < 4 || nphase > 1000000 || !h_odd || nrows < 2 || nrows > 1000000 ||
-      !time || !observed || (!!amplitude1 != !!amplitude2) ||
-      !isfinite(period) || period <= 0 || !isfinite(strength) || !isfinite(detuning)) {
+  if (nrows < 2 || nrows > 1000000 || !time || !observed || (!!amplitude1 != !!amplitude2)) {
     xppe_set_error("expected a phase model, ordered output times and finite synchronization settings", NULL);
     return XPPE_ERR_RANGE;
   }
-  PhaseDrift drift = {h_odd, nphase, (strength / period) * 2.0, detuning};
-  if (!isfinite(drift.scale)) {
-    xppe_set_error("phase comparison scale is too large", NULL);
-    return XPPE_ERR_RANGE;
-  }
-  for (int i = 0; i < nphase; ++i) {
-    if (!isfinite(h_odd[i]) || !isfinite(drift.scale * h_odd[i])) {
-      xppe_set_error("phase interaction grid contains an invalid value", NULL);
-      return XPPE_ERR_RANGE;
-    }
-  }
+  PhaseDrift drift;
+  int rc = prepare_phase_drift(&drift, nphase, h_odd, period, strength, detuning);
+  if (rc != XPPE_OK) return rc;
   for (int i = 0; i < nrows; ++i) {
     if (!isfinite(time[i]) || !isfinite(observed[i]) || (i && time[i] <= time[i-1]) ||
         (amplitude1 && (!isfinite(amplitude1[i]) || !isfinite(amplitude2[i])))) {
@@ -774,7 +790,7 @@ int xppe_phase_comparison(int nphase, const double *h_odd, double period,
   N_Vector y = N_VNew(1, NULL);
   double *prediction = malloc((size_t)nrows * sizeof *prediction);
   void *solver = NULL;
-  int rc = XPPE_ERR_STATE;
+  rc = XPPE_ERR_STATE;
   if (!y || !prediction) {
     xppe_set_error("could not allocate phase comparison", NULL);
     goto done;
@@ -812,6 +828,166 @@ done:
   CVodeFree(solver);
   if (y) N_VFree(y);
   free(prediction);
+  return rc;
+}
+
+/* The phase velocity is affine in H_odd, so interpolation commutes with
+   taking its four node velocities. Write that same Catmull-Rom segment as
+   a polynomial to isolate all of its roots, including hidden crossings
+   between nodes of equal sign. Work in a local unit interval. */
+typedef struct {
+  long double a, b, c, d;
+} DriftCubic;
+
+static long double drift_polynomial(const DriftCubic polynomial[2], long double s,
+                                    long double *bound) {
+  /* Evaluate from the nearest endpoint to retain small endpoint velocities
+     near a grazing lock, including in the segment across the period seam. */
+  const DriftCubic *p = &polynomial[0];
+  if (s > .5L) {
+    p = &polynomial[1];
+    s = 1 - s;
+  }
+  if (bound)
+    *bound = ((fabsl(p->a)*s + fabsl(p->b))*s + fabsl(p->c))*s + fabsl(p->d);
+  return ((p->a * s + p->b) * s + p->c) * s + p->d;
+}
+
+/* Bound the monotone pieces by the real zeros of the quadratic derivative. */
+static int drift_partitions(const DriftCubic *p, long double cuts[4]) {
+  long double a = 3 * p->a, b = 2 * p->b, c = p->c, turns[2];
+  int nt = 0, count = 0;
+  if (a == 0) {
+    if (b != 0) turns[nt++] = -c / b;
+  } else {
+    long double disc = b * b - 4 * a * c;
+    if (disc == 0) {
+      turns[nt++] = -b / (2 * a);
+    } else if (disc > 0) {
+      long double q = -.5L * (b + copysignl(sqrtl(disc), b));
+      long double s1 = q / a, s2 = c / q;
+      turns[nt++] = fminl(s1, s2);
+      turns[nt++] = fmaxl(s1, s2);
+    }
+  }
+  cuts[count++] = 0;
+  for (int j = 0; j < nt; ++j)
+    if (turns[j] > cuts[count-1] && turns[j] < 1) cuts[count++] = turns[j];
+  cuts[count++] = 1;
+  return count;
+}
+
+static long double drift_crossing(const DriftCubic polynomial[2], long double lo,
+                                  long double hi, long double flo) {
+  for (int j = 0; j < 64; ++j) {
+    long double mid = (lo + hi) / 2, fm = drift_polynomial(polynomial, mid, NULL);
+    if (fm == 0 || mid == lo || mid == hi) return mid;
+    if ((fm < 0) == (flo < 0)) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+typedef struct {
+  double phase;
+  int stability;
+} PhaseLock;
+
+/* The right endpoint belongs to the following segment, including at the
+   period boundary. A nonconstant cubic has at most three isolated roots. */
+static int segment_locks(const double *v, int n, int k, PhaseLock locks[3]) {
+  double prev = v[(k+n-1) % n], left = v[k], right = v[(k+1) % n], next = v[(k+2) % n];
+  double maxabs = fmax(fmax(fabs(prev), fabs(left)), fmax(fabs(right), fabs(next)));
+  if (maxabs == 0) return -1; /* globally flat drift is handled by the caller */
+
+  /* Scaling by a power of two preserves signs and keeps coefficients and
+     their discriminant in range even for very weak or very strong coupling. */
+  int exponent;
+  frexp(maxabs, &exponent);
+  long double l = scalbnl(left, -exponent), r = scalbnl(right, -exponent);
+  long double m0 = (r - scalbnl(prev, -exponent)) / 2;
+  long double m1 = (scalbnl(next, -exponent) - l) / 2;
+  if (l == 0 && r == 0 && m0 == 0 && m1 == 0) return -1;
+  long double rise = r - l;
+  long double a = m0 + m1 - 2*rise;
+  DriftCubic polynomial[2] = {{a, 3*rise - 2*m0 - m1, m0, l},
+                              {-a, -3*rise + 2*m1 + m0, -m1, r}};
+  long double cuts[4], values[4];
+  int nc = drift_partitions(&polynomial[0], cuts), nr = 0;
+  values[0] = l;
+  values[nc-1] = r;
+  for (int j = 1; j < nc-1; ++j) {
+    long double bound, f = drift_polynomial(polynomial, cuts[j], &bound);
+    /* A repeated root gives a stationary value of zero to rounding error.
+       Apply this test only at stationary points, never to ordinary nodes. */
+    values[j] = fabsl(f) <= 8 * LDBL_EPSILON * bound ? 0 : f;
+  }
+  for (int j = 0; j < nc-1; ++j) {
+    long double f = values[j], g = values[j+1], root;
+    int stability;
+    if (f == 0) {
+      root = cuts[j];
+      stability = j == 0 ? (m0 < 0) - (m0 > 0) : 0;
+    } else if (g != 0 && (f < 0) != (g < 0)) {
+      root = drift_crossing(polynomial, cuts[j], cuts[j+1], f);
+      stability = f > 0 ? 1 : -1;
+    } else {
+      continue;
+    }
+    double phase = (double)((k + root) / n);
+    locks[nr++] = (PhaseLock){fmin(phase, nextafter(1., 0.)), stability};
+  }
+  return nr;
+}
+
+int xppe_phase_locks(int nphase, const double *h_odd, double period,
+                     double strength, double detuning) {
+  static const char *const names[] = {"phase", "drift", "locked", "stability"};
+  PhaseDrift drift;
+  int rc = prepare_phase_drift(&drift, nphase, h_odd, period, strength, detuning);
+  if (rc != XPPE_OK) return rc;
+  double *v = malloc((size_t)nphase * sizeof *v);
+  PhaseLock *locks = NULL;
+  int nr = 0, capacity = 0, constant = 1;
+  if (!v) goto no_memory;
+  for (int k = 0; k < nphase; ++k) {
+    v[k] = phase_velocity(&drift, h_odd[k]);
+    if (v[k] != v[0]) constant = 0;
+  }
+  for (int k = 0; !constant && k < nphase; ++k) {
+    PhaseLock local[3];
+    int count = segment_locks(v, nphase, k, local);
+    if (count < 0) {
+      xppe_set_error("the phase drift is zero on an interval; locks there are not isolated", NULL);
+      rc = XPPE_ERR_RANGE;
+      goto done;
+    }
+    if (!count) continue;
+    if (nr + count > capacity) {
+      capacity = capacity ? 2 * capacity : 8;
+      PhaseLock *grown = realloc(locks, (size_t)capacity * sizeof *locks);
+      if (!grown) goto no_memory;
+      locks = grown;
+    }
+    memcpy(locks + nr, local, (size_t)count * sizeof *local);
+    nr += count;
+  }
+  int rows = nr > nphase+1 ? nr : nphase+1;
+  rc = xppe_result_start(rows, 4, names);
+  if (rc != XPPE_OK) goto done;
+  for (int i = 0; i < rows; ++i) {
+    xppe_result_put(0, i, i <= nphase ? (double)i / nphase : NAN);
+    xppe_result_put(1, i, i <= nphase ? v[i % nphase] : NAN);
+    xppe_result_put(2, i, i < nr ? locks[i].phase : NAN);
+    xppe_result_put(3, i, i < nr ? locks[i].stability : NAN);
+  }
+  goto done;
+no_memory:
+  xppe_set_error("out of memory computing phase locks", NULL);
+  rc = XPPE_ERR_STATE;
+done:
+  free(locks);
+  free(v);
   return rc;
 }
 

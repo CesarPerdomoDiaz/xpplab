@@ -366,6 +366,19 @@ class Table:
         return f"<Table{what}: {len(self)} rows, columns {', '.join(self.columns)}>"
 
 
+def _phase_interaction_grid(reduction: Table) -> tuple[np.ndarray, float]:
+    phase = np.asarray(reduction["phase"], dtype=np.float64)
+    interaction = np.asarray(reduction["H_odd"], dtype=np.float64)
+    if phase.ndim != 1 or interaction.shape != phase.shape or len(phase) < 5:
+        raise ValueError("expected one full phase interaction grid with matching one-dimensional columns")
+    period = float(phase[-1])
+    if not np.isfinite(period) or period <= 0:
+        raise ValueError("the phase interaction period must be positive and finite")
+    if not np.allclose(phase, np.linspace(0, period, len(phase)), rtol=1e-9, atol=0):
+        raise ValueError("the phase interaction grid must be uniform")
+    return np.ascontiguousarray(interaction[:-1]), period
+
+
 class AnalysisMixin:
     """The analysis methods of [`Model`][xpplab.Model]."""
 
@@ -1205,6 +1218,56 @@ class AnalysisMixin:
         table.period = float(table["phase"][-1])
         return table
 
+    def phase_locks(self, reduction: Table, *, strength: float, detuning: float = 0.0) -> Table:
+        """Find phase-locked solutions for a weakly coupled, detuned pair.
+
+        Args:
+            reduction: an interaction table from [`phase_model`][xpplab.Model.phase_model].
+            strength: the signed coefficient multiplying each coupling term.
+            detuning: uncoupled frequency of oscillator two minus oscillator
+                one, in cycles per unit time.
+
+        Returns:
+            A table with ``phase`` in cycles from 0 to 1 and ``drift`` in
+            cycles per unit time. The ``locked`` column lists isolated phase
+            differences in increasing order from 0 (inclusive) to 1
+            (exclusive). Their ``stability`` is 1 for stable, -1 for unstable
+            and 0 for a zero derivative, including a tangency at threshold.
+            Shorter columns are padded with NaN. If there are no isolated
+            locks, constant zero drift means every phase difference is
+            stationary. Otherwise the pair drifts.
+
+        Raises:
+            ValueError: the reduction lacks a uniform, one-dimensional grid.
+            EngineError: settings or interaction values are invalid, or the
+                drift vanishes identically over only part of the cycle.
+
+        Examples:
+            >>> m = xs.Model.from_text('''
+            ... x'=x*(1-x^2-y^2)-y
+            ... y'=y*(1-x^2-y^2)+x
+            ... init x=1,y=0
+            ... done
+            ... ''')
+            >>> orbit = m.run(total=2*np.pi, dt=2*np.pi/400)
+            >>> adjoint = m.adjoint()
+            >>> reduced = m.phase_model({"x": "x'-x", "y": "y'-y"})
+            >>> locks = m.phase_locks(reduced, strength=0.01, detuning=0.01/(2*np.pi))
+            >>> np.round(locks["locked"][np.isfinite(locks["locked"])], 3).tolist()
+            [0.083, 0.417]
+
+        See also:
+            [phase_locks](../reference/phase_locks.md) and
+            [`phase_comparison`][xpplab.Model.phase_comparison] for comparing
+            a reduced transient with a full coupled-model trajectory.
+        """
+        interaction, period = _phase_interaction_grid(reduction)
+        with self._engine.batch():
+            self._engine.call("xppe_phase_locks", len(interaction),
+                              interaction.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
+                              period, strength, detuning)
+            return self._result("Detuned phase locks")
+
     def phase_comparison(self, reduction: Table, full, *, strength: float, lag: str = "LAG",
                          detuning: float = 0.0, amplitudes: tuple[str, str] | None = None) -> Table:
         """Compare the reduced phase transient with a full coupled-system run.
@@ -1235,26 +1298,21 @@ class AnalysisMixin:
             [phase_compare](../reference/phase_compare.md),
             [phase and synchronization](../learn/phase.md).
         """
-        phase, h = reduction["phase"], reduction["H_odd"]
-        if len(phase) < 5 or len(h) != len(phase):
-            raise ValueError("the comparison requires one full phase interaction grid")
-        period = float(phase[-1])
-        if not np.allclose(phase, np.linspace(0, period, len(phase)), rtol=1e-9, atol=0):
-            raise ValueError("the phase interaction grid must be uniform")
+        interaction, period = _phase_interaction_grid(reduction)
         columns = [full["T"], full[lag]]
         if amplitudes is not None:
             if len(amplitudes) != 2:
                 raise ValueError("provide two amplitude columns")
             columns.extend(full[name] for name in amplitudes)
-        vectors = [np.ascontiguousarray(values, dtype=np.float64) for values in [h[:-1], *columns]]
-        nrows = len(vectors[1])
-        if any(v.ndim != 1 for v in vectors) or any(len(v) != nrows for v in vectors[1:]):
+        vectors = [np.ascontiguousarray(values, dtype=np.float64) for values in columns]
+        nrows = len(vectors[0])
+        if any(v.shape != (nrows,) for v in vectors):
             raise ValueError("trajectory columns must be one-dimensional and the same length")
         pointer = ctypes.POINTER(ctypes.c_double)
-        interaction, time, observed, *radii = [v.ctypes.data_as(pointer) for v in vectors]
+        time, observed, *radii = [v.ctypes.data_as(pointer) for v in vectors]
         a1, a2 = radii if radii else (None, None)
         with self._engine.batch():
-            self._engine.call("xppe_phase_comparison", len(h) - 1, interaction, period,
+            self._engine.call("xppe_phase_comparison", len(interaction), interaction.ctypes.data_as(pointer), period,
                               strength, detuning, nrows, time, observed, a1, a2)
             return self._result("Synchronization comparison")
 

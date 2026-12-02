@@ -211,8 +211,9 @@ To do:
       The native [synchronization comparison](docs/reference/phase_compare.md)
       overlays reduced and full-model lags, and exports phase errors and
       amplitudes. The [phase lesson](docs/learn/phase.md) gives weak and strong
-      coupling measurements. Detuned lock classification and comparisons
-      on more oscillator families remain open.
+      coupling measurements. The [phase_locks command](docs/reference/phase_locks.md)
+      classifies isolated locks for signed coupling and frequency differences.
+      Comparisons on more oscillator families remain open.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 

@@ -171,6 +171,7 @@ enum {
   AN_PHASE,       /* asymptotic phase of a point on the phase plane */
   AN_PHASE_REDUCTION, /* interaction functions and locked phase differences */
   AN_PHASE_COMPARISON,
+  AN_PHASE_LOCKS,
   AN_COUNT
 };
 

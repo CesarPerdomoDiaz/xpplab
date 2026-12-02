@@ -201,6 +201,10 @@ drifting.plot("LAG")
 
 ### Measure the threshold
 
+To locate the roots directly, run [phase_locks](../reference/phase_locks.md)
+on the prepared single clock with `STRENGTH=KAPPA` and `DETUNING=DW/(2*pi)`.
+The result gives each isolated lag in cycles and its stability.
+
 Keep `KAPPA=0.015` and compare `DW=0.029` and `DW=0.031`.
 The full model with the smaller frequency difference settles at
 0.20879136 cycles. Starting 0.005 cycles either side of the predicted

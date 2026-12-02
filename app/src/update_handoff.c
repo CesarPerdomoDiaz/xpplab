@@ -96,16 +96,19 @@ bool update_install(bool editor_dirty, const char *base_dir, const char *install
                                            handles, sizeof handles, NULL, NULL) &&
         RegCreateKeyExW(HKEY_CURRENT_USER, app_key, 0, NULL, 0, KEY_SET_VALUE, NULL,
                         &receipt, NULL) == ERROR_SUCCESS &&
-        RegSetValueExW(receipt, L"PendingUpdateVersion", 0, REG_SZ, (const BYTE *)version,
-                       (DWORD)((wcslen(version) + 1) * sizeof *version)) == ERROR_SUCCESS) {
-      launched = CreateProcessW(filename, command, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT,
-                                NULL, directory, &startup.StartupInfo, &process) != 0;
-      if (launched) {
-        CloseHandle(process.hThread);
-        CloseHandle(process.hProcess);
-      } else {
-        RegDeleteValueW(receipt, L"PendingUpdateVersion");
-      }
+        CreateProcessW(filename, command, NULL, NULL, TRUE,
+                       EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED,
+                       NULL, directory, &startup.StartupInfo, &process)) {
+      /* Preserve an earlier interrupted-update receipt if Windows cannot
+       * load the new installer. Publish the retry only after it loads,
+       * before letting it read the receipt in its first thread. */
+      launched = RegSetValueExW(receipt, L"PendingUpdateVersion", 0, REG_SZ,
+                                (const BYTE *)version, (DWORD)((wcslen(version) + 1) *
+                                sizeof *version)) == ERROR_SUCCESS &&
+                 ResumeThread(process.hThread) != (DWORD)-1;
+      if (!launched) TerminateProcess(process.hProcess, 2);
+      CloseHandle(process.hThread);
+      CloseHandle(process.hProcess);
     }
     DeleteProcThreadAttributeList(attrs);
   }

@@ -697,6 +697,7 @@ bool app_save_editor(App *a, const char *path) {
   }
   bool written = fputs(a->editor, f) != EOF;
   if (fclose(f) != 0 || !written) {
+    a->editor_dirty = true;
     app_log(a, "error: could not finish writing %s; the edited model is still open", path);
     return false;
   }

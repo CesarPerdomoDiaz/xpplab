@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -214,6 +216,18 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 	if err := bad.Run(); err == nil {
 		t.Fatal("the launcher accepted a modified installer")
 	}
+	// A correctly authenticated target can still be an invalid Windows
+	// executable. Failure to load it must preserve an earlier retry receipt.
+	previous := pendingVersion(t)
+	invalid := []byte("not a Windows executable")
+	requireOK(t, os.WriteFile(altered, invalid, 0600))
+	installerHash, notesHash := sha256.Sum256(invalid), sha256.Sum256([]byte(available.Notes))
+	pair := sha256.Sum256(append(installerHash[:], notesHash[:]...))
+	bad = launch(available.Notes)
+	bad.Args[4], bad.Args[6] = altered, hex.EncodeToString(pair[:])
+	if err := bad.Run(); err == nil || pendingVersion(t) != previous {
+		t.Fatal("a failed process launch changed the pending update")
+	}
 
 	if failure == "locked" {
 		path, err := windows.UTF16PtrFromString(filepath.Join(installed, "xpplab.exe"))
@@ -285,18 +299,31 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 	if !hello.OK || hello.Version != expected {
 		t.Errorf("restarted app reports %+v", hello)
 	}
-	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\XPPLab`, registry.QUERY_VALUE)
-	requireOK(t, err)
-	pending, _, err := key.GetStringValue("PendingUpdateVersion")
-	key.Close()
-	if failure != "" && (err != nil || pending != newVersion) {
-		t.Errorf("the incomplete upgrade lost its receipt: version %q, err %v", pending, err)
-	} else if failure == "" && err != registry.ErrNotExist {
-		t.Errorf("the installed app did not acknowledge the pending version: %v", err)
+	pending := pendingVersion(t)
+	if failure != "" && pending != newVersion {
+		t.Errorf("the incomplete upgrade lost its receipt: version %q", pending)
+	} else if failure == "" && pending != "" {
+		t.Errorf("the installed app did not acknowledge version %q", pending)
 	}
 	requireOK(t, encoder.Encode(map[string]string{"token": endpoint.Token, "op": "command", "text": "quit"}))
 	_, err = app.Wait()
 	requireOK(t, err)
+}
+
+func pendingVersion(t *testing.T) string {
+	t.Helper()
+	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\XPPLab`, registry.QUERY_VALUE)
+	if err == registry.ErrNotExist {
+		return ""
+	}
+	requireOK(t, err)
+	defer key.Close()
+	version, _, err := key.GetStringValue("PendingUpdateVersion")
+	if err == registry.ErrNotExist {
+		return ""
+	}
+	requireOK(t, err)
+	return version
 }
 
 func runNSIS(t *testing.T, ctx context.Context, path, extra string) {

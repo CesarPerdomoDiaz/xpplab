@@ -52,6 +52,19 @@ each executable's elapsed time, including process startup. It does not
 measure peak memory. The full inventory does not qualify arbitrary
 models for bitwise use, and the native golden gate stays unchanged.
 
+## Discrete maps
+
+The lab runs the Hénon map and local models written with `x(t+1)=...` through
+XPPAUT's discrete method. Each result includes the starting state and one row
+per iteration. Both plots show the iterates as points. On import, the lab
+replaces the desktop run length and storage settings with its bounded
+settings. Desktop `xp`/`yp` axis choices and plot limits are discarded.
+
+The first 100 Hénon iterations matched between the native Windows engine and
+the WebAssembly module. At 8,000 iterations a periodic quarter-turn map
+matched at every point, including its auxiliary output. The long chaotic
+Hénon trajectories first differed at iteration 2,869 on these builds.
+
 ## What the build proves
 
 The Linux Emscripten 4.0.20 build compiles `engine/xppaut`,

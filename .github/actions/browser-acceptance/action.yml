@@ -39,6 +39,7 @@ runs:
           sleep 1
         done
         node tools/wasm_probe/check_lab.mjs http://127.0.0.1:8765/lab/ build/lab-test build/lab-check
+        python tools/wasm_probe/compare_map_exports.py build/lab-check
     - uses: actions/upload-artifact@v7
       if: always()
       with:

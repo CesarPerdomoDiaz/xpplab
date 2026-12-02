@@ -38,10 +38,25 @@ A periodic rotation matched all 8,001 rows including the auxiliary column.
 Stationary plots now have a graphical pixel test in both themes. Long
 chaotic Hénon trajectories have no cross-platform bitwise guarantee.
 [Stationary plot and read-only PR gate](https://github.com/CesarPerdomoDiaz/xpplab/pull/248) ·
-[Map integration](https://github.com/CesarPerdomoDiaz/xpplab/pull/249)
+[Map integration](https://github.com/CesarPerdomoDiaz/xpplab/pull/249) ·
+[Final hosted browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46952421020)
 
-The independent jLEMS reference produced 0, 5, 0 and 13 spikes on four
-single-cell inputs. Maximum spike-time and voltage differences were
+The API 26 builder at `cae01634` includes the API 25 phase functions and
+guards renames against XPPAUT's own built-in symbols. An independent
+review verified that 18 collisions preserve the original source and
+revision. The builder branch passed 884 Python tests, 52 exact replays,
+218 source fixtures, the 187 golden cases and ten expected no-output
+cases. The updater at `83b3aefc` passed the signed Windows handoff and
+restart and the fault-injected recovery from the published 0.2.0 setup.
+The installer check ran 80 assertions. Production trust remains disabled.
+[Builder](https://github.com/CesarPerdomoDiaz/xpplab/pull/236) ·
+[Signed handoff](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46954069523) ·
+[Installer recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46954057600)
+
+The independent jLEMS reference produced 0, 5, 0, 13 and 0 spikes on five
+single-cell inputs. At `af70f741` the 0.001 ms membrane time constant
+uses 200 internal steps per output. Every simulation reached 100 ms on
+the expected 10,001 timestamps. Maximum spike-time and voltage differences were
 0.0095 ms and 0.0072 mV outside reset windows. The compiled evaluator
 matched the interpreter bit for bit before timing. For the 1,000-state
 nonlinear rational workload, median full-run times on the Windows
@@ -49,7 +64,8 @@ workstation were 136.46 ms interpreted and 9.04 ms compiled. On the
 Ubuntu runner they were 100.52 ms and 6.31 ms. These are isolated
 experiments. The interpreter is the default.
 [Point-cell reference](https://github.com/CesarPerdomoDiaz/xpplab/pull/230) ·
-[Hosted evaluator measurements](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46947156878)
+[Hosted evaluator measurements](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46947156878) ·
+[Final Windows and Linux comparisons](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46953640298)
 
 The experimental AUTO comparison recorded both Floquet multipliers and
 the raw diagrams. Each native/WebAssembly pair found 49 steady and
@@ -58,7 +74,9 @@ stability flags at periodic point 225 with the same label and type.
 Their two real multipliers straddled one. On Ubuntu the first stability
 disagreement was at point 224, where the currents already differed.
 The public browser lab continues to omit AUTO. The toolbox proof
-replayed a 701-value result to a byte-identical CSV.
+replayed a 701-value result to a byte-identical CSV. Five toolbox metadata
+tests at `4b009c59` include refusing reserved argument names before a
+plugin can load.
 [AUTO spectra](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46948742588) ·
 [Toolbox experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/226)
 

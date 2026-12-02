@@ -73,6 +73,7 @@ function draw(canvas, x, series, equalScale = false) {
     let xmin = Math.min(...x), xmax = Math.max(...x);
     let ymin = Math.min(...series.map(y => Math.min(...y)));
     let ymax = Math.max(...series.map(y => Math.max(...y)));
+    const singlePoint = equalScale && xmin === xmax && ymin === ymax;
     if (equalScale) {
         const unit = Math.max((xmax - xmin) / w, (ymax - ymin) / h) || 1 / w;
         const cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
@@ -95,6 +96,13 @@ function draw(canvas, x, series, equalScale = false) {
         ctx.fillText(tick(xmin + fraction * (xmax - xmin), xmax - xmin), gx, 24 + h);
     }
     for (const [index, values] of series.entries()) {
+        if (singlePoint) {
+            ctx.fillStyle = colors[index];
+            ctx.beginPath();
+            ctx.arc(pad + w / 2, 10 + h / 2, 3, 0, 2 * Math.PI);
+            ctx.fill();
+            continue;
+        }
         ctx.strokeStyle = colors[index];
         ctx.lineWidth = 1.6;
         ctx.beginPath();

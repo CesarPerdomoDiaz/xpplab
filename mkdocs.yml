@@ -91,7 +91,7 @@ markdown_extensions:
   # Help window shows stay as they are.
   - abbr
   - pymdownx.snippets:
-      base_path: [docs/includes]
+      base_path: [docs/includes, docs/learn/files]
       auto_append: [abbreviations.md]
 
 nav:
@@ -126,6 +126,7 @@ nav:
   - Learn by example:
       - Overview: learn/index.md
       - Build a first model: learn/first-model.md
+      - Build a nonlinear pendulum: learn/pendulum-builder.md
       - Browser laboratory: lab/index.md
       - Neuroscience: learn/neuroscience.md
       - Ecology: learn/ecology.md

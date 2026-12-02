@@ -1,0 +1,15 @@
+theta'=omega
+omega'=-strength*sin(theta)-drag*omega
+par strength=1
+par drag=0.2
+init theta=1.1
+init omega=0
+@ total=18
+@ dt=0.05
+@ xp=theta
+@ yp=omega
+@ xlo=-4
+@ xhi=4
+@ ylo=-2
+@ yhi=2
+done

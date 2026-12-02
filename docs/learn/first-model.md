@@ -1,9 +1,15 @@
 # Build a first model
 
-Use the desktop development build to create a logistic growth model.
-The model has one state, population \(x\), a growth rate \(r\) and a
+The logistic growth model has one state, population \(x\), a growth rate \(r\) and a
 carrying capacity \(K\). Its equation is
 \(\dot x = r x (1-x/K)\).
+
+[Run in the browser](../lab/index.md?lesson=first-model){ .md-button .md-button--primary }
+[Download logistic.ode](files/logistic.ode){ .md-button download="logistic.ode" }
+
+The browser opens with the population starting at 1. Read the curve at
+\(t=2\), then set `rate` to `1.25` and the initial population to `0.75`.
+Choose **Run simulation** and compare the endpoint with the exact solution below.
 
 ## Enter the equation
 
@@ -13,12 +19,7 @@ carrying capacity \(K\). Its equation is
    see the population approach the carrying capacity.
 
 ```ode
-# logistic.ode
-param rate = .5, carrying=3
-init x=1
-x'=rate*x*(1-x/carrying)
-@ dt=.01,total=2
-done
+--8<-- "logistic.ode"
 ```
 
 The `init` line sets the starting population. The `@` line sets the
@@ -38,8 +39,8 @@ desktop actions. [Model builder command reference](../reference/builder.md)
 
 ## Repeat it in Python
 
-Save the original code block as `logistic.ode` and run this script from
-the same folder.
+Save the downloadable `logistic.ode` and run this script from the same
+folder.
 
 ```python
 import math

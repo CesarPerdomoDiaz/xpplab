@@ -11,6 +11,11 @@ export const MODELS = {
         title: "Radial clock", states: { X: 0.5, Y: 0 }, parameters: { rate: [1, 0.1, 5] },
         equations: ["x'=rate*x*(1-x^2-y^2)-y", "y'=rate*y*(1-x^2-y^2)+x"],
     },
+    lorenz: {
+        title: "Lorenz attractor", states: { X: 1, Y: 1, Z: 1 },
+        parameters: { s: [10, 1, 20], r: [28, 0, 40], b: [8 / 3, 0.1, 5] },
+        equations: ["x'=s*(y-x)", "y'=x*(r-z)-y", "z'=x*y-b*z"],
+    },
 };
 
 export const MAX_STEPS = 8000;

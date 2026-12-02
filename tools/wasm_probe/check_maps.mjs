@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { paintedExtent } from "./check_stationary.mjs";
 
 async function downloadText(page, button) {
     const pending = page.waitForEvent("download");
@@ -14,13 +15,14 @@ function trajectory(csv, columns) {
     return lines.map(line => line.split(",").map(Number));
 }
 
-export async function checkMaps(page, panel, artifacts, browserName) {
+export async function checkMaps(page, panel, artifacts, browserName, setPalette) {
     const model = panel.getByRole("combobox", { name: "Model", exact: true });
     const iterations = panel.getByLabel("Iterations", { exact: true });
     const total = panel.getByLabel("End time"), dt = panel.getByLabel("Time step");
     const method = panel.getByLabel("Method");
     const run = panel.getByRole("button", { name: "Run simulation" });
     const exportCsv = panel.getByRole("button", { name: "Export CSV" });
+    const exportOde = panel.getByRole("button", { name: "Download model" });
     const source = panel.getByLabel("ODE source", { exact: true });
     const upload = panel.getByLabel("Open a local ODE file");
     const status = panel.getByRole("status");
@@ -37,6 +39,13 @@ export async function checkMaps(page, panel, artifacts, browserName) {
         await iterations.fill(invalid);
         assert.equal(await iterations.evaluate(input => input.checkValidity()), false);
     }
+
+    await iterations.fill("100");
+    await run.click();
+    const henon100 = await downloadText(page, exportCsv);
+    assert.equal(trajectory(henon100, "T,X,Y").length, 101);
+    await fs.writeFile(path.join(artifacts, `${browserName}-henon-100.csv`), henon100);
+    await fs.writeFile(path.join(artifacts, `${browserName}-henon-100.ode`), await downloadText(page, exportOde));
 
     await iterations.fill("20");
     await run.click();
@@ -58,7 +67,7 @@ export async function checkMaps(page, panel, artifacts, browserName) {
         return columns.reduce((count, filled, x) => count + (filled && !columns[x - 1] ? 1 : 0), 0);
     });
     assert.ok(bands >= 4, `Expected separated Hénon points across the phase plot, found ${bands} blue bands`);
-    const ode = await downloadText(page, panel.getByRole("button", { name: "Download model" }));
+    const ode = await downloadText(page, exportOde);
     await fs.writeFile(path.join(artifacts, `${browserName}-henon-20.ode`), ode);
     for (const setting of ["total=20", "dt=1", "meth=discrete", "nout=1"]) {
         assert.match(ode, new RegExp(`(?:@\\s*|,)${setting}(?:,|$)`, "m"));
@@ -85,10 +94,32 @@ export async function checkMaps(page, panel, artifacts, browserName) {
     await source.fill("x(t+1)=y\ny(t+1)=-x\ninit x=1,y=0\naux weighted=x+2*y\ndone");
     await iterations.fill("8000");
     await run.click();
-    const orbit = trajectory(await downloadText(page, exportCsv), "T,X,Y,WEIGHTED");
+    const rotationCsv = await downloadText(page, exportCsv);
+    const orbit = trajectory(rotationCsv, "T,X,Y,WEIGHTED");
     assert.equal(orbit.length, 8001);
     const cycle = [[1, 0, 1], [0, -1, -2], [-1, 0, -1], [0, 1, 2]];
     for (const [i, row] of orbit.entries()) assert.deepEqual(row, [i, ...cycle[i % 4]]);
+    await fs.writeFile(path.join(artifacts, `${browserName}-rotation-8000.csv`), rotationCsv);
+    await fs.writeFile(path.join(artifacts, `${browserName}-rotation-8000.ode`), await downloadText(page, exportOde));
+    const vertical = panel.getByRole("combobox", { name: "Vertical axis" });
+    await vertical.selectOption({ label: "WEIGHTED" });
+    await iterations.fill("4");
+    await run.click();
+    await status.filter({ hasText: "5 samples" }).waitFor();
+    assert.equal(await vertical.locator("option:checked").textContent(), "WEIGHTED");
+
+    await source.fill("x(t+1)=x\ny(t+1)=y\ninit x=2,y=3\ndone");
+    await run.click();
+    const fixed = await downloadText(page, exportCsv);
+    assert.deepEqual(trajectory(fixed, "T,X,Y"), Array.from({ length: 5 }, (_, i) => [i, 2, 3]));
+    const palette = await page.locator("body").getAttribute("data-md-color-scheme");
+    for (const scheme of ["default", "slate"]) {
+        await setPalette(page, scheme);
+        const point = await paintedExtent(panel.locator("[data-orbit]"), scheme);
+        assert.ok(point.count >= 4, `missing discrete fixed point in ${scheme}`);
+    }
+    await setPalette(page, palette);
+    assert.equal(await downloadText(page, exportCsv), fixed);
 
     await source.fill("x(t+1)=2*x\ninit x=1\ndone");
     await iterations.fill("30");

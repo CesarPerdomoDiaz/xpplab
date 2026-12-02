@@ -222,7 +222,7 @@ for (const [name, engine, options, viewport] of [
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
         await checkStationary(page, panel, setPalette, downloadText);
-        await checkMaps(page, panel, artifacts, name);
+        await checkMaps(page, panel, artifacts, name, setPalette);
         assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
         console.log(`${name} passed plot selection, downloads, CVODE, limits and both themes with harmonic error ${maxError}`);

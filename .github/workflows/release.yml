@@ -432,7 +432,7 @@ jobs:
           export XPPLAB_DOCUMENTS="$work"
           # Check the mounted payload separately from the app process. This
           # proves the kernel mounted the filesystem without tracing fusermount.
-          timeout 30 "$appimage" --appimage-mount >mount.log 2>mount.err &
+          "$appimage" --appimage-mount >mount.log 2>mount.err &
           mount_job=$!
           trap 'kill "$mount_job" 2>/dev/null || true; wait "$mount_job" 2>/dev/null || true' EXIT
           for _ in {1..25}; do
@@ -484,10 +484,9 @@ jobs:
           $baseline = Join-Path $scratch 'XPPLab-0.2.0.exe'
           $release = 'https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0'
           Invoke-WebRequest "$release/XPPLab-Windows-x64.exe" -OutFile $baseline
-          $manifest = (Invoke-WebRequest "$release/SHA256SUMS").Content
-          if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
-          $match = [regex]::Match($manifest, '(?m)^([a-f0-9]{64})  XPPLab-Windows-x64\.exe\r?$')
-          if (!$match.Success -or (Get-FileHash $baseline).Hash -ne $match.Groups[1].Value) {
+          # Digest of the published v0.2.0 installer, release asset 808704487.
+          $baselineSha = '6e34a5368f964cbd0907cf1885759210e194e3da5a898eddfc0089445dee7b8a'
+          if ((Get-FileHash $baseline).Hash -ne $baselineSha) {
             throw 'Public baseline installer checksum mismatch'
           }
           $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
@@ -512,4 +511,4 @@ jobs:
             -LoadUserProfile -WindowStyle Hidden -RedirectStandardOutput $output -RedirectStandardError $errLog -PassThru
           if (-not $child.WaitForExit(480000)) { throw 'Windows acceptance test timed out' }
           Get-Content $output, $errLog
-          if ($child.ExitCode) { throw "Windows acceptance exited $($child.ExitCode)" }
+          if ($child.ExitCode -ne 0) { throw "Windows acceptance exited $($child.ExitCode)" }

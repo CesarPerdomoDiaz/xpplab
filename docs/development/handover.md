@@ -19,6 +19,52 @@ and narrow Firefox downloaded the logistic model and both 201-row CSVs.
 The original and edited trajectories end at 1.728350639 and 2.407212019.
 [Integration diff](https://github.com/CesarPerdomoDiaz/xpplab/compare/66142de...8872e60)
 
+### Scientific and experimental qualification
+
+The detuned phase issue was reproduced through the original C API. At
+`fd146af6a5d5e89e1d5d6a03477bb9487903fea1`, the shared drift retains
+the two roots for minimum-positive or maximum binary64 coupling. The
+classifier matched an independent polynomial oracle on 260 random grids
+and six signed boundary cases. At detuning `1e-100` the near-seam root
+was `2.5e-101` cycles. Independent reciprocal time and rate scalings
+from 2^-1020 to 2^1020 preserved the reduced trajectory. The original
+review records the reproduction and regression coverage.
+[Numerical review](https://github.com/CesarPerdomoDiaz/xpplab/pull/242#discussion_r4774648007)
+
+The discrete-map integration preserves the original `68fb6da` commit.
+Both local browsers and the hosted Linux job used a fresh Emscripten 4.0.20
+module. Short Hénon exports replayed exactly through 100 iterations.
+A periodic rotation matched all 8,001 rows including the auxiliary column.
+Stationary plots now have a graphical pixel test in both themes. Long
+chaotic Hénon trajectories have no cross-platform bitwise guarantee.
+[Stationary plot and read-only PR gate](https://github.com/CesarPerdomoDiaz/xpplab/pull/248) ·
+[Map integration](https://github.com/CesarPerdomoDiaz/xpplab/pull/249)
+
+The independent jLEMS reference produced 0, 5, 0 and 13 spikes on four
+single-cell inputs. Maximum spike-time and voltage differences were
+0.0095 ms and 0.0072 mV outside reset windows. The compiled evaluator
+matched the interpreter bit for bit before timing. For the 1,000-state
+nonlinear rational workload, median full-run times on the Windows
+workstation were 136.46 ms interpreted and 9.04 ms compiled. On the
+Ubuntu runner they were 100.52 ms and 6.31 ms. These are isolated
+experiments. The interpreter is the default.
+[Point-cell reference](https://github.com/CesarPerdomoDiaz/xpplab/pull/230) ·
+[Hosted evaluator measurements](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46947156878)
+
+The experimental AUTO comparison recorded both Floquet multipliers and
+the raw diagrams. Each native/WebAssembly pair found 49 steady and
+2,000 periodic points. Native Windows and WebAssembly gave different
+stability flags at periodic point 225 with the same label and type.
+Their two real multipliers straddled one. On Ubuntu the first stability
+disagreement was at point 224, where the currents already differed.
+The public browser lab continues to omit AUTO. The toolbox proof
+replayed a 701-value result to a byte-identical CSV. The separate JOSS
+draft still needs maintainer-confirmed authorship, affiliation and
+research-use evidence before a submission decision.
+[AUTO spectra](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46948742588) ·
+[Toolbox experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/226) ·
+[Manuscript](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+
 ## Cycle V
 
 A real lock on `python/xpplab/__init__.py` reproduced a false successful

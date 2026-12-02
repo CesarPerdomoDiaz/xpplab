@@ -39,6 +39,27 @@ def divergence(v, w):
     return -.5 - 2*w - 1.1*(dm*(v - 1) + m) - rate
 
 
+def trace_at_reported_peak(current, vmax, vmin, period):
+    """Integrate the raw sample for one reported period without imposing closure."""
+    initial = [vmax, recovery_at_speed(vmax, 0, current), 0.]
+
+    def rhs(t, state):
+        v, w, _ = state
+        dv, dw = field(v, w, current)
+        return [dv, dw, divergence(v, w)]
+
+    ivp = solve_ivp(rhs, (0, period), initial, method="DOP853", rtol=3e-12, atol=2e-14,
+                    max_step=period/64, t_eval=np.linspace(0, period, 1025))
+    if not ivp.success:
+        raise ValueError(f"Reported-peak initial-value problem failed: {ivp.message}")
+    excursion = vmax-vmin
+    final = ivp.y[:, -1]
+    minimum = float(min(ivp.y[0]))
+    return {"minimum_voltage": minimum, "minimum_error_fraction": abs(minimum-vmin)/excursion,
+            "closure_fraction": float(np.max(np.abs(final[:2]-initial[:2]))/excursion),
+            "log_determinant": float(final[2]), "determinant": float(np.exp(final[2]))}
+
+
 def orbit(current, vmax, vmin, period, *, coordinate="peak"):
     """Fix one physical coordinate and solve for the rest of the periodic orbit."""
     midpoint = (vmax + vmin)/2
@@ -200,10 +221,24 @@ def check_directory(directory):
                              reported_phase=[float(phase.real), float(phase.imag)],
                              reported_transverse=[float(transverse.real), float(transverse.imag)],
                              phase_error=float(abs(phase-1)), transverse_error=float(abs(transverse-mu)))
+                expected = mu
+                if coordinate == "peak" and distance <= 3e-7:
+                    # Near Hopf the printed current and peak can correspond
+                    # to different sides of the bifurcation. Check the trace
+                    # on the trajectory at the printed current and period.
+                    # Keep the fixed-peak periodic solve for the physical
+                    # stability resolution and record both comparisons.
+                    raw = trace_at_reported_peak(i, vmax, vmin, period)
+                    entry["raw_initial_value"] = raw
+                    expected = raw["determinant"]
+                    raw["reported_error"] = float(abs(transverse-expected))
+                    if not (raw["closure_fraction"] <= .01 and raw["minimum_error_fraction"] <= .01):
+                        raise ValueError("Reported-peak trajectory misses closure or minimum "
+                                         "by more than 1% of the voltage excursion")
                 # The phase estimate is a separate collocation diagnostic;
                 # AUTO's own rejection threshold for its residual is 0.05.
-                if abs(transverse-mu)>tolerance or abs(phase-1)>.001:
-                    raise ValueError(f"expected transverse {mu:.12g}, got {transverse!s}, phase {phase!s}")
+                if not (abs(transverse-expected)<=tolerance and abs(phase-1)<=.001):
+                    raise ValueError(f"expected {expected:.12g}, got transverse {transverse!s}, phase {phase!s}")
                 resolution = tolerance if coordinate == "period" and abs(row[2]) % 10 == 5 else 3e-7
                 if distance <= resolution:
                     entry["classification"] = "unresolved at the oracle comparison tolerance"

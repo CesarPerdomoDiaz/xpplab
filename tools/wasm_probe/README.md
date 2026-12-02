@@ -86,7 +86,11 @@ node tools/wasm_probe/check_auto_workers.mjs build/web/auto_probe.mjs engine/xpp
 
 The independent boundary-value solve compares physical cycles using
 current, voltage extrema and period. The fold check uses period to
-separate nearby cycles whose currents are nearly identical. Each real
-browser worker must reproduce the Node WebAssembly diagram and spectrum
+separate nearby cycles whose currents are nearly identical. Within
+3 × 10⁻⁷ of a unit transverse multiplier, the near-Hopf reference leaves
+stability unresolved. For those samples, a separate integration at the
+recorded current, peak and period checks the divergence integral, return
+to the starting state and minimum voltage. Each real browser worker
+must reproduce the Node WebAssembly diagram and spectrum
 files exactly. An ordinal difference can persist when the two engines
 sample different sides of a fold. The probe remains experimental.

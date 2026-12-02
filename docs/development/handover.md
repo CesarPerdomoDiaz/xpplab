@@ -58,12 +58,9 @@ stability flags at periodic point 225 with the same label and type.
 Their two real multipliers straddled one. On Ubuntu the first stability
 disagreement was at point 224, where the currents already differed.
 The public browser lab continues to omit AUTO. The toolbox proof
-replayed a 701-value result to a byte-identical CSV. The separate JOSS
-draft still needs maintainer-confirmed authorship, affiliation and
-research-use evidence before a submission decision.
+replayed a 701-value result to a byte-identical CSV.
 [AUTO spectra](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46948742588) ·
-[Toolbox experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/226) ·
-[Manuscript](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+[Toolbox experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/226)
 
 ## Cycle V
 
@@ -203,10 +200,7 @@ handoff and restart verification. Production trust is disabled.
 [Updater tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46323145059)
 
 The [XPPAUT 8.4.2 briefing](upstream-842.md) compares the upstream tag and
-the original 8.0 import. The JOSS draft now distinguishes the published
-0.2.0 evidence from later work. The manuscript and version DOI remain
-for maintainer review and archive preparation.
-[JOSS draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+the original 8.0 import.
 
 ## Cycle IV
 
@@ -297,9 +291,7 @@ the wheel includes `xpplab/builder.py`.
 
 The revised compiled-engine proposal uses the reproducible interpreter
 profiles and keeps the measured gain from banded CVODE separate from the
-future code-generation experiment. The paper and toolbox proposal are
-in a maintainer review draft. [Compiled-engine design](../design/compiled-engine.md) ·
-[Academic draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+future code-generation experiment. [Compiled-engine design](../design/compiled-engine.md)
 
 ## Cycle III
 

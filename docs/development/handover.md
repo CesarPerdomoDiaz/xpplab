@@ -31,6 +31,15 @@ from 2^-1020 to 2^1020 preserved the reduced trajectory. The original
 review records the reproduction and regression coverage.
 [Numerical review](https://github.com/CesarPerdomoDiaz/xpplab/pull/242#discussion_r4774648007)
 
+The numerical fix merged as `58ae2bc16cfcb9c6540894ef2d9e94d12df5e69a`.
+A subsequent review found a representable near-seam root whose polynomial
+evaluation rounded to zero 2.6% early. On the combined builder head
+`6cf78e62577a61657368a17be5e232859dc91214`, two independent decimal
+oracles checked 90 and 180 signed cases. All agreed within one binary64
+ULP. This measures roots of the sampled cubic. Two distinct roots closer
+than the public phase coordinate can resolve can still print identically.
+[Follow-up regression](https://github.com/CesarPerdomoDiaz/xpplab/pull/236#discussion_r4775045628)
+
 The discrete-map integration preserves the original `68fb6da` commit.
 Both local browsers and the hosted Linux job used a fresh Emscripten 4.0.20
 module. Short Hénon exports replayed exactly through 100 iterations.
@@ -40,6 +49,11 @@ chaotic Hénon trajectories have no cross-platform bitwise guarantee.
 [Stationary plot and read-only PR gate](https://github.com/CesarPerdomoDiaz/xpplab/pull/248) ·
 [Map integration](https://github.com/CesarPerdomoDiaz/xpplab/pull/249) ·
 [Final hosted browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46952421020)
+
+The browser fixes merged as `0ab247d555fcf497b4904b5da18a77d04f14f016`
+and `c0c54b76bd2855cdcb5ad79b871f05c85000a5a2`. The latter contained the
+original map commit and its tree matched the locally qualified browser
+integration, `efca48d66d42c2523aa6c78f9564819282db2260`.
 
 The API 26 builder at `cae01634` includes the API 25 phase functions and
 guards renames against XPPAUT's own built-in symbols. An independent
@@ -52,6 +66,12 @@ The installer check ran 80 assertions. Production trust remains disabled.
 [Builder](https://github.com/CesarPerdomoDiaz/xpplab/pull/236) ·
 [Signed handoff](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46954069523) ·
 [Installer recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46954057600)
+
+The subsequent builder revision also accounts for whitespace inside
+XPPAUT names and numeric exponents when checking references and rewriting
+calls. Source undo and numerical equality passed independently on ten
+whitespace fixtures. Desktop replay now puts generated model files in
+each case's own working directory.
 
 The independent jLEMS reference produced 0, 5, 0, 13 and 0 spikes on five
 single-cell inputs. At `af70f741` the 0.001 ms membrane time constant

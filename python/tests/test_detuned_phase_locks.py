@@ -1,5 +1,6 @@
 import math
 import sys
+from decimal import Decimal, localcontext
 from fractions import Fraction
 
 import numpy as np
@@ -71,6 +72,34 @@ def test_weak_detuning_resolves_near_seam_root(model, detuning):
     expected = detuning / 4
     assert abs(locks["locked"][0] - expected) <= math.ulp(expected)
     check_locks(locks, [expected, .5], [1, -1])
+
+
+@pytest.mark.parametrize("multiplicity,grid", [(2, [0, 1, 0, 1]), (3, [0, 1, 6, 1])])
+@pytest.mark.parametrize("units", [1, 3, 5])
+def test_subnormal_detuning_resolves_grazing_seam(model, multiplicity, grid, units):
+    detuning = units * math.ulp(0.)
+    with localcontext() as context:
+        context.prec = 200
+        delta = Decimal.from_float(detuning)
+        if multiplicity == 2:
+            # H(p) = 48*p² - 128*p³. The cubic correction to this
+            # root is smaller than one binary64 ulp for these detunings.
+            expected = float((delta / 48).sqrt())
+        else:
+            # This grid has H(p) = (4*p)³ on the first segment.
+            expected = float(context.power(delta, Decimal(1)/3) / 4)
+    for sign in [-1, 1]:
+        for scale in [1., 2.**600]:
+            locks = model.phase_locks(interaction(grid), strength=sign*scale,
+                                      detuning=sign*scale*detuning)
+            assert abs(locks["locked"][0] - expected) <= math.ulp(expected)
+            assert locks["stability"][0] == sign
+            if multiplicity == 2:
+                # The two roots around .5 share its binary64 coordinate.
+                # The last root is reported inside the half-open cycle.
+                np.testing.assert_array_equal(locks["locked"][1:4],
+                                              [.5, .5, math.nextafter(1., 0.)])
+                np.testing.assert_array_equal(locks["stability"][1:4], [-sign, sign, -sign])
 
 
 def test_interaction_scale_outside_binary64_with_finite_physical_drift(model):

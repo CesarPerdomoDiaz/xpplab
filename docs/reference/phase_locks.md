@@ -63,6 +63,11 @@ zero linear slope, including a tangency at the locking threshold.
 The lock list and the sampled curve occupy independent columns of the
 same CSV. Unused cells contain NaN.
 
+The table stores phases as binary64 values in `[0, 1)`. Two distinct
+crossings extremely close to half a cycle can both round to 0.5. Their
+separate rows retain their stability signs. A crossing just below one
+cycle that would round to 1 is reported at the largest value below 1.
+
 ## More about
 
 A negative drift slope at a lock draws nearby phases toward it. A positive

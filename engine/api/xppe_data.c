@@ -737,7 +737,7 @@ typedef struct {
 } DriftCubic;
 
 static int drift_segment(const PhaseDrift *drift, int k, DriftCubic polynomial[2], int *exponent);
-static double drift_polynomial(const DriftCubic polynomial[2], double s, double *bound);
+static double drift_polynomial(const DriftCubic polynomial[2], double s, int *exponent, double *bound);
 
 static ScaledVelocity binary_parts(double value) {
   ScaledVelocity result;
@@ -818,7 +818,7 @@ static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data
     int k = (int)grid;
     if (k < 0) k += d->n;
     if (drift_segment(d, k, polynomial, &exponent)) {
-      double value = drift_polynomial(polynomial, u - grid, NULL);
+      double value = drift_polynomial(polynomial, u - grid, &exponent, NULL);
       double velocity = scalbn(value, exponent + d->time_exponent);
       if (isfinite(velocity) && (velocity != 0 || value == 0)) {
         dydt->data[0] = velocity;
@@ -932,7 +932,7 @@ done:
    a polynomial to isolate all of its roots, including hidden crossings
    between nodes of equal sign. Work in a local unit interval. */
 static double drift_polynomial(const DriftCubic polynomial[2], double s,
-                                    double *bound) {
+                               int *exponent, double *bound) {
   /* Evaluate from the nearest endpoint to retain small endpoint velocities
      near a grazing lock, including in the segment across the period seam. */
   const DriftCubic *p = &polynomial[0];
@@ -941,6 +941,30 @@ static double drift_polynomial(const DriftCubic polynomial[2], double s,
     s = 1 - s;
   }
   double magnitude = ((fabs(p->a)*s + fabs(p->b))*s + fabs(p->c))*s + fabs(p->d);
+  DriftCubic scaled;
+  if (s > 0 && magnitude < DBL_MIN / (DBL_EPSILON * DBL_EPSILON)) {
+    /* A subnormal Horner product can round away both the value and the
+       compensation before cancellation with a small endpoint velocity.
+       Write s = t*2^e and evaluate P(s)/2^common at the normal t. Choose
+       the unit from the four monomials before forming their products. */
+    int e, common = INT_MIN;
+    s = frexp(s, &e);
+    double coeff[] = {p->d, p->c, p->b, p->a};
+    for (int j = 0; j < 4; ++j) {
+      if (coeff[j] == 0) continue;
+      int power = ilogb(fabs(coeff[j])) + j*e;
+      if (power > common) common = power;
+    }
+    if (common == INT_MIN) {
+      if (bound) *bound = 0;
+      return 0;
+    }
+    for (int j = 0; j < 4; ++j) coeff[j] = scalbn(coeff[j], j*e - common);
+    scaled = (DriftCubic){coeff[3], coeff[2], coeff[1], coeff[0]};
+    p = &scaled;
+    if (exponent) *exponent += common;
+    magnitude = ((fabs(p->a)*s + fabs(p->b))*s + fabs(p->c))*s + fabs(p->d);
+  }
   if (bound) *bound = magnitude;
   double value = ((p->a * s + p->b) * s + p->c) * s + p->d;
   if (fabs(value) > 16 * DBL_EPSILON * magnitude || s == 0) return value;
@@ -984,20 +1008,19 @@ static int drift_partitions(const DriftCubic *p, double cuts[4]) {
 }
 
 static double drift_crossing(const DriftCubic polynomial[2], double lo,
-                             double hi, double flo, double fhi) {
+                             double hi, double flo) {
   /* A lock can be arbitrarily close to phase zero. Stop at adjacent
      binary64 coordinates rather than imposing a fixed absolute phase grid. */
   for (;;) {
     double mid = lo + (hi - lo) / 2;
-    if (mid == lo || mid == hi) return fabs(flo) <= fabs(fhi) ? lo : hi;
-    double fm = drift_polynomial(polynomial, mid, NULL);
+    if (mid == lo || mid == hi) return mid;
+    double fm = drift_polynomial(polynomial, mid, NULL, NULL);
     if (fm == 0) return mid;
     if ((fm < 0) == (flo < 0)) {
       lo = mid;
       flo = fm;
     } else {
       hi = mid;
-      fhi = fm;
     }
   }
 }
@@ -1045,7 +1068,7 @@ static int segment_locks(const DriftCubic polynomial[2], int n, int k, PhaseLock
   values[0] = l;
   values[nc-1] = r;
   for (int j = 1; j < nc-1; ++j) {
-    double bound, f = drift_polynomial(polynomial, cuts[j], &bound);
+    double bound, f = drift_polynomial(polynomial, cuts[j], NULL, &bound);
     /* A repeated root gives a stationary value of zero to rounding error.
        Apply this test only at stationary points, never to ordinary nodes. */
     values[j] = fabs(f) <= 16 * DBL_EPSILON * DBL_EPSILON * bound ? 0 : f;
@@ -1057,7 +1080,7 @@ static int segment_locks(const DriftCubic polynomial[2], int n, int k, PhaseLock
       root = cuts[j];
       stability = j == 0 ? (m0 < 0) - (m0 > 0) : 0;
     } else if (g != 0 && (f < 0) != (g < 0)) {
-      root = drift_crossing(polynomial, cuts[j], cuts[j+1], f, g);
+      root = drift_crossing(polynomial, cuts[j], cuts[j+1], f);
       stability = f > 0 ? 1 : -1;
     } else {
       continue;

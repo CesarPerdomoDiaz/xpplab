@@ -289,6 +289,22 @@ def test_function_builder_refuses_shadowing_and_invalid_signatures():
         assert draft.source_bytes == b"done\n"
 
 
+@pytest.mark.parametrize("name", ["sIn", "cos", "EXP", "pi", "IF", "Normal", "ran", "min",
+                                  "arg1", "Arg20", "t", "mouse_vy", "BESSELIS"])
+def test_builtin_rename_or_insert_preserves_draft_and_undo(name):
+    with xs.ModelBuilder("rate(q)=q*q\nx'=RATE(x)\ninit x=.1\ndone\n") as draft:
+        assert draft.rename("function", "rate", "time")
+        before = draft.source_bytes
+        revision = draft._engine.call("xppe_model_revision", draft._source)
+        with pytest.raises(xs.EngineError):
+            draft.rename("function", "time", name)
+        with pytest.raises(xs.EngineError):
+            draft.insert(f"{name}(q)=q")
+        assert draft.source_bytes == before
+        assert draft._engine.call("xppe_model_revision", draft._source) == revision
+        assert draft.undo() and draft.text.startswith("rate(q)=q*q\n")
+
+
 @pytest.mark.parametrize(
     "declarations, handwritten",
     [

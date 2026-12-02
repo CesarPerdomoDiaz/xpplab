@@ -54,6 +54,9 @@ Select **Function** and enter a name with its argument list, such as
 names. It preserves the signature when editing the body. A rename
 refuses a matching local argument so it cannot change a function's
 scope. Renaming a function updates the definition and its recognized calls.
+Choose a name distinct from XPPAUT's built-in functions, constants, time
+variable and argument slots. These names are checked before a structured
+insert or rename changes the draft.
 Use the source editor to change its arguments.
 
 ## Examples

@@ -72,6 +72,17 @@ static bool symbol_name(XppOdeSpan name) {
   return name.start < name.end && name.end - name.start <= SOURCE_NAME_MAX;
 }
 
+static bool reserved_symbol(const char *text, XppOdeSpan word) {
+  static const char *const names[] = {
+    /* Time and the named constants installed by init_rpn(). */
+    "t", "pi", "mouse_x", "mouse_y", "mouse_vx", "mouse_vy",
+#include "parser_symbols.inc"
+  };
+  for (size_t i = 0; i < sizeof names / sizeof *names; ++i)
+    if (word_is(text, word, names[i])) return true;
+  return false;
+}
+
 static size_t physical_end(const char *bytes, size_t length, size_t start) {
   const char *newline = memchr(bytes + start, '\n', length - start);
   return newline ? (size_t)(newline - bytes) + 1 : length;
@@ -595,6 +606,8 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
   }
   if (shape_ok) {
     XppOdeSpan symbol = r.fields[0].name;
+    if (kind != XPP_ODE_OPTION && symbol.start < symbol.end &&
+        reserved_symbol(declaration, symbol)) shape_ok = false;
     memcpy(name, declaration + symbol.start, symbol.end - symbol.start);
   }
   free(r.items);
@@ -820,7 +833,7 @@ XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revis
   Cursor old = {name, 0, strlen(name)}, next = {replacement, 0, strlen(replacement)};
   if (!symbol_name(read_name(&old)) || old.pos != old.end ||
       !symbol_name(read_name(&next)) || next.pos != next.end ||
-      word_is(replacement, (XppOdeSpan){0, next.end}, "t")) return XPP_ODE_EDIT_INVALID;
+      reserved_symbol(replacement, (XppOdeSpan){0, next.end})) return XPP_ODE_EDIT_INVALID;
 
   References refs = {0};
   XppOdeEditResult result = rename_references(source, kind, name, replacement, &refs);

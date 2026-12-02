@@ -85,7 +85,9 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
       echo_line(a, "b.expression(%zu, %s)", line, echo_str(value, quoted, sizeof quoted));
     } else if (name) {
       char key[80], number[180];
-      echo_line(a, "b.%s(**{%s: %s})", kind == XPPE_SOURCE_PARAMETER ? "par" : "init",
+      const char *method = kind == XPPE_SOURCE_CONSTANT ? "number" :
+                           kind == XPPE_SOURCE_PARAMETER ? "par" : "init";
+      echo_line(a, "b.%s(**{%s: %s})", method,
                 echo_str(name, key, sizeof key), echo_str(value, number, sizeof number));
     } else {
       echo_line(a, "b.%s()", redo ? "redo" : "undo");
@@ -143,12 +145,14 @@ bool app_builder_manage(App *a, const char *kind, const char *name, const char *
     [XPPE_SOURCE_DIFFERENTIAL] = "ode", [XPPE_SOURCE_MAP] = "map", [XPPE_SOURCE_FIXED] = "fixed",
     [XPPE_SOURCE_AUXILIARY] = "aux", [XPPE_SOURCE_PARAMETER] = "par", [XPPE_SOURCE_INITIAL] = "init",
     [XPPE_SOURCE_OPTION] = "option", [XPPE_SOURCE_SOLVE] = "solve",
+    [XPPE_SOURCE_CONSTANT] = "number",
+    [XPPE_SOURCE_FUNCTION] = "function",
   };
   int index;
   for (index = 0; index < (int)(sizeof kinds / sizeof *kinds); ++index)
     if (kinds[index] && !strcmp(kinds[index], kind)) break;
   if (index == (int)(sizeof kinds / sizeof *kinds)) {
-    app_log(a, "error: choose ode, map, fixed, aux, par, init, option or solve");
+    app_log(a, "error: choose ode, map, fixed, aux, par, init, option, solve, number or function");
     return false;
   }
   if (!app_builder_sync(a)) return false;

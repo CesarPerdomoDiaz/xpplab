@@ -10,7 +10,7 @@ from . import _engine as E
 from .model import Model
 
 _KINDS = ("other", "blank", "comment", "done", "trailer", "ode", "map",
-          "fixed", "aux", "par", "init", "option", "algebraic", "solve")
+          "fixed", "aux", "par", "init", "option", "algebraic", "solve", "number", "function")
 
 
 class _Item(NamedTuple):
@@ -183,6 +183,26 @@ class ModelBuilder:
         """
         return self._scalar("init", values)
 
+    def number(self, **values: float | str) -> bool:
+        r"""Change one existing numeric constant without reformatting the source.
+
+        Args:
+            **values: one constant name and its new decimal value or spelling.
+
+        Returns:
+            True if the numeric spelling changed.
+
+        Examples:
+            >>> with xs.ModelBuilder("number k=2\nx'=-k*x\ndone\n") as b:
+            ...     _ = b.number(k=3)
+            ...     print(b.text.splitlines()[0])
+            number k=3
+
+        See also:
+            [`par`][xpplab.ModelBuilder.par] changes a parameter.
+        """
+        return self._scalar("number", values)
+
     def expression(self, line: int, expression: str) -> bool:
         r"""Replace the right-hand side of an expression at a source line.
 
@@ -242,7 +262,7 @@ class ModelBuilder:
 
         Args:
             kind: ``ode``, ``map``, ``par``, ``init``, ``aux``, ``fixed``,
-                ``option`` or ``solve``.
+                ``option``, ``solve``, ``number`` or ``function``.
             name: Name to remove. Matching ignores case.
 
         Returns:
@@ -270,7 +290,8 @@ class ModelBuilder:
         r"""Rename a definition and the references the builder can identify.
 
         Args:
-            kind: ``ode``, ``map``, ``par``, ``aux``, ``fixed`` or ``solve``.
+            kind: ``ode``, ``map``, ``par``, ``aux``, ``fixed``, ``solve``,
+                ``number`` or ``function``.
             name: Existing declaration name.
             new_name: Destination spelling. Matching ignores case.
 

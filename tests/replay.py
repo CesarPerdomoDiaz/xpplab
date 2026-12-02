@@ -90,6 +90,13 @@ CASES = [
         "builder insert z'=-z", "builder insert init z=1", "builder remove ode Z", "builder undo", "builder redo",
         "builder rename ode X statex", "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("builder_function", "lecar.ode", [
+        "new blank", "builder insert number k=1", "builder insert rate(q)=-k*q",
+        "builder insert x'=r ate(x)", "builder insert init x=1", "builder insert @ total=1",
+        "builder number k 2", "builder expression 2 -2*k*q", "builder rename number k gain",
+        "builder rename function rate decay",
+        "builder undo", "builder redo",
+        "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("synchronization", "tests/models/sync_clock.ode", [
         "set total=4.1887902047863905 dt=0.010471975511965976", "run", "prc stored",
         "phase_model X'-X; Y'-Y",
@@ -534,7 +541,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
              "--frames", "8", "--log", str(log)]
     problems = []
     try:
-        env = dict(os.environ, XPPLAB_DOCUMENTS=str(d)) if name in {"builder_template", "builder_blank"} else None
+        env = dict(os.environ, XPPLAB_DOCUMENTS=str(d))
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            errors="replace", env=env)
         if r.returncode != 0:
@@ -611,6 +618,10 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             problems.append("the new template's edited copy is incorrect")
         if edited.is_file():
             exported.append(edited)
+    if name in {"builder_blank", "builder_function"}:
+        drafts = list((d / "XPP Lab").glob("blank-untitled-*.ode"))
+        if len(drafts) != 1 or drafts[0].read_bytes() != b"done\n":
+            problems.append("the original blank draft must be created in this session's documents")
     if name == "builder_blank":
         edited = d / "edited.ode"
         expected = b"statex'=-k*statex\npar k=2\ninit statex=3\n@ total=1\naux square=statex*statex\ndone\n"
@@ -625,7 +636,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         q = p.with_name(p.stem + ".app" + p.suffix)
         p.replace(q)
         renamed.append((q, p))
-    env = dict(os.environ, PYTHONPATH=str(ROOT / "python" / "src"),
+    env = dict(os.environ, XPPLAB_DOCUMENTS=str(d), PYTHONPATH=str(ROOT / "python" / "src"),
                MPLBACKEND="Agg")
     if engine:
         env["XPPLAB_ENGINE"] = str(engine)

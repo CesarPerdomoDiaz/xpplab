@@ -1,6 +1,7 @@
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import xpplab as xs
@@ -214,3 +215,191 @@ def test_edit_map_expression_and_reject_unsupported_source():
         with draft.model() as model:
             run = model.run()
             assert run["X"][-1] == pytest.approx(4.0 ** -run["T"][-1])
+
+
+def test_functions_constants_and_residuals_are_lossless():
+    with xs.ModelBuilder(b"# original\r\ndone\r\n") as draft:
+        for declaration in ("number k=1", "rate(q) = -k*q", "x'=rate(x)",
+                            "init x=1", "@ total=1", "@ dt=.01"):
+            assert draft.insert(declaration)
+        assert [item.kind for item in draft.items] == [
+            "comment", "number", "function", "ode", "init", "option", "option", "done",
+        ]
+        original = draft.source_bytes
+        assert draft.number(k="2.0")
+        assert draft.expression(3, "-2*k*q")
+        assert draft.rename("number", "k", "gain")
+        assert b"rate(q) = -2*gain*q\r\n" in draft.source_bytes
+        for _ in range(3):
+            assert draft.undo()
+        assert draft.source_bytes == original
+        for _ in range(3):
+            assert draft.redo()
+        with draft.model() as model:
+            assert model.run()["X"][-1] == pytest.approx(0.01831564, abs=2e-6)
+        with pytest.raises(xs.EngineError, match="refers"):
+            draft.remove("number", "gain")
+
+    with xs.ModelBuilder("x'=y\nsolv y=1\n0=y-x\ndone\n") as draft:
+        assert draft.expression(3, "y-2*x")
+        assert draft.text == "x'=y\nsolv y=1\n0=y-2*x\ndone\n"
+        assert draft.undo()
+        assert draft.text == "x'=y\nsolv y=1\n0=y-x\ndone\n"
+
+
+def test_function_management_preserves_calls_and_rejects_ambiguous_names():
+    raw = b"# keep\r\nrate(q) = -2*q\r\nx'=RATE(x)\r\ninit x=1\r\ndone\r\n"
+    with xs.ModelBuilder(raw) as draft:
+        for operation, diagnostic in (
+                (lambda: draft.remove("function", "rate"), "refers"),
+                (lambda: draft.rename("function", "rate", "q"), "ambiguous"),
+                (lambda: draft.rename("function", "rate", "x"), "ambiguous")):
+            with pytest.raises(xs.EngineError, match=diagnostic):
+                operation()
+            assert draft.source_bytes == raw
+        assert draft.rename("function", "rate", "decay")
+        expected = raw.replace(b"rate(q)", b"decay(q)").replace(b"RATE(x)", b"decay(x)")
+        assert draft.source_bytes == expected
+        with draft.model() as renamed, xs.Model.from_text(raw.decode()) as original:
+            np.testing.assert_array_equal(renamed.run()["X"], original.run()["X"])
+        assert draft.undo() and draft.source_bytes == raw
+        assert draft.redo() and draft.source_bytes == expected
+        assert draft.expression(3, "-x")
+        assert draft.remove("function", "decay")
+        assert b"decay" not in draft.source_bytes
+        assert draft.undo() and draft.undo() and draft.source_bytes == expected
+    with xs.ModelBuilder("f(q)=q\nx'=f\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="ambiguous"):
+            draft.rename("function", "f", "g")
+
+
+def test_guarded_edits_follow_xppaut_whitespace_and_preserve_unrelated_source():
+    raw = (b"# rate stays here\r\nrate(q)=-q\r\nnumber e=2\r\n"
+           b"x'=R \tA te (r a\tt e(x)) + 1 e - 3\r\ninit x=1\r\ndone\r\n")
+    with xs.ModelBuilder(raw) as draft:
+        revision = draft._engine.call("xppe_model_revision", draft._source)
+        with pytest.raises(xs.EngineError, match="refers"):
+            draft.remove("function", "rate")
+        assert draft.source_bytes == raw
+        assert draft._engine.call("xppe_model_revision", draft._source) == revision
+        assert draft.rename("function", "rate", "f")
+        expected = raw.replace(b"rate(q)", b"f(q)").replace(b"R \tA te ", b"f ").replace(b"r a\tt e(", b"f(")
+        assert draft.source_bytes == expected
+        with draft.model() as renamed, xs.Model.from_text(raw.decode()) as original:
+            np.testing.assert_array_equal(renamed.run()["X"], original.run()["X"])
+        assert draft.undo() and draft.source_bytes == raw
+        assert draft.redo() and draft.source_bytes == expected
+        assert draft.remove("number", "e")  # the split scientific exponent is numeric
+        assert b"1 e - 3" in draft.source_bytes
+
+
+def test_function_builder_refuses_shadowing_and_invalid_signatures():
+    raw = b"par gain=2\nx'=-gain*x\nrate(gain)=-gain\ndone\n"
+    with xs.ModelBuilder(raw) as draft:
+        for name, replacement in (("gain", "rate2"), ("x", "gain")):
+            kind = "par" if name == "gain" else "ode"
+            with pytest.raises(xs.EngineError, match="ambiguous"):
+                draft.rename(kind, name, replacement)
+        assert draft.source_bytes == raw
+    with xs.ModelBuilder() as draft:
+        for declaration in ("f(q,Q)=q", "f(a,b,c,d,e,f,g,h,i,j)=a",
+                            "g(q,)=q", "number rate=1/3", "number rate=1e999"):
+            with pytest.raises(xs.EngineError, match="supported declaration"):
+                draft.insert(declaration)
+        assert draft.source_bytes == b"done\n"
+
+
+@pytest.mark.parametrize("name", ["sIn", "cos", "EXP", "pi", "IF", "Normal", "ran", "min",
+                                  "arg1", "Arg20", "t", "mouse_vy", "BESSELIS"])
+def test_builtin_rename_or_insert_preserves_draft_and_undo(name):
+    with xs.ModelBuilder("rate(q)=q*q\nx'=RATE(x)\ninit x=.1\ndone\n") as draft:
+        assert draft.rename("function", "rate", "time")
+        before = draft.source_bytes
+        revision = draft._engine.call("xppe_model_revision", draft._source)
+        with pytest.raises(xs.EngineError):
+            draft.rename("function", "time", name)
+        with pytest.raises(xs.EngineError):
+            draft.insert(f"{name}(q)=q")
+        assert draft.source_bytes == before
+        assert draft._engine.call("xppe_model_revision", draft._source) == revision
+        assert draft.undo() and draft.text.startswith("rate(q)=q*q\n")
+
+
+@pytest.mark.parametrize(
+    "declarations, handwritten",
+    [
+        (
+            ("x'=-a*x", "par a=.5", "init x=2", "@ total=4", "@ dt=.01"),
+            "par a=.5\ninit x=2\nx'= -a*x\n@ total=4,dt=.01\n",
+        ),
+        (
+            ("x'=r*x*(1-x/k)", "par r=1", "par k=10", "init x=1",
+             "aux half=x/2", "@ total=5", "@ dt=.01"),
+            "par r=1,k=10\ninit x=1\nx'= r*x*(1-x/k)\naux half=x/2\n@ total=5,dt=.01\n",
+        ),
+        (
+            ("x(t+1)=r*x*(1-x)", "par r=2", "init x=.25",
+             "@ meth=discrete", "@ dt=1", "@ total=10"),
+            "par r=2\ninit x=.25\nx(t+1)= r*x*(1-x)\n@ meth=discrete,dt=1,total=10\n",
+        ),
+        (
+            ("v'=v-v^3/3-w+i", "w'=eps*(v+a-b*w)", "par i=.5", "par a=.7",
+             "par b=.8", "par eps=.08", "init v=-1", "init w=1",
+             "@ total=40", "@ dt=.05"),
+            "v'=v-v^3/3-w+i\nw'=eps*(v+a-b*w)\npar i=.5,a=.7,b=.8,eps=.08\n"
+            "init v=-1,w=1\n@ total=40,dt=.05\n",
+        ),
+        (
+            ("x'=-y", "init x=3", "solv y=1", "solve z=0", "0=y+z-2", "0=y-z",
+             "aux yout=y", "aux zout=z", "@ total=2", "@ dt=.01", "@ newt_tol=1e-9"),
+            "init x=3\nx'= -y\nsolv y=1\nsolve z=0\n0=y+z-2\n0=y-z\n"
+            "aux yout=y\naux zout=z\n@ total=2,dt=.01,newt_tol=1e-9\n",
+        ),
+        (
+            ("x'=y", "y'=-spring(x)", "number strength=1", "spring(q)=strength*q",
+             "init x=1", "init y=0", "@ total=5", "@ dt=.01"),
+            "number strength=1\nspring(q) = strength*q\nx'=y\ny'=-spring(x)\n"
+            "init x=1,y=0\n@ total=5,dt=.01\n",
+        ),
+    ],
+    ids=["decay", "logistic", "map", "fitzhugh-nagumo", "algebraic", "harmonic"],
+)
+def test_structural_edits_preserve_model_family_dynamics(declarations, handwritten):
+    with xs.ModelBuilder(b"# source\r\ndone\r\n") as draft:
+        for declaration in declarations:
+            assert draft.insert(declaration)
+        expected = ("\r\n".join(("# source", *declarations, "done")) + "\r\n").encode()
+        assert draft.source_bytes == expected
+        assert draft.insert("number proberate=3")
+        assert draft.insert("aux probeaux=proberate")
+        with pytest.raises(xs.EngineError, match="refers"):
+            draft.remove("number", "proberate")
+        assert draft.rename("number", "proberate", "probeunit")
+        assert draft.undo() and draft.redo()
+        assert draft.remove("aux", "probeaux")
+        assert draft.remove("number", "probeunit")
+        assert draft.source_bytes == expected
+        with draft.model() as edited, xs.Model.from_text(handwritten + "done\n") as original:
+            left, right = edited.run(), original.run()
+            assert left.columns == right.columns
+            for column in left.columns:
+                np.testing.assert_array_equal(left[column], right[column])
+
+
+def test_opaque_model_family_keeps_scalar_edits_and_rejects_structural_edits():
+    source = xs.example("lecar.ode")
+    with xs.ModelBuilder.from_file(source) as draft:
+        expected = draft.source_bytes
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.insert("number probeunit=3")
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.rename("par", "iapp", "drive")
+        assert draft.source_bytes == expected
+        assert draft.par(iapp=.12)
+        with draft.model() as edited, xs.load(source) as original:
+            left, right = edited.run(), original.run(iapp=.12)
+            assert left.columns == right.columns
+            for column in left.columns:
+                np.testing.assert_array_equal(left[column], right[column])
+        assert draft.undo()
+        assert draft.source_bytes == expected

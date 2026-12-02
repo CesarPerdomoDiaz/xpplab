@@ -93,7 +93,9 @@ int xppe_model_item(const XppeModelSource *source, size_t index, XppeSourceItem 
     [XPP_ODE_INITIAL] = XPPE_SOURCE_INITIAL,
     [XPP_ODE_OPTION] = XPPE_SOURCE_OPTION,
     [XPP_ODE_RESIDUAL] = XPPE_SOURCE_RESIDUAL,
-    [XPP_ODE_SOLVE] = XPPE_SOURCE_SOLVE
+    [XPP_ODE_SOLVE] = XPPE_SOURCE_SOLVE,
+    [XPP_ODE_CONSTANT] = XPPE_SOURCE_CONSTANT,
+    [XPP_ODE_FUNCTION] = XPPE_SOURCE_FUNCTION
   };
   if (!out || index >= xppe_model_items(source))
     return refused(XPPE_ERR_RANGE, "no source item with that index");
@@ -150,9 +152,13 @@ static int record_edit(XppeModelSource *source, XppOdePatch *patch) {
 int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
                            int kind, const char *name, const char *value) {
   if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
-  if (kind != XPPE_SOURCE_PARAMETER && kind != XPPE_SOURCE_INITIAL)
-    return edit_status(XPP_ODE_EDIT_INVALID);
-  XppOdeKind declaration = kind == XPPE_SOURCE_PARAMETER ? XPP_ODE_PARAMETER : XPP_ODE_INITIAL;
+  XppOdeKind declaration;
+  switch (kind) {
+    case XPPE_SOURCE_PARAMETER: declaration = XPP_ODE_PARAMETER; break;
+    case XPPE_SOURCE_INITIAL: declaration = XPP_ODE_INITIAL; break;
+    case XPPE_SOURCE_CONSTANT: declaration = XPP_ODE_CONSTANT; break;
+    default: return edit_status(XPP_ODE_EDIT_INVALID);
+  }
   XppOdePatch *patch;
   XppOdeEditResult planned = xpp_ode_scalar_patch(source->view, revision, declaration, name, value, &patch);
   return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
@@ -199,6 +205,8 @@ static const XppOdeKind types[] = {
   [XPPE_SOURCE_FIXED] = XPP_ODE_FIXED, [XPPE_SOURCE_AUXILIARY] = XPP_ODE_AUXILIARY,
   [XPPE_SOURCE_PARAMETER] = XPP_ODE_PARAMETER, [XPPE_SOURCE_INITIAL] = XPP_ODE_INITIAL,
   [XPPE_SOURCE_OPTION] = XPP_ODE_OPTION, [XPPE_SOURCE_SOLVE] = XPP_ODE_SOLVE,
+  [XPPE_SOURCE_CONSTANT] = XPP_ODE_CONSTANT,
+  [XPPE_SOURCE_FUNCTION] = XPP_ODE_FUNCTION,
 };
 
 int xppe_model_remove(XppeModelSource *source, uint64_t revision, int kind, const char *name) {

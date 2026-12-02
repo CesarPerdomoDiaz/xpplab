@@ -72,6 +72,17 @@ static bool symbol_name(XppOdeSpan name) {
   return name.start < name.end && name.end - name.start <= SOURCE_NAME_MAX;
 }
 
+static bool reserved_symbol(const char *text, XppOdeSpan word) {
+  static const char *const names[] = {
+    /* Time and the named constants installed by init_rpn(). */
+    "t", "pi", "mouse_x", "mouse_y", "mouse_vx", "mouse_vy",
+#include "parser_symbols.inc"
+  };
+  for (size_t i = 0; i < sizeof names / sizeof *names; ++i)
+    if (word_is(text, word, names[i])) return true;
+  return false;
+}
+
 static size_t physical_end(const char *bytes, size_t length, size_t start) {
   const char *newline = memchr(bytes + start, '\n', length - start);
   return newline ? (size_t)(newline - bytes) + 1 : length;
@@ -195,6 +206,31 @@ static bool list_fields(Reader *r, Cursor c, bool options) {
   return false; /* dangling separator */
 }
 
+static bool function_arguments(Cursor *c) {
+  XppOdeSpan arguments[9];
+  size_t count = 0;
+  skip_space(c);
+  if (take(c, ")")) return false;
+  do {
+    skip_space(c);
+    XppOdeSpan name = read_name(c);
+    if (!symbol_name(name) || count == sizeof arguments / sizeof *arguments) return false;
+    for (size_t i = 0; i < count; ++i) {
+      XppOdeSpan previous = arguments[i];
+      size_t size = name.end - name.start;
+      if (previous.end - previous.start != size) continue;
+      size_t j = 0;
+      while (j < size && ascii_lower(c->bytes[previous.start + j]) ==
+                         ascii_lower(c->bytes[name.start + j])) ++j;
+      if (j == size) return false;
+    }
+    arguments[count++] = name;
+    skip_space(c);
+    if (take(c, ")")) return true;
+  } while (take(c, ","));
+  return false;
+}
+
 static XppOdeKind statement(Reader *r, Cursor c) {
   XppOdeKind kind = XPP_ODE_FIXED;
   XppOdeSpan name = {c.pos, c.pos};
@@ -212,6 +248,8 @@ static XppOdeKind statement(Reader *r, Cursor c) {
       if (word_is(c.bytes, name, "par") || word_is(c.bytes, name, "param") ||
           word_is(c.bytes, name, "params") || word_is(c.bytes, name, "parameter"))
         return list_fields(r, c, false) ? XPP_ODE_PARAMETER : XPP_ODE_OPAQUE;
+      if (word_is(c.bytes, name, "number"))
+        return list_fields(r, c, false) ? XPP_ODE_CONSTANT : XPP_ODE_OPAQUE;
       if (word_is(c.bytes, name, "init") || word_is(c.bytes, name, "initial"))
         return list_fields(r, c, false) ? XPP_ODE_INITIAL : XPP_ODE_OPAQUE;
       if (word_is(c.bytes, name, "aux")) {
@@ -231,6 +269,9 @@ static XppOdeKind statement(Reader *r, Cursor c) {
       kind = XPP_ODE_MAP;
     } else if (take(&c, "(0)")) {
       kind = XPP_ODE_INITIAL;
+    } else if (take(&c, "(")) {
+      if (!function_arguments(&c)) return XPP_ODE_OPAQUE;
+      kind = XPP_ODE_FUNCTION;
     }
     if (!symbol_name(name)) return XPP_ODE_OPAQUE;
     skip_space(&c);
@@ -423,6 +464,7 @@ static bool opaque_scalar_declaration(const XppOdeSource *source, XppOdeSpan spa
   if (take(&line, "#include")) return true;
   /* XPPAUT classifies command declarations by their first letter. A
    * declaration the reader could not split may override a visible field. */
+  if (kind == XPP_ODE_CONSTANT) return command_prefix(line, "n");
   if (command_prefix(line, kind == XPP_ODE_PARAMETER ? "p" : "i")) return true;
   if (kind == XPP_ODE_PARAMETER) return false;
   XppOdeSpan target = read_name(&line);
@@ -471,7 +513,7 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
   if (!patch) return XPP_ODE_EDIT_INVALID;
   *patch = NULL;
   if (!source || !name || !replacement ||
-      (kind != XPP_ODE_PARAMETER && kind != XPP_ODE_INITIAL))
+      (kind != XPP_ODE_PARAMETER && kind != XPP_ODE_INITIAL && kind != XPP_ODE_CONSTANT))
     return XPP_ODE_EDIT_INVALID;
   Cursor symbol = {name, 0, strlen(name)};
   if (!symbol_name(read_name(&symbol)) || symbol.pos != symbol.end)
@@ -524,7 +566,8 @@ XppOdeEditResult xpp_ode_expression_patch(const XppOdeSource *source, uint64_t r
     if (item.first_line > first_line) break;
     if (item.first_line != first_line) continue;
     if (item.kind == XPP_ODE_DIFFERENTIAL || item.kind == XPP_ODE_MAP ||
-        item.kind == XPP_ODE_FIXED || item.kind == XPP_ODE_AUXILIARY)
+        item.kind == XPP_ODE_FIXED || item.kind == XPP_ODE_AUXILIARY ||
+        item.kind == XPP_ODE_FUNCTION || item.kind == XPP_ODE_RESIDUAL)
       return replace_span(source, revision, source->fields[item.first_field].value,
                           item.source.end - item.source.start, replacement, size, patch);
     break;
@@ -553,7 +596,8 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
   bool parsed = read_items(&r, declaration, length);
   XppOdeKind kind = r.item_count == 1 ? r.items[0].kind : XPP_ODE_OPAQUE;
   bool shape_ok = parsed && kind >= XPP_ODE_DIFFERENTIAL && r.field_count == 1;
-  if (shape_ok && (kind == XPP_ODE_PARAMETER || kind == XPP_ODE_INITIAL)) {
+  if (shape_ok && (kind == XPP_ODE_PARAMETER || kind == XPP_ODE_INITIAL ||
+                   kind == XPP_ODE_CONSTANT)) {
     XppOdeSpan value = r.fields[0].value;
     char *end;
     shape_ok = value.end - value.start <= SOURCE_NUMBER_MAX &&
@@ -562,6 +606,8 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
   }
   if (shape_ok) {
     XppOdeSpan symbol = r.fields[0].name;
+    if (kind != XPP_ODE_OPTION && symbol.start < symbol.end &&
+        reserved_symbol(declaration, symbol)) shape_ok = false;
     memcpy(name, declaration + symbol.start, symbol.end - symbol.start);
   }
   free(r.items);
@@ -602,13 +648,21 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
   return *patch ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NO_MEMORY;
 }
 
+/* XPPAUT removes whitespace before compiling a formula. Walk its logical
+ * characters while keeping physical byte offsets for lossless edit patches. */
+static void advance_formula(Cursor *c) {
+  c->pos++;
+  while (c->pos < c->end && strchr(" \t\r\n\v\f", peek(*c))) c->pos++;
+}
+
 static void skip_number(Cursor *c) {
-  while (digit(peek(*c)) || peek(*c) == '.') c->pos++;
+  while (digit(peek(*c)) || peek(*c) == '.') advance_formula(c);
   Cursor exponent = *c;
-  if (!take(&exponent, "e")) return;
-  if (peek(exponent) == '+' || peek(exponent) == '-') exponent.pos++;
+  if (ascii_lower(peek(exponent)) != 'e') return;
+  advance_formula(&exponent);
+  if (peek(exponent) == '+' || peek(exponent) == '-') advance_formula(&exponent);
   if (!digit(peek(exponent))) return;
-  while (digit(peek(exponent))) exponent.pos++;
+  while (digit(peek(exponent))) advance_formula(&exponent);
   *c = exponent;
 }
 
@@ -617,12 +671,20 @@ static bool next_reference(Cursor *c, const char *name, XppOdeSpan *reference) {
     char first = peek(*c);
     if (digit(first) || first == '.') skip_number(c);
     else if (ascii_letter(first)) {
-      XppOdeSpan word = read_name(c);
-      if (name_matches(c->bytes, word, name)) {
+      XppOdeSpan word = {c->pos, c->pos};
+      const char *wanted = name;
+      bool matches = true;
+      do {
+        if (!*wanted || ascii_lower(peek(*c)) != ascii_lower(*wanted)) matches = false;
+        if (*wanted) wanted++;
+        word.end = c->pos + 1;
+        advance_formula(c);
+      } while (ascii_letter(peek(*c)) || digit(peek(*c)) || peek(*c) == '_');
+      if (matches && !*wanted) {
         *reference = word;
         return true;
       }
-    } else c->pos++;
+    } else advance_formula(c);
   }
   return false;
 }
@@ -645,7 +707,7 @@ XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revis
                                     XppOdeKind kind, const char *name, XppOdePatch **patch) {
   if (!patch) return XPP_ODE_EDIT_INVALID;
   *patch = NULL;
-  if (!source || !name || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_SOLVE ||
+  if (!source || !name || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_FUNCTION ||
       kind == XPP_ODE_RESIDUAL) return XPP_ODE_EDIT_INVALID;
   Cursor symbol = {name, 0, strlen(name)};
   XppOdeSpan word = read_name(&symbol);
@@ -746,6 +808,11 @@ static XppOdeEditResult rename_references(const XppOdeSource *source, XppOdeKind
         named_initial = true;
         if (!remember_reference(refs, f.name)) return XPP_ODE_EDIT_NO_MEMORY;
       }
+      if (item.kind == XPP_ODE_FUNCTION) {
+        XppOdeSpan arguments = {f.name.end, f.value.start};
+        if (expression_uses(source->bytes, arguments, name) ||
+            expression_uses(source->bytes, arguments, replacement)) return XPP_ODE_EDIT_AMBIGUOUS;
+      }
       Cursor value = {source->bytes, f.value.start, f.value.end};
       XppOdeSpan reference;
       if (!same_symbol && expression_uses(source->bytes, f.value, replacement))
@@ -753,7 +820,8 @@ static XppOdeEditResult rename_references(const XppOdeSource *source, XppOdeKind
       while (next_reference(&value, name, &reference)) {
         Cursor following = value;
         skip_space(&following);
-        if (peek(following) == '(' || peek(following) == '\'') return XPP_ODE_EDIT_AMBIGUOUS;
+        if ((peek(following) == '(') != (kind == XPP_ODE_FUNCTION) || peek(following) == '\'')
+          return XPP_ODE_EDIT_AMBIGUOUS;
         if (item.kind == XPP_ODE_OPTION && !(state &&
             (word_is(source->bytes, f.name, "xp") || word_is(source->bytes, f.name, "yp") ||
              word_is(source->bytes, f.name, "zp") || word_is(source->bytes, f.name, "poivar"))))
@@ -763,8 +831,10 @@ static XppOdeEditResult rename_references(const XppOdeSource *source, XppOdeKind
     }
     if (refs->count != before && new_size > old_size) {
       size_t line = item.source.end - item.source.start;
+      for (size_t j = before; j < refs->count; ++j)
+        line -= refs->spans[j].end - refs->spans[j].start;
       if (line > SOURCE_DECLARATION_MAX || refs->count - before >
-          (SOURCE_DECLARATION_MAX - line) / (new_size - old_size)) return XPP_ODE_EDIT_INVALID;
+          (SOURCE_DECLARATION_MAX - line) / new_size) return XPP_ODE_EDIT_INVALID;
     }
   }
   return found ? XPP_ODE_EDIT_OK : XPP_ODE_EDIT_NOT_FOUND;
@@ -775,13 +845,13 @@ XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revis
                                     XppOdePatch **patch) {
   if (!patch) return XPP_ODE_EDIT_INVALID;
   *patch = NULL;
-  if (!source || !name || !replacement || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_SOLVE ||
+  if (!source || !name || !replacement || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_FUNCTION ||
       declaration_scope(kind) != XPP_ODE_FIXED || kind == XPP_ODE_RESIDUAL)
     return XPP_ODE_EDIT_INVALID;
   Cursor old = {name, 0, strlen(name)}, next = {replacement, 0, strlen(replacement)};
   if (!symbol_name(read_name(&old)) || old.pos != old.end ||
       !symbol_name(read_name(&next)) || next.pos != next.end ||
-      word_is(replacement, (XppOdeSpan){0, next.end}, "t")) return XPP_ODE_EDIT_INVALID;
+      reserved_symbol(replacement, (XppOdeSpan){0, next.end})) return XPP_ODE_EDIT_INVALID;
 
   References refs = {0};
   XppOdeEditResult result = rename_references(source, kind, name, replacement, &refs);
@@ -790,7 +860,9 @@ XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revis
     return result;
   }
   size_t start = refs.spans[0].start, end = refs.spans[refs.count - 1].end;
-  size_t preserved = end - start - old.end * refs.count;
+  size_t preserved = end - start;
+  for (size_t i = 0; i < refs.count; ++i)
+    preserved -= refs.spans[i].end - refs.spans[i].start;
   if (refs.count > (SIZE_MAX - preserved) / next.end) {
     free(refs.spans);
     return XPP_ODE_EDIT_NO_MEMORY;

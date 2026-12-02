@@ -19,6 +19,15 @@ async function setPalette(page, scheme) {
     }, scheme);
 }
 
+async function downloadText(page, button) {
+    const downloaded = page.waitForEvent("download");
+    await button.click();
+    return fs.readFile(await (await downloaded).path(), "utf8");
+}
+
+const selectedLabel = select => select.locator("option:checked").textContent();
+const canvasImage = canvas => canvas.evaluate(element => element.toDataURL());
+
 for (const [name, engine, options, viewport] of [
     ["chrome", chromium, { channel: "chrome" }, { width: 1366, height: 900 }],
     ["firefox", firefox, {}, { width: 393, height: 850 }],
@@ -29,14 +38,27 @@ for (const [name, engine, options, viewport] of [
         page.setDefaultTimeout(12000);
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
+        let workers = 0;
+        page.on("worker", () => { ++workers; });
         await page.goto(url);
         const panel = page.locator("#xpplab-browser");
         const status = panel.getByRole("status");
-        await panel.getByRole("button", { name: "Run simulation" }).press("Enter");
+        const run = panel.getByRole("button", { name: "Run simulation" });
+        const model = panel.getByRole("combobox", { name: "Model", exact: true });
+        const exportCsv = panel.getByRole("button", { name: "Export CSV" });
+        const downloadModel = panel.getByRole("button", { name: "Download model" });
+        const first = panel.getByRole("combobox", { name: "First time series", exact: true });
+        const second = panel.getByRole("combobox", { name: "Second time series", exact: true });
+        const horizontal = panel.getByRole("combobox", { name: "Horizontal axis", exact: true });
+        const vertical = panel.getByRole("combobox", { name: "Vertical axis", exact: true });
+        const plotControls = [first, second, horizontal, vertical];
+        const selectedColumns = () => Promise.all(plotControls.map(selectedLabel));
+        const timePlot = panel.locator("[data-time]");
+        const orbit = panel.locator("[data-orbit]");
+        await run.press("Enter");
         await status.filter({ hasText: "401 samples" }).waitFor({ timeout: 12000 });
-        let downloaded = page.waitForEvent("download");
-        await panel.getByRole("button", { name: "Export CSV" }).click();
-        const csv = await fs.readFile(await (await downloaded).path(), "utf8");
+        assert.deepEqual(await selectedColumns(), ["X", "Y", "X", "Y"]);
+        const csv = await downloadText(page, exportCsv);
         const [header, ...rows] = csv.trim().split("\n");
         assert.equal(header, "T,X,Y");
         assert.equal(rows.length, 401);
@@ -64,12 +86,63 @@ for (const [name, engine, options, viewport] of [
         }
         await setPalette(page, palette);
 
-        await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("pendulum");
+        await model.selectOption("lorenz");
+        await run.click();
+        await status.filter({ hasText: "401 samples" }).waitFor();
+        const lorenzCsv = await downloadText(page, exportCsv);
+        const [lorenzHeader, ...lorenzRows] = lorenzCsv.trim().split("\n");
+        assert.equal(lorenzHeader, "T,X,Y,Z");
+        assert.equal(lorenzRows.length, 401);
+        // First RK4 step from the shipped classic at dt=0.05, as printed by native XPPAUT.
+        const firstStep = lorenzRows[1].split(",").map(Number);
+        for (const [col, expected] of [0.05, 1.2914491, 2.3939333, 0.96345562].entries()) {
+            assert.ok(Math.abs(firstStep[col] - expected) < 1e-6, `Lorenz first step, column ${col}`);
+        }
+        const xValues = lorenzRows.map(row => Number(row.split(",")[1]));
+        assert.ok(Math.min(...xValues) < -10 && Math.max(...xValues) > 10, "Lorenz run did not visit both lobes");
+        const initialWorkers = workers;
+        const initialTimePlot = await canvasImage(timePlot);
+        const initialOrbit = await canvasImage(orbit);
+        await first.selectOption({ label: "Z" });
+        await second.selectOption({ label: "None" });
+        await horizontal.selectOption({ label: "Z" });
+        await vertical.selectOption({ label: "X" });
+        assert.match(await panel.locator("[data-series]").textContent(), /\bZ\b/);
+        assert.doesNotMatch(await panel.locator("[data-series]").textContent(), /\bY\b/);
+        assert.match(await panel.locator("[data-phase]").textContent(), /\bZ\b.*\bX\b/);
+        const singleSeriesPlot = await canvasImage(timePlot);
+        assert.ok(singleSeriesPlot !== initialTimePlot, "Lorenz time series did not redraw");
+        assert.ok(await canvasImage(orbit) !== initialOrbit, "Lorenz phase portrait did not redraw");
+        await second.selectOption({ label: "Z" });
+        assert.ok(await canvasImage(timePlot) === singleSeriesPlot, "duplicate selection drew a second curve");
+        await second.selectOption({ label: "None" });
+        assert.equal(await downloadText(page, exportCsv), lorenzCsv);
+        assert.equal(workers, initialWorkers, "plot changes launched a new worker");
+        for (const control of plotControls) {
+            const bounds = await control.boundingBox();
+            assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width + 1);
+        }
+        await panel.getByLabel("r", { exact: true }).fill("27");
+        await run.click();
+        await status.filter({ hasText: "401 samples" }).waitFor();
+        assert.deepEqual(await selectedColumns(), ["Z", "None", "Z", "X"]);
+        assert.ok(await downloadText(page, exportCsv) !== lorenzCsv, "changing r did not change the trajectory");
+
+        await panel.getByLabel("r", { exact: true }).fill("28");
+        await panel.getByLabel("End time").fill("40");
+        await panel.getByLabel("Time step").fill("0.01");
+        await run.click();
+        await status.filter({ hasText: "4001 samples" }).waitFor();
+        await horizontal.selectOption({ label: "X" });
+        await vertical.selectOption({ label: "Z" });
+        await panel.locator("[data-plots]").screenshot({ path: path.join(artifacts, `${name}-lorenz.png`) });
+
+        await model.selectOption("pendulum");
+        await panel.getByLabel("End time").fill("20");
+        await panel.getByLabel("Time step").fill("0.05");
         await panel.getByLabel("damping", { exact: true }).fill("0.3");
         await panel.getByLabel("Method").selectOption("cvode");
-        downloaded = page.waitForEvent("download");
-        await panel.getByRole("button", { name: "Download model" }).click();
-        const ode = await fs.readFile(await (await downloaded).path(), "utf8");
+        const ode = await downloadText(page, downloadModel);
         assert.match(ode, /^par damping=0\.3$/m);
         assert.match(ode, /,meth=cvode,/);
 
@@ -78,14 +151,14 @@ for (const [name, engine, options, viewport] of [
             section.querySelector('button[name="cancel"]').click();
         });
         await status.filter({ hasText: "Simulation cancelled." }).waitFor();
-        await panel.getByRole("button", { name: "Run simulation" }).click();
+        await run.click();
         await status.filter({ hasText: "401 samples · Nonlinear pendulum" }).waitFor({ timeout: 12000 });
         const bounds = await panel.boundingBox();
         assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= viewport.width + 1);
         await panel.screenshot({ path: path.join(artifacts, `${name}-pendulum.png`) });
 
         await panel.getByLabel("Time step").fill("0.0001");
-        await panel.getByRole("button", { name: "Run simulation" }).click();
+        await run.click();
         await status.filter({ hasText: "Use at least one" }).waitFor();
         const localTraffic = [];
         page.context().on("request", request => {
@@ -93,7 +166,7 @@ for (const [name, engine, options, viewport] of [
                 localTraffic.push(request.url());
             }
         });
-        await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("custom");
+        await model.selectOption("custom");
         await panel.getByLabel("End time").fill("2");
         await panel.getByLabel("Time step").fill("0.05");
         await panel.getByLabel("Method").selectOption("rungekutta");
@@ -106,13 +179,13 @@ for (const [name, engine, options, viewport] of [
         await status.filter({ hasText: "The model loaded successfully" }).waitFor();
         assert.match(await panel.locator("[data-model-values]").innerText(), /rate = 0\.5/i);
         assert.match(await panel.locator("[data-model-values]").innerText(), /X = 2/i);
-        const run = panel.getByRole("button", { name: "Run simulation" });
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
-        assert.equal(await panel.locator("[data-orbit]").isVisible(), false);
-        downloaded = page.waitForEvent("download");
-        await panel.getByRole("button", { name: "Export CSV" }).click();
-        const [localHeader, ...localRows] = (await fs.readFile(await (await downloaded).path(), "utf8")).trim().split("\n");
+        assert.equal(await orbit.isVisible(), true);
+        assert.deepEqual(await selectedColumns(), ["X", "None", "X", "DBL"]);
+        await first.selectOption({ label: "DBL" });
+        assert.match(await panel.locator("[data-series]").textContent(), /\bDBL\b/);
+        const [localHeader, ...localRows] = (await downloadText(page, exportCsv)).trim().split("\n");
         assert.equal(localHeader, "T,X,DBL");
         assert.equal(localRows.length, 41);
         for (const row of localRows) {
@@ -120,12 +193,16 @@ for (const [name, engine, options, viewport] of [
             assert.ok(Math.abs(x - 2 * Math.exp(-0.5 * t)) < 2e-5);
             assert.equal(dbl, 2 * x);
         }
-        downloaded = page.waitForEvent("download");
-        await panel.getByRole("button", { name: "Download model" }).click();
-        const exported = await fs.readFile(await (await downloaded).path(), "utf8");
+        const exported = await downloadText(page, downloadModel);
         assert.match(exported, /total=2,dt=0\.05/);
         assert.doesNotMatch(exported, /total=60/);
         const text = panel.getByLabel("ODE source", { exact: true });
+        await text.fill("q'=-q\ninit q=1\ndone\n");
+        await run.click();
+        await status.filter({ hasText: "41 samples · Local model" }).waitFor();
+        assert.equal(await orbit.isVisible(), false);
+        for (const control of plotControls) assert.equal(await control.isVisible(), false);
+        assert.match(await panel.locator("[data-series]").textContent(), /\bQ\b/);
         await text.fill("#include https://example.invalid/local-source-marker\nx'=0\ndone\n");
         await inspect.click();
         await status.filter({ hasText: "Includes are unavailable" }).waitFor();
@@ -142,7 +219,7 @@ for (const [name, engine, options, viewport] of [
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
         assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
-        console.log(`${name} passed CVODE, downloads, limits and both themes with harmonic error ${maxError}`);
+        console.log(`${name} passed plot selection, downloads, CVODE, limits and both themes with harmonic error ${maxError}`);
     } finally {
         await browser.close();
     }

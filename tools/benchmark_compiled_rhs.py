@@ -12,12 +12,23 @@ from time import perf_counter
 from benchmark_engine import generate
 
 
-def measure(probe, compiler, count):
+def fixture(workload, count):
+    source = generate("chain-rk4", count).replace("=8*(", "=gain*(")
+    if workload == "rational":
+        for i in range(count):
+            term = f"-0.3*u{i}\n"
+            source = source.replace(term, f"-0.3*u{i}/(1+u{i}*u{i})+0.05*t/(1+t)\n")
+    elif workload == "zero-denominator":
+        # XPPAUT substitutes 2.23E-15 for either sign of zero.
+        source = "u0'=gain*2.23e-15/(u0-u0)\ninit u0=0\n@ total=1,dt=.01,meth=rungekutta\ndone\n"
+    return "par gain=8\n" + source
+
+
+def measure(probe, compiler, count, workload):
     with TemporaryDirectory(prefix="xpplab-rhs-") as work:
         work = Path(work)
         model = work / "diffusion.ode"
-        text = generate("chain-rk4", count).replace("=8*(", "=gain*(")
-        model.write_text("par gain=8\n" + text, encoding="ascii")
+        model.write_text(fixture(workload, count), encoding="ascii")
         source = work / "kernel.c"
         start = perf_counter()
         generated = subprocess.check_output([probe, "emit", model], cwd=work)
@@ -43,7 +54,7 @@ def measure(probe, compiler, count):
             if any(sample["rows"] != metrics["rows"] for sample in samples):
                 raise RuntimeError(f"{mode} memory run stored a different number of rows")
             metrics[f"{mode}_peak_kib"] = median(sample["peak_kib"] for sample in samples)
-        return {**metrics, "emit_s": emit_seconds, "compiler_s": compile_seconds,
+        return {**metrics, "workload": workload, "emit_s": emit_seconds, "compiler_s": compile_seconds,
                 "kernel_bytes": library.stat().st_size,
                 "break_even_runs": setup / saved if saved > 0 else None}
 
@@ -58,10 +69,10 @@ def main():
     result = {
         "compiler": compiler,
         "platform": system(),
-        "workload": "RK4 diffusion with a run-time gain parameter",
         "numerical_check": "Bit-identical raw RHS at 202 sampled states, every saved state and the full trajectory",
-        "measurements": [measure(options.probe.resolve(), options.compiler, count)
-                         for count in (10, 100, 1000)],
+        "measurements": [measure(options.probe.resolve(), options.compiler, count, workload)
+                         for workload in ("diffusion", "rational") for count in (10, 100, 1000)],
+        "division_by_zero": measure(options.probe.resolve(), options.compiler, 1, "zero-denominator"),
         "10000_states": "outside the bundled XPPAUT build's 5000-state limit",
     }
     report = json.dumps(result, indent=2) + "\n"

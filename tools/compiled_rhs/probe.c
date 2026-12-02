@@ -61,9 +61,12 @@ static int emit_equation(const int *code, int equation) {
       printf("    double v%d = vars[%d];\n", next, index);
     } else if (type == CONTYPE && index >= 0 && index < MAXPAR) {
       printf("    double v%d = params[%d];\n", next, index);
-    } else if (type == FUN2TYPE && index >= 0 && index < 3 && depth >= 2) {
+    } else if (type == FUN2TYPE && index >= 0 && index <= 3 && depth >= 2) {
       int right = stack[--depth], left = stack[--depth];
       if (index == 1) printf("    double v%d = v%d - v%d;\n", next, left, right);
+      /* Match eval_rpn's division-by-zero convention in parserslow2.c. */
+      else if (index == 3) printf("    double v%d = v%d / (v%d == 0.0 ? 2.23E-15 : v%d);\n",
+                                  next, left, right, right);
       else printf("    double v%d = v%d %c v%d;\n", next, right, operations[index], left);
     } else {
       return 0;

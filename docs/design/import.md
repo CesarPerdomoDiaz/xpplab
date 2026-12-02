@@ -132,10 +132,26 @@ file. For MCP, install `xpplab[mcp,sbml]` and pass the local path to
 `import_sbml`. The returned `.ode` path works in the desktop Editor and in
 the other MCP model tools. An existing output file is preserved.
 
-For NeuroML, prepare a separate scope and test process against jLEMS
-for a single supported point-cell type. Validate declared units,
-initial values, inputs and reset behavior before broadening coverage.
-The LEMS dynamics are the reference. [NeuroML and LEMS](https://docs.neuroml.org/Userdocs/NeuroMLv2AndLEMS.html)
+The experimental NeuroML converter has a separate jLEMS comparison for one
+point-cell type. Run `python tools/compare_neuroml_iaf.py JAR` with the
+jNeuroML 0.14.0 distribution. The reference uses the original LEMS cell,
+network input and spike event recorder. It checks a slow membrane with
+subthreshold and repetitive firing, and a faster membrane with a negative
+input and a reset below the resting potential. A fifth case checks a
+1 pF, 1 µS membrane with a 0.001 ms time constant. The five reference runs
+produced 0, 5, 0, 13 and 0 spikes. With a 0.0002 ms reference step and
+0.01 ms XPPAUT output spacing, spike times differed by at most 0.0095 ms.
+Outside the 0.02 ms windows around voltage resets, the largest difference
+was 0.0072 mV. A coarser 0.001 ms reference step gave 0.054 mV on the
+deep-reset case. The converter keeps its 0.01 ms output spacing and takes
+at least 20 RK4 steps per membrane time constant. For suprathreshold
+currents it also resolves the fastest possible rise from the initial
+and reset voltages. Inputs requiring over 256 steps per output interval
+receive a diagnostic. In the short-time-constant case, 200 internal steps
+per output interval covered the full 100 ms and matched jLEMS within
+0.00000055 mV. The comparison verifies all 10,001 XPPAUT timestamps
+before evaluating spikes or voltages. Other cell types require separate comparisons.
+[jNeuroML reference distribution](https://github.com/NeuroML/jNeuroML/releases/tag/v0.14.0)
 
 
 ## Conventions
@@ -260,6 +276,26 @@ cases (which are not time courses).
 
 ### NeuroML: what is realistic
 
+The experimental importer qualifies a single standalone NeuroML 2
+`iafCell`. It generates an ordinary XPPAUT model using mV, ms and pA.
+The constant injected current is an explicit caller input. XPPAUT's
+upward threshold event resets the voltage and counts spikes. The
+fixture passed the official 2.3.1 XSD and checked the complete
+subthreshold voltage trace and five spike times against the analytic
+solution. See the [official iafCell definition](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#iafcell)
+and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd23606e683eaa0dd58dd2c3b2a7ed58/Schemas/NeuroML2/NeuroML_v2.3.1.xsd).
+
+| NeuroML 2.3.1 construct | Experimental result |
+| --- | --- |
+| Isolated `iafCell` with finite electrical quantities and initial and reset voltages below threshold | Converted and checked against analytic voltage and spike times. |
+| Initial voltage at or above threshold | Refused because this requires matching the semantics of an event at initialization. |
+| Refractory cells, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
+| Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
+
+The `tools/compare_neuroml_iaf.py` reference script exercises
+the qualified cell. Additional cell types require their own reference models.
+The experiment has no public desktop, CLI or Python import entry point.
+
 NeuroML 2 is the XML layer; the behaviour of its components is defined in
 LEMS, a second language in which each *ComponentType* has parameters, state
 variables, derived variables and `OnCondition` events. The question is how
@@ -275,11 +311,11 @@ morphology parts) are `iafCell`, `iafTauCell`, `iafRefCell`,
 `iafTauRefCell`, `izhikevichCell`, `izhikevich2007Cell`, `adExIaFCell`,
 `fitzHughNagumoCell`, `hindmarshRose1984Cell` and `pinskyRinzelCA3Cell`, and
 the conductance-based `cell` with `channelDensity` over `ionChannelHH`
-channels. The converter implements *these by name*, each as a template that
-mirrors its LEMS definition, and refuses any `ComponentType` the file
-defines itself with the message `custom LEMS component type <name>`.
+channels. A future converter could implement these by name using a template
+for each LEMS definition. The current isolated converter accepts only
+`iafCell` and refuses user-defined component types.
 
-**Imported (point cells):**
+**Proposed future point-cell scope**
 
 - the abstract cells above: their equations, and for those with a reset
   (`OnCondition v > thresh`) a `global` line (see Events);

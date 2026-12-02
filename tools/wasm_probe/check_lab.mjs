@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { checkFirstModel } from "./check_first_model.mjs";
+import { checkStationary } from "./check_stationary.mjs";
 
 const [url, modules, artifacts] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
@@ -219,6 +220,7 @@ for (const [name, engine, options, viewport] of [
         await text.fill(exported);
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
+        await checkStationary(page, panel, setPalette, downloadText);
         assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
         console.log(`${name} passed plot selection, downloads, CVODE, limits and both themes with harmonic error ${maxError}`);

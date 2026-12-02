@@ -1,0 +1,37 @@
+name: Browser lab acceptance
+
+on:
+  pull_request:
+    paths:
+      - ".github/actions/browser-acceptance/**"
+      - ".github/workflows/browser-acceptance.yml"
+      - ".github/workflows/docs.yml"
+      - "CMakeLists.txt"
+      - "cli/**"
+      - "cmake/**"
+      - "docs/**"
+      - "engine/**"
+      - "examples/classics/**"
+      - "mkdocs.yml"
+      - "pyproject.toml"
+      - "python/**"
+      - "tools/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/browser-acceptance

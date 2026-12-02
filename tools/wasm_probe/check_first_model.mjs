@@ -58,10 +58,14 @@ export async function checkFirstModel(page, labUrl, artifacts, browserName) {
 
     await page.getByRole("link", { name: "logistic growth lesson", exact: true }).click();
     await page.waitForURL(lesson.href, { waitUntil: "commit" });
-    await page.goto(new URL("?lesson=unknown", labUrl).href, { waitUntil: "commit" });
+    // The local engine and lab controls can start while the optional equation renderer is unavailable.
+    const mathJax = "**/mathjax@*/es5/*";
+    await page.route(mathJax, route => route.abort());
+    await page.goto(new URL("?lesson=unknown", labUrl).href, { waitUntil: "domcontentloaded" });
     await picker.locator('option[value="harmonic"]').waitFor({ state: "attached" });
     assert.equal(await picker.inputValue(), "harmonic");
     assert.equal(await panel.getByRole("button", { name: "Run simulation" }).isEnabled(), true);
     assert.equal(await panel.getByRole("button", { name: "Export CSV" }).isDisabled(), true);
     assert.deepEqual(await page.pageErrors(), []);
+    await page.unroute(mathJax);
 }

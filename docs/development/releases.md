@@ -13,7 +13,11 @@ Record the features included, test runs and package hashes in the handover.
 3. Verify the candidate's source CI, the release workflow and the exact
    packages. Download its `release-assets` artifact. Compare
    `SOURCE_COMMIT` with the Actions head and intended tag commit, and
-   verify every package against `SHA256SUMS`.
+   verify every package against `SHA256SUMS`. The release workflow also
+   verifies the archived digests, runs the AppImage from a FUSE mount and
+   installs the archived Windows package under a fresh standard user over
+   the public 0.2.0 installer. Require those jobs and the separate
+   fault-injected Windows installer recovery job to pass for the same source.
 4. After merging the tested source, render the public notes from those
    same packages with `python tools/release_assets.py DIST --tag vVERSION`.
    Verify that the checksum manifest still matches. Stage the release with

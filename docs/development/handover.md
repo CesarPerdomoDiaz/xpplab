@@ -1,5 +1,105 @@
 # Development handover
 
+## December integration review
+
+The published release is [0.2.0](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0).
+The package acceptance below applies to the earlier 0.3.0 source
+`58a95a59d57fb3149019a8875f11d94ff94c723b`. Subsequent source changes
+require their own artifact digests, operating-system checks, numerical
+references and installer runs before release.
+
+The integration at `8872e60ff993bcecb65ecb1056bd7637c57d39cb` includes the
+model terminator diagnostic, browser trajectory selectors and Lorenz preset,
+logistic lesson, and fixed SBML reaction conversion factors. On that source
+834 Python tests passed, 50 desktop sessions replayed exactly, and 187
+goldens matched with ten expected no-output cases. All 246 eligible SBML
+cases matched their references. The Windows installer test skipped on that
+build. A subsequent live check of its Pages deployment in desktop Chrome
+and narrow Firefox downloaded the logistic model and both 201-row CSVs.
+The original and edited trajectories end at 1.728350639 and 2.407212019.
+[Integration diff](https://github.com/CesarPerdomoDiaz/xpplab/compare/66142de...8872e60)
+
+### Scientific and experimental qualification
+
+The detuned phase issue was reproduced through the original C API. At
+`fd146af6a5d5e89e1d5d6a03477bb9487903fea1`, the shared drift retains
+the two roots for minimum-positive or maximum binary64 coupling. The
+classifier matched an independent polynomial oracle on 260 random grids
+and six signed boundary cases. At detuning `1e-100` the near-seam root
+was `2.5e-101` cycles. Independent reciprocal time and rate scalings
+from 2^-1020 to 2^1020 preserved the reduced trajectory. The original
+review records the reproduction and regression coverage.
+[Numerical review](https://github.com/CesarPerdomoDiaz/xpplab/pull/242#discussion_r4774648007)
+
+The numerical fix merged as `58ae2bc16cfcb9c6540894ef2d9e94d12df5e69a`.
+A subsequent review found a representable near-seam root whose polynomial
+evaluation rounded to zero 2.6% early. On the combined builder head
+`6cf78e62577a61657368a17be5e232859dc91214`, two independent decimal
+oracles checked 90 and 180 signed cases. All agreed within one binary64
+ULP. This measures roots of the sampled cubic. Two distinct roots closer
+than the public phase coordinate can resolve can still print identically.
+[Follow-up regression](https://github.com/CesarPerdomoDiaz/xpplab/pull/236#discussion_r4775045628)
+
+The discrete-map integration preserves the original `68fb6da` commit.
+Both local browsers and the hosted Linux job used a fresh Emscripten 4.0.20
+module. Short Hénon exports replayed exactly through 100 iterations.
+A periodic rotation matched all 8,001 rows including the auxiliary column.
+Stationary plots now have a graphical pixel test in both themes. Long
+chaotic Hénon trajectories have no cross-platform bitwise guarantee.
+[Stationary plot and read-only PR gate](https://github.com/CesarPerdomoDiaz/xpplab/pull/248) ·
+[Map integration](https://github.com/CesarPerdomoDiaz/xpplab/pull/249) ·
+[Final hosted browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46952421020)
+
+The browser fixes merged as `0ab247d555fcf497b4904b5da18a77d04f14f016`
+and `c0c54b76bd2855cdcb5ad79b871f05c85000a5a2`. The latter contained the
+original map commit and its tree matched the locally qualified browser
+integration, `efca48d66d42c2523aa6c78f9564819282db2260`.
+
+The API 26 builder at `cae01634` includes the API 25 phase functions and
+guards renames against XPPAUT's own built-in symbols. An independent
+review verified that 18 collisions preserve the original source and
+revision. The builder branch passed 884 Python tests, 52 exact replays,
+218 source fixtures, the 187 golden cases and ten expected no-output
+cases. The updater at `83b3aefc` passed the signed Windows handoff and
+restart and the fault-injected recovery from the published 0.2.0 setup.
+The installer check ran 80 assertions. Production trust remains disabled.
+[Builder](https://github.com/CesarPerdomoDiaz/xpplab/pull/236) ·
+[Signed handoff](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46954069523) ·
+[Installer recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46954057600)
+
+The subsequent builder revision also accounts for whitespace inside
+XPPAUT names and numeric exponents when checking references and rewriting
+calls. Source undo and numerical equality passed independently on ten
+whitespace fixtures. Desktop replay now puts generated model files in
+each case's own working directory.
+
+The independent jLEMS reference produced 0, 5, 0, 13 and 0 spikes on five
+single-cell inputs. At `af70f741` the 0.001 ms membrane time constant
+uses 200 internal steps per output. Every simulation reached 100 ms on
+the expected 10,001 timestamps. Maximum spike-time and voltage differences were
+0.0095 ms and 0.0072 mV outside reset windows. The compiled evaluator
+matched the interpreter bit for bit before timing. For the 1,000-state
+nonlinear rational workload, median full-run times on the Windows
+workstation were 136.46 ms interpreted and 9.04 ms compiled. On the
+Ubuntu runner they were 100.52 ms and 6.31 ms. These are isolated
+experiments. The interpreter is the default.
+[Point-cell reference](https://github.com/CesarPerdomoDiaz/xpplab/pull/230) ·
+[Hosted evaluator measurements](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46947156878) ·
+[Final Windows and Linux comparisons](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46953640298)
+
+The experimental AUTO comparison recorded both Floquet multipliers and
+the raw diagrams. Each native/WebAssembly pair found 49 steady and
+2,000 periodic points. Native Windows and WebAssembly gave different
+stability flags at periodic point 225 with the same label and type.
+Their two real multipliers straddled one. On Ubuntu the first stability
+disagreement was at point 224, where the currents already differed.
+The public browser lab continues to omit AUTO. The toolbox proof
+replayed a 701-value result to a byte-identical CSV. Five toolbox metadata
+tests at `4b009c59` include refusing reserved argument names before a
+plugin can load.
+[AUTO spectra](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46948742588) ·
+[Toolbox experiment](https://github.com/CesarPerdomoDiaz/xpplab/pull/226)
+
 ## Cycle V
 
 A real lock on `python/xpplab/__init__.py` reproduced a false successful
@@ -13,7 +113,7 @@ original intermittent run still has no confirmed cause.
 [Uninstall cleanup](../design/updates.md#windows-uninstall-cleanup) ·
 [Original incident](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
 
-The integrated 0.3.0 candidate is
+The previously qualified 0.3.0 candidate was built from
 `58a95a59d57fb3149019a8875f11d94ff94c723b`. It includes the blank-draft
 builder, native synchronization comparison, desktop SBML import, local
 browser models, versioned manuals and Windows uninstall recovery.
@@ -49,7 +149,7 @@ documentation passed on the corrected source. Valgrind completed the engine
 and AUTO checks and the instrumented Python suite. The Valgrind job ran
 710 Python tests and skipped 57 under its existing fixture configuration.
 The project report found zero distinct memory errors in XPP Lab code.
-The pinned 0.3.0 candidate is ready for publication approval.
+These results qualified that particular source and its recorded artifacts.
 [Corrected source](https://github.com/CesarPerdomoDiaz/xpplab/tree/58a95a59d57fb3149019a8875f11d94ff94c723b) ·
 [Verified archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321074613/artifacts/15334706207) ·
 [Standard-user and FUSE tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46321848714) ·
@@ -138,10 +238,7 @@ handoff and restart verification. Production trust is disabled.
 [Updater tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46323145059)
 
 The [XPPAUT 8.4.2 briefing](upstream-842.md) compares the upstream tag and
-the original 8.0 import. The JOSS draft now distinguishes the published
-0.2.0 evidence from later work. The manuscript and version DOI remain
-for maintainer review and archive preparation.
-[JOSS draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+the original 8.0 import.
 
 ## Cycle IV
 
@@ -232,9 +329,7 @@ the wheel includes `xpplab/builder.py`.
 
 The revised compiled-engine proposal uses the reproducible interpreter
 profiles and keeps the measured gain from banded CVODE separate from the
-future code-generation experiment. The paper and toolbox proposal are
-in a maintainer review draft. [Compiled-engine design](../design/compiled-engine.md) ·
-[Academic draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/209)
+future code-generation experiment. [Compiled-engine design](../design/compiled-engine.md)
 
 ## Cycle III
 
@@ -305,8 +400,8 @@ in-phase and antiphase locks.
 ## Cycle II
 
 The original `AUTO/xppstudio` checkout and Claude worktrees were preserved.
-Use GitHub `main` as the integration base. The untagged **0.2.0** candidate
-at `b823271` aligns the desktop, Python and citation versions. It includes
+The then-untagged **0.2.0** candidate
+at `b823271` aligned the desktop, Python and citation versions. It included
 distribution, Windows version information, the compact layout, M7 Python
 and MCP, and the gallery changes below. It uses the manual update path.
 [Candidate branch](https://github.com/CesarPerdomoDiaz/xpplab/tree/codex/release-preview-0.2.0) ·

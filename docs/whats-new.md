@@ -3,7 +3,8 @@
 [Check the latest stable release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest)
 to compare versions and download an update. The
 [release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
-has older packages and checksums.
+has older packages and checksums. The 0.3.0 section describes development
+since the public 0.2.0 release.
 
 ## 0.3.0
 
@@ -11,7 +12,8 @@ has older packages and checksums.
 templates. Add a differential equation, map, parameter, initial value,
 auxiliary, fixed expression, integration option or algebraic declaration.
 Undo and redo restore the source bytes. The same edits replay in Python.
-Use the text editor for removals, dependency-aware renames and functions.
+Remove unreferenced declarations, rename unambiguous definitions and their
+references, and edit constants and single-line function bodies.
 [Model builder](https://cesarperdomodiaz.github.io/xpplab/reference/builder/)
 
 **Compare synchronization.** Overlay the phase difference predicted by
@@ -19,17 +21,22 @@ phase reduction with a full coupled-model trajectory. Export the signed
 circular phase error and two optional amplitude traces. The radial-clock
 lesson measures how the approximation changes when stronger coupling
 alters the orbit. The comparison uses a phase observable supplied by the
-full model. [Phase and synchronization](https://cesarperdomodiaz.github.io/xpplab/learn/phase/)
+full model. Signed coupling and frequency detuning can also be used to
+locate and classify isolated phase locks.
+[Phase and synchronization](https://cesarperdomodiaz.github.io/xpplab/learn/phase/)
 
 **Import SBML in the desktop app.** The File menu converts supported
 Level 3 Version 2 Core reaction models to ordinary `.ode` files, ready to
 inspect, edit and run. Install `xpplab[sbml]` in the Python interpreter
 selected in the app. The converter preserves the input XML and validates
-its supported subset before opening the result.
+its supported subset before opening the result. It honors fixed model-wide
+and species-specific conversion factors in reaction-driven amount derivatives.
 [SBML compatibility](https://cesarperdomodiaz.github.io/xpplab/design/import/)
 
 **Run local models in the browser.** Paste or open a bounded scalar model,
-set its parameters and initial conditions, and export the ODE or CSV.
+set its parameters and initial conditions, choose plot columns, and export
+the ODE or CSV. The logistic-growth lesson opens directly in the lab.
+The Hénon preset and local discrete maps support up to 8,000 iterations.
 Source stays in the browser. The WebAssembly corpus agreed on output
 status and dimensions for all 197 shipped fixtures and matched 170
 numerically. Ten produced no output in either engine. Seventeen had

@@ -284,7 +284,7 @@ and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd236
 | Refractory cells, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
 | Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
 
-The [jLEMS comparison script](../../tools/compare_neuroml_iaf.py) exercises
+The `tools/compare_neuroml_iaf.py` reference script exercises
 the qualified cell. Additional cell types require their own reference models.
 The experiment has no public desktop, CLI or Python import entry point.
 

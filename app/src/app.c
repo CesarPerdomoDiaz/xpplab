@@ -376,17 +376,22 @@ static void read_auto_settings(App *a) {
       }
 }
 
-static bool load_engine(App *a) {
-  char err[512], dir[1024];
-  int rc;
+static void close_model(App *a) {
   free_model_cache(a);
+  /* Rendered bounds and labels belong to the model being closed. */
+  memset(g_figures, 0, sizeof g_figures);
   if (a->eng) xpp_instance_close(a->eng);
   a->eng = NULL;
   a->model_ok = false;
   a->echo.loaded = false;
   a->load_error[0] = '\0';
   a->error_line = 0;
+}
 
+static bool load_engine(App *a) {
+  char err[512], dir[1024];
+  int rc;
+  close_model(a);
   a->eng = xpp_instance_open(a->engine_path, err, sizeof err);
   if (!a->eng) {
     snprintf(a->load_error, sizeof a->load_error, "%s", err);
@@ -499,10 +504,9 @@ bool app_open_quiet(App *a, const char *path, const char *load_line) {
   return open_model(a, path, false, load_line);
 }
 
-static bool open_model(App *a, const char *path, bool run, const char *load_line) {
+static bool open_source(App *a, const char *path) {
   size_t len;
   char *text = read_file(path, &len);
-  bool outer;
   if (!text) {
     app_log(a, "error: cannot read %s", path);
     app_status(a, "Cannot read %s", path);
@@ -523,7 +527,12 @@ static bool open_model(App *a, const char *path, bool run, const char *load_line
   a->editor_has_nul = memchr(text, '\0', len) != NULL;
   free(text);
   app_add_recent(a, a->model_path);
-  outer = echo_begin(a);
+  return true;
+}
+
+static bool open_model(App *a, const char *path, bool run, const char *load_line) {
+  if (!open_source(a, path)) return false;
+  bool outer = echo_begin(a);
   a->echo.load_line = load_line;
   if (!load_engine(a)) {
     a->echo.load_line = NULL;
@@ -754,6 +763,7 @@ void app_new_model(App *a) {
 }
 
 const AppModelTemplate app_model_templates[] = {
+  {"blank", "Blank model", NULL},
   {"oscillator", "Harmonic oscillator", "classics/oscillator.ode"},
   {"pendulum", "Nonlinear pendulum", "classics/pendulum.ode"},
   {"vanderpol", "Van der Pol oscillator", "classics/vanderpol.ode"},
@@ -793,23 +803,35 @@ bool app_new_template(App *a, const char *name) {
     return false;
   }
   char source[1200], dir[1024], path[1024];
-  int n = snprintf(source, sizeof source, "%s/%s", a->examples_dir, tmpl->example);
+  int n = tmpl->example ? snprintf(source, sizeof source, "%s/%s", a->examples_dir, tmpl->example) : 0;
   size_t len;
-  char *text = n >= 0 && (size_t)n < sizeof source ? read_file(source, &len) : NULL;
-  if (!text) {
+  char *example = tmpl->example && n >= 0 && (size_t)n < sizeof source ? read_file(source, &len) : NULL;
+  if (tmpl->example && !example) {
     app_log(a, "error: cannot read the shipped %s template", tmpl->label);
     return false;
   }
-  bool saved = copies_dir(dir, sizeof dir) && write_template(dir, tmpl->name, text, len, path, sizeof path);
-  free(text);
+  const char blank[] = "done\n";
+  bool saved = copies_dir(dir, sizeof dir) &&
+    write_template(dir, tmpl->name, example ? example : blank,
+                   example ? len : sizeof blank - 1, path, sizeof path);
+  free(example);
   if (!saved) {
     app_log(a, "error: cannot create a new %s draft in Documents/XPP Lab", tmpl->label);
     return false;
   }
-  char absolute[2100], quoted[4300], load_line[4400];
-  echo_abs_path(source, absolute, sizeof absolute);
-  snprintf(load_line, sizeof load_line, "m = xs.load(%s)", echo_str(absolute, quoted, sizeof quoted));
-  if (!open_model(a, path, true, load_line)) return false;
+  if (tmpl->example) {
+    char absolute[2100], quoted[4300], load_line[4400];
+    echo_abs_path(source, absolute, sizeof absolute);
+    snprintf(load_line, sizeof load_line, "m = xs.load(%s)", echo_str(absolute, quoted, sizeof quoted));
+    if (!open_model(a, path, true, load_line)) return false;
+  } else {
+    if (!open_source(a, path)) return false;
+    close_model(a);
+    app_analysis_reset(a);
+    app_many_reset(a);
+    app_notes_reset(a);
+    a->needs_run = false;
+  }
   a->show_editor = true;
   snprintf(a->focus, sizeof a->focus, "editor");
   app_status(a, "Created %s. Edit the draft and press Apply.", a->model_name);

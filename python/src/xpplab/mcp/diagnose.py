@@ -232,6 +232,13 @@ def diagnose(text: str, message: str, log: str) -> dict:
     return out
 
 
+def _ends_model(code: str) -> bool:
+    """True for a line XPPAUT reads as the end of the model: a command
+    whose first word starts with ``d`` (``done``, or just ``d``, which many
+    of XPPAUT's own examples use)."""
+    return bool(code) and "=" not in code and code[0].lower() == "d"
+
+
 def lint(text: str) -> list[str]:
     """Warnings for things XPPAUT accepts silently but are probably not
     meant: a declaration without a value, a missing ``done``."""
@@ -246,7 +253,7 @@ def lint(text: str) -> list[str]:
             for m in re.finditer(rf"({_NAME})\s*=\s*(?=,|$)", s):
                 warnings.append(f"line {i}: {m.group(1)} has no value after '=' "
                                 f"(XPPAUT sets it to 0)")
-    if not any(_code(raw).lower() == "done" for raw in lines):
+    if not any(_ends_model(_code(raw)) for raw in lines):
         warnings.append("the file does not end with 'done' (XPPAUT accepts "
                         "this, but other tools may not)")
     return warnings

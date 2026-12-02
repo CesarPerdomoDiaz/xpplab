@@ -210,6 +210,91 @@ class ModelBuilder:
             raise ValueError("the expression contains a NUL byte")
         return self._command("xppe_model_edit_expression", line, expression.encode("utf-8"))
 
+    def insert(self, declaration: str) -> bool:
+        r"""Insert one supported declaration into the source draft.
+
+        Args:
+            declaration: One equation, map, fixed expression, auxiliary,
+                parameter, initial value, option, residual, or solver guess.
+
+        Returns:
+            True after inserting before ``done`` or at the end of the draft.
+
+        Raises:
+            EngineError: The declaration is unsupported, duplicates a name in
+                its scope, or the draft has an opaque statement.
+
+        Examples:
+            >>> with xs.ModelBuilder("done\n") as b:
+            ...     b.insert("x'=-x")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`model`][xpplab.ModelBuilder.model] for engine validation.
+        """
+        if "\0" in declaration:
+            raise ValueError("the declaration contains a NUL byte")
+        return self._command("xppe_model_insert", declaration.encode("utf-8"))
+
+    def remove(self, kind: str, name: str) -> bool:
+        r"""Remove an unreferenced named declaration from the draft.
+
+        Args:
+            kind: ``ode``, ``map``, ``par``, ``init``, ``aux``, ``fixed``,
+                ``option`` or ``solve``.
+            name: Name to remove. Matching ignores case.
+
+        Returns:
+            True after removing the declaration. Removing a state also
+                removes its explicit initial value in the same undo step.
+
+        Raises:
+            EngineError: The declaration is missing, used or ambiguous,
+                or the draft contains opaque source.
+
+        Examples:
+            >>> with xs.ModelBuilder("x'=-x\npar spare=1\ndone\n") as b:
+            ...     b.remove("par", "spare")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`undo`][xpplab.ModelBuilder.undo].
+        """
+        if "\0" in name:
+            raise ValueError("the declaration name contains a NUL byte")
+        return self._command("xppe_model_remove", _KINDS.index(kind), name.encode("utf-8"))
+
+    def rename(self, kind: str, name: str, new_name: str) -> bool:
+        r"""Rename a definition and the references the builder can identify.
+
+        Args:
+            kind: ``ode``, ``map``, ``par``, ``aux``, ``fixed`` or ``solve``.
+            name: Existing declaration name.
+            new_name: Destination spelling. Matching ignores case.
+
+        Returns:
+            True after a change. The rename is a single undo step.
+
+        Raises:
+            EngineError: The definition is absent or a collision, opaque
+                statement, or ambiguous reference prevents renaming.
+
+        Examples:
+            >>> with xs.ModelBuilder("x'=-rate*x\npar rate=1\ndone\n") as b:
+            ...     b.rename("par", "rate", "decay")
+            True
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`undo`][xpplab.ModelBuilder.undo].
+        """
+        if "\0" in name or "\0" in new_name:
+            raise ValueError("the declaration name contains a NUL byte")
+        return self._command("xppe_model_rename", _KINDS.index(kind), name.encode("utf-8"),
+                             new_name.encode("utf-8"))
+
     def undo(self) -> bool:
         r"""Undo the most recent edit and return whether anything changed.
 

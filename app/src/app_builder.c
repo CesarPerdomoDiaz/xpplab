@@ -68,7 +68,7 @@ static void echo_source(App *a) {
 }
 
 static bool changed(App *a, int rc, bool outer, int kind, const char *name,
-                    const char *value, size_t line, bool redo) {
+                    const char *value, size_t line, bool inserting, bool redo) {
   xpp_engine_api *x = &a->builder_engine->api;
   if (rc < 0) app_log(a, "error: %s", x->xppe_error());
   if (rc <= 0) {
@@ -77,7 +77,10 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
   }
   if (outer) {
     echo_source(a);
-    if (line) {
+    if (inserting) {
+      char quoted[4096];
+      echo_line(a, "b.insert(%s)", echo_str(value, quoted, sizeof quoted));
+    } else if (line) {
       char quoted[4096];
       echo_line(a, "b.expression(%zu, %s)", line, echo_str(value, quoted, sizeof quoted));
     } else if (name) {
@@ -98,12 +101,11 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
   return true;
 }
 
-static bool edit_source(App *a, int kind, const char *name, size_t line, const char *value) {
-  if (!app_builder_sync(a)) return false;
-  size_t length = strlen(a->editor), extra = strlen(value);
+static bool reserve_editor(App *a, size_t extra) {
+  size_t length = strlen(a->editor);
   if (extra >= SIZE_MAX - length) return false;
-  if (length + extra + 1 > a->editor_cap) {
-    size_t cap = length + extra + 1;
+  size_t cap = length + extra + 1;
+  if (cap > a->editor_cap) {
     char *buffer = realloc(a->editor, cap);
     if (!buffer) {
       app_log(a, "error: cannot enlarge the editor buffer");
@@ -112,20 +114,74 @@ static bool edit_source(App *a, int kind, const char *name, size_t line, const c
     a->editor = buffer;
     a->editor_cap = cap;
   }
+  return true;
+}
+
+static bool edit_source(App *a, int kind, const char *name, size_t line, const char *value,
+                        bool inserting) {
+  if (!app_builder_sync(a) || !reserve_editor(a, strlen(value) + (inserting ? 4 : 0))) return false;
   xpp_engine_api *x = &a->builder_engine->api;
   bool outer = echo_begin(a);
   uint64_t revision = x->xppe_model_revision(a->builder);
-  int rc = line ? x->xppe_model_edit_expression(a->builder, revision, line, value)
-                : x->xppe_model_edit_number(a->builder, revision, kind, name, value);
-  return changed(a, rc, outer, kind, name, value, line, false);
+  int rc;
+  if (inserting) rc = x->xppe_model_insert(a->builder, revision, value);
+  else if (line) rc = x->xppe_model_edit_expression(a->builder, revision, line, value);
+  else rc = x->xppe_model_edit_number(a->builder, revision, kind, name, value);
+  return changed(a, rc, outer, kind, name, value, line, inserting, false);
 }
 
 bool app_builder_edit(App *a, int kind, const char *name, const char *value) {
-  return edit_source(a, kind, name, 0, value);
+  return edit_source(a, kind, name, 0, value, false);
+}
+
+bool app_builder_insert(App *a, const char *declaration) {
+  return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, 0, declaration, true);
+}
+
+bool app_builder_manage(App *a, const char *kind, const char *name, const char *replacement) {
+  static const char *const kinds[] = {
+    [XPPE_SOURCE_DIFFERENTIAL] = "ode", [XPPE_SOURCE_MAP] = "map", [XPPE_SOURCE_FIXED] = "fixed",
+    [XPPE_SOURCE_AUXILIARY] = "aux", [XPPE_SOURCE_PARAMETER] = "par", [XPPE_SOURCE_INITIAL] = "init",
+    [XPPE_SOURCE_OPTION] = "option", [XPPE_SOURCE_SOLVE] = "solve",
+  };
+  int index;
+  for (index = 0; index < (int)(sizeof kinds / sizeof *kinds); ++index)
+    if (kinds[index] && !strcmp(kinds[index], kind)) break;
+  if (index == (int)(sizeof kinds / sizeof *kinds)) {
+    app_log(a, "error: choose ode, map, fixed, aux, par, init, option or solve");
+    return false;
+  }
+  if (!app_builder_sync(a)) return false;
+  if (replacement && *name) {
+    size_t old = strlen(name), next = strlen(replacement);
+    if (old >= APP_NAME_LEN || next >= APP_NAME_LEN) {
+      app_status(a, "The declaration name is too long.");
+      return false;
+    }
+    size_t occurrences = strlen(a->editor) / old;
+    if (next > old && (occurrences > SIZE_MAX / (next - old) ||
+        !reserve_editor(a, occurrences * (next - old)))) return false;
+  }
+  xpp_engine_api *x = &a->builder_engine->api;
+  bool outer = echo_begin(a);
+  uint64_t revision = x->xppe_model_revision(a->builder);
+  int rc = replacement ? x->xppe_model_rename(a->builder, revision, index, name, replacement)
+                       : x->xppe_model_remove(a->builder, revision, index, name);
+  if (rc > 0 && outer) {
+    char old[2500], next[2500];
+    echo_source(a);
+    if (replacement)
+      echo_line(a, "b.rename(\"%s\", %s, %s)", kinds[index], echo_str(name, old, sizeof old),
+                echo_str(replacement, next, sizeof next));
+    else
+      echo_line(a, "b.remove(\"%s\", %s)", kinds[index], echo_str(name, old, sizeof old));
+  }
+  if (rc < 0) app_status(a, "%s", x->xppe_error());
+  return changed(a, rc, false, 0, NULL, NULL, 0, false, false);
 }
 
 bool app_builder_expression(App *a, size_t line, const char *expression) {
-  return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, line, expression);
+  return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, line, expression, false);
 }
 
 bool app_builder_history(App *a, bool redo) {
@@ -136,7 +192,7 @@ bool app_builder_history(App *a, bool redo) {
   int rc = redo ? x->xppe_model_redo(a->builder, revision)
                 : x->xppe_model_undo(a->builder, revision);
   if (rc == 0) app_status(a, redo ? "No source edit to redo." : "No source edit to undo.");
-  return changed(a, rc, outer, 0, NULL, NULL, 0, redo);
+  return changed(a, rc, outer, 0, NULL, NULL, 0, false, redo);
 }
 
 bool app_builder_write(App *a, const char *path) {

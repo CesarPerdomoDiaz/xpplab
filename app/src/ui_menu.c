@@ -66,7 +66,10 @@ static void draw_menu(App *a, const char *menu) {
         if (igMenuItem_Bool(tmpl->label, NULL, false, true)) app_new_template(a, tmpl->name);
       igEndMenu();
     }
-    if (!strcmp(x->id, "file.open")) menu_open_recent(a);
+    if (!strcmp(x->id, "file.open")) {
+      if (igMenuItem_Bool("Import SBML…", NULL, false, true)) ui_dialog_import_sbml(a);
+      menu_open_recent(a);
+    }
     i++;
   }
 }

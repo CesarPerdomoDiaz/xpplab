@@ -1,7 +1,17 @@
 # Design: importing SBML and NeuroML models
 
-The 0.3.0 development build supports the first SBML subset through
-Python, the `xpplab-import` command and MCP. NeuroML is a separate M11 task.
+The 0.3.0 development build supports the first SBML subset through the
+desktop app, Python, the `xpplab-import` command and MCP. NeuroML is a
+separate M11 task.
+
+In the desktop app, choose **File → Import SBML**. Select the SBML XML
+and a new `.ode` file for the result. The converter uses the Python
+selected in XPP Lab. Install `xpplab[sbml]` in that environment and use
+`python use PATH` in the command window to select it if needed. The app
+opens the generated source for inspection before running it. Conversion
+errors appear in the log. The original XML is kept and an existing ODE
+file is refused. The desktop can also start the same workflow with
+`xpplab --import-sbml model.xml converted.ode`.
 
 Systems biology shares models as SBML, computational neuroscience as
 NeuroML. Importing them gives the models people already have to XPP Lab's
@@ -30,12 +40,13 @@ any `.ode` output. The tables below describe later expansion.
 | SBML Level 3 Version 2 Core | Fixed-compartment reaction models in UTF-8. libSBML checks structure and references. |
 | Species amounts and concentrations | Amounts are integrated. Requested concentrations are exposed separately, including for boundary and constant species. |
 | Compartments and stoichiometry | Literal positive size, constant dimensions 1–3, literal finite nonnegative coefficients. |
+| Reaction conversion factors | A model or species `conversionFactor` can name a fixed global parameter with a finite literal value. A species setting overrides the model default. |
 | Parameters and time | Fixed global and reaction-local literals, local shadowing, and the SBML time symbol. Units and time scale are preserved. |
 | MathML | Literal integers and reals, arithmetic, power, exponential, natural logarithm, sine and cosine. |
 | Identifiers | Case-sensitive SBML IDs map to distinct generated XPPAUT names, including native reserved names and case-only differences. The `.ode` header records the mapping. |
 | Units | Source units are recorded as comments. libSBML unit consistency checks and unit conversion are outside this subset. |
-| Changing values and extensions | Rules, initial assignments, events, constraints, function definitions, conversion factors, packages and other MathML constructs are refused. |
-| Desktop | Open the generated `.ode` in the normal Editor. A native SBML file picker is pending. |
+| Changing values and extensions | Rules, initial assignments, events, constraints, function definitions, packages and other MathML constructs are refused. |
+| Desktop | Choose **File → Import SBML** to convert a model and open the generated `.ode` in the Editor. |
 
 For a species amount \(A\) in a compartment of size \(V\), an initial
 concentration \(C_0\) gives \(A_0 = V C_0\). In formulas the species
@@ -47,11 +58,12 @@ quantity independently of how that identifier appears in formulas.
 The SBML reaction law gives an extent rate \(r_j\). The general amount
 equation is \(\dot A_i = f_i \sum_j \nu_{ij} r_j\), where species
 `conversionFactor` takes precedence over the model factor and the absence
-of both gives \(f_i=1\). The first importer refuses either factor with a
-diagnostic identifying the model or species. It also refuses changing
-compartments, all rules and assignments, events, function definitions,
-packages and other MathML constructs. A missing size or stoichiometry
-requires a diagnostic. [SBML Level 3 Version 2 Core, §§4.5, 4.6 and 4.11](https://sbml.org/specifications/sbml-level-3/version-2/core/release-2/sbml-level-3-version-2-release-2-core.pdf)
+of both gives \(f_i=1\). For example, take a reaction \(A\to B\) with
+unit stoichiometry and rate 3. A model factor of 2 and a species factor
+of 4 on \(B\) give amount derivatives of −6 and +12. The factor scales
+the reaction contribution after XPPAUT evaluates the rate. Initial amounts
+still come from the species declaration, and concentration is still amount
+divided by compartment size. [SBML Level 3 Version 2 Core, §§4.2, 4.6 and 4.11](https://sbml.org/specifications/sbml-level-3/version-2/core/release-2/sbml-level-3-version-2-release-2-core.pdf)
 
 Later support for concentration rate rules with changing size needs
 \(\dot A = V\dot C+C\dot V\). Concentration assignments need the applicable
@@ -67,7 +79,7 @@ these combinations disabled until those cases have independent tests.
 `tools/sbml_scope.py` inventories the official suite at the pinned
 revision. It records a reason for each excluded case, including cases
 without a Level 3 Version 2 Core variant, and a SHA-256 for each XML file
-read. The counts describe coverage of the proposed subset. Numerical
+read. The counts describe coverage of the supported subset. Numerical
 conformance requires successful conversion and comparison with the
 suite's reference outputs.
 
@@ -79,12 +91,11 @@ git -C build/sbml-test-suite sparse-checkout set cases/semantic
 python tools/sbml_scope.py build/sbml-test-suite/cases/semantic build/sbml-scope.json
 ```
 
-On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 231 of 1,823
-cases fit the proposed subset. Refusals overlap. There were 59 cases
-with species conversion factors, 52 with model conversion factors and
-450 with events. First require all 231 eligible cases to pass or adjust
-the declared subset with a documented semantic reason and test. Each
-remaining case must receive a diagnostic that agrees with the inventory.
+On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 246 of 1,823
+cases fit the supported subset. Fixed conversion factors add 15 cases to
+the original 231. Another 63 cases with factors also use features outside
+the subset. The harness compares every eligible case at the suite's
+tolerances and checks that the importer refuses each excluded L3V2 file.
 [Official test-case format](https://sbml.org/software/sbml-test-suite/docs/test-case-details/)
 
 Manual XPPAUT translations of cases `00001` (amounts) and `00586`
@@ -94,12 +105,17 @@ all 51 times. Maximum absolute differences were `6.3e-10` in amount and
 2.25 for a concentration of 1.5. The kinetic law reads concentration
 and the exported concentration divides the integrated amount by 1.5.
 
-The importer matched all 231 eligible cases at the published tolerances
-on the pinned revision. It refused all 1,461 out-of-scope files that
+The importer matched all 246 eligible cases at the published tolerances
+on the pinned revision. It refused all 1,446 out-of-scope files that
 provide an L3V2 variant. Another 131 cases lack that variant. Imported
 cases `00001` and `00586` had maximum absolute errors of `6.27e-10` and
 `7.04e-8`. Cases `01807` and `01808` exercised IDs differing only by
-case. A separate two-compartment analytic fixture checks non-unit
+case. The new factor cases cover three-step reactions (`00975`–`00977`),
+boundary species (`01730`–`01732`) and kinetic laws whose local parameters
+share names with global factors (`01739`–`01741`). Their largest absolute
+error was below `1.15e-7`. All original 231 cases generated byte-identical
+`.ode` source when compared with the earlier importer.
+A separate two-compartment analytic fixture checks non-unit
 stoichiometry, global and local parameter shadowing, a boundary species,
 and a time-dependent source.
 

@@ -92,3 +92,5 @@ jobs:
             build/qualification.json
             build/corpus-qualification.json
             build/auto-qualification.json
+            build/auto-native.dat
+            build/auto-wasm.dat

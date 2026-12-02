@@ -9,7 +9,35 @@ if (!report) throw Error('usage: compare_auto.mjs NATIVE MODULE MODEL REPORT');
 const work = await mkdtemp(join(tmpdir(), 'xpplab-wasm-auto-'));
 
 function readDiagram(text) {
-  return text.trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
+  const rows = text.trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
+  if (!rows.every(row => row.length === 9 && row.every(Number.isFinite))) {
+    throw Error('A diagram contains an incomplete or nonfinite row');
+  }
+  return rows;
+}
+
+// Compare the native and WebAssembly paths in continuation order. A different
+// label number, a different stability flag, and a different orbit are distinct.
+function compareBranch(native, wasm) {
+  const disagreements = {};
+  const maxScaledDelta = { parameter: 0, norm: 0, maximum: 0, minimum: 0, period: 0 };
+  const samples = Math.min(native.length, wasm.length);
+  for (let i = 0; i < samples; i++) {
+    const a = native[i], b = wasm[i];
+    const differences = { branch: a[0] !== b[0], point: Math.abs(a[1]) !== Math.abs(b[1]),
+      stable: (a[1] < 0) !== (b[1] < 0), type: a[2] !== b[2], label: a[3] !== b[3] };
+    for (const [field, different] of Object.entries(differences)) {
+      if (!different) continue;
+      const item = disagreements[field] ??= { count: 0, firstOrdinal: i + 1, native: a, wasm: b };
+      item.count++;
+    }
+    for (const [j, field] of Object.keys(maxScaledDelta).entries()) {
+      const x = a[j + 4], y = b[j + 4];
+      maxScaledDelta[field] = Math.max(maxScaledDelta[field], Math.abs(x - y) / Math.max(1, Math.abs(x), Math.abs(y)));
+    }
+  }
+  return { nativeRows: native.length, wasmRows: wasm.length, comparedRows: samples,
+    disagreements, maxScaledDelta };
 }
 
 try {
@@ -34,8 +62,12 @@ try {
   const code = engine.callMain(['lecar.ode', 'iapp', 'hopf', 'wasm.dat']);
   const wasmMs = performance.now() - startWasm;
 
-  const a = readDiagram(await readFile(join(work, 'native.dat'), 'utf8'));
-  const b = readDiagram(engine.FS.readFile('/wasm.dat', { encoding: 'utf8' }));
+  const nativeText = await readFile(join(work, 'native.dat'), 'utf8');
+  const wasmText = engine.FS.readFile('/wasm.dat', { encoding: 'utf8' });
+  await writeFile(join(dirname(report), 'auto-native.dat'), nativeText);
+  await writeFile(join(dirname(report), 'auto-wasm.dat'), wasmText);
+  const a = readDiagram(nativeText), b = readDiagram(wasmText);
+  const branch = (rows, periodic) => rows.filter(row => (row[0] < 0) === periodic);
   const fields = a.length === b.length && a.every((row, n) =>
     row.length === 9 && b[n].length === row.length &&
     row.slice(0, 4).every((value, k) => value === b[n][k]));
@@ -55,6 +87,8 @@ try {
     finite,
     maxScaledDelta,
     nativeMs,
+    equilibriumComparison: compareBranch(branch(a, false), branch(b, false)),
+    periodicComparison: compareBranch(branch(a, true), branch(b, true)),
     wasmMs,
     wasmBytes: (await stat(wasmFile)).size,
     wasmLinearMemoryBytes: engine.HEAPU8.buffer.byteLength,

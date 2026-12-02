@@ -67,12 +67,18 @@ void sha256_update(Sha256 *s, const void *data, size_t n) {
   s->nbuf = n;
 }
 
-void sha256_hex(Sha256 *s, char out[65]) {
+void sha256_digest(Sha256 *s, unsigned char out[32]) {
   uint64_t bits = s->bytes * 8;
   unsigned char pad[72] = {0x80};
   size_t k = (s->nbuf < 56 ? 56 : 120) - s->nbuf;
   int i;
   for (i = 0; i < 8; i++) pad[k + i] = (unsigned char)(bits >> (56 - 8 * i));
   sha256_update(s, pad, k + 8);
-  for (i = 0; i < 8; i++) snprintf(out + 8 * i, 9, "%08x", (unsigned)s->h[i]);
+  for (i = 0; i < 32; ++i) out[i] = (unsigned char)(s->h[i / 4] >> (24 - 8 * (i % 4)));
+}
+
+void sha256_hex(Sha256 *s, char out[65]) {
+  unsigned char digest[32];
+  sha256_digest(s, digest);
+  for (int i = 0; i < 32; ++i) snprintf(out + 2 * i, 3, "%02x", (unsigned)digest[i]);
 }

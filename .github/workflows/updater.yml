@@ -2,11 +2,16 @@ name: Windows updater
 
 on:
   pull_request:
-    paths: ['updater/**', '.github/workflows/updater.yml']
+    paths: ['updater/**', 'app/src/update_*', 'app/src/sha256.*', 'packaging/nsis/**', 'tests/updater_handoff.c', '.github/workflows/updater.yml']
   push:
     branches: [main]
-    paths: ['updater/**', '.github/workflows/updater.yml']
+    paths: ['updater/**', 'app/src/update_*', 'app/src/sha256.*', 'packaging/nsis/**', 'tests/updater_handoff.c', '.github/workflows/updater.yml']
   workflow_dispatch:
+    inputs:
+      windows_packaged:
+        description: Test an optional updater build from a fresh standard Windows profile
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,3 +43,99 @@ jobs:
           test "$result" = '{"status":"unconfigured"}'
           desktop=$(go run . -desktop-check -installed 0.1.3)
           test "$desktop" = $'XPPLAB-UPDATE-1\nunconfigured'
+          desktop_v2=$(go run . -desktop -installed 0.1.3)
+          test "$desktop_v2" = $'XPPLAB-UPDATE-2\nunconfigured'
+
+  packaged-upgrade:
+    if: inputs.windows_packaged
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: updater/go.mod
+          cache-dependency-path: updater/go.sum
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-nsis
+            mingw-w64-ucrt-x86_64-python
+      - name: Build the optional updater and package
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF -DXPPS_BUILD_WINDOWS_UPDATER=ON
+          cmake --build build
+          gcc -municode -I app/src tests/updater_handoff.c app/src/update_handoff.c app/src/sha256.c -o build/xpplab-handoff-tests.exe -ladvapi32
+          (cd build && cpack -G NSIS)
+          cmake -S . -B build -DXPPS_INSTALLER_TEST_FAULTS=ON
+          (cd build && cpack -G NSIS -B fault-package)
+      - name: Compile the signed upgrade fixture
+        working-directory: updater
+        run: go test -c -o ../build/xpplab-updater-tests.exe
+      - name: Exercise the signed upgrade from a standard profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:SystemDrive 'xpplab-updater-acceptance'
+          New-Item -ItemType Directory $scratch | Out-Null
+          $release = 'https://github.com/CesarPerdomoDiaz/xpplab/releases/download/v0.2.0'
+          $baseline = Join-Path $scratch 'XPPLab-0.2.0.exe'
+          Invoke-WebRequest "$release/XPPLab-Windows-x64.exe" -OutFile $baseline
+          $manifest = (Invoke-WebRequest "$release/SHA256SUMS").Content
+          if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
+          $match = [regex]::Match($manifest, '(?m)^([a-f0-9]{64})  XPPLab-Windows-x64\.exe\r?$')
+          if (!$match.Success -or (Get-FileHash $baseline).Hash -ne $match.Groups[1].Value) {
+            throw 'Public baseline installer checksum mismatch'
+          }
+          Copy-Item build/XPPLab-Windows-x64.exe,build/xpplab-updater-tests.exe,build/xpplab-handoff-tests.exe $scratch
+          Copy-Item build/fault-package/XPPLab-Windows-x64.exe (Join-Path $scratch 'fault-installer.exe')
+          $version = (Select-String '^version = "([^"]+)"$' pyproject.toml).Matches.Groups[1].Value
+          if (!$version) { throw 'Cannot read the package version' }
+          $user = 'XPPLabUpdater'
+          $password = ConvertTo-SecureString ('!7aZ' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $account = New-LocalUser -Name $user -Password $password
+          Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
+          $work = Join-Path $scratch 'temporary'
+          New-Item -ItemType Directory $work | Out-Null
+          icacls $work /grant "*$($account.SID.Value):(OI)(CI)M" | Out-Null
+          if ($LASTEXITCODE) { throw 'Cannot grant the test account its scratch directory' }
+          $credential = [PSCredential]::new("$env:COMPUTERNAME\$user", $password)
+          @"
+          @echo off
+          set "TEMP=$work"
+          set "TMP=$work"
+          set "XPPLAB_UPDATE_TEST_USER=$user"
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          set "XPPLAB_UPDATE_TEST_OLD=$baseline"
+          set "XPPLAB_UPDATE_TEST_NEW=$scratch\XPPLab-Windows-x64.exe"
+          set "XPPLAB_UPDATE_TEST_VERSIONS=0.2.0,$version"
+          set "XPPLAB_UPDATE_TEST_REQUIRE_HELPER=1"
+          set "XPPLAB_UPDATE_TEST_HANDOFF=$scratch\xpplab-handoff-tests.exe"
+          set "XPPLAB_UPDATE_TEST_ROLLBACK=$scratch\fault-installer.exe"
+          "$scratch\xpplab-updater-tests.exe" -test.v -test.run "^TestPackagedUpgrade$"
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii (Join-Path $scratch 'acceptance.cmd')
+          $output = Join-Path $scratch 'acceptance.log'
+          $errors = Join-Path $scratch 'acceptance.err'
+          $options = @{
+            FilePath = "$env:SystemRoot\System32\cmd.exe"
+            ArgumentList = '/d','/c','acceptance.cmd'
+            WorkingDirectory = $scratch
+            Credential = $credential
+            LoadUserProfile = $true
+            WindowStyle = 'Hidden'
+            RedirectStandardOutput = $output
+            RedirectStandardError = $errors
+            PassThru = $true
+          }
+          $child = Start-Process @options
+          if (-not $child.WaitForExit(480000)) { throw 'Signed upgrade fixture timed out' }
+          Get-Content $output, $errors
+          if ($child.ExitCode) { throw "Signed upgrade fixture exited $($child.ExitCode)" }

@@ -695,8 +695,12 @@ bool app_save_editor(App *a, const char *path) {
     app_log(a, "error: cannot write %s", path);
     return false;
   }
-  fputs(a->editor, f);
-  fclose(f);
+  bool written = fputs(a->editor, f) != EOF;
+  if (fclose(f) != 0 || !written) {
+    a->editor_dirty = true;
+    app_log(a, "error: could not finish writing %s; the edited model is still open", path);
+    return false;
+  }
   a->editor_dirty = false;
   if (path != a->model_path) {
     snprintf(a->model_path, sizeof a->model_path, "%s", path);
@@ -3111,6 +3115,7 @@ void app_save_settings(App *a) {
   if (!f) return;
   fprintf(f, "dark=%d\nscale=%g\nclassic_keys=%d\nlive=%d\necho=%d\n", a->dark,
           (double)a->ui_scale, a->classic_keys, a->live, a->echo.console);
+  fprintf(f, "check_updates_at_startup=%d\n", a->check_updates_at_startup);
   for (i = a->nrecent - 1; i >= 0; i--) fprintf(f, "recent=%s\n", a->recent[i]);
   if (a->python[0]) fprintf(f, "python=%s\n", a->python);
   fclose(f);
@@ -3128,6 +3133,7 @@ void app_load_settings(App *a) {
     if (!eq) continue;
     *eq = '\0';
     if (strcmp(line, "dark") == 0) a->dark = atoi(eq + 1) != 0;
+    if (strcmp(line, "check_updates_at_startup") == 0) a->check_updates_at_startup = strcmp(eq + 1, "1") == 0;
     if (strcmp(line, "scale") == 0) a->ui_scale = (float)atof(eq + 1);
     if (strcmp(line, "classic_keys") == 0) a->classic_keys = atoi(eq + 1) != 0;
     if (strcmp(line, "live") == 0) a->live = atoi(eq + 1) != 0;

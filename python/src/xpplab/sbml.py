@@ -124,8 +124,6 @@ def _compile_sbml(path: Path) -> _ReactionModel:
     for tag, feature in _UNSUPPORTED.items():
         if model.find(_CORE + tag) is not None:
             raise ValueError(f"unsupported SBML {feature}")
-    if "conversionFactor" in model.attrib:
-        raise ValueError("unsupported SBML model conversion factor")
 
     comments = [f"# SBML Level 3 Version 2 Core model {model.get('id', '(unnamed)')}",
                 "# Source time and units are retained without rescaling."]
@@ -164,6 +162,7 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         symbols[ident] = values[ident] = name
         volumes[ident] = (name, size)
 
+    global_parameters = {}
     for i, item in enumerate(_children(model, "listOfParameters", "parameter"), 1):
         ident = item.attrib["id"]
         if item.get("constant") not in _TRUE:
@@ -171,12 +170,23 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         name = f"sbp{i}"
         parameter(name, _number(item.get("value"), f"parameter {ident}"))
         remember(ident, name, item, "units")
-        symbols[ident] = values[ident] = name
+        global_parameters[ident] = name
+    symbols.update(global_parameters)
+    values.update(global_parameters)
 
+    def conversion_factor(element, default=None):
+        ref = element.get("conversionFactor")
+        if ref is None:
+            return default
+        if ref not in global_parameters:
+            raise ValueError(f"conversion factor {ref!r} must reference a fixed global parameter")
+        return global_parameters[ref]
+
+    model_factor = conversion_factor(model)
+    factors = {}
     for i, species in enumerate(_children(model, "listOfSpecies", "species"), 1):
         ident = species.attrib["id"]
-        if "conversionFactor" in species.attrib:
-            raise ValueError(f"unsupported SBML conversion factor for species {ident}")
+        factor = conversion_factor(species, model_factor)
         volume, size = volumes[species.attrib["compartment"]]
         initial = [kind for kind in ("initialAmount", "initialConcentration") if kind in species.attrib]
         if len(initial) != 1:
@@ -195,6 +205,8 @@ def _compile_sbml(path: Path) -> _ReactionModel:
             observables.append(f"aux {amounts[ident]}={name}")
         else:
             derivatives[ident] = []
+            if factor is not None:
+                factors[ident] = factor
             amounts[ident] = name
             lines.append(f"init {name}={amount:.17g}")
         concentrations[ident] = conc
@@ -234,8 +246,12 @@ def _compile_sbml(path: Path) -> _ReactionModel:
     equation_count = max(1, len(derivatives)) + len(reactions) + len(observables) + len(values)
     if parameter_count >= 400 or equation_count >= 5000:
         raise ValueError("SBML model exceeds XPPAUT's parameter or equation limit")
-    equations = [f"{amounts[name]}'=" + ("+".join(terms) or "0")
-                 for name, terms in derivatives.items()]
+    equations = []
+    for name, terms in derivatives.items():
+        rate_sum = "+".join(terms) or "0"
+        if terms and name in factors:
+            rate_sum = f"{factors[name]}*({rate_sum})"
+        equations.append(f"{amounts[name]}'={rate_sum}")
     if not equations:
         equations.append("sbzero'=0")
     fixed_values = [f"aux sbu{i}={name}" for i, name in enumerate(values.values(), 1)]

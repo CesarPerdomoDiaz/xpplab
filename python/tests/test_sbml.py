@@ -58,36 +58,58 @@ MODEL = """<?xml version="1.0" encoding="UTF-8"?>
 </sbml>
 """
 
+SPECIES_FACTOR_MODEL = MODEL.replace(
+    '<species id="SIN"', '<species id="SIN" conversionFactor="K"'
+).replace(
+    "<listOfParameters>",
+    '<listOfParameters>\n      <parameter id="K" value=".25" constant="true"/>',
+)
+FACTORED_MODEL = SPECIES_FACTOR_MODEL.replace(
+    '<model id="two_compartments">', '<model id="two_compartments" conversionFactor="k">'
+)
 
-def test_case_sensitive_ids_and_analytic_amounts(tmp_path):
+
+@pytest.mark.parametrize(("xml", "reactant_factor", "product_factor"), [
+    pytest.param(MODEL, 1, 1, id="implicit-unity"),
+    pytest.param(SPECIES_FACTOR_MODEL, 1, .25, id="species-only"),
+    pytest.param(FACTORED_MODEL, 17, .25, id="model-and-species"),
+    pytest.param(FACTORED_MODEL.replace('id="K" value=".25"', 'id="K" value="0"'),
+                 17, 0, id="zero-override"),
+])
+def test_case_sensitive_ids_and_analytic_amounts(tmp_path, xml, reactant_factor, product_factor):
     path = tmp_path / "original.xml"
-    path.write_text(MODEL, encoding="utf-8")
+    path.write_text(xml, encoding="utf-8")
     translated = _compile_sbml(path)
     with xs.import_model(path, out=tmp_path / "translated.ode") as model:
         assert model.path.read_bytes() == translated.source.encode()
         run = model.run(meth="cvode", dt=.05, total=2, tol=1e-10, atol=1e-12)
     time = run["T"]
-    a = 4 * np.exp(-time)
-    b = 1 + 1.5 * (4 - a) + .1 * time ** 2
+    # The transfer rate uses local k=.5, while the model factor uses global k=17.
+    # dA/dt = -f_A A and dB/dt = f_B (1.5 A + .2 t).
+    a = 4 * np.exp(-reactant_factor * time)
+    b = 1 + product_factor * (1.5 * (4 - a) / reactant_factor + .1 * time ** 2)
     np.testing.assert_allclose(run[translated.amounts["sin"]], a, atol=2e-7)
     np.testing.assert_allclose(run[translated.amounts["SIN"]], b, atol=2e-7)
     np.testing.assert_allclose(run[translated.concentrations["SIN"]], b / 5, atol=2e-7)
     np.testing.assert_allclose(run[translated.amounts["clock"]], 2)
     np.testing.assert_allclose(run[translated.concentrations["clock"]], 1)
     np.testing.assert_allclose(run[translated.values["k"]], 17)
-    assert path.read_text(encoding="utf-8") == MODEL
+    assert path.read_text(encoding="utf-8") == xml
 
 
 @pytest.mark.parametrize(("original", "replacement", "diagnostic"), [
     ('species="sin" stoichiometry="2"', 'species="missing" stoichiometry="2"', "invalid SBML"),
-    ('<model id="two_compartments">', '<model id="two_compartments" conversionFactor="k">',
-     "model conversion factor"),
+    ('conversionFactor="k"', 'conversionFactor="missing"', "invalid SBML"),
+    ('conversionFactor="k"', 'conversionFactor=""', "conversion factor|invalid SBML"),
+    ('conversionFactor="K"', 'conversionFactor="SIN"', "invalid SBML"),
+    ('id="K" value=".25" constant="true"', 'id="K" value=".25" constant="false"', "invalid SBML"),
+    ('id="K" value=".25"', 'id="K"', "parameter K requires a finite literal"),
     ('<ci>sin</ci>', '<apply><tan/><ci>sin</ci></apply>', "operator tan"),
     ('<sbml xmlns=', '<!DOCTYPE sbml SYSTEM "forbidden.xml"><sbml xmlns=', "document type"),
 ])
 def test_refusal_leaves_no_output(tmp_path, original, replacement, diagnostic):
     path = tmp_path / "original.xml"
-    path.write_text(MODEL.replace(original, replacement), encoding="utf-8")
+    path.write_text(FACTORED_MODEL.replace(original, replacement), encoding="utf-8")
     with pytest.raises(ValueError, match=diagnostic):
         xs.import_model(path)
     assert not path.with_suffix(".ode").exists()
@@ -105,10 +127,15 @@ def test_original_output_is_never_overwritten(tmp_path):
 
 def test_command_and_mcp_use_the_same_translation(tmp_path, capsys):
     path = tmp_path / "original.xml"
-    path.write_text(MODEL, encoding="utf-8")
+    path.write_text(FACTORED_MODEL, encoding="utf-8")
     cli_output = tmp_path / "converted.ode"
     assert main([str(path), "--out", str(cli_output)]) == 0
     assert str(cli_output) in capsys.readouterr().out
+    with xs.load(cli_output) as model:
+        # The generated header maps species factor K to sbp1 and model factor k to sbp2.
+        run = model.run(sbp1=0, sbp2=2, dt=.01, total=1)
+        np.testing.assert_allclose(run["SBA1"], 4 * np.exp(-2 * run["T"]), atol=2e-7)
+        np.testing.assert_allclose(run["SBA2"], 1)
     session = Session(cwd=tmp_path, workdir=tmp_path / "results")
     try:
         with pytest.raises(ToolError, match="missing.xml"):

@@ -145,6 +145,8 @@ set(APP_SOURCES
   src/channel.c
   src/pyconsole.c
   src/pyfetch.c
+  src/sbml_import.c
+  src/update_check.c
   src/sha256.c
   ${GEN}/font_roboto.c
   ${GEN}/font_cousine.c
@@ -294,6 +296,22 @@ if(APPLE)
   ]] COMPONENT app)
 else()
   install(TARGETS xpplab xpplab-batch RUNTIME DESTINATION . COMPONENT app)
+  if(WIN32 AND XPPS_BUILD_WINDOWS_UPDATER)
+    find_program(XPPS_GO go REQUIRED)
+    set(updater_source ${PROJECT_SOURCE_DIR}/updater)
+    set(updater_exe ${CMAKE_CURRENT_BINARY_DIR}/xpplab-update.exe)
+    file(GLOB updater_go CONFIGURE_DEPENDS "${updater_source}/*.go")
+    add_custom_command(OUTPUT "${updater_exe}"
+      COMMAND "${CMAKE_COMMAND}" -E env GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+              "${XPPS_GO}" build -trimpath -o "${updater_exe}" .
+      WORKING_DIRECTORY "${updater_source}"
+      DEPENDS ${updater_go} "${updater_source}/go.mod" "${updater_source}/go.sum"
+              "${updater_source}/trust/production-root.json"
+      VERBATIM)
+    add_custom_target(xpplab-update-helper DEPENDS "${updater_exe}")
+    add_dependencies(xpplab xpplab-update-helper)
+    install(PROGRAMS "${updater_exe}" DESTINATION . COMPONENT app)
+  endif()
   install(FILES $<TARGET_FILE:xppe> DESTINATION . COMPONENT app)
   if(WIN32)
     install(FILES $<TARGET_FILE:SDL3::SDL3> DESTINATION . COMPONENT app)

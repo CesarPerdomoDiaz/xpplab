@@ -208,8 +208,11 @@ To do:
       classifies phase locks and supports CSV export and Python replay.
       [AUTO cycle preparation](docs/reference/auto-prepare.md) uses a stable
       labelled orbit's state and parameters to sample one uniform period.
-      The [phase lesson](docs/learn/phase.md) compares reductions with the
-      full coupled equations. Integrated synchronization comparison remains open.
+      The native [synchronization comparison](docs/reference/phase_compare.md)
+      overlays reduced and full-model lags, and exports phase errors and
+      amplitudes. The [phase lesson](docs/learn/phase.md) gives weak and strong
+      coupling measurements. Detuned lock classification and comparisons
+      on more oscillator families remain open.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 
@@ -253,20 +256,27 @@ To do:
       public C source handle and Python `ModelBuilder` support existing
       parameter, initial-condition and expression edits with exact
       source undo and redo.
-      The desktop offers five [named templates](docs/reference/new.md).
+      The desktop offers five [named templates and a blank draft](docs/reference/new.md).
+      Structural insertion uses the same patch history. Dependency-aware
+      removal and renaming remain open.
       The [first-model tutorial](docs/learn/first-model.md) demonstrates
       the workflow. See the
       [model-builder design](docs/design/model-builder.md) for later slices.
-- [ ] SBML and NeuroML import. The Python, command-line and MCP entry
-      points support the initial fixed-compartment SBML subset. See the
+- [ ] SBML and NeuroML import. The desktop, Python, command-line and MCP
+      entry points support fixed-compartment SBML reaction models, including
+      model-wide and species-specific conversion factors. See the
       [compatibility matrix and conformance results](docs/design/import.md).
-      Native import and NeuroML point cells remain open.
+      NeuroML point cells remain open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [browser laboratory](docs/lab/index.md) runs bundled models in a worker
-      and exports `.ode` and CSV files. The WebAssembly probe matches
+      and exports `.ode` and CSV files. The [first-model lesson](docs/learn/first-model.md)
+      opens its logistic growth experiment directly in the lab.
+      The WebAssembly probe matches
       the native Morris–Lecar stored values bit for bit.
       The Node harness matched eleven representative cases across methods,
-      a delay system, an external table and invalid input. Arbitrary model
-      import and AUTO qualification remain open.
+      a delay system, an external table and invalid input. Local source
+      import supports a bounded scalar subset. The full corpus recorded
+      17 numerical differences. Broader model support and browser AUTO
+      remain open.
       The [browser design](docs/design/browser.md) records the next checks.
 - [ ] An index of toolboxes that install with pip and appear in the app

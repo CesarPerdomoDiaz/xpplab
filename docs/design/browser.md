@@ -6,6 +6,23 @@ runs, and the Pages build tests the laboratory in Chrome and Firefox.
 The full golden-corpus inventory below records the native and WebAssembly
 differences. Local models and AUTO have separate acceptance criteria.
 
+## First-model lesson
+
+The [logistic growth lesson](../learn/first-model.md) opens the lab with the
+lesson's parameters and starts a two-time-unit RK4 run. The same page
+provides the desktop `.ode` file. Chrome and Firefox acceptance tests follow
+both links and compare the original and edited trajectories with the exact
+logistic solution. In local tests, both browsers matched the native engine
+at all 201 stored times in each run, with a maximum population error below
+\(1.6\times10^{-7}\) against the exact solution.
+
+On a locally served build under `/xpplab/dev/`, two first visits from the
+lesson to the completed run took 0.4–2.8 s in Chrome and 0.52–0.54 s in
+Firefox. The browser check prints this timing for each run.
+The engine module was 952,310 bytes and its JavaScript loader was 68,077
+bytes. With gzip level 9 their sizes were 368,586 and 18,885 bytes,
+respectively. Repeat the lesson check against Pages after deployment.
+
 ## Full corpus on Node
 
 Emscripten 4.0.20 and the native Linux headless executable ran all 197

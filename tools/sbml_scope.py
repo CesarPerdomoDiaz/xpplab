@@ -1,4 +1,4 @@
-"""Inventory SBML Test Suite cases for the first XPP Lab importer."""
+"""Inventory SBML Test Suite cases for the XPP Lab importer."""
 
 import argparse
 from collections import Counter
@@ -76,11 +76,14 @@ def scope_refusals(root):
     for name, reason in REFUSED_LISTS.items():
         if model.find(CORE + name) is not None:
             reasons.add(reason)
-    if "conversionFactor" in model.attrib:
-        reasons.add("model conversion factor")
     compartments = model.findall(f"{CORE}listOfCompartments/{CORE}compartment")
     species_list = model.findall(f"{CORE}listOfSpecies/{CORE}species")
     parameters = model.findall(f"{CORE}listOfParameters/{CORE}parameter")
+    parameter_ids = {parameter.get("id") for parameter in parameters}
+    for element in (model, *species_list):
+        factor = element.get("conversionFactor")
+        if factor is not None and factor not in parameter_ids:
+            reasons.add("conversion factor without a global parameter")
     global_symbols = {element.get("id") for element in (*compartments, *species_list, *parameters)}
     for compartment in compartments:
         size = compartment.get("size")
@@ -89,8 +92,6 @@ def scope_refusals(root):
                 or not finite(dimension) or float(dimension) not in {1, 2, 3}):
             reasons.add("compartment without fixed positive size and dimensions 1–3")
     for species in species_list:
-        if "conversionFactor" in species.attrib:
-            reasons.add("species conversion factor")
         amounts = [species.get(name) for name in ("initialAmount", "initialConcentration")
                    if name in species.attrib]
         if len(amounts) != 1 or not finite(amounts[0]) or float(amounts[0]) < 0:
@@ -158,7 +159,7 @@ def main():
     with args.output.open("x", encoding="utf-8", newline="\n") as output:
         json.dump(report, output, indent=2, sort_keys=True)
         output.write("\n")
-    print(f"{eligible}/{len(cases)} cases within the proposed first subset")
+    print(f"{eligible}/{len(cases)} cases within the supported subset")
 
 
 if __name__ == "__main__":

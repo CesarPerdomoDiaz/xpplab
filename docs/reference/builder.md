@@ -9,6 +9,9 @@ builder
 builder par NAME VALUE
 builder init NAME VALUE
 builder expression LINE FORMULA
+builder insert DECLARATION
+builder remove KIND NAME
+builder rename KIND NAME NEW_NAME
 builder undo
 builder redo
 builder write FILE.ode
@@ -26,6 +29,23 @@ or auxiliary, it replaces the expression at the displayed source line.
 It keeps the rest of the source, including comments,
 spacing and opaque statements. `builder write` writes a copy of the draft
 and leaves the original file and loaded model in place.
+
+Choose **Add declaration** to insert one equation, map, parameter, initial
+value, auxiliary, fixed expression, integration setting, residual, or
+algebraic solver guess. The builder inserts before `done` or at the end
+of a draft with a recognized final statement. Use `new blank` to start
+with an empty model. The engine validates all declarations together when
+you apply the draft.
+
+In **Manage declarations**, **Remove** deletes an unused named declaration. Removing a
+state also removes its initial value in the same undo step. Use `ode`,
+`map`, `par`, `init`, `aux`, `fixed`, `option`, or `solve` as `KIND`.
+Removal may be refused if another equation or plot setting uses the name
+or if a statement contains syntax the builder cannot inspect.
+**Rename** changes a definition and its unambiguous references in one
+undo step. A state rename also updates its initial value and recognized
+axis settings. Name collisions, opaque statements and ambiguous call
+syntax cause the rename to be refused.
 
 ## Examples
 
@@ -69,7 +89,7 @@ source revision.
 
 ## Tips
 
-Use the source editor to add new declarations or make multiline edits.
+Use the source editor for functions or multiline edits.
 To inspect another copy, export the current draft before opening a
 different model.
 
@@ -84,6 +104,7 @@ An inverse patch restores the original bytes.
 | Problem | What to do |
 | --- | --- |
 | Duplicate declaration or opaque source may define the value | Resolve the declaration explicitly in the source editor. |
+| Insertion reports a duplicate or opaque statement | Choose an unused name or add the declaration in the source editor after checking the surrounding code. |
 | Expression used as an initial value | Edit the expression in the source editor. |
 | No editable expression at this line | Check the line number. Use the source editor for continued lines and statements with inline comments or array notation. |
 | Embedded NUL bytes | Read or export the original bytes in Python. The desktop text buffer shows only the prefix it can display. |

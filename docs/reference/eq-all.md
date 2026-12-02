@@ -1,6 +1,6 @@
 # eq all
 
-Find every equilibrium in a region, from many starting points.
+Search for equilibria from many starting points in a region. Newton's method can converge to a point outside the starting region.
 
 ## Syntax
 

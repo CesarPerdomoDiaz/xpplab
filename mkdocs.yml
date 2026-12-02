@@ -11,6 +11,7 @@ exclude_docs: |
 
 theme:
   name: material
+  custom_dir: tools/docs-theme
   logo: images/logo.png
   favicon: images/logo.png
   features:
@@ -90,13 +91,14 @@ markdown_extensions:
   # Help window shows stay as they are.
   - abbr
   - pymdownx.snippets:
-      base_path: [docs/includes]
+      base_path: [docs/includes, docs/learn/files]
       auto_append: [abbreviations.md]
 
 nav:
   - Home: index.md
   - Get started:
       - Install: install.md
+      - Documentation versions: versions.md
       - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md
@@ -124,6 +126,7 @@ nav:
   - Learn by example:
       - Overview: learn/index.md
       - Build a first model: learn/first-model.md
+      - Build a nonlinear pendulum: learn/pendulum-builder.md
       - Browser laboratory: lab/index.md
       - Neuroscience: learn/neuroscience.md
       - Ecology: learn/ecology.md

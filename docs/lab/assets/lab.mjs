@@ -8,7 +8,12 @@ const plots = panel.querySelector("[data-plots]");
 const editor = panel.querySelector("[data-model-editor]");
 const information = panel.querySelector("[data-model-values]");
 const equationGroup = panel.querySelector("[data-model-equations]");
+const firstSeries = plots.querySelector("[data-first]");
+const secondSeries = plots.querySelector("[data-second]");
+const horizontal = plots.querySelector("[data-horizontal]");
+const vertical = plots.querySelector("[data-vertical]");
 let worker, timer, result;
+let plotSchema;
 
 for (const [id, model] of Object.entries(MODELS)) picker.add(new Option(model.title, id));
 picker.add(new Option("Local ODE model", "custom"));
@@ -103,18 +108,36 @@ function draw(canvas, x, series, equalScale = false) {
     }
 }
 
+function configurePlots({ model, names, states }) {
+    // Keep the user's view when a parameter edit produces the same output columns.
+    const schema = JSON.stringify([model, names, states]);
+    if (schema === plotSchema) return;
+    plotSchema = schema;
+    for (const select of [firstSeries, secondSeries, horizontal, vertical]) {
+        select.replaceChildren();
+        if (select === secondSeries) select.add(new Option("None", ""));
+        for (let col = 1; col < names.length; ++col) select.add(new Option(names[col], col));
+    }
+    secondSeries.value = states.length >= 2 ? "2" : "";
+    vertical.value = "2";
+    plots.querySelector("[data-series-controls]").hidden = names.length <= 2;
+    vertical.closest("figure").hidden = names.length <= 2;
+}
+
 function render() {
     if (!result) return;
-    const { states, columns: [t, x, y] } = result;
-    const pair = states.length >= 2;
-    panel.querySelector("[data-series]").textContent = pair
-        ? `${states[0]} in blue, ${states[1]} in orange, against time` : `${states[0]} against time`;
+    const { names, columns } = result;
+    const first = firstSeries.value, second = secondSeries.value;
+    const showSecond = second !== "" && second !== first;
+    panel.querySelector("[data-series]").textContent = showSecond
+        ? `${names[first]} in blue, ${names[second]} in orange, against time` : `${names[first]} against time`;
+    draw(panel.querySelector("[data-time]"), columns[0],
+        showSecond ? [columns[first], columns[second]] : [columns[first]]);
     const orbit = panel.querySelector("[data-orbit]");
-    orbit.closest("figure").hidden = !pair;
-    draw(panel.querySelector("[data-time]"), t, pair ? [x, y] : [x]);
-    if (pair) {
-        panel.querySelector("[data-phase]").textContent = `${states[0]} horizontal, ${states[1]} vertical`;
-        draw(orbit, x, [y], true);
+    if (!orbit.closest("figure").hidden) {
+        const x = horizontal.value, y = vertical.value;
+        panel.querySelector("[data-phase]").textContent = `${names[x]} horizontal, ${names[y]} vertical`;
+        draw(orbit, columns[x], [columns[y]], true);
     }
 }
 
@@ -167,6 +190,7 @@ function evaluateModel(inspect) {
                 return;
             }
             result = { model: settings.model, names: data.names, states: data.states, columns: data.columns };
+            configurePlots(result);
             plots.hidden = false;
             render();
             finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}`);
@@ -182,6 +206,7 @@ form.addEventListener("submit", event => {
     evaluateModel(false);
 });
 form.elements.inspect.addEventListener("click", () => evaluateModel(true));
+plots.addEventListener("change", render);
 
 form.addEventListener("input", event => {
     if (event.target === picker) selectModel();
@@ -218,6 +243,14 @@ form.elements.csv.addEventListener("click", () => {
     download(`${model}.csv`, rows.join("\n") + "\n", "text/csv");
 });
 
+const firstModelLesson = new URLSearchParams(window.location.search).get("lesson") === "first-model";
+if (firstModelLesson) {
+    picker.value = "logistic";
+    form.elements.total.value = "2";
+    form.elements.dt.value = "0.01";
+    form.elements.method.value = "rungekutta";
+}
 selectModel();
+if (firstModelLesson) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

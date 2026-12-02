@@ -3,7 +3,7 @@ name: Documentation
 on:
   push:
     branches: [main, codex/wasm-lab]
-    paths: ["docs/**", "python/**", "engine/**", "mkdocs.yml", "tools/**", "README.md", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "python/**", "engine/**", "mkdocs.yml", "tools/**", "README.md", "examples/classics/**", "CMakeLists.txt", "pyproject.toml", ".github/actions/browser-acceptance/**", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 # Pages accepts one active deployment. Let it finish before publishing the
@@ -14,8 +14,6 @@ concurrency:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   build:
@@ -27,42 +25,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install
-        run: |
-          sudo apt-get update && sudo apt-get install -y ninja-build
-          # MkDocs 2 drops the plugin system that Material and mkdocstrings use.
-          python -m pip install . matplotlib pandas "mkdocs<2" mkdocs-material "mkdocstrings[python]"
-      - name: Gallery
-        run: python tools/make_gallery.py
-      - name: Build the site
-        run: mkdocs build --strict
-      - name: Build the browser simulator
-        run: |
-          git clone --quiet --depth 1 --branch 4.0.20 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          sdk="$RUNNER_TEMP/emsdk"
-          "$sdk/emsdk" install 4.0.20
-          "$sdk/emsdk" activate 4.0.20
-          source "$sdk/emsdk_env.sh"
-          emcmake cmake -S tools/wasm_probe -B build/lab-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/lab-wasm --target lab_engine
-          cp build/lab-wasm/lab_engine.mjs build/lab-wasm/lab_engine.wasm build/site/lab/assets/
-      - name: Test the built lab in Chrome and Firefox
-        run: |
-          npm install --prefix build/lab-test playwright@1.58.0 axe-core@4.11.1
-          build/lab-test/node_modules/.bin/playwright install --with-deps firefox
-          python3 -m http.server --bind 127.0.0.1 -d build/site 8765 >build/lab-server.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          for _ in {1..12}; do
-            curl --fail --silent http://127.0.0.1:8765/lab/ > /dev/null && break
-            sleep 1
-          done
-          node tools/wasm_probe/check_lab.mjs http://127.0.0.1:8765/lab/ build/lab-test build/lab-check
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: browser-lab-acceptance
-          path: build/lab-check/
+      - uses: ./.github/actions/browser-acceptance
       - name: Build the pinned release documentation
         run: python tools/build_docs_versions.py build/site
       - uses: actions/upload-pages-artifact@v5
@@ -71,6 +34,9 @@ jobs:
 
   deploy:
     needs: build
+    permissions:
+      pages: write
+      id-token: write
     # GitHub Pages for private repositories needs a paid plan: until the
     # repository is public the site is only built (and kept as an artifact).
     if: ${{ github.ref_name == 'main' && !github.event.repository.private }}

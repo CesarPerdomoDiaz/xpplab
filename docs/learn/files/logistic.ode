@@ -1,0 +1,6 @@
+# logistic.ode
+param rate = .5, carrying=3
+init x=1
+x'=rate*x*(1-x/carrying)
+@ dt=.01,total=2
+done

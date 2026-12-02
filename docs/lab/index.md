@@ -9,7 +9,7 @@ the desktop application.
   <form class="lab-controls">
     <label for="lab-model">Model</label>
     <select id="lab-model" name="model"></select>
-    <div data-model-equations role="group" aria-label="Differential equations">
+    <div data-model-equations role="group" aria-label="Model equations">
       <pre data-equations></pre>
     </div>
     <div class="lab-editor" data-model-editor hidden>
@@ -17,16 +17,19 @@ the desktop application.
       <input id="lab-model-file" name="model_file" type="file" accept=".ode,text/plain">
       <label for="lab-model-source">ODE source</label>
       <textarea id="lab-model-source" name="source" rows="10" maxlength="16384" spellcheck="false" aria-describedby="lab-local-policy"></textarea>
-      <p id="lab-local-policy">Use a self-contained scalar model. The integration controls below set the time and method for the run and the exported source.</p>
+      <p id="lab-local-policy">Use a self-contained model. The controls below set the integration time or number of map iterations for the run and the exported source.</p>
       <button type="button" name="inspect" class="md-button">Inspect model</button>
       <dl data-model-values hidden></dl>
     </div>
     <div class="lab-fields" data-model-inputs></div>
-    <div class="lab-fields">
+    <fieldset class="lab-fields" name="ode_settings" aria-label="Integration settings">
       <label>End time <input name="total" type="number" value="20" min="0.01" max="1000" step="any" required></label>
       <label>Time step <input name="dt" type="number" value="0.05" min="0.0001" max="1" step="any" required></label>
       <label>Method <select name="method"><option value="rungekutta">Runge–Kutta (RK4)</option><option value="cvode">CVODE</option></select></label>
-    </div>
+    </fieldset>
+    <fieldset class="lab-fields" name="map_settings" aria-label="Map settings" hidden disabled>
+      <label>Iterations <input name="iterations" type="number" value="100" min="1" max="8000" step="1" required></label>
+    </fieldset>
     <div class="lab-actions">
       <button type="submit" class="md-button md-button--primary">Run simulation</button>
       <button type="button" name="cancel" class="md-button" disabled>Cancel</button>
@@ -55,18 +58,19 @@ the [learning path](../learn/index.md) for exercises using the same engine.
 
 ## Open your own model
 
-Choose **Local ODE model** and open a UTF-8 `.ode` file or paste source.
+Choose **Local .ode file or source** and open a UTF-8 `.ode` file or paste source.
 Choose **Inspect model** to read the parameters and initial conditions
-with XPPAUT, then run the simulation. Time and method come from the form.
+with XPPAUT, then run the simulation. Use the form to set integration time
+and method for ODEs or the iteration count for maps.
 The downloaded model includes those settings, and the CSV includes all
 output columns. The plots show the first two states, with a phase portrait
 when the model has at least two states.
 
-Local models support scalar differential equations, numeric `par` and
+Local models support scalar differential equations or discrete maps, numeric `par` and
 `init` declarations, fixed quantities and `aux` outputs. Finish the
 source with `done`. The worker uses a fresh in-memory filesystem for
 each model and reads no supporting files. Includes, tables, arrays,
-maps, events and other XPPAUT directives are refused. The page does not
+events and other XPPAUT directives are refused. The page does not
 send model source or results to a server. Limits are 16 KiB, 160 lines,
 480 characters per line, eight states, 32 parameters and 16 model
 output columns in addition to time.
@@ -88,3 +92,14 @@ with xs.load("harmonic.ode") as model:
     run = model.run()
     run.to_csv("harmonic-python.csv")
 ```
+
+## Iterate a map
+
+Choose **Hénon map** and run two iterations. From \((0,0)\), the first
+point is \((1,0)\) and the next is \((-0.4,0.3)\). Increase **Iterations**
+to 1,000 to see the points form the attractor in the phase portrait.
+The CSV starts with the initial state at `T=0` and includes one row per iteration.
+
+For a local map, write each update as `x(t+1)=...`. XPPAUT computes all
+updates from the previous state. The browser uses the iteration count in
+the form and exports the run with `meth=discrete` and `dt=1`.

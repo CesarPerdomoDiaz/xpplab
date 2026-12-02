@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
+import { checkMaps } from "./check_maps.mjs";
+
 const [url, modules, artifacts] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
@@ -140,6 +142,7 @@ for (const [name, engine, options, viewport] of [
         await text.fill(exported);
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
+        await checkMaps(page, panel, artifacts, name);
         assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
         console.log(`${name} passed CVODE, downloads, limits and both themes with harmonic error ${maxError}`);

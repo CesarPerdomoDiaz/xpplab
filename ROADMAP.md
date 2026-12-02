@@ -272,7 +272,8 @@ To do:
       the native Morris–Lecar stored values bit for bit.
       The Node harness matched eleven representative cases across methods,
       a delay system, an external table and invalid input. Local source
-      import supports a bounded scalar subset. The full corpus recorded
+      import supports scalar ODEs and discrete maps. The lab includes a Hénon
+      map and can plot and export up to 8,000 iterations. The full corpus recorded
       17 numerical differences. Broader model support and browser AUTO
       remain open.
       The [browser design](docs/design/browser.md) records the next checks.

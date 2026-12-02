@@ -15,7 +15,7 @@ static const char *tool_names[AN_COUNT] = {
     "Spectrum",    "Fourier series", "Histogram",      "2-D histogram",
     "Correlation", "Statistics",     "Phase response", "H function",
     "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons",
-    "Phase of a point", "Phase reduction", "Synchronization comparison"};
+    "Phase of a point", "Phase reduction", "Synchronization comparison", "Detuned phase locks"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -517,11 +517,10 @@ bool app_isochrons(App *a, int count, double length) {
 }
 
 /* Use the same stored one-period run as phase-of-a-point and isochrons. */
-static bool phase_reduction(App *a) {
+static bool compute_phase_model(App *a) {
   xpp_engine_api *x = &a->eng->api;
   AnalysisUI *n = &a->an;
   const char **coupling;
-  bool outer;
   int i, rc;
   if (!a->have_traj) {
     app_log(a, "error: prepare one full period and its adjoint with prc first");
@@ -533,13 +532,31 @@ static bool phase_reduction(App *a) {
     return false;
   }
   for (i = 0; i < a->nvars; i++) coupling[i] = n->coupling[i];
-  outer = echo_begin(a);
   rc = x->xppe_phase_model(a->nvars, coupling);
   free(coupling);
   if (rc != XPPE_OK) {
     snprintf(n->summary, sizeof n->summary, "%s", x->xppe_error());
     app_log(a, "error: %s", n->summary);
     app_status(a, "Phase reduction failed: %s", n->summary);
+    return false;
+  }
+  return true;
+}
+
+static void echo_phase_model(App *a) {
+  echo_line(a, "phase_coupling = []");
+  for (int i = 0; i < a->nvars; ++i) {
+    char formula[300];
+    echo_line(a, "phase_coupling.append(%s)",
+              echo_str(a->an.coupling[i], formula, sizeof formula));
+  }
+  echo_line(a, "reduced = m.phase_model(phase_coupling)");
+}
+
+static bool phase_reduction(App *a) {
+  AnalysisUI *n = &a->an;
+  bool outer = echo_begin(a);
+  if (!compute_phase_model(a)) {
     echo_end(a);
     return false;
   }
@@ -549,19 +566,69 @@ static bool phase_reduction(App *a) {
   snprintf(n->summary, sizeof n->summary,
            "Weak positive coupling of two identical oscillators.");
   if (outer) {
-    echo_line(a, "phase_coupling = []");
-    for (i = 0; i < a->nvars; i++) {
-      char formula[300];
-      echo_line(a, "phase_coupling.append(%s)",
-                echo_str(n->coupling[i], formula, sizeof formula));
-    }
-    echo_line(a, "reduced = m.phase_model(phase_coupling)");
+    echo_phase_model(a);
     snprintf(a->echo.table, sizeof a->echo.table, "reduced");
   }
   echo_end(a);
   app_log(a, "Phase reduction: %d rows over one period.", n->res.nrows);
   app_status(a, "Phase reduction computed");
   return true;
+}
+
+static bool detuned_phase_locks(App *a) {
+  AnalysisUI *n = &a->an;
+  xpp_engine_api *x = &a->eng->api;
+  bool outer = echo_begin(a), ok = false;
+  double *grid = NULL;
+  if (!compute_phase_model(a)) goto done;
+  int rows = x->xppe_result_rows(), odd = x->xppe_result_count() - 4;
+  grid = malloc((size_t)rows * sizeof *grid);
+  if (!grid) {
+    app_log(a, "error: not enough memory for the phase interaction grid");
+    goto done;
+  }
+  /* The phase model's last row repeats phase zero at the end of one period. */
+  if (x->xppe_result_column(0, grid, rows) != rows) goto engine_error;
+  double period = grid[rows - 1];
+  if (x->xppe_result_column(odd, grid, rows - 1) != rows - 1 ||
+      x->xppe_phase_locks(rows - 1, grid, period, n->sync_strength, n->sync_detuning) != XPPE_OK)
+    goto engine_error;
+  fetch_result(a, 0);
+  n->res_tool = AN_PHASE_LOCKS;
+  n->show_col = 1;
+  int count = 0;
+  while (count < n->res.nrows && isfinite(n->res.cols[2][count])) ++count;
+  if (count)
+    snprintf(n->summary, sizeof n->summary, "%d isolated phase lock%s.", count, count == 1 ? "" : "s");
+  else {
+    /* A nonzero drift can round to zero at an individual grid point. */
+    int i = 0;
+    while (i < n->res.nrows && n->res.cols[1][i] == 0) ++i;
+    if (i == n->res.nrows)
+      snprintf(n->summary, sizeof n->summary, "Zero drift at every phase difference. All phases are neutrally locked.");
+    else
+      snprintf(n->summary, sizeof n->summary, "The phase difference drifts %s over the whole cycle.",
+               n->res.cols[1][i] > 0 ? "forward" : "backward");
+  }
+  if (outer) {
+    char strength[64], detuning[64];
+    echo_phase_model(a);
+    echo_line(a, "locks = m.phase_locks(reduced, strength=%s, detuning=%s)",
+              echo_num(n->sync_strength, strength, sizeof strength),
+              echo_num(n->sync_detuning, detuning, sizeof detuning));
+    snprintf(a->echo.table, sizeof a->echo.table, "locks");
+  }
+  app_log(a, "%s", n->summary);
+  app_status(a, "%s", n->summary);
+  ok = true;
+  goto done;
+engine_error:
+  app_log(a, "error: %s", x->xppe_error());
+  app_status(a, "Detuned phase locks failed: %s", x->xppe_error());
+done:
+  free(grid);
+  echo_end(a);
+  return ok;
 }
 
 static bool full_column(xpp_engine_api *engine, const char *name, int rows, double *values) {
@@ -1904,6 +1971,7 @@ bool app_analysis_run(App *a) {
     return app_asymptotic_phase(a, a->an.phase_point, a->an.phase_delta, a->an.phase_tmax);
   if (a->an.tool == AN_PHASE_REDUCTION) return phase_reduction(a);
   if (a->an.tool == AN_PHASE_COMPARISON) return app_phase_comparison(a);
+  if (a->an.tool == AN_PHASE_LOCKS) return detuned_phase_locks(a);
   outer = echo_begin(a);
   ok = analysis_run(a, outer);
   echo_end(a);

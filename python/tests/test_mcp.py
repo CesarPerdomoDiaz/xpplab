@@ -44,7 +44,7 @@ done
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "equilibria", "sweep", "continuation", "spectrum", "lyapunov",
          "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
-         "phase_model", "fit", "bvp", "linearize",
+         "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
          "plot_phase_plane", "plot_bifurcation", "plot_table",
          "app_status", "app_command", "app_run"}
@@ -328,6 +328,13 @@ def test_phase_tools_reproduce_their_results(session):
     got = session.asymptotic_phase(CLOCK, {"x": 0.7, "y": 0.5}, **options)
     curves = session.isochrons(CLOCK, count=3, length=0.5, **options)
     reduced = session.phase_model(CLOCK, ["x'-x", "y'-y"], **options)
+    locks = session.phase_locks(CLOCK, ["x'-x", "y'-y"], strength=0.015,
+                                detuning=0.018 / (2 * np.pi), **options)
+    assert locks["regime"] == "isolated locks" and locks["phase_units"] == "cycles"
+    assert [p["stability"] for p in locks["locked_states"]] == ["stable", "unstable"]
+    expected = np.arcsin(0.6) / (2 * np.pi)
+    assert [p["phase_difference"] for p in locks["locked_states"]] == pytest.approx(
+        [expected, 0.5 - expected], abs=1e-4)
     assert got["period"] == pytest.approx(2 * np.pi / 1.5, rel=1e-4)
     assert got["period"] == curves["period"]
     assert 0 <= got["phase"] < 1 and got["elapsed"] > 0
@@ -335,7 +342,7 @@ def test_phase_tools_reproduce_their_results(session):
     assert [p["stable"] for p in reduced["locked_states"]] == [True, False]
     assert reduced["locked_states"][1]["phase_difference"] == pytest.approx(
         np.pi / 1.5, rel=1e-4)
-    for outcome, table_name in ((got, None), (curves, "curves"), (reduced, "reduced")):
+    for outcome, table_name in ((got, None), (curves, "curves"), (reduced, "reduced"), (locks, "locks")):
         scope = {}
         try:
             exec(outcome["python"], scope)
@@ -352,6 +359,28 @@ def test_phase_tools_reproduce_their_results(session):
         2 * np.pi, rel=1e-4)
     with pytest.raises(ToolError, match="did not come within"):
         session.asymptotic_phase(CLOCK, [0, 0], tmax=0.01, **options)
+
+
+@pytest.mark.parametrize(("detuning", "regime"), [(0, "all phases neutral"), (0.01, "drifting")])
+def test_phase_locks_without_isolated_roots(session, detuning, regime):
+    locks = session.phase_locks(CLOCK, ["x'-x", "y'-y"], strength=0, detuning=detuning,
+                                transient=20)
+    assert locks["regime"] == regime
+    assert locks["locked_states"] == []
+
+
+def test_phase_locks_with_subnormal_strength(session):
+    ordinary = session.phase_locks(CLOCK, ["x'-x", "y'-y"], strength=1, transient=20)
+    locks = session.phase_locks(CLOCK, ["x'-x", "y'-y"], strength=float.fromhex("0x1p-1074"),
+                               transient=20)
+    assert locks["regime"] == "isolated locks"
+    roots = {s["stability"]: s["phase_difference"] for s in locks["locked_states"]}
+    reference = {s["stability"]: s["phase_difference"] for s in ordinary["locked_states"]}
+    assert roots.keys() == reference.keys() == {"stable", "unstable"}
+    for stability, phase in roots.items():
+        assert phase == pytest.approx(reference[stability], abs=1e-12)
+    assert min(roots["stable"], 1 - roots["stable"]) < 1e-4
+    assert roots["unstable"] == pytest.approx(.5, abs=1e-4)
 
 
 def test_fit_recovers_a_rate(session, tmp_path):

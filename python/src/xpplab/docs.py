@@ -18,7 +18,7 @@ PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "
          "show", "hide", "layout", "theme", "palette", "clear", "quit", "annotate",
          "ensemble", "linearize", "poles", "lqr", "locus", "closedloop", "ic", "fit", "fitdata",
          "kinescope capture", "kinescope play", "kinescope clear", "py", "python",
-         "serve", "figure", "phase", "isochrons", "phase_model", "phase_compare")
+         "serve", "figure", "phase", "isochrons", "phase_model", "phase_locks", "phase_compare")
 
 #: The method of the package that does what a command does.
 #: A method of a class, ``Class.method``, wins over a bare name.
@@ -46,6 +46,7 @@ METHODS = {"equilibria": "auto steady", "continue_from": "auto from",
            "phase_response": "prc", "adjoint": "prc",
            "h_function": "hfun", "asymptotic_phase": "phase", "isochrons": "isochrons",
            "phase_model": "phase_model",
+           "phase_locks": "phase_locks",
            "phase_comparison": "phase_compare",
            "fourier": "fourier", "power": "power",
            "run_many": "many", "sample_initial": "many",

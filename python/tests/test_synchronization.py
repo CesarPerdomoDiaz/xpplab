@@ -26,6 +26,10 @@ def test_symmetric_and_single_coordinate_coupling(tmp_path):
             )
         assert np.max(np.abs(result["phase_error"])) < 2e-6
         assert result["reduced"][-1] == pytest.approx(math.asin(0.75) / (2 * math.pi), abs=3e-5)
+        locks = clock.phase_locks(symmetric, strength=0.024, detuning=0.036 / (2 * math.pi))
+        finite = np.isfinite(locks["locked"])
+        np.testing.assert_array_equal(locks["stability"][finite], [1, -1])
+        assert locks["locked"][0] == pytest.approx(full["LAG"][-1], abs=3e-5)
         np.testing.assert_array_equal(result["amplitude_1"], full["RADIUS1"])
 
         model = tmp_path / "coupled-x-only.ode"

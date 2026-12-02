@@ -44,6 +44,10 @@ def check_lock(clock, reduction, pair):
     dw = .029
     expected = np.arcsin(dw / (2 * KAPPA)) / TAU
     unstable = .5 - expected
+    locks = clock.phase_locks(reduction, strength=KAPPA, detuning=dw / TAU)
+    found = np.isfinite(locks["locked"])
+    np.testing.assert_allclose(locks["locked"][found], [expected, unstable], atol=1e-5, rtol=0)
+    np.testing.assert_array_equal(locks["stability"][found], [1, -1])
     full, _, error = compare(clock, reduction, pair, dw, .05)
     assert error < 1e-5
     assert abs(full["LAG"][-1] - expected) < 1e-6
@@ -70,6 +74,8 @@ def main():
                 reduction = clock.phase_model({"X": "X'-X", "Y": "Y'-Y"})
                 if samples == 600 and dt == .05:
                     check_lock(clock, reduction, pair)
+                    locks = clock.phase_locks(reduction, strength=KAPPA, detuning=dw / TAU)
+                    assert not np.isfinite(locks["locked"]).any() and np.all(locks["drift"] > 0)
                 full, result, error = compare(clock, reduction, pair, dw, dt)
             observed = measured_rate(full["T"], unwrapped(full["LAG"]))
             predicted = measured_rate(result["time"], unwrapped(result["reduced"]))

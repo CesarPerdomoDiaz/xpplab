@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 24
+#define XPPE_API_VERSION 26
 
 enum {
   XPPE_OK = 0,
@@ -468,6 +468,19 @@ XPPE_API int xppe_phase_comparison(int nphase, const double *h_odd, double perio
                                    double strength, double detuning, int nrows,
                                    const double *time, const double *observed,
                                    const double *amplitude1, const double *amplitude2);
+
+/* Find isolated zeros of the same periodic cubic drift as phase_comparison.
+ * The table lists phase (0 to 1 cycle, including the repeated endpoint)
+ * and drift (cycles/time). Its locked and stability columns list isolated
+ * roots in increasing phase in [0,1), and +1 for a stable, -1 for an
+ * unstable or 0 for a nonhyperbolic root. Shorter columns are NaN-padded.
+ * Constant drift has no isolated roots, including when every phase is
+ * stationary. Roots and slopes are classified before rounding drift to
+ * binary64, so isolated locks can coexist with zero sampled drift. A partly
+ * stationary interval or a rootless nonzero drift that rounds to zero at
+ * every node returns XPPE_ERR_RANGE. Since API version 25. */
+XPPE_API int xppe_phase_locks(int nphase, const double *h_odd, double period,
+                              double strength, double detuning);
 
 /* Isochrons of the planar limit cycle of the last run (method B of
    docs/design/isochrons.md), the curves of constant asymptotic phase, for

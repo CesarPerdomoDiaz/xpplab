@@ -116,6 +116,7 @@ the server saves it under the work folder.
 | `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
 | `isochrons` | The equal-phase curves of a planar cycle, their CSV and the transverse Floquet multiplier. Plot the two state columns. NaN rows separate the curves. |
 | `phase_model` | The phase locks of a weakly coupled identical pair and their stability for positive coupling. The CSV contains the adjoint and the interaction function. |
+| `phase_locks` | The isolated locks for signed coupling and detuning, with stability and phase difference in cycles. Also identifies drift and the all-neutral case. |
 | `spectrum`, `lyapunov` | Welch spectra with their peaks; the largest Liapunov exponent. |
 | `fit`, `bvp` | Parameter fitting to data; boundary-value problems by shooting. |
 | `linearize` | A and B at an equilibrium (the parameters in `inputs` are the controls), eigenvalues, stability, controllability matrix and rank. |
@@ -143,9 +144,9 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
   diagram, and its labels can be continued from later. A continuation from
   a label reuses the values and AUTO settings of the call that computed
   it. Editing the file, or `reset=true`, clears the diagram.
-- **Phase analyses.** The three tools prepare a cycle and adjoint inside
+- **Phase analyses.** These tools prepare a cycle and adjoint inside
   each request. Supply `period` if known or `variable` and `transient`
-  to guide period estimation. For `phase_model`, pass one coupling
+  to guide period estimation. For `phase_model` and `phase_locks`, pass one coupling
   formula per variable or a dict such as `{"V": "V'-V"}`. A prime names
   the other oscillator's variable. See the [phase tutorial](learn/phase.md).
 - **Compact results, full data in files.** Results are one line of JSON.

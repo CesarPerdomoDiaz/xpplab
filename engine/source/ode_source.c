@@ -678,7 +678,7 @@ XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revis
                                     XppOdeKind kind, const char *name, XppOdePatch **patch) {
   if (!patch) return XPP_ODE_EDIT_INVALID;
   *patch = NULL;
-  if (!source || !name || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_CONSTANT ||
+  if (!source || !name || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_FUNCTION ||
       kind == XPP_ODE_RESIDUAL) return XPP_ODE_EDIT_INVALID;
   Cursor symbol = {name, 0, strlen(name)};
   XppOdeSpan word = read_name(&symbol);
@@ -791,7 +791,8 @@ static XppOdeEditResult rename_references(const XppOdeSource *source, XppOdeKind
       while (next_reference(&value, name, &reference)) {
         Cursor following = value;
         skip_space(&following);
-        if (peek(following) == '(' || peek(following) == '\'') return XPP_ODE_EDIT_AMBIGUOUS;
+        if ((peek(following) == '(') != (kind == XPP_ODE_FUNCTION) || peek(following) == '\'')
+          return XPP_ODE_EDIT_AMBIGUOUS;
         if (item.kind == XPP_ODE_OPTION && !(state &&
             (word_is(source->bytes, f.name, "xp") || word_is(source->bytes, f.name, "yp") ||
              word_is(source->bytes, f.name, "zp") || word_is(source->bytes, f.name, "poivar"))))
@@ -813,7 +814,7 @@ XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revis
                                     XppOdePatch **patch) {
   if (!patch) return XPP_ODE_EDIT_INVALID;
   *patch = NULL;
-  if (!source || !name || !replacement || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_CONSTANT ||
+  if (!source || !name || !replacement || kind < XPP_ODE_DIFFERENTIAL || kind > XPP_ODE_FUNCTION ||
       declaration_scope(kind) != XPP_ODE_FIXED || kind == XPP_ODE_RESIDUAL)
     return XPP_ODE_EDIT_INVALID;
   Cursor old = {name, 0, strlen(name)}, next = {replacement, 0, strlen(replacement)};

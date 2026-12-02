@@ -262,7 +262,7 @@ class ModelBuilder:
 
         Args:
             kind: ``ode``, ``map``, ``par``, ``init``, ``aux``, ``fixed``,
-                ``option`` or ``solve``.
+                ``option``, ``solve``, ``number`` or ``function``.
             name: Name to remove. Matching ignores case.
 
         Returns:
@@ -290,7 +290,8 @@ class ModelBuilder:
         r"""Rename a definition and the references the builder can identify.
 
         Args:
-            kind: ``ode``, ``map``, ``par``, ``aux``, ``fixed`` or ``solve``.
+            kind: ``ode``, ``map``, ``par``, ``aux``, ``fixed``, ``solve``,
+                ``number`` or ``function``.
             name: Existing declaration name.
             new_name: Destination spelling. Matching ignores case.
 

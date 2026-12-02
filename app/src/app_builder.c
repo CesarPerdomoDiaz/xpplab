@@ -146,12 +146,13 @@ bool app_builder_manage(App *a, const char *kind, const char *name, const char *
     [XPPE_SOURCE_AUXILIARY] = "aux", [XPPE_SOURCE_PARAMETER] = "par", [XPPE_SOURCE_INITIAL] = "init",
     [XPPE_SOURCE_OPTION] = "option", [XPPE_SOURCE_SOLVE] = "solve",
     [XPPE_SOURCE_CONSTANT] = "number",
+    [XPPE_SOURCE_FUNCTION] = "function",
   };
   int index;
   for (index = 0; index < (int)(sizeof kinds / sizeof *kinds); ++index)
     if (kinds[index] && !strcmp(kinds[index], kind)) break;
   if (index == (int)(sizeof kinds / sizeof *kinds)) {
-    app_log(a, "error: choose ode, map, fixed, aux, par, init, option or solve");
+    app_log(a, "error: choose ode, map, fixed, aux, par, init, option, solve, number or function");
     return false;
   }
   if (!app_builder_sync(a)) return false;

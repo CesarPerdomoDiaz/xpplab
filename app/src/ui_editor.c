@@ -295,6 +295,7 @@ static void builder_manage(App *a) {
     {"Fixed expression", "fixed", true}, {"Integration setting", "option", false},
     {"Algebraic solver guess", "solve", true},
     {"Constant", "number", true},
+    {"Function", "function", true},
   };
   static int selected;
   static char name[APP_NAME_LEN], new_name[APP_NAME_LEN];

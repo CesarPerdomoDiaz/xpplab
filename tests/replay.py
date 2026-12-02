@@ -94,6 +94,7 @@ CASES = [
         "new blank", "builder insert number k=1", "builder insert rate(q)=-k*q",
         "builder insert x'=rate(x)", "builder insert init x=1", "builder insert @ total=1",
         "builder number k 2", "builder expression 2 -2*k*q", "builder rename number k gain",
+        "builder rename function rate decay",
         "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("synchronization", "tests/models/sync_clock.ode", [

@@ -206,6 +206,7 @@ static const XppOdeKind types[] = {
   [XPPE_SOURCE_PARAMETER] = XPP_ODE_PARAMETER, [XPPE_SOURCE_INITIAL] = XPP_ODE_INITIAL,
   [XPPE_SOURCE_OPTION] = XPP_ODE_OPTION, [XPPE_SOURCE_SOLVE] = XPP_ODE_SOLVE,
   [XPPE_SOURCE_CONSTANT] = XPP_ODE_CONSTANT,
+  [XPPE_SOURCE_FUNCTION] = XPP_ODE_FUNCTION,
 };
 
 int xppe_model_remove(XppeModelSource *source, uint64_t revision, int kind, const char *name) {

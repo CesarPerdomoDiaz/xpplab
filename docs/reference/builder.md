@@ -25,7 +25,7 @@ model and simulate it, or use **Undo source edit** and **Redo source edit**.
 ## Description
 
 The builder edits an existing parameter, constant or initial condition exactly
-where it is declared. For a differential equation, map, fixed quantity
+where it is declared. For a differential equation, map, fixed quantity,
 auxiliary, function body or algebraic residual, it replaces the
 expression at the displayed source line.
 It keeps the rest of the source, including comments,
@@ -41,7 +41,7 @@ you apply the draft.
 
 In **Manage declarations**, **Remove** deletes an unused named declaration. Removing a
 state also removes its initial value in the same undo step. Use `ode`,
-`map`, `par`, `init`, `aux`, `fixed`, `option`, or `solve` as `KIND`.
+`map`, `par`, `init`, `aux`, `fixed`, `option`, `solve`, `number` or `function` as `KIND`.
 Removal may be refused if another equation or plot setting uses the name
 or if a statement contains syntax the builder cannot inspect.
 **Rename** changes a definition and its unambiguous references in one
@@ -53,7 +53,8 @@ Select **Function** and enter a name with its argument list, such as
 `rate(q)`. The structured form accepts one to nine distinct argument
 names. It preserves the signature when editing the body. A rename
 refuses a matching local argument so it cannot change a function's
-scope. Use the source editor to change the signature or function name.
+scope. Renaming a function updates the definition and its recognized calls.
+Use the source editor to change its arguments.
 
 ## Examples
 

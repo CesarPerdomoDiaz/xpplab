@@ -247,6 +247,32 @@ def test_functions_constants_and_residuals_are_lossless():
         assert draft.text == "x'=y\nsolv y=1\n0=y-x\ndone\n"
 
 
+def test_function_management_preserves_calls_and_rejects_ambiguous_names():
+    raw = b"# keep\r\nrate(q) = -2*q\r\nx'=RATE(x)\r\ninit x=1\r\ndone\r\n"
+    with xs.ModelBuilder(raw) as draft:
+        for operation, diagnostic in (
+                (lambda: draft.remove("function", "rate"), "refers"),
+                (lambda: draft.rename("function", "rate", "q"), "ambiguous"),
+                (lambda: draft.rename("function", "rate", "x"), "ambiguous")):
+            with pytest.raises(xs.EngineError, match=diagnostic):
+                operation()
+            assert draft.source_bytes == raw
+        assert draft.rename("function", "rate", "decay")
+        expected = raw.replace(b"rate(q)", b"decay(q)").replace(b"RATE(x)", b"decay(x)")
+        assert draft.source_bytes == expected
+        with draft.model() as renamed, xs.Model.from_text(raw.decode()) as original:
+            np.testing.assert_array_equal(renamed.run()["X"], original.run()["X"])
+        assert draft.undo() and draft.source_bytes == raw
+        assert draft.redo() and draft.source_bytes == expected
+        assert draft.expression(3, "-x")
+        assert draft.remove("function", "decay")
+        assert b"decay" not in draft.source_bytes
+        assert draft.undo() and draft.undo() and draft.source_bytes == expected
+    with xs.ModelBuilder("f(q)=q\nx'=f\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="ambiguous"):
+            draft.rename("function", "f", "g")
+
+
 def test_function_builder_refuses_shadowing_and_invalid_signatures():
     raw = b"par gain=2\nx'=-gain*x\nrate(gain)=-gain\ndone\n"
     with xs.ModelBuilder(raw) as draft:

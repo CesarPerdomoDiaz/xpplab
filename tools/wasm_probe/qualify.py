@@ -38,6 +38,27 @@ def fixtures(directory, all_models):
     yield "error/invalid-expression", invalid, False
 
 
+def inspect_trace(native, wasm):
+    """Find the first differing stored sample in each column."""
+    first_by_column = {}
+    differing_rows = time_rows = 0
+    for index, (left, right) in enumerate(zip(native, wasm)):
+        changes = [column for column, (a, b) in enumerate(zip(left, right))
+                   if a.hex() != b.hex()]
+        if not changes:
+            continue
+        differing_rows += 1
+        time_rows += int(changes[0] == 0)
+        for column in changes:
+            if column not in first_by_column:
+                first_by_column[column] = {
+                    "row": index, "native_time": left[0].hex(), "wasm_time": right[0].hex(),
+                    "native_value": left[column].hex(), "wasm_value": right[column].hex(),
+                }
+    return {"differing_rows": differing_rows, "time_coordinate_rows": time_rows,
+            "first_by_column": first_by_column}
+
+
 def qualify(native, node, all_models):
     cases = []
     with tempfile.TemporaryDirectory(prefix="xpplab-node-") as tmp:
@@ -56,19 +77,22 @@ def qualify(native, node, all_models):
                     results.append(result)
                     rows.append(data)
             a, b = results
-            detail = None
+            detail = trace = None
             if a["status"] != b["status"] or a.get("code") != b.get("code"):
                 detail = "exit or output status differs"
             elif (a.get("rows"), a.get("cols")) != (b.get("rows"), b.get("cols")):
                 detail = "output dimensions differ"
             elif a.get("sha256") != b.get("sha256"):
                 detail = compare(*rows, 0.0) or "exact numerical digest differs"
+                trace = inspect_trace(*rows)
             elif valid and a["status"] != "ok" and (not all_models or key in BUNDLED
                                                    or key.startswith(("method/", "file/"))):
                 detail = "valid fixture did not produce a trajectory"
             elif not valid and a["status"] not in ("exit", "nooutput"):
                 detail = "invalid fixture was not rejected"
             cases.append({"case": key, "native": a, "node": b, "difference": detail})
+            if trace is not None:
+                cases[-1]["trace"] = trace
             print(f"{key}: {detail or a['status']}", flush=True)
     return cases
 

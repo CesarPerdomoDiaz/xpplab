@@ -284,9 +284,9 @@ and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd236
 | Refractory cells, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
 | Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
 
-Cross-checks against a jLEMS reference run and additional point-cell
-types are separate qualification tasks. The experiment has no public
-desktop, CLI or Python import entry point.
+The [jLEMS comparison script](../../tools/compare_neuroml_iaf.py) exercises
+the qualified cell. Additional cell types require their own reference models.
+The experiment has no public desktop, CLI or Python import entry point.
 
 NeuroML 2 is the XML layer; the behaviour of its components is defined in
 LEMS, a second language in which each *ComponentType* has parameters, state
@@ -303,11 +303,11 @@ morphology parts) are `iafCell`, `iafTauCell`, `iafRefCell`,
 `iafTauRefCell`, `izhikevichCell`, `izhikevich2007Cell`, `adExIaFCell`,
 `fitzHughNagumoCell`, `hindmarshRose1984Cell` and `pinskyRinzelCA3Cell`, and
 the conductance-based `cell` with `channelDensity` over `ionChannelHH`
-channels. The converter implements *these by name*, each as a template that
-mirrors its LEMS definition, and refuses any `ComponentType` the file
-defines itself with the message `custom LEMS component type <name>`.
+channels. A future converter could implement these by name using a template
+for each LEMS definition. The current isolated converter accepts only
+`iafCell` and refuses user-defined component types.
 
-**Imported (point cells):**
+**Proposed future point-cell scope**
 
 - the abstract cells above: their equations, and for those with a reset
   (`OnCondition v > thresh`) a `global` line (see Events);

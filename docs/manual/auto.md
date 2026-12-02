@@ -37,7 +37,8 @@ continued from each kind of point.
    with Newton's method, but AUTO needs to begin close to an equilibrium.
 2. **Choose the parameter** and its range (**Par min** and **Par max**).
 3. **Follow steady states.** The special points appear in the table and on
-   the plot.
+   the plot. Labels have room to stay legible as you zoom. Hover over a
+   marker to see the point number, type and parameter value.
 4. **Select a special point** (click it in the table or the plot) and choose
    what to do from there:
    - from **HB**: *Periodic orbits from this Hopf point*, or a two-parameter

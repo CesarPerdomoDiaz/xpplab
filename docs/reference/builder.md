@@ -10,6 +10,8 @@ builder par NAME VALUE
 builder init NAME VALUE
 builder expression LINE FORMULA
 builder insert DECLARATION
+builder remove KIND NAME
+builder rename KIND NAME NEW_NAME
 builder undo
 builder redo
 builder write FILE.ode
@@ -34,6 +36,16 @@ algebraic solver guess. The builder inserts before `done` or at the end
 of a draft with a recognized final statement. Use `new blank` to start
 with an empty model. The engine validates all declarations together when
 you apply the draft.
+
+In **Manage declarations**, **Remove** deletes an unused named declaration. Removing a
+state also removes its initial value in the same undo step. Use `ode`,
+`map`, `par`, `init`, `aux`, `fixed`, `option`, or `solve` as `KIND`.
+Removal may be refused if another equation or plot setting uses the name
+or if a statement contains syntax the builder cannot inspect.
+**Rename** changes a definition and its unambiguous references in one
+undo step. A state rename also updates its initial value and recognized
+axis settings. Name collisions, opaque statements and ambiguous call
+syntax cause the rename to be refused.
 
 ## Examples
 
@@ -77,7 +89,7 @@ source revision.
 
 ## Tips
 
-Use the source editor for functions, removals, renames, or multiline edits.
+Use the source editor for functions or multiline edits.
 To inspect another copy, export the current draft before opening a
 different model.
 

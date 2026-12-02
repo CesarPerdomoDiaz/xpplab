@@ -3,6 +3,11 @@ export const MODELS = {
         title: "Harmonic oscillator", states: { X: 1, Y: 0 }, parameters: { omega: [1, 0.1, 10] },
         equations: ["x'=y", "y'=-omega^2*x"],
     },
+    logistic: {
+        title: "Logistic growth", states: { X: 1 },
+        parameters: { rate: [0.5, 0, 5], carrying: [3, 0.1, 10] },
+        equations: ["x'=rate*x*(1-x/carrying)"],
+    },
     pendulum: {
         title: "Nonlinear pendulum", states: { Theta: 1.5, V: 0 }, parameters: { damping: [0.1, 0, 5] },
         equations: ["theta'=v", "v'=-sin(theta)-damping*v"],
@@ -10,6 +15,11 @@ export const MODELS = {
     clock: {
         title: "Radial clock", states: { X: 0.5, Y: 0 }, parameters: { rate: [1, 0.1, 5] },
         equations: ["x'=rate*x*(1-x^2-y^2)-y", "y'=rate*y*(1-x^2-y^2)+x"],
+    },
+    lorenz: {
+        title: "Lorenz attractor", states: { X: 1, Y: 1, Z: 1 },
+        parameters: { s: [10, 1, 20], r: [28, 0, 40], b: [8 / 3, 0.1, 5] },
+        equations: ["x'=s*(y-x)", "y'=x*(r-z)-y", "z'=x*y-b*z"],
     },
 };
 

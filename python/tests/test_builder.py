@@ -1,8 +1,24 @@
 import math
+from pathlib import Path
 
 import pytest
 
 import xpplab as xs
+
+
+def test_first_model_lesson_download():
+    source = Path(__file__).resolve().parents[2] / "docs/learn/files/logistic.ode"
+    with xs.ModelBuilder.from_file(source) as draft:
+        with draft.model() as model:
+            original = model.run()
+        draft.par(rate=1.25)
+        draft.init(x=0.75)
+        with draft.model() as model:
+            edited = model.run()
+    for run, rate, initial in [(original, 0.5, 1), (edited, 1.25, 0.75)]:
+        assert list(run["T"]) == pytest.approx([i / 100 for i in range(201)], abs=1e-6)
+        exact = [3 / (1 + (3 / initial - 1) * math.exp(-rate * t)) for t in run["T"]]
+        assert list(run["X"]) == pytest.approx(exact, abs=2e-5)
 
 
 def test_insertion_from_blank_and_engine_validation():
@@ -38,6 +54,72 @@ def test_insertion_preserves_bytes_and_refuses_ambiguous_source():
     with xs.ModelBuilder("#include external.ode\nx'=-x\ndone\n") as draft:
         with pytest.raises(xs.EngineError, match="opaque statement"):
             draft.insert("par k=1")
+
+
+def test_removal_preserves_grouped_fields_and_unrelated_source():
+    original = b"# example\r\npar spare=3, used=.5\ninit y=2, x=1\r\nx'=-used*x\ny'=-y\nDoNe\narchive"
+    with xs.ModelBuilder(original) as draft:
+        assert draft.remove("ode", "Y")
+        changed = original.replace(b"y'=-y\n", b"").replace(b"y=2, ", b"")
+        assert draft.source_bytes == changed
+        assert draft.undo() and draft.source_bytes == original
+        assert draft.redo() and draft.source_bytes == changed
+        assert draft.remove("par", "spare")
+        assert draft.source_bytes == changed.replace(b"spare=3, ", b"")
+        with draft.model() as model:
+            out = model.run(total=1, dt=0.01)
+            assert out["X"][-1] == pytest.approx(math.exp(-0.5), rel=3e-3)
+
+
+def test_removal_checks_references_without_reading_numeric_exponents_as_symbols():
+    original = b"par e=2, a=1\nx'=a*x+1e-2\n@ yp=x\ndone\n"
+    with xs.ModelBuilder(original) as draft:
+        for kind, name in (("par", "A"), ("ode", "X")):
+            with pytest.raises(xs.EngineError, match="another formula or setting"):
+                draft.remove(kind, name)
+            assert draft.source_bytes == original
+        assert draft.remove("par", "e")
+        assert b"+1e-2" in draft.source_bytes
+        assert draft.remove("option", "YP")
+        assert draft.remove("ode", "X")
+
+    with xs.ModelBuilder(b"#include part.ode\npar spare=1\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="opaque"):
+            draft.remove("par", "spare")
+
+    with xs.ModelBuilder(b"par start=1\nx'=-x\nx(0)=start\ndone\n") as draft:
+        with pytest.raises(xs.EngineError, match="another formula or setting"):
+            draft.remove("par", "start")
+
+
+def test_rename_changes_only_definition_and_matching_references():
+    original = b"# x stays in this comment\r\nx'=-gain*x+1e-2\ninit X=1\r\npar gain=2\naux x2=x*x\n@ xp=t,yp=x\nDoNe\nx trailer"
+    with xs.ModelBuilder(original) as draft:
+        with draft.model() as model:
+            baseline = model.run(total=1, dt=0.01)["X"].tolist()
+        assert draft.rename("ode", "X", "val")
+        expected = b"# x stays in this comment\r\nval'=-gain*val+1e-2\ninit val=1\r\npar gain=2\naux x2=val*val\n@ xp=t,yp=val\nDoNe\nx trailer"
+        assert draft.source_bytes == expected
+        with draft.model() as model:
+            assert model.run(total=1, dt=0.01)["VAL"].tolist() == baseline
+        assert draft.undo() and draft.source_bytes == original
+        assert draft.redo() and draft.source_bytes == expected
+
+
+def test_rename_refuses_collisions_and_opaque_or_ambiguous_statements():
+    fixtures = (
+        (b"x'=-x\npar X2=1\ndone\n", "x2"),
+        (b"x'=-x+Y\ndone\n", "y"),
+        (b"x'=-x(t-1)\ndone\n", "val"),
+        (b"x'=-x\n#include part.ode\ndone\n", "val"),
+        (b"x'=-x\n@ meth=x\ndone\n", "val"),
+    )
+    for original, new_name in fixtures:
+        with xs.ModelBuilder(original) as draft:
+            with pytest.raises(xs.EngineError, match="collision, ambiguous reference or opaque"):
+                draft.rename("ode", "x", new_name)
+            assert draft.source_bytes == original
+            assert not draft.undo()
 
 
 def test_source_edit_history_and_simulation(tmp_path):

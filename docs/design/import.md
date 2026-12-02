@@ -137,12 +137,20 @@ point-cell type. Run `python tools/compare_neuroml_iaf.py JAR` with the
 jNeuroML 0.14.0 distribution. The reference uses the original LEMS cell,
 network input and spike event recorder. It checks a slow membrane with
 subthreshold and repetitive firing, and a faster membrane with a negative
-input and a reset below the resting potential. The four reference runs
-produced 0, 5, 0 and 13 spikes. With a 0.0002 ms reference step and
+input and a reset below the resting potential. A fifth case checks a
+1 pF, 1 µS membrane with a 0.001 ms time constant. The five reference runs
+produced 0, 5, 0, 13 and 0 spikes. With a 0.0002 ms reference step and
 0.01 ms XPPAUT output spacing, spike times differed by at most 0.0095 ms.
 Outside the 0.02 ms windows around voltage resets, the largest difference
 was 0.0072 mV. A coarser 0.001 ms reference step gave 0.054 mV on the
-deep-reset case. Other cell types require separate comparisons.
+deep-reset case. The converter keeps its 0.01 ms output spacing and takes
+at least 20 RK4 steps per membrane time constant. For suprathreshold
+currents it also resolves the fastest possible rise from the initial
+and reset voltages. Inputs requiring over 256 steps per output interval
+receive a diagnostic. In the short-time-constant case, 200 internal steps
+per output interval covered the full 100 ms and matched jLEMS within
+0.00000055 mV. The comparison verifies all 10,001 XPPAUT timestamps
+before evaluating spikes or voltages. Other cell types require separate comparisons.
 [jNeuroML reference distribution](https://github.com/NeuroML/jNeuroML/releases/tag/v0.14.0)
 
 

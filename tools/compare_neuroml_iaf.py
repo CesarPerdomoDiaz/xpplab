@@ -13,6 +13,13 @@ from xpplab import Model
 from xpplab._neuroml import iaf_ode
 
 
+def check_trace(times, voltage, name, start_tol, end_tol):
+    if (len(times) < 2 or not np.isfinite(times).all() or not np.isfinite(voltage).all()
+            or not np.all(np.diff(times) > 0) or abs(times[0]) > start_tol
+            or abs(times[-1] - 100) > end_tol):
+        raise ValueError(f"{name}: incomplete or nonfinite 100 ms trace")
+
+
 def compare(directory, jar, name, cell, current_pa, expected_spikes):
     source = directory / "cell.nml"
     element = ET.Element("iafCell", id="cell", **cell)
@@ -37,16 +44,19 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes):
     times, voltage = np.loadtxt(directory / "trace.dat", unpack=True)
     # jLEMS writes seconds and volts. XPPAUT stores milliseconds and millivolts.
     times, voltage = times * 1000, voltage * 1000
+    check_trace(times, voltage, f"{name} jLEMS", 1e-6, 0.002)
     events = [float(line.split()[1]) * 1000 for line in
               (directory / "events.dat").read_text().splitlines() if line.strip()]
     with Model.from_text(iaf_ode(source, current_pa=current_pa)) as model:
         run = model.run()
+        check_trace(run["T"], run["V"], f"{name} XPPAUT", 1e-6, 0.002)
+        np.testing.assert_allclose(run["T"], np.arange(10001) * 0.01, rtol=0, atol=1e-5)
+        if not np.isfinite(run["SPIKES"]).all():
+            raise ValueError(f"{name}: nonfinite spike counts")
         spikes = run["T"][1:][np.diff(run["SPIKES"]) > 0]
         if len(events) != expected_spikes or len(spikes) != len(events):
             raise ValueError(f"{name}: spike count differs: {len(spikes)}, {len(events)}, expected {expected_spikes}")
         np.testing.assert_allclose(spikes, events, rtol=0, atol=0.02)
-        if abs(times[0]) > 1e-6 or abs(times[-1] - 100) > 0.002:
-            raise ValueError(f"{name}: incomplete independent trace")
         # A reset is discontinuous. Compare voltage outside two XPPAUT output steps
         # of each event and compare the spike times separately above.
         use = np.ones(len(run["T"]), dtype=bool)
@@ -67,8 +77,10 @@ def main():
     args = parser.parse_args()
     slow = dict(leakReversal="-65mV", thresh="-50mV", reset="-65mV", C="0.2nF", leakConductance="10nS")
     fast = dict(leakReversal="-60mV", thresh="-45mV", reset="-70mV", C="100pF", leakConductance="20nS")
+    stiff = dict(leakReversal="-65mV", thresh="-50mV", reset="-65mV", C="1pF", leakConductance="1uS")
     for case in [("slow-depolarizing", slow, 80, 0), ("slow-spiking", slow, 250, 5),
-                 ("fast-hyperpolarizing", fast, -100, 0), ("fast-deep-reset", fast, 450, 13)]:
+                 ("fast-hyperpolarizing", fast, -100, 0), ("fast-deep-reset", fast, 450, 13),
+                 ("short-time-constant", stiff, 1, 0)]:
         with TemporaryDirectory() as work:
             print(json.dumps(compare(Path(work), args.jar.resolve(), *case)), flush=True)
 

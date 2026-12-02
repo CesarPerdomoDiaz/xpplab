@@ -14,6 +14,8 @@ VOLTAGE = {"V": 1000, "mV": 1, "uV": 0.001}
 CAPACITANCE = {"F": 1e12, "mF": 1e9, "uF": 1e6, "nF": 1000, "pF": 1}
 CONDUCTANCE = {"S": 1e9, "mS": 1e6, "uS": 1000, "nS": 1, "pS": 0.001}
 MAX_BYTES = 65536
+OUTPUT_STEP_MS = 0.01
+MAX_SUBSTEPS = 256
 
 
 def _number(element, field, scales):
@@ -72,6 +74,19 @@ def iaf_ode(path, *, current_pa=0.0):
         raise ValueError("the initial and reset voltages must be below threshold")
     if not math.isfinite(current_pa) or abs(current_pa) > 1e12:
         raise ValueError("the injected current is outside the supported finite range")
+    # Keep RK4's internal step below 1/20 of a membrane time constant.
+    # For suprathreshold drive the initial slope bounds the speed of the
+    # entire rise. Resolve both the first spike and the post-reset interval.
+    rate = conductance / capacitance
+    if current_pa > conductance * (threshold - reversal):
+        for start in (reversal, reset):
+            slope = (current_pa + conductance * (reversal - start)) / capacitance
+            rate = max(rate, slope / (threshold - start))
+    required = 20 * OUTPUT_STEP_MS * rate
+    if not math.isfinite(required) or required > MAX_SUBSTEPS:
+        raise ValueError("iafCell needs more than 256 integration steps per 0.01 ms output")
+    substeps = max(1, math.ceil(required))
+    dt = OUTPUT_STEP_MS / substeps
     return (
         f"# NeuroML 2 iafCell {cell_id} with voltage in mV, time in ms and current in pA\n"
         f"par eleak={reversal:.17g},vreset={reset:.17g},vth={threshold:.17g}\n"
@@ -82,6 +97,6 @@ def iaf_ode(path, *, current_pa=0.0):
         f"init v={reversal:.17g},spikes=0\n"
         "global 1 v-vth {v=vreset;spikes=spikes+1}\n"
         "aux imemb=imem\n"
-        "@ meth=rungekutta,total=100,dt=.01,nout=1,maxstor=20000,bound=1e12,xp=t,yp=v\n"
+        f"@ meth=rungekutta,total=100,dt={dt:.17g},nout={substeps},maxstor=20000,bound=1e12,xp=t,yp=v\n"
         "done\n"
     )

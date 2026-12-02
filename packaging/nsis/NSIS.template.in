@@ -460,12 +460,7 @@ Function .onInit
   ${GetOptions} $R0 "/UPDATEVERSION=" $UpdateVersion
   ${IfNot} ${Errors}
     ${GetOptions} $R0 "/WAITAPP=" $R1
-    ReadRegStr $R2 HKCU "${APP_KEY}" "PendingUpdateVersion"
-    ReadRegStr $R3 HKCU "${UNINST_KEY}" "InstallLocation"
     ${If} $UpdateVersion != "${VERSION}"
-    ${OrIf} $R2 != $UpdateVersion
-    ${OrIf} $R3 == ""
-    ${OrIf} $R3 != $INSTDIR
     ${OrIf} $R1 == ""
       SetErrorLevel 2
       Quit
@@ -476,6 +471,16 @@ Function .onInit
     System::Call 'kernel32::WaitForSingleObject(p r1, i 60000) i.r2'
     System::Call 'kernel32::CloseHandle(p r1)'
     ${If} $2 != 0
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    ; The desktop records its selection after Windows loads setup. A
+    ; desktop that exits before recording it must leave the payload alone.
+    ReadRegStr $R2 HKCU "${APP_KEY}" "PendingUpdateVersion"
+    ReadRegStr $R3 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${If} $R2 != $UpdateVersion
+    ${OrIf} $R3 == ""
+    ${OrIf} $R3 != $INSTDIR
       SetErrorLevel 2
       Quit
     ${EndIf}

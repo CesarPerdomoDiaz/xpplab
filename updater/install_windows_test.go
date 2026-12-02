@@ -120,6 +120,7 @@ func TestPackagedUpgrade(t *testing.T) {
 		t.Fatalf("stage returned %+v", update)
 	}
 	if handoff := os.Getenv("XPPLAB_UPDATE_TEST_HANDOFF"); handoff != "" {
+		checkInterruptedHandoff(t, ctx, update.Path, installed, oldVersion, newVersion)
 		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update, "locked")
 		verifyInstalledVersion(t, installed, oldVersion)
 		if fault := os.Getenv("XPPLAB_UPDATE_TEST_ROLLBACK"); fault != "" {
@@ -183,6 +184,35 @@ func TestPackagedUpgrade(t *testing.T) {
 		!strings.Contains(string(out), "Loaded my-model.ode:") {
 		t.Fatalf("updated application or preserved model did not load:\n%s", out)
 	}
+}
+
+// Model a desktop that dies after Windows loads setup but before it records
+// the update. A waitable event makes the exact instant of its exit testable.
+func checkInterruptedHandoff(t *testing.T, ctx context.Context, installer, installed, oldVersion, newVersion string) {
+	t.Helper()
+	if pendingVersion(t) != "" {
+		t.Fatal("expected a fresh installation with no pending update")
+	}
+	shutdown, err := windows.CreateEvent(nil, 1, 0, nil)
+	requireOK(t, err)
+	defer windows.CloseHandle(shutdown)
+	requireOK(t, windows.SetHandleInformation(shutdown, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT))
+	cmd := exec.CommandContext(ctx, installer, "/S", "/UPDATEVERSION="+newVersion, fmt.Sprintf("/WAITAPP=%d", shutdown))
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(shutdown)}}
+	requireOK(t, cmd.Start())
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	select {
+	case err := <-exited:
+		t.Fatalf("setup exited before the desktop released its shutdown handle: %v", err)
+	case <-time.After(3 * time.Second):
+	}
+	requireOK(t, windows.SetEvent(shutdown))
+	err = <-exited
+	if err == nil || cmd.ProcessState.ExitCode() != 2 || pendingVersion(t) != "" {
+		t.Fatalf("setup failed to reject the interrupted handoff cleanly: %v", err)
+	}
+	verifyInstalledVersion(t, installed, oldVersion)
 }
 
 // Exercise the exact C verification, launch and receipt path used by the

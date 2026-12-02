@@ -3,10 +3,6 @@ name: WebAssembly engine probe
 on:
   workflow_dispatch:
     inputs:
-      compiled_rhs_only:
-        description: Run the isolated native compiled RHS experiment
-        type: boolean
-        default: false
       full_corpus:
         description: Record native and WebAssembly outcomes for the complete corpus
         type: boolean
@@ -19,7 +15,6 @@ permissions:
 
 jobs:
   probe:
-    if: ${{ !inputs.compiled_rhs_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -84,21 +79,3 @@ jobs:
             build/web-server.log
             build/qualification.json
             build/corpus-qualification.json
-  compiled-rhs:
-    if: inputs.compiled_rhs_only
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - run: python -m pip install numpy
-      - run: |
-          cmake -S tools/compiled_rhs -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/probe --target rhs_probe
-          PYTHONPATH=python/src python tools/benchmark_compiled_rhs.py build/probe/rhs_probe --report build/probe/benchmark.json
-      - uses: actions/upload-artifact@v7
-        with:
-          name: compiled-rhs-report
-          path: build/probe/benchmark.json

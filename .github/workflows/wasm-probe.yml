@@ -119,4 +119,4 @@ jobs:
             build/auto-native.spectra
             build/auto-wasm.spectra
             build/auto-orbits.json
-            build/auto-browser-check/browser-auto.json
+            build/auto-browser-check/

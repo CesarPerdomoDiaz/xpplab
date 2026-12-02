@@ -1088,16 +1088,20 @@ class Auto:
             LookupError: no point has the label.
             EngineError: AUTO computed no points; the message says why.
 
+        A fold of cycles has a neutral transverse multiplier. The stable
+        flag describes the numerical sample, which can fall on either
+        side of the fold. Inspect neighboring cycles to see the change.
+        For periodic stability, use a smooth autonomous ODE. XPPAUT's
+        AUTO callback evaluates explicit time at zero and the continuous
+        orbit equations omit event resets. Represent periodic forcing
+        through an autonomous phase before interpreting stability.
+
         Examples:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
             >>> d = m.auto.equilibria("iapp")
             >>> orbits = m.auto.continue_from(d.first("HB"), "periodic", nmax=50)
             >>> [(p.type, p.label) for p in orbits.special()]
             [('LP', 5), ('LP', 6)]
-
-        A fold of cycles has a neutral transverse multiplier. The stable
-        flag describes the numerical sample, which can fall on either
-        side of the fold. Inspect neighboring cycles to see the change.
             >>> curve = m.auto.continue_from(2, "two-parameter", second="gca", nmax=100)
             >>> curve[5]
             <point: unstable steady state, iapp=0.280238, gca=1.01067, norm=0.290812>

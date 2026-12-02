@@ -57,8 +57,9 @@ static bool verified(HANDLE file, const char *notes, const char *fingerprint) {
 
 bool update_install(const char *base_dir, const char *installed, const char *selected,
                     const char *path, const char *notes, const char *fingerprint) {
-  wchar_t filename[2048], version[40], command[2400];
+  wchar_t filename[2048], version[40], directory[2048], command[2400];
   if (!registered(base_dir, installed) || !wide(path, filename, 2048) ||
+      !wide(base_dir, directory, 2048) ||
       !*selected || strspn(selected, "0123456789.") != strlen(selected) ||
       !wide(selected, version, 40)) return false;
   SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
@@ -72,6 +73,11 @@ bool update_install(const char *base_dir, const char *installed, const char *sel
   SIZE_T size = 0;
   HKEY receipt = NULL;
   if (!verified(file, notes, fingerprint)) goto done;
+  /* Launch the final path of the locked file, including when a component
+   * of the user cache path is a junction. Use the installed package as the
+   * working directory; the desktop normally works in the model's folder. */
+  DWORD length = GetFinalPathNameByHandleW(file, filename, 2048, FILE_NAME_NORMALIZED);
+  if (!length || length >= 2048) goto done;
   /* The installer waits on this exact process, even if its PID gets reused.
    * Keep the verified bytes locked against replacement through setup. */
   if (!DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(),
@@ -93,7 +99,7 @@ bool update_install(const char *base_dir, const char *installed, const char *sel
         RegSetValueExW(receipt, L"PendingUpdateVersion", 0, REG_SZ, (const BYTE *)version,
                        (DWORD)((wcslen(version) + 1) * sizeof *version)) == ERROR_SUCCESS) {
       launched = CreateProcessW(filename, command, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT,
-                                NULL, NULL, &startup.StartupInfo, &process) != 0;
+                                NULL, directory, &startup.StartupInfo, &process) != 0;
       if (launched) {
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);

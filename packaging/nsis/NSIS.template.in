@@ -260,12 +260,6 @@ Function RestorePayloadFile
     Rename "$INSTDIR\$PayloadName" "$TransactionDir\stage\$PayloadName"
     IfErrors recovery_failed
   ${EndIf}
-  ; A fully rolled-back installation can reopen. Its receipt will show
-  ; the pending version so the user can retry the authenticated update.
-  ${If} $UpdateVersion != ""
-  ${AndIfNot} ${FileExists} "$TransactionDir\*"
-    Exec '"$INSTDIR\xpplab.exe"'
-  ${EndIf}
   ${If} ${FileExists} "$TransactionDir\backup\$PayloadName"
     ${If} ${FileExists} "$INSTDIR\$PayloadName"
       Goto recovery_failed
@@ -275,9 +269,6 @@ Function RestorePayloadFile
   ${EndIf}
   Return
 recovery_failed:
-  ${If} $UpdateVersion != ""
-    MessageBox MB_OK|MB_ICONSTOP "XPP Lab could not finish recovering the installation. Close running copies and rerun this same verified installer. Recovery files are in $TransactionDir."
-  ${EndIf}
   SetErrors
 FunctionEnd
 
@@ -416,6 +407,15 @@ payload_failed:
     Call RecoverPayload
     IfErrors recovery_failed
   ${EndIf}
+  ; Recovery succeeded or setup failed before it created a transaction.
+  ; Restart only after verifying that the registered prior package exists.
+  ${If} $UpdateVersion != ""
+  ${AndIfNot} ${FileExists} "$TransactionDir\*"
+    ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${If} $0 == $INSTDIR
+      Exec '"$INSTDIR\xpplab.exe"'
+    ${EndIf}
+  ${EndIf}
   MessageBox MB_OK|MB_ICONSTOP "Setup could not replace the XPP Lab files. Close running copies of XPP Lab and check that you have space and write access." /SD IDOK
   SetErrorLevel 2
   Quit
@@ -467,9 +467,10 @@ Function .onInit
     ${EndIf}
     ; Wait for the process handle inherited from the running app.
     ; A reused PID cannot make setup wait on a different application.
-    System::Call 'kernel32::WaitForSingleObject(p rR1, i 60000) i.rR2'
-    System::Call 'kernel32::CloseHandle(p rR1)'
-    ${If} $R2 != 0
+    StrCpy $1 $R1
+    System::Call 'kernel32::WaitForSingleObject(p r1, i 60000) i.r2'
+    System::Call 'kernel32::CloseHandle(p r1)'
+    ${If} $2 != 0
       SetErrorLevel 2
       Quit
     ${EndIf}
@@ -479,6 +480,11 @@ Function .onInit
   ${GetOptions} $R0 "/FAILREPLACE=" $FailReplace
   ${GetOptions} $R0 "/STOPREPLACE=" $StopReplace
   ${GetOptions} $R0 "/PAUSEREPLACE=" $PauseReplace
+  ; A package handoff uses fixed arguments. Exercise the same launcher
+  ; against a test-only package that fails after replacing real files.
+  ${If} $UpdateVersion != ""
+    ReadEnvStr $FailReplace "XPPLAB_UPDATE_TEST_FAILREPLACE"
+  ${EndIf}
   StrCpy $ReplacementCount 0
 !endif
   ClearErrors
@@ -501,14 +507,14 @@ Function .onInstSuccess
     ReadRegStr $1 HKCU "${UNINST_KEY}" "InstallLocation"
     ${If} $0 != $UpdateVersion
     ${OrIf} $1 != $INSTDIR
-      MessageBox MB_OK|MB_ICONSTOP "XPP Lab could not confirm the registered version and folder. Rerun the verified installer to repair the installation."
+      MessageBox MB_OK|MB_ICONSTOP "XPP Lab could not confirm the registered version and folder. Rerun the verified installer to repair the installation." /SD IDOK
       SetErrorLevel 2
       Return
     ${EndIf}
     ClearErrors
     Exec '"$INSTDIR\xpplab.exe"'
     ${If} ${Errors}
-      MessageBox MB_OK|MB_ICONSTOP "XPP Lab was installed but could not restart. Open it from the Start menu to confirm the installed version."
+      MessageBox MB_OK|MB_ICONSTOP "XPP Lab was installed but could not restart. Open it from the Start menu to confirm the installed version." /SD IDOK
       SetErrorLevel 2
     ${EndIf}
   ${EndIf}

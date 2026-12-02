@@ -98,7 +98,7 @@ func TestPackagedUpgrade(t *testing.T) {
 		t.Error("the fixture uninstaller did not finish")
 	})
 
-	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	runNSIS(t, ctx, oldPath, "/D="+installed)
 	verifyInstalledVersion(t, installed, oldVersion)
@@ -117,7 +117,28 @@ func TestPackagedUpgrade(t *testing.T) {
 		t.Fatalf("stage returned %+v", update)
 	}
 	if handoff := os.Getenv("XPPLAB_UPDATE_TEST_HANDOFF"); handoff != "" {
-		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update)
+		if fault := os.Getenv("XPPLAB_UPDATE_TEST_ROLLBACK"); fault != "" {
+			bytes, err := os.ReadFile(fault)
+			requireOK(t, err)
+			broken := newFixture(t, bytes)
+			broken.publish(t, 1, newVersion, "stable", time.Now().Add(time.Hour))
+			testRepo := broken.server(t, nil)
+			choice, err := testRepo.check(ctx, oldVersion, releaseSelection{})
+			requireOK(t, err)
+			staged, err := testRepo.check(ctx, oldVersion, releaseSelection{choice.Version, choice.Fingerprint})
+			requireOK(t, err)
+			runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, choice, staged, true)
+			verifyInstalledVersion(t, installed, oldVersion)
+			restored, err := os.ReadFile(userModel)
+			requireOK(t, err)
+			if string(restored) != model {
+				t.Fatal("rolled-back upgrade changed the user's model")
+			}
+			if _, err := os.Stat(filepath.Join(installed, ".xpplab-install")); !os.IsNotExist(err) {
+				t.Fatalf("rolled-back installation retains a transaction: %v", err)
+			}
+		}
+		runDesktopHandoff(t, ctx, handoff, installed, oldVersion, newVersion, available, update, false)
 	} else {
 		runNSIS(t, ctx, update.Path, "")
 	}
@@ -161,7 +182,7 @@ func TestPackagedUpgrade(t *testing.T) {
 
 // Exercise the exact C verification, launch and receipt path used by the
 // desktop. Only the test adapter receives the selection from the fixture.
-func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, oldVersion, newVersion string, available, update result) {
+func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, oldVersion, newVersion string, available, update result, rollback bool) {
 	t.Helper()
 	work := t.TempDir()
 	channel := filepath.Join(work, "restarted.json")
@@ -169,6 +190,9 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 		cmd := exec.CommandContext(ctx, launcher, installed, oldVersion, newVersion, update.Path, notes, available.Fingerprint)
 		cmd.Dir = work
 		cmd.Env = append(os.Environ(), "XPPLAB_CHANNEL="+channel, "XPPLAB_DOCUMENTS="+work)
+		if rollback {
+			cmd.Env = append(cmd.Env, "XPPLAB_UPDATE_TEST_FAILREPLACE=4")
+		}
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 		return cmd
 	}
@@ -243,14 +267,20 @@ func runDesktopHandoff(t *testing.T, ctx context.Context, launcher, installed, o
 		Version string
 	}
 	requireOK(t, decoder.Decode(&hello))
-	if !hello.OK || hello.Version != newVersion {
+	expected := newVersion
+	if rollback {
+		expected = oldVersion
+	}
+	if !hello.OK || hello.Version != expected {
 		t.Errorf("restarted app reports %+v", hello)
 	}
 	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\XPPLab`, registry.QUERY_VALUE)
 	requireOK(t, err)
-	_, _, err = key.GetStringValue("PendingUpdateVersion")
+	pending, _, err := key.GetStringValue("PendingUpdateVersion")
 	key.Close()
-	if err != registry.ErrNotExist {
+	if rollback && (err != nil || pending != newVersion) {
+		t.Errorf("the incomplete upgrade lost its receipt: version %q, err %v", pending, err)
+	} else if !rollback && err != registry.ErrNotExist {
 		t.Errorf("the installed app did not acknowledge the pending version: %v", err)
 	}
 	requireOK(t, encoder.Encode(map[string]string{"token": endpoint.Token, "op": "command", "text": "quit"}))

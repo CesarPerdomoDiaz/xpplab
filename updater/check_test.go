@@ -139,11 +139,16 @@ func TestCheckAndStage(t *testing.T) {
 	f := newFixture(t, []byte("signed installer bytes"))
 	f.publish(t, 1, "0.1.10", "stable", time.Now().Add(time.Hour))
 	repo := f.server(t, nil)
+	var events [][2]int64
+	repo.progress = func(received, total int64) { events = append(events, [2]int64{received, total}) }
 	got, err := repo.check(t.Context(), "0.1.9", releaseSelection{})
 	requireOK(t, err)
 	if got.Status != "available" || got.Version != "0.1.10" ||
 		!strings.Contains(got.Notes, "Morris–Lecar") || got.Path != "" {
 		t.Fatalf("check returned %+v", got)
+	}
+	if len(events) != 0 {
+		t.Fatalf("discovery reported installer progress: %v", events)
 	}
 	got, err = repo.check(t.Context(), "0.1.9", releaseSelection{got.Version, got.Fingerprint})
 	requireOK(t, err)
@@ -154,6 +159,42 @@ func TestCheckAndStage(t *testing.T) {
 	requireOK(t, err)
 	if !bytes.Equal(actual, f.payload) {
 		t.Fatal("staged installer differs from the signed target")
+	}
+	size := int64(len(f.payload))
+	if len(events) != 2 || events[0] != [2]int64{0, size} || events[1] != [2]int64{size, size} {
+		t.Fatalf("unexpected installer progress %v", events)
+	}
+	var wire bytes.Buffer
+	requireOK(t, writeDesktopResult(&wire, got))
+	if !strings.HasPrefix(wire.String(), "XPPLAB-UPDATE-2\nstaged\n0.1.10\n"+got.Fingerprint+"\n") ||
+		!strings.HasSuffix(wire.String(), got.Path) {
+		t.Fatalf("unexpected terminal staging frame %q", wire.String())
+	}
+}
+
+func TestDesktopCancelDuringDownload(t *testing.T) {
+	f := newFixture(t, bytes.Repeat([]byte{'X'}, 2<<20))
+	f.publish(t, 1, "0.1.10", "stable", time.Now().Add(time.Hour))
+	repo := f.server(t, nil)
+	selected, err := repo.check(t.Context(), "0.1.9", releaseSelection{})
+	requireOK(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	repo.progress = func(received, _ int64) {
+		if received >= 512<<10 {
+			desktopCancellation(strings.NewReader("C"), cancel)
+		}
+	}
+	got, err := repo.check(ctx, "0.1.9", releaseSelection{selected.Version, selected.Fingerprint})
+	if !errors.Is(err, context.Canceled) || got.Path != "" {
+		t.Fatalf("expected a cancelled download without a staged installer, got %+v, %v", got, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(repo.cache, "downloads"))
+	requireOK(t, err)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "verified-") {
+			t.Fatalf("cancellation left a staging directory: %s", entry.Name())
+		}
 	}
 }
 

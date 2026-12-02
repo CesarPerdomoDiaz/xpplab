@@ -6,6 +6,7 @@
 
 #include "actions.h"
 #include "ui.h"
+#include "update_check.h"
 
 /* A menu item of the action table (actions.c). */
 static void draw_item(App *a, const Action *x) {
@@ -92,6 +93,8 @@ void ui_menu_bar(App *a) {
     draw_menu(a, "Help");
     igEndMenu();
   }
+  if (update_check_available() && igMenuItem_Bool("Update available", NULL, false, true))
+    ui_show_help(a, "whats-new");
   igEndMainMenuBar();
 }
 

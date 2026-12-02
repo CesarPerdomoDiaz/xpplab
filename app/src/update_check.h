@@ -3,6 +3,8 @@
 
 #include "app.h"
 
+void update_check_startup(App *app);
+bool update_check_available(void);
 void update_check_panel(App *app);
 void update_check_poll(void);
 void update_check_cancel(void);

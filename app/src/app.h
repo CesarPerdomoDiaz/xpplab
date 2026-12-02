@@ -509,6 +509,7 @@ typedef struct App {
   bool reset_layout;
   int layout; /* 0: the plots in tabs; 1: the phase plane beside the time series */
   bool dark;
+  bool check_updates_at_startup;
   float ui_scale;
   bool classic_keys; /* XPPAUT two-key shortcuts (I G, N N, ...) */
   char classic_prefix;

@@ -57,9 +57,10 @@ the desktop application.
 
 Runs are limited to 8,000 output intervals and eight seconds. CVODE chooses
 its own internal steps. To resolve a fast oscillation, reduce the time step
-and shorten the run. See the
-[browser design](../design/browser.md) for numerical qualification and
-the [learning path](../learn/index.md) for exercises using the same engine.
+and shorten the run. The [logistic growth lesson](../learn/first-model.md)
+compares a population curve with its exact solution. See the
+[learning path](../learn/index.md) for other exercises and the
+[browser design](../design/browser.md) for numerical qualification.
 
 After a run, select any state or auxiliary output for the time series.
 Choose **None** for the second time series to plot a single curve. With

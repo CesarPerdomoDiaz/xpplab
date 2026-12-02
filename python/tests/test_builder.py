@@ -1,8 +1,24 @@
 import math
+from pathlib import Path
 
 import pytest
 
 import xpplab as xs
+
+
+def test_first_model_lesson_download():
+    source = Path(__file__).resolve().parents[2] / "docs/learn/files/logistic.ode"
+    with xs.ModelBuilder.from_file(source) as draft:
+        with draft.model() as model:
+            original = model.run()
+        draft.par(rate=1.25)
+        draft.init(x=0.75)
+        with draft.model() as model:
+            edited = model.run()
+    for run, rate, initial in [(original, 0.5, 1), (edited, 1.25, 0.75)]:
+        assert list(run["T"]) == pytest.approx([i / 100 for i in range(201)], abs=1e-6)
+        exact = [3 / (1 + (3 / initial - 1) * math.exp(-rate * t)) for t in run["T"]]
+        assert list(run["X"]) == pytest.approx(exact, abs=2e-5)
 
 
 def test_insertion_from_blank_and_engine_validation():

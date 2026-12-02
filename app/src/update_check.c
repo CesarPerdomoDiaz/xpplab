@@ -211,10 +211,11 @@ void update_check_panel(App *app) {
   if (fingerprint[0] && !location[0] && igButton("Download verified installer", V2(0, 0)))
     start(path, true);
   if (location[0]) {
+    TextWrapped("Restarting closes this session. Save any plots, trajectories or scripts you want to keep.");
     if (app->editor_dirty) TextWrapped("Save or revert the model in the editor before installing.");
     igBeginDisabled(app->editor_dirty);
     if (igButton("Install and restart XPP Lab", V2(0, 0))) {
-      if (update_install(app->base_dir, XPPS_VERSION, version, location, notes, fingerprint))
+      if (update_install(app->editor_dirty, app->base_dir, XPPS_VERSION, version, location, notes, fingerprint))
         app->quit = true;
       else
         snprintf(message, sizeof message, "The installer could not be verified and started. "

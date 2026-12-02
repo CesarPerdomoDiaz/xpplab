@@ -55,10 +55,10 @@ static bool verified(HANDLE file, const char *notes, const char *fingerprint) {
   return strcmp(fingerprint, actual) == 0;
 }
 
-bool update_install(const char *base_dir, const char *installed, const char *selected,
+bool update_install(bool editor_dirty, const char *base_dir, const char *installed, const char *selected,
                     const char *path, const char *notes, const char *fingerprint) {
   wchar_t filename[2048], version[40], directory[2048], command[2400];
-  if (!registered(base_dir, installed) || !wide(path, filename, 2048) ||
+  if (editor_dirty || !registered(base_dir, installed) || !wide(path, filename, 2048) ||
       !wide(base_dir, directory, 2048) ||
       !*selected || strspn(selected, "0123456789.") != strlen(selected) ||
       !wide(selected, version, 40)) return false;

@@ -15,7 +15,11 @@ int wmain(int argc, wchar_t **argv) {
     if (!bytes || !(args[i] = malloc(bytes)) ||
         !WideCharToMultiByte(CP_UTF8, 0, argv[i+1], -1, args[i], bytes, NULL, NULL)) goto done;
   }
-  if (!update_install(args[0], args[1], args[2], args[3], args[4], args[5])) {
+  if (update_install(true, args[0], args[1], args[2], args[3], args[4], args[5])) {
+    fputs("an unsaved editor draft was allowed to close\n", stderr);
+    goto done;
+  }
+  if (!update_install(false, args[0], args[1], args[2], args[3], args[4], args[5])) {
     result = 1;
     goto done;
   }

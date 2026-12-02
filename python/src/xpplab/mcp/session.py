@@ -1196,6 +1196,38 @@ class Session:
         return out
 
     @_guarded
+    def phase_locks(self, model: str, coupling: list | dict, *, strength: float, detuning: float = 0.0,
+                    values: dict | None = None, parameter_set: str | None = None,
+                    transient: float | None = None, variable: str | None = None,
+                    period: float | None = None) -> dict:
+        """Classify detuned phase locks using a one-period interaction function."""
+        entry, notes = self._entry(model)
+        strength, detuning = float(strength), float(detuning)
+        with self._using(entry, values, parameter_set):
+            _, prepare = self._phase_cycle(entry.model, transient, variable, period)
+            reduced = entry.model.phase_model(coupling)
+            locks = entry.model.phase_locks(reduced, strength=strength, detuning=detuning)
+        stability = {1: "stable", -1: "unstable", 0: "nonhyperbolic"}
+        phases = [{"phase_difference": float(p), "stability": stability[s]}
+                  for p, s in zip(locks["locked"], locks["stability"]) if np.isfinite(p)]
+        if phases:
+            regime = "isolated locks"
+        elif np.all(locks["drift"] == 0):
+            regime = "all phases neutral"
+        else:
+            regime = "drifting"
+        out = {"model": entry.name, "period": _r(reduced.period, 12), "strength": strength,
+               "detuning": detuning, "phase_units": "cycles", "regime": regime,
+               "locked_states": phases, "columns": locks.columns,
+               "csv": self._write_csv(entry, "phase-locks", {c: locks[c] for c in locks.columns}),
+               "python": self._snippet(entry, values, parameter_set, prepare,
+                                       f"reduced = m.phase_model({coupling!r})",
+                                       f"locks = m.phase_locks(reduced, strength={strength!r}, detuning={detuning!r})")}
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
     def fit(self, model: str, data: str, fit_variables: list[str],
             fit_parameters: list[str], columns: list[int] | None = None,
             values: dict | None = None, parameter_set: str | None = None,

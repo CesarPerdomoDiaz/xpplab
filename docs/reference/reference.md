@@ -82,6 +82,7 @@ short summary of a command instead.
 | [isochrons](isochrons.md) | Curves of equal asymptotic phase around a planar cycle. |
 | [hfun](hfun.md) | The interaction function of two weakly coupled copies of an oscillator. |
 | [phase_model](phase_model.md) | Phase reduction, interaction functions and stability of phase locks. |
+| [phase_locks](phase_locks.md) | Locate phase locks for a specified frequency difference and signed coupling strength. |
 | [phase_compare](phase_compare.md) | Compare reduced timing with phase and amplitude from a full model. |
 | [fitdata](fitdata.md) | Fit parameters and initial values to data, by least squares. |
 

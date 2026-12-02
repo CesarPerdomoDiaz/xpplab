@@ -67,7 +67,10 @@ static const char *about[AN_COUNT] = {
     "other oscillator.",
     "Compare first-order phase reduction with a separately simulated full "
     "coupled model. Use a full period and its adjoint, and supply the full "
-    "model's phase difference in cycles."};
+    "model's phase difference in cycles.",
+    "Prepare one full period and its adjoint. Enter one coupling formula per "
+    "variable, the signed coupling strength and the frequency difference. "
+    "The zeros of the phase drift give the locked differences."};
 
 /* The result's view stays where the user zoomed it when the same result is
    computed again; another one, or another scale, is shown whole. */
@@ -530,6 +533,7 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_PHASE: return "phase";
   case AN_PHASE_REDUCTION: return "phase_model";
   case AN_PHASE_COMPARISON: return "phase_compare";
+  case AN_PHASE_LOCKS: return "phase_locks";
   default: return "reference";
   }
 }
@@ -937,20 +941,25 @@ static void controls(App *a) {
   case AN_PRC:
   case AN_HFUNCTION:
   case AN_PHASE_REDUCTION:
+  case AN_PHASE_LOCKS:
   case AN_PHASE_COMPARISON:
     if (n->tool == AN_PHASE_COMPARISON) {
       igInputText("Full model", n->sync_path, sizeof n->sync_path, 0, NULL, NULL);
       if (igButton("Choose full model…", V2(0, 0))) ui_dialog_sync_model(a);
+    }
+    if (n->tool == AN_PHASE_COMPARISON || n->tool == AN_PHASE_LOCKS) {
       InputDouble("Strength", &n->sync_strength, "%.8g");
-      Tooltip("Signed coefficient of each coupling term in the full model.");
+      Tooltip("Signed coefficient of each coupling term.");
       InputDouble("Detuning", &n->sync_detuning, "%.8g");
       Tooltip("Uncoupled frequency of oscillator two minus oscillator one, in cycles per unit time.");
+    }
+    if (n->tool == AN_PHASE_COMPARISON) {
       igInputText("Lag column", n->sync_lag, sizeof n->sync_lag, 0, NULL, NULL);
       Tooltip("Phase of oscillator two minus oscillator one, in cycles.");
       igInputText("Amplitude 1", n->sync_amp1, sizeof n->sync_amp1, 0, NULL, NULL);
       igInputText("Amplitude 2", n->sync_amp2, sizeof n->sync_amp2, 0, NULL, NULL);
       Tooltip("Optional output columns from the full model. Give both or leave both empty.");
-    } else if (n->tool != AN_PHASE_REDUCTION) {
+    } else if (n->tool == AN_PRC || n->tool == AN_HFUNCTION) {
       InputDouble("Transient", &n->transient, "%.6g");
       Tooltip("Time to integrate before measuring the period, so the run "
               "settles onto the cycle. 0 uses the total time.");
@@ -1019,8 +1028,12 @@ static void controls(App *a) {
   igPopTextWrapPos();
 }
 
-static void phase_lock_table(const Trajectory *result) {
-  const double period = result->cols[0][result->nrows - 1];
+static ImPlotPoint_c lock_at_zero(int index, void *phases) {
+  return (ImPlotPoint_c){((const double *)phases)[index], 0};
+}
+
+static void phase_lock_table(const Trajectory *result, bool detuned) {
+  const double period = detuned ? 1.0 : result->cols[0][result->nrows - 1];
   const double *locked = result->cols[result->ncols - 2];
   const double *stable = result->cols[result->ncols - 1];
   if (!igCollapsingHeader_TreeNodeFlags("Locked phase differences",
@@ -1039,7 +1052,9 @@ static void phase_lock_table(const Trajectory *result) {
       igTableSetColumnIndex(0);
       igText("%.6g", locked[i] / period);
       igTableSetColumnIndex(1);
-      igTextUnformatted(stable[i] == 1.0 ? "Stable" : "Unstable", NULL);
+      const char *classification = stable[i] == 1.0 ? "Stable" : "Unstable";
+      if (detuned && stable[i] == 0.0) classification = "Nonhyperbolic";
+      igTextUnformatted(classification, NULL);
     }
     igEndTable();
   }
@@ -1095,7 +1110,9 @@ static void plot_result(App *a) {
     return;
   }
   if (n->res_tool == AN_PHASE_REDUCTION && r->ncols >= 6)
-    phase_lock_table(r);
+    phase_lock_table(r, false);
+  const bool detuned = n->res_tool == AN_PHASE_LOCKS;
+  if (detuned && isfinite(r->cols[2][0])) phase_lock_table(r, true);
   if (n->res_tool == AN_ISOCHRONS && r->ncols == 3) {
     const char *xl = r->names[1], *yl = r->names[2];
     const Trajectory *run = &a->traj;
@@ -1121,7 +1138,7 @@ static void plot_result(App *a) {
     return;
   }
   /* Tables with several result columns: choose what to plot. */
-  if (n->res_tool != AN_HISTOGRAM2D && r->ncols > 2) {
+  if (n->res_tool != AN_HISTOGRAM2D && !detuned && r->ncols > 2) {
     bool comparison = n->res_tool == AN_PHASE_COMPARISON;
     const char *selected = comparison && n->show_col <= 2 ? "Phase difference" : r->names[n->show_col];
     igSetNextItemWidth(160);
@@ -1149,10 +1166,12 @@ static void plot_result(App *a) {
     const bool map = n->res_tool == AN_HISTOGRAM2D && r->ncols >= 3;
     const int show = n->show_col < r->ncols ? n->show_col : 1;
     const char *xl = map ? a->cols[n->col] :
+                     detuned ? "Phase difference (cycles)" :
                      n->res_tool == AN_PHASE_REDUCTION ? "Phase difference (time units)" :
                      r->names[0];
     bool overlay = n->res_tool == AN_PHASE_COMPARISON && show <= 2;
     const char *yl = map ? a->cols[n->col2] :
+                     detuned ? "Drift (cycles per unit time)" :
                      overlay ? "Phase difference (cycles)" : r->names[show];
     bool was_zoomed = result_view.zoomed;
     bool follow = ui_view_follow(a, &result_view, xl, yl);
@@ -1180,10 +1199,10 @@ static void plot_result(App *a) {
     } else {
       const double *y = r->cols[show];
       bool log_y = n->res_tool == AN_SPECTRUM && n->log_y;
-      ImPlotAxisFlags fit = overlay && follow ? ImPlotAxisFlags_AutoFit : 0;
+      ImPlotAxisFlags fit = (overlay || detuned) && follow ? ImPlotAxisFlags_AutoFit : 0;
       ImPlot_SetupAxes(xl, yl, fit, fit);
       if (log_y) ImPlot_SetupAxisScale_PlotScale(ImAxis_Y1, ImPlotScale_Log10);
-      if (n->refit && follow && !overlay) {
+      if (n->refit && follow && !overlay && !detuned) {
         double xmax = n->res_tool == AN_SPECTRUM || n->res_tool == AN_FOURIER
                           ? spectrum_extent(x, y, r->nrows)
                           : x[r->nrows - 1];
@@ -1224,12 +1243,18 @@ static void plot_result(App *a) {
         ImPlot_PlotLine_doublePtrdoublePtr(r->names[n->show_col], x, y, r->nrows,
                                            Spec(HEX(0xd62728), 2.0f));
         if (n->res_tool == AN_PRC || n->res_tool == AN_HFUNCTION ||
-            n->res_tool == AN_PHASE_REDUCTION ||
+            n->res_tool == AN_PHASE_REDUCTION || detuned ||
             n->res_tool == AN_CORRELATION) {
           double zero = 0;
           ImPlotSpec_c line = Spec(V4(0.5f, 0.5f, 0.5f, 0.6f), 1.0f);
           line.Flags = ImPlotInfLinesFlags_Horizontal;
           ImPlot_PlotInfLines_doublePtr("##zero", &zero, 1, line);
+        }
+        if (detuned && isfinite(r->cols[2][0])) {
+          int count = 0;
+          while (count < r->nrows && isfinite(r->cols[2][count])) ++count;
+          ImPlot_PlotScatterG("Locks", lock_at_zero, r->cols[2], count,
+                              SpecMarker(HEX(a->dark ? 0x71bcff : 0x245795), ImPlotMarker_Circle, 4));
         }
       }
     }

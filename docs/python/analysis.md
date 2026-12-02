@@ -193,6 +193,13 @@ for difference, stable in zip(reduced["locked"], reduced["stable"]):
         print(difference / reduced.period, bool(stable))  # report cycles
 ```
 
+To find locks for oscillators with different natural frequencies, reuse
+`reduced` in `m.phase_locks(reduced, strength=0.015, detuning=0.002865)`.
+Detuning is the frequency of oscillator two minus that of oscillator one,
+in cycles per time unit. The returned `locked` column gives each lag in
+cycles. The [phase_locks reference](../reference/phase_locks.md) explains
+the stability codes and the case where every phase difference is stationary.
+
 ## Fitting a model to data
 
 ```python

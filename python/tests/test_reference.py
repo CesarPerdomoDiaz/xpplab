@@ -94,6 +94,7 @@ def test_doc_opens_the_page_of_a_command_or_a_method():
         # a method that shares its name with a command opens its own page
         assert xs.doc(m.fit, open=False) == site + "fitdata/"
         assert xs.doc(m.phase_model, open=False) == site + "phase_model/"
+        assert xs.doc(m.phase_locks, open=False) == site + "phase_locks/"
         assert xs.doc(m.auto.load, open=False) == site + "auto-load/"
         assert xs.doc(m.auto.save, open=False) == site + "auto-save/"
         assert xs.doc(m.auto.set, open=False) == site + "auto-set/"
@@ -999,6 +1000,18 @@ def test_phase_model_page():
             np.testing.assert_allclose(reduced["locked"][found] / reduced.period,
                                        [0.0, 0.5], atol=2e-4, rtol=0)
             np.testing.assert_array_equal(reduced["stable"][found], expected)
+
+
+def test_phase_locks_page():
+    _, (example,) = python_blocks("phase_locks.md")
+    with xs.load(ROOT / "tests" / "models" / "radial_clock.ode") as m:
+        m.run(total=math.tau, dt=math.tau / 400)
+        m.adjoint()
+        ns = {"m": m}
+        exec(compile(example, "phase_locks.md", "exec"), ns)
+        locks, isolated = ns["locks"], ns["isolated"]
+        np.testing.assert_allclose(locks["locked"][isolated], [0.102, 0.398], atol=0.0005)
+        np.testing.assert_array_equal(locks["stability"][isolated], [1, -1])
 
 
 def test_hfun_page():

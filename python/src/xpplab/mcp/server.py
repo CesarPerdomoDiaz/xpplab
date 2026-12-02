@@ -83,6 +83,9 @@ CycleVariable = Annotated[Optional[str], Field(description=(
     "Variable whose crossings measure the period (default: the first)."))]
 CyclePeriod = Annotated[Optional[float], Field(description=(
     "The period, if known. Otherwise it is measured from the model."))]
+Coupling = Annotated[Union[List[str], Dict[str, str]], Field(description=(
+    "One formula per ODE variable, in model order or by name. "
+    "Missing names use zero. A prime refers to the other oscillator."))]
 
 
 def _json(result: dict) -> str:
@@ -400,10 +403,7 @@ def create_server(session: Optional[Session] = None):
 
     @tool
     def phase_model(
-            model: ModelArg,
-            coupling: Annotated[Union[List[str], Dict[str, str]], Field(description=(
-                "One formula per ODE variable, in model order or by name. "
-                "Missing names use zero. A prime refers to the other oscillator."))],
+            model: ModelArg, coupling: Coupling,
             values: Values = None, parameter_set: ParameterSet = None,
             transient: CycleTransient = None, variable: CycleVariable = None,
             period: CyclePeriod = None,
@@ -413,6 +413,22 @@ def create_server(session: Optional[Session] = None):
         interaction functions in a CSV."""
         return call("phase_model", model=model, coupling=coupling, values=values,
                     parameter_set=parameter_set, transient=transient,
+                    variable=variable, period=period)
+
+    @tool
+    def phase_locks(
+            model: ModelArg, coupling: Coupling,
+            strength: Annotated[float, Field(description="Signed coefficient multiplying the coupling.")],
+            detuning: Annotated[float, Field(description=(
+                "Uncoupled frequency of oscillator two minus oscillator one, in cycles per unit time."))] = 0.0,
+            values: Values = None, parameter_set: ParameterSet = None,
+            transient: CycleTransient = None, variable: CycleVariable = None,
+            period: CyclePeriod = None,
+    ) -> str:
+        """Find the isolated phase locks of a weakly coupled, detuned pair.
+        Returns their phase differences in cycles, stability, and the phase drift as a CSV."""
+        return call("phase_locks", model=model, coupling=coupling, strength=strength, detuning=detuning,
+                    values=values, parameter_set=parameter_set, transient=transient,
                     variable=variable, period=period)
 
     @tool

@@ -95,6 +95,13 @@ CASES = [
         "phase_model X'-X; Y'-Y",
         "phase_compare 0.015 0.002864788975654116 LAG RADIUS1 RADIUS2 ../../docs/learn/files/coupled-clocks.ode",
         "export {out}/synchronization.csv analysis"]),
+    ("detuned_locks", "tests/models/sync_clock.ode", [
+        "set total=4.1887902047863905 dt=0.010471975511965976", "run", "prc stored",
+        "phase_model X'-X; Y'-Y",
+        "phase_locks 0.015 0.002864788975654116", "export {out}/locked.csv analysis",
+        "phase_locks 0.015 -0.006", "export {out}/drifting.csv analysis",
+        "phase_locks 0 0", "export {out}/neutral.csv analysis",
+        "phase_locks 5e-324 0", "export {out}/subnormal.csv analysis"]),
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
@@ -348,6 +355,12 @@ CASES = [
 # expressions): the lines of the action that the case is about, so that the
 # case fails when the action is skipped.
 SCRIPT_LINES = {
+    "detuned_locks": [r"^adj = m\.adjoint\(\)", r"^reduced = m\.phase_model\(phase_coupling\)",
+                     r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=.*?\)",
+                     r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=-",
+                     r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=0\.0, detuning=0\.0\)",
+                     r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=.*?e-324, detuning=0\.0\)",
+                     r"^locks\.to_csv\("],
     "planar_phase": [r"^adj = m\.adjoint\(\)",
                      r"^phase, elapsed = m\.asymptotic_phase\(",
                      r"^curves = m\.isochrons\(count=4, length=0\.25\)"],
@@ -543,6 +556,10 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                     (math.atan2(0.5, 0.7) - 1.5 * math.log(math.hypot(0.7, 0.5))) / math.tau)
         if not got or abs(float(got[1]) - expected) > 2e-4:
             problems.append("the asymptotic phase should be %.6f cycles" % expected)
+    if name == "detuned_locks":
+        for expected in ("2 isolated phase locks.", "drifts backward", "All phases are neutrally locked."):
+            if expected not in text:
+                problems.append(f"missing phase-lock classification: {expected}")
     if name == "phase_reduction":
         for filename, expected in (("attractive.csv", [1.0, 0.0]),
                                    ("repulsive.csv", [0.0, 1.0])):

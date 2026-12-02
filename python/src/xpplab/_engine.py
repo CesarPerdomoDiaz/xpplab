@@ -19,7 +19,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 23
+API_VERSION = 25
 
 OK = 0
 ERR_STATE = -1
@@ -315,6 +315,8 @@ _SIGNATURES = {
                         ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
     "xppe_phase_model": ([ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)],
                          ctypes.c_int),
+    "xppe_phase_locks": ([ctypes.c_int, ctypes.POINTER(ctypes.c_double), ctypes.c_double,
+                         ctypes.c_double, ctypes.c_double], ctypes.c_int),
     "xppe_phase_comparison": (
         [ctypes.c_int, ctypes.POINTER(ctypes.c_double), ctypes.c_double, ctypes.c_double,
          ctypes.c_double, ctypes.c_int, ctypes.POINTER(ctypes.c_double),

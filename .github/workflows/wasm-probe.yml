@@ -31,7 +31,8 @@ permissions:
 
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    # Match the browser acceptance workflow's supported Playwright/Firefox image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7

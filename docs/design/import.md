@@ -132,10 +132,18 @@ file. For MCP, install `xpplab[mcp,sbml]` and pass the local path to
 `import_sbml`. The returned `.ode` path works in the desktop Editor and in
 the other MCP model tools. An existing output file is preserved.
 
-For NeuroML, prepare a separate scope and test process against jLEMS
-for a single supported point-cell type. Validate declared units,
-initial values, inputs and reset behavior before broadening coverage.
-The LEMS dynamics are the reference. [NeuroML and LEMS](https://docs.neuroml.org/Userdocs/NeuroMLv2AndLEMS.html)
+The experimental NeuroML converter has a separate jLEMS comparison for one
+point-cell type. Run `python tools/compare_neuroml_iaf.py JAR` with the
+jNeuroML 0.14.0 distribution. The reference uses the original LEMS cell,
+network input and spike event recorder. It checks a slow membrane with
+subthreshold and repetitive firing, and a faster membrane with a negative
+input and a reset below the resting potential. The four reference runs
+produced 0, 5, 0 and 13 spikes. With a 0.0002 ms reference step and
+0.01 ms XPPAUT output spacing, spike times differed by at most 0.0095 ms.
+Outside the 0.02 ms windows around voltage resets, the largest difference
+was 0.0072 mV. A coarser 0.001 ms reference step gave 0.054 mV on the
+deep-reset case. Other cell types require separate comparisons.
+[jNeuroML reference distribution](https://github.com/NeuroML/jNeuroML/releases/tag/v0.14.0)
 
 
 ## Conventions

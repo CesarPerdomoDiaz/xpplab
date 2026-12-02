@@ -85,6 +85,9 @@ int main(int argc, char **argv) {
 
   if (argc > 4) {
     FILE *f = fopen(argv[4], "w");
+    /* The optional probe file records spectra without changing the golden diagram. */
+    FILE *spectra = argc > 5 ? fopen(argv[5], "w") : NULL;
+    if (!f || (argc > 5 && !spectra)) return 1;
     xppe_auto_point_info p;
     n = xppe_auto_count();
     for (i = 0; i < n; i++) {
@@ -92,11 +95,19 @@ int main(int argc, char **argv) {
       xppe_auto_point(i, &p);
       xppe_auto_point_data(i, XPPE_AUTO_UMAX, umax, 64);
       xppe_auto_point_data(i, XPPE_AUTO_UMIN, umin, 64);
+      if (spectra) {
+        int ne = xppe_auto_point_data(i, XPPE_AUTO_EIG_RE, re, 64);
+        if (ne < 1 || xppe_auto_point_data(i, XPPE_AUTO_EIG_IM, im, 64) != ne) return 1;
+        fprintf(spectra, "%d %d", p.branch, p.point);
+        for (int j = 0; j < ne; ++j) fprintf(spectra, " %.17g %.17g", re[j], im[j]);
+        fputc('\n', spectra);
+      }
       fprintf(f, "%d %d %d %d %.10g %.10g %.10g %.10g %.10g\n", p.branch,
               p.point, p.type, p.label, p.par1, p.norm, umax[0], umin[0],
               p.period);
     }
     fclose(f);
+    if (spectra) fclose(spectra);
   }
   return 0;
 }

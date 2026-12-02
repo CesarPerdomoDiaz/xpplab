@@ -44,7 +44,7 @@ try {
   const lecar = await readFile(model);
   await writeFile(join(work, 'lecar.ode'), lecar);
   const startNative = performance.now();
-  const nativeLog = execFileSync(native, ['lecar.ode', 'iapp', 'hopf', 'native.dat'], {
+  const nativeLog = execFileSync(native, ['lecar.ode', 'iapp', 'hopf', 'native.dat', 'native.spectra'], {
     cwd: work, encoding: 'utf8', timeout: 15000,
   });
   const nativeMs = performance.now() - startNative;
@@ -59,7 +59,7 @@ try {
   });
   engine.FS.writeFile('/lecar.ode', lecar);
   const startWasm = performance.now();
-  const code = engine.callMain(['lecar.ode', 'iapp', 'hopf', 'wasm.dat']);
+  const code = engine.callMain(['lecar.ode', 'iapp', 'hopf', 'wasm.dat', 'wasm.spectra']);
   const wasmMs = performance.now() - startWasm;
 
   const nativeText = await readFile(join(work, 'native.dat'), 'utf8');
@@ -68,6 +68,24 @@ try {
   await writeFile(join(dirname(report), 'auto-wasm.dat'), wasmText);
   const a = readDiagram(nativeText), b = readDiagram(wasmText);
   const branch = (rows, periodic) => rows.filter(row => (row[0] < 0) === periodic);
+  const periodicComparison = compareBranch(branch(a, true), branch(b, true));
+  const nativeSpectra = await readFile(join(work, 'native.spectra'), 'utf8');
+  const wasmSpectra = engine.FS.readFile('/wasm.spectra', { encoding: 'utf8' });
+  await writeFile(join(dirname(report), 'auto-native.spectra'), nativeSpectra);
+  await writeFile(join(dirname(report), 'auto-wasm.spectra'), wasmSpectra);
+  const difference = periodicComparison.disagreements.stable;
+  if (difference) {
+    const multipliers = (text, row) => {
+      const sample = text.trim().split('\n').map(line => line.trim().split(/\s+/).map(Number))
+        .find(([br, point]) => br === row[0] && point === row[1]);
+      if (!sample || sample.length !== 6 || !sample.every(Number.isFinite)) {
+        throw Error('Missing Morris–Lecar Floquet multipliers at the first stability discrepancy');
+      }
+      return [[sample[2], sample[3]], [sample[4], sample[5]]];
+    };
+    difference.nativeMultipliers = multipliers(nativeSpectra, difference.native);
+    difference.wasmMultipliers = multipliers(wasmSpectra, difference.wasm);
+  }
   const fields = a.length === b.length && a.every((row, n) =>
     row.length === 9 && b[n].length === row.length &&
     row.slice(0, 4).every((value, k) => value === b[n][k]));
@@ -88,7 +106,7 @@ try {
     maxScaledDelta,
     nativeMs,
     equilibriumComparison: compareBranch(branch(a, false), branch(b, false)),
-    periodicComparison: compareBranch(branch(a, true), branch(b, true)),
+    periodicComparison,
     wasmMs,
     wasmBytes: (await stat(wasmFile)).size,
     wasmLinearMemoryBytes: engine.HEAPU8.buffer.byteLength,

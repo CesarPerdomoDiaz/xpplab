@@ -94,3 +94,5 @@ jobs:
             build/auto-qualification.json
             build/auto-native.dat
             build/auto-wasm.dat
+            build/auto-native.spectra
+            build/auto-wasm.spectra

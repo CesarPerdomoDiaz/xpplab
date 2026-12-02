@@ -58,9 +58,12 @@ at corresponding continuation steps, even when labels differ.
 With Windows UCRT64 and Emscripten 4.0.20, both engines computed 49 steady
 points and 2,000 periodic points. The steady-point metadata agreed. At periodic
 point 225, both found LP label 17 near current 0.26245344, but native marked it
-unstable and WebAssembly marked it stable. The type and label first differed at
+unstable and WebAssembly marked it stable. The two stored real Floquet
+multipliers were 1.00000059 and 1.00000095 on native, and 0.999999982
+and 0.999999981 on WebAssembly. Both orbits lie close to the unit-multiplier
+boundary. The type and label first differed at
 point 346. Stability differed at 594 step indices. By then the adaptive paths
 can have different spacing. Pointwise differences alone cannot establish
-different orbit families. Compare Floquet multipliers on matched orbits and
-refine the step and mesh near the first disagreement before exposing browser
+different orbit families. Refine the step and mesh on matched orbits near
+the first disagreement before exposing browser
 continuation. The experimental target is separate from the public lab.

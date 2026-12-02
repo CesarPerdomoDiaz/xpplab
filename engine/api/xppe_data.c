@@ -733,11 +733,11 @@ typedef struct {
 } PhaseDrift;
 
 typedef struct {
-  long double a, b, c, d;
+  double a, b, c, d;
 } DriftCubic;
 
 static int drift_segment(const PhaseDrift *drift, int k, DriftCubic polynomial[2], int *exponent);
-static long double drift_polynomial(const DriftCubic polynomial[2], long double s, long double *bound);
+static double drift_polynomial(const DriftCubic polynomial[2], double s, double *bound);
 
 static ScaledVelocity binary_parts(double value) {
   ScaledVelocity result;
@@ -746,8 +746,8 @@ static ScaledVelocity binary_parts(double value) {
 }
 
 /* (detuning*period - 2*strength*h) / period. Align the products' exponents
-   before multiplying. The fused residual recovers cancellation even when
-   the two rounded products are identical. All input fractions are < 1. */
+   before multiplying. Carry the rounding residuals of the products and
+   their subtraction through the division by the period. */
 static ScaledVelocity drift_node(ScaledVelocity detuning, ScaledVelocity period,
                                  ScaledVelocity strength, double h) {
   if (strength.fraction == 0 || h == 0) return detuning;
@@ -758,9 +758,13 @@ static ScaledVelocity drift_node(ScaledVelocity detuning, ScaledVelocity period,
   if (detuning.fraction != 0 && detuning_exp > common_exp) common_exp = detuning_exp;
   double s = scalbn(strength.fraction, coupling_exp - common_exp);
   double d = scalbn(detuning.fraction, detuning_exp - common_exp);
-  double product = s * sample.fraction;
-  double difference = fma(d, period.fraction, -product) + fma(-s, sample.fraction, product);
-  ScaledVelocity node = binary_parts(difference / period.fraction);
+  double det = d * period.fraction, product = s * sample.fraction;
+  double difference = det - product, part = difference - det;
+  double residual = (det - (difference - part)) - (product + part);
+  residual += fma(d, period.fraction, -det) - fma(s, sample.fraction, -product);
+  double quotient = difference / period.fraction;
+  double remainder = fma(-quotient, period.fraction, difference) + residual;
+  ScaledVelocity node = binary_parts(quotient + remainder / period.fraction);
   if (node.fraction != 0) node.exponent += common_exp - period.exponent;
   return node;
 }
@@ -814,8 +818,8 @@ static void phase_drift(integer n, real t, N_Vector y, N_Vector dydt, void *data
     int k = (int)grid;
     if (k < 0) k += d->n;
     if (drift_segment(d, k, polynomial, &exponent)) {
-      long double value = drift_polynomial(polynomial, u - grid, NULL);
-      double velocity = (double)scalbnl(value, exponent);
+      double value = drift_polynomial(polynomial, u - grid, NULL);
+      double velocity = scalbn(value, exponent);
       if (isfinite(velocity) && (velocity != 0 || value == 0)) {
         dydt->data[0] = velocity;
         return;
@@ -905,27 +909,27 @@ done:
    taking its four node velocities. Write that same Catmull-Rom segment as
    a polynomial to isolate all of its roots, including hidden crossings
    between nodes of equal sign. Work in a local unit interval. */
-static long double drift_polynomial(const DriftCubic polynomial[2], long double s,
-                                    long double *bound) {
+static double drift_polynomial(const DriftCubic polynomial[2], double s,
+                                    double *bound) {
   /* Evaluate from the nearest endpoint to retain small endpoint velocities
      near a grazing lock, including in the segment across the period seam. */
   const DriftCubic *p = &polynomial[0];
-  if (s > .5L) {
+  if (s > .5) {
     p = &polynomial[1];
     s = 1 - s;
   }
   if (bound) {
-    *bound = ((fabsl(p->a)*s + fabsl(p->b))*s + fabsl(p->c))*s + fabsl(p->d);
+    *bound = ((fabs(p->a)*s + fabs(p->b))*s + fabs(p->c))*s + fabs(p->d);
     /* A stationary value decides whether two roots meet. Compensated
        Horner retains its sign one binary64 ulp to either side of threshold,
-       including where long double has binary64 precision. */
-    const long double coefficients[] = {p->b, p->c, p->d};
-    long double high = p->a, low = 0;
+       with the same binary64 operations in the app and Python host. */
+    const double coefficients[] = {p->b, p->c, p->d};
+    double high = p->a, low = 0;
     for (int j = 0; j < 3; ++j) {
-      long double product = high * s, sum = product + coefficients[j];
-      long double part = sum - product;
-      long double roundoff = (product - (sum - part)) + (coefficients[j] - part);
-      low = low * s + (fmal(high, s, -product) + roundoff);
+      double product = high * s, sum = product + coefficients[j];
+      double part = sum - product;
+      double roundoff = (product - (sum - part)) + (coefficients[j] - part);
+      low = low * s + (fma(high, s, -product) + roundoff);
       high = sum;
     }
     return high + low;
@@ -934,20 +938,21 @@ static long double drift_polynomial(const DriftCubic polynomial[2], long double 
 }
 
 /* Bound the monotone pieces by the real zeros of the quadratic derivative. */
-static int drift_partitions(const DriftCubic *p, long double cuts[4]) {
-  long double a = 3 * p->a, b = 2 * p->b, c = p->c, turns[2];
+static int drift_partitions(const DriftCubic *p, double cuts[4]) {
+  double a = 3 * p->a, b = 2 * p->b, c = p->c, turns[2];
   int nt = 0, count = 0;
   if (a == 0) {
     if (b != 0) turns[nt++] = -c / b;
   } else {
-    long double disc = b * b - 4 * a * c;
+    double ac = 4 * a * c;
+    double disc = fma(b, b, -ac) + fma(-4 * a, c, ac);
     if (disc == 0) {
       turns[nt++] = -b / (2 * a);
     } else if (disc > 0) {
-      long double q = -.5L * (b + copysignl(sqrtl(disc), b));
-      long double s1 = q / a, s2 = c / q;
-      turns[nt++] = fminl(s1, s2);
-      turns[nt++] = fmaxl(s1, s2);
+      double q = -.5 * (b + copysign(sqrt(disc), b));
+      double s1 = q / a, s2 = c / q;
+      turns[nt++] = fmin(s1, s2);
+      turns[nt++] = fmax(s1, s2);
     }
   }
   cuts[count++] = 0;
@@ -957,15 +962,23 @@ static int drift_partitions(const DriftCubic *p, long double cuts[4]) {
   return count;
 }
 
-static long double drift_crossing(const DriftCubic polynomial[2], long double lo,
-                                  long double hi, long double flo) {
-  for (int j = 0; j < 64; ++j) {
-    long double mid = (lo + hi) / 2, fm = drift_polynomial(polynomial, mid, NULL);
-    if (fm == 0 || mid == lo || mid == hi) return mid;
-    if ((fm < 0) == (flo < 0)) lo = mid;
-    else hi = mid;
+static double drift_crossing(const DriftCubic polynomial[2], double lo,
+                             double hi, double flo, double fhi) {
+  /* A lock can be arbitrarily close to phase zero. Stop at adjacent
+     binary64 coordinates rather than imposing a fixed absolute phase grid. */
+  for (;;) {
+    double mid = lo + (hi - lo) / 2;
+    if (mid == lo || mid == hi) return fabs(flo) <= fabs(fhi) ? lo : hi;
+    double fm = drift_polynomial(polynomial, mid, NULL);
+    if (fm == 0) return mid;
+    if ((fm < 0) == (flo < 0)) {
+      lo = mid;
+      flo = fm;
+    } else {
+      hi = mid;
+      fhi = fm;
+    }
   }
-  return (lo + hi) / 2;
 }
 
 typedef struct {
@@ -983,17 +996,19 @@ static int drift_segment(const PhaseDrift *drift, int k, DriftCubic polynomial[2
     ScaledVelocity v = drift->nodes[index[j]];
     if (v.fraction != 0 && v.exponent > largest) largest = v.exponent;
   }
-  *exponent = largest == INT_MIN ? 0 : largest;
-  long double values[4];
+  /* Leave headroom below zero as well as above it. For example, unit
+     coupling and the smallest positive detuning must retain the seam sign. */
+  *exponent = largest == INT_MIN ? 0 : largest - 4;
+  double values[4];
   for (int j = 0; j < 4; ++j) {
     ScaledVelocity v = drift->nodes[index[j]];
-    values[j] = scalbnl(v.fraction, v.exponent - *exponent);
+    values[j] = scalbn(v.fraction, v.exponent - *exponent);
     if (values[j] == 0 && v.fraction != 0) return 0;
   }
-  long double l = values[1], r = values[2];
-  long double m0 = (r - values[0]) / 2, m1 = (values[3] - l) / 2;
-  long double rise = r - l;
-  long double a = m0 + m1 - 2*rise;
+  double l = values[1], r = values[2];
+  double m0 = (r - values[0]) / 2, m1 = (values[3] - l) / 2;
+  double rise = r - l;
+  double a = m0 + m1 - 2*rise;
   polynomial[0] = (DriftCubic){a, 3*rise - 2*m0 - m1, m0, l};
   polynomial[1] = (DriftCubic){-a, -3*rise + 2*m1 + m0, -m1, r};
   return 1;
@@ -1002,33 +1017,31 @@ static int drift_segment(const PhaseDrift *drift, int k, DriftCubic polynomial[2
 /* The right endpoint belongs to the following segment, including at the
    period boundary. A nonconstant cubic has at most three isolated roots. */
 static int segment_locks(const DriftCubic polynomial[2], int n, int k, PhaseLock locks[3]) {
-  long double l = polynomial[0].d, r = polynomial[1].d, m0 = polynomial[0].c;
+  double l = polynomial[0].d, r = polynomial[1].d, m0 = polynomial[0].c;
   if (l == 0 && r == 0 && m0 == 0 && polynomial[1].c == 0) return -1;
-  long double cuts[4], values[4];
+  double cuts[4], values[4];
   int nc = drift_partitions(&polynomial[0], cuts), nr = 0;
   values[0] = l;
   values[nc-1] = r;
   for (int j = 1; j < nc-1; ++j) {
-    long double bound, f = drift_polynomial(polynomial, cuts[j], &bound);
+    double bound, f = drift_polynomial(polynomial, cuts[j], &bound);
     /* A repeated root gives a stationary value of zero to rounding error.
        Apply this test only at stationary points, never to ordinary nodes. */
-    values[j] = fabsl(f) <= 16 * LDBL_EPSILON * LDBL_EPSILON * bound ? 0 : f;
+    values[j] = fabs(f) <= 16 * DBL_EPSILON * DBL_EPSILON * bound ? 0 : f;
   }
   for (int j = 0; j < nc-1; ++j) {
-    long double f = values[j], g = values[j+1], root;
+    double f = values[j], g = values[j+1], root;
     int stability;
     if (f == 0) {
       root = cuts[j];
       stability = j == 0 ? (m0 < 0) - (m0 > 0) : 0;
     } else if (g != 0 && (f < 0) != (g < 0)) {
-      root = drift_crossing(polynomial, cuts[j], cuts[j+1], f);
+      root = drift_crossing(polynomial, cuts[j], cuts[j+1], f, g);
       stability = f > 0 ? 1 : -1;
     } else {
       continue;
     }
-    /* Return a binary64 phase. The desktop executable and the Python host
-       can use different x87 precision controls for long-double arithmetic. */
-    double phase = (k + (double)root) / n;
+    double phase = (k + root) / n;
     locks[nr++] = (PhaseLock){fmin(phase, nextafter(1., 0.)), stability};
   }
   return nr;

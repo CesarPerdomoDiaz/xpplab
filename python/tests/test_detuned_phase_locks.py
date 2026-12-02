@@ -63,6 +63,16 @@ def test_scale_boundaries_keep_seam_and_half_cycle_locks(model, strength):
     np.testing.assert_array_equal(locks["drift"], [0, -strength, 0, strength, 0])
 
 
+@pytest.mark.parametrize("detuning", [1e-25, 1e-100, 1e-300, math.ulp(0.0)])
+def test_weak_detuning_resolves_near_seam_root(model, detuning):
+    locks = model.phase_locks(interaction([0, 1, 0, -1]), strength=1, detuning=detuning)
+    # H' at zero is four per cycle. The quadratic correction here is smaller
+    # than a binary64 ulp of the root. The very last case rounds to phase 0.
+    expected = detuning / 4
+    assert abs(locks["locked"][0] - expected) <= math.ulp(expected)
+    check_locks(locks, [expected, .5], [1, -1])
+
+
 def test_interaction_scale_outside_binary64_with_finite_physical_drift(model):
     # 2*strength/period exceeds DBL_MAX but the product with H is finite.
     maximum = sys.float_info.max
@@ -115,6 +125,16 @@ def test_cancellation_of_almost_equal_products(model):
     assert expected == 2.0**-54
     locks = model.phase_locks(interaction([h]*4), strength=strength, detuning=detuning)
     np.testing.assert_array_equal(locks["drift"], expected)
+    check_locks(locks, [], [])
+
+    # A non-power-of-two period also requires carrying the product residual
+    # through the division. These hexadecimal fixtures specify binary64 inputs.
+    strength, period, h, detuning = map(float.fromhex, [
+        "0x1.418409cd076cdp+0", "0x1.7e7e5f4771b2fp+0",
+        "0x1.eab3a3b117bcap+0", "0x1.9c791dd926513p+1"])
+    expected = float(Fraction(detuning) - 2*Fraction(strength)*Fraction(h)/Fraction(period))
+    locks = model.phase_locks(interaction([h]*4, period), strength=strength, detuning=detuning)
+    assert abs(locks["drift"][0] - expected) <= math.ulp(expected)
     check_locks(locks, [], [])
 
 

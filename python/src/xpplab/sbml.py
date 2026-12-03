@@ -23,7 +23,7 @@ _OPERATORS = {
     "ln": (1, 1, "ln"), "sin": (1, 1, "sin"), "cos": (1, 1, "cos"),
 }
 _UNSUPPORTED = {
-    "listOfRules": "rules", "listOfInitialAssignments": "initial assignments",
+    "listOfRules": "rules",
     "listOfEvents": "events", "listOfConstraints": "constraints",
     "listOfFunctionDefinitions": "functions",
 }
@@ -85,6 +85,45 @@ def _reject_extensions(root):
     for child in root:
         if child.tag not in _SKIP and child.tag != _MATH + "math":
             _reject_extensions(child)
+
+
+def _species_initial_values(model, species_list, parameter_literals, comments):
+    """Evaluate polynomial initial assignments at the fixed global parameter values."""
+    species_ids = {item.attrib["id"] for item in species_list}
+    targets = []
+    outputs = []
+    polynomial = {"math", "apply", "cn", "ci", "plus", "times", "minus"}
+    for assignment in _children(model, "listOfInitialAssignments", "initialAssignment"):
+        target = assignment.attrib["symbol"]
+        if target not in species_ids:
+            raise ValueError(f"unsupported initial assignment to {target}: target must be a species")
+        math = assignment.find(_MATH + "math")
+        if math is None or len(math) != 1 or any(n.tag.removeprefix(_MATH) not in polynomial
+                                                  for n in math.iter()):
+            raise ValueError(f"initial assignment of {target} requires polynomial arithmetic")
+        if len(list(math.iter())) > 64 or len(outputs) >= 255:
+            raise ValueError("initial assignments exceed the supported expression or output limit")
+        formula = _formula(math[0], parameter_literals)
+        name = f"sbi{len(targets) + 1}"
+        line = f"aux {name}={formula}"
+        if len(line) >= 1016:
+            raise ValueError(f"initial assignment of {target} exceeds XPPAUT's line limit")
+        targets.append((target, name))
+        outputs.append(line)
+    if not outputs:
+        return {}
+    # XPPAUT init lines contain numbers. evaluate() reads double-precision
+    # auxiliary values at t=0 without integrating or rounding a stored row.
+    with Model.from_text("\n".join(["sbzero'=0", *outputs, "done", ""])) as scratch:
+        row = scratch.evaluate()
+    initial = {}
+    for target, name in targets:
+        value = row[name]
+        if not isfinite(value) or value < 0:
+            raise ValueError(f"initial assignment of {target} requires a finite nonnegative value")
+        initial[target] = value
+        comments.append(f"# Initial assignment for {target} evaluated at import: {value:.17g}")
+    return initial
 
 
 def _read_model(path):
@@ -163,12 +202,15 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         volumes[ident] = (name, size)
 
     global_parameters = {}
+    parameter_literals = {}
     for i, item in enumerate(_children(model, "listOfParameters", "parameter"), 1):
         ident = item.attrib["id"]
         if item.get("constant") not in _TRUE:
             raise ValueError(f"parameter {ident} must be fixed")
         name = f"sbp{i}"
-        parameter(name, _number(item.get("value"), f"parameter {ident}"))
+        value = _number(item.get("value"), f"parameter {ident}")
+        parameter(name, value)
+        parameter_literals[ident] = f"({value:.17g})"
         remember(ident, name, item, "units")
         global_parameters[ident] = name
     symbols.update(global_parameters)
@@ -184,15 +226,22 @@ def _compile_sbml(path: Path) -> _ReactionModel:
 
     model_factor = conversion_factor(model)
     factors = {}
-    for i, species in enumerate(_children(model, "listOfSpecies", "species"), 1):
+    species_list = _children(model, "listOfSpecies", "species")
+    assigned = _species_initial_values(model, species_list, parameter_literals, comments)
+    for i, species in enumerate(species_list, 1):
         ident = species.attrib["id"]
         factor = conversion_factor(species, model_factor)
         volume, size = volumes[species.attrib["compartment"]]
         initial = [kind for kind in ("initialAmount", "initialConcentration") if kind in species.attrib]
-        if len(initial) != 1:
-            raise ValueError(f"species {ident} requires one literal initial amount or concentration")
-        amount = _number(species.get(initial[0]), f"species {ident}")
-        if initial[0] == "initialConcentration":
+        if ident in assigned:
+            amount = assigned[ident]
+            concentration_initial = species.get("hasOnlySubstanceUnits") not in _TRUE
+        else:
+            if len(initial) != 1:
+                raise ValueError(f"species {ident} requires one literal initial amount or concentration")
+            amount = _number(species.get(initial[0]), f"species {ident}")
+            concentration_initial = initial[0] == "initialConcentration"
+        if concentration_initial:
             amount *= size
         if not isfinite(amount) or amount < 0:
             raise ValueError(f"species {ident} gives an invalid initial amount")

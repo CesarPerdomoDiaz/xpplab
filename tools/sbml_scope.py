@@ -19,10 +19,11 @@ OPERATORS = {
     "power": (2, 2), "exp": (1, 1), "ln": (1, 1), "sin": (1, 1), "cos": (1, 1),
 }
 REFUSED_LISTS = {
-    "listOfRules": "rules", "listOfInitialAssignments": "initial assignments",
+    "listOfRules": "rules",
     "listOfEvents": "events", "listOfConstraints": "constraints",
     "listOfFunctionDefinitions": "functions",
 }
+INITIAL_TAGS = {MATH + tag for tag in ("math", "apply", "ci", "cn", "plus", "minus", "times")}
 
 
 def finite(text):
@@ -80,6 +81,24 @@ def scope_refusals(root):
     species_list = model.findall(f"{CORE}listOfSpecies/{CORE}species")
     parameters = model.findall(f"{CORE}listOfParameters/{CORE}parameter")
     parameter_ids = {parameter.get("id") for parameter in parameters}
+    species_ids = {species.get("id") for species in species_list}
+    assigned = set()
+    initial_assignments = model.findall(f"{CORE}listOfInitialAssignments/{CORE}initialAssignment")
+    if len(initial_assignments) > 255:
+        reasons.add("too many initial assignments")
+    for assignment in initial_assignments:
+        target = assignment.get("symbol")
+        math = assignment.find(MATH + "math")
+        if target not in species_ids:
+            reasons.add("initial assignment target outside species")
+        elif math is None or len(math) != 1:
+            reasons.add("missing initial assignment expression")
+        elif any(n.tag not in INITIAL_TAGS for n in math.iter()) or len(list(math.iter())) > 64:
+            reasons.add("initial assignment outside supported polynomial arithmetic")
+        elif reason := math_refusal(math[0], parameter_ids):
+            reasons.add(f"initial assignment: {reason}")
+        else:
+            assigned.add(target)
     for element in (model, *species_list):
         factor = element.get("conversionFactor")
         if factor is not None and factor not in parameter_ids:
@@ -94,7 +113,8 @@ def scope_refusals(root):
     for species in species_list:
         amounts = [species.get(name) for name in ("initialAmount", "initialConcentration")
                    if name in species.attrib]
-        if len(amounts) != 1 or not finite(amounts[0]) or float(amounts[0]) < 0:
+        if species.get("id") not in assigned and (
+                len(amounts) != 1 or not finite(amounts[0]) or float(amounts[0]) < 0):
             reasons.add("species without one finite nonnegative literal initial value")
     for parameter in parameters:
         if parameter.get("constant") not in TRUE or not finite(parameter.get("value")):

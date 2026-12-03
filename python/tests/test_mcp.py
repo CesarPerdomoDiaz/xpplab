@@ -42,7 +42,7 @@ done
 """
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
-         "equilibria", "sweep", "continuation", "spectrum", "lyapunov",
+         "ensemble", "equilibria", "sweep", "continuation", "spectrum", "lyapunov",
          "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
@@ -589,6 +589,56 @@ def _content(result):
 
 def _text(result):
     return _content(result)[0].text
+
+
+def test_ensemble_via_sdk_matches_python_and_restarts_stream(session, tmp_path):
+    pytest.importorskip("mcp")
+    from xpplab.mcp import create_server
+
+    model = write(tmp_path, "noisy.ode", (
+        "par s=.2\nwiener w\nx'=-x+s*w\naux doublex=2*x\n"
+        "init x=1\nset loud {s=.7}\n@ seed=41,total=.2,dt=.01\ndone\n"))
+    server = create_server(session)
+
+    def run(seed=None):
+        args = dict(model=model, trials=7, parameter_set="loud", values={"x": 2})
+        if seed is not None:
+            args["seed"] = seed
+        return json.loads(_text(asyncio.run(server.call_tool("ensemble", args))))
+
+    def contents(result):
+        return Path(result["csv"]).read_bytes()
+
+    first = run(17)
+    with xs.load(model) as m:
+        m.apply_set("loud")
+        m.set(x=2, seed=17)
+        expected = m.ensemble(7).to_table()
+    data = np.loadtxt(first["csv"], delimiter=",", skiprows=1)
+    assert first["columns"] == expected.columns
+    assert first["points"] == len(expected) and first["trials"] == 7
+    for i, name in enumerate(expected.columns):
+        assert data[:, i].tobytes() == expected[name].astype(np.float64).tobytes()
+    session.simulate(model)
+    assert contents(first) != contents(run(18))
+    assert contents(first) == contents(run(17))
+    assert contents(run()) == contents(run(41))
+    scope = {}
+    exec(first["python"], scope)
+    try:
+        for name in expected.columns:
+            np.testing.assert_array_equal(scope["table"][name], expected[name])
+    finally:
+        scope["m"].close()
+
+
+def test_ensemble_rejects_bad_values_and_shadowed_seed(session):
+    with pytest.raises(ToolError, match="trials"):
+        session.ensemble(CLOCK, 1)
+    with pytest.raises(ToolError, match="seed"):
+        session.ensemble(CLOCK, 4, seed=-1)
+    with pytest.raises(ToolError, match="declares SEED"):
+        session.ensemble("par seed=2\nx'=seed-x\ndone\n", 4, seed=3)
 
 
 def test_server_tools_and_schemas(tmp_path):

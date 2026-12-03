@@ -109,6 +109,7 @@ the server saves it under the work folder.
 | `find_examples` | Searches the example models that ship with XPPAUT. |
 | `import_sbml` | Converts a supported SBML reaction model to a new `.ode` file in the work folder. Install `xpplab[mcp,sbml]` to use it. |
 | `simulate` | One integration: min, max, mean and final value of each column, what the run does in the end (steady, periodic with its period, damped, not settled), warnings, and a CSV file. |
+| `ensemble` | Run a noisy model from the same initial conditions for each trial. The CSV stores the full time grid and every state and auxiliary's mean and population variance. Each call opens a fresh engine. Set `seed` for repeatable results on the same engine/platform or omit it to use the model's initialization. |
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |

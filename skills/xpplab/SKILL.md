@@ -12,6 +12,7 @@ as a library. Its MCP server, `xpplab`, gives you these tools:
 |---|---|
 | Write and fix a model | `check_model` (parse errors with line numbers), `describe_model`, `find_examples` |
 | Simulate | `simulate`, `plot_simulation`, `plot_phase_plane` |
+| Stochastic trials | `ensemble(model, trials, seed=...)` returns a full-precision time, mean and variance CSV. Each call starts a fresh stream. Omitting the seed uses the model's own initialization. |
 | Equilibria | `equilibria` (Newton, eigenvalues, stability) |
 | Bifurcations | `continuation` (AUTO), `plot_bifurcation` |
 | Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value) |

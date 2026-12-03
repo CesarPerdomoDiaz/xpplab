@@ -346,28 +346,30 @@ class Session:
                    + ". Call check_model for the details.")
             raise _LoadError(msg, report, tail) from None
 
-    def _entry(self, model: str) -> tuple[_Entry, list[str]]:
+    def _entry(self, model: str, *, fresh: bool = False) -> tuple[_Entry, list[str]]:
         path, origin = self._resolve(model)
         data = path.read_bytes()
         digest = hashlib.sha1(data).hexdigest()
         key = os.path.normcase(str(path))
         notes = []
         old = self._models.get(key)
-        if old is not None and old.digest == digest:
+        if not fresh and old is not None and old.digest == digest:
             self._models.move_to_end(key)
             return old, notes
         m = self._load(path)
+        entry = _Entry(
+            model=m, path=path, digest=digest,
+            text=data.decode("latin-1"), origin=origin,
+            defaults={n: m.get(n) for n in list(m.parameters) + m.variables},
+            options=m.options, auto_defaults=m.auto.settings)
+        if fresh:  # caller owns this engine, including its random-number stream
+            return entry, notes
         if old is not None:
             if old.steps:
                 notes.append(f"{path.name} changed since the last call: it was "
                              f"reloaded and its AUTO diagram cleared")
             old.model.close()
             del self._models[key]
-        entry = _Entry(
-            model=m, path=path, digest=digest,
-            text=data.decode("latin-1"), origin=origin,
-            defaults={n: m.get(n) for n in list(m.parameters) + m.variables},
-            options=m.options, auto_defaults=m.auto.settings)
         self._models[key] = entry
         while len(self._models) > MAX_MODELS:
             _, gone = self._models.popitem(last=False)
@@ -657,6 +659,36 @@ class Session:
         if notes:
             out["notes"] = notes
         return out
+
+    @_guarded
+    def ensemble(self, model: str, trials: int, seed: int | None = None,
+                 values: dict | None = None, parameter_set: str | None = None) -> dict:
+        """Return XPPAUT stochastic means and variances from a fresh engine."""
+        if type(trials) is not int or not 2 <= trials <= 2147483647:
+            raise ToolError("trials must be an integer from 2 through 2147483647")
+        if seed is not None and (type(seed) is not int or not 0 <= seed < 2147483647):
+            raise ToolError("seed must be an integer from 0 through 2147483646")
+        entry, _ = self._entry(model, fresh=True)
+        with entry.model as m:
+            self._apply(entry, values, parameter_set)
+            code = []
+            if seed is not None:
+                # do_intern_set resolves state and parameters before options.
+                if "SEED" in map(_key, entry.defaults):
+                    raise ToolError("This model declares SEED. Set the random seed with "
+                                    "'@ seed=...' in the model and omit the seed argument.")
+                m.set(seed=seed)
+                code.append(f"m.set(seed={seed})")
+            result = m.ensemble(trials)
+            table = result.to_table()
+            path = self._output(entry, "ensemble", "csv")
+            result.to_csv(path)
+            return {"model": entry.name, "trials": result.trials, "seed": seed,
+                    "points": len(result.t), "t": [float(result.t[0]), float(result.t[-1])],
+                    "columns": table.columns, "csv": str(path),
+                    "python": self._snippet(entry, values, parameter_set, *code,
+                                            f"result = m.ensemble({trials})",
+                                            "table = result.to_table()")}
 
     @_guarded
     def equilibria(self, model: str, values: dict | None = None,

@@ -17,7 +17,8 @@
 #include "xpplim.h"
 #include "xppe.h"
 
-extern int NODE, FIX_VAR, NMarkov;
+extern int NODE, FIX_VAR, NMarkov, NCON, NFUN;
+extern int *ufun[], narg_fun[];
 extern int *my_ode[];
 extern double variables[], constants[];
 
@@ -39,16 +40,23 @@ int __wrap_my_rhs(double time, double *state, double *out, int count) {
   return 1;
 }
 
-static int emit_equation(const int *code, int equation) {
+/* Emit from the actual postfix words. Model names and formulas are never
+ * interpolated into compiler input. User functions have one argument and
+ * cannot call another user function in this experimental subset. */
+static int emit_expression(const int *code, int index_out, int function) {
   enum { LIMIT = 1024 };
   int stack[LIMIT], depth = 0, next = 0;
   static const char operations[] = "+-*";
   puts("  {");
   for (int pc = 0; pc < LIMIT; ++pc) {
     int word = code[pc], type = word / MAXTYPE, index = word % MAXTYPE;
-    if (word == ENDEXP) {
+    if (word == ENDEXP || word == ENDFUN) {
       if (depth != 1) return 0;
-      printf("    out[%d] = v%d;\n  }\n", equation, stack[0]);
+      if (function && word == ENDFUN && code[pc+1] == 1 && code[pc+2] == ENDEXP)
+        printf("    return v%d;\n  }\n", stack[0]);
+      else if (!function && word == ENDEXP)
+        printf("    out[%d] = v%d;\n  }\n", index_out, stack[0]);
+      else return 0;
       return 1;
     }
     if (word == NUMSYM && pc + 2 < LIMIT) {
@@ -59,8 +67,21 @@ static int emit_equation(const int *code, int equation) {
       printf("    double v%d = %a;\n", next, literal.value);
     } else if (type == VARTYPE && index >= 0 && index <= NODE) {
       printf("    double v%d = vars[%d];\n", next, index);
-    } else if (type == CONTYPE && index >= 0 && index < MAXPAR) {
+    } else if (type == CONTYPE && index >= 0 && index < NCON) {
       printf("    double v%d = params[%d];\n", next, index);
+    } else if (type == USTACKTYPE && function && index == 0) {
+      printf("    double v%d = arg;\n", next);
+    } else if (type == UFUNTYPE && !function && depth && index >= 0 && index < NFUN &&
+               pc + 1 < LIMIT && code[pc+1] == 1) {
+      ++pc;
+      printf("    double v%d = fn%d(vars, params, v%d);\n", next, index, stack[--depth]);
+    } else if (type == FUN1TYPE && depth) {
+      int arg = stack[--depth];
+      /* init_rpn installs these functions from the same platform math library. */
+      const char *op = index == 0 ? "sin" : index == 1 ? "cos" : index == 10 ? "exp" : NULL;
+      if (op) printf("    double v%d = %s(v%d);\n", next, op, arg);
+      else if (index == 14) printf("    double v%d = -v%d;\n", next, arg);
+      else return 0;
     } else if (type == FUN2TYPE && index >= 0 && index <= 3 && depth >= 2) {
       int right = stack[--depth], left = stack[--depth];
       if (index == 1) printf("    double v%d = v%d - v%d;\n", next, left, right);
@@ -77,11 +98,20 @@ static int emit_equation(const int *code, int equation) {
 }
 
 static int emit_kernel(void) {
-  puts("#pragma STDC FP_CONTRACT OFF\n#ifdef _WIN32\n__declspec(dllexport)\n#endif\n"
+  puts("#include <math.h>\n#pragma STDC FP_CONTRACT OFF");
+  for (int i = 0; i < NFUN; ++i) {
+    printf("static double fn%d(const double *vars, const double *params, double arg) {\n", i);
+    if (narg_fun[i] != 1 || !emit_expression(ufun[i], i, 1)) {
+      fprintf(stderr, "Function %d is outside the single-argument pure subset.\n", i + 1);
+      return 1;
+    }
+    puts("}");
+  }
+  puts("#ifdef _WIN32\n__declspec(dllexport)\n#endif\n"
        "void xpp_kernel(const double *vars, const double *params, double *out) {");
   for (int i = 0; i < NODE; ++i) {
-    if (!emit_equation(my_ode[i], i)) {
-      fprintf(stderr, "Equation %d is outside the arithmetic subset.\n", i + 1);
+    if (!emit_expression(my_ode[i], i, 0)) {
+      fprintf(stderr, "Equation %d is outside the compiled operation subset.\n", i + 1);
       return 1;
     }
   }
@@ -231,18 +261,142 @@ static int measure_memory(const char *library) {
   return 0;
 }
 
+/* This standalone probe accepts the generated, explicit RK4 fixture shape.
+ * The model-source view excludes hooks that wrapping my_rhs would bypass.
+ * The operation decision and generated kernel still use XPPAUT's own code. */
+static int span_is(const char *text, XppeSourceSpan span, const char *word) {
+  size_t n = span.end - span.start;
+  return n == strlen(word) && !memcmp(text + span.start, word, n);
+}
+
+static int fixture_shape(const char *path) {
+  FILE *file = fopen(path, "rb");
+  if (!file) return 0;
+  int ok = 0, rk4 = 0;
+  char *data = NULL;
+  XppeModelSource *source = NULL;
+  if (fseek(file, 0, SEEK_END)) goto done;
+  long length = ftell(file);
+  if (length <= 0 || length > 2 * 1024 * 1024 || fseek(file, 0, SEEK_SET)) goto done;
+  data = malloc((size_t)length);
+  if (!data || fread(data, 1, (size_t)length, file) != (size_t)length ||
+      xppe_model_parse(data, (size_t)length, &source) != XPPE_OK) goto done;
+  for (size_t i = 0; i < xppe_model_items(source); ++i) {
+    XppeSourceItem item;
+    if (xppe_model_item(source, i, &item) != XPPE_OK) goto done;
+    switch (item.kind) {
+    case XPPE_SOURCE_COMMENT: case XPPE_SOURCE_BLANK: case XPPE_SOURCE_DONE:
+    case XPPE_SOURCE_PARAMETER: case XPPE_SOURCE_INITIAL: break;
+    case XPPE_SOURCE_DIFFERENTIAL: case XPPE_SOURCE_FUNCTION:
+      /* Generated functions are deliberately short. XPPAUT's function parser
+       * allocates 256 int words before compiling a definition. */
+      if (item.span.end - item.span.start > (item.kind == XPPE_SOURCE_FUNCTION ? 64 : 250))
+        goto done;
+      break;
+    case XPPE_SOURCE_OPTION:
+      for (size_t j = 0; j < item.field_count; ++j) {
+        XppeSourceField f;
+        if (xppe_model_field(source, i, j, &f) != XPPE_OK) goto done;
+        if (span_is(data, f.name, "meth")) {
+          if (rk4 || !span_is(data, f.value, "rungekutta")) goto done;
+          rk4 = 1;
+        } else if (!span_is(data, f.name, "dt") && !span_is(data, f.name, "total") &&
+                   !span_is(data, f.name, "nout") && !span_is(data, f.name, "atol") &&
+                   !span_is(data, f.name, "tol")) goto done;
+      }
+      break;
+    default: goto done;
+    }
+  }
+  ok = rk4;
+done:
+  xppe_model_free(source);
+  free(data);
+  fclose(file);
+  return ok;
+}
+
+static int fit_window(double *observed, double *column, int rows, double center, double step,
+                      double costs[5], double *best) {
+  double minimum = HUGE_VAL;
+  for (int j = 0; j < 5; ++j) {
+    double gain = center + (j-2)*step;
+    if (xppe_set_number("gain", gain) != XPPE_OK || xppe_run() != XPPE_OK ||
+        xppe_rows() != rows || xppe_column(1, column, rows) != rows) return 0;
+    double sum = 0;
+    for (int i = 0; i < rows; ++i) {
+      double difference = column[i] - observed[i];
+      sum += difference * difference;
+    }
+    costs[j] = sum / rows;
+    if (!isfinite(costs[j])) return 0;
+    if (costs[j] < minimum) { minimum = costs[j]; *best = gain; }
+  }
+  return 1;
+}
+
+/* Infer a diffusion gain from one stored state trace. Each five-point
+ * parameter sweep selects the center of the next, finer search. */
+static int identify_gain(const char *library) {
+  compiled = load_kernel(library);
+  if (!compiled || xppe_set_number("gain", 3.75) != XPPE_OK || xppe_run() != XPPE_OK) return 1;
+  int rows = xppe_rows();
+  if (rows < 2) return 1;
+  double *data = malloc((size_t)rows * 2 * sizeof *data);
+  double costs[2][10], best[2], seconds[2];
+  int ok = data && xppe_column(1, data, rows) == rows;
+  for (int mode = 0; ok && mode < 2; ++mode) {
+    use_compiled = mode;
+    double start = now_seconds();
+    ok = fit_window(data, data + rows, rows, 4, 1, costs[mode], &best[mode]);
+    if (ok) ok = fit_window(data, data + rows, rows, best[mode], .25, costs[mode]+5, &best[mode]);
+    seconds[mode] = now_seconds() - start;
+  }
+  free(data);
+  if (!ok || !compiled_calls || best[0] != 3.75 || best[1] != best[0] ||
+      memcmp(costs[0], costs[1], sizeof costs[0]) || costs[0][6] != 0) return 1;
+  for (int j = 0; j < 10; ++j)
+    if (j != 6 && costs[0][j] <= 0) return 1;
+  printf("{\"estimated_gain\":%.17g,\"target_gain\":3.75,\"evaluations\":10,"
+         "\"interpreter_s\":%.9f,\"compiled_s\":%.9f,\"mean_squared_errors\":[",
+         best[0], seconds[0], seconds[1]);
+  for (int j=0; j<10; ++j) printf("%s%.17g", j ? "," : "", costs[0][j]);
+  puts("]}");
+  return 0;
+}
+
+/* A fallback qualification stores the reference trajectory, including time.
+ * The Python driver compares the bytes from separate interpreter processes. */
+static int reference_trace(const char *path) {
+  if (xppe_run() != XPPE_OK || compiled_calls) return 1;
+  int rows = xppe_rows(), columns = xppe_count(XPPE_COLUMNS);
+  if (rows < 2 || columns != NODE + 1) return 1;
+  double *column = malloc((size_t)rows * sizeof *column);
+  FILE *f = fopen(path, "wb");
+  int ok = f && column;
+  for (int j = 0; ok && j < columns; ++j)
+    ok = xppe_column(j, column, rows) == rows &&
+      fwrite(column, sizeof *column, (size_t)rows, f) == (size_t)rows;
+  if (f && fclose(f)) ok = 0;
+  free(column);
+  if (ok) printf("{\"states\":%d,\"rows\":%d,\"compiled_calls\":0}\n", NODE, rows);
+  return !ok;
+}
+
 int main(int argc, char **argv) {
   if (argc < 3 || argc > 4 || sizeof(int) != 4 || sizeof(double) != 8 ||
       FLT_EVAL_METHOD != 0) return 2;
   if (strcmp(argv[1], "emit") && strcmp(argv[1], "measure") &&
-      strcmp(argv[1], "memory")) return 2;
-  if (xppe_load(argv[2], 0, NULL) != XPPE_OK || NODE <= 0 || FIX_VAR || NMarkov ||
+      strcmp(argv[1], "memory") && strcmp(argv[1], "identify") && strcmp(argv[1], "reference")) return 2;
+  if (!fixture_shape(argv[2]) || xppe_load(argv[2], 0, NULL) != XPPE_OK || NODE <= 0 || FIX_VAR || NMarkov ||
       xppe_count(XPPE_COLUMNS) != NODE + 1) {
-    fprintf(stderr, "Expected the pure RK4 diffusion fixture. %s\n", xppe_error());
+    fprintf(stderr, "Expected an eligible generated explicit RK4 fixture. %s\n", xppe_error());
     return 1;
   }
   if (argc == 3 && !strcmp(argv[1], "emit")) return emit_kernel();
   if (argc == 4 && !strcmp(argv[1], "measure")) return benchmark(argv[3]);
+  if (argc == 4 && !strcmp(argv[1], "identify")) return identify_gain(argv[3]);
+  if (argc == 4 && !strcmp(argv[1], "reference")) return reference_trace(argv[3]);
   if (!strcmp(argv[1], "memory")) return measure_memory(argc == 4 ? argv[3] : NULL);
   return 2;
 }

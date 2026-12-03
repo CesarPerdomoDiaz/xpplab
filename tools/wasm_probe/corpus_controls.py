@@ -7,6 +7,7 @@ as decimal); first differences therefore refer to observable samples.
 
 import argparse
 from collections import Counter
+from fractions import Fraction
 import json
 import math
 import os
@@ -41,6 +42,19 @@ def replace(source, old, new):
     return source.replace(old, new)
 
 
+def shared_tanh(source):
+    """Same arithmetic on both engines. Expand at x/32, then use five doublings."""
+    coeffs = [Fraction(1)]
+    for k in range(1, 11):
+        coeffs.append(-sum(coeffs[j] * coeffs[k - 1 - j] for j in range(k)) / (2 * k + 1))
+    poly = f"{float(coeffs[-1]):.17g}"
+    for c in reversed(coeffs[:-1]):
+        poly = f"({float(c):.17g}+s*{poly})"
+    funcs = [f"pol(s)={poly}", "small(z)=z*pol(z*z)", "dbl(z)=2*z/(1+z*z)",
+             "f(x)=" + "dbl(" * 5 + "small(x/32)" + ")" * 5]
+    return replace(source, "f(x)=tanh(x)", "\n".join(funcs))
+
+
 def controls(key, source):
     name = key.split("/")[1]
     if name == "cuplamdif":
@@ -67,7 +81,8 @@ def controls(key, source):
         yield "displaced-IC", options(source, "init t1=.0000000001"), {}
     if name == "nf3":
         yield "multiply-square", replace(source, "x^2", "x*x"), {}
-        yield "short-single-trajectory", options(source, "@ range=0,poimap=none,trans=0,total=40", "init c=2.88"), {}
+        plain = replace(source, "@ poimap=section,poivar=x,poisgn=1,poipln=0", "# record all time samples")
+        yield "short-single-trajectory", options(plain, "@ range=0,trans=0,total=40", "init c=2.88"), {}
         yield "displaced-IC", options(source, "init x=.5000000001"), {}
     if name == "r3b":
         for var, term in [("d1", "(x+m)^2+y^2"), ("d2", "(x-1+m)^2+y^2")]:
@@ -81,10 +96,12 @@ def controls(key, source):
         yield "displaced-IC", options(source, "init theta=.0500000001"), {}
         yield "uniform-inflow", replace(source, "ff(u)=heav(cos(u)-cos(pi/n))", "ff(u)=1/n"), {}
     if name == "wcring":
+        yield "shared-activation", shared_tanh(source), {}
         source = replace(source, "cos(beta*([j]-i'))", "weights([j]-i')")
         values = [math.cos(0.31415926 * k) for k in range(-19, 20)]
         table = "39\n-19\n19\n" + "".join(f"{v:.17g}\n" for v in values)
         yield "shared-cosine-table", "table weights cos.tab\n" + source, {"cos.tab": table}
+        yield "shared-kernel-and-activation", "table weights cos.tab\n" + shared_tanh(source), {"cos.tab": table}
 
 
 def trace(exe, source, extras):
@@ -107,7 +124,7 @@ def trace(exe, source, extras):
 
 def comparison(a, b, section=False):
     """Compare only shared physical times; section rows are grouped by range parameter."""
-    out = {"rows": [len(a), len(b)], "columns": a.shape[1],
+    out = {"rows": [len(a), len(b)], "columns": a.shape[1], "complete_match": np.array_equal(a, b),
            "final_times": [float(a[-1, 0]), float(b[-1, 0])]}
     if a.shape[1] != b.shape[1]:
         raise ValueError("Output dimensions differ")
@@ -179,10 +196,27 @@ def run(key, native, wasm):
         a, b = (trace(command, model, extras) for command in (native, wasm))
         section = key == "ode/nf3" and variant != "short-single-trajectory"
         cross = comparison(a, b, section)
+        if variant == "short-single-trajectory" and (len(a) != 801 or len(b) != 801):
+            raise ValueError(f"{key} short trajectory failed to reach t=40")
         if key == "ode/cuplamdif":
             phase = np.remainder(a[:, 5] - b[:, 5] + math.pi, 2 * math.pi) - math.pi
             cross["max_circular_phase_error"] = float(np.max(np.abs(phase)))
+        if key.endswith(("sine-circle", "sine-circel")) and np.array_equal(a[:, 0], b[:, 0]):
+            delta = np.remainder(a[:, 1:] - b[:, 1:] + math.pi, 2 * math.pi) - math.pi
+            coherence = [np.abs(np.exp(1j*d[:, 1:]).mean(axis=1)) for d in (a, b)]
+            cross["max_circular_phase_error"] = float(np.max(np.abs(delta)))
+            cross["max_coherence_error"] = float(np.max(np.abs(coherence[0] - coherence[1])))
+        if key.endswith("wcring"):
+            # Decimal CLI output represents the stored binary32 states.
+            raw_a, raw_b = [x[:, 1:].astype("float32").view("int32").astype("int64") for x in (a, b)]
+            if np.array_equal(raw_a < 0, raw_b < 0):
+                cross["max_float32_steps"] = int(np.max(np.abs(raw_a - raw_b)))
         data = {"native_vs_wasm": cross, "native": observables(key, a), "wasm": observables(key, b)}
+        if variant == "uniform-inflow":
+            # Ten equal buckets, flow=.5, leakage=.1 and zero initial fill.
+            for name, d in [("native", a), ("wasm", b)]:
+                fill = 0.5 * (1 - np.exp(-0.1 * d[:, 0]))
+                data[name]["analytic_fill_error"] = float(np.max(np.abs(d[:, 1:11] - fill[:, None])))
         if baseline is None:
             baseline = a, b
         elif variant != "short-single-trajectory":

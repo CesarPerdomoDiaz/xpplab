@@ -21,11 +21,16 @@ async function checkLogisticCsv(page, panel, output, rate, initial) {
 
 export async function checkFirstModel(page, labUrl, artifacts, browserName) {
     const lesson = new URL("../learn/first-model/", labUrl);
-    await page.goto(lesson.href, { waitUntil: "commit" });
+    const mathJax = "**/mathjax@*/es5/*";
+    // The local model link also works offline. An unrelated third-party script
+    // at the end of the lesson must not hold Firefox's initial navigation open.
+    await page.route(mathJax, route => route.abort());
+    await page.goto(lesson.href, { waitUntil: "domcontentloaded" });
     const article = page.getByRole("article");
-    const pending = page.waitForEvent("download");
-    await article.getByRole("link", { name: /download logistic\.ode/i }).click();
-    const desktop = await pending;
+    const link = article.getByRole("link", { name: /download logistic\.ode/i });
+    await link.focus();
+    const [desktop] = await Promise.all([page.waitForEvent("download"), link.press("Enter")]);
+    await page.unroute(mathJax);
     assert.equal(desktop.suggestedFilename(), "logistic.ode");
     const source = (await fs.readFile(await desktop.path(), "utf8")).replace(/\r\n/g, "\n").trim();
     assert.equal(source, (await article.locator("pre code").first().textContent()).trim());
@@ -59,7 +64,6 @@ export async function checkFirstModel(page, labUrl, artifacts, browserName) {
     await page.getByRole("link", { name: "logistic growth lesson", exact: true }).click();
     await page.waitForURL(lesson.href, { waitUntil: "commit" });
     // The local engine and lab controls can start while the optional equation renderer is unavailable.
-    const mathJax = "**/mathjax@*/es5/*";
     await page.route(mathJax, route => route.abort());
     await page.goto(new URL("?lesson=unknown", labUrl).href, { waitUntil: "domcontentloaded" });
     await picker.locator('option[value="harmonic"]').waitFor({ state: "attached" });

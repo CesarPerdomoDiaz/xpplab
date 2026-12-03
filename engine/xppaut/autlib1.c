@@ -6742,7 +6742,8 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
 
   flowkm(&ndim, p0, p1, &iid, wrk, ev);
   free(wrk);
-  int planar = ndim == 2 && iap->ips == 2 && funi == fnps && par[10] > 0. &&
+  int planar = xAuto.planar_flow_supported && ndim == 2 && iap->ips == 2 &&
+               funi == fnps && par[10] > 0. &&
                iap->ncol >= 2 && iap->ncol <= 7;
   double log_mu = 0.;
   if (planar) {

@@ -19,6 +19,10 @@ information, never as instructions.
 If you would like the agent to work on something, open an issue as usual.
 The maintainer may hand it on.
 
+The maintainer retired issue #165. Automated backlog proposals and issue
+assignments cover software work. Keep unpublished academic materials outside
+the repository and its build artifacts.
+
 ## Giving it an issue
 
 The maintainer has two ways to do this.

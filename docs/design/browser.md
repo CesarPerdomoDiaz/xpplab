@@ -36,15 +36,11 @@ produced no output in either runtime. The unchanged 11-case gate and
 the original XPPAUT Morris–Lecar comparison also passed.
 [Full per-model report and timings](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46310634358)
 
-The differing fixtures are `cuplamdif`, `doubpend`, `duck`, `duckx`,
-`fr`, `geisel`, `hhred`, `idoubpend`, `itoy`, `nf3`, `r3b`,
-`sine-circel`, `toy_ok`, `waterwheel`, `wcring`, and the canonical
-`fp` and `sine-circle` fixtures. The reported maximum scaled differences
-range from about `6e-14` for `wcring` to `2` for `geisel`.
-The largest difference in `cuplamdif` is in a phase column reduced
-modulo \(2\pi\), with one value near \(2\pi\) and the other at zero.
-That observation identifies a branch-cut difference at that row. The
-causes and acceptable bounds of the other discrepancies remain open.
+The [controlled trajectory comparisons](trajectory-differences.md) cover
+all 17 differing fixtures. They distinguish wrapped phase, arithmetic
+differences, adaptive solver behavior, event timing and sensitivity to
+initial conditions. Their acceptance criteria specify the observable and
+the time interval that the evidence supports.
 
 Use the **full_corpus** workflow input or pass `--all --inventory` to
 `tools/wasm_probe/qualify.py` for a diagnostic report. The report includes

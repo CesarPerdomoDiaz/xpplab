@@ -1,0 +1,9 @@
+# Supercritical Hopf normal form, T=2*pi on the cycle of radius sqrt(a).
+par a=-.1
+r2=x*x+y*y
+x'=(a-r2)*x-y
+y'=x+(a-r2)*y
+init x=0,y=0
+@ ds=.012,dsmin=.00001,dsmax=.025,parmin=-.12,parmax=.30,nmax=100,npr=100
+@ ntst=40,ncol=4,epsl=1e-8,epsu=1e-8,epss=1e-7
+done

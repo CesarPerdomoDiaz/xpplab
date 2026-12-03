@@ -128,6 +128,7 @@ nav:
       - Build a first model: learn/first-model.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md
       - Browser laboratory: lab/index.md
+      - Bifurcation laboratory: lab/continuation.md
       - Neuroscience: learn/neuroscience.md
       - Ecology: learn/ecology.md
       - Chemistry: learn/chemistry.md

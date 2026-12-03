@@ -79,8 +79,8 @@ interface or more fixtures. [Probe source and build instructions](https://github
 
 LLVM link-time optimization resolves the legacy tentative definitions
 in this build. Emscripten 4.0.20 also builds the lab module on Windows
-with Ninja. The lab exposes integration through the C API. Browser AUTO
-continuation and its scratch files require separate qualification.
+with Ninja. The simulator and the bifurcation laboratory use separate
+modules and worker filesystems.
 
 ## Front end and hosting
 
@@ -93,8 +93,8 @@ portrait draws one point. This records the observed trajectory without
 assigning a stability classification.
 
 The page accepts bounded local scalar models and offers model and CSV
-downloads. External includes, arbitrary supporting files, the desktop
-Python console and AUTO continuation are outside the current lab.
+downloads. External includes, arbitrary supporting files and the desktop
+Python console are outside the simulator.
 The Pages build packages the module, loader and site together with
 same-origin URLs. Deployment runs on the public repository's main branch.
 Pull requests can run the build and acceptance tests with read-only
@@ -147,6 +147,49 @@ the critical multiplier has unit modulus. The workflow retains raw spectra,
 the doubled orbit, and results from both real browser workers.
 [AUTO probe and reproduction commands](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
 
-The public browser lab still needs a bounded interface for AUTO continuation.
-The 17 differences in the separate full Node trajectory inventory also need
-error bounds for the affected models.
+## Bifurcation laboratory
+
+The [experimental bifurcation laboratory](../lab/continuation.md) runs
+one-parameter continuation for five embedded smooth autonomous ODEs. Its
+point budget applies independently to each branch. The fold lesson offers
+two initial steps. The model supplies the mesh and tolerances. The UI
+offers only the selected model's qualified parameters, seeds and restarts.
+
+| Lesson | Equilibrium continuation | Periodic continuation and inspection |
+| --- | --- | --- |
+| [Saddle-node](../lab/continuation.md?lesson=saddle_node) | Choose either root. Vary `a` through the fold or translate the equilibria in `b`. | Equilibria only |
+| [Supercritical Hopf](../lab/continuation.md?lesson=hopf) | The origin loses stability at zero. | The cycle from HB has radius $\sqrt a$ and period $2\pi$. |
+| [Morris–Lecar](../lab/continuation.md?lesson=lecar) | Two Hopf crossings occur as applied current increases in the `hopf` set. | Follow the first HB for up to 50 points to see the lower and upper folds of cycles. |
+| [Period doubling](../lab/continuation.md?lesson=period_doubling) | Find the primary Hopf bifurcation. | Find the primary cycle, detect PD, and switch to its daughter. Inspect the stored transverse states over two revolutions. |
+| [Torus onset](../lab/continuation.md?lesson=torus) | Find the primary Hopf bifurcation. | Follow the primary periodic branch to TR and inspect the complex multiplier pair and adjacent samples. |
+
+Each computation starts a fresh worker with an in-memory filesystem and a
+128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
+with their original settings and validates the selected label and point
+type. The worker accepts only fixed lesson identifiers. Cancelling or
+exceeding 45 seconds terminates it and preserves the last completed diagram.
+
+The point selector provides the diagram values, extrema and spectra using
+the keyboard. The stability labels use AUTO's signed samples on regular
+measured points. At the starting equilibrium the independent Newton solve
+supplies the Jacobian eigenvalues and stability. AUTO's remaining steady
+spectra store $\exp(\lambda)$, while periodic spectra are Floquet
+multipliers. A bifurcation marker is displayed as marginal. A periodic
+restart with no measured spectrum is unknown. A near-unit transverse
+multiplier is displayed as marginal within $10^{-5}$ of unit modulus after
+the neutral phase multiplier has been identified. Download the raw spectra
+and inspect neighboring samples when a classification is sensitive.
+
+The public-interface acceptance suite runs all five lessons in Chrome and
+Firefox and checks the exported numeric data, positive and negative controls,
+bounded requests, cancellation and keyboard operation. A native Python
+replay compares physical event locations and branch periods across both
+browsers. Each Pages deployment repeats the UI suite against the served
+development URL. Run the same suite against a
+locally served docs build or the deployed development URL:
+
+```sh
+node tools/wasm_probe/check_continuation_lab.mjs \
+  https://cesarperdomodiaz.github.io/xpplab/dev/lab/continuation/ \
+  build/lab-test build/hosted-continuation-check
+```

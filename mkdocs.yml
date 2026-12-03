@@ -233,6 +233,7 @@ nav:
       - Planar Floquet multipliers: development/planar-floquet.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md
       - Building a release: development/releases.md
+      - 0.3.0 candidate qualification: development/release-0.3.0-candidate.md
       - Engine benchmarks: development/engine-benchmarks.md
       - Writing a reference page: development/reference-pages.md
       - Working with the maintainer agent: development/maintainer-agent.md

@@ -183,8 +183,16 @@ static bool temp_file(char *out, size_t size, const char *suffix) {
 }
 
 static void run_tool(App *a) {
-  if (selected < 0 || !a->have_traj || *tools[selected].reason) {
-    report(a, "Select a compatible trajectory toolbox and run the model first.", true);
+  if (selected < 0) {
+    report(a, "Select an installed trajectory toolbox.", true);
+    return;
+  }
+  if (*tools[selected].reason) {
+    report(a, tools[selected].reason, true);
+    return;
+  }
+  if (!a->have_traj) {
+    report(a, "Open a model and run it to supply a stored trajectory.", true);
     return;
   }
   if (!temp_file(input_path, sizeof input_path, "csv") ||

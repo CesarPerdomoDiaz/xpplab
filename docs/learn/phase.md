@@ -284,3 +284,32 @@ observable. Using a measured period of 6.6633 time units, the largest
 circular error over 90 time units increased from 0.00351 cycles at
 strength 0.03 to 0.03123 cycles at strength 0.3. The strong case ends
 in phase in both trajectories, while its transient shows a larger error.
+
+### Detune two FitzHugh–Nagumo oscillators
+
+Download and run the [reproducible comparison](files/coupled-fhn.py) with
+NumPy, SciPy and XPP Lab. It uses the shipped FitzHugh–Nagumo model, which
+has an isolated period of 39.4744 time units. The exercise scales the second
+oscillator's vector field to give a known frequency difference and couples
+the voltages by diffusion. XPPAUT computes the phase response and predicted
+locks. A separate DOP853 integration measures the lag of the full
+four-state system at upward voltage crossings. This section-based lag has
+a direct timing interpretation even when coupling changes the orbit shape.
+
+| Coupling | Detuning (cycles/time) | Predicted stable lag (cycles) | Observed lag (cycles) | Voltage range of oscillator 1 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.004 | 0.00025 | 0.08707 | 0.08600 | 3.8218 |
+| 0.04 | 0.0025 | 0.08707 | 0.07842 | 3.8131 |
+
+Both experiments have the same detuning-to-coupling ratio. Doubling the
+cycle sampling step from 0.025 to 0.05 changes the predicted lag by under
+0.00005 cycles. Stronger coupling changes the full system's lag by much
+more than this discretization difference. The isolated voltage range is
+3.8224. Initialize the weak pair on either side of the predicted unstable
+lock (0.45058 cycles) and observe the opposite directions of drift.
+
+Finally hold the weak coupling fixed and increase detuning to 0.0008.
+The reduced drift has no zero. Integrating its reciprocal around one cycle
+predicts 0.00059065 slips per time unit. Four complete slips in the full
+simulation give 0.00059009. These comparisons concern the measured section,
+parameter choices and first-order reduction used in this exercise.

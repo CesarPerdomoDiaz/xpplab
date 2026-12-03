@@ -28,7 +28,7 @@ the limits it hit are in the sections that deal with them.
 
 Start with SBML Level 3 Version 2 Core reaction systems. Require fixed
 positive compartment sizes with explicit spatial dimensions 1–3, literal
-initial species values, fixed parameters and literal constant
+or supported assigned initial species values, fixed parameters and literal constant
 stoichiometries. Kinetic laws can refer to species, compartments, constant
 global or local parameters, and time. The MathML subset is arithmetic,
 power, exp, ln, sin and cos. The first implementation validates SBML
@@ -45,7 +45,8 @@ any `.ode` output. The tables below describe later expansion.
 | MathML | Literal integers and reals, arithmetic, power, exponential, natural logarithm, sine and cosine. |
 | Identifiers | Case-sensitive SBML IDs map to distinct generated XPPAUT names, including native reserved names and case-only differences. The `.ode` header records the mapping. |
 | Units | Source units are recorded as comments. libSBML unit consistency checks and unit conversion are outside this subset. |
-| Changing values and extensions | Rules, initial assignments, events, constraints, function definitions, packages and other MathML constructs are refused. |
+| Initial assignments | A species can receive an initial value from real or integer literals and fixed global parameters using addition, subtraction and multiplication. A concentration-valued species scales by its compartment size. The assignment takes precedence over a literal initial value, including for boundary species. |
+| Changing values and extensions | Other initial assignments, rules, events, constraints, function definitions, packages and other MathML constructs are refused. |
 | Desktop | Choose **File → Import SBML** to convert a model and open the generated `.ode` in the Editor. |
 
 For a species amount \(A\) in a compartment of size \(V\), an initial
@@ -54,6 +55,14 @@ identifier is \(A\) if `hasOnlySubstanceUnits` is true and \(A/V\)
 otherwise. Keep the amount as the integrated state and export concentration
 as a separate column where needed. Test-suite settings can request either
 quantity independently of how that identifier appears in formulas.
+
+Supported species initial assignments are evaluated once, at import time,
+using XPPAUT's double-precision auxiliary output at time zero. Only fixed
+global parameters are in scope. Editing a parameter in the translated ODE
+leaves the generated initial value at its imported value. To recompute it,
+edit the source SBML and import again. The subset accepts at most 255
+assignments and 64 MathML elements per expression, subject to the model's
+other limits. [SBML Level 3 Version 2 Core specification](https://sbml.org/documents/specifications/level-3/version-2/core/)
 
 The SBML reaction law gives an extent rate \(r_j\). The general amount
 equation is \(\dot A_i = f_i \sum_j \nu_{ij} r_j\), where species
@@ -91,10 +100,11 @@ git -C build/sbml-test-suite sparse-checkout set cases/semantic
 python tools/sbml_scope.py build/sbml-test-suite/cases/semantic build/sbml-scope.json
 ```
 
-On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 246 of 1,823
-cases fit the supported subset. Fixed conversion factors add 15 cases to
-the original 231. Another 63 cases with factors also use features outside
-the subset. The harness compares every eligible case at the suite's
+On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 270 of 1,823
+cases fit the supported subset. Fixed conversion factors added 15 cases to
+the original 231. Species initial assignments add another 24. Their largest
+absolute discrepancy was \(2.97\times 10^{-8}\) or less across all reference
+samples. The harness compares every eligible case at the suite's
 tolerances and checks that the importer refuses each excluded L3V2 file.
 [Official test-case format](https://sbml.org/software/sbml-test-suite/docs/test-case-details/)
 
@@ -105,8 +115,8 @@ all 51 times. Maximum absolute differences were `6.3e-10` in amount and
 2.25 for a concentration of 1.5. The kinetic law reads concentration
 and the exported concentration divides the integrated amount by 1.5.
 
-The importer matched all 246 eligible cases at the published tolerances
-on the pinned revision. It refused all 1,446 out-of-scope files that
+The importer matched all 270 eligible cases at the published tolerances
+on the pinned revision. It refused all 1,422 out-of-scope files that
 provide an L3V2 variant. Another 131 cases lack that variant. Imported
 cases `00001` and `00586` had maximum absolute errors of `6.27e-10` and
 `7.04e-8`. Cases `01807` and `01808` exercised IDs differing only by

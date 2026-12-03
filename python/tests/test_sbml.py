@@ -147,3 +147,50 @@ def test_command_and_mcp_use_the_same_translation(tmp_path, capsys):
         assert mcp_output.read_bytes() == cli_output.read_bytes()
     finally:
         session.close()
+
+
+def species_assignment(target, expression):
+    return (f'<initialAssignment symbol="{target}"><math xmlns="http://www.w3.org/1998/Math/MathML">'
+            f'{expression}</math></initialAssignment>')
+
+
+def with_assignments(*assignments):
+    group = "<listOfInitialAssignments>" + "".join(assignments) + "</listOfInitialAssignments>"
+    return MODEL.replace("<listOfReactions>", group + "<listOfReactions>")
+
+
+def test_species_initial_assignments_use_global_scope_and_species_units(tmp_path):
+    # k=17 globally; the reaction's local k=.5 is out of scope here.
+    xml = with_assignments(
+        species_assignment("sin", "<apply><minus/><ci>k</ci><cn>13</cn></apply>"),
+        species_assignment("SIN", "<apply><plus/><ci>timeRate</ci><cn>.2</cn></apply>"),
+        species_assignment("clock", "<cn>3</cn>"),
+    ).replace('initialAmount="4"', '').replace('initialConcentration=".2"', 'initialAmount="99"')
+    path = tmp_path / "initial.xml"
+    path.write_text(xml, encoding="utf-8")
+    translation = _compile_sbml(path)
+    with xs.Model.from_text(translation.source) as m:
+        run = m.run(dt=.005, total=1)
+    t = run.t
+    # The boundary concentration is 3. Clock's own compartment size is 2,
+    # and SIN is initialized by concentration in its compartment of size 5.
+    np.testing.assert_allclose(run[translation.amounts["clock"]], 6)
+    np.testing.assert_allclose(run[translation.amounts["sin"]], 4*np.exp(-3*t), atol=3e-7)
+    np.testing.assert_allclose(run[translation.amounts["SIN"]], 2+6*(1-np.exp(-3*t))+.1*t*t,
+                               atol=5e-7)
+
+
+@pytest.mark.parametrize(("target", "expression", "diagnostic"), [
+    ("k", "<cn>1</cn>", "target must be a species"),
+    ("SIN", "<ci>sin</ci>", "unsupported MathML identifier"),
+    ("SIN", "<apply><divide/><cn>1</cn><cn>2</cn></apply>", "polynomial arithmetic"),
+    ("SIN", "<cn>-1</cn>", "finite nonnegative"),
+])
+def test_unsupported_initial_assignment_preserves_input(tmp_path, target, expression, diagnostic):
+    path = tmp_path / "initial.xml"
+    original = with_assignments(species_assignment(target, expression))
+    path.write_text(original, encoding="utf-8")
+    with pytest.raises(ValueError, match=diagnostic):
+        xs.import_model(path)
+    assert path.read_text(encoding="utf-8") == original
+    assert not path.with_suffix(".ode").exists()

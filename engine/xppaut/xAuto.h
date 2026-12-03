@@ -1,5 +1,6 @@
  typedef struct {
     int ndim;
+    int planar_flow_supported;
     int ips;
     int irs;
     int ilp;

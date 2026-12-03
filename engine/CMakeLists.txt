@@ -115,6 +115,7 @@ add_library(xppengine_obj OBJECT
   ${XPPAUT_SOURCES}
   platform/nullx/nullx.c
   platform/embed/xpps_embed.c
+  platform/embed/auto_scope.c
   api/xppe.c
   api/xppe_auto.c
   api/xppe_analysis.c

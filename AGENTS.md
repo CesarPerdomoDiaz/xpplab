@@ -8,9 +8,18 @@ See `docs/development/handover.md` for the latest development baseline,
 active integration work and verification results.
 
 XPP Lab is XPPAUT 8.0, Bard Ermentrout's ODE and AUTO bifurcation tool,
-rebuilt around its unchanged numerical code: a C engine with an API
+rebuilt around its numerical code: a C engine with an API
 (`engine/api/xppe.h`), the Python package `xpplab` (`python/`), and a
 desktop app (`app/`).
+
+The original import is preserved in Git. For periodic AUTO stability, read
+[the numerical report](docs/development/planar-floquet.md) before interpreting
+a changed stability flag or updating a reference.
+
+The public backlog is for software. The maintainer retired issue #165.
+Keep unpublished manuscripts, figures, correspondence and their sources outside
+all worktrees, issue attachments, CI inputs and release distributions. Creating
+a public manuscript issue or pull request requires a new maintainer instruction.
 
 ## Using XPP Lab for an analysis
 

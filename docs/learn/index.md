@@ -1,7 +1,7 @@
 # Learn by example
 
 These pages teach the mathematics of dynamical systems through models from
-six fields. Each page opens with the theory it needs, then works through
+several fields. Each page opens with the theory it needs, then works through
 examples: a model you can save and run, what to expect and why, the Python
 that reproduces it, and exercises with worked solutions. They are meant for
 a course, or for self-study with the desktop app open beside the text.
@@ -38,6 +38,7 @@ The full references are at the end of each page.
 | [Aerospace: a kite on a tether](kite.md) | single-line kite, from the Lagrangian to the lab | fold and subcritical Hopf, unstable orbits and Floquet multipliers, tether tension, invariant manifolds, which flights survive, scaling of the minimum wind, figures for a report |
 | [Control](control.md) | inverted pendulum, unstable reactor | linearisation, controllability, pole placement, LQR, the closed loop on the nonlinear model |
 | [Phase and synchronization](phase.md) | clocks with and without shear | asymptotic phase, isochrons, phase response and locks of a coupled pair |
+| [Gene circuits](genes.md) | a toggle switch and a repressilator | two attractors, hysteresis, a Hopf bifurcation and a periodic branch |
 | [Mechanics](mechanics.md) | pendulum, pendulum on a rotating hoop, pendulum with a vibrating support, van der Pol, forced pendulum | energy and Lagrange's theorem, pitchfork and Hopf bifurcations, averaging, parametric resonance, period doubling and chaos |
 
 ## How a page works
@@ -115,7 +116,7 @@ and `jupyter lab notebooks/`. See the
 - [Bifurcation analysis with AUTO](../manual/auto.md): the point types and
   what each continuation does.
 - [Python API reference](../python/reference.md).
-- [Gallery](../gallery/index.md): twenty-one classic models, from the Lorenz
+- [Gallery](../gallery/index.md): classic models, from the Lorenz
   attractor to the heat equation, each with its figure and its equations.
   The example models that come with XPPAUT have
   [their own page](../gallery/xppaut.md).

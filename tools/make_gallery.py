@@ -12,6 +12,7 @@ Writes those pages and docs/gallery/img/*.png (not committed).
 """
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -187,6 +188,10 @@ ORBITS = [{"x": a, "y": 1.0} for a in (1.2, 1.6, 2.0, 2.6)]
 
 #: file stem -> (how its figure is drawn, the caption under it)
 FIGURES = {
+    "toggle_switch": (phase("X", "Y", starts=[{"x": .2, "y": 3}, {"x": 3, "y": .2}]),
+                      "Exchanging the initial levels selects the other stable equilibrium."),
+    "repressilator": (series(["X", "Y", "Z"], ["x", "y", "z"]),
+                      "The three components oscillate in sequence."),
     "lorenz": (phase("X", "Z", lw=0.4), "The butterfly: x against z."),
     "rossler": (phase("X", "Y", skip=50, lw=0.4), "x against y, after the transient."),
     "chua": (phase("X", "Y", skip=20, lw=0.3), "The double scroll: x against y."),
@@ -218,6 +223,8 @@ FIGURES = {
 
 #: file stem -> the model's equations as LaTeX, for the website
 EQUATIONS = {
+    "toggle_switch": r"\dot x = a/(1+y^2)-x,\qquad \dot y=b/(1+x^2)-y",
+    "repressilator": r"\dot x = h(z)-x,\quad \dot y=h(x)-y,\quad \dot z=h(y)-z,\quad h(s)=a/(1+s^3)",
     "lorenz": r"""\begin{aligned}
 \dot x &= \sigma\,(y - x)\\
 \dot y &= x\,(r - z) - y\\
@@ -297,13 +304,16 @@ TITLES = {"rossler": "The Rössler attractor", "henon": "The Hénon map"}
 SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
     ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "kuramoto"]),
-    ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley"]),
+    ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
+              "toggle_switch", "repressilator"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),
 ]
 
 
 def classics_page():
+    downloads = OUT / "models"
+    downloads.mkdir(parents=True, exist_ok=True)
     lines = ["# Gallery", "",
              "Classic dynamical systems, each ready to run. In the app they are "
              "under **Models > Classics**; in Python, "
@@ -331,6 +341,7 @@ def classics_page():
         lines += [f"## {section}", ""]
         for name in names:
             path = CLASSICS / f"{name}.ode"
+            shutil.copyfile(path, downloads / path.name)
             draw, caption = FIGURES[name]
             title, about = describe(path, limit=0)
             title = TITLES.get(name, title)
@@ -348,7 +359,8 @@ def classics_page():
                       *("    " + line for line in equations(path).splitlines()),
                       "    ```", "",
                       f"`xs.example(\"classics/{name}\")` · "
-                      f"[{name}.ode]({REPO}examples/classics/{name}.ode)", ""]
+                      f"[Download {name}.ode](models/{name}.ode) · "
+                      f"[Source]({REPO}examples/classics/{name}.ode)", ""]
             done += 1
     missing = sorted(p.stem for p in CLASSICS.glob("*.ode")
                      if p.stem not in {n for _, ns in SECTIONS for n in ns}

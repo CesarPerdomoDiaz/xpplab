@@ -22,7 +22,8 @@ def upward(t, x, level=0.0, after=0.0):
 
 
 def test_the_classics_are_found():
-    assert len(NAMES) == 21 and "lorenz" in NAMES and "heat" in NAMES
+    assert len(NAMES) == 23
+    assert {"lorenz", "heat", "toggle_switch", "repressilator"} <= set(NAMES)
     assert xs.example("classics/lorenz.ode").name == "lorenz.ode"
     assert xs.example("classics/lorenz") != xs.example("lorenz.ode")  # XPPAUT's own
     with pytest.raises(FileNotFoundError, match="classics/lorenz.ode"):

@@ -202,6 +202,19 @@ def create_server(session: Optional[Session] = None):
                     parameter_set=parameter_set, columns=columns, points=points)
 
     @tool
+    def ensemble(
+            model: ModelArg,
+            trials: Annotated[int, Field(ge=2, le=2147483647, description="Number of independent runs.")],
+            seed: Annotated[Optional[int], Field(ge=0, le=2147483646, description=(
+                "Random seed after applying overrides. Omit to use the model's seed."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None,
+    ) -> str:
+        """Compute XPPAUT's stochastic ensemble in a fresh engine. The CSV
+        contains every output time and each state and auxiliary's mean and variance."""
+        return call("ensemble", model=model, trials=trials, seed=seed, values=values,
+                    parameter_set=parameter_set)
+
+    @tool
     def equilibria(
             model: ModelArg, values: Values = None,
             parameter_set: ParameterSet = None,

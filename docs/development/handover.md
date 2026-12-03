@@ -1,5 +1,58 @@
 # Development handover
 
+## Scientific and product review, 3 December 2026
+
+The starting point was `de5388135d1c07cb09bce96990413c628a7de927`.
+The four-state continuation work was reviewed and merged first at
+`7263c8938b4532907d160079a95c01cbef965aaf`. The 0.3.0 candidate is
+frozen at `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`. Later features
+described below are development work beyond that package boundary.
+[Four-state validation](https://github.com/CesarPerdomoDiaz/xpplab/pull/253) ·
+[Candidate source](https://github.com/CesarPerdomoDiaz/xpplab/tree/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a)
+
+### Changes and how to review them
+
+| Area | Evidence and limits |
+| --- | --- |
+| AUTO stability | For a smooth autonomous planar flow one multiplier is 1 and the other is the exponential of the divergence integral. The model-scope guard excludes time dependence, extra dimensions, resets, delays, maps and constructs whose semantics it cannot verify. Pristine and corrected diagrams remain in Git. For Morris–Lecar near the fold, compare by period and physical orbit. The four-state benchmarks found the flip at 0.16 and torus onset at 0.20, with analytical spectra and separate time integration. [Scope and original references](https://github.com/CesarPerdomoDiaz/xpplab/pull/255) · [Higher-dimensional checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/253) |
+| Scientific qualification | The new transcritical test follows both families through zero at two continuation steps. At the first daughter point in each direction the signed branch flag can disagree with the analytical derivative while the spectrum is missing. Python displays **unknown** there. The suite also identifies which codimension-two points are inferred from geometry. [Qualification matrix and tests](https://github.com/CesarPerdomoDiaz/xpplab/pull/264) |
+| Browser | Five experimental continuation lessons cover the saddle-node, Hopf, Morris–Lecar, period doubling and torus onset. The worker bounds model, parameter and operation choices, supports cancellation, and exports diagrams, settings and orbits. The native regression corpus still has 187 matching outputs and ten expected empty cases. The WebAssembly study gives a separate criterion for each of the 17 differing examples, including circular phase, arithmetic differences, early termination and unresolved long-time behavior. [Lessons](https://github.com/CesarPerdomoDiaz/xpplab/pull/258) · [Controlled corpus study](https://github.com/CesarPerdomoDiaz/xpplab/pull/266) |
+| Desktop feedback | Parameter drags update the live nullclines and direction field and restore the full grid on release. The focused cache test measured 441 RHS calls at a parameter change and zero on an idle frame. Slider bounds validate and persist. Ordered SDL events preserve rapid classic two-key commands and respect focus, layout and Command/Control. The hosted macOS test uses SDL events. Testing by a person on a physical Mac and hardware Retina coverage remain open. On the Windows 1024 × 768 large-text screenshot the toolbar wraps and a narrow parameter field clips. [Parameter controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/254) · [Keyboard acceptance](https://github.com/CesarPerdomoDiaz/xpplab/pull/257) · [Upstream comparison](upstream-842.md) |
+| Model authoring | The builder reports dependent source locations and can substitute a literal and remove its declaration in one undoable edit. New Brusselator and logistic-map starters reuse the shipped source. A blank-document replay constructs the Brusselator, exports nullclines, and finds its Hopf at 1.9999999994 (analytically 2). [Source editing](https://github.com/CesarPerdomoDiaz/xpplab/pull/259) · [Template workflow](https://github.com/CesarPerdomoDiaz/xpplab/pull/269) |
+| M7 and MCP | Detuned FitzHugh–Nagumo pairs add an independently integrated four-state oscillator to the radial-clock and van der Pol controls. A section-based timing comparison quantifies where the first-order reduction loses accuracy. The unlocked run gave four complete slips. The MCP ensemble tool reproduces every direct-Python mean and variance column with a controlled random seed. [Phase exercise](https://github.com/CesarPerdomoDiaz/xpplab/pull/263) · [Ensembles](https://github.com/CesarPerdomoDiaz/xpplab/pull/256) |
+| Compiled evaluator | An optional development probe measures compilation separately from evaluation on networks, transport, forcing, parameter changes, identification and fallback cases. Windows and Linux checked interpreter parity. The interpreter remains the supported default. [Benchmarks and architecture](https://github.com/CesarPerdomoDiaz/xpplab/pull/262) |
+| Import | Polynomial species initial assignments raised official SBML coverage from 246 to 270, preserving all 246 earlier translations byte for byte. Of the remaining cases, 1,422 were explicitly refused and 131 lacked the selected L3V2 variant. The experimental NeuroML importer adds refractory and regular-spiking point-cell profiles. Fourteen jLEMS runs over twelve cases checked thresholds, resets, refractoriness, units and recovery, with identical spike counts. [SBML results](https://github.com/CesarPerdomoDiaz/xpplab/pull/261) · [NeuroML controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/268) |
+| Optional toolboxes | Installed packages can describe their tools before execution. The user activates a tool and supplies typed arguments, and can cancel a trajectory analysis. The GUI, CLI and saved Python agree on a reference table of upward return intervals. Third-party Python executes with its user's permissions. [Discovery, execution and replay](https://github.com/CesarPerdomoDiaz/xpplab/pull/265) |
+| Learning platform | The gene-circuit lesson studies two dimensionless mathematical feedback models, with browser model imports, native continuation and reproducible plots. The home-to-lab and classroom routes were exercised with keyboard and touch in Chrome and Firefox, including a 360 × 800 viewport. [Course material](https://github.com/CesarPerdomoDiaz/xpplab/pull/260) · [Home and curriculum navigation](https://github.com/CesarPerdomoDiaz/xpplab/pull/271) |
+
+### Integration checks
+
+The combined Windows rehearsal passed 956 Python tests with the optional
+dependencies installed, 54 exact desktop-to-Python session replays and 24
+non-installer native tests. The native tests include the original trajectories,
+source preservation, keyboard routing, plot overlays and toolbox execution.
+The Python suite emitted one Windows Jupyter event-loop warning. The build
+also regenerated a 23-model classic gallery and passed strict MkDocs.
+The release sheet records the separate packaged tests for the frozen source.
+
+### Outstanding maintainer checks
+
+* Preserve the package pin when considering later numerical or product
+  changes for a subsequent release. Production updates require a separate
+  trust and key-custody decision. The intermittent Windows uninstall
+  report still lacks an independently reproduced cause.
+  [Uninstall investigation](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
+* Qualify any incoming upstream algorithm against stock executables,
+  exact model settings and independent mathematical checks. The current
+  comparison records the relevant source revisions for the original
+  engine, upstream 8.4.2, XPPAUT-Web and XPP Studio.
+  [Upstream engineering briefing](upstream-842.md)
+* Additional website work includes site-wide navigation depth, reference
+  search ranking, more equivalent example formats and Spanish getting-started
+  pages. Record the scientific scope of each new browser operation alongside
+  its real-browser acceptance.
+  [Website tracking](https://github.com/CesarPerdomoDiaz/xpplab/issues/125)
+
 ## Qualified development baseline, 2 December 2026
 
 The qualified 0.3.0 source is `7e16213b1abccf32526f254d3fd39086cfb31029`.

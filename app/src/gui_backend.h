@@ -13,6 +13,9 @@ extern "C" {
 bool gui_backend_init(SDL_Window *window, SDL_Renderer *renderer);
 void gui_backend_process_event(const SDL_Event *event);
 void gui_backend_new_frame(void);
+/* Visit this frame's layout-translated shortcut letters in event order.
+   A zero cancels a prefix (focus change, mouse press, Escape or Tab). */
+void gui_backend_shortcut_letters(void *user, void (*visit)(void *, char));
 void gui_backend_render(SDL_Renderer *renderer);
 void gui_backend_shutdown(void);
 

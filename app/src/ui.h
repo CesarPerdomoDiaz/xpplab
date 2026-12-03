@@ -75,6 +75,9 @@ bool Combo(const char *label, int *current, char (*items)[APP_NAME_LEN],
 
 /* Panels. */
 void ui_draw(App *a);
+bool ui_shortcut(ImGuiKeyChord keys);
+bool ui_run_shortcut(void);
+void ui_classic_keys(App *a);
 void ui_menu_bar(App *a);
 /* Measure the required height, or draw the toolbar at the same width. */
 float ui_toolbar(App *a, float width, bool draw);

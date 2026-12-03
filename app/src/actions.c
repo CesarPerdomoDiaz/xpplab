@@ -170,7 +170,7 @@ const Action app_actions[] = {
          act_quit, 0, NULL, NULL),
 
     /* Run */
-    ITEM("run.integrate", "Run", false, "Integrate", "F5  /  I G",
+    ITEM("run.integrate", "Run", false, "Integrate", MOD "R  /  F5  /  I G",
          "Integrate from the current initial values.", NULL, act_run, 0, en_model, NULL),
     ITEM("run.equilibrium", "Run", false, "Find equilibrium", "S G",
          "Newton's method from the initial values, and the equilibrium's stability.", NULL,

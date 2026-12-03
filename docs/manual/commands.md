@@ -4,18 +4,27 @@
 
 | Keys | Action |
 |---|---|
-| F5 | Integrate (run) |
+| Ctrl+R or F5 | Integrate (run) |
 | Ctrl+Enter | Apply the edited model |
 | Ctrl+O, Ctrl+S, Ctrl+N | Open, save, new model |
-| Ctrl+Q | Quit (⌘ instead of Ctrl on a Mac) |
+| Ctrl+Q | Quit |
 | F1 | Help; over a button, that button's reference page |
 | Ctrl+Shift+P | The command palette: find and run any action or command by name (⌘+Shift+P on a Mac) |
+
+On macOS, use **Command (⌘)** for every Ctrl shortcut in this table.
+For example, **⌘R** runs a model even when the top row controls media, and
+**⌘Enter** applies the editor. The physical Control key retains its macOS
+editing behavior. Shortcut letters follow the active keyboard layout.
 
 ## XPPAUT's two-key commands
 
 XPPAUT users drive it with two-letter commands, and those keep working
 here whenever the cursor is not in a text field. They can be switched off
 under **View > XPPAUT keyboard commands**.
+
+Click the phase plot or a panel heading before typing a two-key command.
+Clicking elsewhere, changing application focus, opening a popup or pressing
+Escape cancels an unfinished sequence.
 
 | Keys | XPPAUT menu | Action |
 |---|---|---|

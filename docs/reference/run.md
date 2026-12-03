@@ -8,7 +8,8 @@ Integrate the model from its initial values and show the result.
 run
 ```
 
-- **In the app:** the **Run** button, **F5**, or XPPAUT's keys `I G`.
+- **In the app:** the **Run** button, **Ctrl+R** (**⌘R** on macOS),
+  **F5**, or XPPAUT's keys `I G`.
 - **In Python:** `sol = m.run()`. Values can be given for the run:
   `m.run(total=200, iapp=0.1)`.
 

@@ -96,7 +96,9 @@ class Point:
             ``"EP"``, ``"UZ"``, ``"MX"``, or ``""`` for a regular point.
         label (int): AUTO's label, 0 for a point without one. Labels count
             on across runs and identify a point to continue from.
-        stable (bool): whether the steady state or the orbit is stable.
+        stable (bool): AUTO's signed point flag. At a start or branch switch
+            AUTO can set this flag before calculating a spectrum. Use
+            `stability_description` to distinguish these points.
         periodic (bool): a periodic orbit rather than a steady state.
         two_parameter (bool): a point of a two-parameter curve.
         parameter (str): the continuation parameter.
@@ -197,10 +199,29 @@ class Point:
         """
         return TYPE_NAMES.get(self.type, self.type)
 
+    @property
+    def stability_description(self) -> str:
+        r"""AUTO's stability flag, or 'unknown' where the spectrum is unavailable.
+
+        Examples:
+            >>> m = xs.Model.from_text("par a=-1\nx'=x*(a-x)\ninit x=0\ndone\n")
+            >>> d = m.auto.equilibria("a", ds=.03, nmax=30)
+            >>> d[0].stability_description
+            'unknown'
+            >>> m.close()
+
+        See also:
+            [Steady-state continuation](../reference/auto-steady.md) and
+            [`Point.eigenvalues`][xpplab.Point.eigenvalues].
+        """
+        if not len(self.multipliers) or not np.isfinite(self.multipliers).all():
+            return "unknown"
+        return "stable" if self.stable else "unstable"
+
     def __repr__(self) -> str:
         what = self.type or "point"
         kind = "periodic" if self.periodic else "steady state"
-        stab = "stable" if self.stable else "unstable"
+        stab = self.stability_description
         lab = f" #{self.label}" if self.label else ""
         extra = f", period={self.period:.6g}" if self.periodic else ""
         two = (f", {self.parameter2}={self.value2:.6g}"
@@ -212,7 +233,7 @@ class Point:
         from . import _html as H
         rows = [["type", f"{self.type or 'point'} ({self.description})"],
                 ["label", self.label],
-                ["stability", "stable" if self.stable else "unstable"],
+                ["stability", self.stability_description],
                 ["kind", "periodic orbit" if self.periodic else "steady state"],
                 [self.parameter, H.fmt(self.value)]]
         if self.two_parameter and self.parameter2:
@@ -243,7 +264,7 @@ class Diagram:
         >>> d
         <Diagram: 49 points; special: HB#2, HB#3>
         >>> d[0]
-        <EP #1: unstable steady state, iapp=0.05, norm=0.444483>
+        <EP #1: unknown steady state, iapp=0.05, norm=0.444483>
 
     See also:
         [auto steady](../reference/auto-steady.md) in the command window.
@@ -537,7 +558,7 @@ class Diagram:
     def _repr_html_(self) -> str:
         from . import _html as H
         special = self.special()
-        rows = [[p.type, p.label, "stable" if p.stable else "unstable",
+        rows = [[p.type, p.label, p.stability_description,
                  p.parameter, H.fmt(p.value), H.fmt(p.norm)]
                 for p in special[:H.MAX_ROWS]]
         return H.block(

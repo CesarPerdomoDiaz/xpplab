@@ -90,6 +90,14 @@ jobs:
         run: |
           python3 tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless \
             --node build/web/xppaut-node --all --inventory --report build/corpus-qualification.json
+      - name: Test explanations for the 17 differing trajectories
+        if: inputs.full_corpus
+        run: |
+          python3 -m venv build/corpus-env
+          build/corpus-env/bin/pip install numpy
+          build/corpus-env/bin/python tools/wasm_probe/corpus_controls.py \
+            --native build/native-cli/cli/xppaut-headless --node build/web/xppaut-node.mjs \
+            --report build/corpus-controls.json
       - name: Compare native and WebAssembly AUTO
         if: inputs.probe_auto || github.event_name == 'pull_request'
         run: |
@@ -132,6 +140,7 @@ jobs:
             build/web-server.log
             build/qualification.json
             build/corpus-qualification.json
+            build/corpus-controls.json
             build/auto-qualification.json
             build/auto-native.dat
             build/auto-wasm.dat

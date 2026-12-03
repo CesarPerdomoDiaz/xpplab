@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 26
+#define XPPE_API_VERSION 27
 
 enum {
   XPPE_OK = 0,
@@ -107,6 +107,9 @@ XPPE_API int xppe_model_edit_expression(XppeModelSource *source, uint64_t revisi
 XPPE_API int xppe_model_insert(XppeModelSource *source, uint64_t revision, const char *declaration);
 /* Remove a named declaration when no other supported statement uses it. */
 XPPE_API int xppe_model_remove(XppeModelSource *source, uint64_t revision, int kind, const char *name);
+/* Replace supported references with the declared parameter literal and remove
+   the definition as one source edit. Refusals report physical source lines. */
+XPPE_API int xppe_model_inline_parameter(XppeModelSource *source, uint64_t revision, const char *name);
 /* Rename a named definition and its unambiguous supported references. */
 XPPE_API int xppe_model_rename(XppeModelSource *source, uint64_t revision, int kind,
                               const char *name, const char *replacement);

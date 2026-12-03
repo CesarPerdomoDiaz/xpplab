@@ -286,6 +286,35 @@ class ModelBuilder:
             raise ValueError("the declaration name contains a NUL byte")
         return self._command("xppe_model_remove", _KINDS.index(kind), name.encode("utf-8"))
 
+    def inline_parameter(self, name: str) -> bool:
+        r"""Replace supported references with a parameter's declared numeric value.
+
+        Args:
+            name: Parameter name in the draft. Matching ignores case.
+
+        Returns:
+            True after replacing the references and removing the declaration
+            as a single undoable source edit.
+
+        Raises:
+            EngineError: The parameter is missing, ambiguous or reserved, or
+                a source construct prevents safe substitution.
+
+        Examples:
+            >>> with xs.ModelBuilder("par gain=-2\nx'=gain^2\ndone\n") as b:
+            ...     b.inline_parameter("gain")
+            ...     b.source_bytes
+            True
+            b"x'=(-2)^2\ndone\n"
+
+        See also:
+            [Desktop builder command](../reference/builder.md) and
+            [`remove`][xpplab.ModelBuilder.remove] for ordinary removal.
+        """
+        if "\0" in name:
+            raise ValueError("the parameter name contains a NUL byte")
+        return self._command("xppe_model_inline_parameter", name.encode("utf-8"))
+
     def rename(self, kind: str, name: str, new_name: str) -> bool:
         r"""Rename a definition and the references the builder can identify.
 

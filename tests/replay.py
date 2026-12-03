@@ -80,6 +80,9 @@ CASES = [
         "builder expression 4 rate * x * (1 - x/carrying) - .1*x",
         "builder undo", "builder redo",
         "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("builder_inline", "tests/models/logistic-builder.ode", [
+        "builder remove par RATE", "builder inline RATE", "builder undo", "builder redo",
+        "builder write {out}/edited.ode", "open {out}/edited.ode", "export {out}/trajectory.csv"]),
     ("builder_template", "lecar.ode", [
         "new oscillator", "export {out}/original.csv", "new oscillator",
         "builder expression 6 -(1.1*k*x+c*v)/m", "builder write {out}/edited.ode",
@@ -498,6 +501,7 @@ def auto_set_counts(script):
 # A case that runs an action through the palette must fail if the action was
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
+    "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),
     "palette_enter_command": ("m.initial_conditions.update(", 1),
     "palette_refused": ("sol = m.run()", 2),
@@ -551,6 +555,11 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    if name == "builder_inline":
+        refusal = "error: line 4 (another formula or setting refers to this declaration)"
+        if errors.count(refusal) != 1:
+            problems.append("expected the dependency refusal on source line 4")
+        errors = [line for line in errors if line != refusal]
     if name == "palette_refused":
         # The refusal is what the case is for: it must be there, with a reason.
         refusal = [l for l in errors if "is not available: " in l and "branch" in l]
@@ -606,6 +615,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         expected = expected.replace(b"rate*x*(1-x/carrying)", b"rate * x * (1 - x/carrying) - .1*x")
         if not edited.is_file() or edited.read_bytes() != expected:
             problems.append("the builder should change only the selected source spans")
+        if edited.is_file():
+            exported.append(edited)
+    if name == "builder_inline":
+        edited = d / "edited.ode"
+        expected = model_file.read_bytes().replace(b"rate = .5, ", b"").replace(b"rate*x", b"(.5)*x")
+        if not edited.is_file() or edited.read_bytes() != expected:
+            problems.append("the parameter and its expression uses should change together")
         if edited.is_file():
             exported.append(edited)
     if name == "builder_template":

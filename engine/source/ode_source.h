@@ -1,6 +1,7 @@
 #ifndef XPP_ODE_SOURCE_H
 #define XPP_ODE_SOURCE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -87,8 +88,10 @@ XppOdeEditResult xpp_ode_insert_patch(const XppOdeSource *source, uint64_t revis
 
 /* Remove a named declaration and an associated initial value after checking
  * references in all supported statements. Opaque statements refuse removal. */
+/* A refusal may return caller-owned location text through diagnostic. */
 XppOdeEditResult xpp_ode_remove_patch(const XppOdeSource *source, uint64_t revision,
-                                    XppOdeKind kind, const char *name, XppOdePatch **patch);
+                                     XppOdeKind kind, const char *name, bool inline_value,
+                                     XppOdePatch **patch, char **diagnostic);
 XppOdeEditResult xpp_ode_rename_patch(const XppOdeSource *source, uint64_t revision,
                                     XppOdeKind kind, const char *name, const char *replacement,
                                     XppOdePatch **patch);

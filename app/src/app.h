@@ -444,6 +444,7 @@ typedef struct App {
   XppeModelSource *builder;
   char builder_path[1024];
   bool builder_echo;
+  bool builder_refused;
   bool editor_has_nul;
   bool editor_dirty;
   char load_error[1024];
@@ -553,7 +554,8 @@ bool app_save_editor(App *a, const char *path);
 bool app_builder_sync(App *a);
 bool app_builder_edit(App *a, int kind, const char *name, const char *value);
 bool app_builder_insert(App *a, const char *declaration);
-bool app_builder_manage(App *a, const char *kind, const char *name, const char *replacement);
+bool app_builder_manage(App *a, const char *kind, const char *name, const char *replacement,
+                        bool inline_value);
 bool app_builder_expression(App *a, size_t line, const char *expression);
 bool app_builder_history(App *a, bool redo);
 bool app_builder_write(App *a, const char *path);

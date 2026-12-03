@@ -12,6 +12,7 @@ builder number NAME VALUE
 builder expression LINE FORMULA
 builder insert DECLARATION
 builder remove KIND NAME
+builder inline PARAMETER
 builder rename KIND NAME NEW_NAME
 builder undo
 builder redo
@@ -42,8 +43,19 @@ you apply the draft.
 In **Manage declarations**, **Remove** deletes an unused named declaration. Removing a
 state also removes its initial value in the same undo step. Use `ode`,
 `map`, `par`, `init`, `aux`, `fixed`, `option`, `solve`, `number` or `function` as `KIND`.
-Removal may be refused if another equation or plot setting uses the name
-or if a statement contains syntax the builder cannot inspect.
+When removal is refused, the Editor lists each source line containing a
+recognized use and each opaque statement that prevents a complete check.
+A function argument of the same name is local to that function.
+
+For a parameter, **Replace uses with value and remove** (`builder inline NAME`
+or Python's `b.inline_parameter("name")`) substitutes its declared numeric value
+in recognized formulas and removes the declaration in one undo step. For
+example, `par gain=-2e-1` and `gain^2` become `(-2e-1)^2`. Other parameters in
+the same list keep their spelling. This freezes the source value, including
+when a loaded session has temporarily changed the parameter.
+Name-valued settings, indirect symbol access or mutation, uncertain calls,
+opaque statements, and edits exceeding XPPAUT's line limit require manual
+source edits.
 **Rename** changes a definition and its unambiguous references in one
 undo step. A state rename also updates its initial value and recognized
 axis settings. Name collisions, opaque statements and ambiguous call

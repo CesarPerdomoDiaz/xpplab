@@ -140,6 +140,44 @@
   margin: 0.25rem 0.3rem;
 }
 
+.md-typeset .xl-start ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  max-width: 40rem;
+  margin: 0 auto 0.8rem;
+  padding: 0;
+  list-style: none;
+}
+
+.md-typeset .xl-start li {
+  margin: 0;
+}
+
+.xl-start a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  height: 100%;
+  padding: 0.35rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  font-weight: 600;
+}
+
+@media (max-width: 42rem) {
+  .md-typeset .xl-start ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .xl-hero {
+    padding-top: 0;
+  }
+  .xl-hero img.xl-logo {
+    width: 64px;
+    height: 64px;
+  }
+}
+
 .md-typeset .md-button--primary {
   background-color: #1d2b53;
   border-color: #1d2b53;

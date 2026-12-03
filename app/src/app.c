@@ -2703,12 +2703,13 @@ static bool write_mat_table(App *a, const char *path, const Trajectory *t) {
 }
 
 /* A table as CSV: a header of names, then rows of exact numbers. */
-static bool write_table(App *a, const char *path, const Trajectory *t) {
+bool app_write_table(App *a, const char *path, const Trajectory *t) {
   FILE *f;
   char num[40];
   int i, j;
   if (app_is_mat(path)) return write_mat_table(a, path, t);
-  f = app_fopen_utf8(path, "w");
+  /* The toolbox worker and its Python replay use LF on every platform. */
+  f = app_fopen_utf8(path, t == &a->an.res && a->an.res_tool == AN_TOOLBOX ? "wb" : "w");
   if (!f) {
     app_log(a, "error: cannot write %s", path);
     return false;
@@ -2722,7 +2723,11 @@ static bool write_table(App *a, const char *path, const Trajectory *t) {
     }
     fputc('\n', f);
   }
-  fclose(f);
+  bool failed = ferror(f) != 0;
+  if (fclose(f) || failed) {
+    app_log(a, "error: could not finish writing %s", path);
+    return false;
+  }
   app_log(a, "Exported %d rows to %s", t->nrows, path);
   return true;
 }
@@ -2763,7 +2768,7 @@ bool app_export_csv(App *a, const char *path) {
     app_log(a, "error: there is no run to export");
     return false;
   }
-  if (!(dat ? write_dat(a, path, &a->traj) : write_table(a, path, &a->traj))) return false;
+  if (!(dat ? write_dat(a, path, &a->traj) : app_write_table(a, path, &a->traj))) return false;
   if (dat) {
     char p[2100], q[2200];
     if (echo_begin(a)) {
@@ -2794,7 +2799,7 @@ bool app_export_analysis_csv(App *a, const char *path) {
                "fits are shown in the command window)");
     return false;
   }
-  if (!write_table(a, path, &a->an.res)) return false;
+  if (!app_write_table(a, path, &a->an.res)) return false;
   echo_export(a, a->echo.table, path);
   return true;
 }
@@ -2812,7 +2817,7 @@ bool app_export_range_csv(App *a, const char *path) {
     return false;
   }
   if (s->result_mode == SWEEP_EQUILIBRIA) {
-    if (!write_table(a, path, &s->eqt)) return false;
+    if (!app_write_table(a, path, &s->eqt)) return false;
     echo_export(a, "eq_sweep", path);
     return true;
   }
@@ -2848,7 +2853,7 @@ bool app_export_range_csv(App *a, const char *path) {
   for (i = 0; i < a->npars; i++) a->eng->api.xppe_get(a->pars[i], &pv[i]);
   t.par = pv;
   t.npar = a->npars;
-  ok = write_table(a, path, &t);
+  ok = app_write_table(a, path, &t);
   free(pv);
   if (!ok) return false;
   if (echo_begin(a)) {

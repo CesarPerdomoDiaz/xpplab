@@ -14,10 +14,19 @@ the pages, which the app's Help window shows as they are.
 import json
 from pathlib import Path
 import re
+import shutil
 from urllib.parse import urlencode
 
 REPO = "https://github.com/CesarPerdomoDiaz/xpplab/blob/main/engine/xppaut/ode/"
 ISSUES = "https://github.com/CesarPerdomoDiaz/xpplab/issues/new"
+
+
+def on_post_build(config):
+    """Ship the source-reviewed index alongside the manual, including offline builds."""
+    source = Path(__file__).resolve().parents[1] / "examples/toolboxes/index.json"
+    target = Path(config.site_dir) / "toolboxes/index.json"
+    target.parent.mkdir(exist_ok=True)
+    shutil.copyfile(source, target)
 
 _example = re.compile(r"\[([^\]]+)\]\(example:([^)]+)\)")
 _command = re.compile(r"\[([^\]]+)\]\(cmd:([^)]+)\)")

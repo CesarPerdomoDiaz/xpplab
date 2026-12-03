@@ -167,7 +167,7 @@ void ui_apply_theme(App *a) {
 enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
-       DLG_SBML, DLG_SBML_SAVE };
+       DLG_SBML, DLG_SBML_SAVE, DLG_ANALYSIS_TABLE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -250,6 +250,12 @@ void ui_dialog_save_as(App *a) {
 void ui_dialog_export_csv(App *a) {
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_EXPORT,
+                         (SDL_Window *)a->window, csv_filters, 3, NULL);
+}
+
+void ui_dialog_analysis_table(App *a) {
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_ANALYSIS_TABLE,
                          (SDL_Window *)a->window, csv_filters, 3, NULL);
 }
 
@@ -401,6 +407,11 @@ void ui_dialog_poll(App *a) {
     char p[1100];
     with_data_extension(path, p, sizeof p);
     app_export_nullclines_csv(a, p);
+  }
+  if (kind == DLG_ANALYSIS_TABLE) {
+    char p[1100];
+    with_data_extension(path, p, sizeof p);
+    app_export_analysis_csv(a, p);
   }
   if (kind == DLG_DATA) {
     char p[1100];

@@ -172,6 +172,7 @@ enum {
   AN_PHASE_REDUCTION, /* interaction functions and locked phase differences */
   AN_PHASE_COMPARISON,
   AN_PHASE_LOCKS,
+  AN_TOOLBOX,
   AN_COUNT
 };
 
@@ -768,6 +769,7 @@ bool app_write_mat(App *a, const char *path, int ncols, const char *const *names
                    const double *const *cols, int nrows, int nparams,
                    const char *const *pnames, const double *pvalues);
 bool app_export_csv(App *a, const char *path);          /* the last run */
+bool app_write_table(App *a, const char *path, const Trajectory *t);
 bool app_export_auto_csv(App *a, const char *path);     /* the diagram's points */
 bool app_export_analysis_csv(App *a, const char *path); /* the Analysis result */
 bool app_export_range_csv(App *a, const char *path);    /* a measuring Range */

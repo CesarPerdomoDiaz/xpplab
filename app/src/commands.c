@@ -11,6 +11,7 @@
 
 #include "actions.h"
 #include "app.h"
+#include "toolboxes.h"
 #include "channel.h"
 #include "docs.h"
 #include "export.h"
@@ -24,6 +25,7 @@ void ui_show_help(App *a, const char *page);
    name; detail is more text for `help`, or NULL. */
 const CommandInfo app_command_table[] = {
     {"run", NULL, "Integrate from the initial values.", "I G", NEED_MODEL},
+    {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
     {"set", "NAME=VALUE ...", "Set parameters, initial values or options (total, meth, ...).", NULL, NEED_MODEL, "e.g.  set I=0.5 total=200 meth=stiff"},
     {"get", "NAME", "Show the value of a variable, parameter or option.", NULL, NEED_MODEL},
@@ -1441,6 +1443,8 @@ void app_command(App *a, const char *line_in) {
   } else if (!strcmp(cmd, "continue") || !strcmp(cmd, "cc")) {
     char *w = next_word(&rest);
     app_continue(a, w ? atof(w) : 0.0);
+  } else if (!strcmp(cmd, "toolbox")) {
+    toolbox_command(a, rest);
   } else if (!strcmp(cmd, "set")) {
     cmd_set(a, rest);
     if (a->needs_run) app_run_live(a);

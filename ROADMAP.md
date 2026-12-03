@@ -292,7 +292,10 @@ Done:
       17 numerical differences. Broader model support and browser AUTO
       remain open.
       The [browser design](docs/design/browser.md) records the next checks.
-- [ ] An index of toolboxes that install with pip and appear in the app.
+- [x] An index of toolboxes that install with pip and appear in the app.
       The experimental Python toolbox contract supports explicit activation,
-      typed inputs and version-pinned table replay. The desktop menu and
-      a maintained public index remain open.
+      typed inputs and version-pinned table replay. The desktop discovers
+      installed trajectory analyses, runs them in a cancellable worker and
+      plots or exports their results. See the [toolbox design](docs/design/toolboxes.md)
+      and [workflow](docs/reference/toolbox.md). The documentation build ships
+      the source-reviewed index and its entry review and removal procedure.

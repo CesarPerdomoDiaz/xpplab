@@ -76,6 +76,7 @@ short summary of a command instead.
 | [xcorr](xcorr.md) | The autocorrelation of a column, or the cross-correlation of two. |
 | [fourier](fourier.md) | The Fourier series of a column, taken as one period: cosine and sine coefficients. |
 | [power](power.md) | The Fourier series as amplitudes and phases. |
+| [toolbox](toolbox.md) | Discover and run installed Python analyses on the stored trajectory. |
 | [spectrum](spectrum.md) | The power spectral density of a column, or the cross spectrum or coherence of two. |
 | [prc](prc.md) | The phase response curves of a stable limit cycle. |
 | [phase](phase.md) | The asymptotic phase of a point in the plane. |

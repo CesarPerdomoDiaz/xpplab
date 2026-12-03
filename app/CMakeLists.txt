@@ -136,6 +136,7 @@ set(APP_SOURCES
   src/ui_browser.c
   src/ui_data.c
   src/ui_analysis.c
+  src/ui_toolboxes.c
   src/ui_view3d.c
   src/ui_animator.c
   src/ui_kinescope.c

@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include "ui.h"
+#include "toolboxes.h"
 
 static const char *about[AN_COUNT] = {
     "Power spectral density by Welch's method: the run is cut into windows "
@@ -534,6 +535,7 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_PHASE_REDUCTION: return "phase_model";
   case AN_PHASE_COMPARISON: return "phase_compare";
   case AN_PHASE_LOCKS: return "phase_locks";
+  case AN_TOOLBOX: return "toolbox";
   default: return "reference";
   }
 }
@@ -875,6 +877,10 @@ static void controls(App *a) {
   }
   DocHover(tool_doc(n));
   igSpacing();
+  if (n->tool == AN_TOOLBOX) {
+    toolbox_controls(a);
+    return;
+  }
   if (n->tool <= AN_STATISTICS) {
     igTextDisabled(needs_two(n) ? "Columns" : "Column");
     column_combo(a, "##col", &n->col);
@@ -1275,7 +1281,10 @@ void ui_analysis(App *a) {
     return;
   }
   if (!a->model_ok) {
-    igTextDisabled("Open a model, run it, then analyse the run here.");
+    if (a->an.tool == AN_TOOLBOX)
+      toolbox_controls(a);
+    else
+      igTextDisabled("Open a model, run it, then analyse the run here.");
     igEnd();
     return;
   }

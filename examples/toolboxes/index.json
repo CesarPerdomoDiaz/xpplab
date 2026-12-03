@@ -2,9 +2,22 @@
   "schema": 1,
   "toolboxes": [
     {
+      "id": "oscillator-returns",
+      "distribution": "xpplab-oscillator-returns",
+      "version": "0.1.0",
+      "toolbox_api": 1,
+      "xpplab_min": "0.3.0",
+      "xpplab_before": "0.4.0",
+      "license": "GPL-2.0-or-later",
+      "repository": "https://github.com/CesarPerdomoDiaz/xpplab",
+      "source": "examples/toolboxes/oscillator-returns",
+      "documentation": "docs/design/toolboxes.md",
+      "status": "experimental"
+    },
+    {
       "id": "trajectory-excursion",
       "distribution": "xpplab-example-toolbox",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "toolbox_api": 1,
       "xpplab_min": "0.3.0",
       "xpplab_before": "0.4.0",

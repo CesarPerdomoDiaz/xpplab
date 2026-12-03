@@ -247,6 +247,9 @@ const Action app_actions[] = {
              "Mean and variance over many runs of a noisy model.", AN_ENSEMBLE),
     ANALYSIS("run.an.linearize", "Linearise",
              "A and B, eigenvalues and controllability at a point.", AN_LINEARIZE),
+    SUB("run.an.toolboxes", "Run", "Analyse the run", "Installed toolboxes",
+        "Discover installed Python analyses and run one on the stored trajectory.",
+        act_analysis, AN_TOOLBOX, NULL, chk_analysis),
 
     /* View */
     WINDOW("view.models", "Models", show_browser, NULL),

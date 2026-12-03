@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling>=1.13"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xpplab-oscillator-returns"
+version = "0.1.0"
+description = "Estimate cycle periods from successive Poincare section crossings"
+requires-python = ">=3.9"
+license = "GPL-2.0-or-later"
+dependencies = ["xpplab>=0.3,<0.4"]
+
+[project.urls]
+Repository = "https://github.com/CesarPerdomoDiaz/xpplab"
+
+[project.entry-points."xpplab.toolbox"]
+oscillator-returns = "xpplab_oscillator_returns:return_intervals"
+
+[tool.hatch.build.targets.wheel]
+include = ["xpplab_oscillator_returns.py"]
+
+[tool.hatch.build.targets.wheel.extra-metadata]
+"xpplab-toolbox.json" = "xpplab-toolbox.json"

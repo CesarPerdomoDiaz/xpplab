@@ -548,72 +548,18 @@ void ui_view_hint(const PlotView *v, const char *otherwise) {
 
 /* ---- Keyboard ------------------------------------------------------------------- */
 
-static bool chord(ImGuiKeyChord c) {
-  return igShortcut_Nil(c, ImGuiInputFlags_RouteGlobal);
-}
-
-/* XPPAUT's two-key commands, for its users' muscle memory. */
-static void classic_keys(App *a) {
-  static const struct {
-    char k1, k2;
-    const char *command;
-  } map[] = {
-      {'i', 'g', "run"},      {'i', 'l', "ic last"},  {'i', 's', "ic shift"},
-      {'n', 'n', "nullclines"}, {'n', 'f', "nullclines freeze"},
-      {'n', 'e', "nullclines off"}, {'d', 'd', "dirfield"},
-      {'s', 'g', "eq"},       {'e', 0, "erase"},      {'w', 'f', "fit"},
-      {'f', 'q', "quit"},     {'c', 'c', "continue"},
-      {'k', 'c', "kinescope capture"}, {'k', 'r', "kinescope clear"},
-      {'k', 'a', "kinescope play"},
-  };
-  ImGuiIO *io = igGetIO_Nil();
-  int i, k;
-  if (!a->classic_keys || io->WantTextInput || io->KeyCtrl || io->KeyAlt ||
-      io->KeySuper)
-    return;
-  for (k = ImGuiKey_A; k <= ImGuiKey_Z; k++) {
-    char c;
-    if (!igIsKeyPressed_Bool((ImGuiKey)k, false)) continue;
-    c = (char)('a' + (k - ImGuiKey_A));
-    if (a->classic_prefix == 0) {
-      for (i = 0; i < (int)(sizeof map / sizeof map[0]); i++)
-        if (map[i].k1 == c && map[i].k2 == 0) {
-          app_command(a, map[i].command);
-          return;
-        }
-      for (i = 0; i < (int)(sizeof map / sizeof map[0]); i++)
-        if (map[i].k1 == c) {
-          a->classic_prefix = c;
-          app_status(a, "XPP keys: %c ...", c - 32);
-          return;
-        }
-    } else {
-      char p = a->classic_prefix;
-      a->classic_prefix = 0;
-      for (i = 0; i < (int)(sizeof map / sizeof map[0]); i++)
-        if (map[i].k1 == p && map[i].k2 == c) {
-          app_status(a, "XPP keys: %c %c", p - 32, c - 32);
-          app_command(a, map[i].command);
-          return;
-        }
-      app_status(a, "XPP keys: %c %c is not a command here", p - 32, c - 32);
-    }
-  }
-  if (igIsKeyPressed_Bool(ImGuiKey_Escape, false)) a->classic_prefix = 0;
-}
-
 static void shortcuts(App *a) {
-  if (chord(ImGuiMod_Ctrl | ImGuiKey_O)) ui_dialog_open(a);
-  if (chord(ImGuiMod_Ctrl | ImGuiKey_S)) {
+  if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_O)) ui_dialog_open(a);
+  if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_S)) {
     if (a->model_path[0])
       app_apply_editor(a);
     else
       ui_dialog_save_as(a);
   }
-  if (chord(ImGuiMod_Ctrl | ImGuiKey_N)) app_new_model(a);
-  if (chord(ImGuiMod_Ctrl | ImGuiKey_Q)) a->quit = true;
-  if (chord(ImGuiKey_F5)) app_run(a);
-  if (chord(ImGuiKey_F1)) {
+  if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_N)) app_new_model(a);
+  if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_Q)) a->quit = true;
+  if (ui_run_shortcut()) app_run(a);
+  if (ui_shortcut(ImGuiKey_F1)) {
     if (doc_last[0]) {
       /* over a control that has a reference page: open it */
       char cmd[80];
@@ -624,14 +570,14 @@ static void shortcuts(App *a) {
       igSetWindowFocus_Str(WIN_HELP);
     }
   }
-  if (chord(ImGuiMod_Ctrl | ImGuiKey_Enter)) app_apply_editor(a);
-  if (chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P)) {
+  if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_Enter)) app_apply_editor(a);
+  if (ui_shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P)) {
     if (a->pal.open)
       a->pal.open = false;
     else
       palette_open(a);
   }
-  classic_keys(a);
+  ui_classic_keys(a);
 }
 
 /* ---- Layout ------------------------------------------------------------------------ */

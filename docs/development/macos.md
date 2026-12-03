@@ -99,9 +99,19 @@ resolution.
 - **`Info.plist`** declares the `.ode` document type (UTI
   `org.xpplab.ode`), marks the app as Retina-capable and sets the
   minimum system version to 11.0.
-- **⌘ shortcuts:** ImGui maps its Ctrl shortcuts to ⌘ on macOS (⌘O, ⌘S,
-  ⌘N, ⌘Q), and SDL adds the standard application menu (About, Hide, Quit)
-  and the Window menu.
+- **Keyboard shortcuts.** ImGui maps logical Ctrl shortcuts to physical ⌘
+  on macOS, including ⌘R to run on keyboards with a media row. SDL supplies
+  layout-translated letters. XPPAUT two-key commands consume those letters
+  in order even when both arrive between frames. Entering a text field or
+  losing focus cancels a pending command. SDL provides the standard
+  application and Window menus.
+
+Run `ctest --test-dir build -R app_keyboard -V` to exercise the native
+SDL backend with synthetic key and focus events. It reports its video driver
+and native modifier. The test covers a translated keyboard layout, fast I G,
+focus loss, entering text, Command versus Control, the palette and the two
+Run shortcuts. The physical keyboard and macOS system shortcuts can be
+checked with the [Mac tester instructions](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/tests/macos/TEST-PROMPT.md).
 
 ![XPP Lab on macOS](../images/macos-first-run.png)
 

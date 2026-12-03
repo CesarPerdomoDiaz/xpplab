@@ -3,6 +3,7 @@
 #include "gui_backend.h"
 
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 
@@ -18,6 +19,25 @@ extern "C" void gui_backend_process_event(const SDL_Event *event) {
 extern "C" void gui_backend_new_frame(void) {
   ImGui_ImplSDLRenderer3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
+}
+
+extern "C" void gui_backend_shortcut_letters(void *user, void (*visit)(void *, char)) {
+  // ImGui's key state loses the order when two keys arrive between frames.
+  // Its processed events retain SDL's layout-translated keys and the frame
+  // where ImGui actually delivered each event to widgets.
+  for (const ImGuiInputEvent &event : ImGui::GetCurrentContext()->InputEventsTrail) {
+    if ((event.Type == ImGuiInputEventType_Focus && !event.AppFocused.Focused) ||
+        (event.Type == ImGuiInputEventType_MouseButton && event.MouseButton.Down)) {
+      visit(user, 0);
+      return;
+    }
+    if (event.Type != ImGuiInputEventType_Key || !event.Key.Down) continue;
+    const ImGuiKey key = event.Key.Key;
+    if (key >= ImGuiKey_A && key <= ImGuiKey_Z)
+      visit(user, static_cast<char>('a' + key - ImGuiKey_A));
+    else if (key == ImGuiKey_Escape || key == ImGuiKey_Tab)
+      visit(user, 0);
+  }
 }
 
 // ImGui draws in points. The backend scales its clip rectangles to pixels

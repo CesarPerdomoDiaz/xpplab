@@ -86,8 +86,11 @@ down what happened, in their words where it matters:
 - **Trackpad:** two-finger scroll and pinch in the phase plane and the time
   series. Do they zoom and pan as expected? Does a click start a
   trajectory?
-- **Shortcuts:** ⌘O, ⌘S, ⌘N, ⌘Q, ⌘Z / ⌘C / ⌘V in the editor, and F5 or
-  the Run button. Do any need Ctrl instead of ⌘?
+- **Shortcuts:** try ⌘R (Run), ⌘O, ⌘S, ⌘N, ⌘Enter and ⌘Shift+P.
+  Try ⌘Z / ⌘C / ⌘V in the editor. Click a panel heading and type I G
+  quickly, then type those letters in an editor field. Check that the run
+  fires only in the first case. Try F5 with the keyboard's function-key
+  mode and record the keyboard layout, modifier keys and focused panel.
 - **Menus:** the File, Run, View and Help menus in the window, and the
   macOS menu bar (About, Hide, Quit).
 - **Finder:** double-click an `.ode` file, and drop one on the app's Dock

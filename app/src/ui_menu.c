@@ -165,7 +165,7 @@ float ui_toolbar(App *a, float width, bool draw) {
     igPushStyleColor_Vec4(ImGuiCol_ButtonHovered, HEX(0x388e3c));
     igPushStyleColor_Vec4(ImGuiCol_Text, HEX(0xffffff));
   }
-  if (tool(&bar, "  Run  ", "Integrate from the current initial values (F5, or I G).",
+  if (tool(&bar, "  Run  ", "Integrate from the current initial values (" MOD "R, F5, or I G).",
            ok, "run"))
     app_run(a);
   if (draw) igPopStyleColor(3);

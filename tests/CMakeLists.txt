@@ -48,6 +48,10 @@ if(Python3_FOUND)
 endif()
 
 if(TARGET xpplab)
+  add_test(NAME app_keyboard COMMAND keyboard_check)
+  if(UNIX AND NOT APPLE)
+    set_tests_properties(app_keyboard PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+  endif()
   # The app's plots: when they follow their data and when the user's zoom
   # holds (the decision only, from the app's headers; no window).
   add_executable(plot_view_check plot_view_check.c)

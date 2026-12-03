@@ -125,6 +125,7 @@ set(APP_SOURCES
   src/ui_palette.c
   src/docs.c
   src/ui_common.c
+  src/ui_keyboard.c
   src/ui_menu.c
   src/ui_workspace.c
   src/ui_editor.c
@@ -185,6 +186,12 @@ set_target_properties(xpplab PROPERTIES
   BUILD_RPATH "$ORIGIN")
 target_include_directories(xpplab PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api ${TP})
 target_link_libraries(xpplab PRIVATE xpps_gui xpps_fig SDL3::SDL3)
+
+if(XPPS_BUILD_TESTS)
+  add_executable(keyboard_check ${PROJECT_SOURCE_DIR}/tests/keyboard_check.c src/ui_keyboard.c)
+  target_include_directories(keyboard_check PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api)
+  target_link_libraries(keyboard_check PRIVATE xpps_gui)
+endif()
 if(WIN32)
   target_link_libraries(xpplab PRIVATE ws2_32) # the local channel's socket
   target_include_directories(xpplab PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${GEN}>")

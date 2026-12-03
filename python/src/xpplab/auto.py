@@ -201,7 +201,19 @@ class Point:
 
     @property
     def stability_description(self) -> str:
-        """AUTO's stability flag, or 'unknown' where the spectrum is unavailable."""
+        r"""AUTO's stability flag, or 'unknown' where the spectrum is unavailable.
+
+        Examples:
+            >>> m = xs.Model.from_text("par a=-1\nx'=x*(a-x)\ninit x=0\ndone\n")
+            >>> d = m.auto.equilibria("a", ds=.03, nmax=30)
+            >>> d[0].stability_description
+            'unknown'
+            >>> m.close()
+
+        See also:
+            [Steady-state continuation](../reference/auto-steady.md) and
+            [`Point.eigenvalues`][xpplab.Point.eigenvalues].
+        """
         if not len(self.multipliers) or not np.isfinite(self.multipliers).all():
             return "unknown"
         return "stable" if self.stable else "unstable"
@@ -252,7 +264,7 @@ class Diagram:
         >>> d
         <Diagram: 49 points; special: HB#2, HB#3>
         >>> d[0]
-        <EP #1: unstable steady state, iapp=0.05, norm=0.444483>
+        <EP #1: unknown steady state, iapp=0.05, norm=0.444483>
 
     See also:
         [auto steady](../reference/auto-steady.md) in the command window.

@@ -36,6 +36,47 @@ def test_periodic_orbits_from_hopf(lecar_hopf):
     assert len(lecar_hopf.auto.diagram) == len(d) + len(orbits)
 
 
+def test_periodic_restart_has_no_spectrum_and_roundtrips(lecar_hopf, tmp_path):
+    auto = lecar_hopf.auto
+    steady = auto.equilibria("iapp")
+    periodic = auto.continue_from(steady.first("HB"), "periodic", nmax=5)
+    inherited = steady[-1].multipliers
+    assert np.isfinite(inherited).all()
+    for point in (steady[0], periodic[0]):
+        assert np.isnan(point.multipliers.real).all()
+        assert np.isnan(point.multipliers.imag).all()
+    for point in periodic[1:]:
+        assert np.isfinite(point.multipliers).all()
+        assert min(abs(point.multipliers - 1)) < .01
+
+    path = tmp_path / "spectrum.auto"
+    auto.save(path)
+    restored = auto.load(path)
+    for expected in [steady[0], steady[-1], *periodic]:
+        np.testing.assert_array_equal(restored[expected.index].multipliers, expected.multipliers)
+
+    # Older files saved the final equilibrium's spectrum in the restart.
+    # Emulate its two finite pairs, preserving the rest of the diagram.
+    rows = path.read_text().splitlines()
+    for point in (steady[0], periodic[0]):
+        key = [str(point.branch), str(point.point)]
+        header = next(i for i, row in enumerate(rows)
+                      if len(row.split()) == 12 and row.split()[1:3] == key)
+        for i, z in enumerate(inherited):
+            fields = rows[header + 2 + i].split()
+            assert len(fields) == 6 and all(np.isnan(float(v)) for v in fields[-2:])
+            rows[header + 2 + i] = " ".join([*fields[:4], str(z.real), str(z.imag)])
+    path.write_text("\n".join(rows) + "\n")
+    legacy = auto.load(path)
+    for expected in [steady[0], steady[-1], *periodic]:
+        np.testing.assert_array_equal(legacy[expected.index].multipliers, expected.multipliers)
+
+    suppressed = auto.continue_from(steady.first("HB"), "periodic", suppbp=1, nmax=4)
+    for point in suppressed:
+        assert np.isnan(point.multipliers.real).all()
+        assert np.isnan(point.multipliers.imag).all()
+
+
 def test_settings_roundtrip(lecar_hopf):
     lecar_hopf.auto.set(nmax=123, ds=0.005)
     assert lecar_hopf.auto.get("nmax") == 123

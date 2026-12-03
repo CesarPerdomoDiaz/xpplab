@@ -16,6 +16,24 @@ function readDiagram(text) {
   return rows;
 }
 
+function readSpectra(text, diagram) {
+  const rows = text.trim().split('\n');
+  if (rows.length !== diagram.length) throw Error('Spectrum and diagram lengths differ');
+  return rows.map((line, i) => {
+    const [branch, point, ...components] = line.trim().split(/\s+/);
+    if (+branch !== diagram[i][0] || +point !== diagram[i][1] || components.length !== 4) {
+      throw Error(`Invalid spectrum for Morris–Lecar diagram row ${i + 1}`);
+    }
+    // AUTO stores each start before it computes a spectrum for that point.
+    if (Math.abs(+point) === 1 && components.every(x => /^[-+]?nan$/i.test(x))) return null;
+    const values = components.map(Number);
+    if (Math.abs(+point) === 1 || !values.every(Number.isFinite)) {
+      throw Error(`Unexpected spectrum at branch ${branch}, point ${point}`);
+    }
+    return [[values[0], values[1]], [values[2], values[3]]];
+  });
+}
+
 // Compare the native and WebAssembly paths in continuation order. A different
 // label number, a different stability flag, and a different orbit are distinct.
 function compareBranch(native, wasm) {
@@ -73,18 +91,12 @@ try {
   const wasmSpectra = engine.FS.readFile('/wasm.spectra', { encoding: 'utf8' });
   await writeFile(join(dirname(report), 'auto-native.spectra'), nativeSpectra);
   await writeFile(join(dirname(report), 'auto-wasm.spectra'), wasmSpectra);
+  const nativeModes = readSpectra(nativeSpectra, a);
+  const wasmModes = readSpectra(wasmSpectra, b);
   const difference = periodicComparison.disagreements.stable;
   if (difference) {
-    const multipliers = (text, row) => {
-      const sample = text.trim().split('\n').map(line => line.trim().split(/\s+/).map(Number))
-        .find(([br, point]) => br === row[0] && point === row[1]);
-      if (!sample || sample.length !== 6 || !sample.every(Number.isFinite)) {
-        throw Error('Missing Morris–Lecar Floquet multipliers at the first stability discrepancy');
-      }
-      return [[sample[2], sample[3]], [sample[4], sample[5]]];
-    };
-    difference.nativeMultipliers = multipliers(nativeSpectra, difference.native);
-    difference.wasmMultipliers = multipliers(wasmSpectra, difference.wasm);
+    difference.nativeMultipliers = nativeModes[a.indexOf(difference.native)];
+    difference.wasmMultipliers = wasmModes[b.indexOf(difference.wasm)];
   }
   const fields = a.length === b.length && a.every((row, n) =>
     row.length === 9 && b[n].length === row.length &&
@@ -116,7 +128,8 @@ try {
   await writeFile(report, JSON.stringify(result, null, 2) + '\n');
   const { nativeLog: _nativeLog, wasmLog: _wasmLog, ...summary } = result;
   console.log(JSON.stringify(summary, null, 2));
-  if ((code ?? 0) !== 0 || !finite || !periodic.every(count => count > 0)) process.exitCode = 1;
+  if ((code ?? 0) !== 0 || !finite || !periodic.every(count => count === 2000) ||
+      a.length !== 2049 || b.length !== 2049) throw Error('Incomplete Morris–Lecar continuation');
 } finally {
   await rm(work, { recursive: true, force: true });
 }

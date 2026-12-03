@@ -4,6 +4,13 @@ Continue from a labelled point of the bifurcation diagram: periodic orbits
 from a Hopf point, a curve of bifurcations in two parameters, the rest of a
 branch.
 
+Periodic-orbit stability here assumes a smooth autonomous ODE. XPPAUT's
+AUTO callback evaluates the model's explicit time at zero. For periodic
+forcing, represent the forcing phase in an autonomous model before
+continuation. A multiplier from the frozen-time equations describes that
+system. The continuous orbit equations omit event resets, so a model with
+resets needs a stability calculation that includes each jump.
+
 ## Syntax
 
 ```
@@ -93,7 +100,9 @@ second Hopf point. So the neuron fires for `iapp` between 0.2484 and
 0.4657, a little wider than the range between the Hopf points. In the two
 narrow strips outside them, 0.2484 to 0.2625 and 0.4569 to 0.4657, both the
 rest state and the firing are stable: which one the neuron shows depends on
-where it starts. The period of the stable orbits runs from 14.1 to 24.3.
+where it starts. In this 50-step run, the sampled stable orbits between
+the fold markers have periods from 14.1 to 24.3. At the fold itself the
+transverse multiplier is one. The table gives the numerical fold markers.
 
 Why 50 steps. This branch is a closed loop from one Hopf point to the
 other. When AUTO reaches the far end it turns round and follows the same

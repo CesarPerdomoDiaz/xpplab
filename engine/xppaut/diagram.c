@@ -633,6 +633,10 @@ int load_diagram(fp,node)
     fscanf(fp,"%lg %lg ",&norm,&per);
     for(i=0;i<node;i++)fscanf(fp,"%lg %lg %lg %lg %lg %lg",&u0[i],&uhi[i],&ulo[i],
 			      &ubar[i],&evr[i],&evi[i]);
+    /* XPP Lab fix: earlier files retained the preceding spectrum for the initial
+       row. Both algebraic and periodic branches write it before measuring. */
+    if (ntot == 1 || ntot == -1)
+      for (i = 0; i < node; ++i) evr[i] = evi[i] = NAN;
     if(flag==0){
       edit_start(ibr,ntot,itp,lab,nfpar,norm,uhi,ulo,u0,ubar,par,per,node,
 		 icp1,icp2,icp3,icp4,evr,evi);

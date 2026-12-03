@@ -13,13 +13,26 @@ on:
         default: false
   push:
     branches: [codex/wasm-engine-probe, codex/wasm-golden, codex/cycle-v-wasm-corpus]
+  pull_request:
+    paths:
+      - '.github/workflows/wasm-probe.yml'
+      - 'engine/xppaut/autlib*.c'
+      - 'engine/xppaut/autevd.c'
+      - 'engine/xppaut/auto_nox.c'
+      - 'engine/xppaut/diagram.c'
+      - 'engine/api/xppe_auto.c'
+      - 'tests/auto_smoke.c'
+      - 'tools/wasm_probe/*auto*'
+      - 'tools/wasm_probe/check_orbit_stability.py'
+      - 'tools/wasm_probe/CMakeLists.txt'
 
 permissions:
   contents: read
 
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    # Match the browser acceptance workflow's supported Playwright/Firefox image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
@@ -74,13 +87,23 @@ jobs:
           python3 tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless \
             --node build/web/xppaut-node --all --inventory --report build/corpus-qualification.json
       - name: Compare native and WebAssembly AUTO
-        if: inputs.probe_auto
+        if: inputs.probe_auto || github.event_name == 'pull_request'
         run: |
           cmake --build build/native --target auto_probe
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           cmake --build build/web --target auto_probe
           node tools/wasm_probe/compare_auto.mjs build/native/auto_probe build/web/auto_probe.mjs \
             engine/xppaut/ode/lecar.ode build/auto-qualification.json
+      - name: Check physical cycles independently and run AUTO in browser workers
+        if: inputs.probe_auto || github.event_name == 'pull_request'
+        run: |
+          python3 -m venv build/auto-oracle
+          build/auto-oracle/bin/python -m pip install numpy scipy
+          build/auto-oracle/bin/python tools/wasm_probe/check_orbit_stability.py build --output build/auto-orbits.json
+          npm install --prefix build/auto-browsers playwright@1.58.0
+          build/auto-browsers/node_modules/.bin/playwright install --with-deps firefox
+          node tools/wasm_probe/check_auto_workers.mjs build/web/auto_probe.mjs engine/xppaut/ode/lecar.ode \
+            build build/auto-browsers build/auto-browser-check
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -96,3 +119,5 @@ jobs:
             build/auto-wasm.dat
             build/auto-native.spectra
             build/auto-wasm.spectra
+            build/auto-orbits.json
+            build/auto-browser-check/

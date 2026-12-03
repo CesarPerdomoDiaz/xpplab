@@ -722,7 +722,9 @@ typedef struct {
   char type_name[4]; /* "HB", "LP", "BP", "PD", "TR", "EP", "UZ", "MX", "" */
 } xppe_auto_point_info;
 
-/* Per-point arrays, for xppe_auto_point_data(). */
+/* Per-point arrays, for xppe_auto_point_data(). If AUTO did not calculate
+   the spectrum for a point (including a periodic restart), both EIG arrays
+   contain NaN. */
 enum {
   XPPE_AUTO_U0 = 0,     /* the solution (start of the orbit) */
   XPPE_AUTO_UMAX = 1,   /* maximum of each variable over the orbit */

@@ -1647,6 +1647,8 @@ void plot_stab(evr,evi,n)
   clr_stab();
   for(i=0;i<n;i++){
     x=evr[i];
+    /* XPP Lab fix: an unmeasured spectrum has no screen coordinates. */
+    if (!isfinite(x) || !isfinite(evi[i])) continue;
     if(x<-1.95)x=-1.95;
     if(x>1.95)x=1.95;
     y=evi[i];

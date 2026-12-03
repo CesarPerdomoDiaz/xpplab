@@ -138,7 +138,7 @@ def test_auto_from_page():
     assert min(p.value for p in stable) == pytest.approx(lo, abs=2e-3)
     assert max(p.value for p in stable) == pytest.approx(hi, abs=2e-3)
     assert all(p.value < 0.2625 + 1e-3 or p.value > 0.4569 - 1e-3 for p in unstable)
-    periods = [p.period for p in stable]
+    periods = [p.period for p in stable if p.type != "LP"]
     assert min(periods) == pytest.approx(14.1, abs=0.05) and "14.1 to 24.3" in text
     assert max(periods) == pytest.approx(24.3, abs=0.05)
     # a longer run only retraces the loop: the same two folds, again

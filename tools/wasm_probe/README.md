@@ -47,30 +47,50 @@ lab implements its own worker, cancellation and input limits.
 
 ## AUTO comparison
 
-The optional `probe_auto` job runs Morris–Lecar continuation in the native
-engine and in Node with a fresh WebAssembly build. It saves both nine-column
-diagrams and compares equilibrium and periodic runs separately. The sign of
-AUTO's point number gives stability. The report records its first mismatch
-independently of branch number, point number, special-point type and label.
-It also compares the continuation parameter, norm, voltage extrema and period
-at corresponding continuation steps, even when labels differ.
+The `probe_auto` dispatch option and relevant pull requests run the
+Morris–Lecar `hopf` set in native XPPAUT and in a fresh WebAssembly build.
+Each must finish 49 equilibrium points and 2,000 periodic points. The
+report retains the original nine-column diagrams, spectra and raw
+differences by ordinal, including signs, types and label numbers.
 
-With Windows UCRT64 and Emscripten 4.0.20, both engines computed 49 steady
-points and 2,000 periodic points. The steady-point metadata agreed. At periodic
-point 225, both found LP label 17 near current 0.26245344, but native marked it
-unstable and WebAssembly marked it stable. The two stored real Floquet
-multipliers were 1.00000059 and 1.00000095 on native, and 0.999999982
-and 0.999999981 on WebAssembly. Both orbits lie close to the unit-multiplier
-boundary. The type and label first differed at
-point 346. Stability differed at 594 step indices. By then the adaptive paths
-can have different spacing. Pointwise differences alone cannot establish
-different orbit families. Refine the step and mesh on matched orbits near
-the first disagreement before exposing browser
-continuation. The experimental target is separate from the public lab.
+The original Windows and WebAssembly runs first disagreed on stability at
+periodic point 225. In a controlled build of the original engine, replacing
+just native `tanh` and `cosh` with the SDK's implementations made the first
+759 periodic rows identical. Also matching `pow_dd` in AUTO's adaptive mesh
+calculation (`eqdf`) made all 2,049 state and spectrum rows identical at
+binary64 precision. Last-bit library differences change where the solver
+samples the branch. This control used UCRT64 and Emscripten 4.0.20. Both
+production builds continue to use their normal math libraries.
 
-The Linux comparison first differed in stability at periodic point 224.
-The native multiplier magnitudes were 0.999956 and 0.999837, versus
-1.000002 and 1.039747 in WebAssembly. Their currents already differed
-by 0.0002363. Comparing these two adaptive points as though the
-parameters were identical would overstate what the test establishes.
-[Raw diagrams, spectra and comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46948742588)
+There was also a stability error on an individual orbit. The original
+Linux row 224 had a transverse multiplier of 0.999837. Reconstructing
+that cycle gives 1.001657. The original WebAssembly row 224 was a larger
+cycle with a multiplier of about 1.03975. For smooth planar autonomous
+cycles the corrected engine integrates the Jacobian trace on the accepted
+orbit. Initial points carry an unavailable spectrum. The corresponding
+Windows and WebAssembly runs now both classify the resolved inner cycle
+at current 0.26 as unstable and the outer cycle as stable.
+[Original Linux/Wasm diagrams and spectra](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/46965359136)
+
+To repeat the comparisons, use the native and WebAssembly `auto_probe`
+targets, NumPy, SciPy, Chrome Stable and Playwright's Firefox. Run from
+the repository root with an existing `build` directory.
+
+```sh
+node tools/wasm_probe/compare_auto.mjs build/native/auto_probe build/web/auto_probe.mjs engine/xppaut/ode/lecar.ode build/auto-qualification.json
+python tools/wasm_probe/check_orbit_stability.py build --output build/auto-orbits.json
+npm install --prefix build/auto-browsers playwright@1.58.0
+build/auto-browsers/node_modules/.bin/playwright install --with-deps firefox
+node tools/wasm_probe/check_auto_workers.mjs build/web/auto_probe.mjs engine/xppaut/ode/lecar.ode build build/auto-browsers build/auto-browser-check
+```
+
+The independent boundary-value solve compares physical cycles using
+current, voltage extrema and period. The fold check uses period to
+separate nearby cycles whose currents are nearly identical. Within
+3 × 10⁻⁷ of a unit transverse multiplier, the near-Hopf reference leaves
+stability unresolved. For those samples, a separate integration at the
+recorded current, peak and period checks the divergence integral, return
+to the starting state and minimum voltage. Each real browser worker
+must reproduce the Node WebAssembly diagram and spectrum
+files exactly. An ordinal difference can persist when the two engines
+sample different sides of a fold. The probe remains experimental.

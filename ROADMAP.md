@@ -203,7 +203,7 @@ Done:
       parameter or in the complex plane (the Figure window, `xpplab.Figure`)
 - [x] Sensitivity of trajectories to parameters (`Model.sensitivity`, by
       variational equations)
-- [ ] Isochrons and phase reduction. The C API, Python and MCP expose
+- [x] Isochrons and phase reduction. The C API, Python and MCP expose
       asymptotic phase, planar isochrons and a phase model for two weakly
       coupled oscillators. The tutorial and notebook cover these workflows.
       The desktop and batch command windows can measure planar phase
@@ -218,7 +218,9 @@ Done:
       amplitudes. The [phase lesson](docs/learn/phase.md) gives weak and strong
       coupling measurements. The [phase_locks command](docs/reference/phase_locks.md)
       classifies isolated locks for signed coupling and frequency differences.
-      Comparisons on more oscillator families remain open.
+      The phase lesson compares radial clocks, van der Pol and detuned
+      FitzHugh–Nagumo pairs. The latter uses an independent four-state
+      integration to measure locking, loss of locking and amplitude changes.
       See the [design note](docs/design/isochrons.md).
 - [x] Codimension-two bifurcations through AUTO, explained in the manual
 

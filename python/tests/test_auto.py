@@ -361,8 +361,9 @@ def test_diagram_and_point_html(lecar_hopf):
     html = d._repr_html_()
     special = d.special()
     # "unstable" contains "stable", so count whole cells.
-    assert html.count("<td>stable</td>") == sum(p.stable for p in special)
-    assert html.count("<td>unstable</td>") == sum(not p.stable for p in special)
+    for label in ("stable", "unstable", "unknown"):
+        assert html.count(f"<td>{label}</td>") == sum(
+            p.stability_description == label for p in special)
     for p in d.special("HB"):
         label = "stable" if p.stable else "unstable"
         assert (f"<tr><td>HB</td><td>{p.label}</td><td>{label}</td>"

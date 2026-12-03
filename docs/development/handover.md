@@ -1,5 +1,15 @@
 # Development handover
 
+## Periodic AUTO qualification, 3 December 2026
+
+Native XPPAUT, Node, Chrome and Firefox located the period doubling at 0.16
+and the torus crossing at 0.20. The tests compared all four modes and the
+physical daughter orbit against independent calculations. PR #253 merged
+at `7263c8938b4532907d160079a95c01cbef965aaf`. The planar follow-up
+restricts the divergence correction using the loaded model's parser representation.
+[Validation and merge](https://github.com/CesarPerdomoDiaz/xpplab/pull/253) ·
+[Numerical report, scope and original references](planar-floquet.md)
+
 ## Qualified development baseline, 2 December 2026
 
 The qualified 0.3.0 source is `7e16213b1abccf32526f254d3fd39086cfb31029`.

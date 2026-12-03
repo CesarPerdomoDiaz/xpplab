@@ -38,6 +38,13 @@ add_executable(auto_smoke auto_smoke.c)
 target_link_libraries(auto_smoke PRIVATE xppengine)
 
 if(Python3_FOUND)
+  add_executable(auto_scope_check auto_scope_check.c)
+  target_include_directories(auto_scope_check PRIVATE ${PROJECT_SOURCE_DIR}/engine/platform/embed)
+  target_link_libraries(auto_scope_check PRIVATE xppengine)
+  add_test(NAME auto_planar_scope
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/auto_scope.py
+            $<TARGET_FILE:auto_scope_check> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode/lecar.ode)
+
   # Headless AUTO: steady states of Morris-Lecar in iapp, then periodic
   # orbits from the first Hopf point.
   add_test(NAME auto_lecar_hopf

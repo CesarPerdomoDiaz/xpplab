@@ -13,6 +13,7 @@
 #include "auto_def2.h"
 #include "autlim.h"
 #include "xAuto.h"
+#include "auto_scope.h"
 
 #define SPECIAL 5
 #define SPER 3
@@ -62,6 +63,7 @@ void init_auto(ndim,nicp,nbc,ips,irs,ilp,ntst,isp,isw,nmx,npr,
   /* XPP Lab fix: continuation runs can reuse branch and point numbers. A new run
      starts without a spectrum until AUTO evaluates that point. */
   my_ev.pt = 0;
+  xAuto.planar_flow_supported = ips == 2 && ndim == 2 && xpps_planar_flow_supported();
   xAuto.iad=aauto.iad;   
   xAuto.iplt=0;
   xAuto.mxbf=aauto.mxbf;

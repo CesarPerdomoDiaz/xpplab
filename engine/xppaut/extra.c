@@ -189,6 +189,11 @@ auto_load_dll()
 
 
 
+int xpp_has_external_rhs(void)
+{
+  return in_out.nin > 0 && in_out.nout > 0;
+}
+
 void do_in_out()
 {
   int i;

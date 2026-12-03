@@ -1,8 +1,8 @@
 import makeEngine from "./auto_probe.mjs";
 
-self.onmessage = async () => {
+self.onmessage = async ({data: {args, files}}) => {
     try {
-        const model = await fetch("./lecar.ode");
+        const model = await fetch("./model.ode");
         if (!model.ok) throw new Error(`Loading the model returned HTTP ${model.status}`);
         const log = [];
         const engine = await makeEngine({
@@ -10,13 +10,14 @@ self.onmessage = async () => {
             print: line => log.push(line),
             printErr: line => log.push(line),
         });
-        engine.FS.writeFile("/lecar.ode", new Uint8Array(await model.arrayBuffer()));
-        const code = engine.callMain(["lecar.ode", "iapp", "hopf", "branch.dat", "branch.spectra"]);
+        engine.FS.writeFile(args[0], new Uint8Array(await model.arrayBuffer()));
+        const code = engine.callMain(args);
         if (code) throw new Error(`AUTO exited with ${code}: ${log.slice(-5).join("\n")}`);
-        self.postMessage({
-            diagram: engine.FS.readFile("/branch.dat", {encoding: "utf8"}),
-            spectra: engine.FS.readFile("/branch.spectra", {encoding: "utf8"}),
-        });
+        const output = {};
+        for (const [field, extension] of Object.entries(files)) {
+            output[field] = engine.FS.readFile(`branch.${extension}`, {encoding: "utf8"});
+        }
+        self.postMessage(output);
     } catch (error) {
         self.postMessage({error: String(error.stack || error)});
     }

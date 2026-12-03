@@ -126,9 +126,27 @@ and transverse multiplier 1.57414 (unstable). The outer cycle has period
 18.39323 and multiplier 0.0000580055 (stable). At the lower fold the
 true cycle is marginal. A numerical fold marker can land on either side.
 The experimental worker runs also check the full diagrams and spectra
-in Chrome and Firefox. This qualification covers the Morris–Lecar example.
+in Chrome and Firefox.
 
-Investigate the 17 differences in the full Node inventory and document
-their causes and error bounds on the affected models. Browser lessons
-for broader AUTO use still need independent higher-dimensional
-period-doubling and torus benchmarks and a bounded public worker interface.
+## Higher-dimensional periodic orbits
+
+Two four-state autonomous models test AUTO's general Floquet solver in
+native XPPAUT and in Node, Chrome and Firefox. Each starts at an equilibrium
+and follows the primary cycle from its Hopf bifurcation at `a = 0`.
+The cycle has period $2\pi$ and clock radius $\sqrt a$. The checks compare
+all four Floquet multipliers on every measured cycle with analytic values.
+
+| Model | Bifurcation on the primary cycle | Independent check |
+| --- | --- | --- |
+| Period doubling | At `a = 0.16` one real multiplier passes through −1. | AUTO switches to a stable cycle with period $4\pi$. Its stored transverse state reverses after one clock turn and returns after two. |
+| Torus | At `a = 0.20` a conjugate pair crosses the unit circle at about $-0.858216 \pm 0.513288i$. | At `a = 0.30` integration gives a transverse radius of $\sqrt{0.1}$ and an advance of $\sqrt 2 - 1$ turns per clock return. |
+
+The stability flags on ordinary points immediately before and after each
+crossing distinguish the stable and unstable sides. At the crossing itself
+the critical multiplier has unit modulus. The workflow retains raw spectra,
+the doubled orbit, and results from both real browser workers.
+[AUTO probe and reproduction commands](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/tools/wasm_probe)
+
+The public browser lab still needs a bounded interface for AUTO continuation.
+The 17 differences in the separate full Node trajectory inventory also need
+error bounds for the affected models.

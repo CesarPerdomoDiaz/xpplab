@@ -1,0 +1,16 @@
+# Four-dimensional autonomous torus bifurcation.
+# On the primary Hopf cycle x^2+y^2=a. The second oscillator's radial
+# growth changes sign at a=0.2; its frequency ratio sqrt(2)-1 is irrational.
+par a=-.1
+r2=x*x+y*y
+s2=u*u+v*v
+omega=sqrt(2)-1
+x'=(a-r2)*x-y
+y'=x+(a-r2)*y
+u'=(r2-.2-s2)*u-omega*v
+v'=omega*u+(r2-.2-s2)*v
+init x=0,y=0,u=0,v=0
+@ ds=.012,dsmin=.00001,dsmax=.025,parmin=-.12,parmax=.33
+@ ntst=40,ncol=4,nmax=160,npr=400
+@ epsl=1e-8,epsu=1e-8,epss=1e-7
+done

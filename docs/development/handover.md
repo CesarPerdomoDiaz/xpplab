@@ -33,7 +33,43 @@ non-installer native tests. The native tests include the original trajectories,
 source preservation, keyboard routing, plot overlays and toolbox execution.
 The Python suite emitted one Windows Jupyter event-loop warning. The build
 also regenerated a 23-model classic gallery and passed strict MkDocs.
-The release sheet records the separate packaged tests for the frozen source.
+The [release sheet](https://github.com/CesarPerdomoDiaz/xpplab/pull/273)
+records the separate packaged tests for the frozen source, including the
+first rehearsal's incorrect prior-version fixture and its corrected rerun.
+
+On the public development site at `784683f`, Chrome and Firefox both ran all
+five continuation lessons and downloaded the original settings, diagrams and
+orbit data. A fresh native build of that revision reproduced the critical
+events and periods for all ten browser runs. The doubled orbit had 321
+mesh rows and period 12.56637061436. Both browsers' exported mathematical
+toggle (1,501 rows) and repressilator (7,501 rows) trajectories matched
+native output in every time and state column. All 8,001 quarter-turn map
+rows agreed as well. [Deployed checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47212802022) ·
+[Live bifurcation laboratory](https://cesarperdomodiaz.github.io/xpplab/dev/lab/continuation/)
+
+To reproduce the home-page checks on the deployed version, run
+`node tools/wasm_probe/check_home_paths.mjs` with the development site's
+base URL, the Playwright module directory and an output directory. The
+test activates the two labs, first-model lesson and classroom sequence
+on phone and desktop viewports in each browser.
+[Navigation deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47221333460)
+
+The desktop parameter controls, browser continuation and browser corpus
+study each had one cancelled duplicate Valgrind job. For each change, the
+other event checked out an identical Git tree and reported zero distinct
+memory errors involving XPP Lab. For the two browser changes, rerunning
+the repository's report over all 23 downloaded logs from each successful
+job reproduced the result. [Desktop controls](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47149770855/job/144407675847) ·
+[Continuation](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47156518612/job/144432134100) ·
+[Trajectory differences](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47154953123/job/144426544303)
+
+The Linux virtual-display test previously built the executables without
+staging the desktop resources. A screenshot could therefore pass without
+a loaded model. The revised test builds `xpplab-data`, checks that
+Morris–Lecar loaded, then compares a real toolbox result and its Python
+replay byte for byte. The hosted macOS application passed the same
+toolbox workflow. [Linux user journey](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47212258794/job/144632461173) ·
+[macOS user journey](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47212258794/job/144632461038)
 
 ### Outstanding maintainer checks
 

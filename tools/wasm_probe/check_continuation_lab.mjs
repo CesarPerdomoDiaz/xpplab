@@ -41,9 +41,13 @@ for (const [name, engine, options, viewport] of [
             assert.match(await status.textContent(), /diagram samples/);
         }
         async function download(kind, stage = "") {
-            const promise = page.waitForEvent("download");
-            await panel.locator('[data-download="' + kind + '"]').click();
-            const file = await promise;
+            // Chromium can suppress bursts of programmatic downloads. Keep
+            // repeated export clicks below the rate of that limiter on fast runners.
+            if (name === "chrome") await new Promise(resolve => setTimeout(resolve, 300));
+            const [file] = await Promise.all([
+                page.waitForEvent("download"),
+                panel.locator('[data-download="' + kind + '"]').click(),
+            ]);
             const text = await fs.readFile(await file.path(), "utf8");
             await fs.writeFile(path.join(output, [name, stage, file.suggestedFilename()].filter(Boolean).join("-")), text);
             return text;

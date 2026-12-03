@@ -257,8 +257,10 @@ Done:
       [interpreter and solver benchmarks](docs/development/engine-benchmarks.md)
       provide reproducible profiling and raw numerical comparisons.
       The [compiled-engine design](docs/design/compiled-engine.md) defines
-      an isolated batch experiment. On Windows and Linux its diffusion and
-      time-dependent rational workloads matched the interpreter before timing.
+      an isolated batch experiment. It compares diffusion, rational and
+      forced oscillator dynamics, reaction–diffusion, advection, user functions
+      and a parameter-identification sweep. It checks fallback and fingerprints
+      session-local kernels before reuse.
       Public entry points continue to use the interpreter.
 - [ ] A model builder that writes the `.ode` file. The desktop Editor,
       public C source handle and Python `ModelBuilder` support existing

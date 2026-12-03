@@ -9,6 +9,9 @@ on:
       - "tools/benchmark_compiled_rhs.py"
       - "tools/benchmark_engine.py"
       - "engine/xppaut/parserslow2.c"
+      - "engine/xppaut/parserslow.h"
+      - "engine/source/**"
+      - "engine/api/xppe_model.c"
 
 permissions:
   contents: read
@@ -49,7 +52,7 @@ jobs:
         run: &compare |
           cmake -S tools/compiled_rhs -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/probe --target rhs_probe
-          PYTHONPATH=python/src python tools/benchmark_compiled_rhs.py "build/probe/$PROBE" --compiler gcc --report build/probe/benchmark.json
+          PYTHONPATH=python/src python tools/benchmark_compiled_rhs.py "build/probe/$PROBE" --compiler gcc --require-compiled --report build/probe/benchmark.json
       - name: Compare raw derivatives and trajectories on Windows
         if: runner.os == 'Windows'
         shell: msys2 {0}

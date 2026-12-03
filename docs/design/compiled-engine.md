@@ -58,9 +58,76 @@ Compiler subprocess memory is separate from these peaks. The original
 bitwise checks still run before the timing and memory report is written.
 
 Ten thousand states exceed the bundled XPPAUT build's size limit. The
-probe does not cover math-library calls, events, fixed or auxiliary
-quantities, stiff methods, or Apple platforms. Keep the experiment
-outside the release until a wider engine comparison is available.
+original arithmetic probe covered explicit scalar fixtures on Windows and Linux.
+
+## Expanded batch qualification
+
+The generated models now include a periodically forced ring of phase
+oscillators, a two-species Gray–Scott reaction–diffusion lattice, periodic
+upwind advection and a chain with a local nonlinear decay function. In the
+lattice each site exchanges both species with its neighbors. The advection
+fixture transports an initially occupied interval. The ring exercises
+sine coupling and cosine forcing. The user function exercises an argument,
+exponential decay and time forcing. The original diffusion, rational and
+zero-divisor cases remain in the comparison.
+
+The source reader checks for generated scalar equations, literal initials,
+parameters, bounded function definitions and explicit RK4 settings before
+loading a fixture. Fixed quantities, auxiliary outputs, maps, events,
+includes, external modules and other unrecognized statements stay outside
+this experiment. Code generation reads XPPAUT's parsed postfix words.
+It emits only numeric literals, integer slots and fixed C operations. The
+additional accepted instructions are unary minus, sine, cosine, exponential
+and a call to a one-argument user function with a non-nested body. Arguments
+in that body use XPPAUT's local argument slot. Compile and run commands take
+argument lists. The Python driver generates its own models and uses a trusted
+local compiler.
+
+Every timed compiled case checks raw derivatives for two parameter values,
+derivatives at the stored states, and every stored trajectory column against
+the interpreter in the same process. A separate identification experiment
+generates one state trace at gain 3.75. Each backend searches five coarse
+gains and then five finer gains centered on the preceding minimum. The
+experiment compares the ten objective values bit for bit and requires a
+unique zero at the known gain. Changing a parameter through the engine API
+updates the runtime parameter array consumed by the same kernel.
+
+The local temporary directory and in-memory index last for a single tool
+invocation. A key combines the exact model bytes, probe binary, operating
+system, machine, compiler path and binary digest, compiler version, target
+and flags. Changing a parameter declaration, equation or compiler option
+requires a new compilation. Each reuse verifies the locally recorded library
+digest. Missing tools, compiler refusal, a damaged cached library and
+unsupported math or function signatures exercise interpreter fallback. The
+driver compares independently produced fallback trajectory bytes and reports
+the reason and zero compiled calls. A disagreement during normal compiled
+qualification also selects the interpreter and fails the required-compiled CI
+check. A structurally ineligible model is refused by the fixture gate. The
+probe has no shared or persistent library cache.
+
+A local Windows UCRT64 run with GCC 16.2.0 gave the following medians
+over three fresh measurement processes. These are batch-probe timings
+for the generated fixtures. The report retains individual setup phases.
+
+| Workload | States | Interpreted / compiled RK4 (ms) | Emission / compiler (s) | Whole runs to break even |
+| --- | ---: | ---: | ---: | ---: |
+| Forced phase oscillators | 100 | 10.230 / 2.636 | 0.013 / 0.286 | 40 |
+| Forced phase oscillators | 1,000 | 62.796 / 16.722 | 0.084 / 1.823 | 42 |
+| Reaction–diffusion | 100 | 5.849 / 0.562 | 0.010 / 0.170 | 35 |
+| Advection | 100 | 3.488 / 0.584 | 0.008 / 0.129 | 48 |
+| User-function chain | 100 | 10.499 / 1.315 | 0.012 / 0.238 | 28 |
+
+Both backends recovered 3.75 in the identification case, with matching
+scores at all ten evaluations. The complete search took median 7.486 ms
+with the interpreter and 3.562 ms with the warm kernel.
+
+The JSON report separates emission, compiler time, dynamic loading, warm
+integration and peak memory. Break-even divides cold setup time by the
+measured saving for one complete run. The report rounds up to whole runs
+and records a missing estimate when compilation saves no execution time.
+The two toolchains exercise their own math libraries; acceptance refers to
+the fixtures, compiler flags and platform tested. Production Python, CLI,
+desktop and AUTO continue to execute the interpreter.
 
 ## Conventions
 
@@ -261,7 +328,10 @@ Euler, `modified Euler` and Runge-Kutta are compiled.
 Which numbers are used by AUTO: `xppe_auto.c` calls the same `my_rhs`, so a
 compiled RHS speeds up the Jacobian by finite differences too. Not measured here; to test in piece 6.
 
-## 5. What users see
+## 5. Proposed user controls
+
+These controls describe a future API and desktop design. The current
+implementation lives entirely in the standalone batch probe.
 
 - **Python:** `m.compile()` returns `True` or `False` and the reason;
   `xs.load(path, compiled=True)` does it at load. `m.compiled` tells

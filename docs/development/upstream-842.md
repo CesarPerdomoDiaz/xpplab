@@ -49,3 +49,44 @@ files and source text. Execution can still differ.
 The tagged stock executable and a trial embedding still need separate
 numerical qualification. The engineering assessment uses the tagged source
 and [upstream release notes](https://github.com/Ermentrout/xppaut/releases/tag/v8.4.2).
+
+## Which implementation offers which operation?
+
+On 3 December 2026 the latest upstream release was still 8.4.2. The
+[upstream default-branch revision](https://github.com/Ermentrout/xppaut/tree/b0255bd6977882252db0303ce166ad9c3d1741f9)
+includes the later parser fixes. The following distinctions matter when
+choosing a reference for a model.
+
+| Workflow | Upstream evidence | XPP Lab scope and next comparison |
+| --- | --- | --- |
+| Scripting | The tagged X11 recorder can drive menus, answer dialogs and move in AUTO. | XPP Lab commands record model operations as executable Python. Compare scientific output and state after replay, allowing different UI actions. |
+| Delay bifurcations | The tag includes dedicated periodic delay continuation and delay spectrum code. | A time-domain delay simulation does not qualify its continued periodic spectrum. Preserve the separate delay solver and use independently known characteristic roots before exposing any new delay continuation. |
+| Maps and cobwebs | Stock XPPAUT ships a model that constructs a cobweb. XPPAUT-Web also documents a dedicated **Viewaxes → Cobweb** command and logistic-map script. | The browser lab iterates maps and exports trajectories. A cobweb consists of alternating vertical and horizontal segments between the map and the diagonal. Verify the iteration sequence and segment endpoints before attributing a dedicated cobweb view to either engine. |
+| Phase methods | The tagged `phase_red.c` adds isostable quantities, Floquet functions and second-order interaction functions. | XPP Lab's first-order adjoint/interaction workflow has direct full-system checks. Compare conventions for phase zero and physical time before importing higher-order features. |
+| Lyapunov spectrum | The tagged implementation uses QR for multiple exponents and reports a divergence check. | The current two-trajectory diagnostic estimates a leading exponent. An analytic linear spectrum, ordered exponents under refinement and the sum-versus-divergence identity are appropriate gates for a QR import. |
+| Hopf criticality | The tagged code computes the first Lyapunov coefficient on a Hopf curve and marks generalized Hopf points. | XPP Lab can restart cycles of the two Hopf normal forms and measure their stability. Those runs do not provide a general first-Lyapunov-coefficient estimator. Use opposite coefficient signs and a known generalized Hopf before exposing it. |
+
+Primary sources include the [tagged release history](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/HISTORY),
+[stock cobweb model](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/ode/cobweb2.ode)
+and [XPPAUT-Web user guide](https://github.com/ZetaOne/XPPAUT-Web/blob/9db2bcb9899b73e143b03a31104e5cc2f9289e6e/README.md).
+
+## Browser projects
+
+* **XPPAUT-Web** compiles XPPAUT for the browser with Emscripten. Its interface
+  retains XPPAUT's menus, scripts and AUTO workflow. Its guide includes a
+  Morris–Lecar diagram and examples that exercise map iteration, criticality
+  and Lyapunov analysis. [Project source and build instructions](https://github.com/ZetaOne/XPPAUT-Web/tree/9db2bcb9899b73e143b03a31104e5cc2f9289e6e)
+* **XPP Studio 1.5** is a separate single-page browser workbench. It reads
+  XPPAUT model text, supplies its own browser analysis and scripting
+  interface, and exercises its numerical core and examples through Node
+  tests. Its documented features include cobwebs and periodic points of
+  maps, and it has its own continuation tests. [Project source and tests](https://github.com/xpp-studio/xpp-studio/tree/70ed73b1d1763f4090fcccc0cbb0edd98666e2d0)
+* **XPP Lab** embeds the XPPAUT C engine behind native desktop, Python and
+  batch entry points. Its browser worker compiles the corresponding engine
+  for local use. A shared parser makes model exchange convenient, while
+  independent equations and trajectories determine which continuation
+  operations each interface can claim. [Embedding and browser source](https://github.com/CesarPerdomoDiaz/xpplab/tree/7263c8938b4532907d160079a95c01cbef965aaf)
+
+The comparison above is based on the projects' pinned source and their
+documented examples. An inter-project numerical comparison would require
+running matching settings and checking the resulting branches independently.

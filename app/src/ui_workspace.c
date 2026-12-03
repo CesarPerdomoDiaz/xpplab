@@ -15,13 +15,54 @@ static bool matches(const char *name) {
   return !filter[0] || SDL_strcasestr(name, filter) != NULL;
 }
 
+static bool read_bound(const char *text, double *value) {
+  char *end;
+  *value = strtod(text, &end);
+  if (end == text) return false;
+  while (*end == ' ') end++;
+  return *end == '\0' && isfinite(*value);
+}
+
+static void slider_bounds(App *a, int i) {
+  static char minimum[64], maximum[64];
+  ParamUI *p = &a->par[i];
+  if (igSmallButton("Bounds")) {
+    app_format_double(minimum, sizeof minimum, p->lo);
+    app_format_double(maximum, sizeof maximum, p->hi);
+    igOpenPopup_Str("range", 0);
+  }
+  Tooltip("Edit this parameter's minimum and maximum.");
+  if (igBeginPopup("range", 0)) {
+    double lo, hi;
+    bool valid;
+    igText("Slider bounds for %s", a->pars[i]);
+    igSetNextItemWidth(12 * igGetFontSize());
+    igInputText("Minimum", minimum, sizeof minimum, ImGuiInputTextFlags_CharsScientific, NULL, NULL);
+    igSetNextItemWidth(12 * igGetFontSize());
+    igInputText("Maximum", maximum, sizeof maximum, ImGuiInputTextFlags_CharsScientific, NULL, NULL);
+    valid = read_bound(minimum, &lo) && read_bound(maximum, &hi) && app_slider_bounds_valid(lo, hi);
+    if (!valid) igTextDisabled("Enter finite slider bounds with minimum < maximum.");
+    else if (p->value < lo || p->value > hi)
+      igText("Current value %.6g stays outside these bounds.", p->value);
+    igBeginDisabled(!valid);
+    if (Button("Apply") && app_set_slider_range(a, i, lo, hi, false)) igCloseCurrentPopup();
+    igEndDisabled();
+    igSameLine(0, -1);
+    if (Button("Automatic")) {
+      app_set_slider_range(a, i, 0, 0, true);
+      igCloseCurrentPopup();
+    }
+    igEndPopup();
+  }
+}
+
 static void parameters_tab(App *a) {
   int i;
   ImGuiStyle *style = igGetStyle();
   const float gap = style->ItemInnerSpacing.x * 0.5f;
-  const float range_width = igCalcTextSize("..", NULL, true, -1).x +
+  const float range_width = igCalcTextSize("Bounds", NULL, true, -1).x +
                             2 * style->FramePadding.x;
-  const bool inline_slider = igGetContentRegionAvail().x >= 10 * igGetFontSize();
+  const bool inline_slider = igGetContentRegionAvail().x >= 17 * igGetFontSize();
   ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                        ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
   igSetNextItemWidth(-1);
@@ -51,29 +92,14 @@ static void parameters_tab(App *a) {
     if (igInputDouble("##v", &v, 0, 0, "%.6g",
                       ImGuiInputTextFlags_EnterReturnsTrue)) {
       app_set_param(a, i, v);
-      if (v < p->lo) p->lo = v;
-      if (v > p->hi) p->hi = v;
     }
     if (inline_slider) igTableSetColumnIndex(2);
     igSetNextItemWidth(-(range_width + gap));
-    if (igSliderScalar("##s", ImGuiDataType_Double, &v, &p->lo, &p->hi, "%.4g", 0))
+    if (igSliderScalar("##s", ImGuiDataType_Double, &v, &p->lo, &p->hi, "%.4g",
+                       ImGuiSliderFlags_AlwaysClamp))
       app_set_param(a, i, v);
     igSameLine(0, gap);
-    if (igSmallButton("..")) igOpenPopup_Str("range", 0);
-    Tooltip("Change the slider range.");
-    if (igBeginPopup("range", 0)) {
-      igText("Slider range for %s", a->pars[i]);
-      igSetNextItemWidth(120);
-      igInputDouble("from", &p->lo, 0, 0, "%.6g", 0);
-      igSetNextItemWidth(120);
-      igInputDouble("to", &p->hi, 0, 0, "%.6g", 0);
-      if (Button("Around the value")) {
-        double w = fabs(p->value) > 0 ? fabs(p->value) : 1;
-        p->lo = p->value - w;
-        p->hi = p->value + w;
-      }
-      igEndPopup();
-    }
+    slider_bounds(a, i);
     igPopID();
   }
   igEndTable();

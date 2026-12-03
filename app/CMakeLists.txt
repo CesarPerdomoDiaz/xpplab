@@ -115,6 +115,7 @@ embed_file(${CMAKE_CURRENT_SOURCE_DIR}/resources/icon_rgba.bin icon_rgba ${GEN}/
 set(APP_SOURCES
   src/main.c
   src/app.c
+  src/phase_overlay.c
   src/app_analysis.c
   src/app_builder.c
   src/app_kinescope.c

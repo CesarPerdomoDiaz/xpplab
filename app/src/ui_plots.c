@@ -210,42 +210,9 @@ void ui_array_plot(App *a) {
 
 /* ---- Phase plane ---------------------------------------------------------- */
 
-static void draw_dirfield(App *a, ImPlotRect_c lim) {
-  enum { N = 21 };
-  static double xs[N * N * 2], ys[N * N * 2];
-  double *x = malloc(sizeof(double) * (size_t)a->nvars);
-  double *f = malloc(sizeof(double) * (size_t)a->nvars);
-  double dx = (lim.X.Max - lim.X.Min) / (N - 1);
-  double dy = (lim.Y.Max - lim.Y.Min) / (N - 1);
-  double len = 0.4 * (dx < dy ? dx : dy);
-  int i, j, n = 0;
-  if (!x || !f) {
-    free(x);
-    free(f);
-    return;
-  }
-  for (i = 0; i < N; i++)
-    for (j = 0; j < N; j++) {
-      double px = lim.X.Min + i * dx, py = lim.Y.Min + j * dy, u, v, m;
-      memcpy(x, a->ic, sizeof(double) * (size_t)a->nvars);
-      x[a->pp.xvar] = px;
-      x[a->pp.yvar] = py;
-      if (a->eng->api.xppe_rhs(0.0, x, f) != XPPE_OK) continue;
-      if (a->meth == 0) { /* maps: show the displacement */
-        f[a->pp.xvar] -= px;
-        f[a->pp.yvar] -= py;
-      }
-      u = f[a->pp.xvar] / dx;
-      v = f[a->pp.yvar] / dy;
-      m = sqrt(u * u + v * v);
-      if (!(m > 0) || !isfinite(m)) continue;
-      /* An arrow of fixed screen length, centred on the grid point. */
-      xs[n] = px - 0.5 * len * (u / m) * (dx / (dx < dy ? dx : dy));
-      ys[n] = py - 0.5 * len * (v / m) * (dy / (dx < dy ? dx : dy));
-      xs[n + 1] = px + 0.5 * len * (u / m) * (dx / (dx < dy ? dx : dy));
-      ys[n + 1] = py + 0.5 * len * (v / m) * (dy / (dx < dy ? dx : dy));
-      n += 2;
-    }
+static void draw_dirfield(App *a) {
+  const double *xs = a->pp.field_x, *ys = a->pp.field_y;
+  int n = a->pp.field_n;
   {
     ImPlotSpec_c s = Spec(a->dark ? V4(0.7f, 0.7f, 0.75f, 0.8f)
                                   : V4(0.45f, 0.45f, 0.5f, 0.8f),
@@ -261,8 +228,6 @@ static void draw_dirfield(App *a, ImPlotRect_c lim) {
       ImPlot_PlotScatter_doublePtrdoublePtr("##heads", xs + 1, ys + 1, n / 2, h);
     }
   }
-  free(x);
-  free(f);
 }
 
 static ImVec4_c nullcline_color(const App *a, bool y) {
@@ -591,14 +556,12 @@ void ui_phase_plot(App *a) {
       }
     }
     draw_frozen_nullclines(a);
-    if (p->nullclines) {
-      if (p->nc_dirty || lim.X.Min != p->xlo || lim.X.Max != p->xhi ||
-          lim.Y.Min != p->ylo || lim.Y.Max != p->yhi)
-        if (!igIsMouseDragging(ImGuiMouseButton_Left, -1))
-          app_nullclines(a, lim.X.Min, lim.X.Max, lim.Y.Min, lim.Y.Max);
-      draw_nullclines(a);
+    {
+      double window[4] = {lim.X.Min, lim.X.Max, lim.Y.Min, lim.Y.Max};
+      app_phase_overlays(a, window, igIsMouseDragging(ImGuiMouseButton_Left, -1));
     }
-    if (p->dirfield) draw_dirfield(a, lim);
+    if (p->nullclines) draw_nullclines(a);
+    if (p->dirfield) draw_dirfield(a);
     for (k = 0; k < a->nfrozen; k++) {
       Trajectory *t = &a->frozen[k];
       int fx = -1, fy = -1, j;

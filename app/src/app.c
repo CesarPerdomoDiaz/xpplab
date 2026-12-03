@@ -5,6 +5,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -243,6 +244,11 @@ void app_init(App *a, const char *base_dir, bool ephemeral) {
 
 void app_shutdown(App *a) {
   if (!a->ephemeral) app_save_settings(a);
+  while (a->slider_ranges) {
+    SliderRange *next = a->slider_ranges->next;
+    free(a->slider_ranges);
+    a->slider_ranges = next;
+  }
   free_model_cache(a);
   app_kine_clear(a);
   free(a->sw.x);
@@ -309,6 +315,7 @@ static double get_value(App *a, const char *name) {
 void app_refresh_values(App *a) {
   int i;
   if (!a->model_ok) return;
+  a->pp.nc_dirty = a->pp.field_dirty = true;
   for (i = 0; i < a->npars; i++) a->par[i].value = get_value(a, a->pars[i]);
   for (i = 0; i < a->nvars; i++) a->ic[i] = get_value(a, a->vars[i]);
   a->total = get_value(a, "TOTAL");
@@ -327,21 +334,68 @@ void app_refresh_values(App *a) {
   a->poipln = get_value(a, "POIPLN");
 }
 
+bool app_slider_bounds_valid(double lo, double hi) {
+  /* The ImGui double slider requires both endpoints in this interval. */
+  return lo >= -DBL_MAX / 2 && hi <= DBL_MAX / 2 && lo < hi;
+}
+
+static SliderRange **find_range(App *a, const char *path, const char *name) {
+  SliderRange **r = &a->slider_ranges;
+  while (*r && (strcmp((*r)->model, path) || SDL_strcasecmp((*r)->name, name)))
+    r = &(*r)->next;
+  return r;
+}
+
+static void apply_slider_range(ParamUI *p, const SliderRange *range) {
+  double v = p->value;
+  p->custom = range != NULL;
+  if (range) {
+    p->lo = range->lo;
+    p->hi = range->hi;
+  } else if (v > 0) {
+    p->lo = 0;
+    p->hi = 2 * fmin(v, DBL_MAX / 4);
+  } else if (v < 0) {
+    p->lo = 2 * fmax(v, -DBL_MAX / 4);
+    p->hi = 0;
+  } else {
+    p->lo = -1;
+    p->hi = 1;
+  }
+}
+
+static bool remember_range(App *a, const char *path, const char *name, double lo, double hi) {
+  SliderRange **r = find_range(a, path, name);
+  if (!*r) {
+    *r = calloc(1, sizeof **r);
+    if (!*r) return false;
+    snprintf((*r)->model, sizeof (*r)->model, "%s", path);
+    snprintf((*r)->name, sizeof (*r)->name, "%s", name);
+  }
+  (*r)->lo = lo;
+  (*r)->hi = hi;
+  return true;
+}
+
+bool app_set_slider_range(App *a, int i, double lo, double hi, bool automatic) {
+  SliderRange **r;
+  if (!a->model_ok || i < 0 || i >= a->npars) return false;
+  r = find_range(a, a->model_path, a->pars[i]);
+  if (automatic && *r) {
+    SliderRange *old = *r;
+    *r = old->next;
+    free(old);
+  }
+  if (!automatic && (!app_slider_bounds_valid(lo, hi) ||
+                     !remember_range(a, a->model_path, a->pars[i], lo, hi))) return false;
+  apply_slider_range(&a->par[i], automatic ? NULL : *r);
+  return true;
+}
+
 static void reset_slider_ranges(App *a) {
   int i;
-  for (i = 0; i < a->npars; i++) {
-    double v = a->par[i].value;
-    if (v > 0) {
-      a->par[i].lo = 0;
-      a->par[i].hi = 2 * v;
-    } else if (v < 0) {
-      a->par[i].lo = 2 * v;
-      a->par[i].hi = 0;
-    } else {
-      a->par[i].lo = -1;
-      a->par[i].hi = 1;
-    }
-  }
+  for (i = 0; i < a->npars; i++)
+    apply_slider_range(&a->par[i], *find_range(a, a->model_path, a->pars[i]));
 }
 
 static void read_auto_settings(App *a) {
@@ -861,7 +915,7 @@ int app_find_par(App *a, const char *name) {
 }
 
 static void after_change(App *a) {
-  a->pp.nc_dirty = true;
+  a->pp.nc_dirty = a->pp.field_dirty = true;
   a->ani.null_dirty = true;
   a->echo.dirty = true;
   if (a->live) a->needs_run = true;
@@ -871,6 +925,10 @@ bool app_set_param(App *a, int i, double v) {
   if (!a->model_ok || i < 0 || i >= a->npars) return false;
   if (a->eng->api.xppe_set_number(a->pars[i], v) != XPPE_OK) return false;
   a->par[i].value = get_value(a, a->pars[i]);
+  if (!a->par[i].custom) {
+    a->par[i].lo = fmin(a->par[i].lo, fmax(-DBL_MAX / 2, v));
+    a->par[i].hi = fmax(a->par[i].hi, fmin(DBL_MAX / 2, v));
+  }
   after_change(a);
   return true;
 }
@@ -879,9 +937,7 @@ bool app_set_ic(App *a, int i, double v) {
   if (!a->model_ok || i < 0 || i >= a->nvars) return false;
   if (a->eng->api.xppe_set_number(a->vars[i], v) != XPPE_OK) return false;
   a->ic[i] = get_value(a, a->vars[i]);
-  a->echo.dirty = true;
-  a->ani.null_dirty = true;
-  if (a->live) a->needs_run = true;
+  after_change(a);
   return true;
 }
 
@@ -1977,18 +2033,26 @@ bool app_find_equilibria(App *a, int guesses) {
 /* ---- Nullclines ------------------------------------------------------------ */
 
 bool app_nullclines(App *a, double xlo, double xhi, double ylo, double yhi) {
+  return app_compute_nullclines(a, xlo, xhi, ylo, yhi, a->pp.grid);
+}
+
+bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double yhi, int grid) {
   PhasePlane *p = &a->pp;
   const int max = 40000;
   if (!a->model_ok || p->xvar == p->yvar || a->nvars < 2) return false;
   if (!p->ncx) p->ncx = malloc(sizeof(float) * 4 * max);
   if (!p->ncy) p->ncy = malloc(sizeof(float) * 4 * max);
+  if (!p->ncx || !p->ncy) {
+    p->ncx_n = p->ncy_n = 0;
+    return false;
+  }
   p->ncx_n = a->eng->api.xppe_nullcline(0, p->xvar, p->yvar, xlo, xhi, ylo,
-                                        yhi, p->grid, p->ncx, max);
+                                        yhi, grid, p->ncx, max);
   p->ncy_n = a->eng->api.xppe_nullcline(1, p->xvar, p->yvar, xlo, xhi, ylo,
-                                        yhi, p->grid, p->ncy, max);
+                                        yhi, grid, p->ncy, max);
   /* Written once when they are switched on, not every time a pan or zoom
      computes them again. */
-  if (!a->echo.nc_written) {
+  if (grid == p->grid && !a->echo.nc_written) {
     char x[160], y[160], n[4][64];
     if (echo_begin(a)) {
       echo_line(a, "nc = m.nullclines(%s, %s, (%s, %s), (%s, %s), grid=%d)",
@@ -2007,6 +2071,7 @@ bool app_nullclines(App *a, double xlo, double xhi, double ylo, double yhi) {
   p->ylo = ylo;
   p->yhi = yhi;
   p->nc_dirty = false;
+  p->nc_grid = grid;
   return true;
 }
 
@@ -3120,11 +3185,14 @@ void app_save_settings(App *a) {
   fprintf(f, "check_updates_at_startup=%d\n", a->check_updates_at_startup);
   for (i = a->nrecent - 1; i >= 0; i--) fprintf(f, "recent=%s\n", a->recent[i]);
   if (a->python[0]) fprintf(f, "python=%s\n", a->python);
+  for (const SliderRange *r = a->slider_ranges; r; r = r->next)
+    if (!strpbrk(r->model, "\r\n"))
+      fprintf(f, "slider=%s\t%.17g\t%.17g\t%s\n", r->name, r->lo, r->hi, r->model);
   fclose(f);
 }
 
 void app_load_settings(App *a) {
-  char path[1100], line[1100];
+  char path[1100], line[1300];
   FILE *f;
   settings_path(path, sizeof path);
   f = app_fopen_utf8(path, "r");
@@ -3142,6 +3210,12 @@ void app_load_settings(App *a) {
     if (strcmp(line, "echo") == 0) a->echo.console = atoi(eq + 1) != 0;
     if (strcmp(line, "recent") == 0) app_add_recent(a, eq + 1);
     if (strcmp(line, "python") == 0) snprintf(a->python, sizeof a->python, "%s", eq + 1);
+    if (strcmp(line, "slider") == 0) {
+      char name[APP_NAME_LEN], model[1024];
+      double lo, hi;
+      if (sscanf(eq + 1, "%63[^\t]\t%lf\t%lf\t%1023[^\r\n]", name, &lo, &hi, model) == 4 &&
+          app_slider_bounds_valid(lo, hi)) remember_range(a, model, name, lo, hi);
+    }
   }
   fclose(f);
   if (a->ui_scale < 0.5f || a->ui_scale > 3.0f) a->ui_scale = 1.0f;

@@ -31,7 +31,14 @@ typedef struct {
 typedef struct {
   double value;
   double lo, hi; /* slider range */
+  bool custom;
 } ParamUI;
+
+typedef struct SliderRange {
+  char model[1024], name[APP_NAME_LEN];
+  double lo, hi;
+  struct SliderRange *next;
+} SliderRange;
 
 typedef struct {
   double *x;     /* one value per state variable */
@@ -52,6 +59,7 @@ typedef struct {
 } FrozenNullclines;
 
 #define APP_MAX_FROZEN_NC 400
+#define APP_FIELD_GRID 21
 
 typedef struct {
   int xvar, yvar; /* indices of state variables */
@@ -61,6 +69,12 @@ typedef struct {
   float *ncx, *ncy;          /* segments (x1,y1,x2,y2) */
   int ncx_n, ncy_n;
   bool nc_dirty;
+  int nc_grid; /* preview resolution while dragging, full resolution on release */
+  bool field_dirty;
+  int field_xvar, field_yvar, field_n;
+  double field_window[4];
+  double field_x[2 * APP_FIELD_GRID * APP_FIELD_GRID];
+  double field_y[2 * APP_FIELD_GRID * APP_FIELD_GRID];
   int grid;
   bool set_window; /* apply win_* to the plot on the next frame */
   double win_xlo, win_xhi, win_ylo, win_yhi;
@@ -456,6 +470,7 @@ typedef struct App {
   char (*cols)[APP_NAME_LEN];
   char (*sets)[APP_NAME_LEN];
   ParamUI *par;
+  SliderRange *slider_ranges; /* custom presentation settings, keyed by model and parameter */
   double *ic;
   bool *plot_col;    /* which columns the time plot shows */
   bool time_missing; /* the model's "only" statement leaves out time */
@@ -575,6 +590,8 @@ void app_refresh_values(App *a);
 
 /* Values */
 bool app_set_param(App *a, int i, double v);
+bool app_slider_bounds_valid(double lo, double hi);
+bool app_set_slider_range(App *a, int i, double lo, double hi, bool automatic);
 bool app_set_ic(App *a, int i, double v);
 bool app_set_option(App *a, const char *name, const char *value);
 bool app_apply_set(App *a, const char *name);
@@ -604,6 +621,8 @@ void app_clear_equilibria(App *a);
    They replace the equilibria shown. */
 bool app_find_equilibria(App *a, int guesses);
 bool app_nullclines(App *a, double xlo, double xhi, double ylo, double yhi);
+bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double yhi, int grid);
+void app_phase_overlays(App *a, const double window[4], bool dragging);
 /* The phase plane's window as shown, else as the model file sets it. */
 bool app_phase_window(App *a, double w[4]);
 bool app_freeze_nullclines(App *a); /* Nullcline > Freeze */

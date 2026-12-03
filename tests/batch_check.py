@@ -7,6 +7,7 @@ numbers as unmodified XPPAUT's batch mode, token for token. With commands it
 runs the app's command language: a file of commands with a Range, AUTO and
 exports must succeed; a failing command stops it with exit status 1.
 """
+import csv
 import re
 import shutil
 import subprocess
@@ -35,6 +36,32 @@ def tokens(path):
 
 with tempfile.TemporaryDirectory() as t:
     tmp = Path(t)
+    # The same control as the Workspace slider: preserve an out-of-range value,
+    # refuse invalid bounds atomically, isolate models, and sample the newest
+    # parameter without changing the saved reference contours.
+    for model in ("first.ode", "second.ode"):
+        (tmp / model).write_text("par gain=0.25\nx'=gain-x\ny'=-y-0.125\n"
+                                 "@ xlo=-1,xhi=1,ylo=-1,yhi=1\ndone\n")
+    r = run(["first.ode", "--keep-going",
+             "-c", "set slider gain 1 2", "-c", "set slider gain 3 2",
+             "-c", "set slider gain nan 2", "-c", "set slider gain 2 2",
+             "-c", "set slider gain -1e308 1e308", "-c", "set slider gain",
+             "-c", "open second.ode", "-c", "set slider gain",
+             "-c", "open first.ode", "-c", "set slider gain",
+             "-c", "nullclines freeze", "-c", "set gain=-0.75",
+             "-c", "export overlays.csv nullclines",
+             "-c", "set slider gain auto"], tmp)
+    ranges = re.findall(r"Slider gain: ([^\r\n]+)", r.stdout, re.I)
+    check(ranges == ["1 to 2 (custom), value 0.25", "1 to 2 (custom), value 0.25",
+                     "0 to 0.5 (automatic), value 0.25", "1 to 2 (custom), value 0.25",
+                     "-1.5 to 0 (automatic), value -0.75"], "slider bounds and model scope: " + str(ranges))
+    with (tmp / "overlays.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    for index, expected in ((0, -0.75), (1, 0.25)):
+        xs = [float(row[col]) for row in rows if float(row["set"]) == index and float(row["nullcline"]) == 1
+              for col in ("x1", "x2")]
+        check(xs and max(abs(x - expected) for x in xs) < 1e-6,
+              "analytic nullcline x = %g in set %s" % (expected, index))
     if sys.platform.startswith("linux") and Path("/dev/full").exists():
         r = run([str(examples / "lecar.ode"), "-c", "save /dev/full"], tmp)
         check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr),

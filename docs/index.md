@@ -11,18 +11,24 @@ title: Home
 
 <h1>XPP Lab</h1>
 
-<p class="xl-tagline">
-Simulate differential equations, explore phase planes and compute
-bifurcation diagrams. XPPAUT's own numerical code and AUTO, in an app for
-Windows, macOS and Linux, and in Python.
-</p>
+<p class="xl-tagline">Simulate differential equations and explore bifurcations
+with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
+
+<nav class="xl-start" aria-label="Browser labs and lessons" markdown>
+
+- [Simulation lab](lab/index.md)
+- [Bifurcation lab](lab/continuation.md)
+- [Build your first model](learn/first-model.md)
+- [Classroom sequence](learn/index.md#classroom-sequence)
+
+</nav>
 
 [Download](install.md){ .md-button .md-button--primary }
 [Get started in 5 minutes](manual/welcome.md){ .md-button }
-[Python](python/quickstart.md){ .md-button }
+[Reference](reference/reference.md){ .md-button }
 
 [Windows](install.md#windows) · [macOS](install.md#macos) ·
-[Linux](install.md#linux) · [Release notes](whats-new.md)
+[Linux](install.md#linux) · [Python quick start](python/quickstart.md) · [Release notes](whats-new.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="images/demo-still.webp">
@@ -103,8 +109,8 @@ Windows, macOS and Linux, and in Python.
 
     ---
 
-    Your `.ode` files load unchanged, the numbers are the same bit for bit,
-    and the two-key commands still work.
+    Open an existing `.ode` file in the desktop app and use the familiar
+    two-key commands.
 
     [Coming from XPPAUT](manual/xppaut.md)
 
@@ -129,9 +135,11 @@ Windows, macOS and Linux, and in Python.
 
 ## Why XPP Lab
 
-- **Your models work.** Any XPPAUT `.ode` file loads unchanged.
-- **The numbers are XPPAUT's.** Every example model is checked bit for bit
-  against unmodified XPPAUT 8.0.
+- **Bring your own model.** Open XPPAUT `.ode` files directly in the desktop app.
+- **Check the numbers.** The native regression suite reproduces 187 trajectory
+  outputs from unmodified XPPAUT 8.0 bit for bit. Ten other fixtures produce
+  no output. The WebAssembly build has a separate
+  [browser trajectory comparison](design/browser.md#full-corpus-on-node).
 - **AUTO without the pain.** No Fortran, no build: continuation runs inside
   the app and from Python.
 - **Made to be learned.** Tutorials, a full reference, and a

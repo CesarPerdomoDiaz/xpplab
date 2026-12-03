@@ -6,6 +6,12 @@ examples: a model you can save and run, what to expect and why, the Python
 that reproduces it, and exercises with worked solutions. They are meant for
 a course, or for self-study with the desktop app open beside the text.
 
+To begin in a browser, [build a first model](first-model.md) and run it in
+the [simulation lab](../lab/index.md). Use the
+[bifurcation lab](../lab/continuation.md) to follow equilibria as a parameter
+changes. The [classroom sequence](#classroom-sequence) connects simulation,
+phase planes and continuation through one neuron model.
+
 The theory follows established textbooks and cites them by chapter and
 section, so that every page can be read next to a book that treats the
 subject in full:

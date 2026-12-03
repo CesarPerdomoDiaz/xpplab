@@ -12,17 +12,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_INPUT = 16, MAX_TOOL = 128 };
+enum { TOOLBOX_MAX_INPUTS = 16, TOOLBOX_MAX_ENTRIES = 128 };
 typedef struct {
   char *id, *package, *version, *url, *reason;
-  char *name[MAX_INPUT], *type[MAX_INPUT];
+  char *name[TOOLBOX_MAX_INPUTS], *type[TOOLBOX_MAX_INPUTS];
   int inputs;
 } Tool;
 
-static Tool tools[MAX_TOOL];
+static Tool tools[TOOLBOX_MAX_ENTRIES];
 static int count, selected = -1;
 static char *catalog;
-static char value[MAX_INPUT][APP_NAME_LEN], argument[MAX_INPUT][2 * APP_NAME_LEN + 2];
+static char value[TOOLBOX_MAX_INPUTS][APP_NAME_LEN], argument[TOOLBOX_MAX_INPUTS][2 * APP_NAME_LEN + 2];
 static char output[65536], status[512], input_path[1200], result_path[1200], model[1024];
 static size_t used;
 static unsigned run_serial;
@@ -53,7 +53,7 @@ static void report(App *a, const char *text, bool error) {
 }
 
 static bool start(App *a, bool list) {
-  const char *args[2 * MAX_INPUT + 20];
+  const char *args[2 * TOOLBOX_MAX_INPUTS + 20];
   char python[1100];
   bool launcher;
   int n = 0;
@@ -144,7 +144,7 @@ static void read_catalog(App *a) {
   while ((line = part(&rest, '\n')) && *line) {
     char *cr = strchr(line, '\r');
     if (cr) *cr = 0;
-    if (count == MAX_TOOL) { report(a, "Too many installed toolbox entries.", true); return; }
+    if (count == TOOLBOX_MAX_ENTRIES) { report(a, "Too many installed toolbox entries.", true); return; }
     Tool *t = &tools[count];
     memset(t, 0, sizeof *t);
     t->id = part(&line, '\t');
@@ -156,7 +156,7 @@ static void read_catalog(App *a) {
     while (line && *line) {
       char *input = part(&line, ' ');
       char *name = part(&input, '=');
-      if (!input || strlen(name) >= APP_NAME_LEN || t->inputs == MAX_INPUT) {
+      if (!input || strlen(name) >= APP_NAME_LEN || t->inputs == TOOLBOX_MAX_INPUTS) {
         t->reason = "Use the CLI for these inputs.";
         break;
       }
@@ -355,7 +355,7 @@ void toolbox_command(App *a, char *rest) {
   if (index < 0) { report(a, "Discover installed toolboxes before selecting an identifier.", true); return; }
   select_tool(a, index);
   Tool *t = &tools[index];
-  bool supplied[MAX_INPUT] = {false};
+  bool supplied[TOOLBOX_MAX_INPUTS] = {false};
   while ((word = strtok(NULL, " \t"))) {
     char *raw = strchr(word, '=');
     int i;

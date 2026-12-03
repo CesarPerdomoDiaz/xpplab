@@ -54,7 +54,7 @@ self.onmessage = async ({ data }) => {
                 if (i === 0) {
                     p.real.fill(NaN);
                     p.imag.fill(NaN);
-                    p.stable = equilibrium.real.every(re => re < 0) ? 1 : 0;
+                    p.newtonReal = equilibrium.real;
                 }
                 points.push(p);
             }

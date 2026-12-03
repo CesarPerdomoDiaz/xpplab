@@ -32,6 +32,21 @@ for (const [name, engine, options, viewport] of [
         page.on("pageerror", e => errors.push(e.message));
         await page.goto(url, { waitUntil: "domcontentloaded" });
         const panel = page.locator(".continuation-lab"), status = panel.getByRole("status");
+        const classified = await page.evaluate(async () => {
+            const { stability } = await import(new URL("../assets/continuation-plot.mjs", location.href));
+            const point = { type: "", periodic: 0, stable: 1, real: [NaN, NaN], imag: [NaN, NaN] };
+            const angle = 0.6;
+            return [
+                stability(point), stability({ ...point, stable: 0 }),
+                stability({ ...point, real: [0, 0], imag: [0, 0] }),
+                stability({ ...point, real: [0.8, 1.000002], imag: [0, 0] }),
+                stability({ ...point, real: [Math.cos(angle), Math.cos(angle)], imag: [Math.sin(angle), -Math.sin(angle)] }),
+                stability({ ...point, real: [1, 1.02], imag: [0, 0] }),
+                stability({ ...point, stable: 0, real: [0.7, 0.8], imag: [0, 0] }),
+                stability({ ...point, newtonReal: [-0.1, -0.5] }),
+            ];
+        });
+        assert.deepEqual(classified, ["unknown", "unknown", "unknown", "marginal", "marginal", "unstable", "stable", "stable"]);
         const model = panel.getByLabel("Lesson", { exact: true }), go = panel.getByRole("button", { name: "Continue equilibria" });
         const special = panel.getByLabel("Saved or special point"), sample = panel.getByLabel("Inspect any sample");
         const limit = panel.getByLabel("Maximum points per branch");

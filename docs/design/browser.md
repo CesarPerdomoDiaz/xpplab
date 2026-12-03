@@ -170,14 +170,16 @@ type. The worker accepts only fixed lesson identifiers. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
 
 The point selector provides the diagram values, extrema and spectra using
-the keyboard. The stability labels use AUTO's signed samples on regular
-measured points. At the starting equilibrium the independent Newton solve
+the keyboard. The stability labels use the measured spectrum. At the
+starting equilibrium the independent Newton solve
 supplies the Jacobian eigenvalues and stability. AUTO's remaining steady
 spectra store $\exp(\lambda)$, while periodic spectra are Floquet
-multipliers. A bifurcation marker is displayed as marginal. A periodic
-restart with no measured spectrum is unknown. A near-unit transverse
-multiplier is displayed as marginal within $10^{-5}$ of unit modulus after
-the neutral phase multiplier has been identified. Download the raw spectra
+multipliers. A measured bifurcation marker is displayed as marginal.
+A restart with no measured spectrum is unknown for both equilibrium and
+periodic branches. A measured equilibrium mode or transverse cycle mode
+within $10^{-5}$ of unit modulus is displayed as marginal when no other
+mode is clearly unstable. The cycle classification excludes the neutral
+phase multiplier. Download the raw spectra
 and inspect neighboring samples when a classification is sensitive.
 
 The public-interface acceptance suite runs all five lessons in Chrome and

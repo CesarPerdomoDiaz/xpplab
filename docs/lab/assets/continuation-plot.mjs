@@ -9,18 +9,24 @@ function append(svg, name, attrs, text) {
 }
 
 export function stability(p) {
-    if (["HB", "LP", "PD", "TR", "BP"].includes(p.type)) return "marginal";
+    // Equilibrium spectra already use exp(lambda), except the independent
+    // Newton eigenvalues at the starting state. Missing restart measurements
+    // cannot be reconstructed from the signed AUTO point number.
+    if (p.newtonReal && !p.newtonReal.every(Number.isFinite)) return "unknown";
+    let moduli = p.newtonReal ? p.newtonReal.map(re => Math.exp(re)) :
+        p.real.map((re, i) => Math.hypot(re, p.imag[i]));
+    if (!moduli.length || !moduli.every(Number.isFinite)) return "unknown";
+    if (!p.periodic && !p.newtonReal && moduli.every(m => m === 0)) return "unknown";
     if (p.periodic) {
-        const moduli = p.real.map((re, i) => Math.hypot(re, p.imag[i]));
-        if (!moduli.every(Number.isFinite)) return "unknown";
         const distances = p.real.map((re, i) => Math.hypot(re - 1, p.imag[i]));
         const phase = distances.indexOf(Math.min(...distances));
         if (distances[phase] >= 1e-4) return "unknown";
-        const transverse = moduli.filter((_, i) => i !== phase);
-        if (transverse.some(m => m > 1 + 1e-5)) return "unstable";
-        if (transverse.some(m => Math.abs(m - 1) < 1e-5)) return "marginal";
+        moduli = moduli.filter((_, i) => i !== phase);
     }
-    return p.stable ? "stable" : "unstable";
+    if (["HB", "LP", "PD", "TR", "BP"].includes(p.type)) return "marginal";
+    if (moduli.some(m => m > 1 + 1e-5)) return "unstable";
+    if (moduli.some(m => Math.abs(m - 1) <= 1e-5)) return "marginal";
+    return "stable";
 }
 
 function axes(svg, xs, ys) {

@@ -309,14 +309,21 @@ static void builder_manage(App *a) {
   igInputText("Name", name, sizeof name, 0, NULL, NULL);
   if (types[selected].rename) igInputText("New name", new_name, sizeof new_name, 0, NULL, NULL);
   igBeginDisabled(!name[0]);
-  bool edited = igButton("Remove", V2(0, 0)) && app_builder_manage(a, types[selected].kind, name, NULL);
+  bool edited = igButton("Remove", V2(0, 0)) && app_builder_manage(a, types[selected].kind, name, NULL, false);
   igEndDisabled();
   if (types[selected].rename) {
     igSameLine(0, -1);
     igBeginDisabled(!name[0] || !new_name[0]);
-    if (igButton("Rename", V2(0, 0))) edited = app_builder_manage(a, types[selected].kind, name, new_name);
+    if (igButton("Rename", V2(0, 0))) edited = app_builder_manage(a, types[selected].kind, name, new_name, false);
     igEndDisabled();
   }
+  if (!strcmp(types[selected].kind, "par")) {
+    igBeginDisabled(!name[0]);
+    if (igButton("Replace uses with value and remove", V2(0, 0)))
+      edited = app_builder_manage(a, "par", name, NULL, true);
+    igEndDisabled();
+  }
+  if (a->builder_refused) TextWrapped(a->builder_engine->api.xppe_error());
   if (edited) {
     name[0] = new_name[0] = '\0';
     igCloseCurrentPopup();
@@ -340,6 +347,8 @@ static void builder_panel(App *a) {
   igSameLine(0, -1);
   builder_manage(a);
   xpp_engine_api *x = &a->builder_engine->api;
+  if (a->builder_refused && !igIsPopupOpen_Str("Manage declarations", 0))
+    TextWrapped(x->xppe_error());
   size_t count = x->xppe_model_items(a->builder);
   size_t rows = 0;
   for (size_t i = 0; i < count && rows < 5; ++i) {

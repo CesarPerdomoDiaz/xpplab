@@ -19,7 +19,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 26
+API_VERSION = 27
 
 OK = 0
 ERR_STATE = -1
@@ -217,6 +217,7 @@ _SIGNATURES = {
                                 ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     "xppe_model_insert": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_char_p], ctypes.c_int),
     "xppe_model_remove": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int, ctypes.c_char_p], ctypes.c_int),
+    "xppe_model_inline_parameter": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_char_p], ctypes.c_int),
     "xppe_model_rename": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int, ctypes.c_char_p,
                             ctypes.c_char_p], ctypes.c_int),
     "xppe_model_edit_expression": ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_size_t,

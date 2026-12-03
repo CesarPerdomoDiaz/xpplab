@@ -267,7 +267,9 @@ Done:
       source undo and redo.
       The desktop offers five [named templates and a blank draft](docs/reference/new.md).
       Structural insertion, guarded removal and whole-token renaming share
-      the same undo history. Removal refuses referenced names. Renaming
+      the same undo history. Removal lists dependent source lines. Parameters
+      can be replaced by their declared value in checked expressions and
+      removed as a single undoable edit. Renaming
       refuses ambiguous or opaque references. A state's explicit initial
       condition changes with its declaration in the same undo step.
       The [first-model tutorial](docs/learn/first-model.md) demonstrates

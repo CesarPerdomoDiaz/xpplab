@@ -59,12 +59,19 @@ static int loaded;      /* a model is loaded and usable */
 static int broken;      /* the engine aborted; the image must be replaced */
 static char *last_log;  /* output of the last call */
 static char last_error[512];
+static const char *source_error;
 
 void xppe_set_error(const char *fmt, const char *arg) {
+  source_error = NULL;
   snprintf(last_error, sizeof last_error, fmt, arg ? arg : "");
 }
 
+void xppe_set_source_error(const char *message) {
+  source_error = message;
+}
+
 void xppe_begin_call(void) {
+  source_error = NULL;
   xpps_capture_reset();
   last_error[0] = '\0';
 }
@@ -75,6 +82,7 @@ void xppe_end_call(void) {
 }
 
 void xppe_mark_broken(void) {
+  source_error = NULL;
   broken = 1;
   loaded = 0;
   snprintf(last_error, sizeof last_error,
@@ -114,7 +122,7 @@ const char *xppe_version(void) { return "XPPAUT 8.0 engine (XPP Lab)"; }
 
 const char *xppe_log(void) { return last_log ? last_log : ""; }
 
-const char *xppe_error(void) { return last_error; }
+const char *xppe_error(void) { return source_error ? source_error : last_error; }
 
 /* ---- Loading ------------------------------------------------------------ */
 

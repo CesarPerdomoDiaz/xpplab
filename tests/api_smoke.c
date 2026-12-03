@@ -166,6 +166,36 @@ static void check_lqr(void) {
   printf("lqr checked\n");
 }
 
+static void check_source_removal(void) {
+  const char source[] = "par k=-2\nx'=k*x\naux y=k^2\ndone\n";
+  const char expected[] = "x'=(-2)*x\naux y=(-2)^2\ndone\n";
+  XppeModelSource *first = NULL, *second = NULL;
+  size_t size;
+  CHECK(xppe_model_parse(source, sizeof source - 1, &first) == XPPE_OK, "parse first draft");
+  CHECK(xppe_model_parse(source, sizeof source - 1, &second) == XPPE_OK, "parse second draft");
+  if (first && second) {
+    CHECK(xppe_model_remove(first, 0, XPPE_SOURCE_PARAMETER, "K") == XPPE_ERR_STATE,
+          "refuse referenced parameter");
+    CHECK(strstr(xppe_error(), "line 2 ") && strstr(xppe_error(), "line 3 "), "report both uses");
+    CHECK(xppe_model_remove(second, 0, XPPE_SOURCE_PARAMETER, "k") == XPPE_ERR_STATE,
+          "second handle owns its own diagnostic");
+    xppe_model_free(first);
+    first = NULL;
+    CHECK(strstr(xppe_error(), "line 3 "), "freeing another source preserves the current diagnostic");
+    CHECK(xppe_model_inline_parameter(second, 1, "k") == XPPE_ERR_STATE &&
+          xppe_model_revision(second) == 0, "stale inline leaves the draft unchanged");
+    CHECK(xppe_model_inline_parameter(second, 0, "k") == 1, "inline parameter");
+    const char *bytes = xppe_model_text(second, &size);
+    CHECK(size == sizeof expected - 1 && !memcmp(bytes, expected, size), "inlined bytes");
+    CHECK(xppe_model_undo(second, 1) == 1, "undo inline");
+    bytes = xppe_model_text(second, &size);
+    CHECK(size == sizeof source - 1 && !memcmp(bytes, source, size),
+          "one undo restores the exact source");
+  }
+  xppe_model_free(first);
+  xppe_model_free(second);
+}
+
 int main(int argc, char **argv) {
   int i, n, rows, rc;
   double v, *col;
@@ -176,6 +206,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   CHECK(xppe_api_version() == XPPE_API_VERSION, "api version");
+  check_source_removal();
 
   rc = xppe_load(argv[1], 0, NULL);
   CHECK(rc == XPPE_OK, "load: %d %s\n%s", rc, xppe_error(), xppe_log());

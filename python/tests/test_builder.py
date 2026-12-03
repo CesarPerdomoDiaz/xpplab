@@ -1,4 +1,5 @@
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -91,6 +92,89 @@ def test_removal_checks_references_without_reading_numeric_exponents_as_symbols(
     with xs.ModelBuilder(b"par start=1\nx'=-x\nx(0)=start\ndone\n") as draft:
         with pytest.raises(xs.EngineError, match="another formula or setting"):
             draft.remove("par", "start")
+
+
+def test_remove_reports_each_dependent_line_and_distinguishes_local_arguments():
+    original = (b"# rate\nparam RATE=-2.5e-1, spare=1\r\n"
+                b"local(rate)=rate+1\nf(y)=y+ra te\nx'=RATE*rate+f(x)\n"
+                b"aux output=R a T E\n@ xp=t,yp=output\ndone\nrate in trailer")
+    with xs.ModelBuilder(original) as draft:
+        with pytest.raises(xs.EngineError) as error:
+            draft.remove("par", "rate")
+        assert "line 3 " not in str(error.value)
+        assert [int(n) for n in re.findall(r"line (\d+)", str(error.value))] == [4, 5, 6]
+        assert draft.source_bytes == original and not draft.undo()
+        with pytest.raises(xs.EngineError, match=r"line 7 "):
+            draft.remove("aux", "output")
+        with pytest.raises(xs.EngineError, match=r"line 5 "):
+            draft.remove("function", "f")
+
+    lines = ["par k=3"] + [f"aux y{i}=k*k" for i in range(160)] + ["done"]
+    with xs.ModelBuilder("\n".join(lines)) as draft:
+        with pytest.raises(xs.EngineError) as error:
+            draft.remove("par", "k")
+        assert [int(n) for n in re.findall(r"line (\d+)", str(error.value))] == list(range(2, 162))
+
+
+@pytest.mark.parametrize("literal", ["-2.5e-1", "+.25E+0"])
+def test_inline_parameter_uses_declared_literal_and_preserves_equations(literal):
+    original = ("# RATE stays here\r\nparam spare=1, RaTe = " + literal + "\r\n"
+                "local(rate)=rate^2\nforce(y)=rA tE^2+y\n"
+                "x'=force(x)-rate*x+local(2)\naux result=rate^2+rate2\n"
+                "par rate2=3\ninit x=1\n@ total=.25,dt=.01\nDoNe\n# rate archive").encode()
+    grouped = b"param spare=1, RaTe = " + literal.encode()
+    value = "(" + literal.lstrip("+") + ")"
+    expected = original.replace(grouped, b"param spare=1").replace(
+        b"rA tE^2", (value + "^2").encode()).replace(
+        b"-rate*x", ("-" + value + "*x").encode()).replace(
+        b"=rate^2+rate2", ("=" + value + "^2+rate2").encode())
+    with xs.ModelBuilder(original) as draft:
+        with draft.model() as model:
+            before = model.run()
+        assert draft.inline_parameter("rAtE")
+        assert draft.source_bytes == expected
+        with draft.model() as model:
+            after = model.run()
+        for col in ("T", "X", "RESULT"):
+            np.testing.assert_array_equal(before[col], after[col])
+        assert draft.undo() and draft.source_bytes == original
+        assert not draft.undo()
+        assert draft.redo() and draft.source_bytes == expected
+
+
+def test_inline_unterminated_last_declaration_and_refused_edit_preserve_history():
+    original = b"x'=k*x\npar k=3"
+    with xs.ModelBuilder(original) as draft:
+        assert draft.inline_parameter("k")
+        assert draft.source_bytes == b"x'=(3)*x\n"
+        assert draft.undo() and draft.source_bytes == original
+        with pytest.raises(xs.EngineError, match="line 1 "):
+            draft.remove("par", "k")
+        assert draft.redo() and draft.source_bytes == b"x'=(3)*x\n"
+
+
+def test_inline_refuses_unsafe_contexts_and_leaves_existing_history_intact():
+    for source, name, reason in [
+        ("par k=1\nx'=k\n#include other.ode\ndone", "k", r"line 3 .*opaque"),
+        ("par k=1\nx'=k\n@ meth=k\ndone", "k", r"line 3 .*requires a name"),
+        ("par k=1\nx'=k(x)\ndone", "k", r"line 2 .*requires a name"),
+        ("par k=1, b=2\nx'=shift(b,-1)\ndone", "k", r"line 2 .*addressed"),
+        ("par k=1\nx'=set(k,2,1)\ndone", "k", r"line 2 .*addressed|line 2 .*uncertain"),
+        ("par t=1\nx'=t\ndone", "T", "non-reserved"),
+        ("par k=1e309\nx'=k\ndone", "k", "finite"),
+        ("par k=1,k=2\nx'=k\ndone", "k", "duplicate"),
+        ("par k=-2\nx'=" + "+".join(["k"] * 270) + "\ndone", "k", "line limit"),
+    ]:
+        with xs.ModelBuilder(source) as draft:
+            with pytest.raises(xs.EngineError, match=reason):
+                draft.inline_parameter(name)
+            assert draft.source_bytes == source.encode()
+            assert not draft.undo()
+
+    with xs.ModelBuilder("par k=1\nx'=k\n#include external.ode\naux y=k\ndone") as draft:
+        with pytest.raises(xs.EngineError) as error:
+            draft.remove("par", "k")
+        assert [int(n) for n in re.findall(r"line (\d+)", str(error.value))] == [2, 3, 4]
 
 
 def test_rename_changes_only_definition_and_matching_references():

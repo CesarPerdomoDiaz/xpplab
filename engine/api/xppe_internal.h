@@ -10,6 +10,8 @@
 int xppe_loaded(void);
 int xppe_require_model(void);
 void xppe_set_error(const char *fmt, const char *arg);
+/* A source handle owns its variable-length diagnostic until its next edit or free. */
+void xppe_set_source_error(const char *message);
 int xppe_same_name(const char *a, const char *b);
 
 /* The engine's work folder (xppe_auto_set_workdir), in ASCII; "" if none. */

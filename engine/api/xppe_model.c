@@ -14,6 +14,7 @@ struct XppeModelSource {
   XppOdeSource *view;
   uint64_t revision;
   Edit *undo, *redo;
+  char *diagnostic;
 };
 
 static int refused(int code, const char *message) {
@@ -57,8 +58,15 @@ int xppe_model_parse(const char *bytes, size_t length, XppeModelSource **out) {
   return XPPE_OK;
 }
 
+static void clear_diagnostic(XppeModelSource *source) {
+  if (source->diagnostic == xppe_error()) xppe_set_error("", NULL);
+  free(source->diagnostic);
+  source->diagnostic = NULL;
+}
+
 void xppe_model_free(XppeModelSource *source) {
   if (!source) return;
+  clear_diagnostic(source);
   clear_history(source->undo);
   clear_history(source->redo);
   xpp_ode_source_free(source->view);
@@ -209,19 +217,35 @@ static const XppOdeKind types[] = {
   [XPPE_SOURCE_FUNCTION] = XPP_ODE_FUNCTION,
 };
 
-int xppe_model_remove(XppeModelSource *source, uint64_t revision, int kind, const char *name) {
+static int remove_declaration(XppeModelSource *source, uint64_t revision, int kind,
+                              const char *name, bool inline_value) {
   if (!source || revision != source->revision) return edit_status(XPP_ODE_EDIT_STALE);
   if ((size_t)kind >= sizeof types / sizeof *types || types[kind] == XPP_ODE_OPAQUE)
     return refused(XPPE_ERR_RANGE, "expected a removable declaration kind");
   XppOdePatch *patch;
-  XppOdeEditResult planned = xpp_ode_remove_patch(source->view, revision, types[kind], name, &patch);
+  clear_diagnostic(source);
+  XppOdeEditResult planned = xpp_ode_remove_patch(source->view, revision, types[kind], name,
+                                                 inline_value, &patch, &source->diagnostic);
+  if (source->diagnostic) {
+    xppe_set_source_error(source->diagnostic);
+    return XPPE_ERR_STATE;
+  }
+  if (planned == XPP_ODE_EDIT_INVALID && inline_value)
+    return refused(XPPE_ERR_RANGE, "expected a non-reserved parameter with a finite numeric literal");
   if (planned == XPP_ODE_EDIT_AMBIGUOUS)
     return refused(XPPE_ERR_STATE, "a duplicate name or an opaque statement prevents removal");
-  if (planned == XPP_ODE_EDIT_REFERENCED)
-    return refused(XPPE_ERR_STATE, "another formula or setting refers to this declaration");
+
   if (planned == XPP_ODE_EDIT_NOT_FOUND)
     return refused(XPPE_ERR_NAME, "no declaration of that kind and name");
   return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
+}
+
+int xppe_model_remove(XppeModelSource *source, uint64_t revision, int kind, const char *name) {
+  return remove_declaration(source, revision, kind, name, false);
+}
+
+int xppe_model_inline_parameter(XppeModelSource *source, uint64_t revision, const char *name) {
+  return remove_declaration(source, revision, XPPE_SOURCE_PARAMETER, name, true);
 }
 
 int xppe_model_rename(XppeModelSource *source, uint64_t revision, int kind,

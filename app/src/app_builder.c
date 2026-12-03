@@ -40,6 +40,7 @@ bool app_builder_sync(App *a) {
   a->builder = draft;
   snprintf(a->builder_path, sizeof a->builder_path, "%s", a->model_path);
   a->builder_echo = false;
+  a->builder_refused = false;
   return true;
 }
 
@@ -75,6 +76,7 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
     echo_end(a);
     return false;
   }
+  a->builder_refused = false;
   if (outer) {
     echo_source(a);
     if (inserting) {
@@ -140,7 +142,8 @@ bool app_builder_insert(App *a, const char *declaration) {
   return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, 0, declaration, true);
 }
 
-bool app_builder_manage(App *a, const char *kind, const char *name, const char *replacement) {
+bool app_builder_manage(App *a, const char *kind, const char *name, const char *replacement,
+                        bool inline_value) {
   static const char *const kinds[] = {
     [XPPE_SOURCE_DIFFERENTIAL] = "ode", [XPPE_SOURCE_MAP] = "map", [XPPE_SOURCE_FIXED] = "fixed",
     [XPPE_SOURCE_AUXILIARY] = "aux", [XPPE_SOURCE_PARAMETER] = "par", [XPPE_SOURCE_INITIAL] = "init",
@@ -156,9 +159,10 @@ bool app_builder_manage(App *a, const char *kind, const char *name, const char *
     return false;
   }
   if (!app_builder_sync(a)) return false;
-  if (replacement && *name) {
-    size_t old = strlen(name), next = strlen(replacement);
-    if (old >= APP_NAME_LEN || next >= APP_NAME_LEN) {
+  if ((replacement || inline_value) && *name) {
+    /* XPPAUT accepts up to 39 bytes of numeric literal, surrounded by parentheses. */
+    size_t old = strlen(name), next = inline_value ? 41 : strlen(replacement);
+    if (old >= APP_NAME_LEN || (!inline_value && next >= APP_NAME_LEN)) {
       app_status(a, "The declaration name is too long.");
       return false;
     }
@@ -169,12 +173,17 @@ bool app_builder_manage(App *a, const char *kind, const char *name, const char *
   xpp_engine_api *x = &a->builder_engine->api;
   bool outer = echo_begin(a);
   uint64_t revision = x->xppe_model_revision(a->builder);
-  int rc = replacement ? x->xppe_model_rename(a->builder, revision, index, name, replacement)
-                       : x->xppe_model_remove(a->builder, revision, index, name);
+  int rc;
+  if (inline_value) rc = x->xppe_model_inline_parameter(a->builder, revision, name);
+  else if (replacement) rc = x->xppe_model_rename(a->builder, revision, index, name, replacement);
+  else rc = x->xppe_model_remove(a->builder, revision, index, name);
+  a->builder_refused = rc < 0;
   if (rc > 0 && outer) {
     char old[2500], next[2500];
     echo_source(a);
-    if (replacement)
+    if (inline_value)
+      echo_line(a, "b.inline_parameter(%s)", echo_str(name, old, sizeof old));
+    else if (replacement)
       echo_line(a, "b.rename(\"%s\", %s, %s)", kinds[index], echo_str(name, old, sizeof old),
                 echo_str(replacement, next, sizeof next));
     else

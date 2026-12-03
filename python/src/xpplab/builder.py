@@ -286,6 +286,16 @@ class ModelBuilder:
             raise ValueError("the declaration name contains a NUL byte")
         return self._command("xppe_model_remove", _KINDS.index(kind), name.encode("utf-8"))
 
+    def inline_parameter(self, name: str) -> bool:
+        """Replace references with the parameter's declared value and remove it.
+
+        The action preserves the surrounding source and can be undone in one
+        step. Opaque statements and uses that need a name raise EngineError.
+        """
+        if "\0" in name:
+            raise ValueError("the parameter name contains a NUL byte")
+        return self._command("xppe_model_inline_parameter", name.encode("utf-8"))
+
     def rename(self, kind: str, name: str, new_name: str) -> bool:
         r"""Rename a definition and the references the builder can identify.
 

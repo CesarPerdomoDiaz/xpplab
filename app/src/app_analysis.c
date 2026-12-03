@@ -15,7 +15,8 @@ static const char *tool_names[AN_COUNT] = {
     "Spectrum",    "Fourier series", "Histogram",      "2-D histogram",
     "Correlation", "Statistics",     "Phase response", "H function",
     "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons",
-    "Phase of a point", "Phase reduction", "Synchronization comparison", "Detuned phase locks"};
+    "Phase of a point", "Phase reduction", "Synchronization comparison", "Detuned phase locks",
+    "Installed toolboxes"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -1965,6 +1966,10 @@ static bool analysis_run(App *a, bool outer);
 bool app_analysis_run(App *a) {
   bool outer, ok;
   if (!a->model_ok) return false;
+  if (a->an.tool == AN_TOOLBOX) {
+    app_status(a, "Select a toolbox and choose Activate and run.");
+    return false;
+  }
   if (a->an.tool == AN_ISOCHRONS)
     return app_isochrons(a, a->an.iso_count, a->an.iso_length);
   if (a->an.tool == AN_PHASE)

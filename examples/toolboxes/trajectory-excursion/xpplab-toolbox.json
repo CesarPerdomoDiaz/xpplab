@@ -1,5 +1,6 @@
 {
   "api": 1,
+  "trajectory_only": true,
   "id": "trajectory-excursion",
   "xpplab_min": "0.3.0",
   "xpplab_before": "0.4.0",

@@ -7,7 +7,9 @@ from dataclasses import dataclass, field, replace
 from importlib import metadata
 import json
 import math
+import os
 import re
+import sys
 
 import numpy as np
 
@@ -31,6 +33,8 @@ class InstalledToolbox:
     columns: tuple[str, ...]
     diagnostic: str | None
     _entry: metadata.EntryPoint = field(repr=False)
+    trajectory_only: bool = False
+    project_url: str = ""
 
     def activate(self):
         """Explicitly import this toolbox's entry point into this process."""
@@ -130,23 +134,35 @@ def _load_manifest(dist, entry, installed_version):
         not isinstance(name, str) or not name.isidentifier() for name in columns
     ) or len(set(columns)) != len(columns):
         raise ValueError("expected unique result column names")
-    return tuple(inputs.items()), tuple(columns)
+    trajectory_only = doc.get("trajectory_only", False)
+    if type(trajectory_only) is not bool:
+        raise ValueError("trajectory_only must be a boolean")
+    return tuple(inputs.items()), tuple(columns), trajectory_only
 
 
 def discover(*, distributions=None, installed_version=__version__):
     """Inspect installed distribution metadata without importing the toolboxes."""
     toolboxes = []
-    for dist in metadata.distributions() if distributions is None else distributions:
+    if distributions is None:
+        # python -m includes the current directory; PYTHONPATH may include
+        # the same directory again. One installed wheel is still one entry.
+        paths = dict.fromkeys(os.path.normcase(os.path.realpath(p)) for p in sys.path if isinstance(p, str))
+        distributions = metadata.distributions(path=paths)
+    for dist in distributions:
         for entry in dist.entry_points:
             if entry.group != GROUP:
                 continue
             try:
-                inputs, columns = _load_manifest(dist, entry, installed_version)
+                inputs, columns, trajectory_only = _load_manifest(dist, entry, installed_version)
                 diagnostic = None
             except (OSError, ValueError) as error:
-                inputs, columns, diagnostic = (), (), str(error)
+                inputs, columns, trajectory_only, diagnostic = (), (), False, str(error)
+            links = dist.metadata.get_all("Project-URL") or []
+            project_url = next((link.partition(",")[2].strip() for link in links if "," in link),
+                               dist.metadata.get("Home-page", ""))
             toolboxes.append(InstalledToolbox(entry.name, dist.metadata.get("Name", ""),
-                                              dist.version, inputs, columns, diagnostic, entry))
+                                              dist.version, inputs, columns, diagnostic, entry,
+                                              trajectory_only, project_url))
     counts = Counter(tool.identifier for tool in toolboxes)
     return tuple(sorted((replace(tool, diagnostic=f"duplicate toolbox identifier {tool.identifier!r}")
                          if counts[tool.identifier] > 1 else tool for tool in toolboxes),

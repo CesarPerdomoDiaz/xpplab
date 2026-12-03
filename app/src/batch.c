@@ -47,6 +47,10 @@ void ui_console_prefill(App *a, const char *text) {
 }
 void ui_apply_theme(App *a) { (void)a; }
 static void needs_window(App *a) { app_log(a, "error: this needs the app's window"); }
+void toolbox_command(App *a, char *rest) {
+  (void)rest;
+  app_log(a, "error: use python -m xpplab.toolbox list or run for command-line toolbox analysis");
+}
 void ui_dialog_open(App *a) { needs_window(a); }
 void ui_dialog_save_as(App *a) { needs_window(a); }
 void ui_dialog_export_csv(App *a) { needs_window(a); }

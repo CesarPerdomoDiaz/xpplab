@@ -74,17 +74,34 @@ in a new process. Discovery read the manifest before importing the module.
 The runner validates inputs and the named numerical table. Replay
 checks both the XPP Lab and the toolbox distribution versions.
 
-The demonstration covers the Python workflow. The desktop Analysis menu,
-worker process and settings integration remain open. The draft index
-in `examples/toolboxes/index.json` lists the source example. It is a
-review record for developers and has no install or activation behavior.
+An installed package can declare `"trajectory_only": true` to accept a
+snapshot exposing `last_run()`. The desktop discovers those analyses in the
+selected console interpreter, displays package versions and compatibility
+diagnostics, and activates the chosen action in a cancellable worker. A
+completed native table uses the existing Analysis plot and CSV export.
+Every activation is explicit. Full-model analyses can use the CLI.
+
+The second reference, **oscillator-returns**, interpolates crossings of an
+oriented section and reports the time between returns. Its regression
+compares both directions with the analytic period and section times of
+`x'' = -4x`, and covers sampled tangencies, exact hits and plateaus.
+See the [desktop and CLI workflow](../reference/toolbox.md).
+
+The [reference index](https://cesarperdomodiaz.github.io/xpplab/toolboxes/index.json)
+ships with the documentation as a copy of `examples/toolboxes/index.json`.
+**Reference packages** opens its manual entry in the app. Each entry names a
+specific version, repository, licence, source, documentation and compatible
+toolbox and XPP Lab versions.
 
 ## Index and development order
 
-Host an optional, reviewed list on GitHub Pages. An entry supplies the
-distribution name, repository, documentation, licence, and compatible
-toolbox and XPP Lab versions. The app displays the list for discovery.
-Installation uses the existing explicit package command.
+To propose or update an entry, open a software PR changing the source index.
+Include a reproducible installation, an analytic or independently verified
+result, and a fresh-process replay. Reviewers check those artifacts, the
+wheel's manifest, licence, public source and advertised compatibility before
+merging. When a listing is broken or withdrawn, open a PR removing its entry
+and document the affected version. The next documentation build carries the
+change. Local installation and activation are explicit user actions.
 
 1. Define and test manifest discovery in the console. Test missing,
    disabled, duplicated and incompatible entries without importing them.
@@ -92,5 +109,6 @@ Installation uses the existing explicit package command.
    excursion package and a package that reports an error.
 3. Add the Analysis action, export and session replay. Test clean
    Python runtimes, a saved script and exact CSV reproduction.
-4. Publish the static index after documenting review and removal of
-   entries. Test that the app still uses installed toolboxes offline.
+4. The documentation build exports the static index. Future work can add
+   third-party entries through the review process and additional native
+   adapters for full-model actions.

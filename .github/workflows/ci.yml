@@ -156,13 +156,19 @@ jobs:
       - run: |
           cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF -DXPPS_FETCH_SDL3=ON \
                 -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          cmake --build build --target xpplab
+          cmake --build build --target xpplab-data
       - name: The app starts under a virtual display and renders
         run: |
           cd build/app
-          xvfb-run -a ./xpplab examples/lecar.ode --cmd "auto steady iapp" --screenshot shot.bmp --frames 10 || true
-          cat shot.bmp.err 2>/dev/null || true
+          xvfb-run -a ./xpplab examples/lecar.ode --cmd "auto steady iapp" --log smoke.log --screenshot shot.bmp --frames 10
+          grep -F 'Loaded lecar.ode:' smoke.log
           test -s shot.bmp
+      - name: Run a desktop toolbox and replay its exported trajectory analysis
+        run: |
+          python3 -m venv build/toolbox-env
+          build/toolbox-env/bin/python -m pip install numpy
+          XPPLAB_ENGINE="$PWD/build/engine/libxppe.so" xvfb-run -a \
+            build/toolbox-env/bin/python tests/toolbox_workflow.py build/app/xpplab
       - name: If the app crashed, show where (gdb, valgrind)
         if: failure()
         run: |

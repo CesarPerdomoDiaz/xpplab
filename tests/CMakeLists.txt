@@ -140,6 +140,9 @@ endif()
 
 if(Python3_FOUND AND TARGET xpplab)
   # Python drives the running app through its local channel.
+  add_test(NAME app_toolbox_workflow
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/toolbox_workflow.py $<TARGET_FILE:xpplab>)
+  set_tests_properties(app_toolbox_workflow PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
   add_test(NAME app_channel
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/channel_check.py
             $<TARGET_FILE:xpplab> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode/lecar.ode)

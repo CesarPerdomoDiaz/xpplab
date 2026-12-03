@@ -1,38 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { autoCase, checkContinuation, readDiagram, readSpectra } from './auto_cases.mjs';
 
-const [native, moduleFile, model, report] = process.argv.slice(2).map(path => resolve(path));
-if (!report) throw Error('usage: compare_auto.mjs NATIVE MODULE MODEL REPORT');
+const [native, moduleFile, model, report] = process.argv.slice(2, 6).map(path => resolve(path));
+if (!report) throw Error('usage: compare_auto.mjs NATIVE MODULE MODEL REPORT [lecar|period_doubling|torus]');
+const fixture = autoCase(process.argv[6]);
+await mkdir(dirname(report), {recursive: true});
 const work = await mkdtemp(join(tmpdir(), 'xpplab-wasm-auto-'));
-
-function readDiagram(text) {
-  const rows = text.trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
-  if (!rows.every(row => row.length === 9 && row.every(Number.isFinite))) {
-    throw Error('A diagram contains an incomplete or nonfinite row');
-  }
-  return rows;
-}
-
-function readSpectra(text, diagram) {
-  const rows = text.trim().split('\n');
-  if (rows.length !== diagram.length) throw Error('Spectrum and diagram lengths differ');
-  return rows.map((line, i) => {
-    const [branch, point, ...components] = line.trim().split(/\s+/);
-    if (+branch !== diagram[i][0] || +point !== diagram[i][1] || components.length !== 4) {
-      throw Error(`Invalid spectrum for Morris–Lecar diagram row ${i + 1}`);
-    }
-    // AUTO stores each start before it computes a spectrum for that point.
-    if (Math.abs(+point) === 1 && components.every(x => /^[-+]?nan$/i.test(x))) return null;
-    const values = components.map(Number);
-    if (Math.abs(+point) === 1 || !values.every(Number.isFinite)) {
-      throw Error(`Unexpected spectrum at branch ${branch}, point ${point}`);
-    }
-    return [[values[0], values[1]], [values[2], values[3]]];
-  });
-}
 
 // Compare the native and WebAssembly paths in continuation order. A different
 // label number, a different stability flag, and a different orbit are distinct.
@@ -59,10 +37,10 @@ function compareBranch(native, wasm) {
 }
 
 try {
-  const lecar = await readFile(model);
-  await writeFile(join(work, 'lecar.ode'), lecar);
+  const source = await readFile(model);
+  await writeFile(join(work, fixture.args[0]), source);
   const startNative = performance.now();
-  const nativeLog = execFileSync(native, ['lecar.ode', 'iapp', 'hopf', 'native.dat', 'native.spectra'], {
+  const nativeLog = execFileSync(native, fixture.args, {
     cwd: work, encoding: 'utf8', timeout: 15000,
   });
   const nativeMs = performance.now() - startNative;
@@ -75,24 +53,25 @@ try {
     print: text => messages.push(text),
     printErr: text => messages.push(text),
   });
-  engine.FS.writeFile('/lecar.ode', lecar);
+  engine.FS.writeFile(fixture.args[0], source);
   const startWasm = performance.now();
-  const code = engine.callMain(['lecar.ode', 'iapp', 'hopf', 'wasm.dat', 'wasm.spectra']);
+  const code = engine.callMain(fixture.args);
   const wasmMs = performance.now() - startWasm;
+  if (code) throw Error(`AUTO WebAssembly exited with ${code}: ${messages.slice(-5).join('\n')}`);
 
-  const nativeText = await readFile(join(work, 'native.dat'), 'utf8');
-  const wasmText = engine.FS.readFile('/wasm.dat', { encoding: 'utf8' });
-  await writeFile(join(dirname(report), 'auto-native.dat'), nativeText);
-  await writeFile(join(dirname(report), 'auto-wasm.dat'), wasmText);
-  const a = readDiagram(nativeText), b = readDiagram(wasmText);
+  const nativeOutput = {}, wasmOutput = {};
+  for (const [field, extension] of Object.entries(fixture.files)) {
+    const file = `branch.${extension}`;
+    nativeOutput[field] = await readFile(join(work, file), 'utf8');
+    wasmOutput[field] = engine.FS.readFile(file, {encoding: 'utf8'});
+    await writeFile(join(dirname(report), `auto-native.${extension}`), nativeOutput[field]);
+    await writeFile(join(dirname(report), `auto-wasm.${extension}`), wasmOutput[field]);
+  }
+  const a = readDiagram(nativeOutput.diagram), b = readDiagram(wasmOutput.diagram);
   const branch = (rows, periodic) => rows.filter(row => (row[0] < 0) === periodic);
   const periodicComparison = compareBranch(branch(a, true), branch(b, true));
-  const nativeSpectra = await readFile(join(work, 'native.spectra'), 'utf8');
-  const wasmSpectra = engine.FS.readFile('/wasm.spectra', { encoding: 'utf8' });
-  await writeFile(join(dirname(report), 'auto-native.spectra'), nativeSpectra);
-  await writeFile(join(dirname(report), 'auto-wasm.spectra'), wasmSpectra);
-  const nativeModes = readSpectra(nativeSpectra, a);
-  const wasmModes = readSpectra(wasmSpectra, b);
+  const nativeModes = readSpectra(nativeOutput.spectra, a, fixture);
+  const wasmModes = readSpectra(wasmOutput.spectra, b, fixture);
   const difference = periodicComparison.disagreements.stable;
   if (difference) {
     difference.nativeMultipliers = nativeModes[a.indexOf(difference.native)];
@@ -109,6 +88,8 @@ try {
       return Math.abs(value - other) / Math.max(1, Math.abs(value), Math.abs(other));
     })))) : null;
   const result = {
+    fixture: fixture.name,
+    modelSha256: createHash('sha256').update(source).digest('hex'),
     nativeRows: a.length,
     wasmRows: b.length,
     nativePeriodicRows: periodic[0],
@@ -128,8 +109,8 @@ try {
   await writeFile(report, JSON.stringify(result, null, 2) + '\n');
   const { nativeLog: _nativeLog, wasmLog: _wasmLog, ...summary } = result;
   console.log(JSON.stringify(summary, null, 2));
-  if ((code ?? 0) !== 0 || !finite || !periodic.every(count => count === 2000) ||
-      a.length !== 2049 || b.length !== 2049) throw Error('Incomplete Morris–Lecar continuation');
+  checkContinuation(a, fixture);
+  checkContinuation(b, fixture);
 } finally {
   await rm(work, { recursive: true, force: true });
 }

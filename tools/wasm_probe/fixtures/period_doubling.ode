@@ -1,0 +1,15 @@
+# Four-dimensional autonomous flip benchmark. On the primary orbit
+# x+i*y=sqrt(a)*exp(i*t). In coordinates rotating at half that speed,
+# the transverse growth rates are -0.4+sqrt(a) and -0.4-sqrt(a).
+# The frame reverses after one primary period, giving two negative multipliers.
+par a=-.1
+rad=a-x*x-y*y
+dec=-.4-u*u-v*v
+x'=rad*x-y
+y'=x+rad*y
+u'=dec*u-.5*v+x*u+y*v
+v'=.5*u+dec*v+y*u-x*v
+init x=0,y=0,u=0,v=0
+@ ds=.012,dsmax=.025,parmin=-.12,parmax=.30,nmax=100,npr=100
+@ ntst=40,ncol=4,epsl=1e-8,epsu=1e-8,epss=1e-7
+done

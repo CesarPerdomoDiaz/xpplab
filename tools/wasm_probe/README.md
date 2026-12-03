@@ -94,3 +94,43 @@ to the starting state and minimum voltage. Each real browser worker
 must reproduce the Node WebAssembly diagram and spectrum
 files exactly. An ordinal difference can persist when the two engines
 sample different sides of a fold. The probe remains experimental.
+
+## Period doubling and torus bifurcations
+
+Two four-state fixtures exercise the general Floquet solver, starting from
+the first Hopf point. Both have a circular primary orbit with $T=2\pi$,
+radius $r=\sqrt a$, and phase and radial multipliers $1$ and $e^{-2aT}$.
+
+- In `fixtures/period_doubling.ode` a rotating transverse frame reverses
+  after one clock period. Its two multipliers are $-e^{(-0.4\pm r)T}$.
+  At `a = 0.16` one crosses −1. The probe switches branches at AUTO's PD
+  label and imports the endpoint orbit through XPPAUT. The check compares
+  its time series with the predicted half-frequency motion and its
+  transverse radius $\sqrt{r-0.4}$.
+- In `fixtures/torus.ode` the transverse multipliers are
+  $e^{(a-0.2\pm i(\sqrt{2}-1))T}$. At `a = 0.20` they cross the unit
+  circle together. Native and WebAssembly time integrations sample the
+  same clock section below and above this event. Above it, the secondary
+  oscillator settles to the predicted radius and advances by
+  $\sqrt{2}-1$ turns on each return.
+
+With the same builds and browser dependencies as above, run:
+
+```sh
+for fixture in period_doubling torus; do
+  model="tools/wasm_probe/fixtures/$fixture.ode"
+  out="build/auto-secondary/$fixture"
+  node tools/wasm_probe/compare_auto.mjs build/native/auto_probe build/web/auto_probe.mjs "$model" "$out/auto-qualification.json" "$fixture"
+  node tools/wasm_probe/check_auto_workers.mjs build/web/auto_probe.mjs "$model" "$out" build/auto-browsers "$out" "$fixture"
+done
+python tools/wasm_probe/check_secondary_orbits.py build/auto-secondary \
+  --native-cli build/native-cli/cli/xppaut-headless --wasm-cli build/web/xppaut-node.mjs \
+  --output build/auto-secondary/validation.json
+```
+
+The report records the crossing, the adjacent ordinary samples and the
+largest multiplier error on each branch. The browser outputs must match
+Node's WebAssembly diagram, spectra and any stored doubled orbit byte for
+byte. Each platform's measured spectra are checked separately against the
+analytic model. At the bifurcation itself the critical multiplier is
+marginal, so the sign check uses the ordinary samples on both sides.

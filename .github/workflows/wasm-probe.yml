@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       probe_auto:
-        description: Compare experimental Morris-Lecar AUTO continuation
+        description: Validate planar and higher-dimensional AUTO continuation
         type: boolean
         default: false
   push:
@@ -24,6 +24,10 @@ on:
       - 'tests/auto_smoke.c'
       - 'tools/wasm_probe/*auto*'
       - 'tools/wasm_probe/check_orbit_stability.py'
+      - 'tools/wasm_probe/check_secondary_orbits.py'
+      - 'tools/wasm_probe/period_doubling.py'
+      - 'tools/wasm_probe/torus.py'
+      - 'tools/wasm_probe/fixtures/*.ode'
       - 'tools/wasm_probe/CMakeLists.txt'
 
 permissions:
@@ -104,6 +108,20 @@ jobs:
           build/auto-browsers/node_modules/.bin/playwright install --with-deps firefox
           node tools/wasm_probe/check_auto_workers.mjs build/web/auto_probe.mjs engine/xppaut/ode/lecar.ode \
             build build/auto-browsers build/auto-browser-check
+      - name: Validate period doubling and torus bifurcations
+        if: inputs.probe_auto || github.event_name == 'pull_request'
+        run: |
+          for fixture in period_doubling torus; do
+            model="tools/wasm_probe/fixtures/$fixture.ode"
+            out="build/auto-secondary/$fixture"
+            node tools/wasm_probe/compare_auto.mjs build/native/auto_probe build/web/auto_probe.mjs \
+              "$model" "$out/auto-qualification.json" "$fixture"
+            node tools/wasm_probe/check_auto_workers.mjs build/web/auto_probe.mjs "$model" \
+              "$out" build/auto-browsers "$out" "$fixture"
+          done
+          build/auto-oracle/bin/python tools/wasm_probe/check_secondary_orbits.py build/auto-secondary \
+            --native-cli build/native-cli/cli/xppaut-headless --wasm-cli build/web/xppaut-node.mjs \
+            --output build/auto-secondary/validation.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -121,3 +139,4 @@ jobs:
             build/auto-wasm.spectra
             build/auto-orbits.json
             build/auto-browser-check/
+            build/auto-secondary/

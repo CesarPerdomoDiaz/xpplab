@@ -5,6 +5,9 @@ initial state or a parameter, then compare the time series and phase
 portrait. Download the exact model and settings to reproduce a run in
 the desktop application.
 
+To follow equilibria or periodic orbits as a parameter changes, open the
+[bifurcation laboratory](continuation.md).
+
 <section id="xpplab-browser" aria-label="XPP Lab simulator">
   <form class="lab-controls">
     <label for="lab-model">Model</label>

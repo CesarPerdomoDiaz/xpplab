@@ -1,0 +1,12 @@
+.continuation-lab details, .continuation-lab .lab-actions { margin-block: 0.8rem; }
+.continuation-lab summary { cursor: pointer; font-weight: 600; }
+.continuation-lab svg { width: 100%; max-height: 21rem; display: block; color: var(--md-default-fg-color); }
+.continuation-lab figure { display: block; width: 100%; }
+.continuation-lab svg text { fill: currentColor; font: 14px sans-serif; }
+.continuation-lab .branch { stroke: currentColor; fill: none; stroke-width: 1.8; }
+.continuation-lab .unstable { stroke-dasharray: 6 3; }
+.continuation-lab .unknown, .continuation-lab .marginal { stroke-dasharray: 1 4; stroke-linecap: round; }
+.continuation-lab .axis { stroke: currentColor; fill: none; opacity: .6; }
+.continuation-lab .marker { fill: var(--md-default-bg-color); stroke: currentColor; }
+.continuation-lab .selection { fill: none; stroke: var(--md-typeset-a-color); stroke-width: 2.5; }
+.continuation-lab pre { white-space: pre-wrap; overflow-wrap: anywhere; }

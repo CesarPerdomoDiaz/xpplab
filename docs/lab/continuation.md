@@ -1,0 +1,59 @@
+# Bifurcation laboratory
+
+Follow equilibria and periodic orbits as a parameter changes. This experimental
+lab runs the XPPAUT continuation engine on your device. Each lesson starts with
+an equilibrium and offers the branch restarts qualified for that model.
+
+<section id="xpplab-browser" class="continuation-lab" aria-label="Bifurcation laboratory">
+  <form class="lab-controls" id="continuation-form">
+    <label for="auto-model">Lesson</label><select id="auto-model" name="model"></select>
+    <p id="lesson-guide"></p>
+    <div class="lab-fields">
+      <div><label for="auto-par">Continuation parameter</label><select id="auto-par" name="parameter"></select></div>
+      <div><label for="auto-init">Starting equilibrium</label><select id="auto-init" name="seed"></select></div>
+    </div>
+    <details><summary>Numerical settings</summary>
+      <label>Maximum points per branch <input name="limit" type="number" step="1" min="8" required></label>
+      <label for="auto-step">Initial step</label><select name="step" id="auto-step"></select>
+      <p>AUTO adapts the step as it follows the branch. Increasing the point budget can bring another bifurcation into reach. The model supplies the mesh and tolerances.</p>
+    </details>
+    <div class="lab-actions">
+      <button type="submit" class="md-button md-button--primary">Continue equilibria</button>
+      <button type="button" class="md-button" data-cancel disabled>Cancel</button>
+    </div>
+  </form>
+  <p role="status" aria-live="polite">Choose a lesson and continue its equilibria.</p>
+  <div id="auto-results" hidden>
+    <h2>Branch diagram</h2>
+    <p data-seed></p>
+    <label for="auto-variable">Diagram variable</label><select id="auto-variable" data-variable></select>
+    <figure><figcaption data-diagram-caption></figcaption><svg data-diagram role="img" aria-label="Bifurcation diagram"></svg></figure>
+    <p>Solid curves show stable samples, dashed curves show unstable samples and dotted curves have unknown or marginal stability. Periodic curves show the maximum and minimum over a cycle. The numbers identify saved points.</p>
+    <div class="lab-fields">
+      <div><label for="auto-special">Saved or special point</label><select id="auto-special" data-special></select></div>
+      <div><label for="auto-sample">Inspect any sample</label><select id="auto-sample" data-sample></select></div>
+    </div>
+    <p data-detail></p>
+    <p data-spectrum></p>
+    <button class="md-button md-button--primary" data-restart hidden>Continue selected point</button>
+    <div data-orbit-panel hidden>
+      <h3>Periodic orbit</h3>
+      <label for="auto-orbit-variable">Orbit variable</label><select id="auto-orbit-variable" data-orbit-variable></select>
+      <figure><figcaption data-orbit-caption></figcaption><svg data-orbit role="img" aria-label="Selected orbit over one period"></svg></figure>
+      <div class="lab-actions"><button class="md-button" data-download="orbit">Export orbit CSV</button></div>
+    </div>
+    <h2>Reproduce this diagram</h2>
+    <div class="lab-actions">
+      <button class="md-button" data-download="model">Download model</button>
+      <button class="md-button" data-download="settings">Export settings JSON</button>
+      <button class="md-button" data-download="diagram">Export diagram CSV</button>
+    </div>
+    <details><summary>Desktop workflow</summary><p>Open the downloaded model and enter these commands in the command window. Select the corresponding physical point if the desktop build assigns a different label.</p><pre data-desktop></pre></details>
+    <details><summary>Python workflow</summary><p>Run from the directory containing the downloaded model. The diagram contains every sample. The orbit uses AUTO's stored collocation mesh.</p><pre data-python></pre></details>
+  </div>
+</section>
+<link rel="stylesheet" href="../assets/lab.css">
+<link rel="stylesheet" href="../assets/continuation.css">
+<script type="module" src="../assets/continuation.mjs"></script>
+
+[Run a time-domain simulation](index.md) · [Read the continuation qualification](../design/browser.md)

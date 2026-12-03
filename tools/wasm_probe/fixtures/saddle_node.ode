@@ -1,0 +1,8 @@
+# Saddle-node normal form with a horizontal translation b.
+par a=-.16,b=0
+x'=a+(x-b)^2
+y'=-y
+init x=-.4,y=0
+@ ds=.012,dsmin=.00001,dsmax=.025,parmin=-.25,parmax=.25,nmax=100,npr=100
+@ epsl=1e-8,epsu=1e-8,epss=1e-7
+done

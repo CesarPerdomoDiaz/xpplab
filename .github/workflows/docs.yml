@@ -47,3 +47,23 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  verify-deployment:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exercise the deployed continuation lessons
+        run: |
+          npm install --prefix build/lab-test playwright@1.58.0 axe-core@4.11.1
+          build/lab-test/node_modules/.bin/playwright install --with-deps firefox
+          url=https://cesarperdomodiaz.github.io/xpplab/dev/lab/continuation/
+          curl --fail --retry 8 --retry-all-errors --retry-delay 4 --output /dev/null "$url"
+          node tools/wasm_probe/check_continuation_lab.mjs "$url" build/lab-test build/hosted-continuation
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hosted-continuation
+          path: build/hosted-continuation/

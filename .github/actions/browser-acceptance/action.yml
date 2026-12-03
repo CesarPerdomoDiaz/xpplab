@@ -24,8 +24,8 @@ runs:
         "$sdk/emsdk" activate 4.0.20
         source "$sdk/emsdk_env.sh"
         emcmake cmake -S tools/wasm_probe -B build/lab-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
-        cmake --build build/lab-wasm --target lab_engine
-        cp build/lab-wasm/lab_engine.mjs build/lab-wasm/lab_engine.wasm build/site/lab/assets/
+        cmake --build build/lab-wasm --target lab_engine lab_auto
+        cp build/lab-wasm/{lab_engine,lab_auto}.{mjs,wasm} build/site/lab/assets/
     - name: Test the built lab in Chrome and Firefox
       shell: bash
       run: |
@@ -39,6 +39,8 @@ runs:
           sleep 1
         done
         node tools/wasm_probe/check_lab.mjs http://127.0.0.1:8765/lab/ build/lab-test build/lab-check
+        node tools/wasm_probe/check_continuation_lab.mjs http://127.0.0.1:8765/lab/continuation/ build/lab-test build/lab-check
+        python tools/wasm_probe/compare_continuation_exports.py build/lab-check
         python tools/wasm_probe/compare_map_exports.py build/lab-check
     - uses: actions/upload-artifact@v7
       if: always()

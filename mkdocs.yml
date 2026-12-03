@@ -242,6 +242,7 @@ nav:
       - "Design: a model builder": design/model-builder.md
       - "Design: importing SBML and NeuroML": design/import.md
       - "Design: running in the browser": design/browser.md
+      - Native and WebAssembly trajectories: design/trajectory-differences.md
       - "Design: a compiled engine": design/compiled-engine.md
       - Upstream issues: upstream-issues.md
       - About and credits: manual/about.md

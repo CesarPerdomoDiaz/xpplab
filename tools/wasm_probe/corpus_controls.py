@@ -123,7 +123,7 @@ def trace(exe, source, extras):
 
 
 def comparison(a, b, section=False):
-    """Compare only shared physical times; section rows are grouped by range parameter."""
+    """Compare at native physical times in the overlap; align sections by range parameter."""
     out = {"rows": [len(a), len(b)], "columns": a.shape[1], "complete_match": np.array_equal(a, b),
            "final_times": [float(a[-1, 0]), float(b[-1, 0])]}
     if a.shape[1] != b.shape[1]:
@@ -138,9 +138,14 @@ def comparison(a, b, section=False):
         paired = [(a[a[:, -1] == k], b[b[:, -1] == k]) for k in sorted(counts_a.keys() & counts_b.keys())]
         a = np.concatenate([x[:min(len(x), len(y))] for x, y in paired])
         b = np.concatenate([y[:min(len(x), len(y))] for x, y in paired])
-    else:
-        _, ai, bi = np.intersect1d(a[:, 0], b[:, 0], return_indices=True)
-        a, b = a[ai], b[bi]
+    elif not np.array_equal(a[:, 0], b[:, 0]):
+        if np.any(np.diff(a[:, 0]) <= 0) or np.any(np.diff(b[:, 0]) <= 0):
+            raise ValueError("A time trajectory must have increasing physical times")
+        # Gear can store a successful internal time slightly past the requested
+        # output grid. Compare in the common interval and count interpolations.
+        a = a[(a[:, 0] >= b[0, 0]) & (a[:, 0] <= b[-1, 0])]
+        out["interpolated_samples"] = int(np.count_nonzero(~np.isin(a[:, 0], b[:, 0])))
+        b = np.column_stack([a[:, 0], *(np.interp(a[:, 0], b[:, 0], col) for col in b[:, 1:].T)])
     if not len(a):
         return out
     diff = np.abs(a - b)

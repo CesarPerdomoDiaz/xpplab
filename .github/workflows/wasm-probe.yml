@@ -98,6 +98,7 @@ jobs:
           build/corpus-env/bin/python tools/wasm_probe/corpus_controls.py \
             --native build/native-cli/cli/xppaut-headless --node build/web/xppaut-node.mjs \
             --report build/corpus-controls.json
+          build/corpus-env/bin/python tools/wasm_probe/check_corpus_observables.py build/corpus-controls.json
       - name: Compare native and WebAssembly AUTO
         if: inputs.probe_auto || github.event_name == 'pull_request'
         run: |

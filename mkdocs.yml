@@ -130,6 +130,7 @@ nav:
       - Browser laboratory: lab/index.md
       - Neuroscience: learn/neuroscience.md
       - Ecology: learn/ecology.md
+      - Gene circuits: learn/genes.md
       - Chemistry: learn/chemistry.md
       - Mechanics: learn/mechanics.md
       - Control: learn/control.md

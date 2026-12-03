@@ -277,8 +277,10 @@ Done:
       entry points support fixed-compartment SBML reaction models, including
       model-wide and species-specific conversion factors. See the
       [compatibility matrix and conformance results](docs/design/import.md).
-      An experimental single-cell NeuroML converter compares `iafCell`
-      voltage traces and spike times with jLEMS. General NeuroML import remains open.
+      The experimental NeuroML converter compares `iafCell`, `iafRefCell` and
+      the regular-spiking `izhikevich2007Cell` profile against jLEMS, including
+      refractory intervals, recovery current and spike times. General NeuroML
+      import remains open.
 - [ ] XPP Lab in the browser, with nothing to install. The
       [browser laboratory](docs/lab/index.md) runs bundled models in a worker
       and exports `.ode` and CSV files. The [first-model lesson](docs/learn/first-model.md)

@@ -1,0 +1,51 @@
+name: NeuroML point-cell comparison
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/neuroml-point-cells.yml"
+      - "python/src/xpplab/_neuroml.py"
+      - "python/tests/test_neuroml*.py"
+      - "tools/compare_neuroml_iaf.py"
+      - "engine/xppaut/flags.c"
+      - "engine/xppaut/integrate.c"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jlems:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Fetch and verify the jNeuroML 0.14.0 reference
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/jNeuroML.zip" \
+            https://github.com/NeuroML/jNeuroML/releases/download/v0.14.0/jNeuroML.zip
+          echo "fd3d78ceb4b76b305fc818a7e2768c9885a4f46945b4dfc2bd3a1e1979a37523  $RUNNER_TEMP/jNeuroML.zip" | sha256sum --check
+          unzip -p "$RUNNER_TEMP/jNeuroML.zip" \
+            jNeuroMLJar/jNeuroML-0.14.0-jar-with-dependencies.jar > "$RUNNER_TEMP/jNeuroML.jar"
+      - name: Build the native engine
+        run: |
+          cmake -S . -B build -G Ninja -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF -DXPPS_BUILD_CLI=OFF
+          cmake --build build --target xppe
+          python -m pip install numpy
+      - name: Compare voltages, recovery currents, refractory holds and spike events
+        env:
+          PYTHONPATH: python/src
+          XPPLAB_ENGINE: ${{ github.workspace }}/build/engine/libxppe.so
+        run: python tools/compare_neuroml_iaf.py "$RUNNER_TEMP/jNeuroML.jar" --report build/neuroml-reference.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: neuroml-reference
+          path: build/neuroml-reference.json
+          if-no-files-found: error

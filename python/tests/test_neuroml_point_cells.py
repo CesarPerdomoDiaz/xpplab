@@ -1,0 +1,92 @@
+from xml.etree import ElementTree as ET
+
+import numpy as np
+import pytest
+
+from xpplab import Model
+from xpplab._neuroml import iaf_ode, point_cell_ode
+
+
+REF = dict(leakReversal="-65mV", thresh="-50mV", reset="-68mV", C="200pF",
+           leakConductance="10nS", refract="0.005s")
+RS = dict(v0="-60mV", C="100pF", k="0.7nS_per_mV", vr="-60mV", vt="-40mV",
+          vpeak="35mV", a="0.03per_ms", b="-2nS", c="-50mV", d="100pA")
+
+
+def document(path, kind, attributes):
+    root = ET.Element("neuroml", xmlns="http://www.neuroml.org/schema/neuroml2", id="doc")
+    ET.SubElement(root, kind, id="cell", **attributes)
+    ET.ElementTree(root).write(path, encoding="utf-8")
+    return path
+
+
+def test_refractory_equilibrium_rise_hold_and_resume(tmp_path):
+    path = document(tmp_path / "refractory.nml", "iafRefCell", REF)
+    source = point_cell_ode(path, current_pa=250)
+    assert iaf_ode(path, current_pa=250) == source
+    with Model.from_text(source) as model:
+        run = model.run()
+        t = run["T"]
+        spikes = t[1:][np.diff(run["SPIKES"]) > 0]
+        first = 20 * np.log(25 / 10)
+        cycle = 5 + 20 * np.log(28 / 10)
+        expected = first + cycle * np.arange(4)
+        np.testing.assert_allclose(spikes, expected, rtol=0, atol=0.011)
+        assert run["V"][0] == -65 and run["HOLD"][0] == 0
+        for event in expected:
+            held = (t > event + 0.02) & (t < event + 5 - 0.02)
+            assert np.count_nonzero(held) > 400
+            np.testing.assert_array_equal(run["HOLD"][held], 1)
+            np.testing.assert_array_equal(run["V"][held], -68)
+            np.testing.assert_array_equal(run["IMEMB"][held], 280)
+            resumed = (t > event + 5 + 0.02) & (t < event + 6)
+            if np.any(resumed):
+                np.testing.assert_array_equal(run["HOLD"][resumed], 0)
+                np.testing.assert_allclose(run["V"][resumed], -40 - 28 * np.exp(
+                    -(t[resumed] - event - 5) / 20), rtol=0, atol=0.002)
+
+
+def test_iz2007rs_physical_units_recovery_and_resets(tmp_path):
+    path = tmp_path / "cell.nml"
+    point = dict(RS, v0="-55mV")
+    equivalent = dict(point, C="0.1nF", k="7e-7S_per_V", a="30per_s", d="0.1nA")
+    # Equivalent SI inputs can print differently at the last binary digit.
+    for attrs in [point, equivalent]:
+        source = point_cell_ode(document(path, "izhikevich2007Cell", attrs), current_pa=200)
+        with Model.from_text(source) as model:
+            run = model.run()
+            t = run["T"]
+            hits = np.where(np.diff(run["SPIKES"]) > 0)[0] + 1
+            # DOP853 with directional threshold events, rtol 1e-10, atol 1e-12.
+            expected = [18.132060659, 38.806024549, 65.453250779, 93.804108522]
+            np.testing.assert_allclose(t[hits], expected, rtol=0, atol=0.011)
+            assert (run["V"][0], run["U"][0], run["SPIKES"][0]) == (-55, 0, 0)
+            np.testing.assert_allclose(run["U"][hits] - run["U"][hits - 1], 100, rtol=0, atol=0.1)
+            np.testing.assert_allclose(run["V"][hits], -50, rtol=0, atol=0.1)
+
+    with Model.from_text(point_cell_ode(document(path, "izhikevich2007Cell", RS))) as model:
+        run = model.run()
+        np.testing.assert_array_equal(run["V"], -60)
+        np.testing.assert_array_equal(run["U"], 0)
+        np.testing.assert_array_equal(run["SPIKES"], 0)
+
+
+@pytest.mark.parametrize(("kind", "attributes", "current", "error"), [
+    ("iafRefCell", {k: v for k, v in REF.items() if k != "refract"}, 0, "refract needs"),
+    ("iafRefCell", dict(REF, refract="0ms"), 0, "must be positive"),
+    ("iafRefCell", dict(REF, refract="0.00001ms"), 0, "integration steps"),
+    ("iafRefCell", dict(REF, refract="1mV"), 0, "refract needs"),
+    ("iafRefCell", dict(REF, unhandled="1"), 0, "required electrical attributes"),
+    ("iafTauRefCell", REF, 0, "expected one"),
+    ("izhikevichCell", RS, 0, "expected one"),
+    ("izhikevich2007Cell", dict(RS, a="0.03ms"), 0, "a needs"),
+    ("izhikevich2007Cell", dict(RS, k="1nS"), 0, "k needs"),
+    ("izhikevich2007Cell", dict(RS, k="0.6nS_per_mV"), 0, "qualified iz2007RS"),
+    ("izhikevich2007Cell", dict(RS, v0="-66mV"), 0, "requires v0"),
+    ("izhikevich2007Cell", RS, 201, "current from"),
+    ("izhikevich2007Cell", RS, float("nan"), "finite range"),
+])
+def test_unqualified_point_cells_are_diagnosed(tmp_path, kind, attributes, current, error):
+    path = document(tmp_path / "cell.nml", kind, attributes)
+    with pytest.raises(ValueError, match=error):
+        point_cell_ode(path, current_pa=current)

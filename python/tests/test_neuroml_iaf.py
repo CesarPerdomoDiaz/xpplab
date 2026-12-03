@@ -68,7 +68,7 @@ def test_reference_comparison_rejects_incomplete_traces(times, monkeypatch):
     (CELL.replace("</neuroml>", '<include href="https://invalid.local/outside.nml"/></neuroml>'),
      ValueError, "without networks, includes"),
     (CELL.replace('id="example"', 'id="iaf"'), ValueError, "IDs must differ"),
-    (CELL.replace("<iafCell", "<iafRefCell"), ValueError, "expected one iafCell"),
+(CELL.replace("<iafCell", "<iafTauCell"), ValueError, "expected one iafCell"),
     (CELL.replace("0.2nF", "90ms"), ValueError, "C needs a value"),
     (CELL.replace("-0.065V", "-50mV").replace('thresh="-50mV"', 'thresh="-55mV"'),
      ValueError, "must be below threshold"),

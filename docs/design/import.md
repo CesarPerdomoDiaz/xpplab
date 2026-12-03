@@ -142,26 +142,37 @@ file. For MCP, install `xpplab[mcp,sbml]` and pass the local path to
 `import_sbml`. The returned `.ode` path works in the desktop Editor and in
 the other MCP model tools. An existing output file is preserved.
 
-The experimental NeuroML converter has a separate jLEMS comparison for one
-point-cell type. Run `python tools/compare_neuroml_iaf.py JAR` with the
-jNeuroML 0.14.0 distribution. The reference uses the original LEMS cell,
-network input and spike event recorder. It checks a slow membrane with
-subthreshold and repetitive firing, and a faster membrane with a negative
-input and a reset below the resting potential. A fifth case checks a
-1 pF, 1 µS membrane with a 0.001 ms time constant. The five reference runs
-produced 0, 5, 0, 13 and 0 spikes. With a 0.0002 ms reference step and
-0.01 ms XPPAUT output spacing, spike times differed by at most 0.0095 ms.
-Outside the 0.02 ms windows around voltage resets, the largest difference
-was 0.0072 mV. A coarser 0.001 ms reference step gave 0.054 mV on the
-deep-reset case. The converter keeps its 0.01 ms output spacing and takes
-at least 20 RK4 steps per membrane time constant. For suprathreshold
-currents it also resolves the fastest possible rise from the initial
-and reset voltages. Inputs requiring over 256 steps per output interval
-receive a diagnostic. In the short-time-constant case, 200 internal steps
-per output interval covered the full 100 ms and matched jLEMS within
-0.00000055 mV. The comparison verifies all 10,001 XPPAUT timestamps
-before evaluating spikes or voltages. Other cell types require separate comparisons.
+Run `python tools/compare_neuroml_iaf.py JAR --report reference.json`
+with the JAR from jNeuroML 0.14.0. The comparison verifies its SHA-256,
+then runs the original LEMS cell definitions, a constant input and a spike
+event recorder. Every case covers 100 ms and all 10,001 XPPAUT output times.
+Spike counts must agree exactly. Times are compared within 0.02 ms, and
+continuous states are compared outside ±0.02 ms of the reference resets.
+The finest jLEMS step used here is 0.0002 ms. The CI artifact records the
+step, spike times, errors, sample counts and reference digest for every case.
 [jNeuroML reference distribution](https://github.com/NeuroML/jNeuroML/releases/tag/v0.14.0)
+
+| Cell | Cases and spike counts | Maximum discrepancy at the finest reference step |
+| --- | --- | --- |
+| `iafCell` | Slow depolarization and firing, fast hyperpolarization and deep reset, short membrane time constant (0, 5, 0, 13, 0) | 0.0072 mV and 0.0095 ms |
+| `iafRefCell` | Subthreshold, repetitive with a 5 ms hold, a 120 ms hold extending beyond the simulation (0, 4, 1) | 0.00086 mV and 0.0090 ms |
+| `izhikevich2007Cell`, regular-spiking profile | Equilibrium, hyperpolarization, single spike and four spikes (0, 0, 1, 4) | 0.0556 mV, 0.0058 pA and 0.0094 ms |
+
+Both repetitive cases run at two reference resolutions. Halving the jLEMS
+step from 0.0004 to 0.0002 ms reduced the largest Izhikevich voltage error
+from 0.1132 to 0.0556 mV and the recovery-current error from 0.0117 to
+0.0058 pA. The refractory voltage error fell from 0.0020 to 0.00086 mV.
+Both simulators held the reset voltage at all 1,976 interior samples of
+the four 5 ms holds and at all 8,166 interior samples of the long hold.
+The four-spike regression also compares against independently computed
+DOP853 event times. A separate analytic check covers the exponential
+rise after each refractory interval.
+
+The leaky models take at least 20 internal RK4 steps per membrane time
+constant, the shortest rise to threshold and any refractory interval.
+Inputs requiring over 256 steps per 0.01 ms output interval receive a
+diagnostic. The 1 pF, 1 µS case uses 200 internal steps per output interval
+and matched jLEMS within 0.00000055 mV.
 
 
 ## Conventions
@@ -286,24 +297,27 @@ cases (which are not time courses).
 
 ### NeuroML: what is realistic
 
-The experimental importer qualifies a single standalone NeuroML 2
-`iafCell`. It generates an ordinary XPPAUT model using mV, ms and pA.
-The constant injected current is an explicit caller input. XPPAUT's
-upward threshold event resets the voltage and counts spikes. The
-fixture passed the official 2.3.1 XSD and checked the complete
-subthreshold voltage trace and five spike times against the analytic
-solution. See the [official iafCell definition](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#iafcell)
+The experimental Python helper `xpplab._neuroml.point_cell_ode(path, current_pa=0)`
+reads one standalone NeuroML 2 point cell and returns XPPAUT source in mV,
+ms and pA. The caller supplies the constant injected current. An upward
+threshold event resets voltage and counts spikes. The NeuroML component
+definition determines the refractory hold or the recovery-current jump.
+[NeuroML cell definitions](https://docs.neuroml.org/Userdocs/Schemas/Cells.html)
 and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd23606e683eaa0dd58dd2c3b2a7ed58/Schemas/NeuroML2/NeuroML_v2.3.1.xsd).
 
 | NeuroML 2.3.1 construct | Experimental result |
 | --- | --- |
 | Isolated `iafCell` with finite electrical quantities and initial and reset voltages below threshold | Converted and checked against analytic voltage and spike times. |
 | Initial voltage at or above threshold | Refused because this requires matching the semantics of an event at initialization. |
-| Refractory cells, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
+| Isolated `iafRefCell` | Positive, resolvable `refract` in ms or s. Holds voltage at reset, then resumes integration. The reported membrane current includes the applied current during the hold. |
+| Isolated `izhikevich2007Cell` | Core `iz2007RS` parameters, initial voltage −65 to −55 mV, constant current −50 to 200 pA. RK4 uses a 0.001 ms internal step. Reports voltage, recovery current, spikes and membrane current. |
+| Other Izhikevich parameter sets, `izhikevichCell`, `iafTauCell`, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
 | Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
 
-The `tools/compare_neuroml_iaf.py` reference script exercises
-the qualified cell. Additional cell types require their own reference models.
+The `tools/compare_neuroml_iaf.py` reference script exercises the three
+supported forms. The accepted Izhikevich profile comes from the
+[official regular-spiking example](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#izhikevich2007cell).
+Additional cell types require their own reference models.
 The experiment has no public desktop, CLI or Python import entry point.
 
 NeuroML 2 is the XML layer; the behaviour of its components is defined in
@@ -322,8 +336,8 @@ morphology parts) are `iafCell`, `iafTauCell`, `iafRefCell`,
 `fitzHughNagumoCell`, `hindmarshRose1984Cell` and `pinskyRinzelCA3Cell`, and
 the conductance-based `cell` with `channelDensity` over `ionChannelHH`
 channels. A future converter could implement these by name using a template
-for each LEMS definition. The current isolated converter accepts only
-`iafCell` and refuses user-defined component types.
+for each LEMS definition. The current converter accepts the three forms
+in the table above and refuses user-defined component types.
 
 **Proposed future point-cell scope**
 

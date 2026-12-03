@@ -1,4 +1,4 @@
-"""Experimental conversion of a standalone NeuroML 2 iafCell to XPPAUT."""
+"""Experimental, bounded conversion of isolated NeuroML 2 point cells to XPPAUT."""
 
 import math
 from pathlib import Path
@@ -9,10 +9,14 @@ import xml.etree.ElementTree as ET
 NML = "{http://www.neuroml.org/schema/neuroml2}"
 SCHEMA_LOCATION = "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-QUANTITY = re.compile(r"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-zA-Z]+)\s*")
+QUANTITY = re.compile(r"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-zA-Z_]+)\s*")
 VOLTAGE = {"V": 1000, "mV": 1, "uV": 0.001}
 CAPACITANCE = {"F": 1e12, "mF": 1e9, "uF": 1e6, "nF": 1000, "pF": 1}
 CONDUCTANCE = {"S": 1e9, "mS": 1e6, "uS": 1000, "nS": 1, "pS": 0.001}
+TIME = {"s": 1000, "ms": 1}
+PER_TIME = {"per_s": 0.001, "Hz": 0.001, "per_ms": 1}
+CURRENT = {"A": 1e12, "uA": 1e6, "nA": 1000, "pA": 1}
+CONDUCTANCE_PER_VOLTAGE = {"S_per_V": 1e6, "nS_per_mV": 1}
 MAX_BYTES = 65536
 OUTPUT_STEP_MS = 0.01
 MAX_SUBSTEPS = 256
@@ -40,63 +44,126 @@ def _document(path):
     return ET.fromstring(text, parser=parser)
 
 
-def iaf_ode(path, *, current_pa=0.0):
-    """Return a closed XPPAUT draft for a single NeuroML 2 iafCell.
-
-    State voltage uses mV and time uses ms. ``current_pa`` applies a
-    constant injected current to the isolated cell, independent of XML.
-    ``spikes`` counts threshold crossings recorded by XPPAUT.
-    """
+def _cell(path, allowed):
     root = _document(path)
     if root.tag != NML + "neuroml" or set(root.attrib) - {"id", SCHEMA_LOCATION}:
         raise ValueError("expected a NeuroML 2 document with an ID")
-    if len(root) != 1 or root[0].tag != NML + "iafCell" or (root.text or "").strip():
-        raise ValueError("expected one iafCell without networks, includes or other elements")
+    if len(root) != 1 or root[0].tag not in {NML + name for name in allowed} or (root.text or "").strip():
+        raise ValueError(f"expected one {' / '.join(allowed)} without networks, includes or other elements")
     cell = root[0]
-    expected = {"id", "leakReversal", "thresh", "reset", "C", "leakConductance"}
-    if len(cell) or set(cell.attrib) != expected or ((cell.text or "") + (cell.tail or "")).strip():
-        raise ValueError("iafCell must contain only the five electrical attributes and its ID")
-    document_id, cell_id = root.attrib.get("id", ""), cell.attrib["id"]
+    if len(cell) or ((cell.text or "") + (cell.tail or "")).strip():
+        raise ValueError("the cell must contain only its electrical attributes and ID")
+    document_id, cell_id = root.attrib.get("id", ""), cell.get("id", "")
     if not IDENTIFIER.fullmatch(document_id) or not IDENTIFIER.fullmatch(cell_id):
         raise ValueError("NeuroML identifiers must be ASCII names")
     if document_id == cell_id:
         raise ValueError("the document and cell IDs must differ")
+    return cell
 
+
+def _current(current_pa):
+    current_pa = float(current_pa)
+    if not math.isfinite(current_pa) or abs(current_pa) > 1e12:
+        raise ValueError("the injected current is outside the supported finite range")
+    return current_pa
+
+
+def _settings(substeps):
+    dt = OUTPUT_STEP_MS / substeps
+    return (f"@ meth=rungekutta,total=100,dt={dt:.17g},nout={substeps},"
+            "maxstor=20000,bound=1e12,xp=t,yp=v\ndone\n")
+
+
+def _iaf(cell, current_pa):
+    kind = cell.tag[len(NML):]
+    expected = {"id", "leakReversal", "thresh", "reset", "C", "leakConductance"}
+    refractory = 0.0
+    if kind == "iafRefCell":
+        expected.add("refract")
+        refractory = _number(cell, "refract", TIME)
+        if refractory <= 0:
+            raise ValueError("iafRefCell refract must be positive")
+    if set(cell.attrib) != expected:
+        raise ValueError(f"{kind} must contain only its required electrical attributes and ID")
     reversal = _number(cell, "leakReversal", VOLTAGE)
     reset = _number(cell, "reset", VOLTAGE)
     threshold = _number(cell, "thresh", VOLTAGE)
     capacitance = _number(cell, "C", CAPACITANCE)
     conductance = _number(cell, "leakConductance", CONDUCTANCE)
-    current_pa = float(current_pa)
     if capacitance <= 0 or conductance <= 0:
         raise ValueError("iafCell capacitance and leak conductance must be positive")
     if max(reversal, reset) >= threshold:
         raise ValueError("the initial and reset voltages must be below threshold")
-    if not math.isfinite(current_pa) or abs(current_pa) > 1e12:
-        raise ValueError("the injected current is outside the supported finite range")
-    # Keep RK4's internal step below 1/20 of a membrane time constant.
-    # For suprathreshold drive the initial slope bounds the speed of the
-    # entire rise. Resolve both the first spike and the post-reset interval.
+    # Resolve the membrane, each possible rise to threshold, and the hold interval.
     rate = conductance / capacitance
     if current_pa > conductance * (threshold - reversal):
         for start in (reversal, reset):
             slope = (current_pa + conductance * (reversal - start)) / capacitance
             rate = max(rate, slope / (threshold - start))
+    if refractory:
+        rate = max(rate, 1 / refractory)
     required = 20 * OUTPUT_STEP_MS * rate
     if not math.isfinite(required) or required > MAX_SUBSTEPS:
-        raise ValueError("iafCell needs more than 256 integration steps per 0.01 ms output")
+        raise ValueError(f"{kind} needs more than 256 integration steps per 0.01 ms output")
     substeps = max(1, math.ceil(required))
-    dt = OUTPUT_STEP_MS / substeps
-    return (
-        f"# NeuroML 2 iafCell {cell_id} with voltage in mV, time in ms and current in pA\n"
+    common = (
+        f"# NeuroML 2 {kind} {cell.get('id')} with voltage in mV, time in ms and current in pA\n"
         f"par eleak={reversal:.17g},vreset={reset:.17g},vth={threshold:.17g}\n"
         f"par cm={capacitance:.17g},gleak={conductance:.17g},stim={current_pa:.17g}\n"
         "imem=gleak*(eleak-v)+stim\n"
-        "v'=imem/cm\n"
-        "spikes'=0\n"
-        f"init v={reversal:.17g},spikes=0\n"
-        "global 1 v-vth {v=vreset;spikes=spikes+1}\n"
-        "aux imemb=imem\n"
-        f"@ meth=rungekutta,total=100,dt={dt:.17g},nout={substeps},maxstor=20000,bound=1e12,xp=t,yp=v\n"
-        "done\n"
     )
+    if refractory:
+        dynamics = (
+            f"par refract={refractory:.17g}\n"
+            "v'=if(hold>0.5)then(0)else(imem/cm)\nspikes'=0\nhold'=0\nresumeat'=0\n"
+            f"init v={reversal:.17g},spikes=0,hold=0,resumeat=-1\n"
+            "global 1 v-vth {v=vreset;spikes=spikes+1;hold=1;resumeat=t+refract}\n"
+            "global 1 t-resumeat {hold=0}\n"
+        )
+    else:
+        dynamics = ("v'=imem/cm\nspikes'=0\n" + f"init v={reversal:.17g},spikes=0\n"
+                    "global 1 v-vth {v=vreset;spikes=spikes+1}\n")
+    return common + dynamics + "aux imemb=imem\n" + _settings(substeps)
+
+
+def _izhikevich_2007(cell, current_pa):
+    # The qualified profile is the NeuroML 2 core specification's iz2007RS
+    # example. All units below are mV, ms, pA and their derived combinations.
+    profile = {"C": (100.0, CAPACITANCE), "k": (0.7, CONDUCTANCE_PER_VOLTAGE),
+               "vr": (-60.0, VOLTAGE), "vt": (-40.0, VOLTAGE), "vpeak": (35.0, VOLTAGE),
+               "a": (0.03, PER_TIME), "b": (-2.0, CONDUCTANCE),
+               "c": (-50.0, VOLTAGE), "d": (100.0, CURRENT)}
+    if set(cell.attrib) != {"id", "v0", *profile}:
+        raise ValueError("izhikevich2007Cell requires its ten parameters and ID")
+    values = {name: _number(cell, name, units) for name, (_, units) in profile.items()}
+    for name, (reference, _) in profile.items():
+        if not math.isclose(values[name], reference, rel_tol=1e-14, abs_tol=0):
+            raise ValueError(f"{name} is outside the qualified iz2007RS parameter profile")
+    initial = _number(cell, "v0", VOLTAGE)
+    if not -65 <= initial <= -55 or not -50 <= current_pa <= 200:
+        raise ValueError("iz2007RS requires v0 from -65 to -55 mV and current from -50 to 200 pA")
+    p = values
+    return (
+        f"# NeuroML 2 izhikevich2007Cell {cell.get('id')}; mV, ms and pA\n"
+        f"par cm={p['C']:.17g},kk={p['k']:.17g},vr={p['vr']:.17g},vt={p['vt']:.17g}\n"
+        f"par vpeak={p['vpeak']:.17g},aa={p['a']:.17g},bb={p['b']:.17g}\n"
+        f"par vreset={p['c']:.17g},ujump={p['d']:.17g},stim={current_pa:.17g}\n"
+        "imem=kk*(v-vr)*(v-vt)+stim-u\nv'=imem/cm\nu'=aa*(bb*(v-vr)-u)\nspikes'=0\n"
+        f"init v={initial:.17g},u=0,spikes=0\n"
+        "global 1 v-vpeak {v=vreset;u=u+ujump;spikes=spikes+1}\naux imemb=imem\n"
+        + _settings(10)
+    )
+
+
+def point_cell_ode(path, *, current_pa=0.0):
+    """Translate a supported isolated point cell. Time is ms and injected current is pA."""
+    cell = _cell(path, ("iafCell", "iafRefCell", "izhikevich2007Cell"))
+    current_pa = _current(current_pa)
+    if cell.tag == NML + "izhikevich2007Cell":
+        return _izhikevich_2007(cell, current_pa)
+    return _iaf(cell, current_pa)
+
+
+def iaf_ode(path, *, current_pa=0.0):
+    """Return a closed XPPAUT draft for an isolated iafCell or iafRefCell."""
+    return _iaf(_cell(path, ("iafCell", "iafRefCell")), _current(current_pa))

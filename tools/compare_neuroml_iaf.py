@@ -1,6 +1,7 @@
-"""Compare the experimental single-cell importer with jLEMS via a jNeuroML JAR."""
+"""Compare isolated NeuroML point-cell trajectories and spike events against jLEMS."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -10,79 +11,149 @@ from xml.etree import ElementTree as ET
 import numpy as np
 
 from xpplab import Model
-from xpplab._neuroml import iaf_ode
+from xpplab._neuroml import point_cell_ode
+
+
+JAR_SHA256 = "45ee565a65a66008a3b41935358d11b7c19cb6b5a67bbec22481d519f53db931"
+SLOW = dict(leakReversal="-65mV", thresh="-50mV", reset="-65mV", C="0.2nF", leakConductance="10nS")
+FAST = dict(leakReversal="-60mV", thresh="-45mV", reset="-70mV", C="100pF", leakConductance="20nS")
+STIFF = dict(SLOW, C="1pF", leakConductance="1uS")
+REF = dict(SLOW, reset="-68mV", refract="0.005s")
+RS = dict(v0="-60mV", C="100pF", k="0.7nS_per_mV", vr="-60mV", vt="-40mV",
+          vpeak="35mV", a="0.03per_ms", b="-2nS", c="-50mV", d="100pA")
 
 
 def check_trace(times, voltage, name, start_tol, end_tol):
-    if (len(times) < 2 or not np.isfinite(times).all() or not np.isfinite(voltage).all()
-            or not np.all(np.diff(times) > 0) or abs(times[0]) > start_tol
-            or abs(times[-1] - 100) > end_tol):
+    if (len(times) < 2 or times.shape != voltage.shape or not np.isfinite(times).all()
+            or not np.isfinite(voltage).all() or not np.all(np.diff(times) > 0)
+            or abs(times[0]) > start_tol or abs(times[-1] - 100) > end_tol):
         raise ValueError(f"{name}: incomplete or nonfinite 100 ms trace")
 
 
-def compare(directory, jar, name, cell, current_pa, expected_spikes):
-    source = directory / "cell.nml"
-    element = ET.Element("iafCell", id="cell", **cell)
-    document = ET.Element("neuroml", xmlns="http://www.neuroml.org/schema/neuroml2", id="test")
-    document.append(element)
-    ET.ElementTree(document).write(source, encoding="utf-8")
+def lems_run(directory, jar, element, current, step, recovery):
+    voltage = '<OutputColumn id="v" quantity="pop[0]/v"/>'
+    columns = voltage + ('<OutputColumn id="u" quantity="pop[0]/u"/>' if recovery else "")
     lems = f"""<Lems>
       <Target component="sim"/><Include file="Cells.xml"/>
       <Include file="Networks.xml"/><Include file="Simulation.xml"/>
       {ET.tostring(element, encoding="unicode")}
-      <pulseGenerator id="stim" delay="0ms" duration="101ms" amplitude="{current_pa}pA"/>
+      <pulseGenerator id="stim" delay="0ms" duration="101ms" amplitude="{current}pA"/>
       <network id="net"><population id="pop" component="cell" size="1"/>
         <explicitInput target="pop[0]" input="stim" destination="synapses"/></network>
-      <Simulation id="sim" length="100ms" step="0.0002ms" target="net">
-        <OutputFile id="trace" fileName="trace.dat"><OutputColumn id="v" quantity="pop[0]/v"/></OutputFile>
+      <Simulation id="sim" length="100ms" step="{step}ms" target="net">
+        <OutputFile id="trace" fileName="trace.dat">{columns}</OutputFile>
         <EventOutputFile id="events" fileName="events.dat" format="ID_TIME">
           <EventSelection id="0" select="pop[0]" eventPort="spike"/></EventOutputFile>
       </Simulation></Lems>"""
     (directory / "run.xml").write_text(lems, encoding="utf-8")
-    subprocess.run(["java", "-Djava.awt.headless=true", "-jar", str(jar), "run.xml", "-nogui"],
-                   cwd=directory, check=True, stdout=subprocess.DEVNULL, timeout=90)
-    times, voltage = np.loadtxt(directory / "trace.dat", unpack=True)
-    # jLEMS writes seconds and volts. XPPAUT stores milliseconds and millivolts.
-    times, voltage = times * 1000, voltage * 1000
-    check_trace(times, voltage, f"{name} jLEMS", 1e-6, 0.002)
-    events = [float(line.split()[1]) * 1000 for line in
-              (directory / "events.dat").read_text().splitlines() if line.strip()]
-    with Model.from_text(iaf_ode(source, current_pa=current_pa)) as model:
+    subprocess.run(["java", "-Djava.awt.headless=true", "-Xmx1g", "-jar", str(jar), "run.xml", "-nogui"],
+                   cwd=directory, check=True, stdout=subprocess.DEVNULL, timeout=180)
+    trace = np.loadtxt(directory / "trace.dat", unpack=True)
+    time = trace[0] * 1000  # seconds to milliseconds
+    values = {"V": trace[1] * 1000}  # volts to millivolts
+    if recovery:
+        values["U"] = trace[2] * 1e12  # amperes to picoamperes
+    for state in values.values():
+        check_trace(time, state, "jLEMS", 1e-6, step * 2)
+    if np.max(np.diff(time)) > step * 1.15:
+        raise ValueError("jLEMS reference grid contains a gap")
+    events = np.array([float(line.split()[1]) * 1000 for line in
+                       (directory / "events.dat").read_text().splitlines() if line.strip()])
+    return time, values, events
+
+
+def compare(directory, jar, name, cell, current_pa, expected_spikes, *, component="iafCell",
+            step=0.0002, plateau=None):
+    source = directory / "cell.nml"
+    element = ET.Element(component, id="cell", **cell)
+    document = ET.Element("neuroml", xmlns="http://www.neuroml.org/schema/neuroml2", id="test")
+    document.append(element)
+    ET.ElementTree(document).write(source, encoding="utf-8")
+    recovery = component == "izhikevich2007Cell"
+    time, states, events = lems_run(directory, jar, element, current_pa, step, recovery)
+    with Model.from_text(point_cell_ode(source, current_pa=current_pa)) as model:
         run = model.run()
-        check_trace(run["T"], run["V"], f"{name} XPPAUT", 1e-6, 0.002)
-        np.testing.assert_allclose(run["T"], np.arange(10001) * 0.01, rtol=0, atol=1e-5)
-        if not np.isfinite(run["SPIKES"]).all():
-            raise ValueError(f"{name}: nonfinite spike counts")
-        spikes = run["T"][1:][np.diff(run["SPIKES"]) > 0]
+        t = run["T"]
+        np.testing.assert_allclose(t, np.arange(10001) * 0.01, rtol=0, atol=1e-5)
+        increments = np.diff(run["SPIKES"])
+        if run["SPIKES"][0] != 0 or not np.isin(increments, [0, 1]).all():
+            raise ValueError(f"{name}: invalid cumulative spike count")
+        spikes = t[1:][increments > 0]
         if len(events) != expected_spikes or len(spikes) != len(events):
-            raise ValueError(f"{name}: spike count differs: {len(spikes)}, {len(events)}, expected {expected_spikes}")
+            raise ValueError(f"{name}: XPPAUT {len(spikes)}, jLEMS {len(events)}, expected {expected_spikes}")
         np.testing.assert_allclose(spikes, events, rtol=0, atol=0.02)
-        # A reset is discontinuous. Compare voltage outside two XPPAUT output steps
-        # of each event and compare the spike times separately above.
-        use = np.ones(len(run["T"]), dtype=bool)
+        # Compare continuously sampled states away from the discontinuity.
+        # Spike times and the clamped part of each refractory interval have separate checks.
+        use = np.ones(len(t), dtype=bool)
         for event in events:
-            use &= np.abs(run["T"] - event) > 0.02
-        difference = np.abs(run["V"][use] - np.interp(run["T"][use], times, voltage))
-        max_error = float(np.max(difference))
-        if max_error > 0.03:
-            raise ValueError(f"{name}: voltage differs by {max_error:.6g} mV")
-    return {"case": name, "spikes": len(events), "voltage_points": int(np.count_nonzero(use)),
-            "max_voltage_error_mV": max_error,
-            "max_spike_time_error_ms": float(np.max(np.abs(spikes - events))) if events else 0.0}
+            use &= np.abs(t - event) > 0.02
+        result = {"case": name, "component": component, "jLEMS_step_ms": step, "spikes": len(events),
+                  "spike_times_jLEMS_ms": events.tolist(), "output_points": len(t),
+                  "points_outside_resets": int(use.sum()),
+                  "max_spike_time_error_ms": float(np.max(np.abs(spikes - events))) if len(events) else 0.0}
+        for state, reference in states.items():
+            check_trace(t, run[state], name, 1e-6, 0.002)
+            interpolated = np.interp(t[use], time, reference)
+            difference = float(np.max(np.abs(run[state][use] - interpolated)))
+            # The Izhikevich spike rises steeply before reset. Voltage is evaluated
+            # with a 0.25 mV bound and the recovery current with a 0.15 pA bound.
+            limit = (0.25 if recovery else 0.03) if state == "V" else 0.15
+            unit = "mV" if state == "V" else "pA"
+            if difference > limit:
+                raise ValueError(f"{name}: {state} differs by {difference:.6g} {unit}, limit {limit}")
+            result[f"max_{state}_error_{unit}"] = difference
+        if plateau is not None:
+            duration, reset = plateau
+            held = np.zeros(len(t), dtype=bool)
+            for event in events:
+                inside = (t > event + 0.02) & (t < event + duration - 0.02)
+                if inside.sum() == 0:
+                    raise ValueError(f"{name}: missing samples inside refractory interval")
+                held |= inside
+            if len(events):
+                np.testing.assert_allclose(run["V"][held], reset, rtol=0, atol=1e-5)
+                np.testing.assert_allclose(np.interp(t[held], time, states["V"]), reset, rtol=0, atol=1e-5)
+            result["refractory_samples"] = int(held.sum())
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path, help="jNeuroML 0.14.0 JAR with dependencies")
+    parser.add_argument("--report", type=Path, help="write the complete comparison as JSON")
+    parser.add_argument("--only", help="run cases whose names contain this substring")
     args = parser.parse_args()
-    slow = dict(leakReversal="-65mV", thresh="-50mV", reset="-65mV", C="0.2nF", leakConductance="10nS")
-    fast = dict(leakReversal="-60mV", thresh="-45mV", reset="-70mV", C="100pF", leakConductance="20nS")
-    stiff = dict(leakReversal="-65mV", thresh="-50mV", reset="-65mV", C="1pF", leakConductance="1uS")
-    for case in [("slow-depolarizing", slow, 80, 0), ("slow-spiking", slow, 250, 5),
-                 ("fast-hyperpolarizing", fast, -100, 0), ("fast-deep-reset", fast, 450, 13),
-                 ("short-time-constant", stiff, 1, 0)]:
-        with TemporaryDirectory() as work:
-            print(json.dumps(compare(Path(work), args.jar.resolve(), *case)), flush=True)
+    jar = args.jar.resolve()
+    if hashlib.sha256(jar.read_bytes()).hexdigest() != JAR_SHA256:
+        parser.error("jNeuroML JAR does not match the pinned 0.14.0 SHA-256")
+    cases = [
+        ("slow-depolarizing", SLOW, 80, 0, {}), ("slow-spiking", SLOW, 250, 5, {}),
+        ("fast-hyperpolarizing", FAST, -100, 0, {}), ("fast-deep-reset", FAST, 450, 13, {}),
+        ("short-time-constant", STIFF, 1, 0, {}),
+        ("ref-subthreshold", REF, 80, 0, dict(component="iafRefCell")),
+        ("ref-repetitive", REF, 250, 4, dict(component="iafRefCell", plateau=(5, -68))),
+        ("ref-long-hold", dict(REF, refract="120ms"), 250, 1,
+         dict(component="iafRefCell", plateau=(120, -68))),
+        ("rs-equilibrium", RS, 0, 0, dict(component="izhikevich2007Cell")),
+        ("rs-negative", dict(RS, v0="-65mV"), -50, 0, dict(component="izhikevich2007Cell")),
+        ("rs-spike", RS, 100, 1, dict(component="izhikevich2007Cell")),
+        ("rs-repetitive", dict(RS, v0="-55mV"), 200, 4, dict(component="izhikevich2007Cell")),
+    ]
+    results = []
+    for name, cell, current, count, options in cases:
+        if args.only and args.only not in name:
+            continue
+        steps = (0.0004, 0.0002) if name in {"ref-repetitive", "rs-repetitive"} else (0.0002,)
+        for step in steps:
+            with TemporaryDirectory() as work:
+                row = compare(Path(work), jar, name, cell, current, count, step=step, **options)
+                print(json.dumps(row), flush=True)
+                results.append(row)
+    if not results:
+        parser.error("no matching case")
+    if args.report:
+        args.report.write_text(json.dumps({"jNeuroML_jar_sha256": JAR_SHA256, "cases": results},
+                                         indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

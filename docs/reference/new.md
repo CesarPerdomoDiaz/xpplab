@@ -70,8 +70,27 @@ the same model as text.
 
 ## Settings
 
-Template names are `oscillator`, `pendulum`, `vanderpol`, `fhn` and
-`lorenz`. With no name, the original FitzHugh–Nagumo starter opens.
+Template names are `oscillator`, `pendulum`, `vanderpol`, `fhn`, `lorenz`,
+`brusselator` and `logistic-map`. The latter two open editable copies of
+the systems used in the gallery. With no name the FitzHugh–Nagumo starter opens.
+
+To follow a Hopf bifurcation, choose the **Brusselator** template. Its
+shipped parameters give a stable limit cycle. Set `b=1`, use the
+**Phase Plane** to examine the nullclines, then enter the commands below.
+The equilibrium is `x=1, y=b`. Its Jacobian has determinant 1 and trace
+`b-2`, so the Hopf point occurs at `b=2`.
+
+```
+set b=1
+auto set ds=.02 dsmax=.05 parmax=3 nmax=100
+auto steady b
+```
+
+To build the same system from scratch, start with **Blank model**. Insert
+parameters `a=1,b=1`, equations `x'=a-(b+1)*x+x^2*y` and
+`y'=b*x-x^2*y`, and initial values `x=1,y=1`. Apply, run, and use the
+same continuation commands. Choose **Logistic map** to edit a discrete
+system instead. Run it at `r=3.2` and inspect the alternating late iterates.
 
 ## Results
 

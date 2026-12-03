@@ -84,6 +84,18 @@ CASES = [
         "new oscillator", "export {out}/original.csv", "new oscillator",
         "builder expression 6 -(1.1*k*x+c*v)/m", "builder write {out}/edited.ode",
         "open {out}/edited.ode", "export {out}/trajectory.csv"]),
+    ("builder_continuation", "lecar.ode", [
+        "new blank", "builder insert par a=1", "builder insert par b=1",
+        "builder insert x'=a-(b+1)*x+x^2*y", "builder insert y'=b*x-x^2*y",
+        "builder insert init x=1", "builder insert init y=1",
+        "builder insert @ xp=x", "builder insert @ yp=y",
+        "builder insert @ xlo=0", "builder insert @ xhi=4",
+        "builder insert @ ylo=0", "builder insert @ yhi=5",
+        "builder write {out}/edited.ode", "open {out}/edited.ode",
+        "nullclines freeze", "export {out}/nullclines.csv nullclines",
+        "auto set ds=.02 dsmax=.05 parmax=3 nmax=100", "auto steady b",
+        "export {out}/diagram.csv auto", "new brusselator", "export {out}/cycle.csv",
+        "new logistic-map", "export {out}/iterates.csv"]),
     ("builder_blank", "lecar.ode", [
         "new blank", "builder insert x'=-k*x", "builder insert par k=2", "builder insert init x=3",
         "builder insert @ total=1", "builder insert aux square=x*x", "builder undo", "builder redo",

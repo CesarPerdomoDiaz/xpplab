@@ -7,10 +7,24 @@ Give parameters, initial values or numerical options new values.
 ```
 set NAME=VALUE
 set NAME=VALUE NAME=VALUE ...
+set slider PARAM [MIN MAX | auto]
 ```
 
 The pairs may be separated by spaces, commas or semicolons; there is no
 space around `=`.
+
+Choose **Bounds** beside a parameter slider to edit its minimum and maximum
+together. The app keeps the current model value, even when it lies outside
+the new bounds. Moving the slider then selects a value within the interval.
+The numerical value field can still set any model value. Custom bounds follow
+the model file and parameter name across runs, parameter sets and restarts.
+**Automatic** restores the range around the current value.
+
+For example, `set slider iapp -0.5 0.5` sets the bounds, `set slider iapp`
+shows them and `set slider iapp auto` restores automatic bounds. Desktop
+command scripts and Python's `app.command("set slider iapp -0.5 0.5")`
+can reproduce these display preferences. The model's numerical Python session
+records the parameter values used for calculations.
 
 - **In the app:** the Workspace's **Parameters**, **Initial values** and
   **Numerics** tabs, and the sliders.

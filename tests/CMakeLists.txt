@@ -56,6 +56,14 @@ if(TARGET xpplab)
     ${PROJECT_SOURCE_DIR}/app/third_party/cimgui
     ${PROJECT_SOURCE_DIR}/app/third_party/cimplot)
   add_test(NAME app_plot_view COMMAND plot_view_check)
+  add_executable(phase_overlay_check phase_overlay_check.c
+    ${PROJECT_SOURCE_DIR}/app/src/phase_overlay.c)
+  target_include_directories(phase_overlay_check PRIVATE
+    ${PROJECT_SOURCE_DIR}/app/src ${PROJECT_SOURCE_DIR}/engine/api)
+  if(NOT MSVC)
+    target_link_libraries(phase_overlay_check PRIVATE m)
+  endif()
+  add_test(NAME app_phase_overlay COMMAND phase_overlay_check)
   # The manual's inline Markdown: images are not links, italics lose their
   # asterisks (a header of the app, no window).
   add_executable(help_markup_check help_markup_check.c)

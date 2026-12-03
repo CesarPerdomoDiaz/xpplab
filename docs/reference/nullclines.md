@@ -1,5 +1,11 @@
 # nullclines
 
+Dragging a parameter redraws the visible nullclines on a preview grid of up
+to 32 cells per axis. Releasing the mouse restores the full grid. The Flow
+arrows use the current parameters and initial values of off-plane variables.
+An unchanged view reuses both overlays. Frozen nullclines keep their original
+values for comparison.
+
 Draw the nullclines in the Phase Plane: the curves where one variable stands
 still.
 

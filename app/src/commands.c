@@ -808,6 +808,29 @@ static bool set_number(App *a, const char *name, const char *text, double *v) {
 }
 
 static void cmd_set(App *a, char *rest) {
+  rest = skip_space(rest);
+  if (!SDL_strncasecmp(rest, "slider", 6) && isspace((unsigned char)rest[6])) {
+    char *args = rest + 6;
+    char *name = next_word(&args), *low = next_word(&args), *high = next_word(&args);
+    int i = name ? app_find_par(a, name) : -1;
+    double lo, hi;
+    if (i < 0 || next_word(&args) || (low && !high && SDL_strcasecmp(low, "auto"))) {
+      app_log(a, "error: use set slider PARAM [MIN MAX | auto]");
+      return;
+    }
+    if (low && high) {
+      if (!set_number(a, "minimum", low, &lo) || !set_number(a, "maximum", high, &hi)) return;
+      if (!app_set_slider_range(a, i, lo, hi, false)) {
+        app_log(a, "error: slider bounds must be finite and increasing within the slider's range");
+        return;
+      }
+    } else if (low) {
+      app_set_slider_range(a, i, 0, 0, true);
+    }
+    app_log(a, "Slider %s: %.17g to %.17g (%s), value %.17g", a->pars[i],
+            a->par[i].lo, a->par[i].hi, a->par[i].custom ? "custom" : "automatic", a->par[i].value);
+    return;
+  }
   char *tok = strtok(rest, " ,;");
   while (tok) {
     char *eq = strchr(tok, '=');

@@ -771,6 +771,8 @@ const AppModelTemplate app_model_templates[] = {
   {"oscillator", "Harmonic oscillator", "classics/oscillator.ode"},
   {"pendulum", "Nonlinear pendulum", "classics/pendulum.ode"},
   {"vanderpol", "Van der Pol oscillator", "classics/vanderpol.ode"},
+  {"brusselator", "Brusselator (Hopf bifurcation)", "classics/brusselator.ode"},
+  {"logistic-map", "Logistic map (discrete time)", "classics/logistic_map.ode"},
   {"fhn", "FitzHugh-Nagumo model", "fhn.ode"},
   {"lorenz", "Lorenz system", "classics/lorenz.ode"},
   {NULL, NULL, NULL}

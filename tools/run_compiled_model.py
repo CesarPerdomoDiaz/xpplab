@@ -20,6 +20,36 @@ TOKEN = re.compile(rf"{NUMBER}|{NAME}|[()+*/^-]")
 FUNCTIONS = {"sin", "cos", "exp", "tanh"}
 
 
+def check_expression(expression, symbols):
+    """Check operand and operator positions without changing XPPAUT's evaluation order."""
+    operand_needed, function_pending, depth = True, False, 0
+    tokens = re.compile(rf"\s+|{TOKEN.pattern}|.")
+    for token in tokens.findall(expression):
+        if token.isspace():
+            continue
+        if function_pending and token != "(":
+            raise ValueError("a function name needs a parenthesized argument")
+        if operand_needed and token in {"+", "-"}:
+            continue
+        if operand_needed and token == "(":
+            depth += 1
+            function_pending = False
+        elif operand_needed and token in FUNCTIONS:
+            function_pending = True
+        elif operand_needed and (token in symbols or re.fullmatch(NUMBER, token)):
+            if token not in symbols and not math.isfinite(float(token)):
+                raise ValueError("nonfinite numeric literal in expression")
+            operand_needed = False
+        elif not operand_needed and token == ")" and depth:
+            depth -= 1
+        elif not operand_needed and token in {"+", "-", "*", "/", "^"}:
+            operand_needed = True
+        else:
+            raise ValueError(f"unexpected expression token {token!r}")
+    if operand_needed or depth or function_pending:
+        raise ValueError("incomplete or unbalanced expression")
+
+
 def checked_model(raw, parameter):
     """Admit scalar arithmetic expressions and literal controls before engine loading."""
     if len(raw) > 32768:
@@ -76,15 +106,7 @@ def checked_model(raw, parameter):
     if not 1 <= steps <= 8000 or abs(steps - round(steps)) > 1e-8:
         raise ValueError("expected an integral 1–8000 RK4 steps")
     for expression in equations:
-        # Consume tokens without joining whitespace-separated names or numerals.
-        terms = re.findall(r"\S+", expression)
-        for term in terms:
-            tokens = TOKEN.findall(term)
-            if "".join(tokens) != term:
-                raise ValueError("unsupported expression token")
-            for token in tokens:
-                if token[0].isalpha() and token not in set(symbols) | FUNCTIONS | {"t"}:
-                    raise ValueError(f"unknown symbol {token!r}")
+        check_expression(expression, set(symbols) | {"t"})
     return states, options, "\n".join(numerical_source) + "\n"
 
 

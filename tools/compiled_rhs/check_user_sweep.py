@@ -8,11 +8,18 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from run_compiled_model import checked_model, sweep
+from run_compiled_model import checked_model, check_expression, sweep
 
 
 def main(probe, compiler):
     with TemporaryDirectory() as temporary:
+        for expression in ("1 2", "k x", "sin x", "sin()", "x(1)", "(x", "2**3", "x//2", "2e999"):
+            try:
+                check_expression(expression, {"x", "k", "t"})
+            except ValueError:
+                continue
+            raise AssertionError(f"malformed expression accepted: {expression!r}")
+        check_expression("-(k * t) + sin(-x) / 2e-2", {"x", "k", "t"})
         work = Path(temporary)
         oscillator = ROOT / "examples/classics/oscillator.ode"
         gains = [0.8, 1., 1.2]

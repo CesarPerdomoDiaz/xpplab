@@ -76,6 +76,8 @@ system into an oscillator, typically through a Hopf bifurcation
 
 ## Example 1: consecutive reactions, A to B to C
 
+<!-- worked comparison: abc -->
+
 An intermediate $B$ is made from $A$ and consumed to $C$, both by first
 order steps, the textbook case of consecutive reactions [A, Focus 17]:
 
@@ -144,6 +146,8 @@ abs(sol["b"] - exact_b).max()          # below 1e-6
        $1 - e^{-k_2 t}$, with only a short delay.
 
 ## Example 2: an enzyme, and two time scales
+
+<!-- worked comparison: mm -->
 
 An enzyme $E$ binds a substrate $S$ reversibly to form a complex $C$, and
 the complex releases the product $P$ and the enzyme. This is the basic
@@ -249,6 +253,8 @@ a visible part of it.
 
 ## Example 3: a chemical switch (Schlögl's model)
 
+<!-- worked comparison: schlogl -->
+
 Schlögl (1972) studied the scheme $A + 2X \rightleftharpoons 3X$, $B \rightleftharpoons X$, in which $X$
 catalyses its own formation, with $A$ and $B$ held fixed by reservoirs.
 Mass action gives a cubic rate law,
@@ -349,6 +355,8 @@ chemical oscillators [EP ch. 4].
        high state could then never be switched off by lowering the feed.
 
 ## Example 4: the Brusselator, a chemical clock
+
+<!-- worked comparison: bruss -->
 
 The Brusselator, proposed by Prigogine and Lefever (1968), is not the
 mechanism of any real reaction but a minimal mass-action scheme that

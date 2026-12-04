@@ -16,6 +16,8 @@ pendulum in the [browser laboratory](../lab/index.md).
 
 ## Build it in the desktop app
 
+<!-- worked comparison: pendulum-builder -->
+
 1. Choose **File → New from template → Blank model**. In the Editor,
    choose **Model builder → Add declaration**.
 2. Add two **Differential equation** entries. Give `theta` the formula

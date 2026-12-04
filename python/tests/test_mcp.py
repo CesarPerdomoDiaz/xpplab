@@ -42,7 +42,7 @@ done
 """
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
-         "ensemble", "equilibria", "sweep", "continuation", "spectrum", "lyapunov",
+         "ensemble", "equilibria", "find_equilibria", "sweep", "continuation", "spectrum", "lyapunov",
          "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
@@ -639,6 +639,59 @@ def test_ensemble_rejects_bad_values_and_shadowed_seed(session):
         session.ensemble(CLOCK, 4, seed=-1)
     with pytest.raises(ToolError, match="declares SEED"):
         session.ensemble("par seed=2\nx'=seed-x\ndone\n", 4, seed=3)
+
+
+def test_monte_carlo_matches_python_and_replay(session, tmp_path):
+    pytest.importorskip("mcp")
+    from xpplab.mcp import create_server
+
+    path = ROOT / "examples/classics/toggle_switch.ode"
+    box = {"x": [0., 4.], "y": [0., 4.]}
+    args = dict(model=str(path), box=box, seed=17, guesses=100)
+    server = create_server(session)
+    first = json.loads(_text(asyncio.run(server.call_tool("find_equilibria", args))))
+    assert first["roots_found"] == 3
+    assert sorted(row["kind"] for row in first["equilibria"]) == [
+        "saddle", "stable node", "stable node"]
+    assert max(row["residual_inf_at_t0"] for row in first["equilibria"]) < 1e-4
+    expected = tmp_path / "direct.csv"
+    with xs.load(path) as m:
+        m.set(seed=17)
+        m.find_equilibria(100, box).to_csv(expected)
+    assert Path(first["csv"]).read_bytes() == expected.read_bytes()
+    scope = {}
+    exec(first["python"], scope)
+    try:
+        scope["result"].to_csv(tmp_path / "replay.csv")
+        assert (tmp_path / "replay.csv").read_bytes() == expected.read_bytes()
+    finally:
+        scope["m"].close()
+    assert session.find_equilibria(**args)["equilibria"] == first["equilibria"]
+
+
+def test_monte_carlo_seed_and_zero_roots(session):
+    source = "x'=x-x^3\n@ seed=17\ndone\n"
+    def search(seed=None):
+        return session.find_equilibria(source, guesses=1, seed=seed)["equilibria"]
+    assert search() == search(17)
+    assert len({round(search(seed)[0]["values"]["X"]) for seed in range(2, 10)}) > 1
+    result = session.find_equilibria("x'=1\ndone\n", guesses=2)
+    assert result["equilibria"] == [] and result["roots_found"] == 0
+    assert result["box"] == {"X": [-10., 10.]}
+    assert len(Path(result["csv"]).read_text().splitlines()) == 1
+    mapped = session.find_equilibria("x(t+1)=.5*x+1\n@ meth=discrete\ndone\n")
+    assert mapped["equilibria"][0]["residual_inf_at_t0"] < 1e-6
+    assert mapped["equilibria"][0]["values"]["X"] == pytest.approx(2)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"box": {"x": [1., -1.]}}, {"box": {"x": [0., np.inf]}},
+    {"box": {"a": [0., 1.]}}, {"box": {"x": [1.]}},
+    {"box": {"x": [0., 1.], "X": [2., 3.]}}, {"guesses": 0},
+    {"guesses": 401}, {"tol": np.nan}, {"seed": -2}])
+def test_monte_carlo_rejects_invalid_search(session, kwargs):
+    with pytest.raises(ToolError):
+        session.find_equilibria(WELL, **kwargs)
 
 
 def test_server_tools_and_schemas(tmp_path):

@@ -11,7 +11,7 @@ const { chromium, firefox } = require("playwright");
 for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ reducedMotion: "reduce" });
+        const page = await browser.newPage({ reducedMotion: "reduce", colorScheme: "light" });
         const go = slug => page.goto(new URL("reference/" + slug + "/", base).href);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
@@ -37,6 +37,13 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         assert.equal(trace.length, 602);
         assert(Math.abs(Number(trace.at(-1).split(",")[1]) + .3825) < 1e-4);
         await go("bvp");
+        for (const [scheme, expected] of [["dark", "slate"], ["light", "default"]]) {
+            await page.locator('form[data-md-component="palette"] label:visible').click();
+            await page.waitForFunction(value => document.body.dataset.mdColorScheme === value, expected);
+            const images = page.locator("article img[alt^='Cable voltage']:visible");
+            assert.equal(await images.count(), 2);
+            assert((await images.first().getAttribute("src")).endsWith(scheme + ".png#only-" + scheme));
+        }
         for (let i = 0; i < 2; i++) {
             const lines = (await download("Download the full computed series (CSV)", i)).trim().split(/\r?\n/);
             assert.equal(lines.shift(), "x,V,V_exact,VX");
@@ -54,6 +61,14 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         assert.equal(await download("Download this model"), "x'=a*x+b-x^3\npar b=1,a=1\ndone\n");
         await go("lqr");
         assert((await download("Download classics/pendulum.ode")).includes("sin("));
+        await go("phase");
+        assert((await page.getByRole("row", { name: /Asymptotic phase \(cycles\)/ }).innerText()).includes("0.1346"));
+        await go("toolbox");
+        assert((await download("Download the example input (oscillator.ode)")).includes("v'=-4*x"));
+        assert((await download("Download these results (CSV)")).includes("3.14159"));
+        await go("figure");
+        const plot = page.getByRole("img", { name: "Exported voltage trace and phase portrait" });
+        assert(await plot.evaluate(img => img.complete && img.naturalWidth === 2031));
         await go("theme");
         assert((await page.locator("article").innerText()).includes("no numerical export"));
         assert.equal(await page.locator("article a[href$='.csv'], article a[href$='.ipynb']").count(), 0);

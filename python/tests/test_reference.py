@@ -34,6 +34,36 @@ def number(cell):
     return float(cell.replace("−", "-"))
 
 
+def test_published_worked_results():
+    records = presentation.recorded_outcomes()
+    covered = set(records["results"]) | set(records["interface"])
+    expected = set()
+    for page in REFERENCE.glob("*.md"):
+        source = presentation.EXAMPLES.search(page.read_text(encoding="utf-8"))
+        if not source:
+            continue
+        for i, (_, body) in enumerate(presentation.worked_examples(source[0]), 1):
+            key = f"{page.stem}/{i}"
+            expected.add(key)
+            if presentation.TABLE.search(body) or (page.stem in ("run", "bvp") and i <= 2):
+                assert key not in covered
+                covered.add(key)
+    assert covered == expected
+
+    def values(key):
+        return [v for _, v in records["results"][key]]
+
+    assert values("toolbox/1") == pytest.approx([6, math.pi], abs=2e-5)
+    period = math.tau / 1.5
+    expected_phase = (math.atan2(.5, .7) - 1.5 * math.log(math.hypot(.7, .5))) / math.tau
+    assert values("phase/1")[0] == pytest.approx(expected_phase, abs=1e-4)
+    assert values("isochrons/1") == pytest.approx([8, math.exp(-2 * period)], rel=1e-3)
+    lag = math.asin(.018 / (.015*2)) / math.tau
+    assert values("phase_compare/1") == pytest.approx([lag, lag, 0], abs=1e-5)
+    logistic_end = 3 / (1 + (3 / .75 - 1) * math.exp(-1.25 * 2))
+    assert values("builder/1")[0] == pytest.approx([.75, logistic_end], abs=1e-5)
+
+
 @pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks"])
 def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
     """Run downloadable notebooks whose first authored code needs an earlier model or file."""

@@ -2,6 +2,7 @@
 
 import csv
 from functools import cache
+from hashlib import sha256
 import io
 from itertools import count
 import json
@@ -47,6 +48,30 @@ SETUP_MODELS = {
     "phase_model": ROOT / "tests/models/radial_clock.ode",
     "phase_locks": ROOT / "tests/models/radial_clock.ode",
 }
+COMMAND_INPUTS = {
+    "phase": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode"},
+    "isochrons": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode"},
+    "phase_compare": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode",
+                      "coupled-clocks.ode": ROOT / "docs/learn/files/coupled-clocks.ode"},
+    "toolbox": {"oscillator.ode": ROOT / "tests/models/toolbox_oscillator.ode"},
+}
+
+
+@cache
+def recorded_outcomes():
+    return json.loads(Path(__file__).with_name("reference_outcomes.json").read_text(encoding="utf-8"))
+
+
+def display_value(value):
+    if isinstance(value, dict):
+        return ", ".join(f"{key} = {display_value(v)}" for key,v in value.items())
+    if isinstance(value, list):
+        return "[" + ", ".join(display_value(v) for v in value) + "]"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
 
 
 @cache
@@ -199,9 +224,12 @@ def result_series():
 
 
 def on_files(files, config):
+    from matplotlib import rc_context
     from matplotlib.figure import Figure
     from mkdocs.structure.files import File
 
+    recorded_outcomes.cache_clear()
+    records = recorded_outcomes()
     assets = {}
     for page in sorted(REFERENCE.glob("*.md")):
         text = page.read_text(encoding="utf-8")
@@ -209,6 +237,8 @@ def on_files(files, config):
         if not section:
             continue
         slug = page.stem
+        if records["sources"].get(slug) != sha256(section[0].encode("utf-8")).hexdigest():
+            raise ValueError(f"{page.name} worked examples changed; run python tools/reference_outcomes.py --write")
         book = notebook(slug, section[0])
         if book:
             assets[f"{slug}.ipynb"] = book
@@ -227,19 +257,29 @@ def on_files(files, config):
     assets["models/pend.ani"] = (ROOT / "engine/xppaut/ode/pend.ani").read_bytes()
     for path in SETUP_MODELS.values():
         assets[f"models/{path.name}"] = path.read_bytes()
+    for models in COMMAND_INPUTS.values():
+        for name, source in models.items():
+            assets[f"models/{name}"] = source.read_bytes()
+    for key, rows in records["results"].items():
+        assets[key.replace("/", "-") + "-results.csv"] = csv_data(
+            [["Measure", "Observed value"]] + [[label, display_value(value)] for label, value in rows])
     for slug, number, x, y, header, data in result_series():
         stem = f"{slug}-{number}"
         assets[f"{stem}.csv"] = csv_data([header, *zip(*data)])
-        fig = Figure(figsize=(5, 2.8), dpi=130, layout="constrained")
-        ax = fig.subplots()
-        ax.plot(data[0], data[1], color="#184da7", label="XPP Lab")
-        if "V_exact" in header:
-            ax.plot(data[0][::8], data[2][::8], "o", ms=3, mfc="white", mec="#9a420a", label="Analytical")
-            ax.legend()
-        ax.set(xlabel=x, ylabel=y)
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png")
-        assets[f"{stem}.png"] = buf.getvalue()
+        for theme, bg, fg, line, mark in (("light", "white", "#242a34", "#184da7", "#9a420a"),
+                                          ("dark", "#202635", "#e7edf7", "#90c1ff", "#ffcd96")):
+            with rc_context({"text.color": fg, "axes.labelcolor": fg, "axes.edgecolor": fg,
+                             "xtick.color": fg, "ytick.color": fg, "figure.facecolor": bg, "axes.facecolor": bg}):
+                fig = Figure(figsize=(5, 2.8), dpi=130, layout="constrained")
+                ax = fig.subplots()
+                ax.plot(data[0], data[1], color=line, label="XPP Lab")
+                if "V_exact" in header:
+                    ax.plot(data[0][::8], data[2][::8], "o", ms=3, mfc=bg, mec=mark, label="Analytical")
+                    ax.legend()
+                ax.set(xlabel=x, ylabel=y)
+                buf = io.BytesIO()
+                fig.savefig(buf, format="png")
+                assets[f"{stem}-{theme}.png"] = buf.getvalue()
     for name, content in assets.items():
         files.append(File.generated(config, f"reference/downloads/{name}", content=content))
     return files
@@ -255,6 +295,8 @@ def on_page_markdown(markdown, page, config, files):
     section = EXAMPLES.search(markdown)
     source = section[0]
     links = [f"[Download {name}](downloads/models/{name}){{ download }}" for name in names]
+    for name in COMMAND_INPUTS.get(slug, {}):
+        links.append(f"[Download the example input ({name})](downloads/models/{name}){{ download }}")
     if slug in SETUP_MODELS:
         name = SETUP_MODELS[slug].name
         links.append(f"[Download the notebook input model ({name})](downloads/models/{name}){{ download }}")
@@ -274,11 +316,33 @@ def on_page_markdown(markdown, page, config, files):
         body = TABLE.sub(lambda m: m[0].rstrip() + "\n\n[Download the displayed table (CSV)]"
                          f"(downloads/{slug}-{index}-table-{next(tables)}.csv){{ download }}\n", body)
         body = example_tabs(body, app_text)
+        key = f"{slug}/{index}"
+        measures = recorded_outcomes()["results"].get(key)
+        outcome = recorded_outcomes()["interface"].get(key)
+        if measures:
+            body += "\n\n| Measure | Observed value |\n|---|---|\n"
+            for label, value in measures:
+                body += f"| {label} | {display_value(value)} |\n"
+            body += (f"\n[Download these results (CSV)](downloads/{slug}-{index}-results.csv)"
+                     "{ download }\n")
+        elif outcome:
+            body += f"\n\n**Observed outcome.** {outcome}\n"
+        if key == "figure/1":
+            body += ("\n![Exported voltage trace and phase portrait](results/neuron-figure.png#only-light)\n"
+                     "![Exported voltage trace and phase portrait](results/neuron-figure-dark.png#only-dark)\n\n"
+                     "[Download the original figure at 600 dpi](results/neuron-figure.png){ download }\n")
+        elif key == "annotate/1":
+            alt = "Phase portrait with the example's label, arrow and marker"
+            body += (f"\n![{alt}](results/annotated-phase.png#only-light)\n"
+                     f"![{alt}](results/annotated-phase-dark.png#only-dark)\n")
+        elif key == "kinescope-capture/1":
+            body += "\n[Download the three-frame film (GIF)](results/neuron-film.gif){ download }\n"
         if slug in ("run", "bvp") and index <= 2:
             stem = f"{slug}-{index}"
             desc = ("Membrane potential versus simulation time" if slug == "run" else
                     "Cable voltage along its length with analytical values overlaid")
-            body += (f"\n![{desc}](downloads/{stem}.png)\n\n"
+            body += (f"\n![{desc}](downloads/{stem}-light.png#only-light)\n"
+                     f"![{desc}](downloads/{stem}-dark.png#only-dark)\n\n"
                      f"[Download the full computed series (CSV)](downloads/{stem}.csv){{ download }}\n")
         if start:
             output.append(f"### {title}")

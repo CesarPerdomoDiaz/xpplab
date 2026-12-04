@@ -14,7 +14,9 @@ runs:
       run: python tools/make_gallery.py
     - name: Build the site
       shell: bash
-      run: mkdocs build --strict
+      run: |
+        python tools/reference_outcomes.py --check
+        mkdocs build --strict
     - name: Build the browser simulator
       shell: bash
       run: |

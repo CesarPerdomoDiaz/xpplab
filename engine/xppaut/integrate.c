@@ -2257,8 +2257,10 @@ if(Xup) cwidth=get_command_width();
        /* end of NaN */     
             if(fabs(x[ieqn-1])>BOUND)
             {
-             snprintf(error_message,sizeof error_message,"%s out of bounds",uvar_names[ieqn-1]);
-             record_batch_error(isfinite(x[ieqn-1]) ? BATCH_BOUND : BATCH_FAILED,
+             int finite = isfinite(x[ieqn-1]);
+             snprintf(error_message,sizeof error_message,"%s %s",uvar_names[ieqn-1],
+                      finite ? "out of bounds" : "is infinite");
+             record_batch_error(finite ? BATCH_BOUND : BATCH_FAILED,
                                 error_message, *t);
 	     if(RANGE_FLAG||SuppressBounds)break;
              snprintf(error_message,sizeof error_message," %s out of bounds at t = %f ",

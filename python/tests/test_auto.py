@@ -95,7 +95,7 @@ def test_prepare_stable_cycle_for_phase_analysis(lecar_hopf):
     point = branch.label(8)
     bound = m.get("BOUND")
     m.set(BOUND=0.01)
-    with pytest.raises(xs.EngineError, match="endpoints of a full AUTO period"):
+    with pytest.raises(xs.EngineError, match="V out of bounds"):
         m.auto.prepare_cycle(point)
     assert all(m.get(key) == value for key, value in old.items())
     m.set(BOUND=bound)

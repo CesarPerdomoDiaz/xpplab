@@ -20,9 +20,13 @@ void swap_color(int *col, int rorw);
 void set_cycle(int flag, int *icol);
 int do_range(double *x, int flag);
 void find_equilib_com(int com);
-void batch_integrate(void);
+/* XPP Lab: preserve the first failure even when a range or postprocessor
+   subsequently produces finite output. */
+enum { BATCH_COMPLETE, BATCH_FAILED, BATCH_BOUND };
+extern char xpplab_batch_error[256];
+int batch_integrate(void);
 void do_batch_dry_run(void);
-void batch_integrate_once(void);
+int batch_integrate_once(void);
 int write_this_run(char *file, int i);
 void do_init_data(int com);
 void run_from_x(double *x);

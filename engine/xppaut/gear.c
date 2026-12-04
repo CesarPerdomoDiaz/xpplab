@@ -1547,7 +1547,13 @@ L770:
 
 L790:
 	
-    if(nq==1)goto L850;
+    if(nq==1){
+      /* XPP Lab: expose the failed local-error test before the saved
+         history is restored. d and e are squared, scaled norms. */
+      plintf("Gear: repeated local-error rejection at t=%.12g, order=1, "
+             "h=%.12g, hmin=%.12g, error/limit=%.8g\n", *t,h,hmin,sqrt(d/e));
+      goto L850;
+    }
     rhs(*t,ytable[0],save11,n);
     r=h/hold;
     for(i=0;i<n;i++)

@@ -39,7 +39,8 @@ enum {
   XPPE_ERR_FATAL = -3,   /* the engine aborted; this image is unusable */
   XPPE_ERR_NAME = -4,    /* no variable, parameter or option of that name */
   XPPE_ERR_RANGE = -5,   /* index or size out of range */
-  XPPE_ERR_NUMERIC = -6  /* the computation did not converge or failed */
+  XPPE_ERR_NUMERIC = -6, /* the computation did not converge or failed */
+  XPPE_ERR_BOUND = -7    /* an integrated variable or auxiliary exceeded BOUND */
 };
 
 /* Name lists, for xppe_count() and xppe_name(). */
@@ -134,7 +135,10 @@ XPPE_API int xppe_set_number(const char *name, double value);
 XPPE_API int xppe_apply_set(const char *set_name);
 
 /* Integrate from the current initial conditions, exactly as XPPAUT's batch
-   mode does. On success the result has xppe_rows() rows. */
+   mode does. A numerical failure returns XPPE_ERR_NUMERIC, and a BOUND
+   crossing returns XPPE_ERR_BOUND. xppe_error() describes the stop.
+   xppe_rows() and xppe_column() can still read any retained prefix. An
+   intentional model event is successful; xppe_halt_flag() identifies it. */
 XPPE_API int xppe_run(void);
 XPPE_API int xppe_rows(void);
 /* Copy output column col (0 = time) into out, which holds n values.

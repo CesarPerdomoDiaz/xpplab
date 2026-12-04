@@ -25,6 +25,26 @@ def test_names(lecar):
     assert lecar.sets == ["vvst", "pp", "snic", "hopf", "hom", "cool"]
 
 
+def test_finite_prefix_is_not_solver_success():
+    with xs.Model.from_text("x'=1\n@ meth=gear,dt=.1,dtmin=.2,total=1\ndone\n") as m:
+        with pytest.raises(xs.EngineError, match="Integration incomplete") as failure:
+            m.run()
+        assert failure.value.kind == "numeric"
+        assert m._engine.call("xppe_rows") == 1
+        sol = m.run(meth="rungekutta")
+        assert sol.failure is None and sol.t[-1] == pytest.approx(1)
+
+
+def test_bound_prefix_is_explicit_and_independent_of_later_runs():
+    with xs.Model.from_text("x'=1\n@ dt=.1,total=1,bound=.25\ndone\n") as m:
+        with pytest.warns(RuntimeWarning, match="out of bounds"):
+            sol = m.run()
+        np.testing.assert_allclose(sol.t, [0, .1, .2])
+        assert "X out of bounds" in sol.failure and sol.event == 0
+        assert m.run(bound=10).failure is None
+        assert "Integration incomplete" in repr(sol)
+
+
 def test_parameters_are_live_and_case_insensitive(lecar):
     assert lecar.parameters["iapp"] == pytest.approx(0.05)
     lecar.parameters["IAPP"] = 0.2

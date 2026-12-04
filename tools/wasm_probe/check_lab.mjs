@@ -209,6 +209,10 @@ for (const [name, engine, options, viewport] of [
         assert.equal(await orbit.isVisible(), false);
         for (const control of plotControls) assert.equal(await control.isVisible(), false);
         assert.match(await panel.locator("[data-series]").textContent(), /\bQ\b/);
+        await text.fill("x'=100000\ndone\n");
+        await run.click();
+        await status.filter({ hasText: /Integration incomplete.*X out of bounds/i }).waitFor();
+        assert.ok(await exportCsv.isDisabled(), "the finite initial sample was offered as a completed run");
         await text.fill("#include https://example.invalid/local-source-marker\nx'=0\ndone\n");
         await inspect.click();
         await status.filter({ hasText: "Includes are unavailable" }).waitFor();

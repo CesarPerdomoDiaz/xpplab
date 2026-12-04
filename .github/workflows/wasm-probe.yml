@@ -17,6 +17,8 @@ on:
     paths:
       - '.github/workflows/wasm-probe.yml'
       - 'engine/xppaut/autlib*.c'
+      - 'engine/xppaut/gear.c'
+      - 'engine/xppaut/integrate.c'
       - 'engine/xppaut/autevd.c'
       - 'engine/platform/embed/auto_scope.*'
       - 'engine/xppaut/xAuto.h'
@@ -27,6 +29,7 @@ on:
       - 'tests/auto_smoke.c'
       - 'tools/wasm_probe/*auto*'
       - 'tools/wasm_probe/check_orbit_stability.py'
+      - 'tools/wasm_probe/check_gear_termination.py'
       - 'tools/wasm_probe/check_secondary_orbits.py'
       - 'tools/wasm_probe/period_doubling.py'
       - 'tools/wasm_probe/torus.py'
@@ -88,6 +91,12 @@ jobs:
           sh tests/build_reference.sh build/upstream
           python3 tests/golden.py compare --exe build/web/xppaut-node \
             --reference build/upstream/xppaut-reference --only ode/lecar
+      - name: Check Gear completion against independent reduced-HH integrations
+        run: |
+          python3 -m venv build/gear-reference
+          build/gear-reference/bin/pip install numpy scipy
+          build/gear-reference/bin/python tools/wasm_probe/check_gear_termination.py build/native-cli/cli/xppaut-headless > build/gear-native.json
+          build/gear-reference/bin/python tools/wasm_probe/check_gear_termination.py build/web/xppaut-node > build/gear-node.json
       - name: Inventory numerical differences across the complete corpus
         if: inputs.full_corpus || github.ref_name == 'codex/cycle-v-wasm-corpus'
         run: |
@@ -143,6 +152,8 @@ jobs:
             build/page/
             build/web-server.log
             build/qualification.json
+            build/gear-native.json
+            build/gear-node.json
             build/corpus-qualification.json
             build/corpus-controls.json
             build/auto-qualification.json

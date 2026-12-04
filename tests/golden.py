@@ -102,7 +102,10 @@ def run_model(exe, workdir, model):
         return {"status": "timeout"}, None
     elapsed = time.time() - start
     log = (proc.stdout + proc.stderr).decode("latin-1")
-    if proc.returncode != 0:
+    # A numerical stop still has an upstream reference trace to compare.
+    # Code 3 plus the driver's diagnostic identifies such a partial result.
+    partial = proc.returncode == 3 and "Integration incomplete at t=" in log
+    if proc.returncode != 0 and not partial:
         return {"status": "exit", "code": proc.returncode,
                 "log": log[-400:]}, None
     if not out.exists() or out.stat().st_size == 0:
@@ -110,7 +113,8 @@ def run_model(exe, workdir, model):
     rows = load_rows(out.read_text(encoding="latin-1"))
     return {"status": "ok", "rows": len(rows),
             "cols": len(rows[0]) if rows else 0,
-            "seconds": round(elapsed, 3), "sha256": digest(rows)}, rows
+            "seconds": round(elapsed, 3), "sha256": digest(rows),
+            **({"termination": "incomplete"} if partial else {})}, rows
 
 
 def models():

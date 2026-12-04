@@ -114,7 +114,10 @@ def trace(exe, source, extras):
                               cwd=folder, env={**os.environ, "HOME": str(folder)},
                               capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
         path = folder / "trace.dat"
-        if proc.returncode or not path.is_file() or not path.stat().st_size:
+        # Compare stored prefixes too; the tight-Gear control measures
+        # this truncation. All other process failures remain fatal.
+        partial = proc.returncode == 3 and b"Integration incomplete at t=" in (proc.stdout + proc.stderr)
+        if (proc.returncode and not partial) or not path.is_file() or not path.stat().st_size:
             raise RuntimeError(f"Trajectory failed ({proc.returncode}): {(proc.stdout + proc.stderr)[-600:]!r}")
         data = np.loadtxt(path, ndmin=2)
         if not np.all(np.isfinite(data)):

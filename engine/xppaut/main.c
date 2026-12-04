@@ -510,11 +510,13 @@ if(XPPBatch){
         drives the computation through the engine API (api/xppe.c). */
      if(xpps_embedded) return;
      /* if(!SuppressOut) */
-       batch_integrate();
+       /* XPP Lab: keep partial output for inspection and signal failure
+          to scripts, even when the file contains finite data. */
+       int batch_status = batch_integrate();
        if(NCBatch>0)silent_nullclines();
        if(DFBatch>0)silent_dfields();
     silent_equilibria();
-    exit(0);
+    exit(batch_status == BATCH_COMPLETE ? 0 : 3);
   }
 
   gtitle_text(pptitle, main_win);

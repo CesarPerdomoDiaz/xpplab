@@ -225,6 +225,7 @@ XPPE_API int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
    integrates branch k (backward in time for stable branches) and leaves it
    as the current run; *type is +1 for unstable, -1 for stable. */
 XPPE_API int xppe_manifold_count(void);
+/* A branch stopped by BOUND retains its points and returns XPPE_ERR_BOUND. */
 XPPE_API int xppe_manifold(int k, int *type);
 
 /* Equilibria as a parameter changes (XPPAUT's Sing pts > Range): for each

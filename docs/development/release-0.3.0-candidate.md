@@ -22,6 +22,12 @@ on each of arm64 and Rosetta x86_64.
 [Mounted AppImage](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145048155832) ·
 [macOS architectures](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145038191888)
 
+All six source CI jobs passed on the same commit, including Windows,
+Linux, macOS, the separately built Linux desktop, AddressSanitizer and
+Valgrind. The package and source workflows used independent jobs.
+[AddressSanitizer](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234/job/145038065541) ·
+[Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234/job/145038065750)
+
 The Windows source checkout passed 930 Python tests with 17 warnings, 21
 native CTests and 52 exact desktop-to-Python replays. The corpus retained
 187 exact trajectories and ten expected empty outputs. A client using
@@ -33,15 +39,17 @@ empty output after failed history initialization, correct ensemble
 recovery and boundary-value and manifold error propagation.
 
 The first five reaction auxiliaries of the stochastic `canonical/gb_wnet`
-example have no reliable time-zero value. A repeat on Windows found a
-nonfinite initial auxiliary in four of twelve fresh processes using the
-original wheel and five of twelve using the audited numerical wheel.
-Their times, three state columns and all 1,000 later full rows agreed.
+example have no reliable time-zero value. Twelve fresh Windows processes
+per wheel found a nonfinite initial auxiliary in four original-wheel
+runs, five audited-wheel runs and seven final-wheel runs. Their initial
+time and three initial state values agreed. All columns of all 1,000
+subsequent rows matched across the 36 runs.
 The frozen desktop correction has the identical numerical engine source
 tree `d9b9af09c1bc1c274f60d012a03e9321b6e4f10a`. Exclude those five
 initial auxiliary values from scientific interpretation pending a
 separately qualified initialization fix. The historical corpus remains
 available for comparison.
+[Frozen canonical model](https://github.com/CesarPerdomoDiaz/xpplab/blob/ca04491235882df3b8ed9de4fdb9583750264531/engine/xppaut/canonical/gb_wnet.ode) ·
 [Upstream findings](upstream-qualification.md)
 
 The verified staging ZIP contains 50,284,205 bytes. Its GitHub

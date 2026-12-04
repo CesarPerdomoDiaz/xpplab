@@ -26,6 +26,11 @@ command-window clear. The corrected application answered the next query
 on the same connection. The separately frozen release source
 `ca04491235882df3b8ed9de4fdb9583750264531` adds this correction to the
 audited numerical scope. Research features continue on development main.
+All six source CI and 13 package jobs passed on the frozen commit.
+The installed portable desktop and wheel agreed on every coordinate of
+the 1,001-row Morris–Lecar run. The release record preserves a known
+limitation in the initial stochastic reaction auxiliaries and all eight
+final package identities.
 [Desktop correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/298) ·
 [Package qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
 
@@ -111,6 +116,15 @@ and the development engine. The retained row counts were 106 for
 returned zero. The solver diagnostic identifies the stopping reason
 on the development engine. The `lin` model exports only its two states,
 so its first column cannot establish an achieved time.
+The three hosted platforms each recorded 181 complete numerical outputs,
+six partial outputs and ten models without output. Each prefix matched
+both stock versions. The strict Windows comparison preserved all 187
+historical numerical hashes. A separate local run caught a nonfinite
+time-zero Gillespie auxiliary in the embedded engine and correctly failed
+that strict check. The candidate record quantifies the same finding in
+the packaged Windows wheels.
+[Stock comparison and failure-status controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/300) ·
+[Three-platform corpus](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47338482770)
 
 The development C API records integration coverage separately from the
 values stored in a result. In the harmonic-oscillator Poincaré example,

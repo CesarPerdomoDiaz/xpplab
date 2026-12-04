@@ -206,6 +206,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   CHECK(xppe_api_version() == XPPE_API_VERSION, "api version");
+  CHECK(xppe_run_diagnostics(NULL) == NULL, "no run diagnostics before loading");
   check_source_removal();
 
   rc = xppe_load(argv[1], 0, NULL);
@@ -236,6 +237,10 @@ int main(int argc, char **argv) {
 
   rc = xppe_run();
   rows = xppe_rows();
+  XppeRunInfo info;
+  const char *report = xppe_run_diagnostics(&info);
+  CHECK(report && strstr(report, "\"backend\":\"native\"") && info.samples == rows &&
+        info.status == XPPE_RUN_COMPLETED && isfinite(info.solver_time), "ordinary run diagnostics");
   CHECK(rc == XPPE_OK && rows > 0, "run: rc=%d rows=%d", rc, rows);
   col = malloc(sizeof(double) * (size_t)rows);
   for (i = 0; i < xppe_count(XPPE_COLUMNS) && i < 4; i++) {

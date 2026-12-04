@@ -53,6 +53,7 @@ extern "C" {
   X(int, xppe_set_number, (const char *, double))                             \
   X(int, xppe_apply_set, (const char *))                                      \
   X(int, xppe_run, (void))                                                    \
+  X(const char *, xppe_run_diagnostics, (XppeRunInfo *))                      \
   X(int, xppe_rows, (void))                                                   \
   X(int, xppe_column, (int, double *, int))                                   \
   X(int, xppe_ic_last, (void))                                                \

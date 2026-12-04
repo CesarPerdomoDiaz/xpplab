@@ -32,6 +32,7 @@ class AppError(RuntimeError):
     Attributes:
         log (str): for a failed command, what the app's command window
             showed.
+        diagnostics (dict | None): the engine snapshot of a failed run.
 
     Examples:
         The examples need the desktop app running with ``lecar.ode`` open.
@@ -51,9 +52,10 @@ class AppError(RuntimeError):
         [serve](../reference/serve.md) in the command window.
     """
 
-    def __init__(self, message: str, log: str = ""):
+    def __init__(self, message: str, log: str = "", diagnostics: dict | None = None):
         super().__init__(message)
         self.log = log
+        self.diagnostics = diagnostics
 
 
 def channel_file() -> Path:
@@ -220,7 +222,7 @@ class App:
         if not reply.get("ok", False):
             log = reply.get("log", "")
             errors = [l for l in log.splitlines() if l.startswith("error")]
-            raise AppError(errors[0] if errors else "the command failed", log)
+            raise AppError(errors[0] if errors else "the command failed", log, reply.get("diagnostics"))
         self.last_python = reply.get("python", "")
         return reply.get("log", "")
 
@@ -326,7 +328,8 @@ class App:
         """
         reply = self._request("run")
         return Trajectory({name: np.asarray(col, dtype=float)
-                           for name, col in zip(reply["columns"], reply["data"])})
+                           for name, col in zip(reply["columns"], reply["data"])},
+                          diagnostics=reply.get("diagnostics"))
 
     def open(self, path) -> "App":
         """Open a model file in the app.

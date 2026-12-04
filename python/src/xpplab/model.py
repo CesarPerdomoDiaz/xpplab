@@ -477,6 +477,8 @@ class Model(AnalysisMixin):
         try:
             self._engine.call(operation, *args)
         except E.EngineError as exc:
+            if exc.code in (E.ERR_BOUND, E.ERR_NUMERIC):
+                exc.diagnostics = self._engine.run_diagnostics
             if exc.code != E.ERR_BOUND:
                 raise
             failure = exc.args[0]
@@ -823,7 +825,7 @@ class Model(AnalysisMixin):
         for j, name in enumerate(self.columns):
             n = self._engine.call("xppe_column", j, buf, rows)
             data[name] = np.frombuffer(buf, dtype=float, count=n).copy()
-        out = Trajectory(data, log=self._engine.log)
+        out = Trajectory(data, log=self._engine.log, diagnostics=self._engine.run_diagnostics)
         with self._engine.batch():
             out.params = {p: float(self.get(p)) for p in self._parameter_names}
         return out
@@ -1932,7 +1934,13 @@ class Trajectory:
     Attributes:
         log (str): what XPPAUT printed during the run.
         params (dict | None): the parameter values the run used, by name.
-        failure (str | None): the BOUND failure that truncated this run.
+        failure (str | None): the engine's reason for an incomplete run.
+        diagnostics (dict | None): a detached engine snapshot for an ordinary
+            integration. It records termination, requested end time, solver
+            time, last saved time, sample count, method, configured tolerances
+            and step sizes, event number, backend and engine version. The
+            solver time may be a failed attempt. Composite or imported
+            trajectories can have no engine snapshot.
         event (int): the global flag that stopped the run, counted from 1
             (see [`Model.flags`][xpplab.Model.flags]), or 0 when no global
             flag stopped it.
@@ -1952,12 +1960,13 @@ class Trajectory:
         [`Model.run`][xpplab.Model.run].
     """
 
-    def __init__(self, data: dict[str, np.ndarray], log: str = ""):
+    def __init__(self, data: dict[str, np.ndarray], log: str = "", *, diagnostics=None):
         self._data = data
         self.log = log
         self.params = None
-        self.event = 0
-        self.failure = None
+        self.diagnostics = diagnostics
+        self.event = diagnostics["event"] if diagnostics else 0
+        self.failure = diagnostics["message"] if diagnostics else None
 
     @property
     def columns(self) -> list[str]:
@@ -2303,7 +2312,8 @@ class RunList(list):
 
         Returns:
             A dictionary from the flag's number to the count; the key 0
-            counts the runs that reached the end.
+            counts runs that no global event stopped. Each run's diagnostics
+            distinguish numerical failures, section stops and completion.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))

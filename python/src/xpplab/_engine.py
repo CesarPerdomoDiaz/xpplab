@@ -9,6 +9,7 @@ be open at once, and closing one frees its memory.
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import shutil
 import sys
@@ -19,7 +20,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 27
+API_VERSION = 28
 
 OK = 0
 ERR_STATE = -1
@@ -66,6 +67,8 @@ class EngineError(RuntimeError):
         kind (str): the code in words: ``"load"``, ``"name"``,
             ``"range"``, ``"numeric"``, ``"bound"``, ``"state"`` or ``"fatal"``.
         log (str): everything the engine printed during the failing call.
+        diagnostics (dict | None): the engine's run snapshot for a failed
+            ordinary integration, when available.
 
     Examples:
         >>> try:
@@ -89,6 +92,7 @@ class EngineError(RuntimeError):
         self.code = code
         self.kind = _ERROR_NAMES.get(code, "error")
         self.log = log
+        self.diagnostics = None
 
     def __str__(self) -> str:
         text = super().__str__()
@@ -234,6 +238,7 @@ _SIGNATURES = {
     "xppe_set_number": ([ctypes.c_char_p, ctypes.c_double], ctypes.c_int),
     "xppe_apply_set": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_run": ([], ctypes.c_int),
+    "xppe_run_diagnostics": ([ctypes.c_void_p], ctypes.c_char_p),
     "xppe_rows": ([], ctypes.c_int),
     "xppe_column": ([ctypes.c_int, ctypes.POINTER(ctypes.c_double),
                      ctypes.c_int], ctypes.c_int),
@@ -470,6 +475,11 @@ class Engine:
     @property
     def log(self) -> str:
         return _text(self._lib.xppe_log())
+
+    @property
+    def run_diagnostics(self):
+        raw = self.call("xppe_run_diagnostics", None)
+        return json.loads(raw) if raw else None
 
     @property
     def version(self) -> str:

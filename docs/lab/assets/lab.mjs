@@ -203,8 +203,10 @@ function evaluateModel(inspect) {
         current.onerror = () => { if (worker === current) finish("The browser engine could not start."); };
         current.onmessage = ({ data }) => {
             if (worker !== current) return;
+            const info = data.diagnostics;
+            const coverage = info ? ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}` : "";
             if (data.error) {
-                finish(data.error);
+                finish(data.error + coverage);
                 return;
             }
             showValues(data.values);
@@ -219,7 +221,9 @@ function evaluateModel(inspect) {
             plots.hidden = false;
             result.discrete = isMapModel(settings.model, settings.source);
             render();
-            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}`);
+            const stop = info?.status === "event" ? ` · global event ${info.event}` :
+                info?.status === "section" ? " · section reached" : "";
+            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}${stop}${coverage}`);
         };
         current.postMessage(settings);
     } catch (error) {

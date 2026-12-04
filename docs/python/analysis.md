@@ -202,6 +202,11 @@ the stability codes and the case where every phase difference is stationary.
 
 ## Fitting a model to data
 
+The [nonlinear spring study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring)
+fits two stiffness coefficients from several release amplitudes using bounded
+least squares and the shared engine. It includes independent exact observations,
+a held-out displacement record, sensitivity diagnostics, a figure and replay.
+
 ```python
 fitted = m.fit("recording.dat", variables="V", parameters=["gca", "gk"])
 ```

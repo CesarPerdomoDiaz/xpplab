@@ -13,6 +13,17 @@ async function download(page, filename) {
     return fs.readFile(await file.path(), "utf8");
 }
 
+async function checkCopyTargets(page, expected) {
+    const buttons = page.locator("article .tabbed-block button[data-clipboard-target]");
+    await buttons.first().waitFor({ state: "attached" });
+    assert.equal(await buttons.count(), expected);
+    const misdirected = await buttons.evaluateAll(items => items.filter(button => {
+        const selected = document.querySelectorAll(button.dataset.clipboardTarget);
+        return selected.length !== 1 || selected[0] !== button.closest("pre").querySelector("code");
+    }).map(button => button.dataset.clipboardTarget));
+    assert.deepEqual(misdirected, []);
+}
+
 for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" }], ["Firefox", firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
@@ -24,6 +35,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
         assert.equal(await page.locator("article a[download$='.ode']").count(), 23);
         const workflows = page.locator("article details").filter({ hasText: "Run the model and export a trajectory" });
         assert.equal(await workflows.count(), 23);
+        await checkCopyTargets(page, 46);
         await workflows.first().locator("summary").click();
         await workflows.first().locator(".tabbed-labels label").filter({ hasText: "Command" }).click();
         await workflows.first().locator(".tabbed-block:visible").filter({ hasText: "export lorenz.csv" }).waitFor();
@@ -44,6 +56,35 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
         const originals = page.locator("article a[download$='.ode']");
         assert.equal(await originals.count(), 141);
         const cards = page.locator("#xppaut-gallery > ul > li");
+        assert.equal(await cards.locator("a[download$='.ipynb']").count(), 141);
+        assert.equal(await cards.locator("details").filter({ hasText: "Run this original model" }).count(), 141);
+        await checkCopyTargets(page, 282);
+        for (const [scheme, visible, hidden] of [["default", "light", "dark"], ["slate", "dark", "light"]]) {
+            await page.locator("body").evaluate((body, scheme) =>
+                body.setAttribute("data-md-color-scheme", scheme), scheme);
+            const images = cards.locator(`img[src$='#only-${visible}']:visible`);
+            assert.equal(await images.count(), 141);
+            assert.equal(await cards.locator(`img[src$='#only-${hidden}']:visible`).count(), 0);
+            await images.evaluateAll(images => Promise.all(images.map(image => image.decode())));
+        }
+        const dae = cards.filter({ has: page.locator('[download="dae_ex3.ode"]') });
+        await dae.locator("summary").click();
+        await dae.locator(".tabbed-labels label").filter({ hasText: "Command" }).click();
+        await dae.locator(".tabbed-block:visible").filter({ hasText: 'xpplab-batch "dae_ex3.ode"' }).waitFor();
+        assert.equal(await dae.locator(".tabbed-block:visible button[data-clipboard-target]").count(), 1);
+        await dae.locator(".tabbed-labels label").filter({ hasText: "Python" }).click();
+        await dae.locator(".tabbed-block:visible").filter({ hasText: "model.last_run()" }).waitFor();
+        const daeSource = (await download(page, "dae_ex3.ode")).replace(/\r\n/g, "\n").trim();
+        const daeNotebook = JSON.parse(await download(page, "dae_ex3.ipynb"));
+        assert.ok(daeNotebook.cells.some(cell => cell.source.join("").includes(daeSource)));
+        const wrongFilenames = await cards.locator("a[download]").evaluateAll(links => links.filter(link =>
+            decodeURIComponent(new URL(link.href).pathname.split("/").pop()) !== link.download).map(link => link.href));
+        assert.deepEqual(wrongFilenames, []);
+        const longName = "lecar (Dan Dougherty's conflicted copy 2017-01-01)";
+        assert.ok((await download(page, longName + ".ode")).length > 100);
+        assert.equal(JSON.parse(await download(page, longName + ".ipynb")).nbformat, 4);
+        const external = cards.filter({ hasText: "This model declares an external XPPAUT callback." });
+        assert.equal(await external.count(), 12);
         const diagnosed = await cards.filter({ hasText: "Completed." }).count() > 0;
         for (const [model, label, solverTime, coverage] of [
             ["dae_ex3", "Solver failed.", "0.5", "10 finite samples from t = 0 through t = 0.45"],
@@ -72,7 +113,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             }
         }
         assert.ok((await download(page, "lecar.ode")).toLowerCase().includes("done"));
-        console.log(`${name} verified 23 notebook links, both plot palettes and local XPPAUT model downloads`);
+        console.log(`${name} verified 23 classic and 141 upstream notebook/model links, workflows and both palettes`);
     } finally {
         await browser.close();
     }

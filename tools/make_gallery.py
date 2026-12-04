@@ -379,7 +379,7 @@ def run_tabs(name):
     return [
         '??? example "Run the model and export a trajectory"', "",
         '    === "In the app"', "",
-        f"        Open **{name}.ode** from **Models > Classics**.{seed_note} Choose **Run**. "
+        f"        Use **File > Open** to load the downloaded **{name}.ode**.{seed_note} Choose **Run**. "
         f"Use **File > Export data as CSV or MAT** and save **{name}.csv**.", "",
         '    === "Command"', "",
         "        In the command window, open the downloaded model by its path. "
@@ -388,8 +388,9 @@ def run_tabs(name):
         *(["        set seed=125"] if stochastic else []), "        run",
         f"        export {name}.csv", "        ```", "",
         '    === "Python"', "",
+        "        Run in the folder containing the downloaded model.", "",
         "        ```python", "        import xpplab as xs", "",
-        f'        with xs.load(xs.example("classics/{name}")) as model:',
+        f'        with xs.load("{name}.ode") as model:',
         *(["            model.set(seed=125)"] if stochastic else []),
         f'            model.run().to_csv("{name}.csv")', "        ```", "",
     ]
@@ -448,7 +449,6 @@ def classics_page():
                       "    ```ode",
                       *("    " + line for line in equations(path).splitlines()),
                       "    ```", "",
-                      f"`xs.example(\"classics/{name}\")` · "
                       f"[Download {name}.ode](models/{name}.ode){{ download=\"{name}.ode\" }} · "
                       f"[Download figure notebook](notebooks/{name}.ipynb){{ download=\"{name}.ipynb\" }} · "
                       f"[Source]({REPO}examples/classics/{name}.ode)", "",

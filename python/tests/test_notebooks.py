@@ -16,7 +16,7 @@ NOTEBOOKS = sorted((ROOT / "notebooks").glob("*.ipynb"))
 def test_there_are_notebooks():
     names = [p.name for p in NOTEBOOKS]
     assert names == ["01_first_steps.ipynb", "02_bifurcations.ipynb",
-                     "03_control.ipynb", "04_phase.ipynb"]
+                     "03_control.ipynb", "04_phase.ipynb", "05_map_cobweb.ipynb"]
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)

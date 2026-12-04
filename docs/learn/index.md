@@ -6,6 +6,10 @@ examples: a model you can save and run, what to expect and why, the Python
 that reproduces it, and exercises with worked solutions. They are meant for
 a course, or for self-study with the desktop app open beside the text.
 
+The [downloadable cobweb notebook](https://raw.githubusercontent.com/CesarPerdomoDiaz/xpplab/main/notebooks/05_map_cobweb.ipynb)
+is a 30-minute lab on fixed points and two-cycles. It creates its own
+desktop model and CSVs, plots the actual map iterates and includes instructor checks.
+
 To begin in a browser, [build a first model](first-model.md) and run it in
 the [simulation lab](../lab/index.md). Use the
 [bifurcation lab](../lab/continuation.md) to follow equilibria as a parameter

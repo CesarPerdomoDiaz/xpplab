@@ -21,6 +21,14 @@ initialization, and recovered the correct ordinary solution after a failed
 ensemble. The intermediate wheel and original archive remain available
 for direct comparison.
 
+The reference notebooks also uncovered a desktop failure during a routine
+command-window clear. The corrected application answered the next query
+on the same connection. The separately frozen release source
+`ca04491235882df3b8ed9de4fdb9583750264531` adds this correction to the
+audited numerical scope. Research features continue on development main.
+[Desktop correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/298) ·
+[Package qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
+
 The independent upstream qualification merged at
 `d2c3f428fdd772e497c417f3f2491b62d5dd85d1`.
 It leaves the embedded 8.0 engine in place. The patch inventory directs
@@ -137,6 +145,30 @@ compare their peeled commit IDs with the documentation manifest. The
 shared workstation's historical local tags for 0.1.0 and 0.1.1 differed
 from the published refs. The archive checks used the actual remote
 sources and preserved the local tags.
+
+The expanded upstream gallery supplies an executable notebook and
+desktop, command and Python routes for each of the 141 original model
+cards. Across 323,928 stored rows, 5,182,948 numeric cells agreed between
+the native file load, batch export and embedded-source replay. Twelve
+models declare external callbacks. The cards describe the exercised
+callback-free behavior. The subject lessons add 23 notebooks, with 46
+desktop/Python comparisons, ten continuation controls and two nonlinear
+LQR responses.
+[Upstream model replays](https://github.com/CesarPerdomoDiaz/xpplab/pull/295) ·
+[Subject lessons](https://github.com/CesarPerdomoDiaz/xpplab/pull/294)
+
+The 83 command-reference pages contain 112 worked examples. Each example
+now has an observed result or action outcome. The review counted eight
+existing checked tables, four plotted numerical series, 88 measured
+summary tables and twelve desktop or session outcomes. The reference
+pages distinguish 95 examples with comparable app, command and Python
+workflows from 17 with specific interface limitations. The native Help
+retains its own rendering of the authored reference. All 83 notebook
+downloads ran in fresh Jupyter kernels, including seven live desktop
+workflows. In the rendered reference, each of the 331 copy buttons
+resolved to its own code block.
+[Reference examples](https://github.com/CesarPerdomoDiaz/xpplab/pull/293) ·
+[Verified outcomes and routes](https://github.com/CesarPerdomoDiaz/xpplab/pull/297)
 
 ## Scientific and product review, 3 December 2026
 

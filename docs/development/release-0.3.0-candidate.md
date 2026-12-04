@@ -48,7 +48,7 @@ two intermediate previews to reach the model bound before the requested
 simulation. Their numerical exports still reproduced bit for bit. That
 test-only change superseded a second staging run on the identical product
 code. [Replacement source](https://github.com/CesarPerdomoDiaz/xpplab/tree/08ba6205dbe1ed9a3752d9ef699198218ffcb337) ·
-[Exact source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321280082) ·
+[Intermediate source CI, Valgrind superseded](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321280082) ·
 [Superseded staging run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320291327) ·
 [Intermediate package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321341713)
 
@@ -119,7 +119,39 @@ ensemble reached its analytic endpoint of 0.4, and the impossible
 manifold and under-length boundary-value problem both reported errors.
 The admissible boundary-value control reached its requested time of 2.
 
+To reproduce the Gear comparison, use a fresh environment for each
+downloaded Windows wheel, check its digest above, and run this unchanged
+script in each environment. The original source includes the same
+bundled model. The [high-level analysis controls](https://github.com/CesarPerdomoDiaz/xpplab/blob/d94a024bea05a964507ffc43d18298f7401bfc67/python/tests/test_integration_outcomes.py)
+give the separate recovery and boundary-value examples.
+
+```python
+from pathlib import Path
+import xpplab as xs
+
+source = Path(xs.example("hhred.ode")).read_text(encoding="ascii")
+for tolerance in (1e-6, 1e-7, 1e-8):
+    text = source.replace("\ndone", f"\n@ toler={tolerance}\ndone")
+    with xs.Model.from_text(text) as model:
+        try:
+            result = model.run()
+            status = "returned"
+        except xs.EngineError as error:
+            status, result = error.kind, model.last_run()
+        print(tolerance, status, len(result), result.t[-1])
+```
+
 ## Desktop requests and their release boundary
+
+The reference notebook review found that a Python client could lose the
+running desktop when clearing its command window. The audited candidate
+contained the same command-reply implementation. The final API 26 source
+is `ca04491235882df3b8ed9de4fdb9583750264531`. Its single commit on
+top of the audited numerical branch repairs the reply and adds a
+clear-and-continue test. Both earlier package sets remain available.
+[Desktop correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/298) ·
+[Final source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234) ·
+[Final package qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
 
 Bard Ermentrout requested live nullclines and direction fields while
 dragging a parameter, editable minimum and maximum slider bounds, and

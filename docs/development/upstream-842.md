@@ -46,9 +46,11 @@ files and source text. Execution can still differ.
    XPP Lab's fixes can be submitted and attributed while keeping the core
    divergence reviewable.
 
-The tagged stock executable and a trial embedding still need separate
-numerical qualification. The engineering assessment uses the tagged source
-and [upstream release notes](https://github.com/Ermentrout/xppaut/releases/tag/v8.4.2).
+The [three-engine qualification](upstream-qualification.md) runs both stock
+executables and the current embedding. It also exercises selected scientific
+kernels in the tagged tree. A future embedding of 8.4.2 requires its own tests.
+The [upstream release notes](https://github.com/Ermentrout/xppaut/releases/tag/v8.4.2)
+describe the tagged changes.
 
 ## Which implementation offers which operation?
 

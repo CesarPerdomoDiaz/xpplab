@@ -2,6 +2,8 @@
 
 import json
 import warnings
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 import matplotlib
@@ -29,6 +31,13 @@ def replay(name):
     return namespace
 
 
+def check_figure(fig, image):
+    fig.canvas.draw()
+    with Image.open(image) as expected:
+        np.testing.assert_array_equal(fig.canvas.buffer_rgba(), np.asarray(expected), err_msg=image.name)
+    plt.close(fig)
+
+
 def main():
     lesson = replay("first-model")
     assert lesson["model_text"] == (ROOT / "docs/learn/files/logistic.ode").read_text(encoding="utf-8")
@@ -39,13 +48,31 @@ def main():
     for model in models:
         namespace = replay(model.stem)
         assert namespace["model_text"] == model.read_text(encoding="utf-8"), model
-        fig = namespace["fig"]
-        fig.canvas.draw()
-        with Image.open(GALLERY / "img" / f"classic-{model.stem}.png") as expected:
-            np.testing.assert_array_equal(fig.canvas.buffer_rgba(), np.asarray(expected),
-                                          err_msg=model.name)
-        plt.close(fig)
+        check_figure(namespace["fig"], GALLERY / "img" / f"classic-{model.stem}.png")
     print(f"{len(models)} gallery notebooks replayed the checked-in models and matched every plotted pixel")
+
+    index = json.loads((ROOT / "tests/golden/index.json").read_text())
+    upstream = [p for p in (ROOT / "engine/xppaut/ode").glob("*.ode")
+                if (item := index.get(f"ode/{p.stem}", {})).get("status") == "ok"
+                and item.get("seconds", 99) <= 3]
+    rendered = 0
+    for model in upstream:
+        with redirect_stdout(StringIO()):
+            namespace = replay(f"xppaut/{model.stem}")
+        source = model.read_text(encoding="utf-8")
+        downloaded = (GALLERY / "models/xppaut" / model.name).read_text(encoding="utf-8")
+        assert namespace["model_text"] == downloaded == source, model
+        notebook = json.loads((GALLERY / f"notebooks/xppaut/{model.stem}.ipynb").read_text(encoding="utf-8"))
+        assert namespace["outcome"] in "".join(notebook["cells"][0]["source"]), model
+        if namespace["fig"] is None:
+            assert namespace["data"] is None
+            continue
+        check_figure(namespace["fig"], GALLERY / "img" / f"{model.stem}.png")
+        with plt.style.context("dark_background"):
+            dark = namespace["upstream_figure"](namespace["data"])
+            check_figure(dark, GALLERY / "img" / f"{model.stem}-dark.png")
+        rendered += 1
+    print(f"{len(upstream)} upstream notebooks reproduced their outcomes, {rendered} matched both plotted palettes")
 
 
 if __name__ == "__main__":

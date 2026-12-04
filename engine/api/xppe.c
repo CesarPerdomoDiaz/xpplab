@@ -464,7 +464,7 @@ int xppe_run(void) {
 }
 
 int xppe_rows(void) {
-  if (!loaded) return 0;
+  if (!loaded || !my_browser.dataflag) return 0;
   return my_browser.iend - my_browser.istart;
 }
 

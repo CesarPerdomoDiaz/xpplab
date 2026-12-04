@@ -1,6 +1,6 @@
 # XPP Lab 0.3.0 candidate qualification
 
-The unpublished candidate is commit `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`,
+The original unpublished candidate is commit `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`,
 tree `a0fac5a7aa5f1b9e360390e05073f35e1dda8d0b`. The rehearsal built five desktop
 packages and three wheels from this checkout. The baseline includes the
 four-state periodic-orbit controls and restricts the planar stability correction
@@ -9,7 +9,93 @@ qualification. A production release requires explicit maintainer approval.
 [Candidate source](https://github.com/CesarPerdomoDiaz/xpplab/tree/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a) ·
 [Frozen change list](https://github.com/CesarPerdomoDiaz/xpplab/blob/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a/docs/whats-new.md#030)
 
-## Package acceptance
+## Solver completion follow-up
+
+The original Windows wheel with SHA-256 `f166fffabb1b61466970de5907058a8f3eaed8fa519b8cdda09b23aa931261de`
+returned normally for reduced Hodgkin–Huxley Gear simulations that stopped
+before the requested time of 40. Adding `@ toler=1e-6` to `hhred.ode`
+returned 38 stored points through 9.25. At `toler=1e-7` it returned seven
+points through 1.5. Both printed “Run complete” after the solver failure.
+At 1e-8 this Windows wheel reached 40. These measurements identify a
+specific production blocker in the preserved archive.
+
+The original wheel also returned normally after an invalid delay-history
+expression, exposing the eleven backward-time rows from a preceding saddle
+manifold. With a minimum Gear step larger than the requested step it
+returned four one-sample manifold branches. A bounded boundary-value
+problem returned three samples through 0.2 for a requested duration of
+2. Raising the bound gave a complete trajectory through 2. A bounded
+ensemble likewise returned normally; the following ordinary run on this
+original wheel correctly reached 0.4. These controls distinguish the
+status of each operation from the contents of the subsequent result.
+
+The targeted replacement branch starts directly from the original frozen
+commit. It includes numerical failure propagation, finite-prefix information,
+transactional desktop continuation rollback, a finite event-based MAT
+serialization fixture, and installed-wheel regressions for reduced HH.
+The release branch retains API 26. The original source and packages remain
+available for comparison. The first replacement rehearsal was stopped after
+the serialization test's two starting voltages were shown to overflow before
+its ragged-array assertions. [Stopped rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47318706321)
+
+The first assembled replacement was `08ba6205dbe1ed9a3752d9ef699198218ffcb337`.
+The original 187 trajectory comparisons and ten no-output cases passed on
+Windows without changes to the references. The targeted rollback regression
+compares the trajectory exported before and after a deliberately failed
+continuation. All 920 Python tests, 20 additional native tests and 52
+desktop session replays passed locally. The replay check explicitly expects
+two intermediate previews to reach the model bound before the requested
+simulation. Their numerical exports still reproduced bit for bit. That
+test-only change superseded a second staging run on the identical product
+code. [Replacement source](https://github.com/CesarPerdomoDiaz/xpplab/tree/08ba6205dbe1ed9a3752d9ef699198218ffcb337) ·
+[Exact source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321280082) ·
+[Superseded staging run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320291327) ·
+[Intermediate package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321341713)
+
+All 13 intermediate package jobs passed. Its verified Windows wheel,
+`c665fcbf79c94ed32a58dcea6e06b970c1edbb003842d87059ee0f44cb9b53ed`,
+changed the two incomplete Gear runs to numerical errors while retaining
+every output coordinate bit for bit. It also exposed three remaining
+problems. After a failed delay-history initialization, the C row getter
+still exposed the preceding eleven-row manifold. A failed ensemble
+left its truncated mean selected for the next ordinary run, producing
+0.2 where the analytic endpoint was 0.4. Manifold and boundary-value
+calls could still return success on a solver failure or an unmet endpoint.
+This intermediate archive is useful for reproducing the status transitions.
+
+The audited replacement is `d94a024bea05a964507ffc43d18298f7401bfc67`.
+It invalidates the previous table before failed initialization, clears
+ensemble selection, checks the output time grids used for averaging, and
+propagates the integration outcome through manifold construction and the
+final boundary-value shot. A collection with both valid and failed
+manifold branches retains its valid branches and reports the failures.
+An event can terminate an initial-value problem successfully while leaving
+a requested boundary-value endpoint unmet.
+[Audited source](https://github.com/CesarPerdomoDiaz/xpplab/tree/d94a024bea05a964507ffc43d18298f7401bfc67) ·
+[Audited source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325328174) ·
+[Audited package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699)
+
+## Desktop requests and their release boundary
+
+Bard Ermentrout requested live nullclines and direction fields while
+dragging a parameter, editable minimum and maximum slider bounds, and
+working macOS shortcuts. The drag and bounds changes merged on development
+main in #254. The focused cache check measured 441 field evaluations on a
+parameter change and zero on an idle frame. Releasing the drag restores
+the full grid. Slider bounds survive saving and reopening a session.
+The ordered SDL keyboard handling merged in #257 and covers Command+R
+on macOS, Control+R elsewhere, F5 and the classic I G sequence. Physical
+Mac keyboard input and Retina rendering remain human acceptance items.
+[Original requests](https://github.com/CesarPerdomoDiaz/xpplab/issues/168#issuecomment-7263564263) ·
+[Drag and bounds evidence](https://github.com/CesarPerdomoDiaz/xpplab/pull/254) ·
+[Keyboard evidence](https://github.com/CesarPerdomoDiaz/xpplab/pull/257)
+
+Both implementation commits postdate the 0.3.0 boundary. The published
+0.2.0 and original 0.3.0 Windows archives each rejected
+`set slider iapp -0.5 0.5` when exercised on their packaged Morris–Lecar
+model. The solver-only backport retains that earlier desktop scope.
+
+## Original package acceptance
 
 All thirteen jobs in the corrected rehearsal passed. The Windows job
 installed NSIS, built the installer and ran the required install, upgrade
@@ -91,7 +177,7 @@ logistic solution at 401 sample times with maximum absolute error
   [Exact candidate Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47150039741/job/144408651066) ·
   [Identical-tree Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47150264340/job/144409458033)
 
-## Exact rehearsal payload
+## Original rehearsal payload
 
 The extracted `SOURCE_COMMIT` equals the candidate SHA above. All eight
 downloaded files matched a fresh SHA-256 calculation, and the wheel archive

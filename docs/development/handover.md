@@ -1,5 +1,84 @@
 # Development handover
 
+## Upstream qualification and research workflows, 4 December 2026
+
+Development resumed at `ef43222b2fef1720bd1d521a36f0a9dc27360d5c`.
+The 0.3.0 archive at `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`
+still matches all eight package digests. A subsequent run against the
+archived Windows wheel established a release blocker. The reduced
+Hodgkin–Huxley model silently returned finite prefixes through time 9.25
+and 1.5 when asked for 40 at Gear tolerances of 1e-6 and 1e-7. The log
+printed both the failure and “Run complete”. The 1e-8 control reached 40
+in that wheel. The [release record](release-0.3.0-candidate.md) distinguishes
+the original artifacts from the targeted repair.
+
+| Reviewer check | Result and scope |
+|---|---|
+| Compare original engines | The independent stock 8.0, embedded and stock 8.4.2 executables ran across Windows, Linux and macOS. The final reference runs recorded 187 exact 8.0/embedded outputs and ten models without output. Against 8.4.2, 176 outputs matched exactly, two were within 1e-6 and nine delay-model differences exceeded that tolerance. Repeat runs exposed a nondeterministic first Gillespie auxiliary row. Preserve and compare those raw observations. [Upstream qualification](https://github.com/CesarPerdomoDiaz/xpplab/pull/274) |
+| Inspect numerical termination | Check reduced HH against independent DOP853 and Radau trajectories through five spikes. At the rejected step on Linux and WebAssembly, Gear returned −4 at time 9.50180215751 with error/limit 22.31. Compare the last retained output time of 9.5 separately. The fix reports incomplete runs through existing interfaces and preserves accessible data. [Termination checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/280) · [Event and delay controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/285) |
+| Reopen a browser analysis | Import a scalar polynomial model, choose a continuation parameter, locate the fold and inspect both stability arms at matched physical coordinates. The saved source, versioned steps and WebAssembly digest identify the calculation to replay. General periodic continuation of arbitrary imported models remains unqualified. [Browser continuation](https://github.com/CesarPerdomoDiaz/xpplab/pull/278) |
+| Search a multistable model | The native Monte Carlo routine found two stable nodes and a saddle. The SDK and direct Python returned the same full-precision export, including eigenvalues. Per-start Newton outcomes and exhaustive coverage cannot be inferred. [MCP search](https://github.com/CesarPerdomoDiaz/xpplab/pull/276) |
+| Reproduce mechanical identification | Run the three bounded fits and check the held-out displacement against the Jacobi cosine solution. The noise-free Windows RMS was 3.81e-8 m. With 2 mm training noise, seed 17 gave a 0.365 mm held-out RMS. The study measures numerical parameter recovery using synthetic data. An optional installed toolbox estimates damping from adjacent positive peaks and replays the desktop result. [Spring study](https://github.com/CesarPerdomoDiaz/xpplab/pull/277) · [Ring-down analysis](https://github.com/CesarPerdomoDiaz/xpplab/pull/284) |
+| Compare interpreter and opt-in kernel | The shipped damped oscillator returned 5,001 identical rows for each of three stiffness values. The control checks the independent damped solution, missing compiler, unsupported operation and invalid input. Compilation cost about 1.16 seconds on the recorded Windows toolchain. This small model offers no end-to-end speed improvement. [Batch evaluator](https://github.com/CesarPerdomoDiaz/xpplab/pull/282) |
+| Check interoperability | The SBML slice added two official cases. All 270 earlier translations and their maximum numerical errors matched the preceding implementation. The NeuroML experiment compares regular-spiking and intrinsically bursting single-compartment profiles with jLEMS at multiple steps. [SBML dependency scope](https://github.com/CesarPerdomoDiaz/xpplab/pull/283) · [NeuroML controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/286) |
+| Repeat a student or desktop workflow | The cobweb uses the actual stored iterates. At r=3.2 the logistic two-cycle alternates near 0.5130445 and 0.7994555, with a two-iterate multiplier of 0.16. The English/Spanish lesson and notebook cover that calculation. The native enlarged-text Morris–Lecar check edited a negative value at 1024 × 768 and replayed all 4,207 stored numbers exactly. Physical Retina acceptance remains open. [Cobweb lesson](https://github.com/CesarPerdomoDiaz/xpplab/pull/279) · [Classroom notebook](https://github.com/CesarPerdomoDiaz/xpplab/pull/288) · [Navigation](https://github.com/CesarPerdomoDiaz/xpplab/pull/287) · [Desktop](https://github.com/CesarPerdomoDiaz/xpplab/pull/281) |
+
+### Scientific results to review before adopting upstream code
+
+The isolated experiment tested the tagged 8.4.2 objects directly. On a
+five-state linear flow the maximum error in the ordered Lyapunov rates
+fell from about 1.03e-6 to 2.57e-7 as the measurement interval grew from
+40 to 160. The Hopf controls measured first Lyapunov coefficients of
+−1.0000045, −4.50e-6 and +0.9999955 where the analytical values are
+−1, 0 and +1. The middle residual bounds what this experiment can say
+about the sign close to a generalized Hopf point.
+
+On the radially attracting clock with x-only diffusion, the error in
+the local in-phase rate fell from 6.13e-6 at first order to 1.95e-8
+at second order. The FitzHugh–Nagumo calculation could not resolve
+its transverse multiplier. For the delay-equation controls, the four
+rightmost characteristic roots agreed with independent Lambert W values
+within 1e-8. Refining a delayed rotating wave from 12 to 24 intervals
+reduced the maximum radius error from 1.56e-5 to 9.26e-7.
+[Methods, conventions and raw-output workflow](https://github.com/CesarPerdomoDiaz/xpplab/blob/b1d8e2b3e9d90bf2eb4ec63036a483259975ef6c/docs/development/upstream-qualification.md)
+
+The next upstream experiments are to initialize the Gillespie auxiliary
+array in isolation and reproduce the time-zero results across repeated
+fresh processes, then test stage-aware delay interpolation on all nine
+affected models with independently meaningful observables. Keep historical
+outputs alongside any proposed scientific correction. A public spectrum
+API also needs a normalization contract, a policy for unresolved modes
+and equivalent controls on its intended execution backends.
+
+### Event times and optical observables
+
+The hybrid drinking-duck check used separate integrations between resets
+and tested the effect of output step size. At the finest of the halved
+steps, the largest timing error against the independent reset reference
+was 0.0003691 in both the native and WebAssembly runs. The delayed cavity
+check found a half-grid interpolation bias of 0.00156249975 at step 0.025.
+Over times 150 to 200 the finest-grid mean optical powers were 2.994073824
+and 2.994073830 respectively. A shared long-window mean cannot establish
+pointwise agreement in the late optical field.
+[Refinement experiments and raw-output instructions](https://github.com/CesarPerdomoDiaz/xpplab/pull/285)
+
+The development C API records integration coverage separately from the
+values stored in a result. In the harmonic-oscillator Poincaré example,
+the final displayed return interval is about 6.28, the final physical
+crossing is at 18.84956 and the solver reaches 21. A run whose transient
+exceeds its total duration can complete with zero stored samples. Both
+direct and live-desktop MCP clients exercise that case. These diagnostics
+belong to development API 28. The unpublished 0.3.0 branch retains API 26.
+[C interface and client regressions](https://github.com/CesarPerdomoDiaz/xpplab/pull/290)
+
+The optional compiled evaluator also ran on macOS arm64 with Apple Clang
+21.0.0. The portable probe used XPPAUT's existing process-local RK4
+callback. On eleven workloads the comparison checked 202 raw derivative
+vectors per model, derivatives at saved states and every stored coordinate.
+They matched bit for bit. Linux and Windows ran the same numerical gate.
+The installed interpreter remains the default.
+[Three-platform benchmark](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320640628)
+
 ## Scientific and product review, 3 December 2026
 
 The starting point was `de5388135d1c07cb09bce96990413c628a7de927`.

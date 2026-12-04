@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from graphlib import CycleError, TopologicalSorter
 import hashlib
 import json
 from math import isfinite
@@ -82,15 +83,15 @@ def scope_refusals(root):
     parameters = model.findall(f"{CORE}listOfParameters/{CORE}parameter")
     parameter_ids = {parameter.get("id") for parameter in parameters}
     species_ids = {species.get("id") for species in species_list}
-    assigned = set()
+    assigned = {}
     initial_assignments = model.findall(f"{CORE}listOfInitialAssignments/{CORE}initialAssignment")
     if len(initial_assignments) > 255:
         reasons.add("too many initial assignments")
     for assignment in initial_assignments:
         target = assignment.get("symbol")
         math = assignment.find(MATH + "math")
-        if target not in species_ids:
-            reasons.add("initial assignment target outside species")
+        if target not in species_ids | parameter_ids:
+            reasons.add("initial assignment target outside species and global parameters")
         elif math is None or len(math) != 1:
             reasons.add("missing initial assignment expression")
         elif any(n.tag not in INITIAL_TAGS for n in math.iter()) or len(list(math.iter())) > 64:
@@ -98,7 +99,13 @@ def scope_refusals(root):
         elif reason := math_refusal(math[0], parameter_ids):
             reasons.add(f"initial assignment: {reason}")
         else:
-            assigned.add(target)
+            if target in assigned:
+                reasons.add("duplicate initial assignments")
+            assigned[target] = {(node.text or "").strip() for node in math.iter(MATH + "ci")}
+    try:
+        tuple(TopologicalSorter({k: refs & assigned.keys() for k, refs in assigned.items()}).static_order())
+    except CycleError:
+        reasons.add("circular initial assignments")
     for element in (model, *species_list):
         factor = element.get("conversionFactor")
         if factor is not None and factor not in parameter_ids:
@@ -117,7 +124,7 @@ def scope_refusals(root):
                 len(amounts) != 1 or not finite(amounts[0]) or float(amounts[0]) < 0):
             reasons.add("species without one finite nonnegative literal initial value")
     for parameter in parameters:
-        if parameter.get("constant") not in TRUE or not finite(parameter.get("value")):
+        if parameter.get("constant") not in TRUE or (parameter.get("id") not in assigned and not finite(parameter.get("value"))):
             reasons.add("parameter without a fixed finite value")
     reactions = model.findall(f"{CORE}listOfReactions/{CORE}reaction")
     if not reactions:

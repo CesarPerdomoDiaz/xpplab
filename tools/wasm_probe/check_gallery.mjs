@@ -59,6 +59,13 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             assert.ok(text.includes(coverage), `${model}: ${text}`);
             if (diagnosed) {
                 assert.ok(text.includes(label) && text.includes(`Solver t = ${solverTime}, requested t = 20.`), text);
+            } else if (text.includes("Integration incomplete at t=")) {
+                // API 27 supplies the stop in the engine message, before structured diagnostics.
+                const failed = model === "dae_ex3";
+                const status = failed ? "Solver failed." : "Stopped early.";
+                const cause = failed ? "solver or delay evaluation failed. Maximum iterates exceeded for dae." : "out of bounds.";
+                assert.ok(text.includes(status) && text.includes(`Integration incomplete at t=${solverTime}:`)
+                    && text.includes(cause), text);
             } else {
                 assert.ok(text.includes("Solver status unavailable.") || text.includes("Stopped early."), text);
             }

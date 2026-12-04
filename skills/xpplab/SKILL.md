@@ -14,6 +14,7 @@ as a library. Its MCP server, `xpplab`, gives you these tools:
 | Simulate | `simulate`, `plot_simulation`, `plot_phase_plane` |
 | Stochastic trials | `ensemble(model, trials, seed=...)` returns a full-precision time, mean and variance CSV. Each call starts a fresh stream. Omitting the seed uses the model's own initialization. |
 | Equilibria | `equilibria` (Newton, eigenvalues, stability) |
+| Search a box for equilibria | `find_equilibria(model, guesses=100, box={"x": [0, 4]}, seed=17)` starts Newton at uniformly sampled points. Read the residuals, stability and exact CSV. A finite search can miss roots. |
 | Bifurcations | `continuation` (AUTO), `plot_bifurcation` |
 | Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value) |
 | Oscillations | `limit_cycle`, `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `phase_locks`, `spectrum`, `lyapunov` |

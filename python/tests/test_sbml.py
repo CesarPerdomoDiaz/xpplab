@@ -149,7 +149,7 @@ def test_command_and_mcp_use_the_same_translation(tmp_path, capsys):
         session.close()
 
 
-def species_assignment(target, expression):
+def initial_assignment(target, expression):
     return (f'<initialAssignment symbol="{target}"><math xmlns="http://www.w3.org/1998/Math/MathML">'
             f'{expression}</math></initialAssignment>')
 
@@ -162,9 +162,9 @@ def with_assignments(*assignments):
 def test_species_initial_assignments_use_global_scope_and_species_units(tmp_path):
     # k=17 globally; the reaction's local k=.5 is out of scope here.
     xml = with_assignments(
-        species_assignment("sin", "<apply><minus/><ci>k</ci><cn>13</cn></apply>"),
-        species_assignment("SIN", "<apply><plus/><ci>timeRate</ci><cn>.2</cn></apply>"),
-        species_assignment("clock", "<cn>3</cn>"),
+        initial_assignment("sin", "<apply><minus/><ci>k</ci><cn>13</cn></apply>"),
+        initial_assignment("SIN", "<apply><plus/><ci>timeRate</ci><cn>.2</cn></apply>"),
+        initial_assignment("clock", "<cn>3</cn>"),
     ).replace('initialAmount="4"', '').replace('initialConcentration=".2"', 'initialAmount="99"')
     path = tmp_path / "initial.xml"
     path.write_text(xml, encoding="utf-8")
@@ -181,16 +181,55 @@ def test_species_initial_assignments_use_global_scope_and_species_units(tmp_path
 
 
 @pytest.mark.parametrize(("target", "expression", "diagnostic"), [
-    ("k", "<cn>1</cn>", "target must be a species"),
+    ("v", "<cn>1</cn>", "target must be a species or fixed global parameter"),
+    ("k", "<ci>clock</ci>", "unsupported MathML identifier"),
+    ("k", "<apply><times/><cn>1e308</cn><cn>1e308</cn></apply>", "finite"),
     ("SIN", "<ci>sin</ci>", "unsupported MathML identifier"),
     ("SIN", "<apply><divide/><cn>1</cn><cn>2</cn></apply>", "polynomial arithmetic"),
     ("SIN", "<cn>-1</cn>", "finite nonnegative"),
 ])
 def test_unsupported_initial_assignment_preserves_input(tmp_path, target, expression, diagnostic):
     path = tmp_path / "initial.xml"
-    original = with_assignments(species_assignment(target, expression))
+    original = with_assignments(initial_assignment(target, expression))
     path.write_text(original, encoding="utf-8")
     with pytest.raises(ValueError, match=diagnostic):
         xs.import_model(path)
     assert path.read_text(encoding="utf-8") == original
+    assert not path.with_suffix(".ode").exists()
+
+
+def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_path):
+    xml = with_assignments(
+        initial_assignment("SIN", "<apply><plus/><ci>k</ci><ci>timeRate</ci></apply>"),
+        initial_assignment("k", "<apply><times/><cn>2</cn><ci>base</ci></apply>"),
+        initial_assignment("sin", "<ci>k</ci>"),
+        initial_assignment("base", "<apply><minus/><ci>offset</ci></apply>"),
+        initial_assignment("offset", "<cn>-1</cn>"),
+    ).replace('<model id="two_compartments">', '<model id="two_compartments" conversionFactor="k">')
+    xml = xml.replace("</listOfParameters>", '<parameter id="base" constant="true"/>'
+                      '<parameter id="offset" value="99" constant="true"/></listOfParameters>')
+    path = tmp_path / "chain.xml"
+    path.write_text(xml, encoding="utf-8")
+    translated = _compile_sbml(path)
+    with xs.Model.from_text(translated.source) as model:
+        run = model.run(dt=.005, total=1)
+    for key, value in (("offset", -1), ("base", 1), ("k", 2)):
+        np.testing.assert_array_equal(run[translated.values[key]], value)
+    # k=2 globally scales both extent rates. The reaction-local k remains .5.
+    # sin starts at amount 2, SIN at concentration 2.2 in a volume of 5.
+    t = run.t
+    expected = 11 + 3 * (1 - np.exp(-2*t)) + .2*t*t
+    np.testing.assert_allclose(run[translated.amounts["sin"]], 2*np.exp(-2*t), atol=3e-7)
+    np.testing.assert_allclose(run[translated.amounts["SIN"]], expected, atol=1e-6)
+    np.testing.assert_allclose(run[translated.concentrations["SIN"]], expected/5, atol=3e-7)
+
+
+def test_circular_parameter_initial_assignments_preserve_source(tmp_path):
+    path = tmp_path / "cycle.xml"
+    xml = with_assignments(initial_assignment("k", "<ci>timeRate</ci>"),
+                           initial_assignment("timeRate", "<ci>k</ci>"))
+    path.write_text(xml, encoding="utf-8")
+    with pytest.raises(ValueError, match="(?i)circular|cycle|loop"):
+        xs.import_model(path)
+    assert path.read_text(encoding="utf-8") == xml
     assert not path.with_suffix(".ode").exists()

@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -87,6 +88,7 @@ def verify(suite):
         if not expected_supported:
             record["status"] = "unexpected_acceptance"
             continue
+        record["ode_sha256"] = hashlib.sha256(translated.source.encode("utf-8")).hexdigest()
         try:
             record["max_absolute_error"] = compare_case(directory, case, translated)
             record["status"] = "passed"

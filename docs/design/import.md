@@ -40,12 +40,12 @@ any `.ode` output. The tables below describe later expansion.
 | SBML Level 3 Version 2 Core | Fixed-compartment reaction models in UTF-8. libSBML checks structure and references. |
 | Species amounts and concentrations | Amounts are integrated. Requested concentrations are exposed separately, including for boundary and constant species. |
 | Compartments and stoichiometry | Literal positive size, constant dimensions 1–3, literal finite nonnegative coefficients. |
-| Reaction conversion factors | A model or species `conversionFactor` can name a fixed global parameter with a finite literal value. A species setting overrides the model default. |
-| Parameters and time | Fixed global and reaction-local literals, local shadowing, and the SBML time symbol. Units and time scale are preserved. |
+| Reaction conversion factors | A model or species `conversionFactor` can name a fixed global parameter with a finite literal or assigned value. A species setting overrides the model default. |
+| Parameters and time | Fixed globals, reaction-local literals, local shadowing, and the SBML time symbol in kinetic laws. Units and time scale are preserved. |
 | MathML | Literal integers and reals, arithmetic, power, exponential, natural logarithm, sine and cosine. |
 | Identifiers | Case-sensitive SBML IDs map to distinct generated XPPAUT names, including native reserved names and case-only differences. The `.ode` header records the mapping. |
 | Units | Source units are recorded as comments. libSBML unit consistency checks and unit conversion are outside this subset. |
-| Initial assignments | A species can receive an initial value from real or integer literals and fixed global parameters using addition, subtraction and multiplication. A concentration-valued species scales by its compartment size. The assignment takes precedence over a literal initial value, including for boundary species. |
+| Initial assignments | Species and fixed global parameters accept real or integer literals and fixed global parameter references with addition, subtraction and multiplication. Forward dependencies are resolved before dependent values. A concentration-valued species scales by its compartment size. An assignment overrides a declared initial value. |
 | Changing values and extensions | Other initial assignments, rules, events, constraints, function definitions, packages and other MathML constructs are refused. |
 | Desktop | Choose **File → Import SBML** to convert a model and open the generated `.ode` in the Editor. |
 
@@ -56,9 +56,13 @@ otherwise. Keep the amount as the integrated state and export concentration
 as a separate column where needed. Test-suite settings can request either
 quantity independently of how that identifier appears in formulas.
 
-Supported species initial assignments are evaluated once, at import time,
-using XPPAUT's double-precision auxiliary output at time zero. Only fixed
-global parameters are in scope. Editing a parameter in the translated ODE
+Supported initial assignments are evaluated once, at import time,
+using XPPAUT's double-precision auxiliary output at time zero. Dependencies
+can refer to other assigned parameters declared `constant="true"`. Parameter
+results must be finite and may be negative. Species amounts must be finite
+and nonnegative. The importer refuses cycles, compartment or stoichiometry
+targets, references to species or time in initial assignments, and assignment
+or rate rules. Editing a parameter in the translated ODE
 leaves the generated initial value at its imported value. To recompute it,
 edit the source SBML and import again. The subset accepts at most 255
 assignments and 64 MathML elements per expression, subject to the model's
@@ -100,9 +104,9 @@ git -C build/sbml-test-suite sparse-checkout set cases/semantic
 python tools/sbml_scope.py build/sbml-test-suite/cases/semantic build/sbml-scope.json
 ```
 
-On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 270 of 1,823
+On revision `cf38585fac5de8e0e90112febb62851ee2181816`, 272 of 1,823
 cases fit the supported subset. Fixed conversion factors added 15 cases to
-the original 231. Species initial assignments add another 24. Their largest
+the original 231. Species initial assignments added another 24. Their largest
 absolute discrepancy was \(2.97\times 10^{-8}\) or less across all reference
 samples. The harness compares every eligible case at the suite's
 tolerances and checks that the importer refuses each excluded L3V2 file.
@@ -115,8 +119,8 @@ all 51 times. Maximum absolute differences were `6.3e-10` in amount and
 2.25 for a concentration of 1.5. The kinetic law reads concentration
 and the exported concentration divides the integrated amount by 1.5.
 
-The importer matched all 270 eligible cases at the published tolerances
-on the pinned revision. It refused all 1,422 out-of-scope files that
+The importer matched all 272 eligible cases at the published tolerances
+on the pinned revision. It refused all 1,420 out-of-scope files that
 provide an L3V2 variant. Another 131 cases lack that variant. Imported
 cases `00001` and `00586` had maximum absolute errors of `6.27e-10` and
 `7.04e-8`. Cases `01807` and `01808` exercised IDs differing only by
@@ -128,6 +132,15 @@ error was below `1.15e-7`. All original 231 cases generated byte-identical
 A separate two-compartment analytic fixture checks non-unit
 stoichiometry, global and local parameter shadowing, a boundary species,
 and a time-dependent source.
+
+Fixed global parameter initial assignments add `01184` (an omitted literal)
+and `01185` (an overridden literal). Their maximum absolute discrepancy was
+$9.54\times10^{-8}$ in each case. The conformance report records each eligible
+model's generated ODE SHA-256. All 270 earlier ODEs remained byte-identical
+and their maximum numerical discrepancies were unchanged. An independent
+two-compartment test reverses declaration order across three parameters,
+feeds the result into a model conversion factor, and initializes one species
+by amount and another by concentration.
 
 ```sh
 python -m pip install ".[sbml]"

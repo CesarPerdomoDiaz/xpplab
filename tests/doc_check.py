@@ -18,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "docs" / "reference"
+sys.path.insert(0, str(ROOT / "tools"))
+from reference_examples import command_names
 SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 SECTIONS = ["Syntax", "Description", "Examples", "Settings", "Results",
             "More about", "Tips", "Algorithms", "When it fails", "References",
@@ -31,13 +33,6 @@ def batch(exe, model, *cmds):
     out = subprocess.run(args, capture_output=True, text=True, errors="replace",
                          timeout=120).stdout
     return out.split(">> " + cmds[0], 1)[1]
-
-
-def commands():
-    text = (ROOT / "app" / "src" / "commands.c").read_text(encoding="utf-8")
-    table = text[text.index("const CommandInfo app_command_table[]"):]
-    table = table[:table.index("\n};")]
-    return re.findall(r'^\s*\{"([^"]+)",', table, re.M)
 
 
 def main(exe, model):
@@ -107,7 +102,7 @@ def main(exe, model):
     check("reference page" in out, "help doc: " + out)
 
     # every command has a page or is pending
-    names = commands()
+    names = command_names()
     check("doc" in names and "auto steady" in names, "the command table was not read")
     have = {n for n in names if (REFERENCE / (n.replace(" ", "-") + ".md")).exists()}
     pending_file = ROOT / "tests" / "doc_pending.txt"

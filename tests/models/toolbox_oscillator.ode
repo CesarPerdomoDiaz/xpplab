@@ -1,0 +1,5 @@
+x'=v
+v'=-4*x
+init x=1
+@ total=22,dt=.037,meth=rungekutta
+done

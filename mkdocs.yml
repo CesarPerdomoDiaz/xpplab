@@ -53,6 +53,7 @@ extra_javascript:
   - javascripts/phase-lock.js
 
 hooks:
+  - tools/reference_examples.py
   - tools/mkdocs_hooks.py
   - tools/subject_lessons.py
 

@@ -39,7 +39,7 @@ def wait_status(client, text):
 with tempfile.TemporaryDirectory() as tmp:
     d = Path(tmp)
     model = d / "oscillator.ode"
-    model.write_text("x'=v\nv'=-4*x\ninit x=1\n@ total=22,dt=.037,meth=rungekutta\ndone\n")
+    shutil.copyfile(ROOT / "tests/models/toolbox_oscillator.ode", model)
     ref = ROOT / "examples/toolboxes/oscillator-returns"
     install(d, "oscillator-returns", "xpplab-oscillator-returns", "xpplab_oscillator_returns",
             "return_intervals", "0.1.0", ref / "xpplab-toolbox.json")

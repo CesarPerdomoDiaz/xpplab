@@ -1,8 +1,10 @@
 """The numbers the reference pages quote (docs/reference) are computed here,
 and each page's Python example is run as written, so a page cannot go out of
 date silently."""
+import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -12,26 +14,94 @@ import xpplab as xs
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "docs" / "reference"
+sys.path.insert(0, str(ROOT / "tools"))
+import reference_examples as presentation
 
 
 def python_blocks(page):
     text = (REFERENCE / page).read_text(encoding="utf-8")
-    return text, re.findall(r"^```python\n(.*?)^```", text, re.S | re.M)
+    return text, presentation.python_sources(text)
 
 
 def rows(text, heading):
     """The table rows (lists of cells) under a ### heading."""
     part = text[text.index("### " + heading) + 4:]
     part = re.split(r"^#{2,3} ", part, flags=re.M)[0]
-    out = []
-    for line in part.splitlines():
-        if line.startswith("| ") and not set(line) <= set("|- "):
-            out.append([c.strip() for c in line.strip("|").split("|")])
-    return out
+    return presentation.table_rows(presentation.TABLE.search(part)[0])
 
 
 def number(cell):
     return float(cell.replace("−", "-"))
+
+
+def test_published_worked_results():
+    records = presentation.recorded_outcomes()
+    covered = set(records["results"]) | set(records["interface"])
+    expected = set()
+    for page in REFERENCE.glob("*.md"):
+        source = presentation.EXAMPLES.search(page.read_text(encoding="utf-8"))
+        if not source:
+            continue
+        for i, (_, body) in enumerate(presentation.worked_examples(source[0]), 1):
+            key = f"{page.stem}/{i}"
+            expected.add(key)
+            if presentation.TABLE.search(body) or (page.stem in ("run", "bvp") and i <= 2):
+                assert key not in covered
+                covered.add(key)
+    assert covered == expected
+
+    def values(key):
+        return [v for _, v in records["results"][key]]
+
+    assert values("toolbox/1") == pytest.approx([6, math.pi], abs=2e-5)
+    period = math.tau / 1.5
+    expected_phase = (math.atan2(.5, .7) - 1.5 * math.log(math.hypot(.7, .5))) / math.tau
+    assert values("phase/1")[0] == pytest.approx(expected_phase, abs=1e-4)
+    assert values("isochrons/1") == pytest.approx([8, math.exp(-2 * period)], rel=1e-3)
+    lag = math.asin(.018 / (.015*2)) / math.tau
+    assert values("phase_compare/1") == pytest.approx([lag, lag, 0], abs=1e-5)
+    logistic_end = 3 / (1 + (3 / .75 - 1) * math.exp(-1.25 * 2))
+    assert values("builder/1")[0] == pytest.approx([.75, logistic_end], abs=1e-5)
+
+
+@pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks",
+                                  "phase", "isochrons", "phase_compare", "prc", "export", "eq"])
+def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
+    """Run downloadable notebooks whose first authored code needs an earlier model or file."""
+    monkeypatch.chdir(tmp_path)
+    text = (REFERENCE / (slug + ".md")).read_text(encoding="utf-8")
+    book = json.loads(presentation.notebook(slug, presentation.EXAMPLES.search(text)[0]))
+    ns = {}
+    try:
+        for cell in book["cells"]:
+            if cell["cell_type"] == "code":
+                exec(compile(cell["source"], slug + ".ipynb", "exec"), ns)
+        if slug == "builder":
+            assert ns["population"]["X"][-1] > .75
+        elif slug == "auto-load":
+            assert len(ns["orbits"].special("LP")) == 2
+        elif slug == "auto-prepare":
+            assert len(ns["cycle"]) > 300
+        elif slug == "phase_locks":
+            np.testing.assert_allclose(ns["locks"]["locked"][ns["isolated"]], [.102, .398], atol=.0005)
+        elif slug == "phase":
+            assert ns["phase"] == pytest.approx(.134609, abs=1e-5)
+        elif slug == "isochrons":
+            assert ns["curves"].floquet_multiplier == pytest.approx(.000229966, abs=1e-7)
+        elif slug == "phase_compare":
+            assert abs(ns["result"]["phase_error"][-1]) < 1e-6
+            assert (tmp_path / "comparison.csv").is_file()
+        elif slug == "prc":
+            assert ns["t0"] - ns["next_peak"](.001) == pytest.approx(.0584294, abs=1e-6)
+        elif slug == "export":
+            assert len((tmp_path / "eq.csv").read_text().splitlines()) == 4
+        elif slug == "eq":
+            assert ns["e"].kind == "saddle" and ns["sol"]["V"][-1] == pytest.approx(-.382526, abs=1e-6)
+        else:
+            assert len(ns["reduced"]) >= 400
+    finally:
+        if "m" in ns:
+            ns["m"].close()
 
 
 def test_auto_steady_page():

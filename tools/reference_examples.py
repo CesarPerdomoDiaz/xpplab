@@ -1,5 +1,6 @@
 """The browser presentation and downloadable files for the authored command examples."""
 
+import ast
 import csv
 from functools import cache
 from hashlib import sha256
@@ -274,12 +275,26 @@ def syntax_tabs(markdown, slug):
     return markdown[:start] + "\n" + tabs + "\n\n" + (rest + "\n\n" if rest else "") + markdown[end:], app_text
 
 
-def packaged_models(text):
+def packaged_models(text, slug):
     names = {name for _, name in MODEL.findall(text)}
-    for block in python_sources(text):
-        for name in re.findall(r'xs\.example\("([\w./-]+)"\)', block):
-            names.add(name if name.endswith(".ode") else name + ".ode")
+    for i, (_, body) in enumerate(worked_examples(EXAMPLES.search(text)[0]), 1):
+        for block in example_python(f"{slug}/{i}", body):
+            for name in re.findall(r'xs\.example\("([\w./-]+)"\)', block):
+                names.add(name if name.endswith(".ode") else name + ".ode")
     return sorted(names)
+
+
+def template_model(slug, text):
+    filenames = {"new": "new-template.ode", "save": "fhn.ode"}
+    if slug not in filenames:
+        return None
+    sources = [node.value for block in python_sources(EXAMPLES.search(text)[0])
+               for node in ast.walk(ast.parse(block))
+               if isinstance(node, ast.Constant) and isinstance(node.value, str)
+               and node.value.rstrip().endswith("\ndone")]
+    if len(sources) != 1:
+        raise ValueError(f"{slug} must contain one literal model template")
+    return filenames[slug], sources[0].encode("utf-8")
 
 
 def result_series():
@@ -322,11 +337,15 @@ def on_files(files, config):
         book = notebook(slug, section[0])
         if book:
             assets[f"{slug}.ipynb"] = book
-        for name in packaged_models(text):
+        for name in packaged_models(text, slug):
             if not re.fullmatch(r"(classics/)?[\w-]+\.ode", name):
                 raise ValueError(f"{page.name}: unexpected model reference {name!r}")
             path = ROOT / ("examples" if name.startswith("classics/") else "engine/xppaut/ode") / name
             assets[f"models/{name}"] = path.read_bytes()
+        template = template_model(slug, text)
+        if template:
+            name, content = template
+            assets[f"models/{name}"] = content
         for index, (_, body) in enumerate(worked_examples(section[0]), 1):
             for tab, table in enumerate(TABLE.finditer(body), 1):
                 rows = table_rows(table[0])
@@ -369,12 +388,20 @@ def on_page_markdown(markdown, page, config, files):
     if not page.file.src_uri.startswith("reference/") or not EXAMPLES.search(markdown):
         return markdown
     slug = Path(page.file.src_uri).stem
-    names = packaged_models(markdown)
+    names = packaged_models(markdown, slug)
+    template = template_model(slug, markdown)
     markdown, app_text = syntax_tabs(markdown, slug)
     markdown = MODEL.sub(lambda m: f"[{m[1]}](downloads/models/{m[2]}){{ download }}", markdown)
     section = EXAMPLES.search(markdown)
     source = section[0]
     links = [f"[Download {name}](downloads/models/{name}){{ download }}" for name in names]
+    if template:
+        name, _ = template
+        links.append(f"[Download the example template ({name})](downloads/models/{name}){{ download }}")
+    if slug == "kinescope-clear":
+        links.append("Clearing the film and closing its Python figures requires no model file.")
+    if slug == "python":
+        links.append("Reading the Python interpreter details requires no model file.")
     for name in COMMAND_INPUTS.get(slug, {}):
         links.append(f"[Download the example input ({name})](downloads/models/{name}){{ download }}")
     if slug in SETUP_MODELS:

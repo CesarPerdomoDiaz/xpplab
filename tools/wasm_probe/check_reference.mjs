@@ -18,7 +18,7 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
             const urls = new Set([...article.querySelectorAll("a[href]")].map(a => new URL(a.href))
                 .filter(u => u.origin === location.origin && /\/reference\/[\w-]+\/$/.test(u.pathname) && u.pathname !== location.pathname)
                 .map(u => u.pathname));
-            let examples = 0;
+            let examples = 0, modelPages = 0;
             for (const url of urls) {
                 const response = await fetch(url);
                 if (!response.ok) throw new Error(url + " returned " + response.status);
@@ -26,6 +26,12 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
                 const heading = doc.querySelector("article h2#examples");
                 const download = doc.querySelector("article a[download][href$='.ipynb']");
                 if (!heading || !download) throw new Error("Missing examples or notebook at " + url);
+                if (doc.querySelector("article a[download][href$='.ode']")) {
+                    modelPages++;
+                } else if (!/\/(kinescope-clear|python)\/$/.test(url) ||
+                           !doc.querySelector("article").textContent.includes("requires no model file")) {
+                    throw new Error("Missing model resource at " + url);
+                }
                 let groups = 0, titles = 0;
                 for (let e = heading.nextElementSibling; e && e.tagName !== "H2"; e = e.nextElementSibling) {
                     if (e.tagName === "H3") {
@@ -41,9 +47,9 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
                 if (!groups) throw new Error("Missing final example tabs at " + url);
                 examples += titles || 1;
             }
-            return [urls.size, examples];
+            return [urls.size, examples, modelPages];
         });
-        assert.deepEqual(coverage, [83, 112]);
+        assert.deepEqual(coverage, [83, 112, 81]);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
             const ready = page.waitForEvent("download");
@@ -63,10 +69,21 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         assert(targets.length >= 5 && targets.every(Boolean), "each copy button targets its own snippet");
         const book = JSON.parse(await download("Download the worked examples as a notebook"));
         assert.equal(book.cells.filter(c => c.cell_type === "code").length, 3);
+        const lecar = await download("Download lecar.ode");
         const trace = (await download("Download the full computed series (CSV)")).trim().split(/\r?\n/);
         assert.equal(trace[0], "T,V,W");
         assert.equal(trace.length, 602);
         assert(Math.abs(Number(trace.at(-1).split(",")[1]) + .3825) < 1e-4);
+        for (const [slug, filename] of [["new", "new-template.ode"], ["save", "fhn.ode"]]) {
+            await go(slug);
+            const notebook = JSON.parse(await download("Download the worked examples as a notebook"));
+            const cell = notebook.cells.find(c => c.cell_type === "code" && c.source.includes('"""'));
+            const source = cell.source.split('"""')[1];
+            assert(source.trimEnd().endsWith("\ndone"));
+            assert.equal(await download(`Download the example template (${filename})`), source);
+        }
+        await go("quit");
+        assert.equal(await download("Download lecar.ode"), lecar);
         await go("bvp");
         for (const [scheme, expected] of [["dark", "slate"], ["light", "default"]]) {
             await page.locator('form[data-md-component="palette"] label:visible').click();

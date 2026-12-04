@@ -134,6 +134,19 @@ The server also offers the [.ode format](manual/odefile.md) and the
 each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 `explore_model`, that asks for a complete analysis of a model.
 
+## Choosing an interface for a parameter study
+
+| Study | Direct MCP entry point | Python operations for a larger study |
+|---|---|---|
+| Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
+| Parameter and initial-condition grids | `sweep` returns the one-dimensional range summary | `Model.sweep_grid` varies two quantities. `Model.sample_initial` and `Model.run_many` support initial-condition studies. These have no dedicated MCP tools. |
+| Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
+| Parameter identification | `fit` invokes XPPAUT's data-fitting routine | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. |
+
+Use the returned Python and exact exports to retain settings and data
+when moving between interfaces. The native `app_command` tool can also run
+a supported command in a connected desktop session.
+
 ## How calls work
 
 - **Models** are given by path, by example name (`lecar.ode`), or by text.

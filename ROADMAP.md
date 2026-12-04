@@ -12,12 +12,15 @@ The [project vision](docs/vision.md) describes the longer-term goals.
 
 ## Release boundary and development milestones
 
-The sole 0.3.0 candidate is `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`.
-All 13 rehearsal jobs passed. The five desktop packages and three wheels
-still match the archived SHA-256 manifest. The maintainer decides whether
-to publish. A demonstrated defect in these particular packages can justify
-a targeted backport and a complete new package rehearsal. Routine work on
-main targets 0.4.0 or later. See the [candidate record](docs/development/release-0.3.0-candidate.md).
+The original 0.3.0 candidate `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`
+passed all 13 rehearsal jobs and its eight packages still match the archive.
+A reproduced premature-success report in its Gear solver justified the
+audited numerical backport at `d94a024bea05a964507ffc43d18298f7401bfc67`.
+The final qualification source, `ca04491235882df3b8ed9de4fdb9583750264531`,
+also corrects a desktop command-window failure found while running the
+reference notebooks. Both earlier archives remain available. The maintainer decides
+whether to publish. Routine work on main targets 0.4.0 or later. See the
+[candidate record](docs/development/release-0.3.0-candidate.md).
 
 M6 still requires signing, notarization, production updater custody and
 maintainer decisions on outreach. M11 tracks four open product areas:

@@ -26,13 +26,27 @@ DELAY_DIFFERENCES = {
 }
 DELAY_ROUNDOFF = {"canonical/sine-circle", "ode/sine-circel"}
 
+# Both stock versions save these prefixes and exit zero. The embedded driver
+# also saves them, then reports where the integration stopped (exit code 3).
+EMBEDDED_STOPS = {
+    "ode/cable": ("5.3", "V out of bounds"),
+    "ode/dae_ex3": ("0.5", "solver or delay evaluation failed"),
+    "ode/gausvolt": ("8.35", "X out of bounds"),
+    "ode/lecwave": ("10.6", "W out of bounds"),
+    "ode/lin": ("3.95", "X out of bounds"),
+    "tstauto/wcbiwave": ("11.06", "W out of bounds"),
+}
+
 
 def sha(path):
+    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
-def capture(exe, model, evidence):
+def capture(exe, model, evidence, expected_stop=None):
     evidence.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         # Includes, tables and any files written by batch commands are private to this run.
@@ -57,7 +71,14 @@ def capture(exe, model, evidence):
                 shutil.copyfileobj(source, stream)
         if code is None:
             return dict(record, status="timeout"), None
-        if code:
+        if expected_stop:
+            time, reason = expected_stop
+            diagnostic = f"Integration incomplete at t={time}: {reason}".encode("ascii")
+            stops = [line for line in log.splitlines() if line.startswith(b"Integration incomplete at t=")]
+            if code != 3 or stops != [diagnostic]:
+                return dict(record, status="unexpected-termination"), None
+            record["termination"] = {"solver_time": float(time), "reason": reason}
+        elif code:
             return dict(record, status="exit"), None
         if not out.exists() or not out.stat().st_size:
             return dict(record, status="nooutput"), None
@@ -71,7 +92,7 @@ def capture(exe, model, evidence):
                               for j, x in enumerate(row) if not math.isfinite(x)), None)
         if first_invalid is not None:
             return dict(record, status="nonfinite", first_invalid=first_invalid), rows
-        return dict(record, status="ok", rows=len(rows), columns=len(rows[0]),
+        return dict(record, status="partial" if expected_stop else "ok", rows=len(rows), columns=len(rows[0]),
                     numeric_sha256=golden.digest(rows)), rows
 
 
@@ -86,7 +107,7 @@ def compare(key, a, b, tol):
                 and all(math.isfinite(x) for x in va[0][:4])
                 and all(math.isfinite(x) for row in va[1:] for x in row)):
             return {"result": "initial-Gillespie-auxiliaries"}
-    if ra["status"] != "ok" or rb["status"] != "ok":
+    if ra["status"] not in ("ok", "partial") or rb["status"] not in ("ok", "partial"):
         return {"result": f"{ra['status']}/{rb['status']}"}
     if (ra["rows"], ra["columns"]) != (rb["rows"], rb["columns"]):
         return {"result": "different-shape"}
@@ -142,7 +163,8 @@ def main():
         key = f"{family}/{model.stem}"
         if args.only and key != args.only:
             continue
-        data = {e: capture(exe, model, args.out / "raw" / key / e)
+        data = {e: capture(exe, model, args.out / "raw" / key / e,
+                           EMBEDDED_STOPS.get(key) if e == "embedded" else None)
                 for e, exe in executables.items()}
         outcomes = {}
         for a, b in itertools.combinations(engines, 2):

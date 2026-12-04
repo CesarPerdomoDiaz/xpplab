@@ -70,10 +70,54 @@ propagates the integration outcome through manifold construction and the
 final boundary-value shot. A collection with both valid and failed
 manifold branches retains its valid branches and reports the failures.
 An event can terminate an initial-value problem successfully while leaving
-a requested boundary-value endpoint unmet.
+a requested boundary-value endpoint unmet. The exact audited source passed
+930 Windows Python tests, 21 native CTests and 52 exact desktop-to-Python
+replays. The native suite includes 187 matching original trajectories and
+ten matching no-output cases. The Python run reported 17 warnings,
+including the newly explicit bounded trajectories.
 [Audited source](https://github.com/CesarPerdomoDiaz/xpplab/tree/d94a024bea05a964507ffc43d18298f7401bfc67) ·
 [Audited source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325328174) ·
 [Audited package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699)
+
+All 13 audited packaging jobs passed, including upgrade from the genuine
+0.2.0 installer under a standard Windows account, the FUSE-mounted
+AppImage and four Linux distributions. The mounted image produced a
+42-point Morris–Lecar AUTO diagram. The installed Linux and Windows
+wheels each passed 866 tests with 51 skips. The macOS universal wheel
+passed 863 tests with 54 skips on native arm64 and again under Rosetta
+x86_64.
+[Standard-user installation](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/job/145025763317) ·
+[Mounted AppImage](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/job/145025763504) ·
+[Two-architecture wheel](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/job/145015026097)
+
+### Audited package identities
+
+The downloaded staging ZIP contains 50,282,736 bytes and matches GitHub's
+SHA-256 `9191ec26d14d5b121446542327fa384018513b4622d983aeda21a2a77b253399`.
+Its `SOURCE_COMMIT` identifies `d94a024bea05a964507ffc43d18298f7401bfc67`.
+The manifest itself hashes to
+`de00125ad266ac6cae631bae1ffdc6d1bc563e809a6d29286015347eb60b1222`.
+[Preserved rehearsal bundle](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/artifacts/15837938329)
+
+| Audited artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `XPPLab-Linux-x86_64.AppImage` | 7,903,736 | `4fc2223786c0ca880e526eb90d3e0aeec3e391c3dbd26cd49fbb6713e5ad8086` |
+| `XPPLab-Linux-x86_64.tar.gz` | 7,558,143 | `41ce7d100a7c70b2e7f5cd126a15e411ac20a71dd53f5b89088f78a59bb52893` |
+| `XPPLab-Windows-x64.exe` | 6,817,744 | `c4a91391591831680ae215a5651900a03c711e43e845d79d8f0e675092fa76eb` |
+| `XPPLab-Windows-x64.zip` | 8,894,202 | `20e04ae2a0c9ca3952d6c2d35f9ebadbdd791a8dac185293a1330101ffe49d96` |
+| `XPPLab-macOS.dmg` | 16,180,875 | `6b7ac3547f2c73cb7a8ff3abfdad99d7f9ed5bcd272117127f4e200c114b4843` |
+| `xpplab-0.3.0-py3-none-macosx_10_13_universal2.whl` | 1,863,149 | `80c50763b36a2a3e8fec906c00639554750c4a8598d9d5e124407890c8ef5309` |
+| `xpplab-0.3.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl` | 1,045,683 | `832fb117db36991e9a38a13eed912d76861e0e236b952117e58e81870e74d14d` |
+| `xpplab-0.3.0-py3-none-win_amd64.whl` | 1,024,503 | `db494e6d1c7c3d19db2287d50249da561476ddd9b6015fa99bc767f598d2eb6e` |
+
+In an isolated check of the actual Windows wheel, Gear's two rejected
+runs reported errors at the same retained endpoints as the original.
+Their six-column numerical tables and the complete 161-row control
+matched the original wheel byte for byte. Failed delay-history
+initialization exposed zero rows. The new ordinary run after a bounded
+ensemble reached its analytic endpoint of 0.4, and the impossible
+manifold and under-length boundary-value problem both reported errors.
+The admissible boundary-value control reached its requested time of 2.
 
 ## Desktop requests and their release boundary
 
@@ -208,6 +252,13 @@ sha256sum --strict -c SHA256SUMS
 All eight public 0.2.0 binary assets also matched the separately downloaded
 archive by size and checksum. The public stable release remains 0.2.0.
 [Published 0.2.0 assets](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0)
+
+For the published 0.2.0 Windows wheel, identify the software by the
+distribution metadata and SHA-256
+`2d865751d0223bf5235c108e0198a79402c23a3aa5330c29f70bd779b9585e45`.
+That wheel's Python module constant still says 0.1.3, while its distribution
+metadata says 0.2.0 and the native interface reports API 17. The source of
+the 0.3.0 rehearsal reports 0.3.0.
 
 Publishing these candidate bytes,
 creating its version tag and promoting the versioned manual are separate

@@ -12,6 +12,37 @@ printed both the failure and “Run complete”. The 1e-8 control reached 40
 in that wheel. The [release record](release-0.3.0-candidate.md) distinguishes
 the original artifacts from the targeted repair.
 
+The audited unpublished candidate at
+`d94a024bea05a964507ffc43d18298f7401bfc67` passed all 13 packaging jobs.
+Its exact Windows build passed 930 Python tests, 21 native CTests and
+52 session replays. The downloaded wheel reproduced the original Gear
+prefixes byte for byte, reported zero rows on a failed delay-history
+initialization, and recovered the correct ordinary solution after a failed
+ensemble. The intermediate wheel and original archive remain available
+for direct comparison.
+
+The independent upstream qualification merged at
+`d2c3f428fdd772e497c417f3f2491b62d5dd85d1`.
+It leaves the embedded 8.0 engine in place. The patch inventory directs
+reviewers to the numerical and platform seams that differ between the
+tagged engines. The enlarged-text desktop fix merged at
+`c29702ac7fcca86863898f4c91b3f801d06c2c07`.
+
+On the public development site at `89ac6077bc999d29003baeb3cd2f737e9ef81ef2`,
+Chrome and Firefox each reproduced the imported 48-point branch, including
+20 stable equilibria and the shifted fold at state 0.10000000037. Both
+downloaded Python programs regenerated all 48 samples. The five bounded
+lessons also passed, with period doubling at 0.1600000000001 and torus
+onset at 0.1999999999851 on their respective four-state controls.
+[Public Pages deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47324129228)
+
+The next public deployment also passed the bilingual cobweb workflow in
+Chrome and Firefox. Both browsers checked every vertex against the actual
+map, checked 129 sampled map values and exported 101 rows. Native replay
+matched every saved coordinate. The terminal two-cycle alternated between
+0.51304454 and 0.79945546.
+[Deployed cobweb acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325125605)
+
 | Reviewer check | Result and scope |
 |---|---|
 | Compare original engines | The independent stock 8.0, embedded and stock 8.4.2 executables ran across Windows, Linux and macOS. The final reference runs recorded 187 exact 8.0/embedded outputs and ten models without output. Against 8.4.2, 176 outputs matched exactly, two were within 1e-6 and nine delay-model differences exceeded that tolerance. Repeat runs exposed a nondeterministic first Gillespie auxiliary row. Preserve and compare those raw observations. [Upstream qualification](https://github.com/CesarPerdomoDiaz/xpplab/pull/274) |
@@ -78,6 +109,34 @@ vectors per model, derivatives at saved states and every stored coordinate.
 They matched bit for bit. Linux and Windows ran the same numerical gate.
 The installed interpreter remains the default.
 [Three-platform benchmark](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320640628)
+
+### Teaching and documentation acceptance
+
+The 23 classic examples each have an executable notebook, a downloadable
+model and light/dark figures. All 23 notebook-generated native figures
+matched the reference pixels, including the seeded 400-trial
+Ornstein–Uhlenbeck ensemble.
+The introductory logistic notebook compares its edited endpoint with the
+analytic solution. All 24 notebooks rendered in fresh Jupyter kernels.
+The upstream gallery retained all 141 original model anchors and downloads.
+In the API 28 exercise 133 ordinary runs completed, four stopped on a
+bound, one stopped at a declared event and one failed during integration.
+Two range models supplied no ordinary solver status. Each preview reports
+the evidence available for that operation.
+[Executable gallery and regression checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/292)
+
+The version picker, page-specific feedback and source links were checked
+on 156 generated development pages and 252 pages rebuilt from five
+published sources. The Spanish introductory exercise was repeated on
+the public 0.2.0 Windows binaries and Python wheel. Its two 201-row
+exports ended at 1.72835 and 2.40721.
+[Versioned manuals and bilingual lessons](https://github.com/CesarPerdomoDiaz/xpplab/pull/291)
+
+For archive reproduction, fetch the remote tags into a fresh clone and
+compare their peeled commit IDs with the documentation manifest. The
+shared workstation's historical local tags for 0.1.0 and 0.1.1 differed
+from the published refs. The archive checks used the actual remote
+sources and preserved the local tags.
 
 ## Scientific and product review, 3 December 2026
 

@@ -1065,11 +1065,15 @@ static void recover_engine(App *a, const char *what) {
 
 static bool run(App *a) {
   int rows, rc;
+  char failure[256] = "";
   xpp_engine_api *x;
   a->needs_run = false;
   if (!a->model_ok) return false;
   x = &a->eng->api;
-  if ((rc = x->xppe_run()) != XPPE_OK) {
+  rc = x->xppe_run();
+  if (rc == XPPE_ERR_BOUND || rc == XPPE_ERR_NUMERIC) {
+    snprintf(failure, sizeof failure, "%s", x->xppe_error());
+  } else if (rc != XPPE_OK) {
     app_log(a, "error: %s", x->xppe_error());
     app_status(a, "Integration failed: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL) recover_engine(a, "Run");
@@ -1081,35 +1085,22 @@ static bool run(App *a) {
     free_traj(&a->traj);
   fetch_run(a, &a->traj);
   rows = a->traj.nrows;
-  snprintf(a->traj.label, sizeof a->traj.label, "run %d", a->nfrozen + 1);
+  snprintf(a->traj.label, sizeof a->traj.label, "%srun %d",
+           failure[0] ? "partial " : "", a->nfrozen + 1);
   a->have_traj = true;
   a->run_serial++;
-  {
-    const char *log = x->xppe_log();
-    if (strstr(log, "not completed")) {
-      /* Name the culprit: auxiliary quantities count towards BOUND too. */
-      const char *ob = strstr(log, "out of bounds at t");
-      if (ob) {
-        const char *b = ob, *e;
-        char who[96];
-        size_t n;
-        while (b > log && b[-1] != '\n') b--;
-        e = ob;
-        while (*e && *e != '\n') e++;
-        n = (size_t)(e - b);
-        if (n >= sizeof who) n = sizeof who - 1;
-        memcpy(who, b, n);
-        who[n] = 0;
-        app_log(a, "warning: the integration stopped early:%s. A variable "
-                   "or an 'aux' quantity is larger than BOUND; raise it "
-                   "(@ bound=1e6) if that is expected.", who);
-      } else
-        app_log(a, "warning: the integration stopped early (see 'BOUND' and "
-                   "'DT', or try another method).");
-    }
+  if (failure[0]) {
+    app_log(a, "error: %s (%d retained points)", failure, rows);
+    app_status(a, "%s (%d retained points)", failure, rows);
+    return false;
   }
-  app_status(a, "Integrated %s: %d points to t = %g", a->model_name, rows,
-             rows > 0 ? a->traj.cols[0][rows - 1] : 0.0);
+  if (x->xppe_halt_flag()) {
+    app_status(a, "Global event %d stopped %s (%d retained points)",
+               x->xppe_halt_flag(), a->model_name, rows);
+  } else {
+    app_status(a, "Integrated %s: %d points to t = %g", a->model_name, rows,
+               rows > 0 ? a->traj.cols[0][rows - 1] : 0.0);
+  }
   return true;
 }
 

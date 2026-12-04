@@ -780,6 +780,8 @@ int do_auto_range_go()
   return(do_range(x,2));
 }
 
+static void record_batch_error(int status, const char *reason, double t);
+
 int do_range(x,flag)
 double *x;
 int flag; /* 0 for 1-param 1 for 2 parameter 2 for Auto range */
@@ -864,7 +866,10 @@ if(range.type==PARAM)get_val(range.item,&temp);
        
        if(DelayFlag){
 	 /* restart initial data */
-	 if(do_init_delay(DELAY)==0)break;
+	 if(do_init_delay(DELAY)==0){
+           record_batch_error(BATCH_FAILED, "delay history initialization failed", t);
+           break;
+         }
        }
      }
      
@@ -1056,16 +1061,28 @@ void find_equilib_com(int com)
  
 }
  
-void batch_integrate()
+/* XPP Lab: the batch file can contain a valid prefix after a solver
+   failure. Carry the cause separately from the retained data. */
+char xpplab_batch_error[256];
+static int batch_status;
+
+static void record_batch_error(int status, const char *reason, double t)
+{
+  if(batch_status != BATCH_COMPLETE) return;
+  batch_status = status;
+  snprintf(xpplab_batch_error, sizeof xpplab_batch_error,
+           "Integration incomplete at t=%.12g: %s", t, reason);
+}
+
+int batch_integrate()
 {
 
-  int i;
+  int i, status = BATCH_COMPLETE;
   
   if ((Nintern_set==0) | (Nintern_2_use==0)){
     this_internset[0] = '\0'; 
     do_batch_dry_run();
-    batch_integrate_once();
-    return;
+    return batch_integrate_once();
   }
  
   for(i=0;i<Nintern_set;i++)
@@ -1088,10 +1105,12 @@ void batch_integrate()
 	  do_batch_dry_run();
 	  if (intern_set[i].use)
 	  {
-		batch_integrate_once(); 
+		int rc = batch_integrate_once();
+		if (status == BATCH_COMPLETE) status = rc;
 	  }
   }
  
+  return status;
 } 
 
 
@@ -1145,9 +1164,12 @@ void do_batch_dry_run()
 
 
 
-void batch_integrate_once()
+int batch_integrate_once()
 {
- if (dryrun){return;}
+ batch_status = BATCH_COMPLETE;
+ xpplab_batch_error[0] = 0;
+ xpplab_clear_halt_flag();
+ if (dryrun){return BATCH_COMPLETE;}
  FILE *fp;
  double *x;
  int i;
@@ -1167,13 +1189,17 @@ void batch_integrate_once()
    RANGE_FLAG=1;
 
   if(do_range(x,0)!=0)
-    plintf(" Errors occured in range integration \n"); 
+    record_batch_error(BATCH_FAILED, "range integration failed", LastTime);
  }
  else {
    get_ic(2,x);
     if(DelayFlag){
       /* restart initial data */
-      if(do_init_delay(DELAY)==0)return;
+      if(do_init_delay(DELAY)==0){
+        record_batch_error(BATCH_FAILED, "delay history initialization failed", MyTime);
+        plintf("%s\n", xpplab_batch_error);
+        return batch_status;
+      }
     }
    do_start_flags(x,&MyTime); 
   if(fabs(MyTime)>=TRANS&&STORFLAG==1&&POIMAP==0)
@@ -1185,7 +1211,7 @@ void batch_integrate_once()
     }
 
   if(integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart)!=0)
-    plintf(" Integration not completed -- will write anyway...\n");
+    record_batch_error(BATCH_FAILED, "solver or delay evaluation failed", LastTime);
 
    INFLAG=1;
   refresh_browser(storind);
@@ -1198,7 +1224,9 @@ void batch_integrate_once()
   fp=fopen(batchout,"w");
    if(fp==NULL){
      plintf(" Unable to open %s to write \n",batchout);
-     return;
+     record_batch_error(BATCH_FAILED, "cannot write output", MyTime);
+     plintf("%s\n", xpplab_batch_error);
+     return batch_status;
    }
    write_mybrowser_data(fp);
   
@@ -1206,7 +1234,10 @@ void batch_integrate_once()
    }
     if(MakePlotFlag)dump_ps(-1); 
  }
-  plintf(" Run complete ... \n");
+  if(batch_status != BATCH_COMPLETE) plintf("%s\n", xpplab_batch_error);
+  else if(xpplab_halt_flag()) plintf("Run stopped by global event %d\n",xpplab_halt_flag());
+  else plintf(" Run complete ... \n");
+  return batch_status;
   /*   fp=fopen("run.gpl","w");
 
   fprintf(fp,"set term pdf \n");
@@ -1887,7 +1918,7 @@ int count,nout, *start;
  float tscal=tend,tv;
  
  char esc;
- char error_message[50];
+ char error_message[256];
  int ieqn,i,pflag=0;
  int icount=0;
  int nit;
@@ -1960,6 +1991,13 @@ if(Xup) cwidth=get_command_width();
 	       }
 	       if(kflag<0)
 		 {
+		   /* XPP Lab: report the actual Gear code, including in ranges. */
+		   snprintf(error_message, sizeof error_message, "Gear kflag=%d (%s)", kflag,
+		            kflag == -1 ? "local error at minimum step" :
+		            kflag == -2 ? "required order too high" :
+		            kflag == -3 ? "corrector failed at minimum step" :
+		            "error tolerance could not be satisfied");
+		   record_batch_error(BATCH_FAILED, error_message, *t);
 		   ping();
 		   if(RANGE_FLAG||SuppressBounds){
 		     LastTime=*t;
@@ -2122,6 +2160,8 @@ if(Xup) cwidth=get_command_width();
 	     if(kflag<0)
 	       {
 		 ping();
+		 snprintf(error_message, sizeof error_message, "solver returned %d", kflag);
+		 record_batch_error(BATCH_FAILED, error_message, *t);
 		 if(RANGE_FLAG||SuppressBounds)break;
 		 switch(kflag)
 		   {
@@ -2186,7 +2226,9 @@ if(Xup) cwidth=get_command_width();
 	*/	    
 	    if(isnan(x[ieqn-1])!=0)
             {
-             sprintf(error_message," %s is NaN at t = %f ",
+             snprintf(error_message,sizeof error_message,"%s is NaN",uvar_names[ieqn-1]);
+             record_batch_error(BATCH_FAILED, error_message, *t);
+             snprintf(error_message,sizeof error_message," %s is NaN at t = %f ",
              uvar_names[ieqn-1],*t);
           /* if((STORFLAG==1)&&(storind<MAXSTOR))
 	     { */ i_nan=0;
@@ -2215,8 +2257,11 @@ if(Xup) cwidth=get_command_width();
        /* end of NaN */     
             if(fabs(x[ieqn-1])>BOUND)
             {
+             snprintf(error_message,sizeof error_message,"%s out of bounds",uvar_names[ieqn-1]);
+             record_batch_error(isfinite(x[ieqn-1]) ? BATCH_BOUND : BATCH_FAILED,
+                                error_message, *t);
 	     if(RANGE_FLAG||SuppressBounds)break;
-             sprintf(error_message," %s out of bounds at t = %f ",
+             snprintf(error_message,sizeof error_message," %s out of bounds at t = %f ",
              uvar_names[ieqn-1],*t);
          /* if((STORFLAG==1)&&(storind<MAXSTOR))
 	     { */ i_nan=0;
@@ -2390,7 +2435,11 @@ poi:    for(i=0;i<NEQ;i++)oldx[i]=x[i];
 		 storage[ieqn][storind]=xv[ieqn];
 	    storind++;
 	    if(!(storind<MAXSTOR))
-            if(stor_full()==0)break;
+            if(stor_full()==0){
+              if(icount + 1 < nit)
+                record_batch_error(BATCH_FAILED, "trajectory storage full", *t);
+              break;
+            }
 	    if((pflag==1)&&(SOS==1))break;
 	   }
 	   

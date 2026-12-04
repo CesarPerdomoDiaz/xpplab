@@ -35,6 +35,15 @@ def tokens(path):
 
 with tempfile.TemporaryDirectory() as t:
     tmp = Path(t)
+    (tmp / "bounded.ode").write_text("x'=1\n@ total=2,dt=.1,bound=.25\ndone\n")
+    stopped = run(["bounded.ode", "-c", "run"], tmp)
+    check(stopped.returncode != 0 and "Integration incomplete" in stopped.stdout + stopped.stderr,
+          "batch command reports failure with finite retained points")
+    native = subprocess.run([headless, "bounded.ode", "-silent", "-outfile", "prefix.dat"],
+                            cwd=tmp, capture_output=True, text=True, timeout=30)
+    check(native.returncode == 3 and "X out of bounds" in native.stdout + native.stderr
+          and len(tokens(tmp / "prefix.dat")) == 3,
+          "headless solver preserves its finite prefix and returns incomplete status")
     if sys.platform.startswith("linux") and Path("/dev/full").exists():
         r = run([str(examples / "lecar.ode"), "-c", "save /dev/full"], tmp)
         check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr),

@@ -8,6 +8,11 @@ since the public 0.2.0 release.
 
 ## 0.3.0
 
+**Solver completion.** A failed integration reports its cause, even when it
+retains a finite trajectory prefix. For a state-bound stop, Python exposes
+the retained samples and the cause through `Trajectory.failure`. An
+intentional stop at a model event still identifies the event.
+
 **Build models in the Editor.** Start with a blank draft or one of five
 templates. Add a differential equation, map, parameter, initial value,
 auxiliary, fixed expression, integration option or algebraic declaration.

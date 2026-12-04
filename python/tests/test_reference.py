@@ -1,8 +1,10 @@
 """The numbers the reference pages quote (docs/reference) are computed here,
 and each page's Python example is run as written, so a page cannot go out of
 date silently."""
+import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -12,26 +14,50 @@ import xpplab as xs
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "docs" / "reference"
+sys.path.insert(0, str(ROOT / "tools"))
+import reference_examples as presentation
 
 
 def python_blocks(page):
     text = (REFERENCE / page).read_text(encoding="utf-8")
-    return text, re.findall(r"^```python\n(.*?)^```", text, re.S | re.M)
+    return text, presentation.python_sources(text)
 
 
 def rows(text, heading):
     """The table rows (lists of cells) under a ### heading."""
     part = text[text.index("### " + heading) + 4:]
     part = re.split(r"^#{2,3} ", part, flags=re.M)[0]
-    out = []
-    for line in part.splitlines():
-        if line.startswith("| ") and not set(line) <= set("|- "):
-            out.append([c.strip() for c in line.strip("|").split("|")])
-    return out
+    return presentation.table_rows(presentation.TABLE.search(part)[0])
 
 
 def number(cell):
     return float(cell.replace("−", "-"))
+
+
+@pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks"])
+def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
+    """Run downloadable notebooks whose first authored code needs an earlier model or file."""
+    monkeypatch.chdir(tmp_path)
+    text = (REFERENCE / (slug + ".md")).read_text(encoding="utf-8")
+    book = json.loads(presentation.notebook(slug, presentation.EXAMPLES.search(text)[0]))
+    ns = {}
+    try:
+        for cell in book["cells"]:
+            if cell["cell_type"] == "code":
+                exec(compile(cell["source"], slug + ".ipynb", "exec"), ns)
+        if slug == "builder":
+            assert ns["population"]["X"][-1] > .75
+        elif slug == "auto-load":
+            assert len(ns["orbits"].special("LP")) == 2
+        elif slug == "auto-prepare":
+            assert len(ns["cycle"]) > 300
+        elif slug == "phase_locks":
+            np.testing.assert_allclose(ns["locks"]["locked"][ns["isolated"]], [.102, .398], atol=.0005)
+        else:
+            assert len(ns["reduced"]) >= 400
+    finally:
+        if "m" in ns:
+            ns["m"].close()
 
 
 def test_auto_steady_page():

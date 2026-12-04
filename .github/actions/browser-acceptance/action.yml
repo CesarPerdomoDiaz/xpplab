@@ -38,6 +38,7 @@ runs:
           curl --fail --silent http://127.0.0.1:8765/lab/ > /dev/null && break
           sleep 1
         done
+        node tools/wasm_probe/check_reference.mjs http://127.0.0.1:8765/ build/lab-test
         node tools/wasm_probe/check_home_paths.mjs http://127.0.0.1:8765/ build/lab-test build/lab-check
         node tools/wasm_probe/check_lab.mjs http://127.0.0.1:8765/lab/ build/lab-test build/lab-check
         node tools/wasm_probe/check_continuation_lab.mjs http://127.0.0.1:8765/lab/continuation/ build/lab-test build/lab-check

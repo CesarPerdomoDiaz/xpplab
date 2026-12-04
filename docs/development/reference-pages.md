@@ -74,3 +74,16 @@ does. Then these sections, with these headings, in this order.
   `\int`, `\sum`, `\partial`, accents such as `\dot` and `\hat`,
   `\left( \right)`, `\mathrm` and `\text`); `tests/help_math_check.c`
   checks that every formula on these pages is one it can typeset.
+
+The website builds its example tabs and downloads from the same Markdown.
+Keep an example's commands and Python code in adjacent fenced blocks when
+they describe the same step. Leave transcripts and file contents beside
+the prose that explains them. A page's notebook includes its Python cells
+in order so later examples can use earlier results. Record any prerequisite
+model, saved file or running desktop server in `tools/reference_examples.py`.
+
+The website offers CSV copies of the displayed example tables at their
+printed precision. The `run` and `bvp` pages also publish full numerical
+series and plot those series when the site builds. Browser acceptance tests
+open their downloads and compare the cable solutions with the analytical
+profiles. Display-only commands describe their effects in the app.

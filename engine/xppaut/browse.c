@@ -118,8 +118,12 @@ float **get_browser_data()
   return my_browser.data;
 }
 
+/* XPP Lab: identify the output table used for a run's diagnostics. */
+unsigned long xpplab_browser_revision;
+
 void set_browser_data(float **data,int col0)
 {
+  ++xpplab_browser_revision;
   my_browser.data=data;
   my_browser.col0=col0;
 }
@@ -696,6 +700,7 @@ void  new_browse_dat(new_dat,dat_len)
 void  refresh_browser(length)
  int length;
 {
+ ++xpplab_browser_revision;
  my_browser.dataflag=1;
  my_browser.maxrow=length;
  my_browser.iend=length;
@@ -704,6 +709,7 @@ void  refresh_browser(length)
 
 void reset_browser()
 {
+  ++xpplab_browser_revision;
   my_browser.maxrow=0;
   my_browser.dataflag=0;
 }

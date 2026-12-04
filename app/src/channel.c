@@ -372,7 +372,9 @@ static void serve(App *a, Client *c, const char *line) {
       puts_(c, "{\"ok\": false, \"error\": \"there is no run yet\"}\n");
       return;
     }
-    puts_(c, "{\"ok\": true, \"columns\": [");
+    puts_(c, "{\"ok\": true, \"diagnostics\": ");
+    puts_(c, t->diagnostics ? t->diagnostics : "null");
+    puts_(c, ", \"columns\": [");
     for (j = 0; j < t->ncols; j++) {
       if (j) put(c, ", ", 2);
       put_str(c, t->names[j], strlen(t->names[j]));

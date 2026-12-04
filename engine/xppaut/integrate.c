@@ -1064,6 +1064,7 @@ void find_equilib_com(int com)
 /* XPP Lab: the batch file can contain a valid prefix after a solver
    failure. Carry the cause separately from the retained data. */
 char xpplab_batch_error[256];
+int xpplab_section_stopped;
 static int batch_status;
 
 static void record_batch_error(int status, const char *reason, double t)
@@ -1167,6 +1168,7 @@ void do_batch_dry_run()
 int batch_integrate_once()
 {
  batch_status = BATCH_COMPLETE;
+ xpplab_section_stopped = 0;
  xpplab_batch_error[0] = 0;
  xpplab_clear_halt_flag();
  if (dryrun){return BATCH_COMPLETE;}
@@ -2442,7 +2444,7 @@ poi:    for(i=0;i<NEQ;i++)oldx[i]=x[i];
                 record_batch_error(BATCH_FAILED, "trajectory storage full", *t);
               break;
             }
-	    if((pflag==1)&&(SOS==1))break;
+	    if((pflag==1)&&(SOS==1)){xpplab_section_stopped=1;break;}
 	   }
 	   
 

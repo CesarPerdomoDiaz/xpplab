@@ -326,7 +326,8 @@ class App:
         """
         reply = self._request("run")
         return Trajectory({name: np.asarray(col, dtype=float)
-                           for name, col in zip(reply["columns"], reply["data"])})
+                           for name, col in zip(reply["columns"], reply["data"])},
+                          diagnostics=reply.get("diagnostics"))
 
     def open(self, path) -> "App":
         """Open a model file in the app.

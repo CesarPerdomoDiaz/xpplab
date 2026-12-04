@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 27
+#define XPPE_API_VERSION 28
 
 enum {
   XPPE_OK = 0,
@@ -140,6 +140,20 @@ XPPE_API int xppe_apply_set(const char *set_name);
    xppe_rows() and xppe_column() can still read any retained prefix. An
    intentional model event is successful; xppe_halt_flag() identifies it. */
 XPPE_API int xppe_run(void);
+/* JSON diagnostics for the current ordinary xppe_run() output. NULL before
+   a run, after another operation replaces the table, or for a range or
+   ensemble. The engine owns the string; copy it to keep a snapshot.
+   solver_time is the time recorded by the integrator, including a failed
+   attempt. last_sample_time is the time in the final retained output row,
+   or null when no row was stored. Since API version 28. */
+#define XPPE_RUN_DIAGNOSTICS_SIZE 2304
+enum { XPPE_RUN_COMPLETED, XPPE_RUN_EVENT, XPPE_RUN_SECTION, XPPE_RUN_BOUND, XPPE_RUN_FAILED };
+typedef struct {
+  double requested_end_time, solver_time, last_sample_time; /* NAN if no last sample */
+  int status, event, samples;
+} XppeRunInfo;
+/* info may be NULL. C callers can also read times and status directly. */
+XPPE_API const char *xppe_run_diagnostics(XppeRunInfo *info);
 XPPE_API int xppe_rows(void);
 /* Copy output column col (0 = time) into out, which holds n values.
    Returns the number of values copied. col = -1 always gives time, even

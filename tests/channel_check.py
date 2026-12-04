@@ -79,6 +79,8 @@ with tempfile.TemporaryDirectory() as t:
             check(sol.columns == ref.columns and len(sol) == len(ref) and
                   all(np.array_equal(sol[c], ref[c]) for c in ref.columns),
                   "the app's run equals the package's, bit for bit (%d rows)" % len(sol))
+            check(sol.diagnostics is not None and sol.diagnostics == ref.diagnostics,
+                  "the desktop channel preserves the same engine snapshot as Python")
             try:
                 app.command("auto from 99 periodic")
                 check(False, "a failing command raises AppError")

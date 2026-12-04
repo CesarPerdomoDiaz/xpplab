@@ -162,6 +162,7 @@ def test_simulate_values_apply_to_one_call_only(session):
     r = session.simulate("lecar.ode", values={"iapp": 0.3, "total": 300}, points=5)
     assert r["t"] == [0.0, 300.0]
     assert r["termination"] == "completed"
+    assert r["diagnostics"]["requested_end_time"] == r["diagnostics"]["last_sample_time"] == 300
     assert r["behaviour"]["kind"] == "steady state"
     assert len(r["arrays"]["T"]) == 5
     assert r["columns"]["CUR"]["max"] == pytest.approx(0.3)
@@ -187,9 +188,12 @@ def test_simulate_exposes_bound_and_solver_failures(session):
     with pytest.warns(RuntimeWarning, match="out of bounds"):
         partial = session.simulate("lecar.ode", values={"bound": .1})
     assert partial["termination"] == "bound" and partial["failure"]
+    assert partial["diagnostics"]["message"] == partial["failure"]
     assert "behaviour" not in partial
-    with pytest.raises(ToolError, match="Integration incomplete"):
+    with pytest.raises(ToolError, match="Integration incomplete") as failure:
         session.simulate("lecar.ode", values={"meth": "gear", "dt": .1, "dtmin": .2})
+    assert failure.value.diagnostics["status"] == "failed"
+    assert '"samples": 1' in str(failure.value)
 
 
 def test_simulate_reports_bad_names(session):

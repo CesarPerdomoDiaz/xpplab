@@ -46,6 +46,11 @@ differed, each one differently.
 
 ## Behaviour that changes only when embedded
 
+The embedded data browser tracks when its output table is reset, refreshed
+or replaced. API 28 uses this revision to associate solver diagnostics
+with the retained integration. The counters do not take part in solver
+calculations or change stored values.
+
 These guards are active only under the library API (`xpps_embedded`).
 Standalone builds behave exactly like XPPAUT.
 

@@ -133,6 +133,7 @@ static void free_traj(Trajectory *t) {
   free(t->cols);
   free(t->names);
   free(t->par);
+  SDL_free(t->diagnostics);
   memset(t, 0, sizeof *t);
 }
 
@@ -1016,6 +1017,8 @@ bool app_freeze_copy(App *a) {
     return false;
   }
   c = a->traj;
+  c.diagnostics = a->traj.diagnostics ? SDL_strdup(a->traj.diagnostics) : NULL;
+  if (a->traj.diagnostics && !c.diagnostics) ok = 0;
   c.names = malloc((size_t)c.ncols * APP_NAME_LEN);
   c.cols = calloc((size_t)c.ncols, sizeof(double *));
   c.par = c.npar > 0 ? malloc(sizeof(double) * (size_t)c.npar) : NULL;
@@ -1048,6 +1051,8 @@ bool app_freeze_copy(App *a) {
 static void fetch_run(App *a, Trajectory *t) {
   xpp_engine_api *x = &a->eng->api;
   int rows = x->xppe_rows(), j;
+  const char *info = x->xppe_run_diagnostics(NULL);
+  t->diagnostics = info ? SDL_strdup(info) : NULL;
   t->nrows = rows;
   t->ncols = a->ncols;
   t->names = calloc((size_t)a->ncols, APP_NAME_LEN);
@@ -1147,17 +1152,26 @@ static bool run(App *a) {
            failure[0] ? "partial " : "", a->nfrozen + 1);
   a->have_traj = true;
   a->run_serial++;
+  XppeRunInfo times = {0};
+  char coverage[128] = "";
+  if (x->xppe_run_diagnostics(&times)) {
+    if (rows)
+      snprintf(coverage, sizeof coverage, " (requested t=%g, last sample t=%g)",
+               times.requested_end_time, times.last_sample_time);
+    else
+      snprintf(coverage, sizeof coverage, " (requested t=%g, no saved samples)", times.requested_end_time);
+  }
   if (failure[0]) {
     app_log(a, "error: %s (%d retained points)", failure, rows);
-    app_status(a, "%s (%d retained points)", failure, rows);
+    app_status(a, "%s%s", failure, coverage);
     return false;
   }
   if (x->xppe_halt_flag()) {
-    app_status(a, "Global event %d stopped %s (%d retained points)",
-               x->xppe_halt_flag(), a->model_name, rows);
+    app_status(a, "Global event %d stopped %s%s", x->xppe_halt_flag(), a->model_name, coverage);
+  } else if (times.status == XPPE_RUN_SECTION) {
+    app_status(a, "Stopped at the requested section%s", coverage);
   } else {
-    app_status(a, "Integrated %s: %d points to t = %g", a->model_name, rows,
-               rows > 0 ? a->traj.cols[0][rows - 1] : 0.0);
+    app_status(a, "Integrated %s: %d points%s", a->model_name, rows, coverage);
   }
   return true;
 }
@@ -1319,6 +1333,8 @@ static bool continue_run(App *a, double more) {
     a->have_traj = true;
   } else {
     /* Join: old rows, then the new ones without their duplicate first row. */
+    SDL_free(old.diagnostics);
+    old.diagnostics = NULL; /* a joined trajectory spans two engine snapshots */
     int n = old.nrows + (a->traj.nrows > 0 ? a->traj.nrows - 1 : 0);
     for (j = 0; j < a->traj.ncols && j < old.ncols; j++) {
       double *c = realloc(old.cols[j], sizeof(double) * (size_t)n);

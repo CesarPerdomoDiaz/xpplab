@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import keyword
 import math
 import os
@@ -204,7 +205,9 @@ def _guarded(fn):
             except ToolError:
                 raise
             except E.EngineError as err:
-                raise ToolError(_engine_message(err)) from None
+                failure = ToolError(_engine_message(err))
+                failure.diagnostics = err.diagnostics
+                raise failure from None
             except (ValueError, KeyError, LookupError) as err:
                 msg = err.args[0] if err.args else str(err)
                 raise ToolError(str(msg)) from None
@@ -213,6 +216,8 @@ def _guarded(fn):
 
 def _engine_message(err: E.EngineError) -> str:
     msg = super(E.EngineError, err).__str__()
+    if err.diagnostics:
+        msg += "\nRun diagnostics: " + json.dumps(err.diagnostics, ensure_ascii=True)
     tail = [ln for ln in err.log.strip().splitlines() if ln.strip()][-6:]
     if tail:
         msg += "\nEngine output (last lines):\n" + "\n".join(tail)
@@ -611,7 +616,7 @@ class Session:
             summary[c] = ({"min": _r(fin.min()), "max": _r(fin.max()),
                            "mean": _r(fin.mean()), "final": _r(x[-1])}
                           if len(fin) else {"final": _r(x[-1])})
-        return {"points": len(sol), "t": [_r(sol.t[0]), _r(sol.t[-1])],
+        return {"points": len(sol), "t": [_r(sol.t[0]), _r(sol.t[-1])], "diagnostics": sol.diagnostics,
                 "columns": summary,
                 "behaviour": _behaviour(sol, variables, False),
                 "python": python}
@@ -645,7 +650,9 @@ class Session:
                           if len(fin) else {"final": _r(x[-1])})
         out = {"model": entry.name, "points": len(sol),
                "t": [_r(sol.t[0]), _r(sol.t[-1])], "columns": summary}
-        out["termination"] = "bound" if sol.failure else "event" if sol.event else "completed"
+        out["diagnostics"] = sol.diagnostics
+        out["termination"] = (sol.diagnostics["status"] if sol.diagnostics else
+                              "bound" if sol.failure else "event" if sol.event else "unavailable")
         if sol.failure:
             out["failure"] = sol.failure
         else:

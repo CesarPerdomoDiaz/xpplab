@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "vibration-ringdown",
+  "xpplab_min": "0.3.0",
+  "xpplab_before": "0.4.0",
+  "inputs": {"displacement": "column", "equilibrium": "number", "minimum_amplitude": "number"},
+  "columns": ["peak_time", "amplitude", "period", "log_decrement", "damping_ratio", "natural_frequency_rad_s"],
+  "trajectory_only": true
+}

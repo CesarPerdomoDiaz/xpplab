@@ -95,6 +95,36 @@ toolbox and XPP Lab versions.
 
 ## Index and development order
 
+### Measuring mechanical damping
+
+`vibration-ringdown` estimates damping from adjacent positive displacement
+maxima relative to a supplied equilibrium. Three neighbouring samples locate
+each peak by quadratic interpolation in physical time. With peak separation
+$T$ and log amplitude ratio $d$, the returned damping ratio is
+$d/\sqrt{4\pi^2+d^2}$ and the undamped natural frequency is
+$\sqrt{4\pi^2+d^2}/T$ rad/s. These modal interpretations require free,
+underdamped single-mode motion and time in seconds. Growing oscillations
+give a negative decrement. A noise floor and explicit refusal of unresolved
+flat peaks help identify records unsuitable for this calculation.
+[Derivation and assumptions](https://ocw.mit.edu/courses/18-03-differential-equations-spring-2010/d48ecf2076cc72288ff8d35c859d7551_MIT18_03S10_chapter_13.pdf)
+
+Install the reviewed source explicitly, then run the bundled damped oscillator.
+Its unit mass, unit stiffness and damping coefficient 0.2 give a damping
+ratio of 0.1 and natural frequency of 1 rad/s.
+
+```sh
+python -m pip install --no-deps ./examples/toolboxes/vibration-ringdown
+python -m xpplab.toolbox run vibration-ringdown --model examples/classics/oscillator.ode --arg displacement=X --arg equilibrium=0 --arg minimum_amplitude=0.005 --csv damping.csv --replay damping.py
+```
+
+In the desktop, the same explicitly activated toolbox receives the stored
+trajectory and runs in a cancellable worker. Passing a separately saved
+self-contained model to the CLI opens a fresh engine. That snapshot represents
+the declarations and settings in the saved file. Unsaved desktop parameter
+edits require a session replay or the actual exported trajectory. A full
+model action that mutates its input should run in its own model instance.
+Installed toolbox code runs with the user's permissions.
+
 To propose or update an entry, open a software PR changing the source index.
 Include a reproducible installation, an analytic or independently verified
 result, and a fresh-process replay. Reviewers check those artifacts, the

@@ -351,13 +351,9 @@ def first_model_notebook(destination):
          "Run all cells with xpplab, NumPy and Matplotlib installed."),
         ("code", "import matplotlib.pyplot as plt\nimport numpy as np\nimport xpplab as xs"),
         ("code", model_cell(ROOT / "docs" / "learn" / "files" / "logistic.ode")),
-        ("code", """with xs.ModelBuilder(model_text) as draft:
-    with draft.model() as model:
-        original = model.run()
-    draft.par(rate=1.25)
-    draft.init(x=.75)
-    with draft.model() as model:
-        edited = model.run()"""),
+        ("code", """with xs.Model.from_text(model_text, name="logistic.ode") as model:
+    original = model.run()
+    edited = model.run(rate=1.25, x=.75)"""),
         ("code", """fig, ax = plt.subplots()
 for label, run, rate, initial in [("Original", original, .5, 1), ("Edited", edited, 1.25, .75)]:
     exact = 3 / (1 + (3 / initial - 1) * np.exp(-rate * run.t))
@@ -469,6 +465,99 @@ def classics_page():
 
 # ---- XPPAUT's own examples -------------------------------------------------
 
+def run_outcome(sol, diagnostics, failure):
+    status = diagnostics.get("status")
+    label = {
+        "completed": "Completed", "bound": "Stopped at a bound", "failed": "Solver failed",
+        "section": "Stopped on a section", "event": f"Stopped at event {diagnostics.get('event')}",
+    }.get(status)
+    if label is None:
+        if failure:
+            label = "Solver failed"
+        elif getattr(sol, "failure", None):
+            label = "Stopped early"
+        elif getattr(sol, "event", 0):
+            label = f"Stopped at event {sol.event}"
+        else:
+            label = "Solver status unavailable"
+    details = [f"**{label}.**"]
+    if diagnostics.get("solver_time") is not None:
+        details.append(f"Solver t = {diagnostics['solver_time']:.7g}, "
+                       f"requested t = {diagnostics['requested_end_time']:.7g}.")
+    message = diagnostics.get("message") or failure or getattr(sol, "failure", None)
+    if message:
+        # The structured snapshot already supplies the stopping time.
+        if diagnostics and message.startswith("Integration incomplete at t=") and ": " in message:
+            message = message.split(": ", 1)[1]
+        details.append(message[0].upper() + message[1:].rstrip(".") + ".")
+    return details
+
+
+def upstream_preview(path):
+    """Keep the original model and describe the actual run, including retained output after failure."""
+    try:
+        model = xs.load(path)
+    except xs.EngineError as error:
+        return False, f"**Model unavailable.** {error.args[0]}", None, None
+
+    with model:
+        variables, params = list(model.variables), list(model.parameters)
+        failure = None
+        solver_detail = ""
+        try:
+            sol = model.run()
+            diagnostics = getattr(sol, "diagnostics", None) or {}
+        except xs.EngineError as error:
+            failure = error.args[0]
+            diagnostics = getattr(error, "diagnostics", None) or {}
+            messages = [line.strip() for line in error.log.splitlines()
+                        if line.strip() and line.strip() != failure]
+            if messages:
+                solver_detail = messages[-1]
+            try:
+                sol = model.last_run()
+            except xs.EngineError:
+                sol = None
+        details = run_outcome(sol, diagnostics, failure)
+        if solver_detail:
+            details.append(solver_detail.rstrip(".") + ".")
+
+        cols = [name for name in variables if sol is not None and name in sol.columns][:3]
+        count = 0
+        if cols:
+            finite = np.isfinite(sol.t)
+            for name in cols:
+                finite &= np.isfinite(sol[name])
+            # A divergent tail must not be joined to later finite values.
+            bad = np.flatnonzero(~finite)
+            count = int(bad[0]) if len(bad) else len(finite)
+        if not count:
+            details.append("No finite samples available for the preview.")
+            return False, " ".join(details), variables, params
+
+        t = sol.t[:count]
+        # The T column of a period map holds return intervals.
+        xlabel = "return interval" if model.get("POIMAP") == 3 else "t"
+        if count == 1:
+            details.append(f"Preview shows one finite sample at {xlabel} = {t[0]:.7g}.")
+        else:
+            details.append(f"Preview shows {count} finite samples "
+                           f"from {xlabel} = {t[0]:.7g} through {xlabel} = {t[-1]:.7g}.")
+        if count < len(sol.t):
+            details.append(f"The stored output has {len(sol.t)} samples including nonfinite values.")
+        fig, ax = plt.subplots(figsize=(3.2, 1.9), dpi=80)
+        for name in cols:
+            ax.plot(t, sol[name][:count], lw=1.1, marker="o" if count == 1 else None, label=name)
+        ax.set_xlabel(xlabel, fontsize=7)
+        ax.tick_params(labelsize=6)
+        if len(cols) > 1:
+            ax.legend(fontsize=6, loc="upper right", frameon=False)
+        fig.tight_layout(pad=0.3)
+        fig.savefig(OUT / "img" / f"{path.stem}.png")
+        plt.close(fig)
+        return True, " ".join(details), variables, params
+
+
 def xppaut_page(limit):
     index = json.loads((ROOT / "tests" / "golden" / "index.json").read_text())
     downloads = OUT / "models" / "xppaut"
@@ -478,28 +567,13 @@ def xppaut_page(limit):
         info = index.get(f"ode/{path.stem}", {})
         if info.get("status") != "ok" or info.get("seconds", 99) > 3:
             continue
-        try:
-            with xs.load(path) as m:
-                sol = m.run()
-                cols = [c for c in m.variables[:3]]
-                fig, ax = plt.subplots(figsize=(3.2, 1.9), dpi=80)
-                for c in cols:
-                    ax.plot(sol.t, sol[c], lw=1.1, label=c)
-                ax.set_xlabel("t", fontsize=7)
-                ax.tick_params(labelsize=6)
-                if len(cols) > 1:
-                    ax.legend(fontsize=6, loc="upper right", frameon=False)
-                fig.tight_layout(pad=0.3)
-                fig.savefig(OUT / "img" / f"{path.stem}.png")
-                plt.close(fig)
-                entries.append((path, m.variables, m._parameter_names))
-        except Exception as e:  # a model that does not run is skipped
-            print(f"skip {path.name}: {str(e).splitlines()[0]}")
+        entries.append((path, *upstream_preview(path)))
         if limit and len(entries) >= limit:
             break
     lines = ["# XPPAUT's example models", "",
-             f"The {len(entries)} example models that ship with XPPAUT, run by "
-             "XPP Lab, each with its first variables against time. Open any of "
+             f"These {len(entries)} models from the XPPAUT distribution include a local model "
+             "download and the outcome of the gallery run. Plots show the available finite "
+             "samples of the first variables. The solver can stop between saved samples. Open any of "
              "them from the app's **Models** window, or in Python with "
              "`xs.load(xs.example(\"name.ode\"))`. The "
              "[gallery](index.md) has the classic systems.", "",
@@ -510,20 +584,23 @@ def xppaut_page(limit):
              '</div>', "",
              '<div id="xppaut-gallery" class="grid cards gallery" markdown>', ""]
     used = {slugify("XPPAUT's example models", "-")}
-    for path, variables, params in entries:
+    for path, plotted, outcome, variables, params in entries:
         shutil.copyfile(path, downloads / path.name)
         title, rest = describe(path)
         about = " ".join(x for x in (title if title != path.stem else "", rest) if x)
         anchor = unique(slugify(path.stem, "-"), used)
-        lines += [f"-   ![{path.stem}](img/{path.stem}.png)", "",
+        preview = f"![{path.stem}](img/{path.stem}.png)" if plotted else "Preview unavailable"
+        lines += [f"-   {preview}", "",
                   f"    **{path.stem}** · [Download {path.name}](models/xppaut/{path.name})"
                   f'{{ download="{path.name}" }} · [Source]({REPO}engine/xppaut/ode/{path.name})',
                   f"    {{ #{anchor} }}", "",
-                  f"    {about or 'No description in the file.'}", "",
-                  f"    Variables: {', '.join(variables[:10])}"
-                  f"{' ...' if len(variables) > 10 else ''}. "
-                  f"Parameters: {', '.join(params[:10]) or 'none'}"
-                  f"{' ...' if len(params) > 10 else ''}.", ""]
+                  f"    {outcome}", "",
+                  f"    {about or 'No description in the file.'}", ""]
+        if variables is not None:
+            lines += [f"    Variables: {', '.join(variables[:10]) or 'none'}"
+                      f"{' ...' if len(variables) > 10 else ''}. "
+                      f"Parameters: {', '.join(params[:10]) or 'none'}"
+                      f"{' ...' if len(params) > 10 else ''}.", ""]
     lines += ["</div>", ""]
     (OUT / "xppaut.md").write_text("\n".join(lines), encoding="utf-8")
     return len(entries)

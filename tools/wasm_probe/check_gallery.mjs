@@ -42,7 +42,35 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
         assert.ok(notebook.cells.some(cell => cell.source.join("").includes(ode.trim().replace(/\r\n/g, "\n"))));
         await page.goto(new URL("xppaut/", url).href, { waitUntil: "domcontentloaded" });
         const originals = page.locator("article a[download$='.ode']");
-        assert.ok(await originals.count() > 100);
+        assert.equal(await originals.count(), 141);
+        const cards = page.locator("#xppaut-gallery > ul > li");
+        const diagnosed = await cards.filter({ hasText: "Completed." }).count() > 0;
+        for (const [model, label, solverTime, coverage] of [
+            ["dae_ex3", "Solver failed.", "0.5", "10 finite samples from t = 0 through t = 0.45"],
+            ["cable", "Stopped at a bound.", "5.3", "106 finite samples from t = 0 through t = 5.25"],
+            ["gausvolt", "Stopped at a bound.", "8.35", "167 finite samples from t = 0 through t = 8.3"],
+            ["lecwave", "Stopped at a bound.", "10.6", "212 finite samples from t = 0 through t = 10.55"],
+            ["lin", "Stopped at a bound.", "3.95", "79 finite samples from t = 0 through t = 3.9"],
+        ]) {
+            const card = cards.filter({ has: page.locator(`[download="${model}.ode"]`) });
+            assert.equal(await card.locator(`[id="${model}"]`).count(), 1);
+            assert.equal(await card.getByRole("img").count(), 1);
+            const text = await card.innerText();
+            assert.ok(text.includes(coverage), `${model}: ${text}`);
+            if (diagnosed) {
+                assert.ok(text.includes(label) && text.includes(`Solver t = ${solverTime}, requested t = 20.`), text);
+            } else {
+                assert.ok(text.includes("Solver status unavailable.") || text.includes("Stopped early."), text);
+            }
+        }
+        if (diagnosed) {
+            const event = cards.filter({ has: page.locator('[download="lorknead.ode"]') });
+            assert.match(await event.innerText(), /Stopped at event 2\..*one finite sample at t = 19\.90596/s);
+            for (const model of ["logbif", "nf3"]) {
+                const range = cards.filter({ has: page.locator(`[download="${model}.ode"]`) });
+                assert.match(await range.innerText(), /Solver status unavailable\..*finite samples/s);
+            }
+        }
         assert.ok((await download(page, "lecar.ode")).toLowerCase().includes("done"));
         console.log(`${name} verified 23 notebook links, both plot palettes and local XPPAUT model downloads`);
     } finally {

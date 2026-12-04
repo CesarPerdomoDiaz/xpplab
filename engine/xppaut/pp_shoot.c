@@ -385,11 +385,12 @@ else
 bye:  TRANS=oldtrans;
 }
 
-void last_shot(int flag)
+int last_shot(int flag)
 {
- int i;
+ int i,rc;
  double *x;
  x=&MyData[0];
+ xpplab_reset_integration_status();
  MyStart=1;
  get_ic(2,x);
  STORFLAG=flag;
@@ -401,12 +402,13 @@ void last_shot(int flag)
   storind=1;
 
 }
- integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart);
+ rc=integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart);
 /* if(flag){
    INFLAG=1;
    refresh_browser(storind);
  }
  */
+ return xpplab_integration_status(rc,MyTime);
 }
 
 

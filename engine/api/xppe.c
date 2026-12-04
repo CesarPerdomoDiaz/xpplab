@@ -443,7 +443,7 @@ int xppe_apply_set(const char *set_name) {
 
 /* ---- Integration ---------------------------------------------------------- */
 
-static int batch_result(int status) {
+int xppe_integration_result(int status) {
   if (status == BATCH_COMPLETE) return XPPE_OK;
   xppe_set_error("%s", xpplab_batch_error);
   return status == BATCH_BOUND ? XPPE_ERR_BOUND : XPPE_ERR_NUMERIC;
@@ -460,7 +460,7 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  return batch_result(rc);
+  return xppe_integration_result(rc);
 }
 
 int xppe_rows(void) {
@@ -689,7 +689,7 @@ int xppe_ensemble(int trials) {
   free(ens_data);
   ens_data = NULL;
   ens_rows = ens_cols = 0;
-  if (rc != BATCH_COMPLETE) return batch_result(rc);
+  if (rc != BATCH_COMPLETE) return xppe_integration_result(rc);
   if (!STOCH_HERE || stoch_len <= 0) {
     xppe_set_error("the ensemble's runs did not complete", NULL);
     return XPPE_ERR_NUMERIC;

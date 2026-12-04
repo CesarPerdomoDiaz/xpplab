@@ -28,6 +28,13 @@ Valgrind. The package and source workflows used independent jobs.
 [AddressSanitizer](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234/job/145038065541) ·
 [Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234/job/145038065750)
 
+At qualification on 4 December 2026, both GitHub and PyPI listed 0.2.0
+as the latest public release. The 13 GitHub asset IDs, sizes and digests
+matched the saved publication record. GitHub had no 0.3.0 tag, and the
+PyPI project had no 0.3.0 entry.
+[GitHub release](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0) ·
+[PyPI release history](https://pypi.org/project/xpplab/#history)
+
 The Windows source checkout passed 930 Python tests with 17 warnings, 21
 native CTests and 52 exact desktop-to-Python replays. The corpus retained
 187 exact trajectories and ten expected empty outputs. A client using

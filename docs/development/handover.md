@@ -124,7 +124,7 @@ time-zero Gillespie auxiliary in the embedded engine and correctly failed
 that strict check. The candidate record quantifies the same finding in
 the packaged Windows wheels.
 [Stock comparison and failure-status controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/300) ·
-[Three-platform corpus](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47338482770)
+[Three-platform corpus](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47339593469)
 
 The development C API records integration coverage separately from the
 values stored in a result. In the harmonic-oscillator Poincaré example,
@@ -202,6 +202,45 @@ workflows. In the rendered reference, each of the 331 copy buttons
 resolved to its own code block.
 [Reference examples](https://github.com/CesarPerdomoDiaz/xpplab/pull/293) ·
 [Verified outcomes and routes](https://github.com/CesarPerdomoDiaz/xpplab/pull/297)
+
+### Repeat the deployed scientific checks
+
+Use the integrated checkout and its native Python engine for comparison.
+The [browser acceptance action](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/.github/actions/browser-acceptance/action.yml)
+lists the Chrome, Firefox, Playwright and axe dependencies. With those
+installed in `build/lab-test`, the following commands exercise the public
+development deployment and compare its exports locally.
+
+```sh
+site=https://cesarperdomodiaz.github.io/xpplab/dev
+node tools/wasm_probe/check_lab.mjs "$site/lab/" build/lab-test build/deployed-check
+node tools/wasm_probe/check_continuation_lab.mjs "$site/lab/continuation/" build/lab-test build/deployed-check
+python tools/wasm_probe/compare_map_exports.py build/deployed-check
+python tools/wasm_probe/compare_continuation_exports.py build/deployed-check
+```
+
+Check the deployment's source commit in the corresponding Pages workflow.
+The imported shifted-fold example has 48 equilibria, of which 20 are
+stable. The four-state benchmarks put period doubling at 0.16 and torus
+onset at 0.20. Both returned periods near 2π. Compare the saved parameter
+and state coordinates for each branch and inspect its multipliers.
+
+### Next decisions for the reviewer
+
+1. Reproduce the packaged stochastic initial-row finding. Define the five
+   reaction auxiliaries at initialization, test their expected values and
+   check every later row before proposing a development correction. Keep
+   the original 0.3.0 archives available to compare against the proposal.
+2. Before a production release, exercise shortcuts, focus and enlarged
+   controls on physical Retina hardware. Review signing, notarization and
+   update-key custody with the maintainer. The clean standard-user
+   rehearsals leave the cause of the historical intermittent uninstall
+   incident open. [Windows investigation](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
+3. Before expanding imported browser AUTO to systems of ODEs, repeat the
+   dimensional and syntax checks, verify cancellation, and supply
+   independent stability and continuation controls for the added model
+   class. The qualified teaching benchmarks and imported scalar fold
+   provide the regression baseline.
 
 ## Scientific and product review, 3 December 2026
 

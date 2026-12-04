@@ -3,6 +3,8 @@
 
 
 /* flags.c */
+void xpplab_clear_halt_flag(void);
+int xpplab_halt_flag(void);
 int add_global(char *cond, int sign, char *rest);
 void show_flags(void);
 int compile_flags(void);

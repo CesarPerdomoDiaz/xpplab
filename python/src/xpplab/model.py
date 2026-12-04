@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import tempfile
+import warnings
 from collections.abc import Iterator, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -436,8 +437,9 @@ class Model(AnalysisMixin):
         stores the points in single precision, so they have about seven
         significant digits.
 
-        A run stops early when a variable leaves ``BOUND`` (the model's
-        [`log`][xpplab.Model.log] then says which), or when a global flag
+        A solver failure raises ``EngineError``. When a variable leaves
+        ``BOUND``, the retained trajectory has a ``failure`` message and
+        the call issues a ``RuntimeWarning``. A run can also stop when a global flag
         with ``{arret=1}`` fires (its number is then in the result's
         ``event``; see [`flags`][xpplab.Model.flags]).
 
@@ -468,8 +470,20 @@ class Model(AnalysisMixin):
         """
         if values:
             self.set(**values)
-        self._engine.call("xppe_run")
-        return self._stopped(self._collect())
+        return self._integrate_trajectory("xppe_run")
+
+    def _integrate_trajectory(self, operation, *args) -> "Trajectory":
+        failure = None
+        try:
+            self._engine.call(operation, *args)
+        except E.EngineError as exc:
+            if exc.code != E.ERR_BOUND:
+                raise
+            failure = exc.args[0]
+            warnings.warn(failure, RuntimeWarning, stacklevel=3)
+        sol = self._stopped(self._collect())
+        sol.failure = failure
+        return sol
 
     def _stopped(self, sol: "Trajectory") -> "Trajectory":
         """Record which global flag, if any, stopped the run."""
@@ -668,6 +682,8 @@ class Model(AnalysisMixin):
                 for k in trajectory.columns if k in new}
         out = Trajectory(data, log=new.log)
         out.params = new.params
+        out.event = new.event
+        out.failure = new.failure
         return out
 
     def sensitivity(self, params=None, **values) -> "Sensitivity":
@@ -931,7 +947,10 @@ class Model(AnalysisMixin):
             ``(equilibrium, branches)``: the [`Equilibrium`][xpplab.Equilibrium]
             and a list of ``(kind, trajectory)``, kind ``"stable"`` or
             ``"unstable"``. The list is empty for an equilibrium that is not
-            a saddle.
+            a saddle. A branch crossing BOUND retains its points and failure
+            message. Numerically failed branches are omitted with a warning
+            when others can be returned. If every branch fails, the first
+            numerical error is raised.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -948,11 +967,21 @@ class Model(AnalysisMixin):
         eq = self.equilibrium(guess)
         n = self._engine.call("xppe_manifold_count", check=False)
         branches = []
+        failures = []
         kind = ctypes.c_int()
         for k in range(n):
-            self._engine.call("xppe_manifold", k, ctypes.byref(kind))
-            branches.append(("unstable" if kind.value > 0 else "stable",
-                             self._stopped(self._collect())))
+            try:
+                sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
+            except E.EngineError as exc:
+                if exc.code != E.ERR_NUMERIC:
+                    raise
+                failures.append((k + 1, exc))
+                continue
+            branches.append(("unstable" if kind.value > 0 else "stable", sol))
+        if failures and not branches:
+            raise failures[0][1]
+        for number, exc in failures:
+            warnings.warn(f"Manifold branch {number}: {exc.args[0]}", RuntimeWarning, stacklevel=2)
         return eq, branches
 
     def eigenvector(self, A, eigenvalue: float) -> np.ndarray:
@@ -1800,14 +1829,11 @@ class Model(AnalysisMixin):
             ... @ total=10, bound=100
             ... done
             ... ''')
-            >>> m.run()
-            <Trajectory: 93 points, t=0..4.6, columns T, X>
-            >>> print(m.log)
-            variable	f(t-1)	f(t)
-             X	99.4843	104.585
-             X out of bounds at t = 4.650000
-             Integration not completed -- will write anyway...
-             Run complete ...
+            >>> sol = m.run()
+            >>> print(sol.failure)
+            Integration incomplete at t=4.65: X out of bounds
+            >>> sol.failure in m.log
+            True
 
         See also:
             [`EngineError`][xpplab.EngineError].
@@ -1906,9 +1932,10 @@ class Trajectory:
     Attributes:
         log (str): what XPPAUT printed during the run.
         params (dict | None): the parameter values the run used, by name.
+        failure (str | None): the BOUND failure that truncated this run.
         event (int): the global flag that stopped the run, counted from 1
-            (see [`Model.flags`][xpplab.Model.flags]), or 0 when it ran to
-            the end.
+            (see [`Model.flags`][xpplab.Model.flags]), or 0 when no global
+            flag stopped it.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode"))
@@ -1930,6 +1957,7 @@ class Trajectory:
         self.log = log
         self.params = None
         self.event = 0
+        self.failure = None
 
     @property
     def columns(self) -> list[str]:
@@ -2147,7 +2175,8 @@ class Trajectory:
         if not len(self):
             return "<Trajectory: empty>"
         return (f"<Trajectory: {len(self)} points, t={self.t[0]:g}..{self.t[-1]:g}, "
-                f"columns {', '.join(self.columns)}>")
+                f"columns {', '.join(self.columns)}" +
+                (f", {self.failure}>" if self.failure else ">"))
 
     def _repr_html_(self) -> str:
         from . import _html as H
@@ -2155,6 +2184,8 @@ class Trajectory:
         if not n:
             return H.block("Trajectory: empty")
         head = f"Trajectory: {n} points, t = {self.t[0]:g} to {self.t[-1]:g}"
+        if self.failure:
+            head += f" ({self.failure})"
         k = min(n, 3)
         idx = list(range(k)) if n <= 2 * k else list(range(k)) + list(range(n - k, n))
         rows = [[H.fmt(self._data[c][i]) for c in self.columns] for i in idx]

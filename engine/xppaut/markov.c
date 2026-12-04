@@ -633,13 +633,15 @@ void init_stoch(len)
     
 
 
-void append_stoch(first,length)
+int append_stoch(first,length)
      int first,length;
 {
   int i,j;
   float z;
   if(first==0)init_stoch(length);
-  if(length!=stoch_len|| !STOCH_HERE)return;
+  if(length!=stoch_len|| !STOCH_HERE)return 0;
+  for(i=0;i<stoch_len;i++)
+    if(storage[0][i]!=my_mean[0][i])return 0;
   for(i=0;i<stoch_len;i++){
       for(j=1;j<=NEQ;j++){
 	z=storage[j][i];
@@ -648,6 +650,7 @@ void append_stoch(first,length)
       }
     }
   N_TRIALS++;
+  return 1;
 }
 
 void do_stats(ierr)

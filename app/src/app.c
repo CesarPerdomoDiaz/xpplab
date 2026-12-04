@@ -1123,11 +1123,15 @@ static void recover_engine(App *a, const char *what) {
 
 static bool run(App *a) {
   int rows, rc;
+  char failure[256] = "";
   xpp_engine_api *x;
   a->needs_run = false;
   if (!a->model_ok) return false;
   x = &a->eng->api;
-  if ((rc = x->xppe_run()) != XPPE_OK) {
+  rc = x->xppe_run();
+  if (rc == XPPE_ERR_BOUND || rc == XPPE_ERR_NUMERIC) {
+    snprintf(failure, sizeof failure, "%s", x->xppe_error());
+  } else if (rc != XPPE_OK) {
     app_log(a, "error: %s", x->xppe_error());
     app_status(a, "Integration failed: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL) recover_engine(a, "Run");
@@ -1139,35 +1143,22 @@ static bool run(App *a) {
     free_traj(&a->traj);
   fetch_run(a, &a->traj);
   rows = a->traj.nrows;
-  snprintf(a->traj.label, sizeof a->traj.label, "run %d", a->nfrozen + 1);
+  snprintf(a->traj.label, sizeof a->traj.label, "%srun %d",
+           failure[0] ? "partial " : "", a->nfrozen + 1);
   a->have_traj = true;
   a->run_serial++;
-  {
-    const char *log = x->xppe_log();
-    if (strstr(log, "not completed")) {
-      /* Name the culprit: auxiliary quantities count towards BOUND too. */
-      const char *ob = strstr(log, "out of bounds at t");
-      if (ob) {
-        const char *b = ob, *e;
-        char who[96];
-        size_t n;
-        while (b > log && b[-1] != '\n') b--;
-        e = ob;
-        while (*e && *e != '\n') e++;
-        n = (size_t)(e - b);
-        if (n >= sizeof who) n = sizeof who - 1;
-        memcpy(who, b, n);
-        who[n] = 0;
-        app_log(a, "warning: the integration stopped early:%s. A variable "
-                   "or an 'aux' quantity is larger than BOUND; raise it "
-                   "(@ bound=1e6) if that is expected.", who);
-      } else
-        app_log(a, "warning: the integration stopped early (see 'BOUND' and "
-                   "'DT', or try another method).");
-    }
+  if (failure[0]) {
+    app_log(a, "error: %s (%d retained points)", failure, rows);
+    app_status(a, "%s (%d retained points)", failure, rows);
+    return false;
   }
-  app_status(a, "Integrated %s: %d points to t = %g", a->model_name, rows,
-             rows > 0 ? a->traj.cols[0][rows - 1] : 0.0);
+  if (x->xppe_halt_flag()) {
+    app_status(a, "Global event %d stopped %s (%d retained points)",
+               x->xppe_halt_flag(), a->model_name, rows);
+  } else {
+    app_status(a, "Integrated %s: %d points to t = %g", a->model_name, rows,
+               rows > 0 ? a->traj.cols[0][rows - 1] : 0.0);
+  }
   return true;
 }
 
@@ -1321,7 +1312,9 @@ static bool continue_run(App *a, double more) {
       if (SDL_strcasecmp(old.names[j], a->vars[i]) == 0)
         a->eng->api.xppe_set_number(a->vars[i], old.cols[j][old.nrows - 1]);
   a->keep_curves = false;
-  if (!run(a)) {
+  bool completed = run(a);
+  if (!completed) {
+    free_traj(&a->traj);
     a->traj = old;
     a->have_traj = true;
   } else {
@@ -1351,7 +1344,7 @@ static bool continue_run(App *a, double more) {
   for (i = 0; i < a->nvars; i++) a->eng->api.xppe_set_number(a->vars[i], ic_saved[i]);
   free(ic_saved);
   app_refresh_values(a);
-  return true;
+  return completed;
 }
 
 bool app_continue(App *a, double more) {
@@ -1820,7 +1813,7 @@ bool app_equilibrium(App *a, const double *guess) {
   bool outer = echo_begin(a), ok = equilibrium(a, guess);
   if (outer && ok) {
     const Equilibrium *e = &a->eq[a->neq - 1];
-    echo_equilibrium(a, guess, e->unstable > 0 && e->unstable < a->nvars && a->nvars > 1);
+    echo_equilibrium(a, guess, e->nmanifolds > 0);
   }
   echo_end(a);
   return ok;
@@ -1856,7 +1849,11 @@ static bool equilibrium(App *a, const double *guess) {
     int k, m = a->eng->api.xppe_manifold_count();
     for (k = 0; k < m && k < 8; k++) {
       int type = 0;
-      if (a->eng->api.xppe_manifold(k, &type) != XPPE_OK) continue;
+      int rc = a->eng->api.xppe_manifold(k, &type);
+      if (rc != XPPE_OK) {
+        app_log(a, "  Manifold branch %d: %s", k + 1, a->eng->api.xppe_error());
+        if (rc != XPPE_ERR_BOUND) continue;
+      }
       fetch_run(a, &e->manifold[e->nmanifolds]);
       e->manifold_type[e->nmanifolds++] = type;
     }

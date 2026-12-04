@@ -234,7 +234,7 @@ def cases(fx, shipped):
     # XPPAUT sets dt=1 when the discrete method is chosen, so dt is set back
     # after each choice. Volterra has its own case, the last one.
     cmds = []
-    for m in [m for m in METHODS if m != "volterra"]:
+    for m in [m for m in METHODS if m not in ("volterra", "ymp")]:
         cmds += ["set meth=%s" % m, "set dt=0.05", "run", "export {out}/meth_%s.csv" % m]
     for i in range(0, len(cmds), 28):
         part = cmds[i:i + 28]
@@ -242,6 +242,10 @@ def cases(fx, shipped):
         add("methods_%d" % (i // 28 + 1), "integrators: " + ", ".join(names),
             "lecar.ode", part,
             files={"meth_%s.csv" % n: csv_rows(MIN_ROWS.get(n, 500)) for n in names})
+    add("methods_ymp", "symplectic integrator reaches BOUND on Morris-Lecar",
+        "lecar.ode", ["set meth=ymp", "set dt=0.05", "run", "export {out}/meth_ymp.csv"],
+        expect=[r"error: Integration incomplete .*out of bounds"], allow_errors=True,
+        files={"meth_ymp.csv": csv_rows(MIN_ROWS["ymp"])})
 
     # Phase plane, equilibria, figures
     add("phase", "nullclines, direction field, equilibrium, figure export",

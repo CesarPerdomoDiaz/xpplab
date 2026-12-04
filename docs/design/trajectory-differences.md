@@ -48,6 +48,46 @@ named model substitutions establish its effect on their trajectories.
 | `ode/itoy`, `ode/toy_ok` | The rotary-force models use CVODE with different seeds and output intervals. Tightening tolerances reduces `itoy`'s cross-runtime maximum from 1.44 to 0.00279. `toy_ok` remains near 2. A native $10^{-10}$ displacement crosses $10^{-3}$ by $t=14.5$ in `itoy` and $t=1.75$ in `toy_ok`. | Verify both angles and both angular velocities across refinements on a stated short interval. Long-time orientation and the sequence of turns remain unqualified. These controls demonstrate sensitivity and tolerance dependence. They do not identify the first differing force evaluation. |
 | `ode/waterwheel` | With switching bucket inflow the two runtimes first exceed $10^{-3}$ at $t=6.35$. Tighter CVODE tolerances leave order-one late differences. Uniform inflow removes switching and gives a maximum scaled discrepancy below $8\times10^{-8}$. Both runtimes match the analytic fill $0.5(1-e^{-0.1t})$ to within 0.000140. | Require each bucket to stay within 0.05% of the steady fill (absolute error 0.00025) in the uniform-flow control. The original switched system needs event-resolved comparisons of fill and wheel speed before accepting a reversal sequence. Removing a switch changes the trajectory, so the control alone cannot assign a unique causal rounding event. |
 
+## Reduced Hodgkin–Huxley termination
+
+The independent DOP853 and implicit Radau integrations start at
+`(V,n)=(20,0)` and use the analytic limits of the activation rates at
+`V=10` and `25`. Both reach 40 and cross `V=50` upwards at 0.01602047,
+9.48459199, 18.39282167, 27.30105134 and 36.20928102. Their voltages
+agree to within 3e-7 on the 0.25 output grid. The RK4 control at
+`dt=.00125` also agrees within .005 voltage units on that grid.
+
+On Windows UCRT64, Gear completes at `toler=1e-8` and `1e-9`.
+At `1e-6` its last stored time is 9.25. Internally it rejects a step of
+1.309e-5 at 9.47056077 with a scaled local-error estimate 8.04 times
+its acceptance limit. At `1e-7` the corresponding figures are 1.5,
+3.790e-5, 1.72798449 and 15.63. In both cases the solver returns
+`kflag=-4` after repeated local-error rejection at order one, with
+`dtmin=1e-12`. The three-iteration corrector has passed before this
+test. Corrector exhaustion at minimum step has a different code, −3.
+Linux and WebAssembly both reject the `1e-8` case at internal time
+9.50180215751 with a step of 1.9595e-6 and an error 22.31 times the
+limit. Their last stored time is 9.5. Decreasing `dtmin` to 1e-14 adds
+one sample before rejection. Increasing it to 1e-10 allows all 161 rows.
+Gear uses the minimum as its starting step, so changing it also changes
+the adaptive history. [Native and WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47317331351)
+
+Gear uses the maximum component magnitude seen so far, floored at one,
+to weight its local error. Its finite-difference Jacobian also uses
+`toler` to choose each variable's perturbation. Raising `atoler` from
+1e-9 to .01 changes no sample, because this Gear routine receives only
+`toler`. In equivalent voltage units `u=V/100`, the Windows `1e-7`
+case completes. That experiment changes both Jacobian perturbations and
+error weights. It cannot attribute the difference to either alone. The
+reference integrations resolve the rapid spike and slow recovery, so a
+failed Gear trace does not establish a singularity of the model.
+
+Run `python tools/wasm_probe/check_gear_termination.py PATH_TO_XPPAUT`
+with NumPy and SciPy installed to reproduce the measurements. The native
+and WebAssembly probe artifacts include the last retained time, actual
+failure time, rejected step size and scaled error when the order-one
+test fails.
+
 ## Reproduce the experiments
 
 The WebAssembly engine probe with **full_corpus** enabled produces

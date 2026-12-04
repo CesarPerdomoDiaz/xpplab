@@ -253,12 +253,15 @@ def test_diagram(lecar, tmp_path):
         assert same_bits(got[v + "_min"], [p.umin[v] for p in d])
 
 
-def test_run_list(lecar, tmp_path):
-    runs = lecar.run_many([{"v": -20.0}, {"v": 20.0}], total=20)
+def test_run_list(tmp_path):
+    with xs.Model.from_text("v'=1\nglobal 1 v-.76 {arret=1}\n@ dt=.1,total=2\ndone\n") as m:
+        runs = m.run_many([{"v": -.2}, {"v": .2}])
     runs.to_mat(tmp_path / "r.mat")
     got = read_mat(tmp_path / "r.mat")
     assert list(got)[:3] == ["run", "event", "t"]
     n = [len(s) for s in runs]
+    assert n[0] > n[1] > 1
+    assert same_bits(got["event"], np.ones(sum(n)))
     assert same_bits(got["run"], np.repeat([0.0, 1.0], n))
     assert same_bits(got["V"], np.concatenate([s["V"] for s in runs]))
     assert "params" not in got

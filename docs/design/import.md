@@ -161,7 +161,7 @@ then runs the original LEMS cell definitions, a constant input and a spike
 event recorder. Every case covers 100 ms and all 10,001 XPPAUT output times.
 Spike counts must agree exactly. Times are compared within 0.02 ms, and
 continuous states are compared outside ±0.02 ms of the reference resets.
-The finest jLEMS step used here is 0.0002 ms. The CI artifact records the
+The finest jLEMS step used here is 0.0001 ms. The CI artifact records the
 step, spike times, errors, sample counts and reference digest for every case.
 [jNeuroML reference distribution](https://github.com/NeuroML/jNeuroML/releases/tag/v0.14.0)
 
@@ -170,8 +170,9 @@ step, spike times, errors, sample counts and reference digest for every case.
 | `iafCell` | Slow depolarization and firing, fast hyperpolarization and deep reset, short membrane time constant (0, 5, 0, 13, 0) | 0.0072 mV and 0.0095 ms |
 | `iafRefCell` | Subthreshold, repetitive with a 5 ms hold, a 120 ms hold extending beyond the simulation (0, 4, 1) | 0.00086 mV and 0.0090 ms |
 | `izhikevich2007Cell`, regular-spiking profile | Equilibrium, hyperpolarization, single spike and four spikes (0, 0, 1, 4) | 0.0556 mV, 0.0058 pA and 0.0094 ms |
+| `izhikevich2007Cell`, one-compartment intrinsically bursting profile | Constant currents of 0, 300, 350 and 550 pA (0, 0, 1 and 3 spikes in 100 ms) | 0.1053 mV, 0.0042 pA and 0.0072 ms |
 
-Both repetitive cases run at two reference resolutions. Halving the jLEMS
+Repetitive spiking and the three-spike burst run at two reference resolutions. Halving the jLEMS
 step from 0.0004 to 0.0002 ms reduced the largest Izhikevich voltage error
 from 0.1132 to 0.0556 mV and the recovery-current error from 0.0117 to
 0.0058 pA. The refractory voltage error fell from 0.0020 to 0.00086 mV.
@@ -180,6 +181,13 @@ the four 5 ms holds and at all 8,166 interior samples of the long hold.
 The four-spike regression also compares against independently computed
 DOP853 event times. A separate analytic check covers the exponential
 rise after each refractory interval.
+
+At 550 pA the bursting profile exceeded the 0.25 mV voltage tolerance with a
+0.0004 ms jLEMS step (0.443 mV). At 0.0002 and 0.0001 ms the error fell to
+0.245 and 0.105 mV. The maximum recovery-current error fell from 0.00931 to
+0.00412 pA. Each reference returned three spikes. An independent DOP853
+calculation located them at 18.24908, 31.63256 and 59.02580 ms. The unit test
+also checks the 130 pA recovery-current increments and the −56 mV reset.
 
 The leaky models take at least 20 internal RK4 steps per membrane time
 constant, the shortest rise to threshold and any refractory interval.
@@ -324,12 +332,14 @@ and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd236
 | Initial voltage at or above threshold | Refused because this requires matching the semantics of an event at initialization. |
 | Isolated `iafRefCell` | Positive, resolvable `refract` in ms or s. Holds voltage at reset, then resumes integration. The reported membrane current includes the applied current during the hold. |
 | Isolated `izhikevich2007Cell` | Core `iz2007RS` parameters, initial voltage −65 to −55 mV, constant current −50 to 200 pA. RK4 uses a 0.001 ms internal step. Reports voltage, recovery current, spikes and membrane current. |
+| Isolated `izhikevich2007Cell`, one-compartment IB | Izhikevich's figure 8.19 parameter set, initial voltage −75 mV, constant current 0–550 pA. Uses the same two state equations and event reset with a 0.001 ms RK4 step. |
 | Other Izhikevich parameter sets, `izhikevichCell`, `iafTauCell`, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
 | Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
 
 The `tools/compare_neuroml_iaf.py` reference script exercises the three
-supported forms. The accepted Izhikevich profile comes from the
-[official regular-spiking example](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#izhikevich2007cell).
+supported forms. The regular-spiking parameters come from the NeuroML schema
+example. The one-compartment IB parameters come from figure 8.19 of
+Izhikevich's *Dynamical Systems in Neuroscience*. [NeuroML example](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#izhikevich2007cell) · [Author's book and errata](https://izhikevich.org/publications/dsn/index.htm)
 Additional cell types require their own reference models.
 The experiment has no public desktop, CLI or Python import entry point.
 

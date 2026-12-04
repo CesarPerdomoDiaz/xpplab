@@ -11,6 +11,8 @@ REF = dict(leakReversal="-65mV", thresh="-50mV", reset="-68mV", C="200pF",
            leakConductance="10nS", refract="0.005s")
 RS = dict(v0="-60mV", C="100pF", k="0.7nS_per_mV", vr="-60mV", vt="-40mV",
           vpeak="35mV", a="0.03per_ms", b="-2nS", c="-50mV", d="100pA")
+IB = dict(v0="-75mV", C="150pF", k="1.2nS_per_mV", vr="-75mV", vt="-45mV",
+          vpeak="50mV", a="0.01per_ms", b="5nS", c="-56mV", d="130pA")
 
 
 def document(path, kind, attributes):
@@ -84,9 +86,28 @@ def test_iz2007rs_physical_units_recovery_and_resets(tmp_path):
     ("izhikevich2007Cell", dict(RS, k="0.6nS_per_mV"), 0, "qualified iz2007RS"),
     ("izhikevich2007Cell", dict(RS, v0="-66mV"), 0, "requires v0"),
     ("izhikevich2007Cell", RS, 201, "current from"),
+    ("izhikevich2007Cell", dict(IB, v0="-70mV"), 0, "requires v0"),
+    ("izhikevich2007Cell", IB, 551, "current from"),
+    ("izhikevich2007Cell", dict(IB, d="100pA"), 0, "qualified iz2007RS and IB"),
     ("izhikevich2007Cell", RS, float("nan"), "finite range"),
 ])
 def test_unqualified_point_cells_are_diagnosed(tmp_path, kind, attributes, current, error):
     path = document(tmp_path / "cell.nml", kind, attributes)
     with pytest.raises(ValueError, match=error):
         point_cell_ode(path, current_pa=current)
+
+
+def test_iz2007_bursting_spikes_recovery_and_equivalent_units(tmp_path):
+    attributes = dict(IB, v0="-0.075V", C="0.15nF", k="1.2e-6S_per_V", a="10Hz", d="0.13nA")
+    cell = document(tmp_path / "burst.nml", "izhikevich2007Cell", attributes)
+    with Model.from_text(point_cell_ode(cell, current_pa=550)) as model:
+        run = model.run()
+    t = run.t
+    hits = np.where(np.diff(run["SPIKES"]) > 0)[0] + 1
+    # Independent DOP853 estimate with directional terminal events,
+    # rtol=1e-11 and atol=1e-13, restarting at (-56 mV, u + 130 pA).
+    np.testing.assert_allclose(t[hits], [18.249077371, 31.632556188, 59.025800433], rtol=0, atol=.011)
+    np.testing.assert_allclose(run["U"][hits], np.array([22.877657, 156.982405, 254.300751]) + 130,
+                               rtol=0, atol=.03)
+    np.testing.assert_allclose(run["V"][hits], -56, rtol=0, atol=.1)
+    assert (run["V"][0], run["U"][0], run["SPIKES"][0]) == (-75, 0, 0)

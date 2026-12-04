@@ -434,6 +434,9 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
     (OUT / "img").mkdir(parents=True, exist_ok=True)
+    notebooks = OUT / "notebooks"
+    notebooks.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "notebooks" / "05_map_cobweb.ipynb", notebooks / "05_map_cobweb.ipynb")
     print(f"gallery: {classics_page()} classics, {xppaut_page(args.limit)} of XPPAUT's models")
 
 

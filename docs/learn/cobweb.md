@@ -51,15 +51,50 @@ consecutive late values.
 
 ## Reproduce the trajectory
 
-Download the model from the lab and run the following Python in that directory:
+[Download the original model](../gallery/models/logistic_map.ode){ .md-button download="logistic_map.ode" }
+[Download the cobweb notebook](../gallery/notebooks/05_map_cobweb.ipynb){ .md-button download="05_map_cobweb.ipynb" }
 
-```python
-import xpplab
+Use the downloaded model with the settings below to reproduce the second
+browser experiment. The notebook starts both trajectories at 0.1. For
+\(r=3.2\), this reaches the same two-cycle in the opposite order at iterations
+99 and 100. Start at 0.688 to reproduce the transient and phase in the table.
 
-with xpplab.load("logistic_map.ode") as model:
-    trajectory = model.run()
-    print(list(zip(trajectory["T"][-4:], trajectory["X"][-4:])))
-```
+=== "In the app"
+
+    Open **logistic_map.ode**. In the workspace set **r** to **3.2**, the
+    initial **X** to **0.688** and **Total** to **100**. Choose **Run** and
+    read iterations 99 and 100 in **Data**.
+
+=== "Command"
+
+    With the model open, enter these commands to save all 101 states.
+
+    ```text { #cobweb-command }
+    set r=3.2 x=.688 total=100
+    run
+    export logistic-two-cycle.csv
+    ```
+
+=== "Python"
+
+    Run this code in the folder containing the downloaded model.
+
+    ```python { #cobweb-python }
+    import xpplab
+
+    with xpplab.load("logistic_map.ode") as model:
+        trajectory = model.run(r=3.2, x=.688, total=100)
+        trajectory.to_csv("logistic-two-cycle.csv")
+        print(list(zip(trajectory["T"][-4:], trajectory["X"][-4:])))
+    ```
+
+| Iteration | \(r=2.5,\;x_0=0.1\) | \(r=3.2,\;x_0=0.688\) |
+| ---: | ---: | ---: |
+| 0 | 0.100000 | 0.688000 |
+| 1 | 0.225000 | 0.686899 |
+| 2 | 0.4359375 | 0.688220 |
+| 99 | 0.600000 | 0.513045 |
+| 100 | 0.600000 | 0.799455 |
 
 To reproduce a late window in Matplotlib, construct the plotted vertices from
 the recorded states:
@@ -81,6 +116,5 @@ plt.axis("equal")
 plt.show()
 ```
 
-In the desktop app, open the same model and run it to inspect the time series.
 For another one-state map, open a local discrete model in the browser lab.
 Its cobweb draws the observed return pairs directly from the trajectory.

@@ -37,6 +37,7 @@ The full references are at the end of each page.
 | Page | Models | What you learn |
 |------|--------|----------------|
 | [Build a first model](first-model.md) | logistic growth | write an equation, edit parameters and check the numerical result |
+| [One-dimensional maps](cobweb.md) · [Español](es/mapas.md) | logistic map | use a cobweb to relate fixed-point slopes to convergence and a two-cycle |
 | [Build a nonlinear pendulum](pendulum-builder.md) | damped pendulum | build two coupled equations, find visible equilibria and export a phase portrait |
 | [Neuroscience](neuroscience.md) | passive membrane, theta neuron, FitzHugh-Nagumo | equilibria and eigenvalues, excitability, saddle-node and Hopf onset of firing, relaxation oscillations |
 | [Ecology](ecology.md) | harvested population, Lotka-Volterra, Rosenzweig-MacArthur, competition | tipping points and hysteresis, conserved quantities, the paradox of enrichment, basins of attraction |

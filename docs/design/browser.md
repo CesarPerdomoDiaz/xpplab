@@ -50,7 +50,7 @@ models for bitwise use, and the native golden gate stays unchanged.
 
 ## Discrete maps
 
-The lab runs the Hénon map and local models written with `x(t+1)=...` through
+The lab runs the Hénon map, the logistic map and local models written with `x(t+1)=...` through
 XPPAUT's discrete method. Each result includes the starting state and one row
 per iteration. Both plots show the iterates as points. On import, the lab
 replaces the desktop run length and storage settings with its bounded
@@ -60,6 +60,19 @@ The first 100 Hénon iterations matched between the native Windows engine and
 the WebAssembly module. At 8,000 iterations a periodic quarter-turn map
 matched at every point, including its auxiliary output. The long chaotic
 Hénon trajectories first differed at iteration 2,869 on these builds.
+
+The [cobweb lesson](../learn/cobweb.md) follows the geometry used in XPPAUT's
+bundled `cobweb2.ode` example. The browser uses the actual output of the
+one-state recurrence. For each adjacent pair it draws
+$(x_n,x_n)\to(x_n,x_{n+1})\to(x_{n+1},x_{n+1})$. A window contains up to 64
+steps. For the logistic preset, 129 native `xppe_rhs` evaluations on $[0,1]$
+provide the graph of the map; local models show their measured return pairs.
+
+The C API supplies the same states through `xppe_column`, Python through
+`model.run()`, and MCP through `simulate`. In the desktop command window,
+`run` and `export map.csv` reproduce the iterate table. The acceptance suite
+checks the displayed SVG coordinates against the CSV and every one of 101
+logistic-map samples against a native replay of the downloaded model.
 
 ## What the build proves
 

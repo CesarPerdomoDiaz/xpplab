@@ -60,7 +60,7 @@ if(EMSCRIPTEN)
     -sMODULARIZE
     -sEXPORT_ES6
     -sENVIRONMENT=worker
-    -sEXPORTED_FUNCTIONS=_xppe_load,_xppe_run,_xppe_rows,_xppe_column,_xppe_halt_flag,_xppe_error,_xppe_count,_xppe_name,_xppe_get,_malloc,_free
+    -sEXPORTED_FUNCTIONS=_xppe_load,_xppe_run,_xppe_rhs,_xppe_rows,_xppe_column,_xppe_halt_flag,_xppe_error,_xppe_count,_xppe_name,_xppe_get,_malloc,_free
     -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64
     -sALLOW_MEMORY_GROWTH
     -sMAXIMUM_MEMORY=134217728

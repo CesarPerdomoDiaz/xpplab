@@ -1,4 +1,5 @@
 import { isMapModel, MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
+import { cobweb } from "./cobweb.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
@@ -146,6 +147,9 @@ function configurePlots({ model, names, states }) {
 function render() {
     if (!result) return;
     const { names, columns } = result;
+    const web = plots.querySelector("[data-cobweb]");
+    web.hidden = !(result.discrete && result.states.length === 1);
+    if (!web.hidden) cobweb(web, columns[1], result.mapCurve);
     const first = firstSeries.value, second = secondSeries.value;
     const showSecond = second !== "" && second !== first;
     panel.querySelector("[data-series]").textContent = showSecond
@@ -208,7 +212,9 @@ function evaluateModel(inspect) {
                 finish("The model loaded successfully.");
                 return;
             }
-            result = { model: settings.model, names: data.names, states: data.states, columns: data.columns };
+            result = { model: settings.model, names: data.names, states: data.states, columns: data.columns, mapCurve: data.mapCurve };
+            plots.querySelector("[data-web-start]").value = 0;
+            plots.querySelector("[data-web-count]").value = 12;
             configurePlots(result);
             plots.hidden = false;
             result.discrete = isMapModel(settings.model, settings.source);
@@ -265,14 +271,19 @@ form.elements.csv.addEventListener("click", () => {
     download(`${model}.csv`, rows.join("\n") + "\n", "text/csv");
 });
 
-const firstModelLesson = new URLSearchParams(window.location.search).get("lesson") === "first-model";
+const lesson = new URLSearchParams(window.location.search).get("lesson");
+const firstModelLesson = lesson === "first-model";
 if (firstModelLesson) {
     picker.value = "logistic";
     form.elements.total.value = "2";
     form.elements.dt.value = "0.01";
     form.elements.method.value = "rungekutta";
 }
+if (lesson === "cobweb") {
+    picker.value = "logistic_map";
+    form.elements.iterations.value = "30";
+}
 selectModel();
-if (firstModelLesson) evaluateModel(false);
+if (firstModelLesson || lesson === "cobweb") evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

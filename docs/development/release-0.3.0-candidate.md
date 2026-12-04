@@ -9,6 +9,46 @@ qualification. A production release requires explicit maintainer approval.
 [Candidate source](https://github.com/CesarPerdomoDiaz/xpplab/tree/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a) ·
 [Frozen change list](https://github.com/CesarPerdomoDiaz/xpplab/blob/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a/docs/whats-new.md#030)
 
+## Final qualification
+
+The frozen API 26 source is `ca04491235882df3b8ed9de4fdb9583750264531`. Its package rehearsal passed
+all 13 jobs. A fresh Windows standard-user installation, upgrade and
+uninstall preserved the user's models. The FUSE-mounted AppImage and four
+Linux distribution checks each produced a 42-point Morris–Lecar AUTO
+diagram. The installed Linux and Windows wheels each passed 866 tests
+with 51 skips. The macOS universal wheel passed 863 tests with 54 skips
+on each of arm64 and Rosetta x86_64.
+[Standard-user installer](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145048155853) ·
+[Mounted AppImage](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145048155832) ·
+[macOS architectures](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145038191888)
+
+The Windows source checkout passed 930 Python tests with 17 warnings, 21
+native CTests and 52 exact desktop-to-Python replays. The corpus retained
+187 exact trajectories and ten expected empty outputs. A client using
+the downloaded Windows wheel ran the packaged portable desktop, cleared
+the command window, read back its parameter on the same connection and
+quit normally. All 1,001 Morris–Lecar rows matched the wheel directly.
+The archived-wheel controls also confirmed the two Gear error endpoints,
+empty output after failed history initialization, correct ensemble
+recovery and boundary-value and manifold error propagation.
+
+The verified staging ZIP contains 50,284,205 bytes. Its GitHub
+SHA-256 is `c70fd6653f96bbd789dafbf7913a9ae263b62ecf23a00f23017c41599521bfba`. The bundled
+`SHA256SUMS` hashes to `888b50cbb8227d89398beadb49465503e262ad48070bf91fe86d8914042f7bf8`.
+[Staging archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/artifacts/15841576781) ·
+[Source and package checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
+
+| Final artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `XPPLab-Linux-x86_64.AppImage` | 7,903,736 | `d7a8ae4024aec5248d61e66d7616c434f7d4ab6eeea3981e5e21ec20ad1b2179` |
+| `XPPLab-Linux-x86_64.tar.gz` | 7,557,980 | `99c17fd947fbd9eaeb39211b8bc99a02a01ba9a6c719887b14f2fc3bcf60695e` |
+| `XPPLab-Windows-x64.exe` | 6,818,192 | `d6c6d7b47c55afc8194eafef5cfe3fd50c2e78012ada56048b8e01581c2ea167` |
+| `XPPLab-Windows-x64.zip` | 8,894,257 | `6a8e892c34284165c9c02bbe910bb6ba3083ff20262fdcb791fcfe0472ac634f` |
+| `XPPLab-macOS.dmg` | 16,181,341 | `8fe1be6cf384cab9e2f67e2fb8adc83069a14a4b5997ef73df64ce8abc0787cf` |
+| `xpplab-0.3.0-py3-none-macosx_10_13_universal2.whl` | 1,863,149 | `4d5b25c035edb69111570fce3c374eebd58a74fad707ef23a1c6560ded5bfc36` |
+| `xpplab-0.3.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl` | 1,045,683 | `8ed3b72149123f48b702cabf14ac79a829b168df3a671fb3ff4a53c2fe318418` |
+| `xpplab-0.3.0-py3-none-win_amd64.whl` | 1,024,503 | `0f647da8b8e78161a19bc39f290fc81e6b1292d3fe6dd34eff9bb7b075e9f7ec` |
+
 ## Solver completion follow-up
 
 The original Windows wheel with SHA-256 `f166fffabb1b61466970de5907058a8f3eaed8fa519b8cdda09b23aa931261de`

@@ -10,6 +10,28 @@ The [development handover](docs/development/handover.md) identifies the
 published release, the qualified development source and its test results.
 The [project vision](docs/vision.md) describes the longer-term goals.
 
+## Release boundary and development milestones
+
+The sole 0.3.0 candidate is `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`.
+All 13 rehearsal jobs passed. The five desktop packages and three wheels
+still match the archived SHA-256 manifest. The maintainer decides whether
+to publish. A demonstrated defect in these particular packages can justify
+a targeted backport and a complete new package rehearsal. Routine work on
+main targets 0.4.0 or later. See the [candidate record](docs/development/release-0.3.0-candidate.md).
+
+M6 still requires signing, notarization, production updater custody and
+maintainer decisions on outreach. M11 tracks four open product areas:
+compiled execution, source-preserving model construction, interoperability
+and browser coverage. The following milestones give those areas and the
+scientific workflows independently testable completion criteria.
+
+| Milestone | Acceptance criteria |
+|---|---|
+| M12. Upstream and numerical reliability | Pin and build stock 8.0 and 8.4.2 separately from the embedded engine. Compare solver settings, completion and data across the applicable corpus. Retain the 187 matching original trajectories and ten expected no-output cases. Qualify new spectrum and bifurcation methods against independent analytical controls before exposing them. Report early termination with requested and achieved time wherever simulations are exposed. |
+| M13. Reproducible computational studies | Reproduce a seeded multistart equilibrium search from an MCP call in Python. Recover known mechanical parameters from independently generated observations and report residuals and sensitivity to the measurements. Replay a study from its model, inputs, settings, dependency versions and output tables. Measure cold and warm eligible compiled-model runs against the interpreter, including fallback. |
+| M14. Browser, interoperability and teaching | Run a bounded imported scalar model through continuation, inspect both sides of a fold in physical coordinates, export and reopen its analysis in Chrome and Firefox. Qualify each additional SBML or NeuroML subset against pinned independent simulations and explicit refusals. Reproduce a classroom exercise with downloadable model, instructor checks and keyboard-accessible views. |
+| M15. Desktop acceptance | Exercise loading a model, editing a parameter, running a simulation, inspecting its result, and restoring a session with enlarged text at 1024 × 768. Capture evidence on Windows and Linux with the packaged resources loaded, and record physical Mac Retina checks separately. |
+
 ## Strategy: one engine, three front ends
 
 ```
@@ -297,8 +319,9 @@ Done:
       a delay system, an external table and invalid input. Local source
       import supports scalar ODEs and discrete maps. The lab includes a Hénon
       map and can plot and export up to 8,000 iterations. The full corpus recorded
-      17 numerical differences. Broader model support and browser AUTO
-      remain open.
+      17 numerical differences. The [bifurcation laboratory](docs/lab/continuation.md)
+      qualifies five bundled continuation examples. User-model continuation
+      and the numerical differences have separate checks under M14 and M12.
       The [browser design](docs/design/browser.md) records the next checks.
 - [x] An index of toolboxes that install with pip and appear in the app.
       The experimental Python toolbox contract supports explicit activation,

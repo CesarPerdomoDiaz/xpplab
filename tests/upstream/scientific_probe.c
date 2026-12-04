@@ -4,6 +4,7 @@
 #include "lyapunov.c"
 #include "phase_red.h"
 #include "del_stab.h"
+#include "dde_po.h"
 
 int hopf_l1(int n, const double *x, double *l1, double *omega);
 static const double pi = 3.14159265358979323846;
@@ -69,6 +70,42 @@ static void diffusion(const double *own, const double *other, double *f, void *b
     f[1] = *(const int *)both ? other[1] - own[1] : 0;
 }
 
+/* z'=(a+2.2i-|z|²)z + .2 z(t-pi/4) has the exact rotating wave
+ * z=sqrt(a) exp(2it). The delayed feedback is nonzero along the cycle. */
+static void delayed_clock(void *ctx, double t, const double *x, double *f) {
+    double growth = *(double *)ctx - x[0]*x[0] - x[1]*x[1];
+    f[0] = growth*x[0] - 2.2*x[1] + .2*ddepo_delay(pi/4, 1);
+    f[1] = growth*x[1] + 2.2*x[0] + .2*ddepo_delay(pi/4, 2);
+}
+static void set_growth(void *ctx, int ip, double a) { *(double *)ctx = a; }
+static double get_growth(void *ctx, int ip) { return *(double *)ctx; }
+static void circular_guess(void *ctx, double s, double *x) {
+    double r = .98*sqrt(*(double *)ctx);
+    x[0] = r*cos(2*pi*s); x[1] = r*sin(2*pi*s);
+}
+static int report_cycle(void *ctx, int step, double a, double T, const double *X, int status) {
+    DDEPO *p = ctx;
+    double radius_err = 0;
+    for (int j = 0; j < p->ntst*p->ncol; ++j)
+        radius_err = fmax(radius_err, fabs(hypot(X[2*j], X[2*j+1])-sqrt(a)));
+    printf("delaycycle %d %d %.17g %.17g %.17g\n", p->ntst, step, a, T, radius_err);
+    return 0;
+}
+static int delayed_branch(int ntst) {
+    DDEPO p = {0};
+    double growth = .6, mur[4], mui[4], trivial_error;
+    if (!ddepo_alloc(&p, 2, ntst, 3)) return 0;
+    p.ctx = &growth; p.rhs = delayed_clock; p.setpar = set_growth; p.getpar = get_growth;
+    p.tol = 1e-10; p.dtol = -1;
+    ddepo_set_guess(&p, 1.01*pi, circular_guess, &growth);
+    int points = ddepo_continue(&p, .5, .8, 1, .06, 1e-5, .1, 16, report_cycle, &p);
+    int n = points > 1 ? ddepo_floquet(&p, mur, mui, 4, &trivial_error) : -1;
+    if (n > 0) printf("delayfloquet %d %.17g %.17g %.17g %.17g %d\n",
+                      ntst, growth, mur[0], mui[0], trivial_error, p.stop);
+    ddepo_free(&p);
+    return n > 0;
+}
+
 int main(void) {
     const double origin[] = {0, 0}, cycle[] = {1, 0};
     double l1, omega;
@@ -127,5 +164,5 @@ int main(void) {
         for (int j = 0; j < nr; ++j)
             printf("delay %d %d %d %d %.17g %.17g\n", i, unstable, refined, j, ev[2*j], ev[2*j+1]);
     }
-    return 0;
+    return delayed_branch(12) && delayed_branch(24) ? 0 : 1;
 }

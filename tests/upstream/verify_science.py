@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.integrate import solve_ivp
+from scipy.optimize import brentq
 from scipy.special import lambertw
 import xpplab as xs
 
@@ -90,6 +91,7 @@ def check(path):
         orbit = np.array([r[1:] for r in groups["orbit"] if r[0] == name], dtype=float)
         theta, x, y, zx, zy = orbit.T
         assert max(float(norm_error), float(periodic_error)) < 2e-5
+        assert (int(iso), int(reason), int(has_b)) == ((1, 0, 1) if name == "vdp" else (0, 4, 0))
         def rhs(t, state):
             x, y = state
             if name == "vdp":
@@ -126,6 +128,27 @@ def check(path):
         if j < 2 and i == 10:
             assert abs(root.real) < 1e-8 and abs(abs(root.imag)-np.pi/2) < 1e-8
     assert len(groups["delay"]) == 12 and len(groups["oscillator"]) == 2
+    wave_errors = {}
+    for mesh in (12, 24):
+        points = np.array([r[1:] for r in groups["delaycycle"] if int(r[0]) == mesh], dtype=float)
+        step, a, T, radius_error = points.T
+        assert len(a) >= 3 and np.all(np.diff(a) > 0) and abs(a[-1]-.8) < 1e-8
+        assert max(abs(T-np.pi)) < 1e-6 and max(radius_error) < 2e-5
+        record, = [r for r in groups["delayfloquet"] if int(r[0]) == mesh]
+        _, end, real, imag, trivial_error, stop = map(float, record)
+        # In a frame rotating at omega=2 the characteristic equation is
+        # lambda*(lambda+2a) + b²*(exp(-lambda*tau)-1)² = 0.
+        def characteristic(lam):
+            return lam*(lam+2*end) + .04*np.expm1(-lam*np.pi/4)**2
+        exponent = brentq(characteristic, -2*end, -1e-8)
+        multiplier = float(np.exp(np.pi*exponent))
+        assert stop == 0 and abs(imag) < 1e-7 and trivial_error < 1e-7
+        assert 0 < real < 1 and abs(real-multiplier) < 1e-7
+        wave_errors[mesh] = dict(radius=float(max(radius_error)), expected_multiplier=multiplier,
+                                 measured_multiplier=real, multiplier_error=abs(real-multiplier))
+    for metric in ("radius", "multiplier_error"):
+        assert wave_errors[24][metric] < .1*wave_errors[12][metric]
+    report["delay_rotating_wave"] = wave_errors
     return report
 
 

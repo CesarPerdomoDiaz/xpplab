@@ -91,10 +91,15 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           python tests/upstream/compare_corpus.py --stock80 build/stock80/xppaut-reference --embedded build/embedded/cli/xppaut-headless --stock842 build/stock842/xppaut --out build/evidence
+          python tests/upstream/delay_history.py --stock80 build/stock80/xppaut-reference --embedded build/embedded/cli/xppaut-headless --stock842 build/stock842/xppaut --out build/evidence/delay-history
+          python tests/upstream/inventory.py --stock842 build/stock842 --out build/evidence/inventory.json
       - name: Compare every model and preserve Windows outputs
         if: runner.os == 'Windows'
         shell: msys2 {0}
-        run: python tests/upstream/compare_corpus.py --stock80 build/stock80/xppaut.exe --embedded build/embedded/cli/xppaut-headless.exe --stock842 build/win842/xppaut.exe --out build/evidence
+        run: |
+          python tests/upstream/compare_corpus.py --stock80 build/stock80/xppaut.exe --embedded build/embedded/cli/xppaut-headless.exe --stock842 build/win842/xppaut.exe --out build/evidence
+          python tests/upstream/delay_history.py --stock80 build/stock80/xppaut.exe --embedded build/embedded/cli/xppaut-headless.exe --stock842 build/win842/xppaut.exe --out build/evidence/delay-history
+          python tests/upstream/inventory.py --stock842 build/stock842 --out build/evidence/inventory.json
       - name: Independent scientific controls
         if: runner.os != 'Windows'
         shell: bash
@@ -117,6 +122,8 @@ jobs:
           name: three-engine-summary-${{ matrix.os }}-${{ github.run_attempt }}
           path: |
             build/evidence/results.json
+            build/evidence/inventory.json
+            build/evidence/delay-history/delay-history.json
             build/science/scientific.txt
             build/science/science-comparison.json
       - if: always()

@@ -18,6 +18,14 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import golden
 
+# Version-specific observations on the golden corpus. Each changed fixture
+# uses delay() or del_shft(). Every other model must retain its old outcome.
+DELAY_DIFFERENCES = {
+    "ode/dde", "ode/delay", "ode/dlog", "ode/fr", "ode/junk", "ode/myret",
+    "ode/vtst", "canonical/fp", "canonical/mackey",
+}
+DELAY_ROUNDOFF = {"canonical/sine-circle", "ode/sine-circel"}
+
 
 def sha(path):
     with path.open("rb") as stream:
@@ -59,21 +67,60 @@ def capture(exe, model, evidence):
             return dict(record, status="malformed"), None
         if not rows or not all(len(row) == len(rows[0]) for row in rows):
             return dict(record, status="malformed"), None
-        if not all(math.isfinite(x) for row in rows for x in row):
-            return dict(record, status="nonfinite"), None
+        first_invalid = next(((i, j, str(x)) for i, row in enumerate(rows)
+                              for j, x in enumerate(row) if not math.isfinite(x)), None)
+        if first_invalid is not None:
+            return dict(record, status="nonfinite", first_invalid=first_invalid), rows
         return dict(record, status="ok", rows=len(rows), columns=len(rows[0]),
                     numeric_sha256=golden.digest(rows)), rows
 
 
-def compare(a, b, tol):
+def compare(key, a, b, tol):
     ra, va = a
     rb, vb = b
-    if va is None or vb is None:
+    if key == "canonical/gb_wnet" and va and vb:
+        # GILL's initial auxiliary values can contain uninitialized memory.
+        # Only the five initial auxiliaries can differ under this explanation.
+        if (len(va[0]) == len(vb[0]) == 9 and va[0][:4] == vb[0][:4]
+                and va[0][4:] != vb[0][4:] and va[1:] == vb[1:]
+                and all(math.isfinite(x) for x in va[0][:4])
+                and all(math.isfinite(x) for row in va[1:] for x in row)):
+            return {"result": "initial-Gillespie-auxiliaries"}
+    if ra["status"] != "ok" or rb["status"] != "ok":
         return {"result": f"{ra['status']}/{rb['status']}"}
+    if (ra["rows"], ra["columns"]) != (rb["rows"], rb["columns"]):
+        return {"result": "different-shape"}
     if ra["numeric_sha256"] == rb["numeric_sha256"]:
         return {"result": "identical-values"}
     diff = golden.compare(va, vb, tol)
     return {"result": "different", "detail": diff} if diff else {"result": "within-tolerance"}
+
+
+def verify(report, only):
+    baseline = json.loads((golden.GOLDEN / "index.json").read_text())
+    if not only and report["models"].keys() != baseline.keys():
+        raise SystemExit("fixture list differs from the original golden index")
+    failures = []
+    for key, model in report["models"].items():
+        reference = baseline[key]
+        for pair, comparison in model["comparisons"].items():
+            allowed = {"identical-values"} if reference["status"] == "ok" else {"nooutput/nooutput"}
+            if "stock842" in pair:
+                if key in DELAY_DIFFERENCES:
+                    allowed = {"different"}
+                if key in DELAY_ROUNDOFF:
+                    allowed = {"identical-values", "within-tolerance"}
+            if key == "canonical/gb_wnet":
+                allowed.add("initial-Gillespie-auxiliaries")
+            if key in golden.REFERENCE_NONDETERMINISTIC and "stock80" in pair:
+                allowed.update(("different", "within-tolerance"))
+            if comparison["result"] not in allowed:
+                failures.append(f"{key} {pair}: {comparison}")
+        if os.name == "nt" and reference["status"] == "ok":
+            if model["runs"]["embedded"].get("numeric_sha256") != reference["sha256"]:
+                failures.append(f"{key}: embedded Windows output differs from the historical golden")
+    if failures:
+        raise SystemExit("\n".join(failures))
 
 
 def main():
@@ -100,7 +147,7 @@ def main():
         outcomes = {}
         for a, b in itertools.combinations(engines, 2):
             name = f"{a}..{b}"
-            outcomes[name] = compare(data[a], data[b], tol)
+            outcomes[name] = compare(key, data[a], data[b], tol)
             counts.setdefault(name, Counter())[outcomes[name]["result"]] += 1
         report["models"][key] = {"input_sha256": sha(model), "embedded_options": [
             s.strip() for s in model.read_text(encoding="latin-1").splitlines()
@@ -111,9 +158,7 @@ def main():
     report["pair_counts"] = counts
     (args.out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts, indent=2))
-    for e in engines:
-        if not any(item["runs"][e]["status"] == "ok" for item in report["models"].values()):
-            raise SystemExit(f"{e} returned no finite numerical output")
+    verify(report, args.only)
 
 
 if __name__ == "__main__":

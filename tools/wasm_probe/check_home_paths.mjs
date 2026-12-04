@@ -7,6 +7,7 @@ import path from "node:path";
 const [home, modules, output] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
+const versions = JSON.parse(await fs.readFile(new URL("../docs_versions.json", import.meta.url), "utf8"));
 await fs.mkdir(output, { recursive: true });
 
 async function checkContentLinks(page) {
@@ -69,6 +70,14 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             }
             await page.goto(home);
             await nav.waitFor();
+            const picker = page.locator("summary").filter({ hasText: "Choose documentation version" });
+            await follow(picker);
+            const choices = page.getByRole("navigation", { name: "Documentation versions", exact: true });
+            for (const [version] of versions) {
+                assert.equal(await choices.getByRole("link", { name: version, exact: true }).getAttribute("href"),
+                    "https://cesarperdomodiaz.github.io/xpplab/" + version + "/");
+            }
+            await follow(picker);
             if (device === "desktop") await checkContentLinks(page);
             assert.equal(await nav.getByRole("link").count(), 4);
             for (const link of await nav.getByRole("link").all()) {
@@ -84,6 +93,14 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await follow(page.getByRole("navigation", { name: "All documentation pages" })
                 .getByRole("link", { name: "Primeros pasos en español", exact: true }));
             await page.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
+            await follow(article.getByRole("link", { name: "instalación", exact: true }));
+            await follow(article.getByRole("link", { name: "práctica de escritorio y Python", exact: true }));
+            await page.getByRole("heading", { level: 1, name: /Simular en el escritorio y en Python/ }).waitFor();
+            const feedback = new URL(await article.getByRole("link", { name: "Enviar comentarios" }).getAttribute("href"));
+            assert.equal(feedback.searchParams.get("template"), "feedback.yml");
+            assert.match(feedback.searchParams.get("feedback"), /learn\/es\/escritorio-python\//);
+            assert.match(await article.getByRole("link", { name: "Editar esta página" }).getAttribute("href"),
+                /edit\/main\/docs\/learn\/es\/escritorio-python\.md$/);
             await page.goto(home);
             await follow(article.getByRole("link", { name: "Primeros pasos en español", exact: true }));
             await follow(article.getByRole("link", { name: "Abrir la simulación", exact: true }));

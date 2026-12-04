@@ -18,7 +18,7 @@
 #include "delay_handle.h"
 #include "graf_par.h"
 void data_back();
-void usual_integrate_stuff();
+int usual_integrate_stuff();
 void new_adjoint();
 void new_h_fun();
 extern Window main_win,info_pop;

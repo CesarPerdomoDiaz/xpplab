@@ -470,14 +470,17 @@ class Model(AnalysisMixin):
         """
         if values:
             self.set(**values)
+        return self._integrate_trajectory("xppe_run")
+
+    def _integrate_trajectory(self, operation, *args) -> "Trajectory":
         failure = None
         try:
-            self._engine.call("xppe_run")
+            self._engine.call(operation, *args)
         except E.EngineError as exc:
             if exc.code != E.ERR_BOUND:
                 raise
             failure = exc.args[0]
-            warnings.warn(failure, RuntimeWarning, stacklevel=2)
+            warnings.warn(failure, RuntimeWarning, stacklevel=3)
         sol = self._stopped(self._collect())
         sol.failure = failure
         return sol
@@ -963,9 +966,8 @@ class Model(AnalysisMixin):
         branches = []
         kind = ctypes.c_int()
         for k in range(n):
-            self._engine.call("xppe_manifold", k, ctypes.byref(kind))
-            branches.append(("unstable" if kind.value > 0 else "stable",
-                             self._stopped(self._collect())))
+            sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
+            branches.append(("unstable" if kind.value > 0 else "stable", sol))
         return eq, branches
 
     def eigenvector(self, A, eigenvalue: float) -> np.ndarray:

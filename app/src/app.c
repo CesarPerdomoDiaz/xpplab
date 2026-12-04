@@ -1849,7 +1849,11 @@ static bool equilibrium(App *a, const double *guess) {
     int k, m = a->eng->api.xppe_manifold_count();
     for (k = 0; k < m && k < 8; k++) {
       int type = 0;
-      if (a->eng->api.xppe_manifold(k, &type) != XPPE_OK) continue;
+      int rc = a->eng->api.xppe_manifold(k, &type);
+      if (rc != XPPE_OK) {
+        app_log(a, "  Manifold branch %d: %s", k + 1, a->eng->api.xppe_error());
+        if (rc != XPPE_ERR_BOUND) continue;
+      }
       fetch_run(a, &e->manifold[e->nmanifolds]);
       e->manifold_type[e->nmanifolds++] = type;
     }

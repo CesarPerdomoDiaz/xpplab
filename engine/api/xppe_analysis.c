@@ -19,7 +19,6 @@ extern int NODE, NMarkov, FIX_VAR, NEQ, N_plist, *plotlist;
 extern double last_ic[MAXODE];
 extern int (*rhs)();
 void extra(double *y, double t, int nod, int neq);
-void xpplab_clear_halt_flag(void);
 extern int null_ix, null_iy, WHICH_CRV;
 extern float *NTop, *NBot;
 
@@ -88,7 +87,7 @@ extern double ShootIC[8][MAXODE];
 extern int ShootIndex, ShootType[8];
 extern int STORFLAG, MyStart, storind, RANGE_FLAG, DelayErr, POIEXT;
 extern double DELTA_T, T0, MyTime;
-void usual_integrate_stuff(double *x);
+int usual_integrate_stuff(double *x);
 void reset_browser(void);
 
 int xppe_manifold_count(void) { return xppe_loaded() ? ShootIndex : 0; }
@@ -117,12 +116,11 @@ int xppe_manifold(int k, int *type) {
   storind = 0;
   reset_browser();
   DELTA_T = ShootType[k] > 0 ? fabs(DELTA_T) : -fabs(DELTA_T);
-  xpplab_clear_halt_flag();
-  usual_integrate_stuff(x);
+  rc = usual_integrate_stuff(x);
   XPPE_GUARD_END;
   DELTA_T = olddt;
   xppe_end_call();
-  return XPPE_OK;
+  return xppe_integration_result(rc);
 }
 
 /* Mirrors new_clines_com(0) in nullcline.c for one of the two curves. */

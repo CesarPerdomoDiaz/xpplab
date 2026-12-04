@@ -24,7 +24,7 @@ void  variance_back(void);
 void  compute_em(void);
 void  free_stoch(void);
 void  init_stoch(int len);
-void  append_stoch(int first, int length);
+int append_stoch(int first, int length);
 void  do_stats(int ierr);
 double gammln(double xx);
 double poidev(double xm);

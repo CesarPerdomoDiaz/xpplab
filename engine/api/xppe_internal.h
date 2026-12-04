@@ -9,6 +9,7 @@
 
 int xppe_loaded(void);
 int xppe_require_model(void);
+int xppe_integration_result(int status);
 void xppe_set_error(const char *fmt, const char *arg);
 /* A source handle owns its variable-length diagnostic until its next edit or free. */
 void xppe_set_source_error(const char *message);

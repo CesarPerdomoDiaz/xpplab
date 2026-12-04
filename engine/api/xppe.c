@@ -494,7 +494,7 @@ static void make_run_diagnostics(int status, int method, int nout, const double 
     "backeul", "qualrk", "stiff", "cvode", "5dp", "83dp", "2rb", "ymp"
   };
   char values[RUN_VALUES][48], message[6 * sizeof xpplab_batch_error + 3], *p = message;
-  int rows = my_browser.dataflag ? xppe_rows() : 0;
+  int rows = xppe_rows();
   int event = xppe_halt_flag();
   static const char *const labels[] = {"completed", "event", "section", "bound", "failed"};
   run_info.status = status == BATCH_BOUND ? XPPE_RUN_BOUND : status != BATCH_COMPLETE ? XPPE_RUN_FAILED
@@ -537,7 +537,7 @@ static void make_run_diagnostics(int status, int method, int nout, const double 
   run_revision = xpplab_browser_revision;
 }
 
-static int batch_result(int status) {
+int xppe_integration_result(int status) {
   if (status == BATCH_COMPLETE) return XPPE_OK;
   xppe_set_error("%s", xpplab_batch_error);
   return status == BATCH_BOUND ? XPPE_ERR_BOUND : XPPE_ERR_NUMERIC;
@@ -562,11 +562,11 @@ int xppe_run(void) {
   SuppressOut = old_suppress;
   xppe_end_call();
   if (ordinary) make_run_diagnostics(rc, method, nout, settings);
-  return batch_result(rc);
+  return xppe_integration_result(rc);
 }
 
 int xppe_rows(void) {
-  if (!loaded) return 0;
+  if (!loaded || !my_browser.dataflag) return 0;
   return my_browser.iend - my_browser.istart;
 }
 
@@ -791,7 +791,7 @@ int xppe_ensemble(int trials) {
   free(ens_data);
   ens_data = NULL;
   ens_rows = ens_cols = 0;
-  if (rc != BATCH_COMPLETE) return batch_result(rc);
+  if (rc != BATCH_COMPLETE) return xppe_integration_result(rc);
   if (!STOCH_HERE || stoch_len <= 0) {
     xppe_set_error("the ensemble's runs did not complete", NULL);
     return XPPE_ERR_NUMERIC;

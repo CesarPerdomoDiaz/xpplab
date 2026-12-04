@@ -1,3 +1,4 @@
+import ctypes
 import subprocess
 from html.parser import HTMLParser
 import sys
@@ -97,6 +98,19 @@ def test_parameters_are_live_and_case_insensitive(lecar):
     assert lecar.get("iapp") == pytest.approx(0.2)
     with pytest.raises(KeyError):
         lecar.parameters["nope"]
+
+
+def test_failed_history_does_not_expose_a_preceding_manifold():
+    source = "x'=x\ny'=-y\nx(0)=badfunc(t)\ninit y=0\n@ delay=1,total=.1,dt=.01\ndone\n"
+    with xs.Model.from_text(source) as m:
+        _, branches = m.manifolds()
+        assert branches and len(m.last_run()) == 11
+        with pytest.raises(xs.EngineError, match="delay history initialization failed"):
+            m.run()
+        assert m._engine.call("xppe_rows") == 0
+        buf = (ctypes.c_double * 1)(99)
+        assert m._engine.call("xppe_column", -1, buf, 1) == 0 and buf[0] == 99
+        assert len(m.last_run()) == 0
 
 
 def test_initial_conditions_and_options(lecar):

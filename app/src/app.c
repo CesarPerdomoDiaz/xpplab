@@ -1829,7 +1829,7 @@ bool app_equilibrium(App *a, const double *guess) {
   bool outer = echo_begin(a), ok = equilibrium(a, guess);
   if (outer && ok) {
     const Equilibrium *e = &a->eq[a->neq - 1];
-    echo_equilibrium(a, guess, e->unstable > 0 && e->unstable < a->nvars && a->nvars > 1);
+    echo_equilibrium(a, guess, e->nmanifolds > 0);
   }
   echo_end(a);
   return ok;
@@ -1865,7 +1865,11 @@ static bool equilibrium(App *a, const double *guess) {
     int k, m = a->eng->api.xppe_manifold_count();
     for (k = 0; k < m && k < 8; k++) {
       int type = 0;
-      if (a->eng->api.xppe_manifold(k, &type) != XPPE_OK) continue;
+      int rc = a->eng->api.xppe_manifold(k, &type);
+      if (rc != XPPE_OK) {
+        app_log(a, "  Manifold branch %d: %s", k + 1, a->eng->api.xppe_error());
+        if (rc != XPPE_ERR_BOUND) continue;
+      }
       fetch_run(a, &e->manifold[e->nmanifolds]);
       e->manifold_type[e->nmanifolds++] = type;
     }

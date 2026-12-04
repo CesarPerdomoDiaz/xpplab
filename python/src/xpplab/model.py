@@ -470,16 +470,19 @@ class Model(AnalysisMixin):
         """
         if values:
             self.set(**values)
+        return self._integrate_trajectory("xppe_run")
+
+    def _integrate_trajectory(self, operation, *args) -> "Trajectory":
         failure = None
         try:
-            self._engine.call("xppe_run")
+            self._engine.call(operation, *args)
         except E.EngineError as exc:
             if exc.code in (E.ERR_BOUND, E.ERR_NUMERIC):
                 exc.diagnostics = self._engine.run_diagnostics
             if exc.code != E.ERR_BOUND:
                 raise
             failure = exc.args[0]
-            warnings.warn(failure, RuntimeWarning, stacklevel=2)
+            warnings.warn(failure, RuntimeWarning, stacklevel=3)
         sol = self._stopped(self._collect())
         sol.failure = failure
         return sol
@@ -946,7 +949,10 @@ class Model(AnalysisMixin):
             ``(equilibrium, branches)``: the [`Equilibrium`][xpplab.Equilibrium]
             and a list of ``(kind, trajectory)``, kind ``"stable"`` or
             ``"unstable"``. The list is empty for an equilibrium that is not
-            a saddle.
+            a saddle. A branch crossing BOUND retains its points and failure
+            message. Numerically failed branches are omitted with a warning
+            when others can be returned. If every branch fails, the first
+            numerical error is raised.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -963,11 +969,21 @@ class Model(AnalysisMixin):
         eq = self.equilibrium(guess)
         n = self._engine.call("xppe_manifold_count", check=False)
         branches = []
+        failures = []
         kind = ctypes.c_int()
         for k in range(n):
-            self._engine.call("xppe_manifold", k, ctypes.byref(kind))
-            branches.append(("unstable" if kind.value > 0 else "stable",
-                             self._stopped(self._collect())))
+            try:
+                sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
+            except E.EngineError as exc:
+                if exc.code != E.ERR_NUMERIC:
+                    raise
+                failures.append((k + 1, exc))
+                continue
+            branches.append(("unstable" if kind.value > 0 else "stable", sol))
+        if failures and not branches:
+            raise failures[0][1]
+        for number, exc in failures:
+            warnings.warn(f"Manifold branch {number}: {exc.args[0]}", RuntimeWarning, stacklevel=2)
         return eq, branches
 
     def eigenvector(self, A, eigenvalue: float) -> np.ndarray:

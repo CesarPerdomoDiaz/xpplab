@@ -794,6 +794,7 @@ int flag; /* 0 for 1-param 1 for 2 parameter 2 for Auto range */
  double t,dpar,plow=0.0,phigh=1.0,p=0.0,plow2=0.0,phigh2=0.0,p2=0.0,dpar2=0.0;
  double temp,temp2;
  int ierr=0;
+ xpplab_reset_integration_status();
  if(flag==0||flag==2){ 
         range.rtype=0;
         if(set_up_range()==0)return(-1);
@@ -843,7 +844,7 @@ if(range.type==PARAM)get_val(range.item,&temp);
    auto_get_info(&nit,parn);
    nit2=0;
  }
- for(j=0;j<=nit2;j++){
+ for(j=0;j<=nit2 && !ierr;j++){
  for(i=0;i<=nit;i++)
   {
     if(range.movie)clear_draw_window();
@@ -868,6 +869,7 @@ if(range.type==PARAM)get_val(range.item,&temp);
 	 /* restart initial data */
 	 if(do_init_delay(DELAY)==0){
            record_batch_error(BATCH_FAILED, "delay history initialization failed", t);
+           ierr=-1;
            break;
          }
        }
@@ -914,13 +916,17 @@ if(fabs(MyTime)>=TRANS&&STORFLAG==1&&POIMAP==0)
     storind++;
   }
 
- if(integrate(&t,x,TEND,DELTA_T,1,NJMP,&MyStart)==1){
+ int solver_result=integrate(&t,x,TEND,DELTA_T,1,NJMP,&MyStart);
+ if(xpplab_integration_status(solver_result,t)!=BATCH_COMPLETE){
    ierr=-1;
    break;
  }
  /*  plintf("storind = %d \n",storind);  */
- if(STOCH_FLAG)
-   append_stoch(i,storind);
+ if(STOCH_FLAG && !append_stoch(i,storind)){
+   record_batch_error(BATCH_FAILED,"ensemble trials have different output time grids",t);
+   ierr=-1;
+   break;
+ }
 
 
  if(range.movie){
@@ -964,7 +970,8 @@ if(fabs(MyTime)>=TRANS&&STORFLAG==1&&POIMAP==0)
    if(range.type2==PARAM)set_val(range.item2,temp2);
  evaluate_derived();
 MyGraph->color[0]=color;
- INFLAG=1;
+ INFLAG=!ierr;
+ if(ierr)refresh_browser(storind);
  /* refresh_browser(storind); */
  
  ping();
@@ -1068,12 +1075,28 @@ int xpplab_section_stopped;
 double xpplab_last_sample_time;
 static int batch_status;
 
+void xpplab_reset_integration_status(void)
+{
+  batch_status = BATCH_COMPLETE;
+  xpplab_section_stopped = 0;
+  xpplab_last_sample_time = NAN;
+  xpplab_batch_error[0] = 0;
+  STOP_FLAG = 0;
+  xpplab_clear_halt_flag();
+}
+
 static void record_batch_error(int status, const char *reason, double t)
 {
   if(batch_status != BATCH_COMPLETE) return;
   batch_status = status;
   snprintf(xpplab_batch_error, sizeof xpplab_batch_error,
            "Integration incomplete at t=%.12g: %s", t, reason);
+}
+
+int xpplab_integration_status(int solver_result, double t)
+{
+  if(solver_result)record_batch_error(BATCH_FAILED,"solver or delay evaluation failed",t);
+  return batch_status;
 }
 
 int batch_integrate()
@@ -1168,11 +1191,7 @@ void do_batch_dry_run()
 
 int batch_integrate_once()
 {
- batch_status = BATCH_COMPLETE;
- xpplab_section_stopped = 0;
- xpplab_last_sample_time = NAN;
- xpplab_batch_error[0] = 0;
- xpplab_clear_halt_flag();
+ xpplab_reset_integration_status();
  if (dryrun){return BATCH_COMPLETE;}
  FILE *fp;
  double *x;
@@ -1186,6 +1205,8 @@ int batch_integrate_once()
   STORFLAG=1;
   POIEXT=0;
   storind=0;
+  INFLAG=0;
+  set_browser_data(storage,1);
   reset_browser();
   /*  plintf("batch_range=%d\n",batch_range); */
  if(batch_range==1||STOCH_FLAG>0){
@@ -1215,16 +1236,16 @@ int batch_integrate_once()
       storind=1;
     }
 
-  if(integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart)!=0)
-    record_batch_error(BATCH_FAILED, "solver or delay evaluation failed", LastTime);
+  i=integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart);
+  xpplab_integration_status(i,LastTime);
 
-   INFLAG=1;
+   INFLAG=(batch_status==BATCH_COMPLETE);
   refresh_browser(storind);
  }
- post_process_stuff();
+ if(batch_status==BATCH_COMPLETE)post_process_stuff();
  if(!batch_range || range.reset==0){
-   if(STOCH_FLAG==1)mean_back();
-   if(STOCH_FLAG==2)variance_back();
+   if(batch_status==BATCH_COMPLETE && STOCH_FLAG==1)mean_back();
+   if(batch_status==BATCH_COMPLETE && STOCH_FLAG==2)variance_back();
    if(!SuppressOut){ 
   fp=fopen(batchout,"w");
    if(fp==NULL){
@@ -1514,11 +1535,12 @@ void do_start_flags(double *x,double *t)
 
 
 }
-void usual_integrate_stuff(x)
+int usual_integrate_stuff(x)
      double *x;
 {
-  int i;
+  int i,rc;
 
+  xpplab_reset_integration_status();
   do_start_flags(x,&MyTime);
    if(fabs(MyTime)>=TRANS&&STORFLAG==1&&POIMAP==0)
     {
@@ -1528,15 +1550,17 @@ void usual_integrate_stuff(x)
       storind=1;
     }
  
-  integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart);
+  rc=integrate(&MyTime,x,TEND,DELTA_T,1,NJMP,&MyStart);
+  rc=xpplab_integration_status(rc,LastTime);
   
   ping();
-  INFLAG=1;
+  INFLAG=(rc==BATCH_COMPLETE);
   refresh_browser(storind);
   if(Xup){
  auto_freeze_it();
   redraw_ics();
   }
+  return rc;
 }
 /*  form_ic  --  u_i(0) = F(i)  where  "i" is represented by "t"
     or  

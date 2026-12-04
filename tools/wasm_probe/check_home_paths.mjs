@@ -83,7 +83,7 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await checkIndex(page, home);
             await follow(page.getByRole("navigation", { name: "All documentation pages" })
                 .getByRole("link", { name: "Primeros pasos en español", exact: true }));
-            await page.getByRole("heading", { name: "Tu primera simulación", exact: true }).waitFor();
+            await page.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
             await page.goto(home);
             await follow(article.getByRole("link", { name: "Primeros pasos en español", exact: true }));
             await follow(article.getByRole("link", { name: "Abrir la simulación", exact: true }));

@@ -65,8 +65,12 @@ its acceptance limit. At `1e-7` the corresponding figures are 1.5,
 `kflag=-4` after repeated local-error rejection at order one, with
 `dtmin=1e-12`. The three-iteration corrector has passed before this
 test. Corrector exhaustion at minimum step has a different code, −3.
-The previously observed Linux/WebAssembly truncation at 9.5 occurs at
-a different tolerance. The probe records each build's measured outcome.
+Linux and WebAssembly both reject the `1e-8` case at internal time
+9.50180215751 with a step of 1.9595e-6 and an error 22.31 times the
+limit. Their last stored time is 9.5. Decreasing `dtmin` to 1e-14 adds
+one sample before rejection. Increasing it to 1e-10 allows all 161 rows.
+Gear uses the minimum as its starting step, so changing it also changes
+the adaptive history. [Native and WebAssembly probe](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47317331351)
 
 Gear uses the maximum component magnitude seen so far, floored at one,
 to weight its local error. Its finite-difference Jacobian also uses

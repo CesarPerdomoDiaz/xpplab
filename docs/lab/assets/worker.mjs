@@ -7,8 +7,8 @@ self.onmessage = async ({ data }) => {
         if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw Error("The model is too large.");
         const wasm = await makeEngine({ print: () => {}, printErr: () => {} });
         wasm.FS.writeFile("/model.ode", source);
-        function checked(value) {
-            if (value < 0) throw Error(wasm.ccall("xppe_error", "string", [], []) || "The engine stopped.");
+        function checked(value, context = "") {
+            if (value < 0) throw Error(context + (wasm.ccall("xppe_error", "string", [], []) || "The engine stopped."));
             return value;
         }
         checked(wasm.ccall("xppe_load", "number", ["string", "number", "number"], ["/model.ode", 0, 0]));
@@ -25,12 +25,13 @@ self.onmessage = async ({ data }) => {
             self.postMessage({ values });
             return;
         }
-        checked(wasm._xppe_run());
-        if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
+        const runCode = wasm._xppe_run();
         const count = wasm._xppe_rows();
-        if (isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1) {
-            throw Error(`The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.`);
-        }
+        const mapStop = isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1
+            ? `The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.` : "";
+        checked(runCode, mapStop ? mapStop + " " : "");
+        if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
+        if (mapStop) throw Error(mapStop);
         if (count < 2 || count > MAX_STEPS + 1) throw Error("The engine returned an unexpected number of samples.");
         const dest = wasm._malloc(count * 8);
         if (!dest) throw Error("The browser engine ran out of memory.");

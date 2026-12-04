@@ -2296,7 +2296,8 @@ class RunList(list):
 
         Returns:
             A dictionary from the flag's number to the count; the key 0
-            counts the runs that reached the end.
+            counts runs that no global event stopped. Each run's diagnostics
+            distinguish numerical failures, section stops and completion.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))

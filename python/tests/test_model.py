@@ -79,6 +79,18 @@ def test_diagnostics_empty_output_and_global_event():
         assert sol.diagnostics["last_sample_time"] == sol.t[-1] < sol.diagnostics["requested_end_time"]
 
 
+def test_period_map_reports_the_absolute_time_of_its_last_crossing():
+    source = ("x'=y\ny'=-x\ninit x=0,y=1\n"
+              "@ total=21,dt=.01,poivar=x,poipln=0,poisgn=1\ndone\n")
+    with xs.Model.from_text(source) as m:
+        section = m.run(poimap="section")
+        periods = m.run(poimap="period")
+    np.testing.assert_allclose(section.t, 2 * np.pi * np.arange(1, 4), atol=1e-5)
+    np.testing.assert_allclose(periods.t, [6.28, 6.28], atol=1e-5)
+    assert periods.diagnostics["last_sample_time"] == section.t[-1]
+    assert periods.diagnostics["samples"] == 2 and periods.diagnostics["solver_time"] == pytest.approx(21)
+
+
 def test_parameters_are_live_and_case_insensitive(lecar):
     assert lecar.parameters["iapp"] == pytest.approx(0.05)
     lecar.parameters["IAPP"] = 0.2

@@ -196,6 +196,16 @@ def test_simulate_exposes_bound_and_solver_failures(session):
     assert '"samples": 1' in str(failure.value)
 
 
+def test_simulate_reports_a_completed_run_without_stored_samples(session):
+    result = session.simulate("x'=1\n@ total=2,trans=5\ndone\n", points=5)
+    assert result["points"] == 0 and result["t"] == []
+    assert result["columns"] == {"X": {}} and result["arrays"] == {"T": [], "X": []}
+    assert Path(result["csv"]).read_text().splitlines() == ["T,X"]
+    info = result["diagnostics"]
+    assert info["status"] == "completed" and info["last_sample_time"] is None
+    assert info["samples"] == 0 and info["requested_end_time"] == 2
+
+
 def test_simulate_reports_bad_names(session):
     with pytest.raises(ToolError, match="not a parameter, variable or option.*iapp"):
         session.simulate("lecar.ode", values={"iap": 1})

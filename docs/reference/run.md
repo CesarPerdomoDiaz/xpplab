@@ -26,7 +26,9 @@ browser shows the requested end and the last stored sample.
 `requested_end_time` is the configured endpoint, including the direction
 of integration. `solver_time` is the stopping time reported by XPPAUT and
 can include a rejected step. `last_sample_time` belongs to the final saved
-row. A completed Poincaré run can have its last section crossing well
+row. For a Poincaré period map it records the absolute time of the section
+crossing while the table's first column contains a return interval.
+A completed Poincaré run can have its last section crossing well
 before the requested end. A transient can suppress all stored output,
 in which case `samples` is zero and `last_sample_time` is null. A range,
 joined run, or derived table can lack an ordinary-run snapshot.

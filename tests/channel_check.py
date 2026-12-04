@@ -81,6 +81,41 @@ with tempfile.TemporaryDirectory() as t:
                   "the app's run equals the package's, bit for bit (%d rows)" % len(sol))
             check(sol.diagnostics is not None and sol.diagnostics == ref.diagnostics,
                   "the desktop channel preserves the same engine snapshot as Python")
+            event_model = tmp / "event.ode"
+            event_model.write_text("x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=2\ndone\n")
+            app.open(event_model)
+            stopped = app.run()
+            check(stopped.event == 1 and stopped.diagnostics["status"] == "event",
+                  "the desktop channel retains the model's intentional halt")
+            try:
+                app.run(bound=.25)
+                check(False, "a bounded run raises AppError")
+            except xs.app.AppError as err:
+                prefix = app.last_run()
+                check(prefix.failure and prefix.diagnostics["status"] == "bound" and
+                      err.diagnostics == prefix.diagnostics and
+                      prefix.diagnostics["last_sample_time"] == prefix.t[-1] < 2,
+                      "the displayed finite prefix retains its bound failure and coverage")
+            from xpplab.mcp import Session, ToolError
+            session = Session(workdir=tmp / "out", cwd=tmp)
+            try:
+                try:
+                    session.app_run()
+                    check(False, "desktop MCP reports the bounded run")
+                except ToolError as err:
+                    check(err.diagnostics == prefix.diagnostics,
+                          "desktop MCP carries the displayed run's failure snapshot")
+                empty_model = tmp / "empty.ode"
+                empty_model.write_text("x'=1\n@ total=2,trans=5\ndone\n")
+                app.open(empty_model)
+                empty = session.app_run()
+                info = empty["diagnostics"]
+                check(empty["points"] == 0 and empty["t"] == [] and empty["columns"] == {"X": {}}
+                      and info["last_sample_time"] is None and info["status"] == "completed",
+                      "desktop MCP returns completed coverage with no stored samples")
+            finally:
+                session.close()
+            app.open(model)
             try:
                 app.command("auto from 99 periodic")
                 check(False, "a failing command raises AppError")

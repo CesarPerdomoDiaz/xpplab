@@ -54,6 +54,12 @@ MAX_SHOWN = 12        # variables shown per point before "..."
 class ToolError(Exception):
     """A failure the caller can fix; the message says how."""
 
+    def __init__(self, message: str, diagnostics: dict | None = None):
+        if diagnostics:
+            message += "\nRun diagnostics: " + json.dumps(diagnostics, ensure_ascii=True)
+        super().__init__(message)
+        self.diagnostics = diagnostics
+
 
 class _LoadError(ToolError):
     """A model that does not load, with the diagnosis."""
@@ -205,9 +211,7 @@ def _guarded(fn):
             except ToolError:
                 raise
             except E.EngineError as err:
-                failure = ToolError(_engine_message(err))
-                failure.diagnostics = err.diagnostics
-                raise failure from None
+                raise ToolError(_engine_message(err), err.diagnostics) from None
             except (ValueError, KeyError, LookupError) as err:
                 msg = err.args[0] if err.args else str(err)
                 raise ToolError(str(msg)) from None
@@ -216,8 +220,6 @@ def _guarded(fn):
 
 def _engine_message(err: E.EngineError) -> str:
     msg = super(E.EngineError, err).__str__()
-    if err.diagnostics:
-        msg += "\nRun diagnostics: " + json.dumps(err.diagnostics, ensure_ascii=True)
     tail = [ln for ln in err.log.strip().splitlines() if ln.strip()][-6:]
     if tail:
         msg += "\nEngine output (last lines):\n" + "\n".join(tail)
@@ -603,21 +605,15 @@ class Session:
 
     def app_run(self, values: dict | None = None) -> dict:
         """Set values in the app, run there, and summarise the run."""
+        from ..app import AppError
         with self._app() as app:
-            sol = app.run(**(values or {}))
+            try:
+                sol = app.run(**(values or {}))
+            except AppError as err:
+                raise ToolError(str(err), err.diagnostics) from None
             python = app.last_python
             variables = app.variables
-        summary = {}
-        for c in sol.columns:
-            if c == "T":
-                continue
-            x = sol[c]
-            fin = x[np.isfinite(x)]
-            summary[c] = ({"min": _r(fin.min()), "max": _r(fin.max()),
-                           "mean": _r(fin.mean()), "final": _r(x[-1])}
-                          if len(fin) else {"final": _r(x[-1])})
-        return {"points": len(sol), "t": [_r(sol.t[0]), _r(sol.t[-1])], "diagnostics": sol.diagnostics,
-                "columns": summary,
+        return {**_run_summary(sol, [c for c in sol.columns if c != "T"]),
                 "behaviour": _behaviour(sol, variables, False),
                 "python": python}
 
@@ -631,7 +627,6 @@ class Session:
         with self._using(entry, values, parameter_set):
             sol = m.run()
             discrete = m.get("METH") == "discrete"
-            log = sol.log
         cols = [c for c in sol.columns if c != "T"]
         if columns:
             missing = [c for c in columns if c not in sol]
@@ -639,18 +634,7 @@ class Session:
                 raise ToolError(f"no column {missing[0]!r}; the columns are "
                                 f"{', '.join(cols)}")
             cols = [next(k for k in sol.columns if _key(k) == _key(c)) for c in columns]
-        if len(sol) == 0:
-            raise ToolError("the run produced no data" + _log_hint(log))
-        summary = {}
-        for c in cols:
-            x = sol[c]
-            fin = x[np.isfinite(x)]
-            summary[c] = ({"min": _r(fin.min()), "max": _r(fin.max()),
-                           "mean": _r(fin.mean()), "final": _r(x[-1])}
-                          if len(fin) else {"final": _r(x[-1])})
-        out = {"model": entry.name, "points": len(sol),
-               "t": [_r(sol.t[0]), _r(sol.t[-1])], "columns": summary}
-        out["diagnostics"] = sol.diagnostics
+        out = {"model": entry.name, **_run_summary(sol, cols)}
         out["termination"] = (sol.diagnostics["status"] if sol.diagnostics else
                               "bound" if sol.failure else "event" if sol.event else "unavailable")
         if sol.failure:
@@ -1809,6 +1793,19 @@ def _downsample(sol, cols: list[str], points: int) -> dict:
     n = len(sol)
     idx = np.unique(np.linspace(0, n - 1, min(points, n)).round().astype(int))
     return {c: _rlist(sol[c][idx]) for c in cols}
+
+
+def _run_summary(sol, cols: list[str]) -> dict:
+    summary = {}
+    for c in cols:
+        x = sol[c]
+        stats = {"final": _r(x[-1])} if len(x) else {}
+        finite = x[np.isfinite(x)]
+        if len(finite):
+            stats.update(min=_r(finite.min()), max=_r(finite.max()), mean=_r(finite.mean()))
+        summary[c] = stats
+    return {"points": len(sol), "t": [_r(sol.t[0]), _r(sol.t[-1])] if len(sol) else [],
+            "columns": summary, "diagnostics": sol.diagnostics}
 
 
 def _run_warnings(sol) -> list[str]:

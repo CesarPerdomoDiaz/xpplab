@@ -456,9 +456,13 @@ extern unsigned long xpplab_browser_revision;
 extern int xpplab_section_stopped, batch_range, STOCH_FLAG;
 extern double MyTime;
 extern float **storage;
-static char run_diagnostics[XPPE_RUN_DIAGNOSTICS_SIZE];
+static char run_diagnostics[6 * sizeof xpplab_batch_error + 768];
 static unsigned long run_revision;
 static XppeRunInfo run_info;
+enum RunValue {
+  START_TIME, REQUESTED_END, OUTPUT_STEP, REL_TOL, ABS_TOL, MIN_STEP, MAX_STEP, TRANSIENT,
+  SOLVER_TIME, LAST_SAMPLE, RUN_VALUES
+};
 
 const char *xppe_run_diagnostics(XppeRunInfo *info) {
   if (!loaded || !run_diagnostics[0] || run_revision != xpplab_browser_revision ||
@@ -484,12 +488,12 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, const double settings[8]) {
+static void make_run_diagnostics(int status, int method, int nout, const double settings[SOLVER_TIME]) {
   static const char *const methods[] = {
     "discrete", "euler", "modeuler", "rungekutta", "adams", "gear", "volterra",
     "backeul", "qualrk", "stiff", "cvode", "5dp", "83dp", "2rb", "ymp"
   };
-  char values[10][48], message[6 * sizeof xpplab_batch_error + 3], *p = message;
+  char values[RUN_VALUES][48], message[6 * sizeof xpplab_batch_error + 3], *p = message;
   int rows = my_browser.dataflag ? xppe_rows() : 0;
   int event = xppe_halt_flag();
   static const char *const labels[] = {"completed", "event", "section", "bound", "failed"};
@@ -497,12 +501,12 @@ static void make_run_diagnostics(int status, int method, int nout, const double 
                     : event ? XPPE_RUN_EVENT : xpplab_section_stopped ? XPPE_RUN_SECTION : XPPE_RUN_COMPLETED;
   run_info.samples = rows;
   run_info.event = event;
-  for (int i = 0; i < 8; ++i) json_number(values[i], settings[i]);
-  run_info.requested_end_time = settings[1];
+  for (int i = 0; i < SOLVER_TIME; ++i) json_number(values[i], settings[i]);
+  run_info.requested_end_time = settings[REQUESTED_END];
   run_info.solver_time = MyTime;
-  run_info.last_sample_time = rows ? my_browser.data[0][my_browser.iend - 1] : NAN;
-  json_number(values[8], run_info.solver_time);
-  json_number(values[9], run_info.last_sample_time);
+  run_info.last_sample_time = rows ? xpplab_last_sample_time : NAN;
+  json_number(values[SOLVER_TIME], run_info.solver_time);
+  json_number(values[LAST_SAMPLE], run_info.last_sample_time);
   if (status != BATCH_COMPLETE) {
     *p++ = '"';
     for (const unsigned char *s = (const unsigned char *)xpplab_batch_error; *s; ++s) {
@@ -525,9 +529,11 @@ static void make_run_diagnostics(int status, int method, int nout, const double 
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
            "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\"}",
-           labels[run_info.status], message, event, rows, values[0], values[1], values[8], values[9],
+           labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
+           values[SOLVER_TIME], values[LAST_SAMPLE],
            method >= 0 && method < (int)(sizeof methods / sizeof *methods) ? methods[method] : "unknown",
-           values[2], nout, values[3], values[4], values[5], values[6], values[7], backend, xppe_version());
+           values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
+           values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version());
   run_revision = xpplab_browser_revision;
 }
 
@@ -542,8 +548,11 @@ int xppe_run(void) {
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   const int method = METHOD, nout = NJMP, ordinary = !batch_range && !STOCH_FLAG;
-  const double settings[] = {T0, T0 + (DELTA_T < 0 ? -TEND : TEND),
-                             DELTA_T, TOLER, ATOLER, HMIN, HMAX, TRANS};
+  const double settings[] = {
+    [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
+    [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
+    [MIN_STEP] = HMIN, [MAX_STEP] = HMAX, [TRANSIENT] = TRANS
+  };
   xppe_begin_call();
   old_suppress = SuppressOut;
   SuppressOut = 1; /* keep the data in memory; write no output file */

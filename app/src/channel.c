@@ -325,12 +325,22 @@ static void serve(App *a, Client *c, const char *line) {
     app_status(a, "A Python client is connected");
   } else if (!strcmp(op, "command")) {
     size_t log0 = a->log_len, echo0 = a->echo.len;
+    unsigned serial = a->run_serial;
     char quiet[4] = "";
     json_str(line, "quiet", quiet, sizeof quiet);
     if (strcmp(quiet, "1") != 0) app_log(a, ">> %s", arg); /* not for the console */
     app_command(a, arg);
+    bool failed = has_error(a->log + log0, a->log_len >= log0 ? a->log_len - log0 : 0);
     puts_(c, "{\"ok\": ");
-    puts_(c, has_error(a->log + log0, a->log_len - log0) ? "false" : "true");
+    puts_(c, failed ? "false" : "true");
+    if (failed && serial != a->run_serial && a->eng) {
+      XppeRunInfo info;
+      const char *report = a->eng->api.xppe_run_diagnostics(&info);
+      if (report && (info.status == XPPE_RUN_BOUND || info.status == XPPE_RUN_FAILED)) {
+        puts_(c, ", \"diagnostics\": ");
+        puts_(c, report);
+      }
+    }
     puts_(c, ", \"log\": ");
     put_str(c, a->log + log0, a->log_len >= log0 ? a->log_len - log0 : 0);
     puts_(c, ", \"python\": ");

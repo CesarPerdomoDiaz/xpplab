@@ -1065,6 +1065,7 @@ void find_equilib_com(int com)
    failure. Carry the cause separately from the retained data. */
 char xpplab_batch_error[256];
 int xpplab_section_stopped;
+double xpplab_last_sample_time;
 static int batch_status;
 
 static void record_batch_error(int status, const char *reason, double t)
@@ -1169,6 +1170,7 @@ int batch_integrate_once()
 {
  batch_status = BATCH_COMPLETE;
  xpplab_section_stopped = 0;
+ xpplab_last_sample_time = NAN;
  xpplab_batch_error[0] = 0;
  xpplab_clear_halt_flag();
  if (dryrun){return BATCH_COMPLETE;}
@@ -1207,6 +1209,7 @@ int batch_integrate_once()
   if(fabs(MyTime)>=TRANS&&STORFLAG==1&&POIMAP==0)
     {
       storage[0][0]=(float)MyTime;
+      xpplab_last_sample_time=storage[0][0];
       extra(x,MyTime,NODE,NEQ);
       for(i=0;i<NEQ;i++)storage[1+i][0]=(float)x[i];
       storind=1;
@@ -2435,6 +2438,9 @@ poi:    for(i=0;i<NEQ;i++)oldx[i]=x[i];
 	   if((STORFLAG==1)&&(count!=0)&&(storind<MAXSTOR)&&!(fabs(*t)<TRANS))
 	   {
            if(animation_on_the_fly)on_the_fly(0);
+           /* Period output replaces xv[0] with an interval. tv still holds
+              the absolute time of the retained section crossing. */
+           xpplab_last_sample_time=tv;
            for(ieqn=0;ieqn<=NEQ;ieqn++)
 		 storage[ieqn][storind]=xv[ieqn];
 	    storind++;
@@ -2479,6 +2485,7 @@ void send_output(double *y,double t)
     for(i=0;i<NEQ;i++)
       storage[i+1][storind]=(float)yy[i];
     storage[0][storind]=(float)t;
+    xpplab_last_sample_time=storage[0][storind];
     storind++;
   }
 }

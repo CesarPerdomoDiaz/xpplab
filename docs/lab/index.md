@@ -56,6 +56,15 @@ To follow equilibria or periodic orbits as a parameter changes, open the
       </div>
       <canvas data-orbit aria-label="Phase portrait" aria-describedby="lab-phase" role="img"></canvas>
     </figure>
+    <figure data-cobweb hidden>
+      <figcaption>Map cobweb<span>Horizontal axis: current state. Vertical axis: next state. Dashed line: equal states.</span></figcaption>
+      <div class="lab-axes">
+        <label>First iteration <input data-web-start type="number" step="1" min="0" value="0"></label>
+        <label>Steps to show <input data-web-count type="number" step="1" min="1" max="64" value="12"></label>
+      </div>
+      <svg data-web-plot viewBox="0 0 320 320" role="img" aria-label="Map cobweb diagram" aria-describedby="web-readout"></svg>
+      <p id="web-readout" data-web-readout></p>
+    </figure>
   </div>
 </section>
 <link rel="stylesheet" href="assets/lab.css">
@@ -73,6 +82,12 @@ Choose **None** for the second time series to plot a single curve. With
 two or more outputs, you can also choose both axes of the phase portrait.
 Changing a plot redraws the saved trajectory. If you change a parameter
 and run the model again, the plots keep your selections.
+
+For a map with one state, the cobweb draws each measured return as a vertical
+step to $(x_n,x_{n+1})$ followed by a horizontal step to the diagonal.
+Set the first iteration and the number of steps to inspect early or late
+behavior. [One-dimensional maps laboratory](../learn/cobweb.md) ·
+[Introducción en español](../learn/es/mapas.md)
 
 ## Open your own model
 

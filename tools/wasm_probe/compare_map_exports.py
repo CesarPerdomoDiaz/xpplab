@@ -14,7 +14,7 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     for browser in ("chrome", "firefox"):
-        for case, rows in (("henon-20", 21), ("henon-100", 101), ("rotation-8000", 8001)):
+        for case, rows in (("henon-20", 21), ("henon-100", 101), ("rotation-8000", 8001), ("logistic-map-100", 101)):
             prefix = args.artifacts / f"{browser}-{case}"
             with xpplab.load(prefix.with_suffix(".ode")) as model:
                 native = model.run()

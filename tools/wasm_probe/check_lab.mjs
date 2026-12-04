@@ -6,8 +6,9 @@ import { checkFirstModel } from "./check_first_model.mjs";
 import { checkGeneLesson } from "./check_gene_lab.mjs";
 import { checkStationary } from "./check_stationary.mjs";
 import { checkMaps } from "./check_maps.mjs";
+import { checkCobweb } from "./check_cobweb.mjs";
 
-const [url, modules, artifacts] = process.argv.slice(2);
+const [url, modules, artifacts, scope] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
 const { source: axe } = require("axe-core");
@@ -40,6 +41,8 @@ for (const [name, engine, options, viewport] of [
     try {
         const page = await browser.newPage({ viewport, acceptDownloads: true });
         page.setDefaultTimeout(12000);
+        await checkCobweb(page, url, artifacts, name, downloadText);
+        if (scope === "cobweb") continue;
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
         const failures = [];

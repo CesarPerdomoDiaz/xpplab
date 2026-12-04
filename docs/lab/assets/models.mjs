@@ -17,6 +17,10 @@ export const MODELS = {
         parameters: { a: [1.4, -2, 2], b: [0.3, -1, 1] },
         equations: ["x(t+1)=1-a*x^2+y", "y(t+1)=b*x"],
     },
+    logistic_map: {
+        title: "Logistic map", kind: "map", states: { X: 0.1 }, parameters: { r: [2.5, 0, 4] },
+        equations: ["x(t+1)=r*x*(1-x)"],
+    },
     clock: {
         title: "Radial clock", states: { X: 0.5, Y: 0 }, parameters: { rate: [1, 0.1, 5] },
         equations: ["x'=rate*x*(1-x^2-y^2)-y", "y'=rate*y*(1-x^2-y^2)+x"],

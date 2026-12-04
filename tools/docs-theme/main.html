@@ -19,3 +19,19 @@
     </nav>
   </details>
 {% endblock %}
+
+{% block content %}
+  {{ super() }}
+  {% if config.extra.docs_version and page %}
+    {% set repo = "https://github.com/CesarPerdomoDiaz/xpplab" %}
+    {% set source = "tools/make_gallery.py" if page.file.src_uri in ["gallery/index.md", "gallery/xppaut.md"] else "docs/" ~ page.file.src_uri %}
+    <hr>
+    <p>
+      {% if "template=feedback.yml" not in page.content %}
+        Was this page helpful?
+        <a href="{{ repo }}/issues/new?{{ dict(template='feedback.yml', title='Docs: ' ~ page.title, feedback='About ' ~ page.canonical_url ~ '\n\n') | urlencode }}">Give feedback</a> ·
+      {% endif %}
+      <a href="{{ repo }}/blob/v{{ config.extra.docs_version }}/{{ source }}">View archived source</a>
+    </p>
+  {% endif %}
+{% endblock %}

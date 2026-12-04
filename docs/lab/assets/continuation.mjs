@@ -1,5 +1,7 @@
 import { lessons, restart, validateRequest } from "./continuation-models.mjs";
 import { diagram, fmt, orbit, stability } from "./continuation-plot.mjs";
+import { scalarExample, scalarModel, scalarNumerics } from "./continuation-scalar.mjs";
+import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
 
 const panel = document.querySelector(".continuation-lab");
 const get = selector => panel.querySelector(selector);
@@ -8,13 +10,15 @@ const status = get("[role=status]"), results = get("#auto-results");
 const sample = get("[data-sample]"), special = get("[data-special]"), variable = get("[data-variable]");
 const orbitVariable = get("[data-orbit-variable]"), restartButton = get("[data-restart]");
 let active, timer, result;
+let scalarSource = scalarExample;
 
 function options(select, choices) {
     select.replaceChildren(...choices.map(([value, name]) => new Option(name, value)));
 }
-function selectedModel() { return lessons[controls.model.value]; }
 function readSettings() {
     return { model: controls.model.value, parameter: controls.parameter.value,
+        ...(controls.model.value === "scalar" ? { source: scalarSource,
+            lower: controls.lower.valueAsNumber, upper: controls.upper.valueAsNumber } : {}),
         seed: Number(controls.seed.value), limit: controls.limit.valueAsNumber,
         step: controls.step.value === "" ? null : Number(controls.step.value), hopf: 0, doubling: 0 };
 }
@@ -24,39 +28,86 @@ function clearResult() {
     status.textContent = "Choose a lesson and continue its equilibria.";
 }
 function changeModel() {
-    const model = selectedModel();
+    clearResult();
+    const scalar = controls.model.value === "scalar";
+    get("[data-scalar]").hidden = get("[data-scalar]").disabled = !scalar;
+    get("#lesson-guide").textContent = scalar ? "Edit the equation or import your file. Newton solves for the equilibrium nearest the initial state. Continue in either direction and inspect the state and stability on each side of a fold." : lessons[controls.model.value].instructions;
+    let model;
+    try { model = scalar ? scalarModel(controls.source.value) : lessons[controls.model.value]; }
+    catch (error) { options(controls.parameter, []); status.textContent = error.message; return; }
     options(controls.parameter, model.parameters.map(p => [p, p]));
     options(controls.seed, (model.seeds ?? ["Model's equilibrium (Newton solve)"]).map((name, i) => [i, name]));
     controls.limit.value = controls.limit.max = model.max;
     options(controls.step, model.steps?.map(step => [step, String(step)]) ?? [["", "Model default"]]);
-    get("#lesson-guide").textContent = model.instructions;
-    clearResult();
 }
-options(controls.model, Object.entries(lessons).map(([id, model]) => [id, model.title]));
+controls.source.value = scalarExample;
+options(controls.model, [...Object.entries(lessons).map(([id, model]) => [id, model.title]), ["scalar", "Your scalar model"]]);
 const linked = new URL(location.href).searchParams.get("lesson");
-if (Object.hasOwn(lessons, linked)) controls.model.value = linked;
+if (Object.hasOwn(lessons, linked) || linked === "scalar") controls.model.value = linked;
 changeModel();
 controls.model.addEventListener("change", changeModel);
-for (const input of [controls.seed, controls.limit, controls.parameter, controls.step]) input.addEventListener("change", clearResult);
+controls.source.oninput = () => {
+    const { parameter, step, limit } = readSettings();
+    scalarSource = controls.source.value;
+    changeModel();
+    if ([...controls.parameter.options].some(o => o.value === parameter)) controls.parameter.value = parameter;
+    if (step !== null) controls.step.value = String(step);
+    if (Number.isFinite(limit)) controls.limit.value = limit;
+};
+for (const input of [controls.seed, controls.limit, controls.parameter, controls.step, controls.lower, controls.upper])
+    input.addEventListener("input", clearResult);
+
+async function loadFile(input, size, accept) {
+    const file = input.files[0];
+    if (!file) return;
+    stop();
+    clearResult();
+    try {
+        if (file.size > size) throw Error("File exceeds the " + size / 1024 + " KiB limit.");
+        const text = await file.text();
+        if (input.files[0] !== file || active) return;
+        accept(text);
+    } catch (error) { status.textContent = error.message; }
+    finally { input.value = ""; }
+}
+controls.modelFile.onchange = () => loadFile(controls.modelFile, 4096, source => {
+    controls.source.value = scalarSource = source;
+    changeModel();
+});
+controls.analysisFile.onchange = () => loadFile(controls.analysisFile, 65536, text => {
+    const { saved, settings } = readAnalysis(text);
+    controls.model.value = settings.model;
+    if (settings.model === "scalar") {
+        controls.source.value = scalarSource = settings.source;
+        controls.lower.value = settings.lower;
+        controls.upper.value = settings.upper;
+    }
+    changeModel();
+    controls.parameter.value = settings.parameter;
+    controls.seed.value = settings.seed;
+    controls.step.value = settings.step ?? "";
+    controls.limit.value = settings.limit;
+    compute(settings, saved);
+});
 
 function stop() {
     clearTimeout(timer);
     active?.terminate();
     active = null;
-    for (const element of form.querySelectorAll("input,select,button")) element.disabled = false;
+    for (const element of form.querySelectorAll("input,select,textarea,button")) element.disabled = false;
     get("[data-cancel]").disabled = true;
     restartButton.disabled = false;
 }
 get("[data-cancel]").onclick = () => { stop(); status.textContent = "Continuation cancelled."; };
 window.addEventListener("pagehide", stop);
 
-function compute(settings) {
+function compute(settings, saved = null) {
     try {
-        validateRequest(settings);
+        const model = validateRequest(settings);
         const worker = new Worker(new URL("./continuation-worker.mjs", import.meta.url), { type: "module" });
         active = worker;
         const previousCount = (settings.hopf && result) ? result.points.length : 0;
-        for (const element of form.querySelectorAll("input,select,button")) element.disabled = true;
+        for (const element of form.querySelectorAll("input,select,textarea,button")) element.disabled = true;
         get("[data-cancel]").disabled = false;
         restartButton.disabled = true;
         status.textContent = "Computing continuation…";
@@ -70,9 +121,13 @@ function compute(settings) {
         worker.onmessage = ({ data }) => {
             if (worker !== active) return;
             if (data.error) { fail(data.error); return; }
+            const completed = { ...data, settings, model };
+            try { if (saved) verifyReplay(saved, analysis(completed)); }
+            catch (error) { fail(error.message); return; }
             stop();
-            result = { ...data, settings };
+            result = completed;
             showResult(previousCount);
+            if (saved) status.textContent += " Saved analysis reproduced.";
         };
         worker.postMessage(settings);
     } catch (error) {
@@ -90,14 +145,15 @@ function pointName(p) {
 function showResult(firstNew) {
     results.hidden = false;
     const { points, equilibrium, settings } = result;
-    const vars = lessons[settings.model].variables;
+    const vars = result.model.variables;
     get("[data-seed]").textContent = "Starting equilibrium: " + vars.map((v, i) => v + " = " + fmt(equilibrium.state[i])).join(", ") +
-        ". Jacobian eigenvalues: " + equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + ".";
-    options(variable, vars.map((name, i) => [i, name]));
+        ". Jacobian eigenvalues: " + equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + "." +
+        (equilibrium.residual !== undefined ? " Absolute residual: " + fmt(equilibrium.residual) + "." : "");
+    options(variable, [...vars.map((name, i) => [i, name]), ...(points.some(p => p.periodic) ? [["period", "Period"]] : [])]);
+    options(get("[data-branch]"), [["", "All branches"], ...[...new Set(points.map(p => p.branch))].map(id => [id, "Branch " + id])]);
     options(orbitVariable, vars.map((name, i) => [i, name]));
     if (settings.doubling) orbitVariable.value = "2";
-    options(sample, points.map((p, i) => [i, pointName(p)]));
-    options(special, [["", "Choose a saved point"], ...points.flatMap((p, i) => p.label ? [[i, pointName(p)]] : [])]);
+    filterSamples();
     const next = points.findIndex((p, i) => i >= firstNew && restart(p, points, settings));
     const crossing = points.findIndex((p, i) => i >= firstNew && ["LP", "TR"].includes(p.type));
     sample.value = String(next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1);
@@ -106,18 +162,30 @@ function showResult(firstNew) {
         (branches === 1 ? " branch." : " branches.") + " Choose a sample to inspect.";
     showPoint();
 }
+function visible(point) {
+    const branch = get("[data-branch]").value;
+    return (!branch || String(point.branch) === branch) && (variable.value !== "period" || point.periodic);
+}
+function filterSamples() {
+    const current = sample.value;
+    const rows = result.points.map((p, i) => [i, p]).filter(([, p]) => visible(p));
+    options(sample, rows.map(([i, p]) => [i, pointName(p)]));
+    options(special, [["", "Choose a saved point"], ...rows.filter(([, p]) => p.label).map(([i, p]) => [i, pointName(p)])]);
+    if (rows.some(([i]) => String(i) === current)) sample.value = current;
+}
 function complex(re, im) {
     if (!Number.isFinite(re) || !Number.isFinite(im)) return "unmeasured";
     return fmt(re) + (im < 0 ? " − " : " + ") + fmt(Math.abs(im)) + "i";
 }
 function showPoint() {
     const { points, settings, orbits } = result;
-    const vars = lessons[settings.model].variables;
+    const vars = result.model.variables;
     const index = Number(sample.value), p = points[index];
-    const axis = Number(variable.value), state = stability(p);
+    const period = variable.value === "period", axis = period ? 0 : Number(variable.value), state = stability(p);
     special.value = p.label ? sample.value : "";
-    diagram(get("[data-diagram]"), points, index, axis);
-    get("[data-diagram-caption]").textContent = vars[axis] + " versus " + settings.parameter;
+    const shown = points.filter(visible);
+    diagram(get("[data-diagram]"), shown, shown.indexOf(p), axis, period);
+    get("[data-diagram-caption]").textContent = (period ? "Period" : vars[axis]) + " versus " + settings.parameter;
     const amplitude = p.periodic ? ", " + vars[axis] + " minimum " + fmt(p.low[axis]) + ", maximum " + fmt(p.high[axis]) + ", period " + fmt(p.period) :
         ", " + vars[axis] + " = " + fmt(p.high[axis]);
     get("[data-detail]").textContent = pointName(p) + ". " + (p.periodic ? "Periodic orbit" : "Equilibrium") + amplitude +
@@ -139,13 +207,15 @@ function showPoint() {
 }
 function reproduction(point) {
     const { settings: s, points } = result;
-    const model = lessons[s.model];
-    const desktop = ["auto set nmax=" + s.limit + (s.step ? " ds=" + s.step : "")];
+    const model = result.model;
+    const values = s.model === "scalar" ? scalarNumerics(s) : s.step ? { DS: s.step } : {};
+    const numerics = Object.entries({ NMAX: s.limit, ...values }).map(([key, value]) => key.toLowerCase() + "=" + value);
+    const desktop = ["auto set " + numerics.join(" ")];
     const python = ["import xpplab as xs", 'm = xs.load("' + s.model + '.ode")'];
     if (model.set) { desktop.push("use " + model.set); python.push('m.apply_set("' + model.set + '")'); }
     if (s.seed) { desktop.push("set x=0.4"); python.push("m.set(x=0.4)"); }
     desktop.push("auto steady " + s.parameter);
-    python.push('steady = m.auto.equilibria("' + s.parameter + '", nmax=' + s.limit + (s.step ? ", ds=" + s.step : "") + ')');
+    python.push('steady = m.auto.equilibria("' + s.parameter + '", ' + numerics.join(", ") + ')');
     if (s.hopf) {
         desktop.push("auto from " + s.hopf + " periodic");
         python.push('primary = m.auto.continue_from(steady.first("HB"), "periodic")');
@@ -164,7 +234,17 @@ function reproduction(point) {
     get("[data-python]").textContent = python.join("\n");
 }
 special.onchange = () => { if (special.value !== "") { sample.value = special.value; showPoint(); } };
-for (const select of [sample, variable, orbitVariable]) select.onchange = showPoint;
+for (const select of [sample, orbitVariable]) select.onchange = showPoint;
+variable.onchange = () => {
+    if (!result.points.some(visible)) get("[data-branch]").value = "";
+    filterSamples();
+    showPoint();
+};
+get("[data-branch]").onchange = () => {
+    if (!result.points.some(visible)) variable.value = "0";
+    filterSamples();
+    showPoint();
+};
 restartButton.onclick = () => {
     const p = result.points[Number(sample.value)], action = restart(p, result.points, result.settings);
     if (action) compute({ ...result.settings, [action]: p.label });
@@ -173,9 +253,11 @@ restartButton.onclick = () => {
 function asCsv(rows) { return rows.map(row => row.join(",")).join("\n") + "\n"; }
 function download(kind) {
     const { points, settings, equilibrium, numerics, source, orbits } = result;
-    const model = lessons[settings.model], vars = model.variables;
+    const model = result.model, vars = model.variables;
     let suffix, text, mime;
     if (kind === "model") { suffix = ".ode"; text = source; mime = "text/plain"; }
+    if (kind === "analysis") { suffix = "-analysis.json"; text = JSON.stringify(analysis(result), null, 2) + "\n"; mime = "application/json"; }
+    if (kind === "python") { suffix = "-replay.py"; text = get("[data-python]").textContent + "\n"; mime = "text/plain"; }
     if (kind === "settings") {
         suffix = "-settings.json"; mime = "application/json";
         text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium }, null, 2) + "\n";

@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 
 import numpy as np
 import pytest
@@ -25,3 +27,25 @@ def test_spring_study_recovers_stiffness_and_predicts_held_out_release(tmp_path)
     assert condition(singular["low_amplitude"]) > 50 * condition(singular["combined"])
     for name, checksum in record["sha256"].items():
         assert hashlib.sha256((tmp_path / name).read_bytes()).hexdigest() == checksum
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git provenance check")
+def test_spring_study_records_only_tracked_unchanged_sources(tmp_path):
+    pytest.importorskip("scipy")
+    pytest.importorskip("matplotlib")
+    script = Path(__file__).resolve().parents[2] / "examples/studies/nonlinear-spring/study.py"
+    revision = runpy.run_path(str(script))["source_revision"]
+    git = ["git", "-C", str(tmp_path)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "--allow-empty", "-qm", "empty"], check=True)
+    for name in ("study.py", "spring.ode"):
+        shutil.copyfile(script.with_name(name), tmp_path / name)
+    assert revision(tmp_path) is None
+    subprocess.run([*git, "add", "study.py", "spring.ode"], check=True)
+    subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "study"], check=True)
+    assert revision(tmp_path) == subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    with (tmp_path / "spring.ode").open("a") as out:
+        out.write("# modified input\n")
+    assert revision(tmp_path) is None

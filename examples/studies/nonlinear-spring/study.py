@@ -48,6 +48,23 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def source_revision(directory):
+    """Identify a checkout only when it tracks these exact study inputs."""
+    if not shutil.which("git"):
+        return None
+    git = ["git", "-C", str(directory)]
+    paths = ["study.py", "spring.ode"]
+    head = subprocess.run([*git, "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
+    if head.returncode:
+        return None
+    revision = head.stdout.strip()
+    tracked = subprocess.run([*git, "ls-files", "--error-unmatch", "--", *paths], capture_output=True)
+    if tracked.returncode:
+        return None
+    same = subprocess.run([*git, "diff", "--quiet", revision, "--", *paths], capture_output=True)
+    return revision if same.returncode == 0 else None
+
+
 def study(output, noise_std, seed):
     if not np.isfinite(noise_std) or noise_std < 0:
         raise ValueError("noise standard deviation must be finite and nonnegative")
@@ -95,11 +112,9 @@ def study(output, noise_std, seed):
     error.set(xlabel="Time (s)", ylabel="Residual (m)")
     fig.savefig(output / "fit.png", dpi=160)
     plt.close(fig)
-    run = subprocess.run(["git", "-C", str(MODEL.parent), "rev-parse", "HEAD"],
-                         capture_output=True, text=True) if shutil.which("git") else None
     record = {
         "schema": 1, "model": source.name, "script": Path(__file__).name,
-        "source_checkout": run.stdout.strip() if run and run.returncode == 0 else None,
+        "source_checkout": source_revision(MODEL.parent),
         "engine_sha256": digest(xs.find_engine_library()),
         "software": {"xpplab": xs.__version__, "python": platform.python_version(),
                      "numpy": np.__version__, "scipy": scipy.__version__, "matplotlib": matplotlib.__version__},

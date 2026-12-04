@@ -44,6 +44,12 @@ with tempfile.TemporaryDirectory() as t:
     check(native.returncode == 3 and "X out of bounds" in native.stdout + native.stderr
           and len(tokens(tmp / "prefix.dat")) == 3,
           "headless solver preserves its finite prefix and returns incomplete status")
+    (tmp / "continue.ode").write_text("x'=1\n@ total=.2,dt=.1,bound=.35\ndone\n")
+    again = run(["continue.ode", "--keep-going", "-c", "run", "-c", "export before.csv",
+                 "-c", "continue 1", "-c", "export after.csv"], tmp)
+    check(again.returncode != 0 and "Integration incomplete" in again.stdout + again.stderr
+          and (tmp / "before.csv").read_bytes() == (tmp / "after.csv").read_bytes(),
+          "a failed continuation restores the complete prior trajectory")
     if sys.platform.startswith("linux") and Path("/dev/full").exists():
         r = run([str(examples / "lecar.ode"), "-c", "save /dev/full"], tmp)
         check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr),

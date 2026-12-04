@@ -1254,7 +1254,9 @@ static bool continue_run(App *a, double more) {
       if (SDL_strcasecmp(old.names[j], a->vars[i]) == 0)
         a->eng->api.xppe_set_number(a->vars[i], old.cols[j][old.nrows - 1]);
   a->keep_curves = false;
-  if (!run(a)) {
+  bool completed = run(a);
+  if (!completed) {
+    free_traj(&a->traj);
     a->traj = old;
     a->have_traj = true;
   } else {
@@ -1284,7 +1286,7 @@ static bool continue_run(App *a, double more) {
   for (i = 0; i < a->nvars; i++) a->eng->api.xppe_set_number(a->vars[i], ic_saved[i]);
   free(ic_saved);
   app_refresh_values(a);
-  return true;
+  return completed;
 }
 
 bool app_continue(App *a, double more) {

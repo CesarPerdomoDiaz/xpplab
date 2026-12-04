@@ -10,8 +10,8 @@ reference for every supported opcode, parameter and stored trajectory.
 The optional batch driver takes an ordinary source file and a declared
 parameter. With NumPy and the checkout's Python package on your Python
 path, build the isolated probe and run it against the bundled damped
-oscillator on Linux or MinGW Windows. Supply the executable's `.exe` suffix
-on Windows.
+oscillator on Linux, macOS or MinGW Windows. Use `--compiler clang` on macOS
+and supply the executable's `.exe` suffix on Windows.
 
 ```sh
 cmake -S tools/compiled_rhs -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -40,9 +40,9 @@ Each of the three stiffness values used 20,000 compiled calls and returned
 5,001 rows matching the interpreter. The small model showed no end-to-end
 speed benefit once compilation and the reference trials were included.
 The tests also check the closed-form damped displacement and the compiler
-and opcode fallbacks. macOS still requires a portable replacement for
-GNU's link-time wrapping. The shipped desktop and Python interfaces use
-the interpreter.
+and opcode fallbacks. The CI matrix applies these checks to each platform.
+On macOS the probe loads a temporary dynamic library and reports peak
+resident memory in KiB using the byte count from `getrusage`.
 
 ## Arithmetic probe
 
@@ -54,8 +54,11 @@ of a zero divisor with `2.23E-15`. A second workload adds a nonlinear
 local decay and a time-dependent rational forcing term. A scalar fixture
 checks the zero-divisor case separately. The generated kernel reads the current gain
 without recompiling. The interpreter remains the default for all normal
-builds. The probe uses the GNU linker wrap option, currently supported by
-this target on Windows and Linux.
+builds. In the probe process, the ordinary XPPAUT vector-field callback is
+verified after model loading, then switched to a dispatch function. Both
+`xppe_rhs` samples and RK4 stages use that callback. The interpreted trials
+call the original field directly, and compiled trials count calls to the
+generated evaluator.
 
 ```sh
 cmake -S tools/compiled_rhs -B build/rhs -G Ninja -DCMAKE_BUILD_TYPE=Release

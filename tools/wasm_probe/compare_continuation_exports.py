@@ -23,6 +23,26 @@ def compare_events(native, exported, kind, par, tolerance):
     np.testing.assert_allclose(observed, [p.value for p in points], atol=tolerance, rtol=0)
 
 
+def compare_scalar(directory, browser):
+    source = directory / f"{browser}-scalar.ode"
+    saved = json.loads((directory / f"{browser}-scalar-analysis.json").read_text())
+    assert source.read_bytes().decode("ascii") == saved["source"]
+    with xpplab.load(source) as model:
+        eq = model.equilibrium()
+        np.testing.assert_allclose(eq["q"], -0.3, atol=1e-7)
+        settings = {k.lower(): v for k, v in saved["numerics"].items()}
+        native = model.auto.equilibria("a", **settings)
+        observed = rows(directory, browser, "fold", "scalar")
+        compare_events(native, observed, "LP", "a", 1e-6)
+        np.testing.assert_allclose([float(p["min_Q"]) for p in observed],
+                                   [p.u0["Q"] for p in native], atol=1e-5, rtol=0)
+        np.testing.assert_allclose([float(p["a"]) for p in observed],
+                                   [p.value for p in native], atol=1e-5, rtol=0)
+        for i, (p, exported) in enumerate(zip(native, observed)):
+            if i and p.type != "LP":
+                assert exported["stability"] == ("stable" if abs(p.multipliers[0]) < 1 else "unstable")
+
+
 def compare(directory, browser, key):
     canonical = (ROOT / "engine/xppaut/ode/lecar.ode" if key == "lecar" else
                  ROOT / f"tools/wasm_probe/fixtures/{key}.ode")
@@ -60,6 +80,8 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     for browser in ("chrome", "firefox"):
+        compare_scalar(args.artifacts, browser)
+        print(f"{browser}: imported scalar fold coordinates, both arms and stability matched native continuation")
         for key in ("saddle_node", "hopf", "lecar", "period_doubling", "torus"):
             compare(args.artifacts, browser, key)
             print(f"{browser}: {key} model and physical events matched native continuation")

@@ -8,6 +8,16 @@ an equilibrium and offers the branch restarts qualified for that model.
   <form class="lab-controls" id="continuation-form">
     <label for="auto-model">Lesson</label><select id="auto-model" name="model"></select>
     <p id="lesson-guide"></p>
+    <fieldset data-scalar aria-label="Imported scalar model" hidden disabled>
+      <label for="auto-source">Scalar model source (.ode)</label>
+      <textarea id="auto-source" name="source" rows="5" maxlength="4096" spellcheck="false"></textarea>
+      <p>Use one state (x, y, z, u, v, w or q), its <code>init</code> value, and up to four <code>par</code> names from a, b, c, k, r, mu, alpha, beta, gain and bias. The right-hand side accepts decimal constants, parentheses, sums, products, differences and integer powers 1–4. End with <code>done</code>. Lines beginning with # are comments.</p>
+      <label>Open scalar .ode <input name="modelFile" type="file" accept=".ode,text/plain"></label>
+      <div class="lab-fields">
+        <label>Lower parameter bound <input name="lower" type="number" step="any" min="-1000" max="1000" value="-0.5"></label>
+        <label>Upper parameter bound <input name="upper" type="number" step="any" min="-1000" max="1000" value="0.5"></label>
+      </div>
+    </fieldset>
     <div class="lab-fields">
       <div><label for="auto-par">Continuation parameter</label><select id="auto-par" name="parameter"></select></div>
       <div><label for="auto-init">Starting equilibrium</label><select id="auto-init" name="seed"></select></div>
@@ -21,12 +31,14 @@ an equilibrium and offers the branch restarts qualified for that model.
       <button type="submit" class="md-button md-button--primary">Continue equilibria</button>
       <button type="button" class="md-button" data-cancel disabled>Cancel</button>
     </div>
+    <label>Reopen saved analysis <input name="analysisFile" type="file" accept=".json,application/json"></label>
   </form>
   <p role="status" aria-live="polite">Choose a lesson and continue its equilibria.</p>
   <div id="auto-results" hidden>
     <h2>Branch diagram</h2>
     <p data-seed></p>
     <label for="auto-variable">Diagram variable</label><select id="auto-variable" data-variable></select>
+    <label for="auto-branch">Visible branch</label><select id="auto-branch" data-branch></select>
     <figure><figcaption data-diagram-caption></figcaption><svg data-diagram role="img" aria-label="Bifurcation diagram"></svg></figure>
     <p>Solid curves show stable samples, dashed curves show unstable samples and dotted curves have unknown or marginal stability. Periodic curves show the maximum and minimum over a cycle. The numbers identify saved points.</p>
     <div class="lab-fields">
@@ -46,6 +58,8 @@ an equilibrium and offers the branch restarts qualified for that model.
     <div class="lab-actions">
       <button class="md-button" data-download="model">Download model</button>
       <button class="md-button" data-download="settings">Export settings JSON</button>
+      <button class="md-button" data-download="analysis">Save replayable analysis</button>
+      <button class="md-button" data-download="python">Download Python workflow</button>
       <button class="md-button" data-download="diagram">Export diagram CSV</button>
     </div>
     <details><summary>Desktop workflow</summary><p>Open the downloaded model and enter these commands in the command window. Select the corresponding physical point if the desktop build assigns a different label.</p><pre data-desktop></pre></details>

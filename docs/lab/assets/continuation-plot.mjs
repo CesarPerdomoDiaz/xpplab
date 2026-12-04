@@ -53,9 +53,10 @@ function axes(svg, xs, ys) {
     return { x, y };
 }
 
-export function diagram(svg, points, index, variable) {
-    const { x, y } = axes(svg, points.map(p => p.parameter), points.flatMap(p => [p.low[variable], p.high[variable]]));
-    for (const field of ["high", "low"]) {
+export function diagram(svg, points, index, variable, period = false) {
+    const value = (p, field) => period ? p.period : p[field][variable];
+    const { x, y } = axes(svg, points.map(p => p.parameter), points.flatMap(p => [value(p, "low"), value(p, "high")]));
+    for (const field of period ? ["high"] : ["high", "low"]) {
         let path = "", lastStyle = "", previous;
         function flush() { if (path) append(svg, "path", { d: path, class: "branch " + lastStyle }); path = ""; }
         for (const p of points) {
@@ -64,21 +65,21 @@ export function diagram(svg, points, index, variable) {
                 if (style !== lastStyle || !path) {
                     flush();
                     lastStyle = style;
-                    path = "M" + x(previous.parameter) + " " + y(previous[field][variable]);
+                    path = "M" + x(previous.parameter) + " " + y(value(previous, field));
                 }
-                path += "L" + x(p.parameter) + " " + y(p[field][variable]);
+                path += "L" + x(p.parameter) + " " + y(value(p, field));
             } else flush();
             previous = p;
         }
         flush();
     }
     for (const p of points.filter(p => p.label)) {
-        const cx = x(p.parameter), cy = y(p.high[variable]);
+        const cx = x(p.parameter), cy = y(value(p, "high"));
         append(svg, "circle", { cx, cy, r: 3, class: "marker" });
         append(svg, "text", { x: cx + 4, y: cy - 5 }, p.label);
     }
     const p = points[index];
-    append(svg, "circle", { cx: x(p.parameter), cy: y(p.high[variable]), r: 7, class: "selection" });
+    append(svg, "circle", { cx: x(p.parameter), cy: y(value(p, "high")), r: 7, class: "selection" });
 }
 
 export function orbit(svg, cols, variable) {

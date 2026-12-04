@@ -114,6 +114,17 @@ for (const [name, engine, options, viewport] of [
             await run(panel.getByRole("button", { name: "Continue periodic orbits from HB" }));
             const diagram = parseCsv(await download("diagram", "primary")), cycles = diagram.filter(p => p.branch < 0);
             assert.ok(cycles.length > 5);
+            if (id === "hopf") {
+                await panel.getByLabel("Diagram variable").selectOption("period");
+                assert.equal(await sample.locator("option").count(), cycles.length);
+                assert.match(await panel.locator("[data-diagram-caption]").textContent(), /Period versus a/);
+                await panel.getByLabel("Visible branch").selectOption(String(steady[0].branch));
+                assert.equal(await sample.locator("option").count(), steady.length);
+                await panel.getByLabel("Visible branch").selectOption("");
+                const hbAnalysis = await download("analysis");
+                await panel.getByLabel("Reopen saved analysis").setInputFiles({ name: "hopf.json", mimeType: "application/json", buffer: Buffer.from(hbAnalysis) });
+                await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+            }
             const first = cycles[0];
             assert.equal(first.stability, "unknown");
             assert.ok(Number.isNaN(first.spectrum_real_1));
@@ -215,7 +226,47 @@ for (const [name, engine, options, viewport] of [
         assert.match(await rejectRequest({ ...request, numericOptions: {} }), /Unsupported continuation option/);
         assert.match(await rejectRequest({ ...request, hopf: 99 }), /restart is unavailable/);
         assert.match(await rejectRequest({ ...request, model: "torus", hopf: 2, doubling: 4 }), /Unsupported restart/);
+        await model.selectOption("scalar");
+        const source = "# Shifted fold\r\npar a=-.16,b=.1\r\nq'=a+(q-b)^2\r\ninit q=-.25\r\ndone\r\n";
+        const file = (name, value) => ({ name, mimeType: "text/plain", buffer: Buffer.from(value) });
+        await panel.getByLabel("Open scalar .ode").setInputFiles(file("example.ode", source));
+        await page.waitForFunction(() => document.querySelector("#auto-source").value.includes("q'"));
+        await panel.getByLabel("Lower parameter bound").fill("-0.32");
+        await panel.getByLabel("Upper parameter bound").fill("0.24");
+        await run(go);
+        const foldRows = parseCsv(await download("diagram", "fold"));
+        const fold = foldRows.find(p => p.type === "LP");
+        near(fold.a, 0, 1e-6);
+        near(fold.min_Q, 0.1, 1e-5);
+        assert.equal(fold.stability, "marginal");
+        for (const p of foldRows) {
+            near(p.a, -((p.min_Q - 0.1) ** 2), 1e-6);
+            if (Math.abs(p.min_Q - 0.1) > 0.001) assert.equal(p.stability, p.min_Q < 0.1 ? "stable" : "unstable");
+        }
+        assert.ok(foldRows.some(p => p.min_Q > 0.2) && foldRows.some(p => p.min_Q < -0.2));
+        assert.equal(await download("model"), source);
+        await download("python");
+        const saved = await download("analysis"), record = JSON.parse(saved);
+        assert.deepEqual(record.initial, { Q: -0.25 });
+        assert.match(record.engineSha256, /^[0-9a-f]{64}$/);
+        assert.equal(record.numerics.PARMIN, -0.32);
+        assert.ok(await panel.locator("[data-restart]").isHidden());
+        await panel.getByLabel("Continuation parameter").selectOption("b");
+        await run(go);
+        for (const p of parseCsv(await download("diagram", "translation"))) near(p.min_Q, p.b - 0.4, 1e-6);
+        const open = panel.getByLabel("Reopen saved analysis");
+        await open.setInputFiles(file("altered.json", JSON.stringify({ ...record, engineSha256: "0".repeat(64) })));
+        await status.filter({ hasText: "different WebAssembly engine revision" }).waitFor();
+        await open.setInputFiles(file("fold.json", saved));
+        await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+        assert.deepEqual(parseCsv(await download("diagram", "replay")), foldRows);
+        const scalar = { ...record.request, source };
+        assert.match(await rejectRequest({ ...scalar, upper: -0.25 }), /bounds/);
+        assert.match(await rejectRequest({ ...scalar, hopf: 1 }), /Unsupported restart/);
+        for (const equation of ["q'=sin(q)", "q'=t+q", "q'=a\ny'=1", "@ total=1\nq'=a", "q'=q^99"]) {
+            assert.ok(await rejectRequest({ ...scalar, source: source.replace("q'=a+(q-b)^2", equation) }));
+        }
         assert.deepEqual(errors, []);
-        console.log(name + " passed five continuation lessons, diagram and orbit CSV, restart scope, cancellation and accessibility.");
+        console.log(name + " passed five continuation lessons, scalar import, physical folds, analysis replay, exports, cancellation and accessibility.");
     } finally { await browser.close(); }
 }

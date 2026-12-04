@@ -162,7 +162,9 @@ offers only the selected model's qualified parameters, seeds and restarts.
 Each computation starts a fresh worker with an in-memory filesystem and a
 128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
 with their original settings and validates the selected label and point
-type. The worker accepts only fixed lesson identifiers. Cancelling or
+type. The worker accepts the five bundled lessons and one-dimensional
+autonomous polynomial models through a restricted declaration reader. It checks
+the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
 
 The point selector provides the diagram values, extrema and spectra using
@@ -178,7 +180,29 @@ mode is clearly unstable. The cycle classification excludes the neutral
 phase multiplier. Download the raw spectra
 and inspect neighboring samples when a classification is sensitive.
 
-The public-interface acceptance suite runs all five lessons in Chrome and
+### Import and reproduce a scalar analysis
+
+Select **Your scalar model** in the [bifurcation laboratory](../lab/continuation.md).
+Paste or upload a scalar polynomial model. The source editor lists the accepted
+state and parameter names. The import limit is 4 KiB, four parameters, 64
+expression tokens and eight levels of parentheses. Each run follows one
+equilibrium branch for at most 100 samples. Newton must produce a finite
+equilibrium with an absolute right-hand-side residual of at most $10^{-7}$.
+
+The starter model uses $x'=a+(x-b)^2$. Predict the two equilibria at
+$a=-0.16$, $b=0.1$. Continue in `a` and inspect the LP near $(a,x)=(0,0.1)$.
+Choose ordinary samples on both sides. The derivative $2(x-b)$ changes sign
+at the fold. Then vary `b` at fixed `a` and inspect the translation of the
+lower branch. Try a different initial guess to start on the upper branch.
+
+**Save replayable analysis** records the source, initial state, parameter
+values, effective AUTO numerics, ordered restart points and SHA-256 digest
+of the WebAssembly binary that ran. **Reopen saved analysis** computes the
+diagram again and checks those fields before displaying it. To reproduce it
+with native XPPAUT, save the model and the Python workflow in one directory
+and run the script with XPP Lab installed.
+
+The public-interface acceptance suite runs all five lessons and the imported fold in Chrome and
 Firefox and checks the exported numeric data, positive and negative controls,
 bounded requests, cancellation and keyboard operation. A native Python
 replay compares physical event locations and branch periods across both

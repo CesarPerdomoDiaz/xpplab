@@ -1,5 +1,7 @@
 # Build a first model
 
+[Primera simulación en español](es/primera-simulacion.md){ lang=es hreflang=es }
+
 The logistic growth model has one state, population \(x\), a growth rate \(r\) and a
 carrying capacity \(K\). Its equation is
 \(\dot x = r x (1-x/K)\).

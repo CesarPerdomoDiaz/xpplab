@@ -1,0 +1,36 @@
+{% extends "main.html" %}
+
+{% macro list_pages(items) %}
+  <ul>
+    {% for item in items if item != page %}
+      <li>
+        {% if item.is_section %}
+          <strong>{{ item.title }}</strong>
+          {{ list_pages(item.children) }}
+        {% else %}
+          <a href="{{ item.url | url }}">{{ item.title }}</a>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% block content %}
+  {% set index %}
+    <nav aria-label="Documentation sections">
+      <ul>
+        {% for section in nav if section.is_section %}
+          <li><a href="#section-{{ loop.index }}">{{ section.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    <nav aria-label="All documentation pages">
+      {% for section in nav if section.is_section %}
+        <h2 id="section-{{ loop.index }}">{{ section.title }}</h2>
+        {{ list_pages(section.children) }}
+      {% endfor %}
+      {{ list_pages(nav.items | rejectattr("is_section")) }}
+    </nav>
+  {% endset %}
+  {{ super() | replace("<!-- documentation index -->", index) }}
+{% endblock %}

@@ -15,11 +15,15 @@ const { source: axe } = require("axe-core");
 await fs.mkdir(artifacts, { recursive: true });
 
 async function setPalette(page, scheme) {
-    await page.locator("body").evaluate(async (body, value) => {
-        body.setAttribute("data-md-color-scheme", value);
-        // Wait until the site's palette transitions finish before measuring contrast.
+    await page.locator("#xpplab-browser").evaluate(async (panel, value) => {
+        document.body.setAttribute("data-md-color-scheme", value);
+        // Include inherited backgrounds. Firefox can suspend transitions in a closed menu.
         await new Promise(resolve => requestAnimationFrame(resolve));
-        const transitions = document.getAnimations().filter(animation => animation instanceof CSSTransition);
+        const transitions = document.getAnimations().filter(animation => {
+            const target = animation.effect?.target;
+            return animation instanceof CSSTransition && target instanceof Element
+                && (panel.contains(target) || target.contains(panel));
+        });
         await Promise.allSettled(transitions.map(animation => animation.finished));
     }, scheme);
 }
@@ -212,6 +216,10 @@ for (const [name, engine, options, viewport] of [
         assert.equal(await orbit.isVisible(), false);
         for (const control of plotControls) assert.equal(await control.isVisible(), false);
         assert.match(await panel.locator("[data-series]").textContent(), /\bQ\b/);
+        await text.fill("x'=100000\ndone\n");
+        await run.click();
+        await status.filter({ hasText: /Integration incomplete.*X out of bounds/i }).waitFor();
+        assert.ok(await exportCsv.isDisabled(), "the finite initial sample was offered as a completed run");
         await text.fill("#include https://example.invalid/local-source-marker\nx'=0\ndone\n");
         await inspect.click();
         await status.filter({ hasText: "Includes are unavailable" }).waitFor();

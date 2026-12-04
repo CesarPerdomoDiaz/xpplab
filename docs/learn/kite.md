@@ -31,6 +31,8 @@ reasoning is the same, and the numbers here are those of this model.
 
 ## The model
 
+<!-- worked comparison: kite -->
+
 **Geometry.** The kite flies in the vertical plane that contains the wind.
 Its tether, of length $L$, is straight and fixed to the ground, so the kite
 moves on a circle and one angle describes its position: the elevation $\Gamma$

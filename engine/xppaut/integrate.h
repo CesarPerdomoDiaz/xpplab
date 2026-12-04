@@ -20,15 +20,21 @@ void swap_color(int *col, int rorw);
 void set_cycle(int flag, int *icol);
 int do_range(double *x, int flag);
 void find_equilib_com(int com);
-void batch_integrate(void);
+/* XPP Lab: preserve the first failure even when a range or postprocessor
+   subsequently produces finite output. */
+enum { BATCH_COMPLETE, BATCH_FAILED, BATCH_BOUND };
+extern char xpplab_batch_error[256];
+void xpplab_reset_integration_status(void);
+int xpplab_integration_status(int solver_result, double t);
+int batch_integrate(void);
 void do_batch_dry_run(void);
-void batch_integrate_once(void);
+int batch_integrate_once(void);
 int write_this_run(char *file, int i);
 void do_init_data(int com);
 void run_from_x(double *x);
 void run_now(void);
 void do_start_flags(double *x, double *t);
-void usual_integrate_stuff(double *x);
+int usual_integrate_stuff(double *x);
 void do_new_array_ic(char *new, int j1, int j2);
 void store_new_array_ic(char *new, int j1, int j2, char *formula);
 void evaluate_ar_ic(char *v, char *f, int j1, int j2);

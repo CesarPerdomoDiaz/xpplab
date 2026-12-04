@@ -127,22 +127,23 @@ def _iaf(cell, current_pa):
 
 
 def _izhikevich_2007(cell, current_pa):
-    # The qualified profile is the NeuroML 2 core specification's iz2007RS
-    # example. All units below are mV, ms, pA and their derived combinations.
-    profile = {"C": (100.0, CAPACITANCE), "k": (0.7, CONDUCTANCE_PER_VOLTAGE),
-               "vr": (-60.0, VOLTAGE), "vt": (-40.0, VOLTAGE), "vpeak": (35.0, VOLTAGE),
-               "a": (0.03, PER_TIME), "b": (-2.0, CONDUCTANCE),
-               "c": (-50.0, VOLTAGE), "d": (100.0, CURRENT)}
-    if set(cell.attrib) != {"id", "v0", *profile}:
+    units = {"C": CAPACITANCE, "k": CONDUCTANCE_PER_VOLTAGE, "vr": VOLTAGE, "vt": VOLTAGE,
+             "vpeak": VOLTAGE, "a": PER_TIME, "b": CONDUCTANCE, "c": VOLTAGE, "d": CURRENT}
+    if set(cell.attrib) != {"id", "v0", *units}:
         raise ValueError("izhikevich2007Cell requires its ten parameters and ID")
-    values = {name: _number(cell, name, units) for name, (_, units) in profile.items()}
-    for name, (reference, _) in profile.items():
-        if not math.isclose(values[name], reference, rel_tol=1e-14, abs_tol=0):
-            raise ValueError(f"{name} is outside the qualified iz2007RS parameter profile")
+    p = {name: _number(cell, name, scale) for name, scale in units.items()}
+    # NeuroML's iz2007RS example and Izhikevich (2007), figure 8.19 (IB).
+    rs = dict(C=100, k=.7, vr=-60, vt=-40, vpeak=35, a=.03, b=-2, c=-50, d=100)
+    ib = dict(C=150, k=1.2, vr=-75, vt=-45, vpeak=50, a=.01, b=5, c=-56, d=130)
     initial = _number(cell, "v0", VOLTAGE)
-    if not -65 <= initial <= -55 or not -50 <= current_pa <= 200:
-        raise ValueError("iz2007RS requires v0 from -65 to -55 mV and current from -50 to 200 pA")
-    p = values
+    if all(math.isclose(p[key], value, rel_tol=1e-14) for key, value in rs.items()):
+        if not -65 <= initial <= -55 or not -50 <= current_pa <= 200:
+            raise ValueError("iz2007RS requires v0 from -65 to -55 mV and current from -50 to 200 pA")
+    elif all(math.isclose(p[key], value, rel_tol=1e-14) for key, value in ib.items()):
+        if initial != -75 or not 0 <= current_pa <= 550:
+            raise ValueError("the IB profile requires v0 of -75 mV and current from 0 to 550 pA")
+    else:
+        raise ValueError("parameters are outside the qualified iz2007RS and IB profiles")
     return (
         f"# NeuroML 2 izhikevich2007Cell {cell.get('id')}; mV, ms and pA\n"
         f"par cm={p['C']:.17g},kk={p['k']:.17g},vr={p['vr']:.17g},vt={p['vt']:.17g}\n"

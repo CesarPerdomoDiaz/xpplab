@@ -8,6 +8,7 @@ worth reporting to Bard Ermentrout.
 
 | File | Problem | Fix | Effect on results |
 |---|---|---|---|
+| `integrate.c`, `main.c`, `gear.c` | Silent integration reported success after solver failures, including Gear's repeated local-error rejection at first order. Finite stored samples could describe only part of the requested run. | Propagate the batch outcome and preserve the first failure in a range. Report Gear's rejected step and scaled error before restoring its history. | The solver arithmetic and stored trajectories are unchanged. The batch executable exits with code 3 on incomplete integration. |
 | `autlib1.c`, `fnspbv()` | The collocation pencil could put the transverse Floquet multiplier of a planar cycle on the wrong side of +1. The Linux Morris–Lecar run reported 0.999837 at periodic point 224. An independent periodic solve gives 1.001657 on that small cycle. | Integrate the Jacobian trace on the accepted orbit with AUTO's mesh and quadrature for ordinary two-state autonomous periodic continuation. Keep the deflated phase estimate for AUTO's accuracy check. | The Windows benchmark changes 32 periodic stability signs. All 2,049 parameter values, extrema, norms, periods, types and labels match their previous values. The general multidimensional Floquet solver remains in use. |
 | `autevd.c`, `diagram.c`, `auto_nox.c` | A periodic restart inherited the last equilibrium's spectrum because the diagram saved its initial row before AUTO calculated new multipliers. | Attach each measured spectrum only to its own branch and point. Mark missing components as NaN, including initial rows in older saved diagrams, and omit them from the stability plot. | Actual measured spectra survive save/load. Initial points and runs with detection disabled explicitly have no measurement. |
 | `auto_nox.c` `do_auto()`, `autlib1.c` `newlab()` | A new start (steady states, orbits, a BVP) overwrites the `.s` file, AUTO's restart data, even when the diagram is kept (`auto_new_ss()` has the `APPEND` for that commented out), and reads an empty `fort.3`, so it numbers its labels and its branch from 1 again. **A diagram of two runs had two points labelled 2, and the first run's points could not be continued**: their label reached the second run's point, or no restart data at all (found while writing the `auto reset` reference page) | Three switches that the C API sets before each run when the diagram is kept: append to the `.s` file, and the diagram's highest label and branch as floors for `newlab()`. They are 0 in XPPAUT's own runs | Labels and branches no longer repeat, and every labelled point continues from its own data |
@@ -67,6 +68,18 @@ Standalone builds behave exactly like XPPAUT.
   (`xppe_log()`, the app's Command Window) instead of a file.
 
 ## Open
+
+### The delay interpolation duplicates its leftmost history value
+
+In `delay_handle.c:get_delay`, the cubic interpolant uses four distinct
+abscissae, but `n0=n1` supplies the same history value for its first two
+ordinates. For the manufactured history `x(t)=t`, an integer-step delay
+reproduces the line. A half-step-offset delay returns a value too large by
+`DT/16`, the error predicted by the Lagrange weights. Five refinements
+reproduce the linear error law. The shipped cavity also has an initial
+field discontinuity and sensitive mechanical feedback. The linear-history
+control isolates an error in the interpolator but cannot assign the entire
+late cavity discrepancy to it. [Cavity experiments](design/trajectory-differences.md#optical-cavity-history-and-convergence)
 
 ### Any backslash continues a line, even in a comment
 

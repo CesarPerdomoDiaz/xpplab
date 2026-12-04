@@ -54,6 +54,7 @@ extra_javascript:
 
 hooks:
   - tools/mkdocs_hooks.py
+  - tools/subject_lessons.py
 
 plugins:
   - search
@@ -101,6 +102,8 @@ nav:
       - Documentation versions: versions.md
       - Documentation index: documentation-index.md
       - Primeros pasos en español: learn/es/primera-simulacion.md
+      - Instalar XPP Lab: learn/es/instalacion.md
+      - Simular en el escritorio y en Python: learn/es/escritorio-python.md
       - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md

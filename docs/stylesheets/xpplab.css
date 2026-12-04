@@ -236,14 +236,21 @@
   color: #fff;
 }
 
+.xl-docs-versions summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.xl-docs-versions nav {
+  line-height: 2;
+}
+
 /* The gallery's cards: smaller than Material's, so that three or four fit
    in a row (#125). */
 .md-typeset .grid.cards.gallery {
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
 }
-.md-typeset .grid.cards.gallery > ul > li > p:first-child img {
-  display: block;
-  margin: 0 auto;
+.md-typeset .grid.cards.gallery > ul > li > p:first-child {
+  text-align: center;
 }
 
 .md-typeset .gallery-filter:not([hidden]) {

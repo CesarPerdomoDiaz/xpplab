@@ -28,6 +28,7 @@ ERR_FATAL = -3
 ERR_NAME = -4
 ERR_RANGE = -5
 ERR_NUMERIC = -6
+ERR_BOUND = -7
 
 VARIABLES = 0
 PARAMETERS = 1
@@ -49,6 +50,7 @@ _ERROR_NAMES = {
     ERR_NAME: "name",
     ERR_RANGE: "range",
     ERR_NUMERIC: "numeric",
+    ERR_BOUND: "bound",
 }
 
 
@@ -62,7 +64,7 @@ class EngineError(RuntimeError):
     Attributes:
         code (int): the engine's error code, negative.
         kind (str): the code in words: ``"load"``, ``"name"``,
-            ``"range"``, ``"numeric"``, ``"state"`` or ``"fatal"``.
+            ``"range"``, ``"numeric"``, ``"bound"``, ``"state"`` or ``"fatal"``.
         log (str): everything the engine printed during the failing call.
 
     Examples:

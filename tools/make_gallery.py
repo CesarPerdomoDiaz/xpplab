@@ -11,10 +11,14 @@
 Writes those pages and docs/gallery/img/*.png (not committed).
 """
 import argparse
+import inspect
 import json
+import re
 import shutil
 import sys
+from functools import partial
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,7 +39,7 @@ ODE = ROOT / "engine" / "xppaut" / "ode"
 CLASSICS = ROOT / "examples" / "classics"
 OUT = ROOT / "docs" / "gallery"
 REPO = "https://github.com/CesarPerdomoDiaz/xpplab/blob/main/"
-BLUE, RED, GREEN, YELLOW = "#1d4ed8", "#d62728", "#2ca02c", "#c98a00"
+BLUE, RED, GREEN, YELLOW = "C0", "C3", "C2", "C1"
 
 
 def describe(path: Path, limit: int = 4):
@@ -77,55 +81,47 @@ def axes(xlabel, ylabel, square=False):
     return fig, ax
 
 
-def phase(x, y, starts=None, skip=0.0, lw=0.7, **run):
+def phase(x, y, starts=None, skip=0.0, lw=0.7, *, m):
     """A phase-plane figure of variables x and y, from the model's own start
     or from several."""
-    def draw(m):
-        fig, ax = axes(x.lower(), y.lower(), square=True)
-        for k, start in enumerate(starts or [{}]):
-            sol = m.run(**start, **run)
-            keep = sol.t >= skip
-            ax.plot(sol[x][keep], sol[y][keep], lw=lw,
-                    color=[BLUE, RED, GREEN, YELLOW][k % 4])
-        return fig
-    return draw
+    fig, ax = axes(x.lower(), y.lower(), square=True)
+    for k, start in enumerate(starts or [{}]):
+        sol = m.run(**start)
+        keep = sol.t >= skip
+        ax.plot(sol[x][keep], sol[y][keep], lw=lw,
+                color=[BLUE, RED, GREEN, YELLOW][k % 4])
+    return fig
 
 
-def series(names, labels=None, **run):
-    def draw(m):
-        fig, ax = axes("t", "")
-        sol = m.run(**run)
-        for k, n in enumerate(names):
-            ax.plot(sol.t, sol[n], lw=1.2, color=[BLUE, RED, GREEN, YELLOW][k % 4],
-                    label=(labels or names)[k])
-        if len(names) > 1:
-            ax.legend(fontsize=8, frameon=False)
-        else:
-            ax.set_ylabel((labels or names)[0])
-        return fig
-    return draw
+def series(names, labels=None, *, m):
+    fig, ax = axes("t", "")
+    sol = m.run()
+    for k, n in enumerate(names):
+        ax.plot(sol.t, sol[n], lw=1.2, color=[BLUE, RED, GREEN, YELLOW][k % 4],
+                label=(labels or names)[k])
+    if len(names) > 1:
+        ax.legend(fontsize=8, frameon=False)
+    else:
+        ax.set_ylabel((labels or names)[0])
+    return fig
 
 
-def scatter(x, y, skip=100):
-    def draw(m):
-        fig, ax = axes(x.lower(), y.lower(), square=True)
-        sol = m.run()
-        ax.plot(sol[x][skip:], sol[y][skip:], ",", color=BLUE)
-        return fig
-    return draw
+def scatter(x, y, skip=100, *, m):
+    fig, ax = axes(x.lower(), y.lower(), square=True)
+    sol = m.run()
+    ax.plot(sol[x][skip:], sol[y][skip:], ",", color=BLUE)
+    return fig
 
 
-def space_time(prefix, n, length, xlabel="x"):
+def space_time(prefix, n, length, xlabel="x", *, m):
     """u(x, t) of a model with variables prefix1..prefixn, as an image."""
-    def draw(m):
-        fig, ax = axes(xlabel, "t")
-        sol = m.run()
-        u = np.array([sol[f"{prefix}{j}"] for j in range(1, n + 1)]).T
-        im = ax.imshow(u, origin="lower", aspect="auto", cmap="inferno",
-                       extent=[0, length, sol.t[0], sol.t[-1]])
-        fig.colorbar(im, ax=ax, label="u")
-        return fig
-    return draw
+    fig, ax = axes(xlabel, "t")
+    sol = m.run()
+    u = np.array([sol[f"{prefix}{j}"] for j in range(1, n + 1)]).T
+    im = ax.imshow(u, origin="lower", aspect="auto", cmap="inferno",
+                   extent=[0, length, sol.t[0], sol.t[-1]])
+    fig.colorbar(im, ax=ax, label="u")
+    return fig
 
 
 def logistic_diagram(m):
@@ -163,6 +159,7 @@ def mackey_glass(m):
 
 def ornstein_uhlenbeck(m):
     fig, ax = axes("t", "x")
+    m.set(seed=125)
     for k in range(4):
         sol = m.run()
         ax.plot(sol.t, sol["X"], lw=0.6, color="0.65")
@@ -188,37 +185,37 @@ ORBITS = [{"x": a, "y": 1.0} for a in (1.2, 1.6, 2.0, 2.6)]
 
 #: file stem -> (how its figure is drawn, the caption under it)
 FIGURES = {
-    "toggle_switch": (phase("X", "Y", starts=[{"x": .2, "y": 3}, {"x": 3, "y": .2}]),
+    "toggle_switch": (partial(phase, "X", "Y", starts=[{"x": .2, "y": 3}, {"x": 3, "y": .2}]),
                       "Exchanging the initial levels selects the other stable equilibrium."),
-    "repressilator": (series(["X", "Y", "Z"], ["x", "y", "z"]),
+    "repressilator": (partial(series, ["X", "Y", "Z"], ["x", "y", "z"]),
                       "The three components oscillate in sequence."),
-    "lorenz": (phase("X", "Z", lw=0.4), "The butterfly: x against z."),
-    "rossler": (phase("X", "Y", skip=50, lw=0.4), "x against y, after the transient."),
-    "chua": (phase("X", "Y", skip=20, lw=0.3), "The double scroll: x against y."),
-    "vanderpol": (phase("X", "Y", starts=[{"x": 0.1, "y": 0.0}, {"x": 3.0, "y": 3.0}], lw=1.0),
+    "lorenz": (partial(phase, "X", "Z", lw=0.4), "The butterfly: x against z."),
+    "rossler": (partial(phase, "X", "Y", skip=50, lw=0.4), "x against y, after the transient."),
+    "chua": (partial(phase, "X", "Y", skip=20, lw=0.3), "The double scroll: x against y."),
+    "vanderpol": (partial(phase, "X", "Y", starts=[{"x": 0.1, "y": 0.0}, {"x": 3.0, "y": 3.0}], lw=1.0),
                   "A start inside and a start outside end on the same cycle."),
-    "duffing": (phase("X", "Y", skip=50, lw=0.3), "x against its velocity: the mass visits both wells."),
-    "pendulum": (phase("TH", "W", starts=ROSETTE, lw=0.8),
+    "duffing": (partial(phase, "X", "Y", skip=50, lw=0.3), "x against its velocity: the mass visits both wells."),
+    "pendulum": (partial(phase, "TH", "W", starts=ROSETTE, lw=0.8),
                  "Four swings with friction, each spiralling in to rest."),
-    "oscillator": (series(["X"], ["x"]), "The ringing dies away."),
-    "lotka_volterra": (phase("X", "Y", starts=ORBITS, lw=1.0),
+    "oscillator": (partial(series, ["X"], ["x"]), "The ringing dies away."),
+    "lotka_volterra": (partial(phase, "X", "Y", starts=ORBITS, lw=1.0),
                        "Rabbits against foxes: a closed curve for each start."),
-    "sir": (series(["S", "I", "R"], ["susceptible", "infected", "recovered"]),
+    "sir": (partial(series, ["S", "I", "R"], ["susceptible", "infected", "recovered"]),
             "One outbreak: the infected rise, peak when s = 0.4, and fade."),
     "logistic_map": (logistic_diagram, "Where the population ends up, for each growth rate r."),
-    "henon": (scatter("X", "Y"), "20 000 points of one orbit."),
-    "fitzhugh_nagumo": (series(["V", "W"], ["v", "w"]), "Repetitive firing at I = 0.5."),
-    "hodgkin_huxley": (series(["V"], ["v (mV)"]), "A train of action potentials at I = 10."),
-    "brusselator": (phase("X", "Y", lw=1.0), "The start spirals out to the limit cycle."),
-    "heat": (space_time("U", 49, 1.0), "Temperature along the rod as time goes up."),
+    "henon": (partial(scatter, "X", "Y"), "20 000 points of one orbit."),
+    "fitzhugh_nagumo": (partial(series, ["V", "W"], ["v", "w"]), "Repetitive firing at I = 0.5."),
+    "hodgkin_huxley": (partial(series, ["V"], ["v (mV)"]), "A train of action potentials at I = 10."),
+    "brusselator": (partial(phase, "X", "Y", lw=1.0), "The start spirals out to the limit cycle."),
+    "heat": (partial(space_time, "U", 49, 1.0), "Temperature along the rod as time goes up."),
     "kuramoto": (kuramoto, "Weak coupling leaves them apart; strong coupling locks them."),
     "mackey_glass": (mackey_glass, "The count now against the count 17 time units ago."),
     "kepler": (kepler, "The orbit, with the sun at one focus."),
     "ornstein_uhlenbeck": (ornstein_uhlenbeck,
                            "Four runs (grey), and the mean of 400 with one standard "
                            "deviation either side."),
-    "bouncing_ball": (series(["H"], ["height"]), "Each bounce lasts 0.8 of the one before."),
-    "fisher_wave": (space_time("U", 100, 50.0), "The front advances at a steady speed, close to 2."),
+    "bouncing_ball": (partial(series, ["H"], ["height"]), "Each bounce lasts 0.8 of the one before."),
+    "fisher_wave": (partial(space_time, "U", 100, 50.0), "The front advances at a steady speed, close to 2."),
 }
 
 #: file stem -> the model's equations as LaTeX, for the website
@@ -311,16 +308,110 @@ SECTIONS = [
 ]
 
 
+def model_cell(model):
+    source = model.read_text(encoding="utf-8").replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    return 'model_text = """\\\n' + source + '"""'
+
+
+def write_notebook(destination, cells):
+    notebook = {
+        "nbformat": 4, "nbformat_minor": 4,
+        "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python",
+                                    "name": "python3"}},
+        "cells": [{"cell_type": kind, "metadata": {}, "source": source.splitlines(keepends=True),
+                   **({"execution_count": None, "outputs": []} if kind == "code" else {})}
+                  for kind, source in cells],
+    }
+    destination.write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + "\n",
+                           encoding="utf-8")
+
+
+def classic_notebook(destination, title, caption, model, draw):
+    """Include the actual plot function and its arguments so the download works offline."""
+    recipe = draw if isinstance(draw, partial) else partial(draw)
+    arguments = [repr(arg) for arg in recipe.args]
+    arguments.extend(f"{key}={value!r}" for key, value in recipe.keywords.items())
+    arguments.append("m=model")
+    call = f"{recipe.func.__name__}({', '.join(arguments)})"
+    write_notebook(destination, [
+        ("markdown", f"# {title}\n\n{caption}\n\nRun the cells in a Python environment "
+         "with `xpplab`, `numpy` and `matplotlib` installed. The model and the figure "
+         "recipe are included below. Edit them and rerun to explore."),
+        ("code", "import matplotlib.pyplot as plt\nimport numpy as np\nimport xpplab as xs"),
+        ("code", model_cell(model)),
+        ("code", f"BLUE, RED, GREEN, YELLOW = {BLUE!r}, {RED!r}, {GREEN!r}, {YELLOW!r}\n\n"
+         + inspect.getsource(axes).rstrip()),
+        ("code", inspect.getsource(recipe.func).rstrip()),
+        ("code", f"with xs.Model.from_text(model_text, name={model.name!r}) as model:\n"
+         f"    fig = {call}\nfig.tight_layout(pad=0.4)\nplt.show()"),
+    ])
+
+
+def first_model_notebook(destination):
+    write_notebook(destination, [
+        ("markdown", "# Build a first model\n\nCompare two logistic growth curves. "
+         "Run all cells with xpplab, NumPy and Matplotlib installed."),
+        ("code", "import matplotlib.pyplot as plt\nimport numpy as np\nimport xpplab as xs"),
+        ("code", model_cell(ROOT / "docs" / "learn" / "files" / "logistic.ode")),
+        ("code", """with xs.Model.from_text(model_text, name="logistic.ode") as model:
+    original = model.run()
+    edited = model.run(rate=1.25, x=.75)"""),
+        ("code", """fig, ax = plt.subplots()
+for label, run, rate, initial in [("Original", original, .5, 1), ("Edited", edited, 1.25, .75)]:
+    exact = 3 / (1 + (3 / initial - 1) * np.exp(-rate * run.t))
+    np.testing.assert_allclose(run["X"], exact, rtol=0, atol=2e-5)
+    ax.plot(run.t, run["X"], label=label)
+ax.set(xlabel="Time", ylabel="Population")
+ax.legend()
+plt.show()"""),
+        ("code", """print("Time  Original  Edited")
+for i in [0, 100, 200]:
+    print(f'{original.t[i]:.0f}     {original["X"][i]:.6f}  {edited["X"][i]:.6f}')"""),
+    ])
+
+
+def classic_image(name, title):
+    return (f"![{title}](img/classic-{name}.png#only-light)"
+            f"![{title}](img/classic-{name}-dark.png#only-dark)")
+
+
+def run_tabs(name):
+    stochastic = name == "ornstein_uhlenbeck"
+    seed_note = " Enter `set seed=125` in the command window before choosing **Run**." if stochastic else ""
+    return [
+        '??? example "Run the model and export a trajectory"', "",
+        '    === "In the app"', "",
+        f"        Use **File > Open** to load the downloaded **{name}.ode**.{seed_note} Choose **Run**. "
+        f"Use **File > Export data as CSV or MAT** and save **{name}.csv**.", "",
+        '    === "Command"', "",
+        "        In the command window, open the downloaded model by its path. "
+        "These commands use its filename when it is in the current model folder.", "",
+        f"        ```text {{ #classic-{name}-command }}", f"        open {name}.ode",
+        *(["        set seed=125"] if stochastic else []), "        run",
+        f"        export {name}.csv", "        ```", "",
+        '    === "Python"', "",
+        "        Run in the folder containing the downloaded model.", "",
+        f"        ```python {{ #classic-{name}-python }}", "        import xpplab as xs", "",
+        f'        with xs.load("{name}.ode") as model:',
+        *(["            model.set(seed=125)"] if stochastic else []),
+        f'            model.run().to_csv("{name}.csv")', "        ```", "",
+    ]
+
+
 def classics_page():
     downloads = OUT / "models"
     downloads.mkdir(parents=True, exist_ok=True)
+    notebooks = OUT / "notebooks"
+    notebooks.mkdir(parents=True, exist_ok=True)
+    first_model_notebook(notebooks / "first-model.ipynb")
     lines = ["# Gallery", "",
              "Classic dynamical systems, each ready to run. In the app they are "
              "under **Models > Classics**; in Python, "
              "`xs.load(xs.example(\"classics/lorenz\"))`. Every figure on this "
              "page is made by running the model file shown, with its own "
-             "settings. Under each set of equations is the model file that "
-             "says the same thing in the app's language.", "",
+             "settings. Download its model to explore it in the app, or run its "
+             "notebook to repeat the figure with the same initial conditions, "
+             "parameter sweeps and plotted variables.", "",
              "The example models that came with XPPAUT are on "
              "[their own page](xppaut.md).", ""]
     done = 0
@@ -334,7 +425,7 @@ def classics_page():
             title = TITLES.get(name, describe(CLASSICS / f"{name}.ode", limit=0)[0])
             # The original gallery used Markdown heading slugs.
             anchor = anchors[name] = unique(slugify(title, "-"), used)
-            cards += [f"-   [![{title}](img/classic-{name}.png)](#{anchor})", "",
+            cards += [f"-   [{classic_image(name, title)}](#{anchor})", "",
                       f"    **[{title}](#{anchor})**  ", f"    {section}", ""]
     lines += cards + ["</div>", ""]
     for section, names in SECTIONS:
@@ -345,22 +436,25 @@ def classics_page():
             draw, caption = FIGURES[name]
             title, about = describe(path, limit=0)
             title = TITLES.get(name, title)
-            with xs.load(path) as m:
-                fig = draw(m)
-            fig.tight_layout(pad=0.4)
-            fig.savefig(OUT / "img" / f"classic-{name}.png")
-            plt.close(fig)
+            for style, suffix in (("default", ""), ("dark_background", "-dark")):
+                with plt.style.context(style), xs.load(path) as m:
+                    fig = draw(m=m)
+                    fig.tight_layout(pad=0.4)
+                    fig.savefig(OUT / "img" / f"classic-{name}{suffix}.png")
+                    plt.close(fig)
+            classic_notebook(notebooks / f"{name}.ipynb", title, caption, path, draw)
             lines += [f"### {title} {{#{anchors[name]}}}", "",
-                      f"![{title}](img/classic-{name}.png)", "",
+                      classic_image(name, title), "",
                       f"*{caption}*", "", about, "",
                       "$$", EQUATIONS[name], "$$", "",
                       f'??? note "The model file: {name}.ode"', "",
                       "    ```ode",
                       *("    " + line for line in equations(path).splitlines()),
                       "    ```", "",
-                      f"`xs.example(\"classics/{name}\")` · "
-                      f"[Download {name}.ode](models/{name}.ode) · "
-                      f"[Source]({REPO}examples/classics/{name}.ode)", ""]
+                      f"[Download {name}.ode](models/{name}.ode){{ download=\"{name}.ode\" }} · "
+                      f"[Download figure notebook](notebooks/{name}.ipynb){{ download=\"{name}.ipynb\" }} · "
+                      f"[Source]({REPO}examples/classics/{name}.ode)", "",
+                      *run_tabs(name)]
             done += 1
     missing = sorted(p.stem for p in CLASSICS.glob("*.ode")
                      if p.stem not in {n for _, ns in SECTIONS for n in ns}
@@ -373,35 +467,181 @@ def classics_page():
 
 # ---- XPPAUT's own examples -------------------------------------------------
 
+def run_outcome(sol, diagnostics, failure):
+    status = diagnostics.get("status")
+    label = {
+        "completed": "Completed", "bound": "Stopped at a bound", "failed": "Solver failed",
+        "section": "Stopped on a section", "event": f"Stopped at event {diagnostics.get('event')}",
+    }.get(status)
+    if label is None:
+        if failure:
+            label = "Solver failed"
+        elif getattr(sol, "failure", None):
+            label = "Stopped early"
+        elif getattr(sol, "event", 0):
+            label = f"Stopped at event {sol.event}"
+        else:
+            label = "Solver status unavailable"
+    details = [f"**{label}.**"]
+    if diagnostics.get("solver_time") is not None:
+        details.append(f"Solver t = {diagnostics['solver_time']:.7g}, "
+                       f"requested t = {diagnostics['requested_end_time']:.7g}.")
+    message = diagnostics.get("message") or failure or getattr(sol, "failure", None)
+    if message:
+        # The structured snapshot already supplies the stopping time.
+        if diagnostics and message.startswith("Integration incomplete at t=") and ": " in message:
+            message = message.split(": ", 1)[1]
+        details.append(message[0].upper() + message[1:].rstrip(".") + ".")
+    return details
+
+
+def upstream_result(load_model):
+    """Run the original source and retain finite output and the solver outcome separately."""
+    try:
+        model = load_model()
+    except xs.EngineError as error:
+        return None, f"**Model unavailable.** {error.args[0]}", None, None
+
+    with model:
+        variables, params = list(model.variables), list(model.parameters)
+        failure = None
+        solver_detail = ""
+        try:
+            sol = model.run()
+            diagnostics = getattr(sol, "diagnostics", None) or {}
+        except xs.EngineError as error:
+            failure = error.args[0]
+            diagnostics = getattr(error, "diagnostics", None) or {}
+            messages = [line.strip() for line in error.log.splitlines()
+                        if line.strip() and line.strip() != failure]
+            if messages:
+                solver_detail = messages[-1]
+            try:
+                sol = model.last_run()
+            except xs.EngineError:
+                sol = None
+        details = run_outcome(sol, diagnostics, failure)
+        if solver_detail:
+            details.append(solver_detail.rstrip(".") + ".")
+
+        cols = [name for name in variables if sol is not None and name in sol.columns][:3]
+        count = 0
+        if cols:
+            finite = np.isfinite(sol.t)
+            for name in cols:
+                finite &= np.isfinite(sol[name])
+            # A divergent tail must not be joined to later finite values.
+            bad = np.flatnonzero(~finite)
+            count = int(bad[0]) if len(bad) else len(finite)
+        if not count:
+            details.append("No finite samples available for the preview.")
+            return None, " ".join(details), variables, params
+
+        t = sol.t[:count]
+        # The T column of a period map holds return intervals.
+        xlabel = "return interval" if model.get("POIMAP") == 3 else "t"
+        if count == 1:
+            details.append(f"Preview shows one finite sample at {xlabel} = {t[0]:.7g}.")
+        else:
+            details.append(f"Preview shows {count} finite samples "
+                           f"from {xlabel} = {t[0]:.7g} through {xlabel} = {t[-1]:.7g}.")
+        if count < len(sol.t):
+            details.append(f"The stored output has {len(sol.t)} samples including nonfinite values.")
+        columns = {name: sol[name][:count] for name in cols}
+        return (xlabel, t, columns), " ".join(details), variables, params
+
+
+def upstream_figure(data):
+    xlabel, t, columns = data
+    fig, ax = plt.subplots(figsize=(3.2, 1.9), dpi=80)
+    for name, values in columns.items():
+        ax.plot(t, values, lw=1.1, marker="o" if len(t) == 1 else None, label=name)
+    ax.set_xlabel(xlabel, fontsize=7)
+    ax.tick_params(labelsize=6)
+    if len(columns) > 1:
+        ax.legend(fontsize=6, loc="upper right", frameon=False)
+    fig.tight_layout(pad=0.3)
+    return fig
+
+
+def upstream_notebook(path, destination, outcome, external):
+    cells = [
+        ("markdown", f"# {path.name}\n\nRun all cells with xpplab, NumPy and Matplotlib installed. "
+         "The complete original model is embedded below.\n\n"
+         f"**Gallery run**\n\n{outcome}" + (f"\n\n{external}" if external else "")),
+        ("code", "import matplotlib.pyplot as plt\nimport numpy as np\nimport xpplab as xs"),
+        ("code", model_cell(path)),
+        ("markdown", "## Compute the stored trajectory\n\nThe solver can reach its requested end, "
+         "stop at an event or retain only an initial segment. The following cells report what "
+         "your installed engine returned and draw the available finite data."),
+        ("code", inspect.getsource(run_outcome).rstrip()),
+        ("code", inspect.getsource(upstream_result).rstrip()),
+        ("code", inspect.getsource(upstream_figure).rstrip()),
+        ("code", f"data, outcome, variables, parameters = upstream_result(\n"
+         f"    lambda: xs.Model.from_text(model_text, name={path.name!r})\n)\n"
+         'print(outcome.replace("**", ""))\n'
+         "fig = upstream_figure(data) if data is not None else None\n"
+         "if fig is not None:\n    plt.show()"),
+    ]
+    write_notebook(destination, cells)
+
+
+def upstream_tabs(name, anchor):
+    return [
+        '??? example "Run this original model"', "",
+        '    === "In the app"', "",
+        f"        Use **File > Open** to load **{name}.ode**. Inspect the stored samples in "
+        "**Data** and the solve outcome in the command window. Save the data with "
+        "**File > Export data as CSV or MAT**.", "",
+        '    === "Command"', "",
+        "        Run in the directory containing the downloaded model. The batch app opens "
+        "the model, performs its initial integration and exports the stored samples.", "",
+        f"        ```sh {{ #xppaut-{anchor}-command }}", f'        xpplab-batch "{name}.ode" -c "export trajectory.csv"',
+        "        ```", "",
+        '    === "Python"', "",
+        "        Open the downloaded file. On a solver failure, inspect its message and the "
+        "retained samples before using the CSV.", "",
+        f"        ```python {{ #xppaut-{anchor}-python }}", "        import xpplab as xs", "",
+        f'        with xs.load("{name}.ode") as model:',
+        "            try:", "                run = model.run()",
+        "            except xs.EngineError as error:", "                print(error)",
+        "                run = model.last_run()",
+        '            print(getattr(run, "diagnostics", None) or "No ordinary solver status reported.")',
+        '            run.to_csv("trajectory.csv")', "        ```", "",
+    ]
+
+
 def xppaut_page(limit):
     index = json.loads((ROOT / "tests" / "golden" / "index.json").read_text())
+    downloads = OUT / "models" / "xppaut"
+    downloads.mkdir(parents=True, exist_ok=True)
+    notebooks = OUT / "notebooks" / "xppaut"
+    notebooks.mkdir(parents=True, exist_ok=True)
     entries = []
     for path in sorted(ODE.glob("*.ode"), key=lambda p: p.name.lower()):
         info = index.get(f"ode/{path.stem}", {})
         if info.get("status") != "ok" or info.get("seconds", 99) > 3:
             continue
-        try:
-            with xs.load(path) as m:
-                sol = m.run()
-                cols = [c for c in m.variables[:3]]
-                fig, ax = plt.subplots(figsize=(3.2, 1.9), dpi=80)
-                for c in cols:
-                    ax.plot(sol.t, sol[c], lw=1.1, label=c)
-                ax.set_xlabel("t", fontsize=7)
-                ax.tick_params(labelsize=6)
-                if len(cols) > 1:
-                    ax.legend(fontsize=6, loc="upper right", frameon=False)
-                fig.tight_layout(pad=0.3)
-                fig.savefig(OUT / "img" / f"{path.stem}.png")
-                plt.close(fig)
-                entries.append((path, m.variables, m._parameter_names))
-        except Exception as e:  # a model that does not run is skipped
-            print(f"skip {path.name}: {str(e).splitlines()[0]}")
+        data, outcome, variables, params = upstream_result(lambda: xs.load(path))
+        external = ""
+        if re.search(r"^\s*export\s*\{", path.read_text(encoding="utf-8"), flags=re.I | re.M):
+            external = ("This model declares an external XPPAUT callback. The preview and notebook "
+                        "run the model with the callback inactive. Reproducing the externally "
+                        "coupled experiment requires the corresponding library and function.")
+        if data is not None:
+            for style, suffix in (("default", ""), ("dark_background", "-dark")):
+                with plt.style.context(style):
+                    fig = upstream_figure(data)
+                    fig.savefig(OUT / "img" / f"{path.stem}{suffix}.png")
+                    plt.close(fig)
+        upstream_notebook(path, notebooks / f"{path.stem}.ipynb", outcome, external)
+        entries.append((path, data is not None, outcome, variables, params, external))
         if limit and len(entries) >= limit:
             break
     lines = ["# XPPAUT's example models", "",
-             f"The {len(entries)} example models that ship with XPPAUT, run by "
-             "XPP Lab, each with its first variables against time. Open any of "
+             f"These {len(entries)} models from the XPPAUT distribution include a local model "
+             "download and the outcome of the gallery run. Plots show the available finite "
+             "samples of the first variables. The solver can stop between saved samples. Open any of "
              "them from the app's **Models** window, or in Python with "
              "`xs.load(xs.example(\"name.ode\"))`. The "
              "[gallery](index.md) has the classic systems.", "",
@@ -412,18 +652,29 @@ def xppaut_page(limit):
              '</div>', "",
              '<div id="xppaut-gallery" class="grid cards gallery" markdown>', ""]
     used = {slugify("XPPAUT's example models", "-")}
-    for path, variables, params in entries:
+    for path, plotted, outcome, variables, params, external in entries:
+        shutil.copyfile(path, downloads / path.name)
         title, rest = describe(path)
         about = " ".join(x for x in (title if title != path.stem else "", rest) if x)
         anchor = unique(slugify(path.stem, "-"), used)
-        lines += [f"-   ![{path.stem}](img/{path.stem}.png)", "",
-                  f"    **{path.stem}** · [model file]({REPO}engine/xppaut/ode/{path.name})",
+        stem = quote(path.stem)
+        preview = (f"![{path.stem}](img/{stem}.png#only-light)"
+                   f"![{path.stem}](img/{stem}-dark.png#only-dark)") if plotted else "Preview unavailable"
+        lines += [f"-   {preview}", "",
+                  f"    **{path.stem}** · [Download {path.name}](models/xppaut/{stem}.ode)"
+                  f'{{ download="{path.name}" }} · [Notebook](notebooks/xppaut/{stem}.ipynb)'
+                  f'{{ download="{path.stem}.ipynb" }} · [Source]({REPO}engine/xppaut/ode/{stem}.ode)',
                   f"    {{ #{anchor} }}", "",
-                  f"    {about or 'No description in the file.'}", "",
-                  f"    Variables: {', '.join(variables[:10])}"
-                  f"{' ...' if len(variables) > 10 else ''}. "
-                  f"Parameters: {', '.join(params[:10]) or 'none'}"
-                  f"{' ...' if len(params) > 10 else ''}.", ""]
+                  f"    {outcome}", "",
+                  f"    {about or 'No description in the file.'}", ""]
+        if variables is not None:
+            lines += [f"    Variables: {', '.join(variables[:10]) or 'none'}"
+                      f"{' ...' if len(variables) > 10 else ''}. "
+                      f"Parameters: {', '.join(params[:10]) or 'none'}"
+                      f"{' ...' if len(params) > 10 else ''}.", ""]
+        if external:
+            lines += [f"    {external}", ""]
+        lines += ["    " + line if line else "" for line in upstream_tabs(path.stem, anchor)]
     lines += ["</div>", ""]
     (OUT / "xppaut.md").write_text("\n".join(lines), encoding="utf-8")
     return len(entries)
@@ -434,6 +685,9 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
     (OUT / "img").mkdir(parents=True, exist_ok=True)
+    notebooks = OUT / "notebooks"
+    notebooks.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "notebooks" / "05_map_cobweb.ipynb", notebooks / "05_map_cobweb.ipynb")
     print(f"gallery: {classics_page()} classics, {xppaut_page(args.limit)} of XPPAUT's models")
 
 

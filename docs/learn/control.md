@@ -51,6 +51,8 @@ simulation of the full model decides.
 
 ## Example 1: an inverted pendulum
 
+<!-- worked comparison: upright -->
+
 A pendulum of unit length and unit mass, with friction `c` and a motor
 torque `u` at the pivot. The angle `th` is zero when the pendulum is
 upright, so gravity pushes it away from that position:
@@ -179,6 +181,8 @@ linear design does not know it. The exercises compare gains.
     3. 2.55 time units, against $\ln(10)/0.905 = 2.54$.
 
 ## Example 2: an unstable reactor
+
+<!-- worked comparison: cstr -->
 
 A continuous stirred-tank reactor with an exothermic first order reaction
 (the dimensionless model of Uppal, Ray and Poore [UR]; the parameter

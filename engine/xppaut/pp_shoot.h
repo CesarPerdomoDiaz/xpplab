@@ -14,7 +14,7 @@ void do_sh_range(double *ystart, double *yend);
 int set_up_homoclinic(void);
 int set_up_periodic(int *ipar, int *ivar, double *sect, int *ishow);
 void find_bvp_com(int com);
-void last_shot(int flag);
+int last_shot(int flag);
 int set_up_sh_range(void);
 void bvshoot(double *y, double *yend, double err, double eps, int maxit, int *iret, int n, int ishow, int iper, int ipar, int ivar, double sect);
 

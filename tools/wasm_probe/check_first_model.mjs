@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-async function checkLogisticCsv(page, panel, output, rate, initial) {
+async function checkLogisticCsv(page, panel, output, rate, initial, checkpoints) {
     const pending = page.waitForEvent("download");
     await panel.getByRole("button", { name: "Export CSV" }).click();
     const download = await pending;
@@ -16,6 +16,10 @@ async function checkLogisticCsv(page, panel, output, rate, initial) {
         assert.ok(Math.abs(t - i * 0.01) < 1e-6, `Unexpected time in row ${i} of ${output}`);
         const exact = 3 / (1 + (3 / initial - 1) * Math.exp(-rate * t));
         assert.ok(Math.abs(x - exact) < 2e-5, `Unexpected population at ${t} in ${output}`);
+    }
+    for (const [t, printed] of checkpoints) {
+        const x = Number(rows[Math.round(t * 100)].split(",")[1]);
+        assert.ok(Math.abs(x - printed) < 8e-7, `Lesson table disagrees at ${t} in ${output}`);
     }
 }
 
@@ -34,6 +38,19 @@ export async function checkFirstModel(page, labUrl, artifacts, browserName) {
     assert.equal(desktop.suggestedFilename(), "logistic.ode");
     const source = (await fs.readFile(await desktop.path(), "utf8")).replace(/\r\n/g, "\n").trim();
     assert.equal(source, (await article.locator("pre code").first().textContent()).trim());
+    const [notebook] = await Promise.all([page.waitForEvent("download"),
+        article.getByRole("link", { name: "Download lesson notebook" }).press("Enter")]);
+    assert.equal(notebook.suggestedFilename(), "first-model.ipynb");
+    const cells = JSON.parse(await fs.readFile(await notebook.path(), "utf8")).cells;
+    assert.ok(cells.some(cell => cell.source.join("").includes(source)));
+    for (const [tab, content] of [["Command", "builder write logistic-edited.ode"],
+        ["Python", "np.testing.assert_allclose"], ["In the app", "Undo source"]]) {
+        await article.locator(".tabbed-labels label").filter({ hasText: tab }).click();
+        await article.locator(".tabbed-block:visible").filter({ hasText: content }).waitFor();
+    }
+    const table = await article.locator("tbody tr").evaluateAll(rows => rows.map(row =>
+        Array.from(row.cells, cell => Number(cell.textContent.trim()))));
+    assert.deepEqual(table.map(row => row[0]), [0, 1, 2]);
 
     const started = performance.now();
     await article.getByRole("link", { name: /run.*browser/i }).click();
@@ -52,13 +69,15 @@ export async function checkFirstModel(page, labUrl, artifacts, browserName) {
     assert.equal(Number(await panel.getByLabel("End time").inputValue()), 2);
     assert.equal(Number(await panel.getByLabel("Time step").inputValue()), 0.01);
     assert.equal(await panel.getByLabel("Method").inputValue(), "rungekutta");
-    await checkLogisticCsv(page, panel, path.join(artifacts, `${browserName}-first-model-original.csv`), 0.5, 1);
+    await checkLogisticCsv(page, panel, path.join(artifacts, `${browserName}-first-model-original.csv`),
+        0.5, 1, table.map(([t, original]) => [t, original]));
 
     await rate.fill("1.25");
     await initial.fill("0.75");
     await panel.getByRole("button", { name: "Run simulation" }).click();
     await complete.waitFor();
-    await checkLogisticCsv(page, panel, path.join(artifacts, `${browserName}-first-model-edited.csv`), 1.25, 0.75);
+    await checkLogisticCsv(page, panel, path.join(artifacts, `${browserName}-first-model-edited.csv`),
+        1.25, 0.75, table.map(([t, , edited]) => [t, edited]));
     console.log(`${browserName} opened the first-model lesson in ${elapsed} ms and matched both logistic trajectories`);
 
     await page.getByRole("link", { name: "logistic growth lesson", exact: true }).click();

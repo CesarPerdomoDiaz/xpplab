@@ -17,6 +17,7 @@
 #include "xppe_internal.h"
 
 #include "browse.h"
+#include "integrate.h"
 #include "xpplim.h"
 
 /* ---- XPPAUT globals and functions used here ---------------------------- */
@@ -42,7 +43,6 @@ extern BROWSER my_browser;
 extern INTERN_SET intern_set[];
 
 void do_main(int argc, char **argv);
-void batch_integrate_once(void);
 void do_intern_set(char *name, char *value);
 void extract_internset(int j);
 void chk_delay(void);
@@ -451,7 +451,11 @@ int xppe_apply_set(const char *set_name) {
 
 /* ---- Integration ---------------------------------------------------------- */
 
-void xpplab_clear_halt_flag(void);
+int xppe_integration_result(int status) {
+  if (status == BATCH_COMPLETE) return XPPE_OK;
+  xppe_set_error("%s", xpplab_batch_error);
+  return status == BATCH_BOUND ? XPPE_ERR_BOUND : XPPE_ERR_NUMERIC;
+}
 
 int xppe_run(void) {
   int rc, old_suppress;
@@ -460,16 +464,15 @@ int xppe_run(void) {
   old_suppress = SuppressOut;
   SuppressOut = 1; /* keep the data in memory; write no output file */
   XPPE_GUARD_BEGIN((void)0);
-  xpplab_clear_halt_flag(); /* so xppe_halt_flag() tells about this run */
-  batch_integrate_once();
+  rc = batch_integrate_once();
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  return XPPE_OK;
+  return xppe_integration_result(rc);
 }
 
 int xppe_rows(void) {
-  if (!loaded) return 0;
+  if (!loaded || !my_browser.dataflag) return 0;
   return my_browser.iend - my_browser.istart;
 }
 
@@ -663,7 +666,6 @@ int xppe_ensemble(int trials) {
   extern int stoch_len, STOCH_FLAG, STOCH_HERE;
   void free_stoch(void);
   void data_back(void);
-  void batch_integrate_once(void);
   char item[64], v[32];
   double cur = 0;
   int rc, old_suppress, j, i;
@@ -687,7 +689,7 @@ int xppe_ensemble(int trials) {
   XPPE_GUARD_BEGIN((void)0);
   free_stoch();
   STOCH_FLAG = 1;
-  batch_integrate_once();
+  rc = batch_integrate_once();
   STOCH_FLAG = 0;
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
@@ -695,6 +697,7 @@ int xppe_ensemble(int trials) {
   free(ens_data);
   ens_data = NULL;
   ens_rows = ens_cols = 0;
+  if (rc != BATCH_COMPLETE) return xppe_integration_result(rc);
   if (!STOCH_HERE || stoch_len <= 0) {
     xppe_set_error("the ensemble's runs did not complete", NULL);
     return XPPE_ERR_NUMERIC;

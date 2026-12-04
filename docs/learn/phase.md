@@ -52,6 +52,8 @@ $w=1.5$ and reference angle zero.
 
 ## Run the clock in XPP Lab
 
+<!-- worked comparison: lambda -->
+
 Copy this model into the desktop editor and press **Apply**, or use it
 as the text of `xs.Model.from_text` in Python.
 

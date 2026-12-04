@@ -629,6 +629,7 @@ class Session:
                 "behaviour": _behaviour(sol, variables, False),
                 "python": python}
 
+    @_guarded
     def simulate(self, model: str, values: dict | None = None,
                  parameter_set: str | None = None,
                  columns: list[str] | None = None, points: int = 0) -> dict:
@@ -637,10 +638,8 @@ class Session:
         m = entry.model
         with self._using(entry, values, parameter_set):
             sol = m.run()
-            total = float(m.get("TOTAL"))
-            t0 = float(m.get("T0"))
             discrete = m.get("METH") == "discrete"
-            log = m.log
+            log = sol.log
         cols = [c for c in sol.columns if c != "T"]
         if columns:
             missing = [c for c in columns if c not in sol]
@@ -659,8 +658,12 @@ class Session:
                           if len(fin) else {"final": _r(x[-1])})
         out = {"model": entry.name, "points": len(sol),
                "t": [_r(sol.t[0]), _r(sol.t[-1])], "columns": summary}
-        out["behaviour"] = _behaviour(sol, m.variables, discrete)
-        warnings = _run_warnings(sol, t0, total, log)
+        out["termination"] = "bound" if sol.failure else "event" if sol.event else "completed"
+        if sol.failure:
+            out["failure"] = sol.failure
+        else:
+            out["behaviour"] = _behaviour(sol, m.variables, discrete)
+        warnings = _run_warnings(sol)
         if warnings:
             out["warnings"] = warnings
         out["csv"] = self._write_csv(entry, "run", {k: sol[k] for k in sol.columns})
@@ -1100,8 +1103,9 @@ class Session:
         m = entry.model
         with self._using(entry, values, parameter_set):
             sol = m.run()
+            if sol.failure:
+                raise ToolError(sol.failure)
             z = m.lyapunov()
-            total, t0, log = float(m.get("TOTAL")), float(m.get("T0")), m.log
         if z > 0.01:
             reading = ("positive: nearby trajectories separate, a sign of chaos; "
                        "confirm that it stays positive when total doubles")
@@ -1114,7 +1118,7 @@ class Session:
                "run": [_r(sol.t[0]), _r(sol.t[-1])],
                "advice": "use a long run that has settled; skip the transient "
                          "with trans in values"}
-        warnings = _run_warnings(sol, t0, total, log)
+        warnings = _run_warnings(sol)
         if warnings:
             out["warnings"] = warnings
         out["python"] = self._snippet(entry, values, parameter_set, "m.run()",
@@ -1853,7 +1857,7 @@ def _downsample(sol, cols: list[str], points: int) -> dict:
     return {c: _rlist(sol[c][idx]) for c in cols}
 
 
-def _run_warnings(sol, t0: float, total: float, log: str) -> list[str]:
+def _run_warnings(sol) -> list[str]:
     out = []
     data = np.column_stack([sol[c] for c in sol.columns])
     if not np.all(np.isfinite(data)):
@@ -1861,18 +1865,10 @@ def _run_warnings(sol, t0: float, total: float, log: str) -> list[str]:
         out.append(f"values are not finite from t={_r(sol.t[i])}: the solution "
                    f"blew up; check the equations, or try a smaller dt or "
                    f"meth='stiff'")
-    end = float(sol.t[-1])
-    if total > 0 and end < t0 + total * (1 - 1e-6) - 1e-9:
-        reason = ""
-        low = log.lower()
-        if "bound" in low or "out of" in low:
-            reason = (" because a variable exceeded BOUND; raise bound in values "
-                      "if the values are real, or look for a blow-up")
-        elif "step" in low and ("small" in low or "fail" in low):
-            reason = (" because the step size became too small: the system may be "
-                      "stiff (try meth='stiff' or 'cvode') or singular")
-        out.append(f"the run stopped at t={_r(end)} instead of "
-                   f"t={_r(t0 + total)}{reason}")
+    if sol.failure:
+        out.append(sol.failure)
+    if sol.event:
+        out.append(f"global event {sol.event} stopped the integration")
     return out
 
 

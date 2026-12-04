@@ -14,11 +14,15 @@ const { source: axe } = require("axe-core");
 await fs.mkdir(artifacts, { recursive: true });
 
 async function setPalette(page, scheme) {
-    await page.locator("body").evaluate(async (body, value) => {
-        body.setAttribute("data-md-color-scheme", value);
-        // Wait until the site's palette transitions finish before measuring contrast.
+    await page.locator("#xpplab-browser").evaluate(async (panel, value) => {
+        document.body.setAttribute("data-md-color-scheme", value);
+        // Include inherited backgrounds. Firefox can suspend transitions in a closed menu.
         await new Promise(resolve => requestAnimationFrame(resolve));
-        const transitions = document.getAnimations().filter(animation => animation instanceof CSSTransition);
+        const transitions = document.getAnimations().filter(animation => {
+            const target = animation.effect?.target;
+            return animation instanceof CSSTransition && target instanceof Element
+                && (panel.contains(target) || target.contains(panel));
+        });
         await Promise.allSettled(transitions.map(animation => animation.finished));
     }, scheme);
 }

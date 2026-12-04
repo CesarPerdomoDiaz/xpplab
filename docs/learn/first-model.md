@@ -29,7 +29,9 @@ integration step and the end time. Change either in the source editor.
 ## Change the growth rate and starting population
 
 Use the downloaded model to compare the original population with a second
-run that starts at 0.75 and grows at rate 1.25.
+run that starts at 0.75 and grows at rate 1.25. The desktop source-editing
+steps use the development app. The Python example and the notebook also
+run with the published 0.2.0 package.
 
 === "In the app"
 
@@ -61,14 +63,14 @@ run that starts at 0.75 and grows at rate 1.25.
     import numpy as np
     import xpplab as xs
 
-    with xs.ModelBuilder.from_file("logistic.ode") as draft:
-        draft.par(rate=1.25)
-        draft.init(x=.75)
-        with draft.model() as model:
-            run = model.run()
-            expected = 3 / (1 + 3 * np.exp(-1.25 * run.t))
-            np.testing.assert_allclose(run["X"], expected, rtol=0, atol=2e-5)
+    with xs.load("logistic.ode") as model:
+        run = model.run(rate=1.25, x=.75)
+        expected = 3 / (1 + 3 * np.exp(-1.25 * run.t))
+        np.testing.assert_allclose(run["X"], expected, rtol=0, atol=2e-5)
     ```
+
+    To save these changes in the model source with the development package,
+    use [ModelBuilder](../reference/builder.md#change-the-growth-rate-of-a-logistic-model).
 
 The faster-growing population starts below the original and overtakes it
 before \(t=1\). Its exact solution is \(x(t)=3/(1+3\exp(-1.25t))\).

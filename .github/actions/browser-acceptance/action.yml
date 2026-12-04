@@ -11,7 +11,9 @@ runs:
         python -m pip install . matplotlib pandas "mkdocs<2" mkdocs-material "mkdocstrings[python]"
     - name: Gallery
       shell: bash
-      run: python tools/make_gallery.py
+      run: |
+        python tools/make_gallery.py
+        python tools/check_gallery_notebooks.py
     - name: Build the site
       shell: bash
       run: mkdocs build --strict
@@ -38,6 +40,7 @@ runs:
           curl --fail --silent http://127.0.0.1:8765/lab/ > /dev/null && break
           sleep 1
         done
+        node tools/wasm_probe/check_gallery.mjs http://127.0.0.1:8765/gallery/ build/lab-test
         node tools/wasm_probe/check_reference.mjs http://127.0.0.1:8765/ build/lab-test
         node tools/wasm_probe/check_home_paths.mjs http://127.0.0.1:8765/ build/lab-test build/lab-check
         node tools/wasm_probe/check_lab.mjs http://127.0.0.1:8765/lab/ build/lab-test build/lab-check

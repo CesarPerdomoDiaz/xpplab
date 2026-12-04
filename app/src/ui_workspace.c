@@ -62,20 +62,26 @@ static void parameters_tab(App *a) {
   const float gap = style->ItemInnerSpacing.x * 0.5f;
   const float range_width = igCalcTextSize("Bounds", NULL, true, -1).x +
                             2 * style->FramePadding.x;
-  const bool inline_slider = igGetContentRegionAvail().x >= 17 * igGetFontSize();
+  const float width = igGetContentRegionAvail().x;
+  const bool inline_slider = width >= 17 * igGetFontSize();
+  /* At high text scales a second column would leave only a few digits
+   * visible in the parameter editor. Stack its label and controls. */
+  const bool stacked = width < 11 * igGetFontSize();
   ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                        ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
   igSetNextItemWidth(-1);
-  igInputTextWithHint("##filter", "Filter parameters...", filter, sizeof filter,
+  igInputTextWithHint("##filter", stacked ? "Filter" : "Filter parameters...", filter, sizeof filter,
                       0, NULL, NULL);
-  if (!igBeginTable(inline_slider ? "params" : "params_narrow",
-                    inline_slider ? 3 : 2, tf, V2(0, 0), 0)) return;
-  igTableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch,
-                     inline_slider ? 0.26f : 0.43f, 0);
-  igTableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch,
-                     inline_slider ? 0.34f : 0.57f, 0);
-  if (inline_slider) igTableSetupColumn("Slider", ImGuiTableColumnFlags_WidthStretch, 0.40f, 0);
-  igTableHeadersRow();
+  if (!igBeginTable(stacked ? "params_stacked" : inline_slider ? "params" : "params_narrow",
+                    stacked ? 1 : inline_slider ? 3 : 2, tf, V2(0, 0), 0)) return;
+  if (!stacked) {
+    igTableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch,
+                       inline_slider ? 0.26f : 0.43f, 0);
+    igTableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch,
+                       inline_slider ? 0.34f : 0.57f, 0);
+    if (inline_slider) igTableSetupColumn("Slider", ImGuiTableColumnFlags_WidthStretch, 0.40f, 0);
+    igTableHeadersRow();
+  }
   for (i = 0; i < a->npars; i++) {
     ParamUI *p = &a->par[i];
     double v = p->value;
@@ -87,18 +93,20 @@ static void parameters_tab(App *a) {
     igAlignTextToFramePadding();
     igTextUnformatted(a->pars[i], NULL);
     if (clipped) Tooltip(a->pars[i]);
-    igTableSetColumnIndex(1);
+    if (!stacked) igTableSetColumnIndex(1);
     igSetNextItemWidth(-1);
     if (igInputDouble("##v", &v, 0, 0, "%.6g",
                       ImGuiInputTextFlags_EnterReturnsTrue)) {
       app_set_param(a, i, v);
     }
     if (inline_slider) igTableSetColumnIndex(2);
-    igSetNextItemWidth(-(range_width + gap));
+    const bool bounds_beside = igGetContentRegionAvail().x >=
+                               range_width + gap + 5 * igGetFontSize();
+    igSetNextItemWidth(bounds_beside ? -(range_width + gap) : -1);
     if (igSliderScalar("##s", ImGuiDataType_Double, &v, &p->lo, &p->hi, "%.4g",
                        ImGuiSliderFlags_AlwaysClamp))
       app_set_param(a, i, v);
-    igSameLine(0, gap);
+    if (bounds_beside) igSameLine(0, gap);
     slider_bounds(a, i);
     igPopID();
   }

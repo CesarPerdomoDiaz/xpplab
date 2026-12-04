@@ -12,7 +12,11 @@
 #else
 #include <dlfcn.h>
 #endif
+#ifdef __APPLE__
+#include <sys/resource.h>
+#endif
 
+#include "my_rhs.h"
 #include "parserslow.h"
 #include "xpplim.h"
 #include "xppe.h"
@@ -27,10 +31,11 @@ static Kernel compiled;
 static int use_compiled;
 static unsigned long compiled_calls;
 
-int __real_my_rhs(double time, double *state, double *out, int count);
+/* XPPAUT's RK4 stages and xppe_rhs call this process-local vector field. */
+extern int (*rhs)(double, double *, double *, int);
 
-int __wrap_my_rhs(double time, double *state, double *out, int count) {
-  if (!use_compiled || count != NODE) return __real_my_rhs(time, state, out, count);
+static int dispatch_rhs(double time, double *state, double *out, int count) {
+  if (!use_compiled || count != NODE) return my_rhs(time, state, out, count);
   /* The generated RK4 fixture has only independent scalar ODE declarations.
    * Fixed quantities, events, algebraic equations and other hooks are absent. */
   variables[0] = time;
@@ -134,8 +139,11 @@ static unsigned long peak_kib(void) {
   PROCESS_MEMORY_COUNTERS counters;
   return GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)
     ? (unsigned long)(counters.PeakWorkingSetSize / 1024) : 0;
+#elif defined(__APPLE__)
+  struct rusage usage;
+  return getrusage(RUSAGE_SELF, &usage) == 0 ? (unsigned long)usage.ru_maxrss / 1024 : 0;
 #else
-  /* ru_maxrss can include the memory of the process that forked this probe. */
+  /* The Linux high-water mark excludes the memory of the Python parent. */
   FILE *status = fopen("/proc/self/status", "r");
   if (!status) return 0;
   char line[256];
@@ -262,7 +270,7 @@ static int measure_memory(const char *library) {
 }
 
 /* This standalone probe accepts the generated, explicit RK4 fixture shape.
- * The model-source view excludes hooks that wrapping my_rhs would bypass.
+ * The model-source view excludes hooks that a generated evaluator would bypass.
  * The operation decision and generated kernel still use XPPAUT's own code. */
 static int span_is(const char *text, XppeSourceSpan span, const char *word) {
   size_t n = span.end - span.start;
@@ -367,8 +375,10 @@ static int identify_gain(const char *library) {
 
 /* A fallback qualification stores the reference trajectory, including time.
  * The Python driver compares the bytes from separate interpreter processes. */
-static int reference_trace(const char *path) {
-  if (xppe_run() != XPPE_OK || compiled_calls) return 1;
+static int save_trace(const char *path) {
+  double start = now_seconds();
+  if (xppe_run() != XPPE_OK || (use_compiled && !compiled_calls)) return 1;
+  double seconds = now_seconds() - start;
   int rows = xppe_rows(), columns = xppe_count(XPPE_COLUMNS);
   if (rows < 2 || columns != NODE + 1) return 1;
   double *column = malloc((size_t)rows * sizeof *column);
@@ -379,24 +389,46 @@ static int reference_trace(const char *path) {
       fwrite(column, sizeof *column, (size_t)rows, f) == (size_t)rows;
   if (f && fclose(f)) ok = 0;
   free(column);
-  if (ok) printf("{\"states\":%d,\"rows\":%d,\"compiled_calls\":0}\n", NODE, rows);
+  if (ok) {
+    printf("{\"states\":%d,\"rows\":%d,\"compiled_calls\":%lu", NODE, rows, compiled_calls);
+    /* Historical reference checks compare the complete metadata in two processes. */
+    if (use_compiled) printf(",\"solve_s\":%.9f,\"peak_kib\":%lu", seconds, peak_kib());
+    puts("}");
+  }
   return !ok;
 }
 
 int main(int argc, char **argv) {
-  if (argc < 3 || argc > 4 || sizeof(int) != 4 || sizeof(double) != 8 ||
+  if (argc < 3 || (argc > 4 && argc != 7) || sizeof(int) != 4 || sizeof(double) != 8 ||
       FLT_EVAL_METHOD != 0) return 2;
   if (strcmp(argv[1], "emit") && strcmp(argv[1], "measure") &&
-      strcmp(argv[1], "memory") && strcmp(argv[1], "identify") && strcmp(argv[1], "reference")) return 2;
+      strcmp(argv[1], "memory") && strcmp(argv[1], "identify") && strcmp(argv[1], "reference") &&
+      strcmp(argv[1], "trial")) return 2;
   if (!fixture_shape(argv[2]) || xppe_load(argv[2], 0, NULL) != XPPE_OK || NODE <= 0 || FIX_VAR || NMarkov ||
       xppe_count(XPPE_COLUMNS) != NODE + 1) {
     fprintf(stderr, "Expected an eligible generated explicit RK4 fixture. %s\n", xppe_error());
     return 1;
   }
+  if (rhs != my_rhs) {
+    fputs("Expected the ordinary XPPAUT vector field.\n", stderr);
+    return 1;
+  }
   if (argc == 3 && !strcmp(argv[1], "emit")) return emit_kernel();
+  rhs = dispatch_rhs;
   if (argc == 4 && !strcmp(argv[1], "measure")) return benchmark(argv[3]);
   if (argc == 4 && !strcmp(argv[1], "identify")) return identify_gain(argv[3]);
-  if (argc == 4 && !strcmp(argv[1], "reference")) return reference_trace(argv[3]);
+  if (argc == 4 && !strcmp(argv[1], "reference")) return save_trace(argv[3]);
+  if (argc == 7 && !strcmp(argv[1], "trial")) {
+    char *end;
+    double value = strtod(argv[5], &end);
+    if (end == argv[5] || *end || !isfinite(value) || xppe_set_number(argv[4], value) != XPPE_OK) return 1;
+    if (strcmp(argv[6], "-")) {
+      compiled = load_kernel(argv[6]);
+      if (!compiled) return 1;
+      use_compiled = 1;
+    }
+    return save_trace(argv[3]);
+  }
   if (!strcmp(argv[1], "memory")) return measure_memory(argc == 4 ? argv[3] : NULL);
   return 2;
 }

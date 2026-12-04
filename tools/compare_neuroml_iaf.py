@@ -21,6 +21,8 @@ STIFF = dict(SLOW, C="1pF", leakConductance="1uS")
 REF = dict(SLOW, reset="-68mV", refract="0.005s")
 RS = dict(v0="-60mV", C="100pF", k="0.7nS_per_mV", vr="-60mV", vt="-40mV",
           vpeak="35mV", a="0.03per_ms", b="-2nS", c="-50mV", d="100pA")
+IB = dict(v0="-75mV", C="150pF", k="1.2nS_per_mV", vr="-75mV", vt="-45mV",
+          vpeak="50mV", a="0.01per_ms", b="5nS", c="-56mV", d="130pA")
 
 
 def check_trace(times, voltage, name, start_tol, end_tol):
@@ -138,17 +140,29 @@ def main():
         ("rs-negative", dict(RS, v0="-65mV"), -50, 0, dict(component="izhikevich2007Cell")),
         ("rs-spike", RS, 100, 1, dict(component="izhikevich2007Cell")),
         ("rs-repetitive", dict(RS, v0="-55mV"), 200, 4, dict(component="izhikevich2007Cell")),
+        ("ib-equilibrium", IB, 0, 0, dict(component="izhikevich2007Cell")),
+        ("ib-subthreshold", IB, 300, 0, dict(component="izhikevich2007Cell")),
+        ("ib-single", IB, 350, 1, dict(component="izhikevich2007Cell")),
+        ("ib-burst", IB, 550, 3, dict(component="izhikevich2007Cell")),
     ]
     results = []
     for name, cell, current, count, options in cases:
         if args.only and args.only not in name:
             continue
-        steps = (0.0004, 0.0002) if name in {"ref-repetitive", "rs-repetitive"} else (0.0002,)
+        if name == "ib-burst":
+            steps = (0.0002, 0.0001)
+        else:
+            steps = (0.0004, 0.0002) if name in {"ref-repetitive", "rs-repetitive"} else (0.0002,)
         for step in steps:
             with TemporaryDirectory() as work:
                 row = compare(Path(work), jar, name, cell, current, count, step=step, **options)
                 print(json.dumps(row), flush=True)
                 results.append(row)
+        if len(steps) == 2:
+            coarse, fine = results[-2:]
+            for key in ("max_V_error_mV", "max_U_error_pA"):
+                if key in coarse and coarse[key] > 0 and fine[key] >= coarse[key]:
+                    raise ValueError(f"{name}: refining jLEMS did not reduce {key}")
     if not results:
         parser.error("no matching case")
     if args.report:

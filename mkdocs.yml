@@ -100,6 +100,8 @@ nav:
   - Get started:
       - Install: install.md
       - Documentation versions: versions.md
+      - Documentation index: documentation-index.md
+      - Primeros pasos en español: learn/es/primera-simulacion.md
       - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md
@@ -238,6 +240,7 @@ nav:
       - Development handover: development/handover.md
       - Planar Floquet multipliers: development/planar-floquet.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md
+      - Stock engine numerical qualification: development/upstream-qualification.md
       - AUTO scientific qualification: development/auto-qualification.md
       - Building a release: development/releases.md
       - 0.3.0 candidate qualification: development/release-0.3.0-candidate.md

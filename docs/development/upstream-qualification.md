@@ -1,0 +1,113 @@
+# Stock XPPAUT numerical qualification
+
+The 197-fixture experiment compares two independent stock builds with the
+current XPP Lab batch executable. All three use the same local platform and
+the same model files within each comparison. The first run used XPP Lab
+`ef43222b2fef1720bd1d521a36f0a9dc27360d5c` (vendor tree
+`95b02f8fc40080c2bd7ce8500a877b20436f4141`). Stock 8.0 comes from the
+[original import](https://github.com/CesarPerdomoDiaz/xpplab/tree/f48ffdb26936aee638d6720cb3ab865f51af9df8/engine/xppaut).
+Stock 8.4.2 comes from the [peeled release tag](https://github.com/Ermentrout/xppaut/tree/497bf97671fed6fcee85ba1f425bda145dc61f5c).
+
+## Corpus
+
+On Linux x86-64 (Ubuntu GCC 15.2.0) and macOS arm64 (Apple Clang 21.0.0),
+stock 8.0 and the embedding produced exactly the same 187 numeric outputs
+and 10 matching no-output cases. Comparing either to 8.4.2 gave the
+following results on each host. [Initial Unix builds and raw outputs](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47315116318)
+
+| Result | Models | Interpretation |
+| --- | ---: | --- |
+| Identical values | 176 | Every stored output cell matched. |
+| Within tolerance | 2 | `ode/sine-circel` and `canonical/sine-circle` use the delayed shift operator. |
+| Different | 9 | `ode/dde`, `delay`, `dlog`, `fr`, `junk`, `myret`, `vtst`, `canonical/fp` and `canonical/mackey` all query delayed history. |
+| No output | 10 | Both processes returned successfully without a trajectory. |
+
+Tolerance is the maximum over every cell of `abs(x-y)/max(1,abs(x),abs(y))`,
+with a threshold of `1e-6`. The report retains exit codes, timeouts, malformed
+data, nonfinite values, exact output-file hashes and normalized numerical
+hashes separately. A tolerance pass describes the recorded output precision.
+
+On Windows 11 x86-64 (MinGW-w64 UCRT GCC 16.2.0), the current embedding
+matched the historical index on all 187 numerical hashes and ten no-output
+cases. Its comparison with 8.4.2 yielded the four counts above. Both stock
+trees compile unchanged with batch-only X11 and CRT adapters on Windows.
+Linux and macOS link their system X11 libraries.
+
+One Windows stock 8.0 run had a nonfinite initial auxiliary in
+`canonical/gb_wnet`. Its three state columns, times and **every subsequent
+row** matched the embedding. Ten fresh processes per executable produced
+nonfinite initial auxiliary values once in 8.0, twice in 8.4.2 and zero
+times in the embedding. The `GILL` declaration in `simplenet.c` allocates
+its reaction-output array with `malloc` before the initial row reads the
+auxiliaries. The qualification recognizes a difference confined to these
+five initial auxiliaries. An observed initial nonfinite value remains in the
+run record and raw trajectory. Initializing this array in both projects is
+a candidate standalone fix.
+
+### Delayed history
+
+Stock 8.4.2 records the newest history timestamp and evaluates a delayed
+argument relative to the actual integrator stage. The previous buffer uses
+the step index. For `x′=e x(t−1)` with history `x(s)=exp(s)` and fixed-step
+RK4, the exact solution is `exp(t)`. The maximum relative errors through
+`t=3` on Windows were:
+
+| Step | Stock 8.0 and XPP Lab | Stock 8.4.2 |
+| ---: | ---: | ---: |
+| 0.20 | 0.06532 | 3.97e−5 |
+| 0.10 | 0.03213 | 2.54e−6 |
+| 0.05 | 0.01593 | 2.63e−7 |
+
+These runs attribute the corpus differences to the transition between the
+stock releases. They demonstrate an accuracy gain on this analytical
+delay equation. Independent solutions for the nine individual trajectories
+would be needed to quantify their accuracy. [Tagged history implementation](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/delay_handle.c)
+
+## Scientific controls
+
+The test driver calls the tagged upstream objects with explicit vector
+fields. Including `lyapunov.c` in the driver provides access to its
+file-local QR computation. The stock executable retains its own entry
+point. These results qualify the indicated numerical routines outside the
+GUI. They introduce no public XPP Lab operation.
+
+| Capability | Independent reference and measured result |
+| --- | --- |
+| Full Lyapunov spectrum | A five-dimensional linear system has ordered rates `(.25,0,−.5,−1,−2)`. At both QR intervals (0.25 and 1), increasing the measurement time from 40 to 160 reduced the maximum rate error from about 1.03e−6 to 2.57e−7 after a 20-unit transient. Two phase-coupled oscillators gave `(0,−0.8)`. The Lorenz flow at (10,28,8/3) gave finite-time rates near (0.89,0,−14.55) in one Windows run. The analytic divergence is −41/3. Checks cover ordering, the finite-time Lorenz leading-rate range and the full-spectrum sum. |
+| Hopf criticality | For `z′=(α+2i)z+c zabs(z)²−zabs(z)⁴` at α=0, unit-norm q and the Hermitian pairing ⟨p,q⟩=1 give `l₁=2c/ω=c`. The estimates at `c=−1,0,+1` were −1.0000045, −4.50e−6 and +0.9999955 with frequency 2. The residual at the generalized Hopf quantifies the finite-difference bias. A reliable general-purpose generalized-Hopf classifier must account for derivative error near zero. |
+| Phase and amplitude | The radial clock has period π, transverse exponent −0.5 and multiplier exp(−π/2). Its time-phase adjoint is `(−y,x)/2`; the radial Floquet direction and dual normalization also agree. With isotropic diffusion the predicted second-order phase-difference term vanishes. For x-only diffusion at ε=0.02 the full transverse monodromy gives −0.0199938657. First-order error is 6.13e−6 and second-order error is 1.95e−8. This measures the local in-phase rate for that coupling. |
+| Other oscillators | The tagged first-order response against the XPP Lab first-order interaction curve differs by at most 0.00177 on van der Pol and 0.00157 on FitzHugh–Nagumo in the Windows run. Independent DOP853 crossings verify the two periods. Upstream obtained an isostable for van der Pol and skipped it for FitzHugh–Nagumo because the dominant transverse multiplier was numerically zero. The radial second-order accuracy result does not extend to an oscillator where this mode is unresolved. |
+| Delay equilibrium | For `x′=−k x(t−1)`, the characteristic roots are the branches of `W(−k)`. The four rightmost computed roots agree with four SciPy Lambert W branches to 1e−8 at `k/(π/2)=0.9,1,1.1`. The Hopf roots are ±iπ/2. The computed unstable counts are 0,0,2 using upstream's positive-real-part threshold. The method approximates a finite rightmost subset of an infinite spectrum. |
+| Delay periodic continuation | The genuine delayed oscillator `z′=(a+2.2i−abs(z)²)z+0.2z(t−π/4)` has the exact rotating wave `sqrt(a) exp(2it)`. Pseudo-arclength continuation with degree 3 followed `a=0.6…0.8`. Refining from 12 to 24 intervals reduced the maximum radius error from 1.56e−5 to 9.26e−7. In rotating coordinates the characteristic equation is `λ(λ+2a)+0.04(exp(−λπ/4)−1)²=0`. At the endpoint its nontrivial real root predicts multiplier 0.00983100165; the refined numerical value is 0.00983100063. This covers one branch and one transverse multiplier. Delay branch switching and general delay spectra need separate controls. |
+
+The independent scientific checks use NumPy and SciPy. Their raw tables,
+measurement grids, tolerances, operating system, binary hashes and exact
+compiler commands accompany each qualification run. The Python check uses
+the freshly built public XPP Lab API for the first-order phase comparison.
+
+## Patch inventory and adoption boundary
+
+`tests/upstream/inventory.py` fingerprints all top-level C sources and
+headers in the three trees with CRLF normalized. It assigns each local
+source patch to a subsystem and records unclassified changes for review.
+Of 22 locally changed files at the experiment revision, upstream also
+modified 18. The four still at their 8.0 source content upstream were
+`autlib5.c`, `cv2.c`, `extra.h` and `xAuto.h`. The [function-level fix
+register](../upstream-issues.md) gives individual symptoms and reproductions.
+
+| Boundary | Ownership and integration action |
+| --- | --- |
+| Platform and X11 | Keep null Xlib, UTF-8/CRT and dynamic loading in `engine/platform`. Port new X11 calls behind the adapter. The Windows comparison's extra drawing stubs stop if reached. A batch run provides no GUI evidence. |
+| Process globals and error handling | Preserve library initialization, run scope, log capture, queued dialog answers and guarded AUTO exits. Snapshot/restore tests must exercise sequential models and failed runs. |
+| Model storage and C API | Upstream owns its float trajectory storage. XPP Lab's `engine/api` owns the ABI, data-copy conventions and model lifetime. Porting the double QR work arrays does not change stored trajectory precision. |
+| Parser, event and external callbacks | Review `form_ode.c`, `load_eqn.c`, `extra.*`, `flags.c` and their upstream deltas independently. Use malformed models, event ownership, missing external functions and Unicode paths as controls. |
+| Numerical integration | Preserve the 8.0 output contract. Delayed stage evaluation is a scientific change requiring separate opt-in/versioning review, refined analytic tests and explicit historical compatibility. CVODE cleanup and Volterra no-history fixes are smaller upstream contribution candidates. |
+| AUTO and scientific analyses | Preserve restart ownership, point-specific spectra, full-precision diagrams and dimension checks. Extract one tagged kernel at a time behind an adapter with explicit state and callbacks. Verify each using its own controls before exposing it through the API. |
+| WebAssembly | Table and compiler parity above cover native hosts. A new browser kernel needs the browser worker's cancellation and memory limits, ABI tests and numerical comparisons against the same analytic controls. |
+
+Rerun the **Stock XPPAUT qualification** workflow manually, or change its
+test directory in a PR. The workflow retains compressed raw outputs and
+logs as GitHub Actions artifacts subject to repository retention. The
+separate compact artifact contains the per-model outcomes, options,
+fingerprints, numerical probes and comparison report. The regular CI
+still checks the original golden index independently.

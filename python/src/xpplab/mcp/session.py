@@ -193,6 +193,19 @@ def _kwargs(d: dict) -> str:
     return "**" + repr(dict(d))
 
 
+def _set_seed(entry, seed):
+    """Apply the same optional seed to the fresh engine and its replay."""
+    if seed is None:
+        return []
+    if type(seed) is not int or not 0 <= seed < 2147483647:
+        raise ToolError("seed must be an integer from 0 through 2147483646")
+    if "SEED" in map(_key, entry.defaults):
+        raise ToolError("This model declares SEED. Set the random seed with "
+                        "'@ seed=...' in the model and omit the seed argument.")
+    entry.model.set(seed=seed)
+    return [f"m.set(seed={seed})"]
+
+
 def _guarded(fn):
     """Serialise tool calls (one engine state per model, and the engine
     changes the working directory) and turn library errors into ToolError."""
@@ -666,19 +679,10 @@ class Session:
         """Return XPPAUT stochastic means and variances from a fresh engine."""
         if type(trials) is not int or not 2 <= trials <= 2147483647:
             raise ToolError("trials must be an integer from 2 through 2147483647")
-        if seed is not None and (type(seed) is not int or not 0 <= seed < 2147483647):
-            raise ToolError("seed must be an integer from 0 through 2147483646")
         entry, _ = self._entry(model, fresh=True)
         with entry.model as m:
             self._apply(entry, values, parameter_set)
-            code = []
-            if seed is not None:
-                # do_intern_set resolves state and parameters before options.
-                if "SEED" in map(_key, entry.defaults):
-                    raise ToolError("This model declares SEED. Set the random seed with "
-                                    "'@ seed=...' in the model and omit the seed argument.")
-                m.set(seed=seed)
-                code.append(f"m.set(seed={seed})")
+            code = _set_seed(entry, seed)
             result = m.ensemble(trials)
             table = result.to_table()
             path = self._output(entry, "ensemble", "csv")
@@ -689,6 +693,55 @@ class Session:
                     "python": self._snippet(entry, values, parameter_set, *code,
                                             f"result = m.ensemble({trials})",
                                             "table = result.to_table()")}
+
+    @_guarded
+    def find_equilibria(self, model: str, guesses: int = 100, box: dict | None = None,
+                        tol: float = 0.001, seed: int | None = None,
+                        values: dict | None = None, parameter_set: str | None = None) -> dict:
+        """Search from random starts in a box using XPPAUT's Monte Carlo routine."""
+        # A fresh search can retain up to MAXFP (400) distinct roots in XPPAUT.
+        if type(guesses) is not int or not 1 <= guesses <= 400:
+            raise ToolError("guesses must be an integer from 1 through 400")
+        if not math.isfinite(tol) or tol <= 0:
+            raise ToolError("tol must be positive and finite")
+        entry, _ = self._entry(model, fresh=True)
+        with entry.model as m:
+            self._apply(entry, values, parameter_set)
+            code = _set_seed(entry, seed)
+            domain = {v: [-10., 10.] for v in m.variables}
+            supplied = set()
+            for name, pair in (box or {}).items():
+                var = m.variables[m._var_index(name)]
+                if var in supplied:
+                    raise ToolError(f"duplicate box axis {var}")
+                if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                    raise ToolError(f"box for {var} needs two bounds")
+                lo, hi = pair
+                if not (math.isfinite(lo) and math.isfinite(hi) and lo <= hi
+                        and math.isfinite(hi - lo)):
+                    raise ToolError(f"box for {var} needs ordered finite bounds and width")
+                supplied.add(var)
+                domain[var] = [float(lo), float(hi)]
+            found = m.find_equilibria(guesses=guesses, box=domain, tol=tol)
+            rows = []
+            for eq in found:
+                row = _equilibrium_json(eq, "random initial guess")
+                residual = m.rhs(eq.values, t=0)
+                if eq.discrete:
+                    residual -= [eq.values[v] for v in m.variables]
+                norm = float(np.linalg.norm(residual, ord=np.inf))
+                row["residual_inf_at_t0"] = norm if math.isfinite(norm) else None
+                rows.append(row)
+            path = self._output(entry, "equilibria", "csv")
+            found.to_csv(path)
+            return {"model": entry.name, "guesses": guesses, "box": domain, "seed": seed,
+                    "tol": tol, "roots_found": len(found), "equilibria": rows,
+                    "diagnostic": "XPPAUT reports distinct roots. Per-guess Newton "
+                                  "outcomes are unavailable; the search may miss equilibria.",
+                    "csv": str(path),
+                    "python": self._snippet(entry, values, parameter_set, *code,
+                                            f"result = m.find_equilibria(guesses={guesses}, "
+                                            f"box={domain!r}, tol={tol!r})")}
 
     @_guarded
     def equilibria(self, model: str, values: dict | None = None,

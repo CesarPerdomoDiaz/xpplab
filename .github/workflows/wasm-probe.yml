@@ -30,6 +30,11 @@ on:
       - 'tools/wasm_probe/*auto*'
       - 'tools/wasm_probe/check_orbit_stability.py'
       - 'tools/wasm_probe/check_gear_termination.py'
+      - 'tools/wasm_probe/check_hybrid_events.py'
+      - 'tools/wasm_probe/check_cavity_history.py'
+      - 'engine/xppaut/flags.c'
+      - 'engine/xppaut/delay_handle.c'
+      - 'engine/xppaut/volterra2.c'
       - 'tools/wasm_probe/check_secondary_orbits.py'
       - 'tools/wasm_probe/period_doubling.py'
       - 'tools/wasm_probe/torus.py'
@@ -97,6 +102,12 @@ jobs:
           build/gear-reference/bin/pip install numpy scipy
           build/gear-reference/bin/python tools/wasm_probe/check_gear_termination.py build/native-cli/cli/xppaut-headless > build/gear-native.json
           build/gear-reference/bin/python tools/wasm_probe/check_gear_termination.py build/web/xppaut-node > build/gear-node.json
+      - name: Check hybrid event times and optical cavity histories
+        run: |
+          for experiment in hybrid_events cavity_history; do
+            build/gear-reference/bin/python tools/wasm_probe/check_${experiment}.py build/native-cli/cli/xppaut-headless > build/${experiment}-native.json
+            build/gear-reference/bin/python tools/wasm_probe/check_${experiment}.py build/web/xppaut-node > build/${experiment}-node.json
+          done
       - name: Inventory numerical differences across the complete corpus
         if: inputs.full_corpus || github.ref_name == 'codex/cycle-v-wasm-corpus'
         run: |
@@ -154,6 +165,8 @@ jobs:
             build/qualification.json
             build/gear-native.json
             build/gear-node.json
+            build/hybrid_events-*.json
+            build/cavity_history-*.json
             build/corpus-qualification.json
             build/corpus-controls.json
             build/auto-qualification.json

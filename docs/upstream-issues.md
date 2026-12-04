@@ -69,6 +69,18 @@ Standalone builds behave exactly like XPPAUT.
 
 ## Open
 
+### The delay interpolation duplicates its leftmost history value
+
+In `delay_handle.c:get_delay`, the cubic interpolant uses four distinct
+abscissae, but `n0=n1` supplies the same history value for its first two
+ordinates. For the manufactured history `x(t)=t`, an integer-step delay
+reproduces the line. A half-step-offset delay returns a value too large by
+`DT/16`, the error predicted by the Lagrange weights. Five refinements
+reproduce the linear error law. The shipped cavity also has an initial
+field discontinuity and sensitive mechanical feedback. The linear-history
+control isolates an error in the interpolator but cannot assign the entire
+late cavity discrepancy to it. [Cavity experiments](design/trajectory-differences.md#optical-cavity-history-and-convergence)
+
 ### Any backslash continues a line, even in a comment
 
 The documentation says lines "can be continued with the standard backslash

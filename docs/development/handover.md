@@ -101,6 +101,17 @@ and 2.994073830 respectively. A shared long-window mean cannot establish
 pointwise agreement in the late optical field.
 [Refinement experiments and raw-output instructions](https://github.com/CesarPerdomoDiaz/xpplab/pull/285)
 
+The independent stock comparison originally discarded any output when a
+process returned a nonzero status. Six examples now deliberately return
+status 3 after writing a partial trajectory. The raw files for all six
+matched the historical output byte for byte in stock 8.0, stock 8.4.2
+and the development engine. The retained row counts were 106 for
+`cable`, 10 for `dae_ex3`, 167 for `gausvolt`, 212 for `lecwave`,
+79 for `lin` and 1,106 for `wcbiwave`. The two stock programs
+returned zero. The solver diagnostic identifies the stopping reason
+on the development engine. The `lin` model exports only its two states,
+so its first column cannot establish an achieved time.
+
 The development C API records integration coverage separately from the
 values stored in a result. In the harmonic-oscillator Poincaré example,
 the final displayed return interval is about 6.28, the final physical
@@ -117,6 +128,14 @@ vectors per model, derivatives at saved states and every stored coordinate.
 They matched bit for bit. Linux and Windows ran the same numerical gate.
 The installed interpreter remains the default.
 [Three-platform benchmark](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320640628)
+
+One existing control-API doctest depends on how NumPy formats real poles.
+On Windows, CPython 3.12.10 with NumPy 2.4.4 printed real numbers while
+UCRT CPython 3.14.9 with NumPy 2.5.4 printed the same poles with a zero
+imaginary part. Both installations passed the four analytical control
+checks. For the two weightings in the example, the maximum Riccati
+residuals were 1.11e-16 and 5.33e-15 on both. A portable follow-up
+is to compare the gains and poles numerically in the example.
 
 ### Teaching and documentation acceptance
 

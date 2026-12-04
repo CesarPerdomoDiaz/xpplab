@@ -32,11 +32,24 @@ The archived-wheel controls also confirmed the two Gear error endpoints,
 empty output after failed history initialization, correct ensemble
 recovery and boundary-value and manifold error propagation.
 
+The first five reaction auxiliaries of the stochastic `canonical/gb_wnet`
+example have no reliable time-zero value. A repeat on Windows found a
+nonfinite initial auxiliary in four of twelve fresh processes using the
+original wheel and five of twelve using the audited numerical wheel.
+Their times, three state columns and all 1,000 later full rows agreed.
+The frozen desktop correction has the identical numerical engine source
+tree `d9b9af09c1bc1c274f60d012a03e9321b6e4f10a`. Exclude those five
+initial auxiliary values from scientific interpretation pending a
+separately qualified initialization fix. The historical corpus remains
+available for comparison.
+[Upstream findings](upstream-qualification.md)
+
 The verified staging ZIP contains 50,284,205 bytes. Its GitHub
 SHA-256 is `c70fd6653f96bbd789dafbf7913a9ae263b62ecf23a00f23017c41599521bfba`. The bundled
 `SHA256SUMS` hashes to `888b50cbb8227d89398beadb49465503e262ad48070bf91fe86d8914042f7bf8`.
 [Staging archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/artifacts/15841576781) ·
-[Source and package checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
+[Package checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050) ·
+[Exact source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234)
 
 | Final artifact | Bytes | SHA-256 |
 |---|---:|---|
@@ -48,6 +61,18 @@ SHA-256 is `c70fd6653f96bbd789dafbf7913a9ae263b62ecf23a00f23017c41599521bfba`. T
 | `xpplab-0.3.0-py3-none-macosx_10_13_universal2.whl` | 1,863,149 | `4d5b25c035edb69111570fce3c374eebd58a74fad707ef23a1c6560ded5bfc36` |
 | `xpplab-0.3.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl` | 1,045,683 | `8ed3b72149123f48b702cabf14ac79a829b168df3a671fb3ff4a53c2fe318418` |
 | `xpplab-0.3.0-py3-none-win_amd64.whl` | 1,024,503 | `0f647da8b8e78161a19bc39f290fc81e6b1292d3fe6dd34eff9bb7b075e9f7ec` |
+
+To verify a fresh copy from a GNU/Linux checkout, download the named
+rehearsal artifact into an empty directory and compare its embedded
+source and package manifest.
+
+```sh
+gh run download 47332135050 --repo CesarPerdomoDiaz/xpplab --name release-assets --dir candidate-ca04491
+cd candidate-ca04491
+test "$(cat SOURCE_COMMIT)" = "ca04491235882df3b8ed9de4fdb9583750264531" &&
+echo "888b50cbb8227d89398beadb49465503e262ad48070bf91fe86d8914042f7bf8  SHA256SUMS" | sha256sum --strict -c - &&
+sha256sum --strict -c SHA256SUMS
+```
 
 ## Solver completion follow-up
 

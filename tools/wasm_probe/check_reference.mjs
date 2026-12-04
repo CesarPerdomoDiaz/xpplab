@@ -51,7 +51,7 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         await go("auto-steady");
         const folds = await download("Download the displayed table (CSV)", 1);
         assert(folds.includes("2,LP,-0.3849,0.5774"));
-        assert((await download("Download this model")).includes("x'=a*x+b-x^3"));
+        assert.equal(await download("Download this model"), "x'=a*x+b-x^3\npar b=1,a=1\ndone\n");
         await go("lqr");
         assert((await download("Download classics/pendulum.ode")).includes("sin("));
         await go("theme");

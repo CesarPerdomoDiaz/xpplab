@@ -223,7 +223,7 @@ def on_files(files, config):
                 assets[f"{slug}-{index}-table-{tab}.csv"] = csv_data(
                     [[cell.replace("−", "-") for cell in row] for row in rows])
             for n, model in enumerate((m for m in FENCE.finditer(body) if m[1] == "ode"), 1):
-                assets[f"models/{slug}-{index}-{n}.ode"] = model[2]
+                assets[f"models/{slug}-{index}-{n}.ode"] = model[2].encode("utf-8")
     assets["models/pend.ani"] = (ROOT / "engine/xppaut/ode/pend.ani").read_bytes()
     for path in SETUP_MODELS.values():
         assets[f"models/{path.name}"] = path.read_bytes()

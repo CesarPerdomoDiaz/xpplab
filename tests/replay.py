@@ -567,6 +567,20 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    # These automatic previews reach BOUND before the requested integration.
+    # Match the triggering action too. The explicit runs, the BVP and all
+    # exported values below must still succeed and replay bit for bit.
+    preview_stops = {
+        "runs": (">> set meth=discrete", "error: Integration incomplete at t=37: W out of bounds (37 retained points)"),
+        "bvp_tol": ("Loaded cable.ode: 2 variables, 4 parameters.",
+                    "error: Integration incomplete at t=5.3: V out of bounds (106 retained points)"),
+    }
+    if name in preview_stops:
+        action, stop = preview_stops[name]
+        if action + "\n" + stop in text:
+            errors.remove(stop)
+        else:
+            problems.append(f"expected the bounded preview after {action}")
     if name == "builder_inline":
         refusal = "error: line 4 (another formula or setting refers to this declaration)"
         if errors.count(refusal) != 1:

@@ -65,6 +65,15 @@ def test_boundary_value_solution_requires_a_completed_final_shot():
         assert len(m.last_run()) <= 1
 
 
+def test_one_failed_manifold_branch_does_not_hide_three_valid_branches():
+    source = "x'=x\ny'=-y\naux q=sqrt(x+.03)\n@ total=2,dt=.1\ndone\n"
+    with xs.Model.from_text(source) as m:
+        with pytest.warns(RuntimeWarning, match="Manifold branch .*Q is NaN"):
+            eq, branches = m.manifolds()
+        assert eq.kind == "saddle" and len(branches) == 3
+        assert all(abs(run.t[-1]) == 2 and run.failure is None for _, run in branches)
+
+
 def test_failed_shooting_search_has_no_stored_shot():
     with xs.Model.from_text("x'=1\nb 1\n@ total=2,dt=.1\ndone\n") as m:
         assert len(m.run()) == 21

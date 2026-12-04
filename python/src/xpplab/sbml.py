@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
 from math import isfinite
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -87,43 +88,67 @@ def _reject_extensions(root):
             _reject_extensions(child)
 
 
-def _species_initial_values(model, species_list, parameter_literals, comments):
-    """Evaluate polynomial initial assignments at the fixed global parameter values."""
-    species_ids = {item.attrib["id"] for item in species_list}
-    targets = []
-    outputs = []
+def _initial_values(model, species_ids, parameters):
+    """Resolve fixed global parameters before initializing species in SBML units."""
+    assignments = {}
     polynomial = {"math", "apply", "cn", "ci", "plus", "times", "minus"}
     for assignment in _children(model, "listOfInitialAssignments", "initialAssignment"):
         target = assignment.attrib["symbol"]
-        if target not in species_ids:
-            raise ValueError(f"unsupported initial assignment to {target}: target must be a species")
+        if target not in species_ids and target not in parameters:
+            raise ValueError(f"unsupported initial assignment to {target}: target must be a species or fixed global parameter")
         math = assignment.find(_MATH + "math")
         if math is None or len(math) != 1 or any(n.tag.removeprefix(_MATH) not in polynomial
                                                   for n in math.iter()):
             raise ValueError(f"initial assignment of {target} requires polynomial arithmetic")
-        if len(list(math.iter())) > 64 or len(outputs) >= 255:
+        if len(list(math.iter())) > 64 or len(assignments) >= 255:
             raise ValueError("initial assignments exceed the supported expression or output limit")
-        formula = _formula(math[0], parameter_literals)
-        name = f"sbi{len(targets) + 1}"
-        line = f"aux {name}={formula}"
+        if target in assignments:
+            raise ValueError(f"duplicate initial assignment to {target}")
+        assignments[target] = math[0]
+
+    values = {}
+    for ident, parameter in parameters.items():
+        if parameter.get("constant") not in _TRUE:
+            raise ValueError(f"parameter {ident} must be fixed")
+        if ident not in assignments:
+            values[ident] = _number(parameter.get("value"), f"parameter {ident}")
+    if not assignments:
+        return values, {}
+
+    names = {target: f"sbi{i}" for i, target in enumerate(assignments, 1)}
+    symbols = {ident: f"({value:.17g})" for ident, value in values.items()}
+    symbols.update({ident: names[ident] for ident in parameters if ident in assignments})
+    definitions = {}
+    dependencies = {}
+    for target, expression in assignments.items():
+        formula = _formula(expression, symbols)
+        line = f"{names[target]}={formula}"
         if len(line) >= 1016:
             raise ValueError(f"initial assignment of {target} exceeds XPPAUT's line limit")
-        targets.append((target, name))
-        outputs.append(line)
-    if not outputs:
-        return {}
-    # XPPAUT init lines contain numbers. evaluate() reads double-precision
-    # auxiliary values at t=0 without integrating or rounding a stored row.
-    with Model.from_text("\n".join(["sbzero'=0", *outputs, "done", ""])) as scratch:
+        definitions[target] = line
+        dependencies[target] = {(node.text or "").strip() for node in expression.iter(_MATH + "ci")} & assignments.keys()
+    try:
+        order = tuple(TopologicalSorter(dependencies).static_order())
+    except CycleError as error:
+        raise ValueError("circular initial assignments: " + " -> ".join(error.args[1])) from error
+    # Fixed expressions can reference earlier fixed expressions. evaluate()
+    # returns their double-precision values without rounding a stored row.
+    outputs = {target: f"sbo{i}" for i, target in enumerate(assignments, 1)}
+    lines = ["sbzero'=0", *(definitions[target] for target in order),
+             *(f"aux {outputs[target]}={names[target]}" for target in assignments), "done", ""]
+    with Model.from_text("\n".join(lines)) as scratch:
         row = scratch.evaluate()
     initial = {}
-    for target, name in targets:
+    for target, name in outputs.items():
         value = row[name]
-        if not isfinite(value) or value < 0:
+        if target in species_ids and (not isfinite(value) or value < 0):
             raise ValueError(f"initial assignment of {target} requires a finite nonnegative value")
+        if not isfinite(value):
+            raise ValueError(f"initial assignment of {target} requires a finite value")
+        if target in parameters:
+            values[target] = value
         initial[target] = value
-        comments.append(f"# Initial assignment for {target} evaluated at import: {value:.17g}")
-    return initial
+    return values, initial
 
 
 def _read_model(path):
@@ -202,15 +227,12 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         volumes[ident] = (name, size)
 
     global_parameters = {}
-    parameter_literals = {}
-    for i, item in enumerate(_children(model, "listOfParameters", "parameter"), 1):
-        ident = item.attrib["id"]
-        if item.get("constant") not in _TRUE:
-            raise ValueError(f"parameter {ident} must be fixed")
+    species_list = _children(model, "listOfSpecies", "species")
+    parameters = {item.attrib["id"]: item for item in _children(model, "listOfParameters", "parameter")}
+    parameter_values, assigned = _initial_values(model, {s.attrib["id"] for s in species_list}, parameters)
+    for i, (ident, item) in enumerate(parameters.items(), 1):
         name = f"sbp{i}"
-        value = _number(item.get("value"), f"parameter {ident}")
-        parameter(name, value)
-        parameter_literals[ident] = f"({value:.17g})"
+        parameter(name, parameter_values[ident])
         remember(ident, name, item, "units")
         global_parameters[ident] = name
     symbols.update(global_parameters)
@@ -226,8 +248,8 @@ def _compile_sbml(path: Path) -> _ReactionModel:
 
     model_factor = conversion_factor(model)
     factors = {}
-    species_list = _children(model, "listOfSpecies", "species")
-    assigned = _species_initial_values(model, species_list, parameter_literals, comments)
+    for target, value in assigned.items():
+        comments.append(f"# Initial assignment for {target} evaluated at import: {value:.17g}")
     for i, species in enumerate(species_list, 1):
         ident = species.attrib["id"]
         factor = conversion_factor(species, model_factor)

@@ -99,6 +99,8 @@ nav:
   - Get started:
       - Install: install.md
       - Documentation versions: versions.md
+      - Documentation index: documentation-index.md
+      - Primeros pasos en español: learn/es/primera-simulacion.md
       - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md

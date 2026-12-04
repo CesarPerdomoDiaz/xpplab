@@ -122,6 +122,9 @@ with tempfile.TemporaryDirectory() as t:
             except xs.app.AppError as e:
                 check("no point labelled 99" in str(e), "a failing command raises AppError")
 
+            check(app.command("clear") == "", "clearing the command window returns an empty reply")
+            check("iapp = 0.1" in app.command("get iapp"), "the same desktop session answers after clear")
+
             info = json.loads(chan.read_text())
             s = socket.create_connection(("127.0.0.1", info["port"]), timeout=10)
             s.sendall(b'{"token": "0000", "op": "hello"}\n')

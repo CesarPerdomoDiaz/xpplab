@@ -40,7 +40,8 @@ args = ["-m", "xpplab.mcp"]
 
 Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
 `ensemble` (stochastic means and variances, optional random seed),
-`equilibria`, `continuation` (AUTO), `sweep`, `limit_cycle`,
+`equilibria`, `find_equilibria` (seeded Monte Carlo search from a box),
+`continuation` (AUTO), `sweep`, `limit_cycle`,
 `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `phase_locks`,
 `spectrum`, `lyapunov`, `fit`, `bvp`, the control-design
 tools `linearize`, `place_poles`, `lqr`, `root_locus` and `sensitivity`

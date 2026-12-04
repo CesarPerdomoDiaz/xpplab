@@ -1,0 +1,8 @@
+# Free vibration of a unit mass with a cubic hardening spring
+# Displacement x in m, velocity v in m/s, time in s
+par alpha=2,beta=1.5
+x'=v
+v'=-alpha*x-beta*x^3
+init x=1,v=0
+@ meth=rungekutta,dt=.005,total=4
+done

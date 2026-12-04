@@ -1,0 +1,165 @@
+"""Compare all three batch executables on one host. Never updates the goldens."""
+
+import argparse
+from collections import Counter
+import gzip
+import hashlib
+import itertools
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import golden
+
+# Version-specific observations on the golden corpus. Each changed fixture
+# uses delay() or del_shft(). Every other model must retain its old outcome.
+DELAY_DIFFERENCES = {
+    "ode/dde", "ode/delay", "ode/dlog", "ode/fr", "ode/junk", "ode/myret",
+    "ode/vtst", "canonical/fp", "canonical/mackey",
+}
+DELAY_ROUNDOFF = {"canonical/sine-circle", "ode/sine-circel"}
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def capture(exe, model, evidence):
+    evidence.mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        # Includes, tables and any files written by batch commands are private to this run.
+        work = Path(tmp) / "model"
+        shutil.copytree(model.parent, work)
+        out = work / "qualification.dat"
+        env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, LC_ALL="C")
+        try:
+            p = subprocess.run([exe, model.name, "-silent", "-outfile", out.name],
+                               cwd=work, env=env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=golden.TIMEOUT)
+            code, log = p.returncode, p.stdout
+        except subprocess.TimeoutExpired as e:
+            code, log = None, e.stdout or b""
+        with gzip.open(evidence / "log.txt.gz", "wb") as stream:
+            stream.write(log)
+        record = {"exit_code": code}
+        if out.exists():
+            record["output_sha256"] = sha(out)
+            with out.open("rb") as source, gzip.open(evidence / "output.dat.gz", "wb") as stream:
+                shutil.copyfileobj(source, stream)
+        if code is None:
+            return dict(record, status="timeout"), None
+        if code:
+            return dict(record, status="exit"), None
+        if not out.exists() or not out.stat().st_size:
+            return dict(record, status="nooutput"), None
+        try:
+            rows = golden.load_rows(out.read_text(encoding="latin-1"))
+        except ValueError:
+            return dict(record, status="malformed"), None
+        if not rows or not all(len(row) == len(rows[0]) for row in rows):
+            return dict(record, status="malformed"), None
+        first_invalid = next(((i, j, str(x)) for i, row in enumerate(rows)
+                              for j, x in enumerate(row) if not math.isfinite(x)), None)
+        if first_invalid is not None:
+            return dict(record, status="nonfinite", first_invalid=first_invalid), rows
+        return dict(record, status="ok", rows=len(rows), columns=len(rows[0]),
+                    numeric_sha256=golden.digest(rows)), rows
+
+
+def compare(key, a, b, tol):
+    ra, va = a
+    rb, vb = b
+    if key == "canonical/gb_wnet" and va and vb:
+        # GILL's initial auxiliary values can contain uninitialized memory.
+        # Only the five initial auxiliaries can differ under this explanation.
+        if (len(va[0]) == len(vb[0]) == 9 and va[0][:4] == vb[0][:4]
+                and va[0][4:] != vb[0][4:] and va[1:] == vb[1:]
+                and all(math.isfinite(x) for x in va[0][:4])
+                and all(math.isfinite(x) for row in va[1:] for x in row)):
+            return {"result": "initial-Gillespie-auxiliaries"}
+    if ra["status"] != "ok" or rb["status"] != "ok":
+        return {"result": f"{ra['status']}/{rb['status']}"}
+    if (ra["rows"], ra["columns"]) != (rb["rows"], rb["columns"]):
+        return {"result": "different-shape"}
+    if ra["numeric_sha256"] == rb["numeric_sha256"]:
+        return {"result": "identical-values"}
+    diff = golden.compare(va, vb, tol)
+    return {"result": "different", "detail": diff} if diff else {"result": "within-tolerance"}
+
+
+def verify(report, only):
+    baseline = json.loads((golden.GOLDEN / "index.json").read_text())
+    if not only and report["models"].keys() != baseline.keys():
+        raise SystemExit("fixture list differs from the original golden index")
+    failures = []
+    for key, model in report["models"].items():
+        reference = baseline[key]
+        for pair, comparison in model["comparisons"].items():
+            allowed = {"identical-values"} if reference["status"] == "ok" else {"nooutput/nooutput"}
+            if "stock842" in pair:
+                if key in DELAY_DIFFERENCES:
+                    allowed = {"different"}
+                if key in DELAY_ROUNDOFF:
+                    allowed = {"identical-values", "within-tolerance"}
+            if key == "canonical/gb_wnet":
+                allowed.add("initial-Gillespie-auxiliaries")
+            if key in golden.REFERENCE_NONDETERMINISTIC and "stock80" in pair:
+                allowed.update(("different", "within-tolerance"))
+            if comparison["result"] not in allowed:
+                failures.append(f"{key} {pair}: {comparison}")
+        if os.name == "nt" and reference["status"] == "ok":
+            if model["runs"]["embedded"].get("numeric_sha256") != reference["sha256"]:
+                failures.append(f"{key}: embedded Windows output differs from the historical golden")
+    if failures:
+        raise SystemExit("\n".join(failures))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    engines = ("stock80", "embedded", "stock842")
+    for engine in engines:
+        parser.add_argument("--" + engine, required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--only", help="Run one exact family/stem, for smoke tests")
+    args = parser.parse_args()
+    executables = {e: getattr(args, e).resolve(strict=True) for e in engines}
+    tol = 1e-6
+    report = {"schema": 1, "platform": platform.platform(), "machine": platform.machine(),
+              "python": sys.version, "rtol": tol, "timeout_seconds": golden.TIMEOUT,
+              "command": ["<exe>", "<model>", "-silent", "-outfile", "qualification.dat"],
+              "binary_sha256": {e: sha(p) for e, p in executables.items()}, "models": {}}
+    counts = {}
+    for family, model in golden.models():
+        key = f"{family}/{model.stem}"
+        if args.only and key != args.only:
+            continue
+        data = {e: capture(exe, model, args.out / "raw" / key / e)
+                for e, exe in executables.items()}
+        outcomes = {}
+        for a, b in itertools.combinations(engines, 2):
+            name = f"{a}..{b}"
+            outcomes[name] = compare(key, data[a], data[b], tol)
+            counts.setdefault(name, Counter())[outcomes[name]["result"]] += 1
+        report["models"][key] = {"input_sha256": sha(model), "embedded_options": [
+            s.strip() for s in model.read_text(encoding="latin-1").splitlines()
+            if s.lstrip().startswith("@")], "runs": {e: data[e][0] for e in engines},
+            "comparisons": outcomes}
+    if not report["models"]:
+        parser.error("no matching models")
+    report["pair_counts"] = counts
+    (args.out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(counts, indent=2))
+    verify(report, args.only)
+
+
+if __name__ == "__main__":
+    main()

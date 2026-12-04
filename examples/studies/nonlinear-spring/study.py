@@ -1,0 +1,151 @@
+"""Fit two stiffness coefficients to independent synthetic displacement records."""
+
+import argparse
+import hashlib
+import json
+import platform
+import shutil
+import subprocess
+from pathlib import Path
+
+import matplotlib
+import numpy as np
+import scipy
+from scipy.optimize import least_squares
+from scipy.special import ellipj
+
+import xpplab as xs
+
+
+MODEL = Path(__file__).with_name("spring.ode")
+TRUTH = [2.0, 1.5]
+BOUNDS = ([0.5, 0.1], [4.0, 3.0])
+STARTS = ([1.0, 0.5], [2.8, 2.5], [3.5, 0.4])
+TIMES = np.arange(41) / 10
+AMPLITUDES = (0.25, 1.0, 0.65)
+
+
+def exact(amplitude, times, alpha, beta):
+    omega2 = alpha + beta * amplitude**2
+    parameter = beta * amplitude**2 / (2 * omega2)
+    return amplitude * ellipj(np.sqrt(omega2) * times, parameter)[1]
+
+
+def prediction(model, amplitudes, coefficients, dt):
+    result = []
+    for amplitude in amplitudes:
+        run = model.run(alpha=coefficients[0], beta=coefficients[1], x=amplitude,
+                        v=0, dt=dt, total=TIMES[-1])
+        if (len(run.t) < 2 or not np.all(np.diff(run.t) > 0) or
+                abs(run.t[0]) > 1e-6 or abs(run.t[-1] - TIMES[-1]) > 1e-6 or
+                not np.all(np.isfinite(run["X"]))):
+            raise RuntimeError("The simulation did not cover the observation interval")
+        result.append(np.interp(TIMES, run.t, run["X"]))
+    return np.concatenate(result)
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def source_revision(directory):
+    """Identify a checkout only when it tracks these exact study inputs."""
+    if not shutil.which("git"):
+        return None
+    git = ["git", "-C", str(directory)]
+    paths = ["study.py", "spring.ode"]
+    head = subprocess.run([*git, "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
+    if head.returncode:
+        return None
+    revision = head.stdout.strip()
+    tracked = subprocess.run([*git, "ls-files", "--error-unmatch", "--", *paths], capture_output=True)
+    if tracked.returncode:
+        return None
+    same = subprocess.run([*git, "diff", "--quiet", revision, "--", *paths], capture_output=True)
+    return revision if same.returncode == 0 else None
+
+
+def study(output, noise_std, seed):
+    if not np.isfinite(noise_std) or noise_std < 0:
+        raise ValueError("noise standard deviation must be finite and nonnegative")
+    output.mkdir(parents=True, exist_ok=True)
+    source = output / "spring.ode"
+    shutil.copyfile(MODEL, source)
+    rng = np.random.default_rng(seed)
+    exact_data = np.array([exact(a, TIMES, *TRUTH) for a in AMPLITUDES])
+    observations = exact_data[:2] + rng.normal(0, noise_std, exact_data[:2].shape)
+    amplitudes = AMPLITUDES[:2]
+    dt = 0.005
+    with xs.load(source) as model:
+        def residual(coefficients):
+            return prediction(model, amplitudes, coefficients, dt) - observations.ravel()
+
+        fits = [least_squares(residual, start, bounds=BOUNDS, jac="3-point",
+                              diff_step=3e-4) for start in STARTS]
+        converged = [fit for fit in fits if fit.success]
+        if not converged:
+            raise RuntimeError("All parameter fits failed to converge")
+        best = min(converged, key=lambda fit: fit.cost)
+        fitted = prediction(model, AMPLITUDES, best.x, dt).reshape(exact_data.shape)
+        refined = prediction(model, AMPLITUDES, best.x, dt / 2).reshape(exact_data.shape)
+
+    times = np.tile(TIMES, len(AMPLITUDES))
+    measured = np.vstack((observations, exact_data[2]))
+    residuals = fitted - measured
+    np.savetxt(output / "traces.csv", np.column_stack((
+        np.repeat(AMPLITUDES, len(TIMES)), times, measured.ravel(), fitted.ravel(),
+        residuals.ravel(), exact_data.ravel(), refined.ravel())), delimiter=",",
+        header="amplitude_m,time_s,observation_m,fitted_m,residual_m,exact_m,refined_m", comments="")
+    # Columns are derivatives with respect to relative changes in each coefficient.
+    scaled = best.jac * best.x
+    singular = {label: np.linalg.svd(block, compute_uv=False).tolist() for label, block in
+                (("low_amplitude", scaled[:len(TIMES)]), ("combined", scaled))}
+    import matplotlib.pyplot as plt
+    fig, (trace, error) = plt.subplots(2, 1, sharex=True, figsize=(7, 5), layout="constrained")
+    for i, amplitude in enumerate(AMPLITUDES):
+        label = f"{amplitude:g} m " + ("(validation)" if i == 2 else "(fit)")
+        line, = trace.plot(TIMES, fitted[i], label=label)
+        trace.plot(TIMES[::3], measured[i, ::3], ".", color=line.get_color())
+        error.plot(TIMES, residuals[i], color=line.get_color())
+    trace.set_ylabel("Displacement (m)")
+    trace.legend()
+    error.set(xlabel="Time (s)", ylabel="Residual (m)")
+    fig.savefig(output / "fit.png", dpi=160)
+    plt.close(fig)
+    record = {
+        "schema": 1, "model": source.name, "script": Path(__file__).name,
+        "source_checkout": source_revision(MODEL.parent),
+        "engine_sha256": digest(xs.find_engine_library()),
+        "software": {"xpplab": xs.__version__, "python": platform.python_version(),
+                     "numpy": np.__version__, "scipy": scipy.__version__, "matplotlib": matplotlib.__version__},
+        "settings": {"solver": "rungekutta", "dt": dt, "refined_dt": dt/2, "seed": seed,
+                     "noise_std_m": noise_std, "truth": TRUTH, "bounds": BOUNDS,
+                     "starts": STARTS, "v0_m_per_s": 0.0, "fit_amplitudes_m": amplitudes,
+                     "validation_amplitude_m": AMPLITUDES[2], "measured_variable": "X",
+                     "objective": "unweighted displacement least squares",
+                     "jacobian": "3-point, relative difference step 0.0003"},
+        "fits": [{"coefficients": fit.x.tolist(), "success": bool(fit.success),
+                  "status": fit.status, "evaluations": fit.nfev, "cost": fit.cost} for fit in fits],
+        "best_coefficients": best.x.tolist(), "relative_parameter_singular_values": singular,
+        "validation_rms_m": float(np.sqrt(np.mean(residuals[-1]**2))),
+        "refinement_max_change_m": float(np.max(np.abs(fitted-refined))),
+        "replay": ["python", "study.py", "--output", "repeat", "--noise-std", str(noise_std),
+                   "--seed", str(seed)],
+    }
+    shutil.copyfile(__file__, output / "study.py")
+    record["sha256"] = {name: digest(output / name) for name in
+                        ("study.py", "spring.ode", "traces.csv", "fit.png")}
+    (output / "record.json").write_text(json.dumps(record, indent=2, allow_nan=False) + "\n",
+                                        encoding="utf-8")
+    return record
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--noise-std", type=float, default=0.0, help="training noise in metres")
+    parser.add_argument("--seed", type=int, default=17)
+    args = parser.parse_args()
+    result = study(args.output, args.noise_std, args.seed)
+    print("Estimated linear and cubic stiffness per unit mass:", result["best_coefficients"])
+    print("Held-out displacement RMS (m):", result["validation_rms_m"])

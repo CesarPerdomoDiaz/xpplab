@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,13 +28,23 @@ jobs:
           path: build/stock842
           persist-credentials: false
       - uses: actions/setup-python@v7
+        if: runner.os != 'Windows'
         with:
           python-version: '3.12'
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev ninja-build pkg-config
       - if: runner.os == 'macOS'
         run: brew install libx11 ninja pkg-config
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-scipy
       - name: Build both stock executables with X11 and the embedded batch executable
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           mkdir -p build/evidence
@@ -55,12 +65,60 @@ jobs:
               CFLAGS="-std=gnu99 -O2 -w -fcommon -ffp-contract=off $compat -D_XOPEN_SOURCE=600 -DNOERRNO -DNON_UNIX_STDIO -DAUTO -DCVODE_YES -DHAVEDLL -DMYSTR1=8.4 -DMYSTR2=2 $(pkg-config --cflags x11)" \
               LDFLAGS="" LIBS="$(pkg-config --libs x11) -lm -ldl"
             cmake -S . -B build/embedded -G Ninja -DCMAKE_BUILD_TYPE=Release -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-            cmake --build build/embedded --target xppaut-headless
+            cmake --build build/embedded --target xppaut-headless xppe
+            cp build/embedded/compile_commands.json build/evidence/
+          ) 2>&1 | tee build/evidence/build.log
+      - name: Build unmodified stock sources with Windows batch adapters
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          mkdir -p build/evidence build/stock80src
+          set -o pipefail
+          (
+            set -ex
+            uname -a
+            git rev-parse HEAD HEAD:engine/xppaut
+            git -C build/stock842 rev-parse HEAD
+            first=$(git rev-list --max-parents=0 HEAD)
+            git archive "$first" engine/xppaut | tar -x -C build/stock80src --strip-components=2
+            python tests/upstream/build_stock_windows.py --version 8.0 --source build/stock80src --out build/stock80
+            python tests/upstream/build_stock_windows.py --version 8.4.2 --source build/stock842 --out build/win842
+            cmake -S . -B build/embedded -G Ninja -DCMAKE_BUILD_TYPE=Release -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            cmake --build build/embedded --target xppaut-headless xppe
             cp build/embedded/compile_commands.json build/evidence/
           ) 2>&1 | tee build/evidence/build.log
       - name: Compare every model and preserve outputs
+        if: runner.os != 'Windows'
         run: |
           python tests/upstream/compare_corpus.py --stock80 build/stock80/xppaut-reference --embedded build/embedded/cli/xppaut-headless --stock842 build/stock842/xppaut --out build/evidence
+      - name: Compare every model and preserve Windows outputs
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: python tests/upstream/compare_corpus.py --stock80 build/stock80/xppaut.exe --embedded build/embedded/cli/xppaut-headless.exe --stock842 build/win842/xppaut.exe --out build/evidence
+      - name: Independent scientific controls
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          python -m pip install numpy scipy
+          python tests/upstream/build_probe.py --source build/stock842 --objects build/stock842 --out build/science
+          export XPPLAB_ENGINE=$(find "$PWD/build/embedded/engine" -maxdepth 1 \( -name 'libxppe.so' -o -name 'libxppe.dylib' \) | head -1)
+          PYTHONPATH=python/src python tests/upstream/verify_science.py build/science/scientific.txt
+          cp build/science/{scientific.txt,science-comparison.json} build/evidence/
+      - name: Independent Windows scientific controls
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          python tests/upstream/build_probe.py --source build/stock842 --objects build/win842 --out build/science
+          XPPLAB_ENGINE="$(cygpath -aw build/embedded/engine/libxppe.dll)" PYTHONPATH=python/src python tests/upstream/verify_science.py build/science/scientific.txt
+          cp build/science/{scientific.txt,science-comparison.json} build/evidence/
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: three-engine-summary-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            build/evidence/results.json
+            build/science/scientific.txt
+            build/science/science-comparison.json
       - if: always()
         uses: actions/upload-artifact@v7
         with:

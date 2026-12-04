@@ -63,6 +63,27 @@ stock releases. They demonstrate an accuracy gain on this analytical
 delay equation. Independent solutions for the nine individual trajectories
 would be needed to quantify their accuracy. [Tagged history implementation](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/delay_handle.c)
 
+### Incomplete integrations
+
+Six models stop early in all three engines. Stock 8.0 and 8.4.2 exit
+successfully after writing the last retained row. The embedded driver
+returns exit code 3 and prints its solver stop time and cause. The corpus
+requires that diagnostic for each named model and compares every retained
+value with both stock runs. On Windows it also requires the full historical
+numerical hash. The JSON run record identifies each `partial` result.
+
+| Model | Solver stop time | Reported cause | Retained rows |
+|---|---:|---|---:|
+| `ode/cable` | 5.3 | V out of bounds | 106 |
+| `ode/dae_ex3` | 0.5 | Solver or delay evaluation failed | 10 |
+| `ode/gausvolt` | 8.35 | X out of bounds | 167 |
+| `ode/lecwave` | 10.6 | W out of bounds | 212 |
+| `ode/lin` | 3.95 | X out of bounds | 79 |
+| `tstauto/wcbiwave` | 11.06 | W out of bounds | 1,106 |
+
+`ode/lin` exports only X and Y. Its solver time comes from the driver
+diagnostic.
+
 ## Scientific controls
 
 The test driver calls the tagged upstream objects with explicit vector

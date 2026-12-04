@@ -12,7 +12,11 @@
 #else
 #include <dlfcn.h>
 #endif
+#ifdef __APPLE__
+#include <sys/resource.h>
+#endif
 
+#include "my_rhs.h"
 #include "parserslow.h"
 #include "xpplim.h"
 #include "xppe.h"
@@ -27,10 +31,11 @@ static Kernel compiled;
 static int use_compiled;
 static unsigned long compiled_calls;
 
-int __real_my_rhs(double time, double *state, double *out, int count);
+/* XPPAUT's RK4 stages and xppe_rhs call this process-local vector field. */
+extern int (*rhs)(double, double *, double *, int);
 
-int __wrap_my_rhs(double time, double *state, double *out, int count) {
-  if (!use_compiled || count != NODE) return __real_my_rhs(time, state, out, count);
+static int dispatch_rhs(double time, double *state, double *out, int count) {
+  if (!use_compiled || count != NODE) return my_rhs(time, state, out, count);
   /* The generated RK4 fixture has only independent scalar ODE declarations.
    * Fixed quantities, events, algebraic equations and other hooks are absent. */
   variables[0] = time;
@@ -134,8 +139,11 @@ static unsigned long peak_kib(void) {
   PROCESS_MEMORY_COUNTERS counters;
   return GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)
     ? (unsigned long)(counters.PeakWorkingSetSize / 1024) : 0;
+#elif defined(__APPLE__)
+  struct rusage usage;
+  return getrusage(RUSAGE_SELF, &usage) == 0 ? (unsigned long)usage.ru_maxrss / 1024 : 0;
 #else
-  /* ru_maxrss can include the memory of the process that forked this probe. */
+  /* The Linux high-water mark excludes the memory of the Python parent. */
   FILE *status = fopen("/proc/self/status", "r");
   if (!status) return 0;
   char line[256];
@@ -262,7 +270,7 @@ static int measure_memory(const char *library) {
 }
 
 /* This standalone probe accepts the generated, explicit RK4 fixture shape.
- * The model-source view excludes hooks that wrapping my_rhs would bypass.
+ * The model-source view excludes hooks that a generated evaluator would bypass.
  * The operation decision and generated kernel still use XPPAUT's own code. */
 static int span_is(const char *text, XppeSourceSpan span, const char *word) {
   size_t n = span.end - span.start;
@@ -401,7 +409,12 @@ int main(int argc, char **argv) {
     fprintf(stderr, "Expected an eligible generated explicit RK4 fixture. %s\n", xppe_error());
     return 1;
   }
+  if (rhs != my_rhs) {
+    fputs("Expected the ordinary XPPAUT vector field.\n", stderr);
+    return 1;
+  }
   if (argc == 3 && !strcmp(argv[1], "emit")) return emit_kernel();
+  rhs = dispatch_rhs;
   if (argc == 4 && !strcmp(argv[1], "measure")) return benchmark(argv[3]);
   if (argc == 4 && !strcmp(argv[1], "identify")) return identify_gain(argv[3]);
   if (argc == 4 && !strcmp(argv[1], "reference")) return save_trace(argv[3]);

@@ -18,7 +18,8 @@ from time import perf_counter
 from benchmark_engine import generate
 
 
-FLAGS = ("-std=c99", "-shared", "-fPIC", "-O2", "-fno-fast-math", "-ffp-contract=off", "-fno-builtin")
+FLAGS = ("-std=c99", "-dynamiclib" if platform.system() == "Darwin" else "-shared",
+         "-fPIC", "-O2", "-fno-fast-math", "-ffp-contract=off", "-fno-builtin")
 CASES = [(workload, n) for workload in ("diffusion", "rational") for n in (10, 100, 1000)]
 CASES += [("forced-oscillators", 100), ("forced-oscillators", 1000),
           ("reaction-diffusion", 100), ("advection", 100), ("user-function", 100)]
@@ -130,7 +131,8 @@ class KernelCache:
             return result
         source = self.work / (result.key + ".c")
         source.write_bytes(emitted.stdout)
-        output = self.work / (result.key + (".dll" if platform.system() == "Windows" else ".so"))
+        suffix = {"Windows": ".dll", "Darwin": ".dylib"}.get(platform.system(), ".so")
+        output = self.work / (result.key + suffix)
         start = perf_counter()
         try:
             built = subprocess.run([self.compiler, *self.flags, source, "-o", output, "-lm"],

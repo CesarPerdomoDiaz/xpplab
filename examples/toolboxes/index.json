@@ -26,6 +26,19 @@
       "source": "examples/toolboxes/trajectory-excursion",
       "documentation": "docs/design/toolboxes.md",
       "status": "experimental"
+    },
+    {
+      "id": "vibration-ringdown",
+      "distribution": "xpplab-vibration-ringdown",
+      "version": "0.1.0",
+      "toolbox_api": 1,
+      "xpplab_min": "0.3.0",
+      "xpplab_before": "0.4.0",
+      "license": "GPL-2.0-or-later",
+      "repository": "https://github.com/CesarPerdomoDiaz/xpplab",
+      "source": "examples/toolboxes/vibration-ringdown",
+      "documentation": "docs/design/toolboxes.md",
+      "status": "experimental"
     }
   ]
 }

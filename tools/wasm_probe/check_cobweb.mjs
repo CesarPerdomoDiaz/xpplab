@@ -2,11 +2,37 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+async function lessonResources(page, commandTab, downloadText) {
+    const article = page.getByRole("article");
+    const model = await downloadText(page, article.locator('a[download="logistic_map.ode"]'));
+    const notebook = await downloadText(page, article.locator('a[download="05_map_cobweb.ipynb"]'));
+    assert.match(model, /x\(t\+1\)=r\*x\*\(1-x\)/i);
+    assert.equal(JSON.parse(notebook).nbformat, 4);
+    await article.locator(".tabbed-labels label").filter({ hasText: commandTab }).click();
+    const tab = article.locator(".tabbed-block:visible");
+    assert.match(await tab.innerText(), /set r=3\.2 x=\.688 total=100/);
+    const copy = tab.locator("button[data-clipboard-target]");
+    assert.equal(await copy.evaluate(button => document.querySelector(button.dataset.clipboardTarget) ===
+        button.closest("pre").querySelector("code")), true);
+    const table = await article.locator("tbody tr").evaluateAll(rows => rows.map(row =>
+        Array.from(row.cells, cell => Number(cell.textContent.trim()))));
+    assert.deepEqual(table.map(row => row[0]), [0, 1, 2, 99, 100]);
+    return { model, notebook, table };
+}
+
 export async function checkCobweb(page, url, output, browser, downloadText) {
     // Both translations must lead to the same runnable lesson at the served prefix.
     await page.goto(new URL("../learn/es/mapas/", url).href);
+    const spanish = await lessonResources(page, "Comandos", downloadText);
     const spanishLab = await page.getByRole("link", { name: "laboratorio interactivo", exact: true }).evaluate(link => link.href);
     await page.getByRole("link", { name: "English version", exact: true }).click();
+    const english = await lessonResources(page, "Command", downloadText);
+    assert.deepEqual(english, spanish);
+    for (const [content, source] of [[english.model, "../../examples/classics/logistic_map.ode"],
+        [english.notebook, "../../notebooks/05_map_cobweb.ipynb"]]) {
+        const canonical = await fs.readFile(new URL(source, import.meta.url), "utf8");
+        assert.equal(content.replace(/\r\n/g, "\n"), canonical.replace(/\r\n/g, "\n"));
+    }
     const englishLab = page.getByRole("link", { name: "interactive map", exact: true });
     assert.equal(await englishLab.evaluate(link => link.href), spanishLab);
     await englishLab.click();
@@ -49,12 +75,18 @@ export async function checkCobweb(page, url, output, browser, downloadText) {
     await count.fill("8"); await count.press("Tab");
     await assertShape(first, 16, 8);
     assert.ok(Math.abs(first[24][1] - 0.6) < 1e-6);
+    const iterations = panel.getByLabel("Iterations", { exact: true });
+    const run = panel.getByRole("button", { name: "Run simulation" });
+    await iterations.fill("100");
+    await run.click();
+    const fixed = trajectory(await downloadText(page, csv));
+    for (const [i, expected] of english.table) assert.ok(Math.abs(fixed[i][1] - expected) < 6e-7);
     await panel.getByLabel("r", { exact: true }).fill("3.2");
     await panel.getByLabel("X at t=0", { exact: true }).fill("0.688");
     await panel.getByLabel("Iterations", { exact: true }).fill("100");
-    const run = panel.getByRole("button", { name: "Run simulation" });
     await run.click();
     const text = await downloadText(page, csv), rows = trajectory(text);
+    for (const [i, , expected] of english.table) assert.ok(Math.abs(rows[i][1] - expected) < 6e-7);
     await fs.writeFile(path.join(output, browser + "-logistic-map-100.csv"), text);
     await fs.writeFile(path.join(output, browser + "-logistic-map-100.ode"), await downloadText(page, ode));
     assert.ok(Math.abs(rows[3][1] - 0.6875) > Math.abs(rows[0][1] - 0.6875));

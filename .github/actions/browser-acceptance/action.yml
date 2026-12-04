@@ -17,6 +17,9 @@ runs:
     - name: Build the site
       shell: bash
       run: mkdocs build --strict
+    - name: Replay the worked subject notebooks
+      shell: bash
+      run: python tools/check_subject_lessons.py build/site
     - name: Build the browser simulator
       shell: bash
       run: |
@@ -42,6 +45,7 @@ runs:
         done
         node tools/wasm_probe/check_gallery.mjs http://127.0.0.1:8765/gallery/ build/lab-test
         node tools/wasm_probe/check_home_paths.mjs http://127.0.0.1:8765/ build/lab-test build/lab-check
+        node tools/wasm_probe/check_subject_lessons.mjs http://127.0.0.1:8765/ build/lab-test
         node tools/wasm_probe/check_lab.mjs http://127.0.0.1:8765/lab/ build/lab-test build/lab-check
         node tools/wasm_probe/check_continuation_lab.mjs http://127.0.0.1:8765/lab/continuation/ build/lab-test build/lab-check
         python tools/wasm_probe/compare_continuation_exports.py build/lab-check

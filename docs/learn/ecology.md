@@ -83,6 +83,8 @@ value of a parameter that moves slowly and smoothly.
 
 ## Example 1: the harvested population
 
+<!-- worked comparison: fish -->
+
 A population grows logistically (carrying capacity 1) and a fixed amount $h$
 is removed per unit time, as in a fishery with a quota:
 
@@ -177,6 +179,8 @@ the fold), and then nothing.
 
 ## Example 2: Lotka-Volterra, a centre
 
+<!-- worked comparison: lv -->
+
 The classical predator-prey model of Lotka and Volterra has prey $x$ that
 grows by itself and predators $y$ that only grow by eating prey [MB ch. 3]:
 
@@ -269,6 +273,8 @@ Hamiltonian systems, integrators built to respect their structure
        small populations.
 
 ## Example 3: the paradox of enrichment
+
+<!-- worked comparison: rm -->
 
 The model named after Rosenzweig and MacArthur gives the prey logistic
 growth and the predator a saturating functional response:
@@ -387,6 +393,8 @@ and fatal in the field.
        and MacArthur (1963).
 
 ## Example 4: two competing species
+
+<!-- worked comparison: comp -->
 
 Two species compete for the same resource. Each limits itself (the $1$ in
 the brackets) and the other (the coefficients $a$ and $b$). This is the

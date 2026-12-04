@@ -49,16 +49,51 @@ cerca de $x_n$ mientras que $x_{n+1}$ queda lejos.
 
 ## Repite el cálculo
 
-Pulsa **Download model**. Abre el archivo en la aplicación de escritorio o
-ejecuta este código en su carpeta con XPP Lab instalado:
+[Descargar el modelo original](../../gallery/models/logistic_map.ode){ .md-button download="logistic_map.ode" }
+[Descargar el cuaderno de telarañas](../../gallery/notebooks/05_map_cobweb.ipynb){ .md-button download="05_map_cobweb.ipynb" }
 
-```python
-import xpplab
+Usa el modelo descargado con los valores siguientes para reproducir el
+segundo experimento del navegador. El cuaderno inicia ambas trayectorias
+en 0.1. Para \(r=3.2\) se alcanza el mismo ciclo, pero el orden se invierte
+en las iteraciones 99 y 100. Parte de 0.688 para reproducir el transitorio
+y la fase de la tabla.
 
-with xpplab.load("logistic_map.ode") as modelo:
-    datos = modelo.run()
-    print(list(zip(datos["T"][-4:], datos["X"][-4:])))
-```
+=== "En la aplicación"
+
+    Abre **logistic_map.ode**. En el área de trabajo, fija **r** en **3.2**,
+    la **X** inicial en **0.688** y **Total** en **100**. Pulsa **Run** y
+    lee las iteraciones 99 y 100 en **Data**.
+
+=== "Comandos"
+
+    Con el modelo abierto, introduce estos comandos para guardar los 101 estados.
+
+    ```text { #telarana-comandos }
+    set r=3.2 x=.688 total=100
+    run
+    export logistic-two-cycle.csv
+    ```
+
+=== "Python"
+
+    Ejecuta este código en la carpeta del modelo descargado.
+
+    ```python { #telarana-python }
+    import xpplab
+
+    with xpplab.load("logistic_map.ode") as modelo:
+        datos = modelo.run(r=3.2, x=.688, total=100)
+        datos.to_csv("logistic-two-cycle.csv")
+        print(list(zip(datos["T"][-4:], datos["X"][-4:])))
+    ```
+
+| Iteración | \(r=2.5,\;x_0=0.1\) | \(r=3.2,\;x_0=0.688\) |
+| ---: | ---: | ---: |
+| 0 | 0.100000 | 0.688000 |
+| 1 | 0.225000 | 0.686899 |
+| 2 | 0.4359375 | 0.688220 |
+| 99 | 0.600000 | 0.513045 |
+| 100 | 0.600000 | 0.799455 |
 
 Para seguir estudiando, consulta el [itinerario de prácticas en inglés](../index.md)
 o abre el [laboratorio de bifurcaciones](../../lab/continuation.md).

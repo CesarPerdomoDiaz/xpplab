@@ -13,10 +13,12 @@ Writes those pages and docs/gallery/img/*.png (not committed).
 import argparse
 import inspect
 import json
+import re
 import shutil
 import sys
 from functools import partial
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -384,12 +386,12 @@ def run_tabs(name):
         '    === "Command"', "",
         "        In the command window, open the downloaded model by its path. "
         "These commands use its filename when it is in the current model folder.", "",
-        "        ```text", f"        open {name}.ode",
+        f"        ```text {{ #classic-{name}-command }}", f"        open {name}.ode",
         *(["        set seed=125"] if stochastic else []), "        run",
         f"        export {name}.csv", "        ```", "",
         '    === "Python"', "",
         "        Run in the folder containing the downloaded model.", "",
-        "        ```python", "        import xpplab as xs", "",
+        f"        ```python {{ #classic-{name}-python }}", "        import xpplab as xs", "",
         f'        with xs.load("{name}.ode") as model:',
         *(["            model.set(seed=125)"] if stochastic else []),
         f'            model.run().to_csv("{name}.csv")', "        ```", "",
@@ -493,12 +495,12 @@ def run_outcome(sol, diagnostics, failure):
     return details
 
 
-def upstream_preview(path):
-    """Keep the original model and describe the actual run, including retained output after failure."""
+def upstream_result(load_model):
+    """Run the original source and retain finite output and the solver outcome separately."""
     try:
-        model = xs.load(path)
+        model = load_model()
     except xs.EngineError as error:
-        return False, f"**Model unavailable.** {error.args[0]}", None, None
+        return None, f"**Model unavailable.** {error.args[0]}", None, None
 
     with model:
         variables, params = list(model.variables), list(model.parameters)
@@ -533,7 +535,7 @@ def upstream_preview(path):
             count = int(bad[0]) if len(bad) else len(finite)
         if not count:
             details.append("No finite samples available for the preview.")
-            return False, " ".join(details), variables, params
+            return None, " ".join(details), variables, params
 
         t = sol.t[:count]
         # The T column of a period map holds return intervals.
@@ -545,29 +547,95 @@ def upstream_preview(path):
                            f"from {xlabel} = {t[0]:.7g} through {xlabel} = {t[-1]:.7g}.")
         if count < len(sol.t):
             details.append(f"The stored output has {len(sol.t)} samples including nonfinite values.")
-        fig, ax = plt.subplots(figsize=(3.2, 1.9), dpi=80)
-        for name in cols:
-            ax.plot(t, sol[name][:count], lw=1.1, marker="o" if count == 1 else None, label=name)
-        ax.set_xlabel(xlabel, fontsize=7)
-        ax.tick_params(labelsize=6)
-        if len(cols) > 1:
-            ax.legend(fontsize=6, loc="upper right", frameon=False)
-        fig.tight_layout(pad=0.3)
-        fig.savefig(OUT / "img" / f"{path.stem}.png")
-        plt.close(fig)
-        return True, " ".join(details), variables, params
+        columns = {name: sol[name][:count] for name in cols}
+        return (xlabel, t, columns), " ".join(details), variables, params
+
+
+def upstream_figure(data):
+    xlabel, t, columns = data
+    fig, ax = plt.subplots(figsize=(3.2, 1.9), dpi=80)
+    for name, values in columns.items():
+        ax.plot(t, values, lw=1.1, marker="o" if len(t) == 1 else None, label=name)
+    ax.set_xlabel(xlabel, fontsize=7)
+    ax.tick_params(labelsize=6)
+    if len(columns) > 1:
+        ax.legend(fontsize=6, loc="upper right", frameon=False)
+    fig.tight_layout(pad=0.3)
+    return fig
+
+
+def upstream_notebook(path, destination, outcome, external):
+    cells = [
+        ("markdown", f"# {path.name}\n\nRun all cells with xpplab, NumPy and Matplotlib installed. "
+         "The complete original model is embedded below.\n\n"
+         f"**Gallery run**\n\n{outcome}" + (f"\n\n{external}" if external else "")),
+        ("code", "import matplotlib.pyplot as plt\nimport numpy as np\nimport xpplab as xs"),
+        ("code", model_cell(path)),
+        ("markdown", "## Compute the stored trajectory\n\nThe solver can reach its requested end, "
+         "stop at an event or retain only an initial segment. The following cells report what "
+         "your installed engine returned and draw the available finite data."),
+        ("code", inspect.getsource(run_outcome).rstrip()),
+        ("code", inspect.getsource(upstream_result).rstrip()),
+        ("code", inspect.getsource(upstream_figure).rstrip()),
+        ("code", f"data, outcome, variables, parameters = upstream_result(\n"
+         f"    lambda: xs.Model.from_text(model_text, name={path.name!r})\n)\n"
+         'print(outcome.replace("**", ""))\n'
+         "fig = upstream_figure(data) if data is not None else None\n"
+         "if fig is not None:\n    plt.show()"),
+    ]
+    write_notebook(destination, cells)
+
+
+def upstream_tabs(name, anchor):
+    return [
+        '??? example "Run this original model"', "",
+        '    === "In the app"', "",
+        f"        Use **File > Open** to load **{name}.ode**. Inspect the stored samples in "
+        "**Data** and the solve outcome in the command window. Save the data with "
+        "**File > Export data as CSV or MAT**.", "",
+        '    === "Command"', "",
+        "        Run in the directory containing the downloaded model. The batch app opens "
+        "the model, performs its initial integration and exports the stored samples.", "",
+        f"        ```sh {{ #xppaut-{anchor}-command }}", f'        xpplab-batch "{name}.ode" -c "export trajectory.csv"',
+        "        ```", "",
+        '    === "Python"', "",
+        "        Open the downloaded file. On a solver failure, inspect its message and the "
+        "retained samples before using the CSV.", "",
+        f"        ```python {{ #xppaut-{anchor}-python }}", "        import xpplab as xs", "",
+        f'        with xs.load("{name}.ode") as model:',
+        "            try:", "                run = model.run()",
+        "            except xs.EngineError as error:", "                print(error)",
+        "                run = model.last_run()",
+        '            print(getattr(run, "diagnostics", None) or "No ordinary solver status reported.")',
+        '            run.to_csv("trajectory.csv")', "        ```", "",
+    ]
 
 
 def xppaut_page(limit):
     index = json.loads((ROOT / "tests" / "golden" / "index.json").read_text())
     downloads = OUT / "models" / "xppaut"
     downloads.mkdir(parents=True, exist_ok=True)
+    notebooks = OUT / "notebooks" / "xppaut"
+    notebooks.mkdir(parents=True, exist_ok=True)
     entries = []
     for path in sorted(ODE.glob("*.ode"), key=lambda p: p.name.lower()):
         info = index.get(f"ode/{path.stem}", {})
         if info.get("status") != "ok" or info.get("seconds", 99) > 3:
             continue
-        entries.append((path, *upstream_preview(path)))
+        data, outcome, variables, params = upstream_result(lambda: xs.load(path))
+        external = ""
+        if re.search(r"^\s*export\s*\{", path.read_text(encoding="utf-8"), flags=re.I | re.M):
+            external = ("This model declares an external XPPAUT callback. The preview and notebook "
+                        "run the model with the callback inactive. Reproducing the externally "
+                        "coupled experiment requires the corresponding library and function.")
+        if data is not None:
+            for style, suffix in (("default", ""), ("dark_background", "-dark")):
+                with plt.style.context(style):
+                    fig = upstream_figure(data)
+                    fig.savefig(OUT / "img" / f"{path.stem}{suffix}.png")
+                    plt.close(fig)
+        upstream_notebook(path, notebooks / f"{path.stem}.ipynb", outcome, external)
+        entries.append((path, data is not None, outcome, variables, params, external))
         if limit and len(entries) >= limit:
             break
     lines = ["# XPPAUT's example models", "",
@@ -584,15 +652,18 @@ def xppaut_page(limit):
              '</div>', "",
              '<div id="xppaut-gallery" class="grid cards gallery" markdown>', ""]
     used = {slugify("XPPAUT's example models", "-")}
-    for path, plotted, outcome, variables, params in entries:
+    for path, plotted, outcome, variables, params, external in entries:
         shutil.copyfile(path, downloads / path.name)
         title, rest = describe(path)
         about = " ".join(x for x in (title if title != path.stem else "", rest) if x)
         anchor = unique(slugify(path.stem, "-"), used)
-        preview = f"![{path.stem}](img/{path.stem}.png)" if plotted else "Preview unavailable"
+        stem = quote(path.stem)
+        preview = (f"![{path.stem}](img/{stem}.png#only-light)"
+                   f"![{path.stem}](img/{stem}-dark.png#only-dark)") if plotted else "Preview unavailable"
         lines += [f"-   {preview}", "",
-                  f"    **{path.stem}** · [Download {path.name}](models/xppaut/{path.name})"
-                  f'{{ download="{path.name}" }} · [Source]({REPO}engine/xppaut/ode/{path.name})',
+                  f"    **{path.stem}** · [Download {path.name}](models/xppaut/{stem}.ode)"
+                  f'{{ download="{path.name}" }} · [Notebook](notebooks/xppaut/{stem}.ipynb)'
+                  f'{{ download="{path.stem}.ipynb" }} · [Source]({REPO}engine/xppaut/ode/{stem}.ode)',
                   f"    {{ #{anchor} }}", "",
                   f"    {outcome}", "",
                   f"    {about or 'No description in the file.'}", ""]
@@ -601,6 +672,9 @@ def xppaut_page(limit):
                       f"{' ...' if len(variables) > 10 else ''}. "
                       f"Parameters: {', '.join(params[:10]) or 'none'}"
                       f"{' ...' if len(params) > 10 else ''}.", ""]
+        if external:
+            lines += [f"    {external}", ""]
+        lines += ["    " + line if line else "" for line in upstream_tabs(path.stem, anchor)]
     lines += ["</div>", ""]
     (OUT / "xppaut.md").write_text("\n".join(lines), encoding="utf-8")
     return len(entries)
@@ -611,6 +685,9 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
     (OUT / "img").mkdir(parents=True, exist_ok=True)
+    notebooks = OUT / "notebooks"
+    notebooks.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "notebooks" / "05_map_cobweb.ipynb", notebooks / "05_map_cobweb.ipynb")
     print(f"gallery: {classics_page()} classics, {xppaut_page(args.limit)} of XPPAUT's models")
 
 

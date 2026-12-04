@@ -324,15 +324,20 @@ static void serve(App *a, Client *c, const char *line) {
     puts_(c, "}\n");
     app_status(a, "A Python client is connected");
   } else if (!strcmp(op, "command")) {
-    size_t log0 = a->log_len, echo0 = a->echo.len;
+    size_t written0 = a->log_written, echo0 = a->echo.len, reply_len;
+    const char *reply_log;
     char quiet[4] = "";
     json_str(line, "quiet", quiet, sizeof quiet);
     if (strcmp(quiet, "1") != 0) app_log(a, ">> %s", arg); /* not for the console */
     app_command(a, arg);
+    /* A command can clear the log, and normal appends can trim its oldest half. */
+    reply_len = a->log_written - written0;
+    if (reply_len > a->log_len) reply_len = a->log_len;
+    reply_log = reply_len ? a->log + (a->log_len - reply_len) : "";
     puts_(c, "{\"ok\": ");
-    puts_(c, has_error(a->log + log0, a->log_len - log0) ? "false" : "true");
+    puts_(c, has_error(reply_log, reply_len) ? "false" : "true");
     puts_(c, ", \"log\": ");
-    put_str(c, a->log + log0, a->log_len >= log0 ? a->log_len - log0 : 0);
+    put_str(c, reply_log, reply_len);
     puts_(c, ", \"python\": ");
     put_str(c, a->echo.text ? a->echo.text + echo0 : "",
             a->echo.text && a->echo.len >= echo0 ? a->echo.len - echo0 : 0);

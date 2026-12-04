@@ -97,3 +97,10 @@ cells. Phase and toolbox commands use their existing regression models.
 The recorder also saves the authored annotated phase plot, publication
 figure and animation. The normal browser test job repeats the experiments
 with `--check` and compares the recorded numbers within tolerance.
+
+Each example has its own three route tabs. A tab states when its method
+requires a connected desktop, delegates to a native executable, or
+exposes a different part of the calculation. The notebook for each page
+includes the preceding setup. Window-control notebooks require a live
+app, the quit example requires the native batch tool, and the toolbox
+notebook requires the installed oscillator-returns distribution.

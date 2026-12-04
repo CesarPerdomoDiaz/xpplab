@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from reference_examples import EXAMPLES, REFERENCE, ROOT, TABLE, notebook, python_sources, worked_examples
+from reference_examples import EXAMPLES, REFERENCE, ROOT, TABLE, example_python, notebook, worked_examples
 
 RECORDS = Path(__file__).with_suffix(".json")
 BOX = {"V": (-.6, 1.2), "W": (-.25, 1.2)}
@@ -92,6 +92,8 @@ MEASURE = {
     "ic-read/2": {"V and W read from the hand-written file": "[m.get('V'),m.get('W')]"},
     "ic-shift/1": {"Shifted start and final time": "[second.t[0],second.t[-1]]", "Final angle X": "second['X'][-1]"},
     "ic-write/1": {"V and W written to firing.txt": "[float(v) for v in path.read_text().split()]"},
+    "isochrons/1": {"Distinct phase levels": "len(np.unique(curves['phase'][np.isfinite(curves['phase'])]))",
+                    "Transverse Floquet multiplier": "curves.floquet_multiplier"},
     "kinescope-capture/1": {"Frames in the GIF": "Image.open('film.gif').n_frames", "Size in pixels": "Image.open('film.gif').size"},
     "kinescope-play/1": {"Stored phase portraits": "len(runs)", "Frame interval (ms)": "film.event_source.interval"},
     "linearize/1": {"State matrix A": "lin.A", "Input matrix B": "lin.B", "Real eigenvalues": "sorted(lin.eigenvalues.real)", "Controllable": "lin.controllable"},
@@ -102,10 +104,15 @@ MEASURE = {
     "nullclines-freeze/1": {"Currents": "values", "Lower V-nullcline knee (W)": "[knee(vn) for vn,wn in frozen]"},
     "nullclines-play/1": {"Frames": "len(frozen)", "Current in frames 17 and 18": "[values[16],values[17]]"},
     "nullclines-unfreeze/1": {"Frozen nullcline pairs after clearing": "len(frozen)"},
+    "phase/1": {"Asymptotic phase (cycles)": "phase", "Approach time": "elapsed"},
+    "phase_compare/1": {"Final observed lag (cycles)": "result['observed'][-1]", "Final reduced lag (cycles)": "result['reduced'][-1]",
+                        "Final signed phase error (cycles)": "result['phase_error'][-1]"},
     "phase_model/1": {"Locked lags (cycles)": "reduced['locked'][np.isfinite(reduced['locked'])]/reduced.period",
                       "Stable (1) or unstable (0)": "reduced['stable'][np.isfinite(reduced['locked'])]"},
     "phase_model/2": {"Locked lags (cycles)": "reduced['locked'][np.isfinite(reduced['locked'])]/reduced.period",
                       "Stable (1) or unstable (0)": "reduced['stable'][np.isfinite(reduced['locked'])]"},
+    "prc/2": {"Predicted advance for +0.001 V": ".001 * response['V'][i]",
+              "Measured advance": "t0-next_peak(.001)", "Measured delay for −0.001 V": "next_peak(-.001)-t0"},
     "range/1": {"Sampled currents with voltage swing above 0.1": "[min(values[up>.1]),max(values[up>.1])]"},
     "range/2": {"First firing current on the upward sweep": "min(values[climb>.1])",
                 "Lowest firing current on the downward sweep": "min(values[fall>.1])"},
@@ -198,8 +205,8 @@ def observed(text, slug, extra, asset_dir):
     section = EXAMPLES.search(text)[0]
     examples = list(worked_examples(section))
     book = notebook(slug, section)
-    codes = [c["source"] for c in json.loads(book)["cells"] if c["cell_type"] == "code"] if book else []
-    setup = codes[:len(codes) - sum(len(python_sources(body)) for _, body in examples)]
+    setup = [c["source"] for c in json.loads(book)["cells"]
+             if "setup" in c["metadata"].get("tags", [])] if book else []
     ns = dict(np=np, box=BOX, Image=Image, Path=Path, knee=knee, threshold=threshold)
     results = {}
     try:
@@ -209,8 +216,8 @@ def observed(text, slug, extra, asset_dir):
             key = f"{slug}/{i}"
             calls = []
             ns["print"] = lambda *values, **kwargs: calls.append(values)
-            if key not in INTERFACE:
-                for source in python_sources(body):
+            if key not in INTERFACE and key not in extra:
+                for source in example_python(key, body):
                     exec(compile(source, f"{slug}.md: {title}", "exec"), ns)
             if key in INTERFACE:
                 continue
@@ -247,48 +254,15 @@ def observed(text, slug, extra, asset_dir):
 
 
 def supplemental():
-    """Experiments whose authored step is a desktop command or an interpretation."""
+    """Run the same toolbox implementation even in a checkout without its installed CLI entry point."""
     import numpy as np
     import xpplab as xs
     from xpplab_oscillator_returns import return_intervals
-    results = {}
-    with xs.load(ROOT / "tests/models/sync_clock.ode") as m:
-        period = math.tau / m.get("w")
-        m.run(total=period, dt=period/600)
-        m.adjoint()
-        phase, elapsed = m.asymptotic_phase([.7, .5])
-        curves = m.isochrons(count=8, length=.5)
-        results["phase/1"] = [["Asymptotic phase (cycles)", phase], ["Approach time", elapsed]]
-        results["isochrons/1"] = [["Distinct phase levels", len(np.unique(curves['phase'][np.isfinite(curves['phase'])]))],
-                                  ["Transverse Floquet multiplier", curves.floquet_multiplier]]
-        reduced = m.phase_model({"X": "X'-X", "Y": "Y'-Y"})
-        with xs.load(ROOT / "docs/learn/files/coupled-clocks.ode") as pair:
-            full = pair.run()
-            comparison = m.phase_comparison(reduced, full, strength=.015, detuning=.018/math.tau,
-                                            amplitudes=("RADIUS1", "RADIUS2"))
-        results["phase_compare/1"] = [["Final observed lag (cycles)", comparison['observed'][-1]],
-                                      ["Final reduced lag (cycles)", comparison['reduced'][-1]],
-                                      ["Final signed phase error (cycles)", comparison['phase_error'][-1]]]
     with xs.load(ROOT / "tests/models/toolbox_oscillator.ode") as m:
         m.run()
         returns = return_intervals(m, variable="X", level=0, ascending=True)
-        results["toolbox/1"] = [["Intervals, harmonic test model (x″ = −4x)", len(returns)],
-                                ["Mean return interval, analytical period π", np.mean(returns['return_interval'])]]
-    with xs.load(xs.example("lecar.ode")) as m:
-        m.set(iapp=.1)
-        prc = m.phase_response()
-        orbit = m.last_run()
-        i = int(np.argmax(prc["V"]))
-        def peak(kick):
-            s = m.run(V=float(orbit["V"][i])+kick, W=float(orbit["W"][i]), total=2*prc.period)
-            v = s["V"]
-            j = np.flatnonzero((v[1:-1] > v[:-2]) & (v[1:-1] >= v[2:]) & (v[1:-1] > .1))[0]+1
-            a,b,c = v[j-1:j+2]
-            return s.t[j]+.5*(a-c)/(a-2*b+c)*(s.t[1]-s.t[0])
-        t0 = peak(0)
-        results["prc/2"] = [["Predicted advance for +0.001 V", .001*prc["V"][i]],
-                            ["Measured advance", t0-peak(.001)], ["Measured delay for −0.001 V", peak(-.001)-t0]]
-    return {key: [[label, scalar(v)] for label, v in rows] for key, rows in results.items()}
+        return {"toolbox/1": [["Intervals, harmonic test model (x″ = −4x)", len(returns)],
+                              ["Mean return interval, analytical period π", scalar(np.mean(returns['return_interval']))]]}
 
 
 def page_hash(text):

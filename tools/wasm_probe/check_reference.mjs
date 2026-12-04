@@ -13,6 +13,37 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
     try {
         const page = await browser.newPage({ reducedMotion: "reduce", colorScheme: "light" });
         const go = slug => page.goto(new URL("reference/" + slug + "/", base).href);
+        await go("reference");
+        const coverage = await page.locator("article").evaluate(async article => {
+            const urls = new Set([...article.querySelectorAll("a[href]")].map(a => new URL(a.href))
+                .filter(u => u.origin === location.origin && /\/reference\/[\w-]+\/$/.test(u.pathname) && u.pathname !== location.pathname)
+                .map(u => u.pathname));
+            let examples = 0;
+            for (const url of urls) {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(url + " returned " + response.status);
+                const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+                const heading = doc.querySelector("article h2#examples");
+                const download = doc.querySelector("article a[download][href$='.ipynb']");
+                if (!heading || !download) throw new Error("Missing examples or notebook at " + url);
+                let groups = 0, titles = 0;
+                for (let e = heading.nextElementSibling; e && e.tagName !== "H2"; e = e.nextElementSibling) {
+                    if (e.tagName === "H3") {
+                        if (titles && !groups) throw new Error("Missing example tabs before " + e.textContent + " at " + url);
+                        groups = 0; titles++;
+                    }
+                    if (e.matches(".tabbed-set")) {
+                        const labels = [...e.querySelectorAll(".tabbed-labels label")].map(label => label.textContent);
+                        if (labels.join("|") !== "In the app|Command|Python") throw new Error("Wrong routes at " + url);
+                        groups++;
+                    }
+                }
+                if (!groups) throw new Error("Missing final example tabs at " + url);
+                examples += titles || 1;
+            }
+            return [urls.size, examples];
+        });
+        assert.deepEqual(coverage, [83, 112]);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
             const ready = page.waitForEvent("download");
@@ -71,7 +102,9 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         assert(await plot.evaluate(img => img.complete && img.naturalWidth === 2031));
         await go("theme");
         assert((await page.locator("article").innerText()).includes("no numerical export"));
-        assert.equal(await page.locator("article a[href$='.csv'], article a[href$='.ipynb']").count(), 0);
+        assert.equal(await page.locator("article a[href$='.csv']").count(), 0);
+        const theme = JSON.parse(await download("Download the worked examples as a notebook"));
+        assert(theme.cells.some(c => c.cell_type === "code" && c.source.includes("app.command('theme light')")));
     } finally {
         await browser.close();
     }

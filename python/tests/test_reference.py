@@ -64,7 +64,8 @@ def test_published_worked_results():
     assert values("builder/1")[0] == pytest.approx([.75, logistic_end], abs=1e-5)
 
 
-@pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks"])
+@pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks",
+                                  "phase", "isochrons", "phase_compare", "prc", "export", "eq"])
 def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
     """Run downloadable notebooks whose first authored code needs an earlier model or file."""
     monkeypatch.chdir(tmp_path)
@@ -83,6 +84,19 @@ def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
             assert len(ns["cycle"]) > 300
         elif slug == "phase_locks":
             np.testing.assert_allclose(ns["locks"]["locked"][ns["isolated"]], [.102, .398], atol=.0005)
+        elif slug == "phase":
+            assert ns["phase"] == pytest.approx(.134609, abs=1e-5)
+        elif slug == "isochrons":
+            assert ns["curves"].floquet_multiplier == pytest.approx(.000229966, abs=1e-7)
+        elif slug == "phase_compare":
+            assert abs(ns["result"]["phase_error"][-1]) < 1e-6
+            assert (tmp_path / "comparison.csv").is_file()
+        elif slug == "prc":
+            assert ns["t0"] - ns["next_peak"](.001) == pytest.approx(.0584294, abs=1e-6)
+        elif slug == "export":
+            assert len((tmp_path / "eq.csv").read_text().splitlines()) == 4
+        elif slug == "eq":
+            assert ns["e"].kind == "saddle" and ns["sol"]["V"][-1] == pytest.approx(-.382526, abs=1e-6)
         else:
             assert len(ns["reduced"]) >= 400
     finally:

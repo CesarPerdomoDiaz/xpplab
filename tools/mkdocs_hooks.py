@@ -21,6 +21,12 @@ REPO = "https://github.com/CesarPerdomoDiaz/xpplab/blob/main/engine/xppaut/ode/"
 ISSUES = "https://github.com/CesarPerdomoDiaz/xpplab/issues/new"
 
 
+def on_config(config):
+    manifest = Path(__file__).with_name("docs_versions.json")
+    config.extra["docs_releases"] = [version for version, _ in json.loads(manifest.read_text(encoding="utf-8"))]
+    return config
+
+
 def on_post_build(config):
     """Ship the source-reviewed index alongside the manual, including offline builds."""
     source = Path(__file__).resolve().parents[1] / "examples/toolboxes/index.json"
@@ -44,12 +50,12 @@ def feedback_link(page, config):
 
 def on_page_markdown(markdown, page, config, files):
     if page.file.src_uri == "versions.md":
-        versions = json.loads(Path(__file__).with_name("docs_versions.json").read_text(encoding="utf-8"))
+        versions = config.extra["docs_releases"]
         base = config["site_url"]
-        links = [f"- [Latest stable ({versions[0][0]})]({base}stable/)",
+        links = [f"- [Latest stable ({versions[0]})]({base}stable/)",
                  f"- [Development]({base}dev/)"]
         links.extend(f"- [{version}]({base}{version}/) · [Release notes]({config['repo_url']}/releases/tag/v{version})"
-                     for version, _ in versions)
+                     for version in versions)
         markdown = markdown.replace("<!-- documentation versions -->", "\n".join(links))
     # A search for a command finds its reference page first (#125). Set
     # here, not in the page's front matter, which the app's Help window
@@ -60,10 +66,14 @@ def on_page_markdown(markdown, page, config, files):
                             markdown)
     markdown = _command.sub(lambda m: f"{m.group(1)} (`{m.group(2)}`)",
                             markdown)
-    # "Was this page helpful?" without tracking anyone (#125): a link that
-    # opens the feedback form about this page.
-    markdown = markdown.rstrip() + (
-        "\n\n---\n\n"
-        "*Something wrong, unclear or missing on this page? "
-        f"[Tell us]({feedback_link(page, config)}).*\n")
-    return markdown
+    if page.file.src_uri in {"gallery/index.md", "gallery/xppaut.md"}:
+        # Both pages are generated. Link the edit action to their tracked source.
+        page.edit_url = f"{config.repo_url}/edit/main/tools/make_gallery.py"
+    spanish = page.file.src_uri.startswith("learn/es/")
+    prompt = "¿Te ha resultado útil esta página?" if spanish else "Was this page helpful?"
+    feedback = "Enviar comentarios" if spanish else "Give feedback"
+    edit = "Editar esta página" if spanish else "Edit this page"
+    footer = f"{prompt} [{feedback}]({feedback_link(page, config)})"
+    if page.edit_url:
+        footer += f" · [{edit}]({page.edit_url})"
+    return f"{markdown.rstrip()}\n\n---\n\n{footer}\n"

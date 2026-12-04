@@ -37,7 +37,9 @@ en la última fila.
 $dx/dt=\mathrm{rate}\,x(1-x/\mathrm{carrying})$ te permite comprobar la
 dirección de la curva.
 
-La [lección en inglés](../first-model.md) reproduce el ejercicio en la
-aplicación de escritorio y en Python.
+Para repetir el ejercicio en tu equipo, sigue la guía de
+[instalación](instalacion.md) y la práctica
+[Simular en el escritorio y en Python](escritorio-python.md).
+La [lección en inglés](../first-model.md) incluye las tres formas de trabajar.
 
 </div>

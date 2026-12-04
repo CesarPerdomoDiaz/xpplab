@@ -6,6 +6,16 @@
   {% else %}
     Development documentation. Features may require a development build.
   {% endif %}
-  <a href="https://cesarperdomodiaz.github.io/xpplab/stable/">Latest stable</a> ·
-  <a href="https://cesarperdomodiaz.github.io/xpplab/versions/">All versions</a>
+  {% set base = "https://cesarperdomodiaz.github.io/xpplab/" %}
+  <details class="xl-docs-versions">
+    <summary>Choose documentation version</summary>
+    <nav aria-label="Documentation versions">
+      <a href="{{ base }}stable/">Latest stable ({{ config.extra.docs_releases[0] }})</a> ·
+      <a href="{{ base }}dev/">Development</a>
+      {% for version in config.extra.docs_releases %}
+        · <a href="{{ base }}{{ version }}/">{{ version }}</a>
+      {% endfor %}
+      · <a href="{{ base }}versions/">Release notes and versions</a>
+    </nav>
+  </details>
 {% endblock %}

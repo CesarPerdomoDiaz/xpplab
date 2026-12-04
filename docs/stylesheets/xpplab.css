@@ -236,6 +236,14 @@
   color: #fff;
 }
 
+.xl-docs-versions summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.xl-docs-versions nav {
+  line-height: 2;
+}
+
 /* The gallery's cards: smaller than Material's, so that three or four fit
    in a row (#125). */
 .md-typeset .grid.cards.gallery {

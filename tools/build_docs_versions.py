@@ -20,7 +20,7 @@ RELEASES = "https://github.com/CesarPerdomoDiaz/xpplab/releases/"
 SOURCE = "https://github.com/CesarPerdomoDiaz/xpplab/blob/"
 
 
-def build_snapshot(version, commit, target, scratch):
+def build_snapshot(version, commit, target, scratch, releases):
     tag = f"v{version}"
     tag_commit = subprocess.check_output(
         ["git", "rev-parse", f"refs/tags/{tag}^{{commit}}"], cwd=ROOT, text=True
@@ -39,7 +39,7 @@ def build_snapshot(version, commit, target, scratch):
             "site_url": f"{BASE}{version}/",
             "edit_uri": f"blob/{tag}/docs/",
             "theme": {"custom_dir": str(ROOT / "tools/docs-theme")},
-            "extra": {"docs_version": version},
+            "extra": {"docs_version": version, "docs_releases": releases},
         }), encoding="utf-8")
 
         package = str(Path(temp) / "package")
@@ -79,8 +79,9 @@ def main():
 
     with TemporaryDirectory(dir=site.parent) as directory:
         scratch = Path(directory)
+        releases = [version for version, _ in versions]
         for version, commit in versions:
-            build_snapshot(version, commit, scratch / version, scratch)
+            build_snapshot(version, commit, scratch / version, scratch, releases)
         shutil.copytree(site, scratch / "dev", ignore=shutil.ignore_patterns("dev", "stable", *seen))
         shutil.copytree(scratch / versions[0][0], scratch / "stable")
         for directory in ["dev", "stable", *(version for version, _ in versions)]:

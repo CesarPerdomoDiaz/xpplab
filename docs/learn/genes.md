@@ -12,6 +12,8 @@ examples. They have no calibration to a particular organism.
 
 ## Can the same switch remember two different starts?
 
+<!-- worked comparison: toggle_switch -->
+
 The switch satisfies
 
 $$
@@ -48,6 +50,8 @@ steps above. Inspect both `LP` entries. In Python, `switch_branch.plot("X")`
 shows the same diagram.
 
 ## When does a ring start oscillating?
+
+<!-- worked comparison: repressilator -->
 
 Take \(h(s)=a/(1+s^3)\) and couple the three levels cyclically:
 

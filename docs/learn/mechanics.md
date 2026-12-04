@@ -106,6 +106,8 @@ pendulum above, needs only two [MA §10.1, p. 250].
 
 ## Example 1: the pendulum
 
+<!-- worked comparison: pend -->
+
 Divide the Lagrangian of a pendulum of mass $m$ and length $\ell$ by $m\ell^2$:
 $L = \dot{\theta}^2/2 + \omega_0^2 \cos\theta$. The momentum is $p = \dot{\theta}$, and the energy function
 is $E = p^2/2 - \omega_0^2 \cos\theta$ [MA §6.6.1, p. 134]. The equation of motion is
@@ -259,6 +261,8 @@ saddle and its four branches, two stable and two unstable.
 
 ## Example 2: the pendulum on a rotating hoop
 
+<!-- worked comparison: hoop -->
+
 A bead slides without friction on a vertical hoop of radius $\ell$ that turns
 about its vertical diameter at a constant rate $\Omega_0$. This is the same as a
 pendulum whose plane of swing turns about the vertical [MA §6.6.1, p. 137;
@@ -395,6 +399,8 @@ np.ptp(E), np.ptp(TU)                  # below 1e-6, and 1.73
 
 ## Example 3: the pendulum with a vibrating support
 
+<!-- worked comparison: vibpend -->
+
 Move the point of support up and down as $\Delta \cos\omega t$, fast ($\omega \gg \omega_0$) and by
 a small amount ($\Delta \ll \ell$). In the frame of the support, the pendulum feels
 gravity plus the inertial force of the moving support, and its equation
@@ -484,6 +490,8 @@ parameter instead of pushing [MA §8.4.3, pp. 207–208, and Box 8.14].
        $\varepsilon$, here 0.1.
 
 ## Example 4: the van der Pol oscillator and flutter
+
+<!-- worked comparison: vdp -->
 
 A wing in an airstream can start to vibrate by itself, taking energy from
 the flow: this is *flutter*. [MA ch. 9, exercise E2, p. 245] gives the van
@@ -582,6 +590,8 @@ every $\mu$.
        slower than the small cycle near the Hopf point.
 
 ## Example 5: the forced, damped pendulum and chaos
+
+<!-- worked comparison: forced -->
 
 Now switch on the force in the pendulum equation,
 $\ddot{\theta} + 2\gamma \dot{\theta} + \omega_0^2 \sin\theta = a_0 \cos\Omega t$. The system is no longer autonomous:

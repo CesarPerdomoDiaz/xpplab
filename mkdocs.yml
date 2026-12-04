@@ -54,6 +54,7 @@ extra_javascript:
 
 hooks:
   - tools/mkdocs_hooks.py
+  - tools/subject_lessons.py
 
 plugins:
   - search

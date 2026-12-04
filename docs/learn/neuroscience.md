@@ -80,6 +80,8 @@ unstable middle branch of the cubic nullcline [DSN §7.2.5, p. 241].
 
 ## Example 1: the passive membrane
 
+<!-- worked comparison: leak -->
+
 A membrane without voltage-gated channels has one conductance, the leak,
 and with the voltage measured from rest its equation is
 
@@ -145,6 +147,8 @@ change.
        with `total=500`.
 
 ## Example 2: the theta neuron, and why firing can start slowly
+
+<!-- worked comparison: theta -->
 
 Near a saddle-node bifurcation every one-dimensional neuron model looks
 like $\dot{V} = I + V^2$, the *topological normal form* of the saddle-node
@@ -258,6 +262,8 @@ d.special("LP")                        # the saddle-node, at I = 0
        single point, the unstable equilibrium.
 
 ## Example 3: FitzHugh-Nagumo, excitability and the Hopf bifurcation
+
+<!-- worked comparison: fhn -->
 
 The FitzHugh-Nagumo model imitates how Hodgkin-Huxley-type models generate
 spikes, with two variables instead of four: a fast voltage $v$ with an

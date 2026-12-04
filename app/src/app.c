@@ -60,7 +60,11 @@ void app_log(App *a, const char *fmt, ...) {
   }
   memcpy(a->log + a->log_len, buf, n);
   a->log_len += n;
-  if (n == 0 || buf[n - 1] != '\n') a->log[a->log_len++] = '\n';
+  if (n == 0 || buf[n - 1] != '\n') {
+    a->log[a->log_len++] = '\n';
+    n++;
+  }
+  a->log_written += n;
   a->log[a->log_len] = '\0';
   a->log_scroll = true;
 }

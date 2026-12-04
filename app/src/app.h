@@ -496,7 +496,7 @@ typedef struct App {
 
   /* console */
   char *log;
-  size_t log_len, log_cap;
+  size_t log_len, log_cap, log_written; /* bytes appended, including trimmed or cleared text */
   bool log_scroll;
   char history[32][256];
   int nhistory;

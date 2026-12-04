@@ -1813,7 +1813,7 @@ bool app_equilibrium(App *a, const double *guess) {
   bool outer = echo_begin(a), ok = equilibrium(a, guess);
   if (outer && ok) {
     const Equilibrium *e = &a->eq[a->neq - 1];
-    echo_equilibrium(a, guess, e->unstable > 0 && e->unstable < a->nvars && a->nvars > 1);
+    echo_equilibrium(a, guess, e->nmanifolds > 0);
   }
   echo_end(a);
   return ok;

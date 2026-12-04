@@ -947,7 +947,10 @@ class Model(AnalysisMixin):
             ``(equilibrium, branches)``: the [`Equilibrium`][xpplab.Equilibrium]
             and a list of ``(kind, trajectory)``, kind ``"stable"`` or
             ``"unstable"``. The list is empty for an equilibrium that is not
-            a saddle.
+            a saddle. A branch crossing BOUND retains its points and failure
+            message. Numerically failed branches are omitted with a warning
+            when others can be returned. If every branch fails, the first
+            numerical error is raised.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -964,10 +967,21 @@ class Model(AnalysisMixin):
         eq = self.equilibrium(guess)
         n = self._engine.call("xppe_manifold_count", check=False)
         branches = []
+        failures = []
         kind = ctypes.c_int()
         for k in range(n):
-            sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
+            try:
+                sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
+            except E.EngineError as exc:
+                if exc.code != E.ERR_NUMERIC:
+                    raise
+                failures.append((k + 1, exc))
+                continue
             branches.append(("unstable" if kind.value > 0 else "stable", sol))
+        if failures and not branches:
+            raise failures[0][1]
+        for number, exc in failures:
+            warnings.warn(f"Manifold branch {number}: {exc.args[0]}", RuntimeWarning, stacklevel=2)
         return eq, branches
 
     def eigenvector(self, A, eigenvalue: float) -> np.ndarray:

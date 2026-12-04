@@ -15,6 +15,24 @@ run
 
 ## Description
 
+For an ordinary integration, Python's `sol.diagnostics` and MCP
+`simulate` expose the same engine snapshot. It records `status`
+(`completed`, `event`, `section`, `bound` or `failed`), the configured
+step, tolerances, solver, engine version and execution backend. A
+numerical exception carries the snapshot in `EngineError.diagnostics`.
+The desktop connection returns it with the displayed trajectory. The
+browser shows the requested end and the last stored sample.
+
+`requested_end_time` is the configured endpoint, including the direction
+of integration. `solver_time` is the stopping time reported by XPPAUT and
+can include a rejected step. `last_sample_time` belongs to the final saved
+row. For a Poincaré period map it records the absolute time of the section
+crossing while the table's first column contains a return interval.
+A completed Poincaré run can have its last section crossing well
+before the requested end. A transient can suppress all stored output,
+in which case `samples` is zero and `last_sample_time` is null. A range,
+joined run, or derived table can lack an ordinary-run snapshot.
+
 `run` solves the model's equations from time `T0`, starting at the initial
 values, for a time `TOTAL`, with the method and the step that are set. The
 result replaces the previous run. The Time Series and Phase Plane windows

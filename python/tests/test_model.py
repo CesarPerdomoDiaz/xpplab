@@ -31,6 +31,9 @@ def test_finite_prefix_is_not_solver_success():
         with pytest.raises(xs.EngineError, match="Integration incomplete") as failure:
             m.run()
         assert failure.value.kind == "numeric"
+        info = failure.value.diagnostics
+        assert info["status"] == "failed" and info["samples"] == 1
+        assert info["last_sample_time"] == 0 and info["requested_end_time"] == 1
         assert m._engine.call("xppe_rows") == 1
         sol = m.run(meth="rungekutta")
         assert sol.failure is None and sol.t[-1] == pytest.approx(1)
@@ -44,6 +47,49 @@ def test_bound_prefix_is_explicit_and_independent_of_later_runs():
         assert "X out of bounds" in sol.failure and sol.event == 0
         assert m.run(bound=10).failure is None
         assert "Integration incomplete" in repr(sol)
+
+
+def test_diagnostics_distinguish_section_output_from_solver_time():
+    source = ("par tol=.12345\nx'=1\n@ total=1,dt=.1,toler=.0002,"
+              "poimap=section,poivar=x,poipln=.35,poisgn=1\ndone\n")
+    with xs.Model.from_text(source) as m:
+        assert m.last_run().diagnostics is None
+        sol = m.run()
+        info = sol.diagnostics
+        assert info["status"] == "completed" and info["samples"] == 1
+        assert info["requested_end_time"] == 1 and info["solver_time"] == pytest.approx(1)
+        assert info["last_sample_time"] == pytest.approx(.35)
+        assert m.get("tol") == .12345 and info["toler"] == .0002
+        assert info["method"] == "rungekutta" and info["backend"] == "native"
+        assert "XPPAUT" in info["engine_version"]
+        m.set(dt=.05)
+        assert m.last_run().diagnostics == info
+        stopped = m.run(poistop=1)
+        assert stopped.diagnostics["status"] == "section"
+        assert stopped.diagnostics["solver_time"] < 1 and info["dt"] == .1
+
+
+def test_diagnostics_empty_output_and_global_event():
+    with xs.Model.from_text("x'=1\n@ t0=2,dt=-.1,total=.4,trans=5\ndone\n") as m:
+        info = m.run().diagnostics
+        assert info["status"] == "completed" and info["last_sample_time"] is None
+        assert info["samples"] == 0 and info["requested_end_time"] == pytest.approx(1.6)
+    with xs.Model.from_text("x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=2\ndone\n") as m:
+        sol = m.run()
+        assert sol.diagnostics["status"] == "event" and sol.diagnostics["event"] == sol.event == 1
+        assert sol.diagnostics["last_sample_time"] == sol.t[-1] < sol.diagnostics["requested_end_time"]
+
+
+def test_period_map_reports_the_absolute_time_of_its_last_crossing():
+    source = ("x'=y\ny'=-x\ninit x=0,y=1\n"
+              "@ total=21,dt=.01,poivar=x,poipln=0,poisgn=1\ndone\n")
+    with xs.Model.from_text(source) as m:
+        section = m.run(poimap="section")
+        periods = m.run(poimap="period")
+    np.testing.assert_allclose(section.t, 2 * np.pi * np.arange(1, 4), atol=1e-5)
+    np.testing.assert_allclose(periods.t, [6.28, 6.28], atol=1e-5)
+    assert periods.diagnostics["last_sample_time"] == section.t[-1]
+    assert periods.diagnostics["samples"] == 2 and periods.diagnostics["solver_time"] == pytest.approx(21)
 
 
 def test_parameters_are_live_and_case_insensitive(lecar):

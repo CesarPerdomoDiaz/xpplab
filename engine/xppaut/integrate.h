@@ -24,6 +24,7 @@ void find_equilib_com(int com);
    subsequently produces finite output. */
 enum { BATCH_COMPLETE, BATCH_FAILED, BATCH_BOUND };
 extern char xpplab_batch_error[256];
+extern double xpplab_last_sample_time;
 void xpplab_reset_integration_status(void);
 int xpplab_integration_status(int solver_result, double t);
 int batch_integrate(void);

@@ -2,6 +2,7 @@ import makeEngine from "./lab_engine.mjs";
 import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
+    let diagnostics = null;
     try {
         const source = sourceFor(data);
         if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw Error("The model is too large.");
@@ -26,13 +27,18 @@ self.onmessage = async ({ data }) => {
             return;
         }
         const runCode = wasm._xppe_run();
+        const info = wasm.ccall("xppe_run_diagnostics", "string", ["number"], [0]);
+        diagnostics = info ? JSON.parse(info) : null;
         const count = wasm._xppe_rows();
-        const mapStop = isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1
+        const intentional = diagnostics?.status === "event" || diagnostics?.status === "section";
+        const mapStop = !intentional && isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1
             ? `The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.` : "";
         checked(runCode, mapStop ? mapStop + " " : "");
-        if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
         if (mapStop) throw Error(mapStop);
-        if (count < 2 || count > MAX_STEPS + 1) throw Error("The engine returned an unexpected number of samples.");
+        if (intentional && !count) throw Error(diagnostics.status === "event"
+            ? `Global event ${diagnostics.event} stopped the integration before a sample was saved.`
+            : "The requested section was reached before a sample was saved.");
+        if (count < (intentional ? 1 : 2) || count > MAX_STEPS + 1) throw Error("The engine returned an unexpected number of samples.");
         const dest = wasm._malloc(count * 8);
         if (!dest) throw Error("The browser engine ran out of memory.");
         try {
@@ -52,12 +58,12 @@ self.onmessage = async ({ data }) => {
                     return [i / 128, wasm.HEAPF64[dest / 8 + 1]];
                 });
             }
-            self.postMessage({ columns, names, states, values, mapCurve }, columns.map(column => column.buffer));
+            self.postMessage({ columns, names, states, values, mapCurve, diagnostics }, columns.map(column => column.buffer));
         } finally {
             wasm._free(dest);
         }
     } catch (error) {
-        self.postMessage({ error: error.message || String(error) });
+        self.postMessage({ error: error.message || String(error), diagnostics });
     }
 };
 

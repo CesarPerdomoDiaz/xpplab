@@ -326,6 +326,7 @@ static void serve(App *a, Client *c, const char *line) {
   } else if (!strcmp(op, "command")) {
     size_t written0 = a->log_written, echo0 = a->echo.len, reply_len;
     const char *reply_log;
+    unsigned serial = a->run_serial;
     char quiet[4] = "";
     json_str(line, "quiet", quiet, sizeof quiet);
     if (strcmp(quiet, "1") != 0) app_log(a, ">> %s", arg); /* not for the console */
@@ -334,8 +335,17 @@ static void serve(App *a, Client *c, const char *line) {
     reply_len = a->log_written - written0;
     if (reply_len > a->log_len) reply_len = a->log_len;
     reply_log = reply_len ? a->log + (a->log_len - reply_len) : "";
+    bool failed = has_error(reply_log, reply_len);
     puts_(c, "{\"ok\": ");
-    puts_(c, has_error(reply_log, reply_len) ? "false" : "true");
+    puts_(c, failed ? "false" : "true");
+    if (failed && serial != a->run_serial && a->eng) {
+      XppeRunInfo info;
+      const char *report = a->eng->api.xppe_run_diagnostics(&info);
+      if (report && (info.status == XPPE_RUN_BOUND || info.status == XPPE_RUN_FAILED)) {
+        puts_(c, ", \"diagnostics\": ");
+        puts_(c, report);
+      }
+    }
     puts_(c, ", \"log\": ");
     put_str(c, reply_log, reply_len);
     puts_(c, ", \"python\": ");
@@ -377,7 +387,9 @@ static void serve(App *a, Client *c, const char *line) {
       puts_(c, "{\"ok\": false, \"error\": \"there is no run yet\"}\n");
       return;
     }
-    puts_(c, "{\"ok\": true, \"columns\": [");
+    puts_(c, "{\"ok\": true, \"diagnostics\": ");
+    puts_(c, t->diagnostics ? t->diagnostics : "null");
+    puts_(c, ", \"columns\": [");
     for (j = 0; j < t->ncols; j++) {
       if (j) put(c, ", ", 2);
       put_str(c, t->names[j], strlen(t->names[j]));

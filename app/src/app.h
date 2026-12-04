@@ -26,6 +26,7 @@ typedef struct {
   double *par;   /* the parameter values the run used (npar of them), or NULL */
   int npar;
   char label[96];
+  char *diagnostics;
 } Trajectory;
 
 typedef struct {

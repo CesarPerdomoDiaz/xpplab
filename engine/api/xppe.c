@@ -8,6 +8,7 @@
  */
 #include <ctype.h>
 #include <math.h>
+#include <locale.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -451,6 +452,91 @@ int xppe_apply_set(const char *set_name) {
 
 /* ---- Integration ---------------------------------------------------------- */
 
+extern unsigned long xpplab_browser_revision;
+extern int xpplab_section_stopped, batch_range, STOCH_FLAG;
+extern double MyTime;
+extern float **storage;
+static char run_diagnostics[6 * sizeof xpplab_batch_error + 768];
+static unsigned long run_revision;
+static XppeRunInfo run_info;
+enum RunValue {
+  START_TIME, REQUESTED_END, OUTPUT_STEP, REL_TOL, ABS_TOL, MIN_STEP, MAX_STEP, TRANSIENT,
+  SOLVER_TIME, LAST_SAMPLE, RUN_VALUES
+};
+
+const char *xppe_run_diagnostics(XppeRunInfo *info) {
+  if (!loaded || !run_diagnostics[0] || run_revision != xpplab_browser_revision ||
+      my_browser.data != storage) return NULL;
+  if (info) *info = run_info;
+  return run_diagnostics;
+}
+
+/* Preserve the process locale. JSON uses a period and has no NaN literal. */
+static void json_number(char out[48], double value) {
+  if (!isfinite(value)) {
+    strcpy(out, "null");
+    return;
+  }
+  snprintf(out, 48, "%.17g", value);
+  const char *decimal = localeconv()->decimal_point;
+  if (*decimal && strcmp(decimal, ".")) {
+    char *at = strstr(out, decimal);
+    if (at) {
+      memmove(at + 1, at + strlen(decimal), strlen(at + strlen(decimal)) + 1);
+      *at = '.';
+    }
+  }
+}
+
+static void make_run_diagnostics(int status, int method, int nout, const double settings[SOLVER_TIME]) {
+  static const char *const methods[] = {
+    "discrete", "euler", "modeuler", "rungekutta", "adams", "gear", "volterra",
+    "backeul", "qualrk", "stiff", "cvode", "5dp", "83dp", "2rb", "ymp"
+  };
+  char values[RUN_VALUES][48], message[6 * sizeof xpplab_batch_error + 3], *p = message;
+  int rows = xppe_rows();
+  int event = xppe_halt_flag();
+  static const char *const labels[] = {"completed", "event", "section", "bound", "failed"};
+  run_info.status = status == BATCH_BOUND ? XPPE_RUN_BOUND : status != BATCH_COMPLETE ? XPPE_RUN_FAILED
+                    : event ? XPPE_RUN_EVENT : xpplab_section_stopped ? XPPE_RUN_SECTION : XPPE_RUN_COMPLETED;
+  run_info.samples = rows;
+  run_info.event = event;
+  for (int i = 0; i < SOLVER_TIME; ++i) json_number(values[i], settings[i]);
+  run_info.requested_end_time = settings[REQUESTED_END];
+  run_info.solver_time = MyTime;
+  run_info.last_sample_time = rows ? xpplab_last_sample_time : NAN;
+  json_number(values[SOLVER_TIME], run_info.solver_time);
+  json_number(values[LAST_SAMPLE], run_info.last_sample_time);
+  if (status != BATCH_COMPLETE) {
+    *p++ = '"';
+    for (const unsigned char *s = (const unsigned char *)xpplab_batch_error; *s; ++s) {
+      if (*s < 32 || *s >= 127) p += sprintf(p, "\\u%04x", (unsigned)*s);
+      else {
+        if (*s == '"' || *s == '\\') *p++ = '\\';
+        *p++ = (char)*s;
+      }
+    }
+    *p++ = '"';
+    *p = 0;
+  } else strcpy(message, "null");
+#ifdef __EMSCRIPTEN__
+  const char *backend = "webassembly";
+#else
+  const char *backend = "native";
+#endif
+  snprintf(run_diagnostics, sizeof run_diagnostics,
+           "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
+           "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
+           "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
+           "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\"}",
+           labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
+           values[SOLVER_TIME], values[LAST_SAMPLE],
+           method >= 0 && method < (int)(sizeof methods / sizeof *methods) ? methods[method] : "unknown",
+           values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
+           values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version());
+  run_revision = xpplab_browser_revision;
+}
+
 int xppe_integration_result(int status) {
   if (status == BATCH_COMPLETE) return XPPE_OK;
   xppe_set_error("%s", xpplab_batch_error);
@@ -459,7 +545,14 @@ int xppe_integration_result(int status) {
 
 int xppe_run(void) {
   int rc, old_suppress;
+  run_diagnostics[0] = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  const int method = METHOD, nout = NJMP, ordinary = !batch_range && !STOCH_FLAG;
+  const double settings[] = {
+    [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
+    [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
+    [MIN_STEP] = HMIN, [MAX_STEP] = HMAX, [TRANSIENT] = TRANS
+  };
   xppe_begin_call();
   old_suppress = SuppressOut;
   SuppressOut = 1; /* keep the data in memory; write no output file */
@@ -468,6 +561,7 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
+  if (ordinary) make_run_diagnostics(rc, method, nout, settings);
   return xppe_integration_result(rc);
 }
 

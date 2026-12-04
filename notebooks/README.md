@@ -1,6 +1,6 @@
 # Notebooks
 
-Four guided notebooks with tasks to follow cell by cell.
+Five guided notebooks with tasks to follow cell by cell.
 
 | Notebook | You will |
 |---|---|
@@ -8,6 +8,7 @@ Four guided notebooks with tasks to follow cell by cell.
 | [02_bifurcations.ipynb](02_bifurcations.ipynb) | follow a branch of equilibria with AUTO, find its Hopf point, follow the periodic branch from it |
 | [03_control.ipynb](03_control.ipynb) | linearise, check controllability, place the poles, run the closed loop, compare with LQR |
 | [04_phase.ipynb](04_phase.ipynb) | measure asymptotic phase, draw isochrons and predict phase locking of a weakly coupled pair |
+| [05_map_cobweb.ipynb](05_map_cobweb.ipynb) | construct a cobweb from stored map iterations and predict the two-cycle multiplier |
 
 ## Open them
 

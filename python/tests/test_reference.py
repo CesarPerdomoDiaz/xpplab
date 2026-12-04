@@ -34,7 +34,38 @@ def number(cell):
     return float(cell.replace("−", "-"))
 
 
-@pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks"])
+def test_published_worked_results():
+    records = presentation.recorded_outcomes()
+    covered = set(records["results"]) | set(records["interface"])
+    expected = set()
+    for page in REFERENCE.glob("*.md"):
+        source = presentation.EXAMPLES.search(page.read_text(encoding="utf-8"))
+        if not source:
+            continue
+        for i, (_, body) in enumerate(presentation.worked_examples(source[0]), 1):
+            key = f"{page.stem}/{i}"
+            expected.add(key)
+            if presentation.TABLE.search(body) or (page.stem in ("run", "bvp") and i <= 2):
+                assert key not in covered
+                covered.add(key)
+    assert covered == expected
+
+    def values(key):
+        return [v for _, v in records["results"][key]]
+
+    assert values("toolbox/1") == pytest.approx([6, math.pi], abs=2e-5)
+    period = math.tau / 1.5
+    expected_phase = (math.atan2(.5, .7) - 1.5 * math.log(math.hypot(.7, .5))) / math.tau
+    assert values("phase/1")[0] == pytest.approx(expected_phase, abs=1e-4)
+    assert values("isochrons/1") == pytest.approx([8, math.exp(-2 * period)], rel=1e-3)
+    lag = math.asin(.018 / (.015*2)) / math.tau
+    assert values("phase_compare/1") == pytest.approx([lag, lag, 0], abs=1e-5)
+    logistic_end = 3 / (1 + (3 / .75 - 1) * math.exp(-1.25 * 2))
+    assert values("builder/1")[0] == pytest.approx([.75, logistic_end], abs=1e-5)
+
+
+@pytest.mark.parametrize("slug", ["auto-load", "auto-prepare", "builder", "phase_model", "phase_locks",
+                                  "phase", "isochrons", "phase_compare", "prc", "export", "eq"])
 def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
     """Run downloadable notebooks whose first authored code needs an earlier model or file."""
     monkeypatch.chdir(tmp_path)
@@ -53,6 +84,19 @@ def test_reference_notebook_setup(slug, tmp_path, monkeypatch):
             assert len(ns["cycle"]) > 300
         elif slug == "phase_locks":
             np.testing.assert_allclose(ns["locks"]["locked"][ns["isolated"]], [.102, .398], atol=.0005)
+        elif slug == "phase":
+            assert ns["phase"] == pytest.approx(.134609, abs=1e-5)
+        elif slug == "isochrons":
+            assert ns["curves"].floquet_multiplier == pytest.approx(.000229966, abs=1e-7)
+        elif slug == "phase_compare":
+            assert abs(ns["result"]["phase_error"][-1]) < 1e-6
+            assert (tmp_path / "comparison.csv").is_file()
+        elif slug == "prc":
+            assert ns["t0"] - ns["next_peak"](.001) == pytest.approx(.0584294, abs=1e-6)
+        elif slug == "export":
+            assert len((tmp_path / "eq.csv").read_text().splitlines()) == 4
+        elif slug == "eq":
+            assert ns["e"].kind == "saddle" and ns["sol"]["V"][-1] == pytest.approx(-.382526, abs=1e-6)
         else:
             assert len(ns["reduced"]) >= 400
     finally:

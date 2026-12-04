@@ -16,7 +16,9 @@ runs:
         python tools/check_gallery_notebooks.py
     - name: Build the site
       shell: bash
-      run: mkdocs build --strict
+      run: |
+        python tools/reference_outcomes.py --check
+        mkdocs build --strict
     - name: Replay the worked subject notebooks
       shell: bash
       run: python tools/check_subject_lessons.py build/site

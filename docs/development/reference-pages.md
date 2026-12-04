@@ -87,3 +87,20 @@ printed precision. The `run` and `bvp` pages also publish full numerical
 series and plot those series when the site builds. Browser acceptance tests
 open their downloads and compare the cable solutions with the analytical
 profiles. Display-only commands describe their effects in the app.
+
+Every worked example now has a visible result or an observable interface
+outcome. The supplementary tables read from `tools/reference_outcomes.json`.
+Run `python tools/reference_outcomes.py --write` after changing their source.
+The recorder runs the authored cells in order, within a temporary directory
+for each page. Its additional measurements use the public outputs of those
+cells. Phase and toolbox commands use their existing regression models.
+The recorder also saves the authored annotated phase plot, publication
+figure and animation. The normal browser test job repeats the experiments
+with `--check` and compares the recorded numbers within tolerance.
+
+Each example has its own three route tabs. A tab states when its method
+requires a connected desktop, delegates to a native executable, or
+exposes a different part of the calculation. The notebook for each page
+includes the preceding setup. Window-control notebooks require a live
+app, the quit example requires the native batch tool, and the toolbox
+notebook requires the installed oscillator-returns distribution.

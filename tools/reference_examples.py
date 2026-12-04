@@ -1,13 +1,19 @@
 """The browser presentation and downloadable files for the authored command examples."""
 
+import ast
 import csv
 from functools import cache
+from hashlib import sha256
 import io
 from itertools import count
 import json
 from pathlib import Path
 import re
+import sys
 import textwrap
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reference_routes as routes
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "docs/reference"
@@ -47,6 +53,30 @@ SETUP_MODELS = {
     "phase_model": ROOT / "tests/models/radial_clock.ode",
     "phase_locks": ROOT / "tests/models/radial_clock.ode",
 }
+COMMAND_INPUTS = {
+    "phase": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode"},
+    "isochrons": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode"},
+    "phase_compare": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode",
+                      "coupled-clocks.ode": ROOT / "docs/learn/files/coupled-clocks.ode"},
+    "toolbox": {"oscillator.ode": ROOT / "tests/models/toolbox_oscillator.ode"},
+}
+
+
+@cache
+def recorded_outcomes():
+    return json.loads(Path(__file__).with_name("reference_outcomes.json").read_text(encoding="utf-8"))
+
+
+def display_value(value):
+    if isinstance(value, dict):
+        return ", ".join(f"{key} = {display_value(v)}" for key,v in value.items())
+    if isinstance(value, list):
+        return "[" + ", ".join(display_value(v) for v in value) + "]"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
 
 
 @cache
@@ -56,7 +86,7 @@ def command_names():
     return re.findall(r'^\s*\{"([^"]+)",', table, re.M)
 
 
-def example_tabs(body, app_text):
+def example_tabs(body, app_text, key):
     """Keep output transcripts and files visible alongside the instructions they illustrate."""
     roots = {name.split()[0] for name in command_names()}
     blocks = list(FENCE.finditer(body))
@@ -70,14 +100,79 @@ def example_tabs(body, app_text):
         # A numbered procedure immediately before the commands belongs to the desktop route.
         steps = re.search(r"(?:^|\n\n)(1\. [^\n]+(?:\n(?!\s*\n)[^\n]+)*)\Z", before)
         instructions = steps[1] if steps else app_text
-        tabs = render_tabs(instructions, cmd[0], py[0])
+        tabs = render_tabs(instructions, cmd[0], py[0], key)
         body = (before[:steps.start()] if steps else before) + "\n\n" + tabs + "\n" + body[py.end():]
-    return body
+    if '=== "In the app"' in body:
+        return body
+    # Keep untouched tables, captured transcripts, inline models and file contents
+    # in the narrative. Move only the known command and language blocks into tabs.
+    command = routes.COMMAND.get(key)
+    command_block = None
+    if command is None and routes.LIMITS.get(key, ("", ""))[0] != "Command":
+        command_block = next((b for b in blocks if b[1] in ("", "text")), None)
+    py_block = next((b for b in blocks if b[1] in ("python", "shell")), None)
+    selected = [b for b in (command_block, py_block) if b]
+    command_text = command_block[0] if command_block else ""
+    if command:
+        command_text = "```text\n" + command + "\n```"
+    python_text = py_block[0] if py_block else ""
+    if not python_text:
+        samples = example_python(key, body)
+        if samples:
+            python_text = "```python\n" + "\n\n".join(samples).rstrip() + "\n```"
+    if key == "toolbox/1":
+        python_text = "Run the installed Python toolbox CLI in a shell.\n\n" + python_text
+    insert = min((m.start() for m in selected), default=len(body))
+    before = body[:insert].rstrip()
+    steps = re.search(r"(?:^|\n\n)(1\. [^\n]+(?:\n(?!\s*\n)[^\n]+)*)\Z", before)
+    app_text = steps[1] if steps else routes.DESKTOP.get(key, app_text)
+    tail = body[insert:]
+    for block in selected:
+        tail = tail.replace(block[0], "", 1)
+    if key == "script/1":
+        tail = tail.replace("and the file reads:", "and the Python tab shows its contents.")
+    if key == "toolbox/1":
+        tail = tail.replace("Use the command line for a fresh model run or an exported trajectory.", "")
+    return (before[:steps.start()] if steps else before) + "\n\n" + render_tabs(app_text, command_text, python_text, key) + "\n\n" + tail.strip()
 
 
-def render_tabs(app, command, python):
-    return "\n\n".join(f'=== "{label}"\n\n' + textwrap.indent(content, "    ")
-                       for label, content in (("In the app", app), ("Command", command), ("Python", python)))
+def render_tabs(app, command, python, key=None):
+    limited, note = routes.LIMITS.get(key, ("", ""))
+    tabs = []
+    for label, content in (("In the app", app), ("Command", command), ("Python", python)):
+        if label == limited:
+            content = (note + "\n\n" + content).strip()
+        if not content:
+            raise ValueError(f"{key} is missing the {label} route")
+        tabs.append(f'=== "{label}"\n\n' + textwrap.indent(content, "    "))
+    return "\n\n".join(tabs)
+
+
+def example_python(key, body):
+    source = python_sources(body)
+    if source:
+        return source
+    if key in routes.PYTHON:
+        return [routes.PYTHON[key]]
+    if key == "quit/1":
+        commands = next(m[2] for m in FENCE.finditer(body) if m[1] == "").strip().splitlines()
+        return ['import shutil\nimport subprocess\nimport xpplab as xs\n\n'
+                'batch = shutil.which("xpplab-batch")\n'
+                'if not batch:\n    raise RuntimeError("Add the installed xpplab-batch executable to PATH.")\n'
+                'args = [batch, str(xs.example("lecar.ode"))]\n'
+                f'for command in {commands!r}:\n    args.extend(["-c", command])\n'
+                'reply = subprocess.run(args, check=True, capture_output=True, text=True)\nprint(reply.stdout)']
+    if key == "toolbox/1":
+        import shlex
+        lines = next(m[2] for m in FENCE.finditer(body) if m[1] == "shell").strip().splitlines()
+        return ['import subprocess\nimport sys\n\n' +
+                '\n'.join(f'subprocess.run([sys.executable, *{shlex.split(line)[1:]!r}], check=True)'
+                          for line in lines)]
+    if key.split("/")[0] in routes.LIVE_WINDOW:
+        commands = next(m[2] for m in FENCE.finditer(body) if m[1] == "").strip().splitlines()
+        return ['import xpplab as xs\n\nwith xs.app.connect() as app:\n' +
+                '\n'.join(f'    app.command({cmd!r})' for cmd in commands)]
+    return []
 
 
 def python_sources(text):
@@ -112,10 +207,14 @@ def notebook(slug, examples):
         cells.append(dict(cell_type="markdown", metadata={}, source=source))
 
     def code(source):
-        cells.append(dict(cell_type="code", metadata={}, execution_count=None, outputs=[], source=source))
+        cells.append(dict(cell_type="code", metadata={"tags": ["setup"]} if setup else {},
+                          execution_count=None, outputs=[], source=source))
 
-    if not python_sources(examples):
+    groups = [(title, example_python(f"{slug}/{i}", body))
+              for i, (title, body) in enumerate(worked_examples(examples), 1)]
+    if not any(blocks for _, blocks in groups):
         return None
+    setup = True
     markdown(f"# {slug.replace('-', ' ')}\n\nUse the XPP Lab Python package for this documentation version. "
              "Run the cells in order in a fresh working directory. Examples that export files write them there.")
     if slug == "auto-load":
@@ -133,11 +232,18 @@ def notebook(slug, examples):
             markdown("Prepare a full turn of the unit-frequency radial clock used to test this example.")
             code(f'import math\nimport xpplab as xs\nm = xs.Model.from_text({source!r})\n'
                  'm.run(total=math.tau, dt=math.tau/400)\nm.adjoint()')
-    elif slug == "serve":
+    elif slug == "serve" or slug in routes.LIVE_WINDOW:
         markdown("Start the desktop app, load lecar.ode and enable its local server before connecting. "
                  "The following cells change that desktop session.")
-    for title, body in worked_examples(examples):
-        blocks = python_sources(body)
+    elif slug == "quit":
+        markdown("Install the native desktop tools and put xpplab-batch on PATH. This example starts a separate batch process.")
+    elif slug in COMMAND_INPUTS:
+        if slug == "toolbox":
+            markdown("Install the oscillator-returns toolbox in this notebook's interpreter before running its CLI.")
+        for name, path in COMMAND_INPUTS[slug].items():
+            code(f'from pathlib import Path\nPath({name!r}).write_text({path.read_text(encoding="utf-8")!r}, encoding="utf-8")')
+    setup = False
+    for title, blocks in groups:
         if blocks:
             markdown(f"## {title}")
             for source in blocks:
@@ -169,12 +275,26 @@ def syntax_tabs(markdown, slug):
     return markdown[:start] + "\n" + tabs + "\n\n" + (rest + "\n\n" if rest else "") + markdown[end:], app_text
 
 
-def packaged_models(text):
+def packaged_models(text, slug):
     names = {name for _, name in MODEL.findall(text)}
-    for block in python_sources(text):
-        for name in re.findall(r'xs\.example\("([\w./-]+)"\)', block):
-            names.add(name if name.endswith(".ode") else name + ".ode")
+    for i, (_, body) in enumerate(worked_examples(EXAMPLES.search(text)[0]), 1):
+        for block in example_python(f"{slug}/{i}", body):
+            for name in re.findall(r'xs\.example\("([\w./-]+)"\)', block):
+                names.add(name if name.endswith(".ode") else name + ".ode")
     return sorted(names)
+
+
+def template_model(slug, text):
+    filenames = {"new": "new-template.ode", "save": "fhn.ode"}
+    if slug not in filenames:
+        return None
+    sources = [node.value for block in python_sources(EXAMPLES.search(text)[0])
+               for node in ast.walk(ast.parse(block))
+               if isinstance(node, ast.Constant) and isinstance(node.value, str)
+               and node.value.rstrip().endswith("\ndone")]
+    if len(sources) != 1:
+        raise ValueError(f"{slug} must contain one literal model template")
+    return filenames[slug], sources[0].encode("utf-8")
 
 
 def result_series():
@@ -199,9 +319,12 @@ def result_series():
 
 
 def on_files(files, config):
+    from matplotlib import rc_context
     from matplotlib.figure import Figure
     from mkdocs.structure.files import File
 
+    recorded_outcomes.cache_clear()
+    records = recorded_outcomes()
     assets = {}
     for page in sorted(REFERENCE.glob("*.md")):
         text = page.read_text(encoding="utf-8")
@@ -209,14 +332,20 @@ def on_files(files, config):
         if not section:
             continue
         slug = page.stem
+        if records["sources"].get(slug) != sha256(section[0].encode("utf-8")).hexdigest():
+            raise ValueError(f"{page.name} worked examples changed; run python tools/reference_outcomes.py --write")
         book = notebook(slug, section[0])
         if book:
             assets[f"{slug}.ipynb"] = book
-        for name in packaged_models(text):
+        for name in packaged_models(text, slug):
             if not re.fullmatch(r"(classics/)?[\w-]+\.ode", name):
                 raise ValueError(f"{page.name}: unexpected model reference {name!r}")
             path = ROOT / ("examples" if name.startswith("classics/") else "engine/xppaut/ode") / name
             assets[f"models/{name}"] = path.read_bytes()
+        template = template_model(slug, text)
+        if template:
+            name, content = template
+            assets[f"models/{name}"] = content
         for index, (_, body) in enumerate(worked_examples(section[0]), 1):
             for tab, table in enumerate(TABLE.finditer(body), 1):
                 rows = table_rows(table[0])
@@ -227,19 +356,29 @@ def on_files(files, config):
     assets["models/pend.ani"] = (ROOT / "engine/xppaut/ode/pend.ani").read_bytes()
     for path in SETUP_MODELS.values():
         assets[f"models/{path.name}"] = path.read_bytes()
+    for models in COMMAND_INPUTS.values():
+        for name, source in models.items():
+            assets[f"models/{name}"] = source.read_bytes()
+    for key, rows in records["results"].items():
+        assets[key.replace("/", "-") + "-results.csv"] = csv_data(
+            [["Measure", "Observed value"]] + [[label, display_value(value)] for label, value in rows])
     for slug, number, x, y, header, data in result_series():
         stem = f"{slug}-{number}"
         assets[f"{stem}.csv"] = csv_data([header, *zip(*data)])
-        fig = Figure(figsize=(5, 2.8), dpi=130, layout="constrained")
-        ax = fig.subplots()
-        ax.plot(data[0], data[1], color="#184da7", label="XPP Lab")
-        if "V_exact" in header:
-            ax.plot(data[0][::8], data[2][::8], "o", ms=3, mfc="white", mec="#9a420a", label="Analytical")
-            ax.legend()
-        ax.set(xlabel=x, ylabel=y)
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png")
-        assets[f"{stem}.png"] = buf.getvalue()
+        for theme, bg, fg, line, mark in (("light", "white", "#242a34", "#184da7", "#9a420a"),
+                                          ("dark", "#202635", "#e7edf7", "#90c1ff", "#ffcd96")):
+            with rc_context({"text.color": fg, "axes.labelcolor": fg, "axes.edgecolor": fg,
+                             "xtick.color": fg, "ytick.color": fg, "figure.facecolor": bg, "axes.facecolor": bg}):
+                fig = Figure(figsize=(5, 2.8), dpi=130, layout="constrained")
+                ax = fig.subplots()
+                ax.plot(data[0], data[1], color=line, label="XPP Lab")
+                if "V_exact" in header:
+                    ax.plot(data[0][::8], data[2][::8], "o", ms=3, mfc=bg, mec=mark, label="Analytical")
+                    ax.legend()
+                ax.set(xlabel=x, ylabel=y)
+                buf = io.BytesIO()
+                fig.savefig(buf, format="png")
+                assets[f"{stem}-{theme}.png"] = buf.getvalue()
     for name, content in assets.items():
         files.append(File.generated(config, f"reference/downloads/{name}", content=content))
     return files
@@ -249,16 +388,26 @@ def on_page_markdown(markdown, page, config, files):
     if not page.file.src_uri.startswith("reference/") or not EXAMPLES.search(markdown):
         return markdown
     slug = Path(page.file.src_uri).stem
-    names = packaged_models(markdown)
+    names = packaged_models(markdown, slug)
+    template = template_model(slug, markdown)
     markdown, app_text = syntax_tabs(markdown, slug)
     markdown = MODEL.sub(lambda m: f"[{m[1]}](downloads/models/{m[2]}){{ download }}", markdown)
     section = EXAMPLES.search(markdown)
     source = section[0]
     links = [f"[Download {name}](downloads/models/{name}){{ download }}" for name in names]
+    if template:
+        name, _ = template
+        links.append(f"[Download the example template ({name})](downloads/models/{name}){{ download }}")
+    if slug == "kinescope-clear":
+        links.append("Clearing the film and closing its Python figures requires no model file.")
+    if slug == "python":
+        links.append("Reading the Python interpreter details requires no model file.")
+    for name in COMMAND_INPUTS.get(slug, {}):
+        links.append(f"[Download the example input ({name})](downloads/models/{name}){{ download }}")
     if slug in SETUP_MODELS:
         name = SETUP_MODELS[slug].name
         links.append(f"[Download the notebook input model ({name})](downloads/models/{name}){{ download }}")
-    if python_sources(source):
+    if files.get_file_from_path(f"reference/downloads/{slug}.ipynb"):
         links.append(f"[Download the worked examples as a notebook](downloads/{slug}.ipynb){{ download }}")
     if slug == "ani":
         links.append("[Download pend.ani](downloads/models/pend.ani){ download }")
@@ -273,12 +422,34 @@ def on_page_markdown(markdown, page, config, files):
         tables = count(1)
         body = TABLE.sub(lambda m: m[0].rstrip() + "\n\n[Download the displayed table (CSV)]"
                          f"(downloads/{slug}-{index}-table-{next(tables)}.csv){{ download }}\n", body)
-        body = example_tabs(body, app_text)
+        key = f"{slug}/{index}"
+        body = example_tabs(body, app_text, key)
+        measures = recorded_outcomes()["results"].get(key)
+        outcome = recorded_outcomes()["interface"].get(key)
+        if measures:
+            body += "\n\n| Measure | Observed value |\n|---|---|\n"
+            for label, value in measures:
+                body += f"| {label} | {display_value(value)} |\n"
+            body += (f"\n[Download these results (CSV)](downloads/{slug}-{index}-results.csv)"
+                     "{ download }\n")
+        elif outcome:
+            body += f"\n\n**Observed outcome.** {outcome}\n"
+        if key == "figure/1":
+            body += ("\n![Exported voltage trace and phase portrait](results/neuron-figure.png#only-light)\n"
+                     "![Exported voltage trace and phase portrait](results/neuron-figure-dark.png#only-dark)\n\n"
+                     "[Download the original figure at 600 dpi](results/neuron-figure.png){ download }\n")
+        elif key == "annotate/1":
+            alt = "Phase portrait with the example's label, arrow and marker"
+            body += (f"\n![{alt}](results/annotated-phase.png#only-light)\n"
+                     f"![{alt}](results/annotated-phase-dark.png#only-dark)\n")
+        elif key == "kinescope-capture/1":
+            body += "\n[Download the three-frame film (GIF)](results/neuron-film.gif){ download }\n"
         if slug in ("run", "bvp") and index <= 2:
             stem = f"{slug}-{index}"
             desc = ("Membrane potential versus simulation time" if slug == "run" else
                     "Cable voltage along its length with analytical values overlaid")
-            body += (f"\n![{desc}](downloads/{stem}.png)\n\n"
+            body += (f"\n![{desc}](downloads/{stem}-light.png#only-light)\n"
+                     f"![{desc}](downloads/{stem}-dark.png#only-dark)\n\n"
                      f"[Download the full computed series (CSV)](downloads/{stem}.csv){{ download }}\n")
         if start:
             output.append(f"### {title}")

@@ -11,8 +11,45 @@ const { chromium, firefox } = require("playwright");
 for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ reducedMotion: "reduce" });
+        const page = await browser.newPage({ reducedMotion: "reduce", colorScheme: "light" });
         const go = slug => page.goto(new URL("reference/" + slug + "/", base).href);
+        await go("reference");
+        const coverage = await page.locator("article").evaluate(async article => {
+            const urls = new Set([...article.querySelectorAll("a[href]")].map(a => new URL(a.href))
+                .filter(u => u.origin === location.origin && /\/reference\/[\w-]+\/$/.test(u.pathname) && u.pathname !== location.pathname)
+                .map(u => u.pathname));
+            let examples = 0, modelPages = 0;
+            for (const url of urls) {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(url + " returned " + response.status);
+                const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+                const heading = doc.querySelector("article h2#examples");
+                const download = doc.querySelector("article a[download][href$='.ipynb']");
+                if (!heading || !download) throw new Error("Missing examples or notebook at " + url);
+                if (doc.querySelector("article a[download][href$='.ode']")) {
+                    modelPages++;
+                } else if (!/\/(kinescope-clear|python)\/$/.test(url) ||
+                           !doc.querySelector("article").textContent.includes("requires no model file")) {
+                    throw new Error("Missing model resource at " + url);
+                }
+                let groups = 0, titles = 0;
+                for (let e = heading.nextElementSibling; e && e.tagName !== "H2"; e = e.nextElementSibling) {
+                    if (e.tagName === "H3") {
+                        if (titles && !groups) throw new Error("Missing example tabs before " + e.textContent + " at " + url);
+                        groups = 0; titles++;
+                    }
+                    if (e.matches(".tabbed-set")) {
+                        const labels = [...e.querySelectorAll(".tabbed-labels label")].map(label => label.textContent);
+                        if (labels.join("|") !== "In the app|Command|Python") throw new Error("Wrong routes at " + url);
+                        groups++;
+                    }
+                }
+                if (!groups) throw new Error("Missing final example tabs at " + url);
+                examples += titles || 1;
+            }
+            return [urls.size, examples, modelPages];
+        });
+        assert.deepEqual(coverage, [83, 112, 81]);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
             const ready = page.waitForEvent("download");
@@ -32,11 +69,29 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         assert(targets.length >= 5 && targets.every(Boolean), "each copy button targets its own snippet");
         const book = JSON.parse(await download("Download the worked examples as a notebook"));
         assert.equal(book.cells.filter(c => c.cell_type === "code").length, 3);
+        const lecar = await download("Download lecar.ode");
         const trace = (await download("Download the full computed series (CSV)")).trim().split(/\r?\n/);
         assert.equal(trace[0], "T,V,W");
         assert.equal(trace.length, 602);
         assert(Math.abs(Number(trace.at(-1).split(",")[1]) + .3825) < 1e-4);
+        for (const [slug, filename] of [["new", "new-template.ode"], ["save", "fhn.ode"]]) {
+            await go(slug);
+            const notebook = JSON.parse(await download("Download the worked examples as a notebook"));
+            const cell = notebook.cells.find(c => c.cell_type === "code" && c.source.includes('"""'));
+            const source = cell.source.split('"""')[1];
+            assert(source.trimEnd().endsWith("\ndone"));
+            assert.equal(await download(`Download the example template (${filename})`), source);
+        }
+        await go("quit");
+        assert.equal(await download("Download lecar.ode"), lecar);
         await go("bvp");
+        for (const [scheme, expected] of [["dark", "slate"], ["light", "default"]]) {
+            await page.locator('form[data-md-component="palette"] label:visible').click();
+            await page.waitForFunction(value => document.body.dataset.mdColorScheme === value, expected);
+            const images = page.locator("article img[alt^='Cable voltage']:visible");
+            assert.equal(await images.count(), 2);
+            assert((await images.first().getAttribute("src")).endsWith(scheme + ".png#only-" + scheme));
+        }
         for (let i = 0; i < 2; i++) {
             const lines = (await download("Download the full computed series (CSV)", i)).trim().split(/\r?\n/);
             assert.equal(lines.shift(), "x,V,V_exact,VX");
@@ -54,9 +109,19 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         assert.equal(await download("Download this model"), "x'=a*x+b-x^3\npar b=1,a=1\ndone\n");
         await go("lqr");
         assert((await download("Download classics/pendulum.ode")).includes("sin("));
+        await go("phase");
+        assert((await page.getByRole("row", { name: /Asymptotic phase \(cycles\)/ }).innerText()).includes("0.1346"));
+        await go("toolbox");
+        assert((await download("Download the example input (oscillator.ode)")).includes("v'=-4*x"));
+        assert((await download("Download these results (CSV)")).includes("3.14159"));
+        await go("figure");
+        const plot = page.getByRole("img", { name: "Exported voltage trace and phase portrait" });
+        assert(await plot.evaluate(img => img.complete && img.naturalWidth === 2031));
         await go("theme");
         assert((await page.locator("article").innerText()).includes("no numerical export"));
-        assert.equal(await page.locator("article a[href$='.csv'], article a[href$='.ipynb']").count(), 0);
+        assert.equal(await page.locator("article a[href$='.csv']").count(), 0);
+        const theme = JSON.parse(await download("Download the worked examples as a notebook"));
+        assert(theme.cells.some(c => c.cell_type === "code" && c.source.includes("app.command('theme light')")));
     } finally {
         await browser.close();
     }

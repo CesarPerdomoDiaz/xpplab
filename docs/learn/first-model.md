@@ -6,6 +6,7 @@ carrying capacity \(K\). Its equation is
 
 [Run in the browser](../lab/index.md?lesson=first-model){ .md-button .md-button--primary }
 [Download logistic.ode](files/logistic.ode){ .md-button download="logistic.ode" }
+[Download lesson notebook](../gallery/notebooks/first-model.ipynb){ .md-button download="first-model.ipynb" }
 
 The browser opens with the population starting at 1. Read the curve at
 \(t=2\), then set `rate` to `1.25` and the initial population to `0.75`.
@@ -25,35 +26,60 @@ Choose **Run simulation** and compare the endpoint with the exact solution below
 The `init` line sets the starting population. The `@` line sets the
 integration step and the end time. Change either in the source editor.
 
-## Edit values in the form
+## Change the growth rate and starting population
 
-Open **Model builder** above the source. Set `rate` to `1.25` and
-`x(0)` to `.75`, pressing Enter after each edit. The text below the
-form shows what changed. Try **Undo source edit** and **Redo source
-edit** before choosing **Apply** again.
+Use the downloaded model to compare the original population with a second
+run that starts at 0.75 and grows at rate 1.25.
 
-The exact solution for the edited model is
-\(x(t)=3/(1+3\exp(-1.25t))\). At \(t=2\) the curve should be near 2.41.
-Use **File > Save session as Python script** to keep a record of the
-desktop actions. [Model builder command reference](../reference/builder.md)
+=== "In the app"
 
-## Repeat it in Python
+    Open **Model builder** above the source. Set `rate` to `1.25` and
+    `x(0)` to `.75`, pressing Enter after each edit. Try **Undo source
+    edit** and **Redo source edit**, then choose **Apply**. Read the new
+    endpoint in **Time Series**. Use **File > Save session as Python
+    script** to keep a record of the changes.
 
-Save the downloadable `logistic.ode` and run this script from the same
-folder.
+=== "Command"
 
-```python
-import math
-import xpplab as xs
+    With `logistic.ode` open, enter these commands in the desktop command
+    window. The last line saves all 201 samples beside the model.
 
-with xs.ModelBuilder.from_file("logistic.ode") as draft:
-    draft.par(rate=1.25)
-    draft.init(x=.75)
-    with draft.model() as model:
-        run = model.run()
-        expected = 3 / (1 + 3 * math.exp(-2.5))
-        assert abs(run["X"][-1] - expected) < 2e-5
-```
+    ```text
+    builder par rate 1.25
+    builder init x .75
+    builder write logistic-edited.ode
+    open logistic-edited.ode
+    export logistic-edited.csv
+    ```
+
+=== "Python"
+
+    Run this code from the folder containing `logistic.ode`. The assertion
+    compares every stored population with the exact solution.
+
+    ```python
+    import numpy as np
+    import xpplab as xs
+
+    with xs.ModelBuilder.from_file("logistic.ode") as draft:
+        draft.par(rate=1.25)
+        draft.init(x=.75)
+        with draft.model() as model:
+            run = model.run()
+            expected = 3 / (1 + 3 * np.exp(-1.25 * run.t))
+            np.testing.assert_allclose(run["X"], expected, rtol=0, atol=2e-5)
+    ```
+
+The faster-growing population starts below the original and overtakes it
+before \(t=1\). Its exact solution is \(x(t)=3/(1+3\exp(-1.25t))\).
+
+| Time | Original population | Edited population |
+| ---: | ---: | ---: |
+| 0 | 1.000000 | 0.750000 |
+| 1 | 1.355588 | 1.613324 |
+| 2 | 1.728351 | 2.407212 |
+
+[Model builder command reference](../reference/builder.md)
 
 Try a starting population of `4`. Predict whether the population rises
 or falls, then run the model and inspect what happens as it approaches

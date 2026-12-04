@@ -48,7 +48,17 @@ self.onmessage = async ({ data }) => {
                 if (!values.every(Number.isFinite)) throw Error("The trajectory has non-finite values.");
                 return values;
             });
-            self.postMessage({ columns, names, states, values, diagnostics }, columns.map(column => column.buffer));
+            let mapCurve;
+            if (data.model === "logistic_map") {
+                // Sample the loaded recurrence through the native RHS. Keep the
+                // returned trajectory intact; these evaluations do not advance it.
+                mapCurve = Array.from({ length: 129 }, (_, i) => {
+                    wasm.HEAPF64[dest / 8] = i / 128;
+                    checked(wasm._xppe_rhs(0, dest, dest + 8));
+                    return [i / 128, wasm.HEAPF64[dest / 8 + 1]];
+                });
+            }
+            self.postMessage({ columns, names, states, values, mapCurve, diagnostics }, columns.map(column => column.buffer));
         } finally {
             wasm._free(dest);
         }

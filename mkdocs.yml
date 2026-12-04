@@ -126,6 +126,8 @@ nav:
   - Learn by example:
       - Overview: learn/index.md
       - Build a first model: learn/first-model.md
+      - One-dimensional maps and cobwebs: learn/cobweb.md
+      - Introducción en español: learn/es/mapas.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md
       - Browser laboratory: lab/index.md
       - Bifurcation laboratory: lab/continuation.md

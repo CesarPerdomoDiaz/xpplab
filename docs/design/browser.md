@@ -50,7 +50,7 @@ models for bitwise use, and the native golden gate stays unchanged.
 
 ## Discrete maps
 
-The lab runs the Hénon map and local models written with `x(t+1)=...` through
+The lab runs the Hénon map, the logistic map and local models written with `x(t+1)=...` through
 XPPAUT's discrete method. Each result includes the starting state and one row
 per iteration. Both plots show the iterates as points. On import, the lab
 replaces the desktop run length and storage settings with its bounded
@@ -60,6 +60,19 @@ The first 100 Hénon iterations matched between the native Windows engine and
 the WebAssembly module. At 8,000 iterations a periodic quarter-turn map
 matched at every point, including its auxiliary output. The long chaotic
 Hénon trajectories first differed at iteration 2,869 on these builds.
+
+The [cobweb lesson](../learn/cobweb.md) follows the geometry used in XPPAUT's
+bundled `cobweb2.ode` example. The browser uses the actual output of the
+one-state recurrence. For each adjacent pair it draws
+$(x_n,x_n)\to(x_n,x_{n+1})\to(x_{n+1},x_{n+1})$. A window contains up to 64
+steps. For the logistic preset, 129 native `xppe_rhs` evaluations on $[0,1]$
+provide the graph of the map; local models show their measured return pairs.
+
+The C API supplies the same states through `xppe_column`, Python through
+`model.run()`, and MCP through `simulate`. In the desktop command window,
+`run` and `export map.csv` reproduce the iterate table. The acceptance suite
+checks the displayed SVG coordinates against the CSV and every one of 101
+logistic-map samples against a native replay of the downloaded model.
 
 ## What the build proves
 
@@ -162,7 +175,9 @@ offers only the selected model's qualified parameters, seeds and restarts.
 Each computation starts a fresh worker with an in-memory filesystem and a
 128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
 with their original settings and validates the selected label and point
-type. The worker accepts only fixed lesson identifiers. Cancelling or
+type. The worker accepts the five bundled lessons and one-dimensional
+autonomous polynomial models through a restricted declaration reader. It checks
+the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
 
 The point selector provides the diagram values, extrema and spectra using
@@ -178,7 +193,29 @@ mode is clearly unstable. The cycle classification excludes the neutral
 phase multiplier. Download the raw spectra
 and inspect neighboring samples when a classification is sensitive.
 
-The public-interface acceptance suite runs all five lessons in Chrome and
+### Import and reproduce a scalar analysis
+
+Select **Your scalar model** in the [bifurcation laboratory](../lab/continuation.md).
+Paste or upload a scalar polynomial model. The source editor lists the accepted
+state and parameter names. The import limit is 4 KiB, four parameters, 64
+expression tokens and eight levels of parentheses. Each run follows one
+equilibrium branch for at most 100 samples. Newton must produce a finite
+equilibrium with an absolute right-hand-side residual of at most $10^{-7}$.
+
+The starter model uses $x'=a+(x-b)^2$. Predict the two equilibria at
+$a=-0.16$, $b=0.1$. Continue in `a` and inspect the LP near $(a,x)=(0,0.1)$.
+Choose ordinary samples on both sides. The derivative $2(x-b)$ changes sign
+at the fold. Then vary `b` at fixed `a` and inspect the translation of the
+lower branch. Try a different initial guess to start on the upper branch.
+
+**Save replayable analysis** records the source, initial state, parameter
+values, effective AUTO numerics, ordered restart points and SHA-256 digest
+of the WebAssembly binary that ran. **Reopen saved analysis** computes the
+diagram again and checks those fields before displaying it. To reproduce it
+with native XPPAUT, save the model and the Python workflow in one directory
+and run the script with XPP Lab installed.
+
+The public-interface acceptance suite runs all five lessons and the imported fold in Chrome and
 Firefox and checks the exported numeric data, positive and negative controls,
 bounded requests, cancellation and keyboard operation. A native Python
 replay compares physical event locations and branch periods across both

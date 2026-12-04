@@ -1,10 +1,16 @@
 import createAuto from "./lab_auto.mjs";
 import { restart, validateRequest } from "./continuation-models.mjs";
+import { scalarNumerics } from "./continuation-scalar.mjs";
 
 self.onmessage = async ({ data }) => {
     try {
         const lesson = validateRequest(data);
-        const engine = await createAuto({ print() {}, printErr() {} });
+        const response = await fetch(new URL("./lab_auto.wasm", import.meta.url));
+        if (!response.ok) throw Error("Could not load the continuation engine.");
+        const wasmBinary = await response.arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", wasmBinary));
+        const engineSha256 = Array.from(digest, n => n.toString(16).padStart(2, "0")).join("");
+        const engine = await createAuto({ wasmBinary, print() {}, printErr() {} });
         const call = (name, type, types, args) => engine.ccall(name, type, types, args);
         const checked = (name, types, args) => {
             if (call(name, "number", types, args) !== 0) throw Error(call("xppe_error", "string", [], []) || name + " failed.");
@@ -16,24 +22,42 @@ self.onmessage = async ({ data }) => {
         const buffer = engine._malloc(rowLimit * 8);
         if (!buffer) throw Error("Could not allocate the continuation buffer.");
         const read = (address, count) => Array.from(engine.HEAPF64.subarray(address / 8, address / 8 + count));
-        const source = engine.FS.readFile("/" + data.model + ".ode", { encoding: "utf8" });
+        const file = "/" + data.model + ".ode";
+        const scalar = data.model === "scalar";
+        if (scalar) engine.FS.writeFile(file, lesson.engineSource);
+        const source = scalar ? data.source : engine.FS.readFile(file, { encoding: "utf8" });
         engine.FS.mkdir("/run");
         engine.FS.chdir("/run");
-        checked("xppe_load", ["string", "number", "number"], ["/" + data.model + ".ode", 0, 0]);
+        checked("xppe_load", ["string", "number", "number"], [file, 0, 0]);
         checked("xppe_auto_set_workdir", ["string"], ["/run"]);
         if (lesson.set) checked("xppe_apply_set", ["string"], [lesson.set]);
         if (data.seed) checked("xppe_set_number", ["string", "number"], ["X", 0.4]);
         if (engine._xppe_count(0) !== dimension) throw Error("Unexpected model dimension.");
-        lesson.variables.forEach((name, i) => checked("xppe_get", ["string", "number"], [name, buffer + 8 * i]));
+        const getValues = names => Object.fromEntries(names.map(name => {
+            checked("xppe_get", ["string", "number"], [name, buffer]);
+            return [name, read(buffer, 1)[0]];
+        }));
+        const parameterNames = Array.from({ length: engine._xppe_count(1) }, (_, i) =>
+            call("xppe_name", "string", ["number", "number"], [1, i]));
+        const parameters = getValues(parameterNames), initial = getValues(lesson.variables);
+        lesson.variables.forEach((name, i) => { engine.HEAPF64[buffer / 8 + i] = initial[name]; });
         const real = buffer + 8 * dimension, imaginary = real + 8 * dimension;
         checked("xppe_equilibrium", ["number", "number", "number"], [buffer, real, imaginary]);
         const equilibrium = { state: read(buffer, dimension), real: read(real, dimension), imag: read(imaginary, dimension) };
+        if (!Object.values(equilibrium).flat().every(Number.isFinite)) throw Error("Newton returned a nonfinite equilibrium or spectrum.");
+        if (scalar) {
+            checked("xppe_rhs", ["number", "number", "number"], [0, buffer, real]);
+            equilibrium.residual = Math.abs(read(real, 1)[0]);
+            if (!(equilibrium.residual <= 1e-7)) throw Error("Newton residual exceeds 1e-7. Change the initial state.");
+            for (const [key, value] of Object.entries(scalarNumerics(data)))
+                checked("xppe_auto_set", ["string", "number"], [key, value]);
+        }
         lesson.variables.forEach((name, i) => checked("xppe_set_number", ["string", "number"], [name, equilibrium.state[i]]));
         checked("xppe_auto_parameters", ["string", "number"], [data.parameter, 0]);
         checked("xppe_auto_set", ["string", "number"], ["NMAX", data.limit]);
         if (data.step !== null) checked("xppe_auto_set", ["string", "number"], ["DS", data.step]);
         const numerics = {};
-        for (const key of ["NMAX", "NPR", "DS", "DSMIN", "DSMAX", "PARMIN", "PARMAX", "NTST", "NCOL", "EPSL", "EPSU", "EPSS"]) {
+        for (const key of ["NMAX", "NPR", "DS", "DSMIN", "DSMAX", "PARMIN", "PARMAX", "NTST", "NCOL", "EPSL", "EPSU", "EPSS", "MXBF"]) {
             checked("xppe_auto_get", ["string", "number"], [key, buffer]);
             numerics[key] = read(buffer, 1)[0];
         }
@@ -49,6 +73,8 @@ self.onmessage = async ({ data }) => {
                     if (engine._xppe_auto_point_data(i, kind, buffer, dimension) !== dimension) throw Error("Incomplete diagram point.");
                     p[field] = read(buffer, dimension);
                 }
+                if (![p.parameter, p.period, ...p.high, ...p.low].every(Number.isFinite))
+                    throw Error("AUTO returned a nonfinite diagram coordinate. Try a smaller continuation interval.");
                 // The initial steady sample has no AUTO spectral measurement.
                 // Its independent Newton spectrum is included in equilibrium.
                 if (i === 0) {
@@ -82,7 +108,7 @@ self.onmessage = async ({ data }) => {
             orbits[point.label] = columns;
         }
         engine._free(buffer);
-        self.postMessage({ points, orbits, source, equilibrium, numerics });
+        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256 });
     } catch (error) {
         self.postMessage({ error: error.message || "Continuation failed." });
     }

@@ -229,6 +229,24 @@ def create_server(session: Optional[Session] = None):
                     parameter_set=parameter_set, guesses=guesses)
 
     @tool
+    def find_equilibria(
+            model: ModelArg,
+            guesses: Annotated[int, Field(ge=1, le=400, description="Number of random Newton starts.")] = 100,
+            box: Annotated[Optional[Dict[str, List[float]]], Field(description=(
+                "Initial guess bounds per state, inclusive. Unspecified states span -10 to 10."))] = None,
+            tol: Annotated[float, Field(gt=0, description=(
+                "Merge roots whose state vectors differ by less than tol in L1 norm."))] = 0.001,
+            seed: Annotated[Optional[int], Field(ge=0, lt=2147483647, description=(
+                "Random stream seed. Omit to use the model's initialization."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None,
+    ) -> str:
+        """Search from uniform random guesses in a fresh XPPAUT engine. Returns distinct
+        Newton roots, stability, residuals at t=0, a full precision CSV and Python replay.
+        The box bounds the starts. Newton can converge to roots outside it."""
+        return call("find_equilibria", model=model, guesses=guesses, box=box, tol=tol,
+                    seed=seed, values=values, parameter_set=parameter_set)
+
+    @tool
     def sweep(
             model: ModelArg,
             parameter: Annotated[str, Field(description=(

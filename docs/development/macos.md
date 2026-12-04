@@ -5,6 +5,23 @@ double-clicks it. It opens without a warning on Apple Silicon and Intel
 Macs, fits a 13-inch laptop screen and behaves like other Mac apps. No
 XQuartz, no Homebrew, no Terminal.
 
+## Small-screen parameter editing on development main
+
+The parameter table stacks each name, numeric editor and slider when a
+two-column layout would leave too little room for the number. The bounds
+button moves below the slider when both controls cannot fit. On Windows at
+1024 × 768 and 200% interface text, the default left dock displayed the
+complete value `-0.123456` for Morris–Lecar's `iapp`. The app loaded the
+two-state, twelve-parameter model, ran with the edited value and saved a
+Python session. All 601 × 7 exported numbers matched replay exactly.
+
+The upstream feedback on live parameter overlays, editable slider limits
+and ordered keyboard commands is documented with the targeted tests in the
+[development handover](handover.md). These changes postdate the frozen
+0.3.0 source. Physical Mac acceptance should repeat a rapid two-key
+command, drag a slider while observing nullclines, change its bounds,
+then verify the entire numeric field on a Retina display.
+
 Today's route to XPPAUT on a Mac is to install XQuartz, download a
 command-line binary, `chmod` it, allow it in *Privacy & Security*, and then
 work in an X11 interface. Most students who struggle with XPPAUT on a Mac

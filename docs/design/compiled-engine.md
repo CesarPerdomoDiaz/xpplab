@@ -5,6 +5,45 @@ expressions. The first implementation uses an explicit opt-in batch
 tool and a system C compiler. XPPAUT's interpreted evaluator remains the
 reference for every supported opcode, parameter and stored trajectory.
 
+## Sweeping a user model
+
+The optional batch driver takes an ordinary source file and a declared
+parameter. With NumPy and the checkout's Python package on your Python
+path, build the isolated probe and run it against the bundled damped
+oscillator on Linux or MinGW Windows. Supply the executable's `.exe` suffix
+on Windows.
+
+```sh
+cmake -S tools/compiled_rhs -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/probe --target rhs_probe
+python tools/run_compiled_model.py examples/classics/oscillator.ode --probe build/probe/rhs_probe --parameter k --values 0.8 1 1.2 --compiler gcc --output build/spring-sweep
+```
+
+The bounded input profile accepts 1–32 explicit ODEs, named literal
+parameters and initial conditions, and up to 8,000 fixed RK4 steps.
+Equations use arithmetic or a small set of elementary functions.
+Only named axis limits and axis selections on separate option lines are
+discarded when staging the numerical source. Both source digests appear
+in the report. Expressions pass through XPPAUT's parser and the existing
+checked postfix generator. Model text never enters the C compiler. Each
+sweep uses a temporary private compilation directory and one kernel for all
+the parameter changes. Each trial runs a separate interpreter reference and
+compares every stored coordinate before exporting the compiled trajectory.
+Missing compilers, unsupported operations and failed comparisons select the
+interpreter result. Inputs outside the source profile receive a diagnostic.
+
+The CSV stores time and state at every parameter value. The JSON records
+the toolchain, kernel key, cold emission and compilation times, process
+times, compiled calls, peak process memory and per-trial hashes. On a
+Windows x86-64 run with MinGW GCC 16.2.0, compilation took 1.16 seconds.
+Each of the three stiffness values used 20,000 compiled calls and returned
+5,001 rows matching the interpreter. The small model showed no end-to-end
+speed benefit once compilation and the reference trials were included.
+The tests also check the closed-form damped displacement and the compiler
+and opcode fallbacks. macOS still requires a portable replacement for
+GNU's link-time wrapping. The shipped desktop and Python interfaces use
+the interpreter.
+
 ## Arithmetic probe
 
 The standalone `tools/compiled_rhs` target compiles an RK4 diffusion

@@ -953,7 +953,7 @@ int add_spec_fun(name,rhs)
     my_net[ind].n=ncon;
     my_net[ind].ncon=ntot;
     plintf(" Added del_mul %s len=%d x %d using %s var[%d] with delay %s\n",
-	   name,ntot,ncon,wgtname,ivar,indname,tauname );
+	   name,ntot,ncon,wgtname,ivar,tauname ); /* XPP Lab fix: indname is not set for delmmult and was printed uninitialised */
     NDELAYS=1;
     return 1;   
     break;

@@ -1,5 +1,315 @@
 # Development handover
 
+## Contributor follow-up, 6 December 2026
+
+The Limit Cyclist's shipped-model checks merged at
+`e1d53a9d0d2b48f0982bba70f60b2b3859e1bd85`. The new regression covers
+250 model inputs under the native engine, examples and tests, including
+nine expected load failures. A second commit fixes the delay-matrix
+network's diagnostic message so it prints the configured delay name.
+All eight PR checks passed, including ASan, Valgrind, SBML conformance
+and browser acceptance. This development change follows the 26 merges
+in the 4 December ledger. The frozen API 26 candidate remains at
+`ca04491235882df3b8ed9de4fdb9583750264531`. On 6 December, GitHub
+and PyPI both still listed 0.2.0 as their latest release.
+The Windows checkout of the merge passed 1,275 Python tests with 17
+warnings, 24 applicable native CTests and 54 exact session replays. The
+corpus retained 187 exact trajectories and ten expected no-output cases.
+The reviewed PR and its merge have the identical Git tree
+`e2366781389f60117c4096ca40335ed94171cf11`.
+[Contributor PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/307) ·
+[Model-loading issue](https://github.com/CesarPerdomoDiaz/xpplab/issues/304) ·
+[Source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47558952427)
+
+## Upstream qualification and research workflows, 4 December 2026
+
+Development resumed at `ef43222b2fef1720bd1d521a36f0a9dc27360d5c`.
+
+The integrated feature tip is `6e53dc609f9c496aaedfea0add4fa904ba5934b7`. Its Windows API 28 checkout
+passed 1,025 Python tests with 17 warnings, all 24 applicable native
+CTests and 54 exact desktop-to-Python replays. The original corpus
+returned 187 exact numerical comparisons and ten expected no-output
+cases. Installer acceptance is recorded separately on the frozen API 26
+candidate.
+[Integrated source](https://github.com/CesarPerdomoDiaz/xpplab/tree/6e53dc609f9c496aaedfea0add4fa904ba5934b7) ·
+[Feature-tip Pages deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47354359202)
+
+The 0.3.0 archive at `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`
+still matches all eight package digests. A subsequent run against the
+archived Windows wheel established a release blocker. The reduced
+Hodgkin–Huxley model silently returned finite prefixes through time 9.25
+and 1.5 when asked for 40 at Gear tolerances of 1e-6 and 1e-7. The log
+printed both the failure and “Run complete”. The 1e-8 control reached 40
+in that wheel. The [release record](release-0.3.0-candidate.md) distinguishes
+the original artifacts from the targeted repair.
+
+The audited unpublished candidate at
+`d94a024bea05a964507ffc43d18298f7401bfc67` passed all 13 packaging jobs.
+Its exact Windows build passed 930 Python tests, 21 native CTests and
+52 session replays. The downloaded wheel reproduced the original Gear
+prefixes byte for byte, reported zero rows on a failed delay-history
+initialization, and recovered the correct ordinary solution after a failed
+ensemble. The intermediate wheel and original archive remain available
+for direct comparison.
+
+The reference notebooks also uncovered a desktop failure during a routine
+command-window clear. The corrected application answered the next query
+on the same connection. The separately frozen release source
+`ca04491235882df3b8ed9de4fdb9583750264531` adds this correction to the
+audited numerical scope. Research features continue on development main.
+All six source CI and 13 package jobs passed on the frozen commit.
+The installed portable desktop and wheel agreed on every coordinate of
+the 1,001-row Morris–Lecar run. The release record preserves a known
+limitation in the initial stochastic reaction auxiliaries and all eight
+final package identities.
+[Desktop correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/298) ·
+[Package qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
+
+The independent upstream qualification merged at
+`d2c3f428fdd772e497c417f3f2491b62d5dd85d1`.
+It leaves the embedded 8.0 engine in place. The patch inventory directs
+reviewers to the numerical and platform seams that differ between the
+tagged engines. The enlarged-text desktop fix merged at
+`c29702ac7fcca86863898f4c91b3f801d06c2c07`.
+
+On the public development site at `89ac6077bc999d29003baeb3cd2f737e9ef81ef2`,
+Chrome and Firefox each reproduced the imported 48-point branch, including
+20 stable equilibria and the shifted fold at state 0.10000000037. Both
+downloaded Python programs regenerated all 48 samples. The five bounded
+lessons also passed, with period doubling at 0.1600000000001 and torus
+onset at 0.1999999999851 on their respective four-state controls.
+[Public Pages deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47324129228)
+
+The next public deployment also passed the bilingual cobweb workflow in
+Chrome and Firefox. Both browsers checked every vertex against the actual
+map, checked 129 sampled map values and exported 101 rows. Native replay
+matched every saved coordinate. The terminal two-cycle alternated between
+0.51304454 and 0.79945546.
+[Deployed cobweb acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325125605)
+
+| Reviewer check | Result and scope |
+|---|---|
+| Compare original engines | The independent stock 8.0, embedded and stock 8.4.2 executables ran across Windows, Linux and macOS. The final reference runs recorded 187 exact 8.0/embedded outputs and ten models without output. Against 8.4.2, 176 outputs matched exactly, two were within 1e-6 and nine delay-model differences exceeded that tolerance. Repeat runs exposed a nondeterministic first Gillespie auxiliary row. Preserve and compare those raw observations. [Upstream qualification](https://github.com/CesarPerdomoDiaz/xpplab/pull/274) |
+| Inspect numerical termination | Check reduced HH against independent DOP853 and Radau trajectories through five spikes. At the rejected step on Linux and WebAssembly, Gear returned −4 at time 9.50180215751 with error/limit 22.31. Compare the last retained output time of 9.5 separately. The fix reports incomplete runs through existing interfaces and preserves accessible data. [Termination checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/280) · [Event and delay controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/285) |
+| Reopen a browser analysis | Import a scalar polynomial model, choose a continuation parameter, locate the fold and inspect both stability arms at matched physical coordinates. The saved source, versioned steps and WebAssembly digest identify the calculation to replay. General periodic continuation of arbitrary imported models remains unqualified. [Browser continuation](https://github.com/CesarPerdomoDiaz/xpplab/pull/278) |
+| Search a multistable model | The native Monte Carlo routine found two stable nodes and a saddle. The SDK and direct Python returned the same full-precision export, including eigenvalues. Per-start Newton outcomes and exhaustive coverage cannot be inferred. [MCP search](https://github.com/CesarPerdomoDiaz/xpplab/pull/276) |
+| Reproduce mechanical identification | Run the three bounded fits and check the held-out displacement against the Jacobi cosine solution. The noise-free Windows RMS was 3.81e-8 m. With 2 mm training noise, seed 17 gave a 0.365 mm held-out RMS. The study measures numerical parameter recovery using synthetic data. An optional installed toolbox estimates damping from adjacent positive peaks and replays the desktop result. [Spring study](https://github.com/CesarPerdomoDiaz/xpplab/pull/277) · [Ring-down analysis](https://github.com/CesarPerdomoDiaz/xpplab/pull/284) |
+| Compare interpreter and opt-in kernel | The shipped damped oscillator returned 5,001 identical rows for each of three stiffness values. The control checks the independent damped solution, missing compiler, unsupported operation and invalid input. Compilation cost about 1.16 seconds on the recorded Windows toolchain. This small model offers no end-to-end speed improvement. [Batch evaluator](https://github.com/CesarPerdomoDiaz/xpplab/pull/282) |
+| Check interoperability | The SBML slice added two official cases. All 270 earlier translations and their maximum numerical errors matched the preceding implementation. The NeuroML experiment compares regular-spiking and intrinsically bursting single-compartment profiles with jLEMS at multiple steps. [SBML dependency scope](https://github.com/CesarPerdomoDiaz/xpplab/pull/283) · [NeuroML controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/286) |
+| Repeat a student or desktop workflow | The cobweb uses the actual stored iterates. At r=3.2 the logistic two-cycle alternates near 0.5130445 and 0.7994555, with a two-iterate multiplier of 0.16. The English/Spanish lesson and notebook cover that calculation. The native enlarged-text Morris–Lecar check edited a negative value at 1024 × 768 and replayed all 4,207 stored numbers exactly. Physical Retina acceptance remains open. [Cobweb lesson](https://github.com/CesarPerdomoDiaz/xpplab/pull/279) · [Classroom notebook](https://github.com/CesarPerdomoDiaz/xpplab/pull/288) · [Navigation](https://github.com/CesarPerdomoDiaz/xpplab/pull/287) · [Desktop](https://github.com/CesarPerdomoDiaz/xpplab/pull/281) |
+
+### Scientific results to review before adopting upstream code
+
+The isolated experiment tested the tagged 8.4.2 objects directly. On a
+five-state linear flow the maximum error in the ordered Lyapunov rates
+fell from about 1.03e-6 to 2.57e-7 as the measurement interval grew from
+40 to 160. The Hopf controls measured first Lyapunov coefficients of
+−1.0000045, −4.50e-6 and +0.9999955 where the analytical values are
+−1, 0 and +1. The middle residual bounds what this experiment can say
+about the sign close to a generalized Hopf point.
+
+On the radially attracting clock with x-only diffusion, the error in
+the local in-phase rate fell from 6.13e-6 at first order to 1.95e-8
+at second order. The FitzHugh–Nagumo calculation could not resolve
+its transverse multiplier. For the delay-equation controls, the four
+rightmost characteristic roots agreed with independent Lambert W values
+within 1e-8. Refining a delayed rotating wave from 12 to 24 intervals
+reduced the maximum radius error from 1.56e-5 to 9.26e-7.
+[Methods, conventions and raw-output workflow](https://github.com/CesarPerdomoDiaz/xpplab/blob/b1d8e2b3e9d90bf2eb4ec63036a483259975ef6c/docs/development/upstream-qualification.md)
+
+The next upstream experiments are to initialize the Gillespie auxiliary
+array in isolation and reproduce the time-zero results across repeated
+fresh processes, then test stage-aware delay interpolation on all nine
+affected models with independently meaningful observables. Keep historical
+outputs alongside any proposed scientific correction. A public spectrum
+API also needs a normalization contract, a policy for unresolved modes
+and equivalent controls on its intended execution backends.
+
+### Event times and optical observables
+
+The hybrid drinking-duck check used separate integrations between resets
+and tested the effect of output step size. At the finest of the halved
+steps, the largest timing error against the independent reset reference
+was 0.0003691 in both the native and WebAssembly runs. The delayed cavity
+check found a half-grid interpolation bias of 0.00156249975 at step 0.025.
+Over times 150 to 200 the finest-grid mean optical powers were 2.994073824
+and 2.994073830 respectively. A shared long-window mean cannot establish
+pointwise agreement in the late optical field.
+[Refinement experiments and raw-output instructions](https://github.com/CesarPerdomoDiaz/xpplab/pull/285)
+
+The independent stock comparison originally discarded any output when a
+process returned a nonzero status. Six examples now deliberately return
+status 3 after writing a partial trajectory. The raw files for all six
+matched the historical output byte for byte in stock 8.0, stock 8.4.2
+and the development engine. The retained row counts were 106 for
+`cable`, 10 for `dae_ex3`, 167 for `gausvolt`, 212 for `lecwave`,
+79 for `lin` and 1,106 for `wcbiwave`. The two stock programs
+returned zero. The solver diagnostic identifies the stopping reason
+on the development engine. The `lin` model exports only its two states,
+so its first column cannot establish an achieved time.
+The three hosted platforms each recorded 181 complete numerical outputs,
+six partial outputs and ten models without output. Each prefix matched
+both stock versions. The strict Windows comparison preserved all 187
+historical numerical hashes. A separate local run caught a nonfinite
+time-zero Gillespie auxiliary in the embedded engine and correctly failed
+that strict check. The candidate record quantifies the same finding in
+the packaged Windows wheels.
+[Stock comparison and failure-status controls](https://github.com/CesarPerdomoDiaz/xpplab/pull/300) ·
+[Three-platform corpus](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47339593469)
+
+The development C API records integration coverage separately from the
+values stored in a result. In the harmonic-oscillator Poincaré example,
+the final displayed return interval is about 6.28, the final physical
+crossing is at 18.84956 and the solver reaches 21. A run whose transient
+exceeds its total duration can complete with zero stored samples. Both
+direct and live-desktop MCP clients exercise that case. These diagnostics
+belong to development API 28. The unpublished 0.3.0 branch retains API 26.
+[C interface and client regressions](https://github.com/CesarPerdomoDiaz/xpplab/pull/290)
+
+The optional compiled evaluator also ran on macOS arm64 with Apple Clang
+21.0.0. The portable probe used XPPAUT's existing process-local RK4
+callback. On eleven workloads the comparison checked 202 raw derivative
+vectors per model, derivatives at saved states and every stored coordinate.
+They matched bit for bit. Linux and Windows ran the same numerical gate.
+The installed interpreter remains the default.
+[Three-platform benchmark](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320640628)
+
+One existing control-API doctest depends on how NumPy formats real poles.
+On Windows, CPython 3.12.10 with NumPy 2.4.4 printed real numbers while
+UCRT CPython 3.14.9 with NumPy 2.5.4 printed the same poles with a zero
+imaginary part. Both installations passed the four analytical control
+checks. For the two weightings in the example, the maximum Riccati
+residuals were 1.11e-16 and 5.33e-15 on both. A portable follow-up
+is to compare the gains and poles numerically in the example.
+
+### Teaching and documentation acceptance
+
+The live feature deployment served 159 development pages and 252
+archived pages from five releases. All 272 downloaded notebooks had the
+same executable cells as the locally staged copies. One generated
+Markdown cell reported different end times for the `nf3` range preview
+on hosted Linux and local Windows (1198.801 and 1199.039). Both reported
+8,644 finite samples and explicitly marked the solver status unavailable.
+[Website acceptance issue](https://github.com/CesarPerdomoDiaz/xpplab/issues/125)
+
+The 23 classic examples each have an executable notebook, a downloadable
+model and light/dark figures. All 23 notebook-generated native figures
+matched the reference pixels, including the seeded 400-trial
+Ornstein–Uhlenbeck ensemble.
+The introductory logistic notebook compares its edited endpoint with the
+analytic solution. All 24 notebooks rendered in fresh Jupyter kernels.
+The upstream gallery retained all 141 original model anchors and downloads.
+In the API 28 exercise 133 ordinary runs completed, four stopped on a
+bound, one stopped at a declared event and one failed during integration.
+Two range models supplied no ordinary solver status. Each preview reports
+the evidence available for that operation.
+[Executable gallery and regression checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/292)
+
+The version picker, page-specific feedback and source links were checked
+on 156 generated development pages and 252 pages rebuilt from five
+published sources. The Spanish introductory exercise was repeated on
+the public 0.2.0 Windows binaries and Python wheel. Its two 201-row
+exports ended at 1.72835 and 2.40721.
+[Versioned manuals and bilingual lessons](https://github.com/CesarPerdomoDiaz/xpplab/pull/291)
+
+For archive reproduction, fetch the remote tags into a fresh clone and
+compare their peeled commit IDs with the documentation manifest. The
+shared workstation's historical local tags for 0.1.0 and 0.1.1 differed
+from the published refs. The archive checks used the actual remote
+sources and preserved the local tags.
+
+The expanded upstream gallery supplies an executable notebook and
+desktop, command and Python routes for each of the 141 original model
+cards. Across 323,928 stored rows, 5,182,948 numeric cells agreed between
+the native file load, batch export and embedded-source replay. Twelve
+models declare external callbacks. The cards describe the exercised
+callback-free behavior. The subject lessons add 23 notebooks, with 46
+desktop/Python comparisons, ten continuation controls and two nonlinear
+LQR responses.
+[Upstream model replays](https://github.com/CesarPerdomoDiaz/xpplab/pull/295) ·
+[Subject lessons](https://github.com/CesarPerdomoDiaz/xpplab/pull/294)
+
+The 83 command-reference pages contain 112 worked examples. Each example
+now has an observed result or action outcome. The review counted eight
+existing checked tables, four plotted numerical series, 88 measured
+summary tables and twelve desktop or session outcomes. The reference
+pages distinguish 95 examples with comparable app, command and Python
+workflows from 17 with specific interface limitations. The native Help
+retains its own rendering of the authored reference. All 83 notebook
+downloads ran in fresh Jupyter kernels, including seven live desktop
+workflows. In the rendered reference, each of the 331 copy buttons
+resolved to its own code block.
+[Reference examples](https://github.com/CesarPerdomoDiaz/xpplab/pull/293) ·
+[Verified outcomes and routes](https://github.com/CesarPerdomoDiaz/xpplab/pull/297)
+
+### Repeat the deployed scientific checks
+
+Chrome and Firefox both exercised the live development lab at
+`6e53dc609f9c496aaedfea0add4fa904ba5934b7`. All 12 native AUTO
+comparisons passed. Each browser's downloaded Python program reproduced
+every parameter and state in the 48-point imported branch, including
+20 stable equilibria and the fold at state 0.10000000037446562. The
+four-state examples crossed at 0.16000000000011183 (period doubling)
+and 0.19999999998512902 (torus), both with periods near 6.28318530718.
+Both exported analyses identified the served AUTO WebAssembly by SHA-256
+`7682c8c50c8b274a2e746cb13a7f9c7c3b53780b533ebec809961e89b52f8022`.
+All eight map exports agreed bit for bit with native results, including
+the 8,001-row, four-column rotation trace. Both browsers measured a
+maximum harmonic-oscillator error of 1.7460875e-6 and completed the
+CVODE, map import and bilingual cobweb exercises.
+[Feature-tip Pages deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47354359202)
+
+Use the integrated checkout and its native Python engine for comparison.
+The [browser acceptance action](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/.github/actions/browser-acceptance/action.yml)
+lists the Chrome, Firefox, Playwright and axe dependencies. With those
+installed in `build/lab-test`, the following commands exercise the public
+development deployment and compare its exports locally.
+
+```sh
+site=https://cesarperdomodiaz.github.io/xpplab/dev
+node tools/wasm_probe/check_lab.mjs "$site/lab/" build/lab-test build/deployed-check
+node tools/wasm_probe/check_continuation_lab.mjs "$site/lab/continuation/" build/lab-test build/deployed-check
+python tools/wasm_probe/compare_map_exports.py build/deployed-check
+python tools/wasm_probe/compare_continuation_exports.py build/deployed-check
+```
+
+Check the deployment's source commit in the corresponding Pages workflow.
+Compare equilibria by their saved parameter and state coordinates, then
+inspect the multipliers on either side of each periodic crossing.
+
+### Next decisions for the reviewer
+
+1. Reproduce the packaged stochastic initial-row finding. Define the five
+   reaction auxiliaries at initialization, test their expected values and
+   check every later row before proposing a development correction. Keep
+   the original 0.3.0 archives available to compare against the proposal.
+2. Before a production release, exercise shortcuts, focus and enlarged
+   controls on physical Retina hardware. Review signing, notarization and
+   update-key custody with the maintainer. The clean standard-user
+   rehearsals leave the cause of the historical intermittent uninstall
+   incident open. [Windows investigation](https://github.com/CesarPerdomoDiaz/xpplab/issues/235)
+3. Before expanding imported browser AUTO to systems of ODEs, repeat the
+   dimensional and syntax checks, verify cancellation, and supply
+   independent stability and continuation controls for the added model
+   class. The qualified teaching benchmarks and imported scalar fold
+   provide the regression baseline.
+
+### Integrated development commits
+
+The 26 development PRs reviewed in this cycle are listed by merge
+commit. The separate API 26 candidate has its own source and package
+records above.
+
+| Work | Merge commits |
+|---|---|
+| Roadmap and release scope | [#275 `c09e211f`](https://github.com/CesarPerdomoDiaz/xpplab/commit/c09e211fb956d2b55b92d582163649747c1f93f9) |
+| Upstream engines and reference calculations | [#274 `d2c3f428`](https://github.com/CesarPerdomoDiaz/xpplab/commit/d2c3f428fdd772e497c417f3f2491b62d5dd85d1) · [#300 `fe8729db`](https://github.com/CesarPerdomoDiaz/xpplab/commit/fe8729db7cfcb93bcfdee424878902d6b841c241) |
+| Completion, event/history probes and diagnostics | [#280 `e35a2bfa`](https://github.com/CesarPerdomoDiaz/xpplab/commit/e35a2bfa38ab775eac6c09099a710eb3aa5cd84f) · [#285 `db8d70e3`](https://github.com/CesarPerdomoDiaz/xpplab/commit/db8d70e38cc9bc4d3a95ca36fe0747a084f94ec9) · [#290 `6e53dc60`](https://github.com/CesarPerdomoDiaz/xpplab/commit/6e53dc609f9c496aaedfea0add4fa904ba5934b7) |
+| Browser continuation and cobweb | [#278 `89ac6077`](https://github.com/CesarPerdomoDiaz/xpplab/commit/89ac6077bc999d29003baeb3cd2f737e9ef81ef2) · [#279 `f015bcf0`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f015bcf04ef852759d0cd3c369a661ad583f7d0e) · [#288 `ea9fa757`](https://github.com/CesarPerdomoDiaz/xpplab/commit/ea9fa757c1e2505e7d15706cd55da884d406b930) · [#296 `b6e6c927`](https://github.com/CesarPerdomoDiaz/xpplab/commit/b6e6c9271656d6808f4b163088f0bae448eec1d2) |
+| Research workflows and optional evaluator | [#276 `7c16188c`](https://github.com/CesarPerdomoDiaz/xpplab/commit/7c16188c2a4b3c817c2720510edccc7292bebc44) · [#277 `f7bf7dc6`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f7bf7dc63536cc6d4686e697eb3696d91f012610) · [#282 `1074122c`](https://github.com/CesarPerdomoDiaz/xpplab/commit/1074122cbdee7b2a14b3d7096a9bf1383f3b5c6a) · [#284 `634bd4a5`](https://github.com/CesarPerdomoDiaz/xpplab/commit/634bd4a52569d16b1710702a3ff564bc2b50a893) · [#289 `3cefa628`](https://github.com/CesarPerdomoDiaz/xpplab/commit/3cefa6282a3db8e948730629f8c60a55ad9d8f1c) |
+| Import and desktop | [#281 `c29702ac`](https://github.com/CesarPerdomoDiaz/xpplab/commit/c29702ac7fcca86863898f4c91b3f801d06c2c07) · [#283 `8b8d683e`](https://github.com/CesarPerdomoDiaz/xpplab/commit/8b8d683e5775755c0ad3f0d238bbf613339a16ee) · [#286 `bf0e29d0`](https://github.com/CesarPerdomoDiaz/xpplab/commit/bf0e29d03c4f9d3742aa7ce15164cbc5bcba380f) · [#298 `fc925a0b`](https://github.com/CesarPerdomoDiaz/xpplab/commit/fc925a0bcc754136598ca87674802d91b9ea0958) |
+| Website, gallery and reference examples | [#287 `d2272895`](https://github.com/CesarPerdomoDiaz/xpplab/commit/d227289517ccb78f28087af420ff9dc307d2f11a) · [#291 `ae2c41c2`](https://github.com/CesarPerdomoDiaz/xpplab/commit/ae2c41c24c7e7c8c1fd691c766058cbedad80cdb) · [#292 `0f88f095`](https://github.com/CesarPerdomoDiaz/xpplab/commit/0f88f09545aedf5a897932cfbfb86f22f7dc4d45) · [#293 `f93f2948`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f93f2948e3c38674ebc2aa5316d406623c908c9e) · [#294 `ad8bda61`](https://github.com/CesarPerdomoDiaz/xpplab/commit/ad8bda61442a2f216c9ec535f9ac9c91bc20dd60) · [#295 `f1b734d1`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f1b734d119088c9c52e3bf1f5cf063c1bf75e55a) · [#297 `bbc1311e`](https://github.com/CesarPerdomoDiaz/xpplab/commit/bbc1311e24be20821ab772c5df370d28084bb813) |
+
 ## Scientific and product review, 3 December 2026
 
 The starting point was `de5388135d1c07cb09bce96990413c628a7de927`.

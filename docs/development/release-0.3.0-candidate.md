@@ -1,6 +1,6 @@
 # XPP Lab 0.3.0 candidate qualification
 
-The unpublished candidate is commit `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`,
+The original unpublished candidate is commit `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`,
 tree `a0fac5a7aa5f1b9e360390e05073f35e1dda8d0b`. The rehearsal built five desktop
 packages and three wheels from this checkout. The baseline includes the
 four-state periodic-orbit controls and restricts the planar stability correction
@@ -9,7 +9,249 @@ qualification. A production release requires explicit maintainer approval.
 [Candidate source](https://github.com/CesarPerdomoDiaz/xpplab/tree/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a) ·
 [Frozen change list](https://github.com/CesarPerdomoDiaz/xpplab/blob/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a/docs/whats-new.md#030)
 
-## Package acceptance
+## Final qualification
+
+The frozen API 26 source is `ca04491235882df3b8ed9de4fdb9583750264531`. Its package rehearsal passed
+all 13 jobs. A fresh Windows standard-user installation, upgrade and
+uninstall preserved the user's models. The FUSE-mounted AppImage and four
+Linux distribution checks each produced a 42-point Morris–Lecar AUTO
+diagram. The installed Linux and Windows wheels each passed 866 tests
+with 51 skips. The macOS universal wheel passed 863 tests with 54 skips
+on each of arm64 and Rosetta x86_64.
+[Standard-user installer](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145048155853) ·
+[Mounted AppImage](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145048155832) ·
+[macOS architectures](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/job/145038191888)
+
+All six source CI jobs passed on the same commit, including Windows,
+Linux, macOS, the separately built Linux desktop, AddressSanitizer and
+Valgrind. The package and source workflows used independent jobs.
+[AddressSanitizer](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234/job/145038065541) ·
+[Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234/job/145038065750)
+
+At qualification on 4 December 2026, both GitHub and PyPI listed 0.2.0
+as the latest public release. The 13 GitHub asset IDs, sizes and digests
+matched the saved publication record. GitHub had no 0.3.0 tag, and the
+PyPI project had no 0.3.0 entry.
+[GitHub release](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0) ·
+[PyPI release history](https://pypi.org/project/xpplab/#history)
+
+The Windows source checkout passed 930 Python tests with 17 warnings, 21
+native CTests and 52 exact desktop-to-Python replays. The corpus retained
+187 exact trajectories and ten expected empty outputs. A client using
+the downloaded Windows wheel ran the packaged portable desktop, cleared
+the command window, read back its parameter on the same connection and
+quit normally. All 1,001 Morris–Lecar rows matched the wheel directly.
+The archived-wheel controls also confirmed the two Gear error endpoints,
+empty output after failed history initialization, correct ensemble
+recovery and boundary-value and manifold error propagation.
+
+The first five reaction auxiliaries of the stochastic `canonical/gb_wnet`
+example have no reliable time-zero value. Twelve fresh Windows processes
+per wheel found a nonfinite initial auxiliary in four original-wheel
+runs, five audited-wheel runs and seven final-wheel runs. Their initial
+time and three initial state values agreed. All columns of all 1,000
+subsequent rows matched across the 36 runs.
+The frozen desktop correction has the identical numerical engine source
+tree `d9b9af09c1bc1c274f60d012a03e9321b6e4f10a`. Exclude those five
+initial auxiliary values from scientific interpretation pending a
+separately qualified initialization fix. The historical corpus remains
+available for comparison.
+[Frozen canonical model](https://github.com/CesarPerdomoDiaz/xpplab/blob/ca04491235882df3b8ed9de4fdb9583750264531/engine/xppaut/canonical/gb_wnet.ode) ·
+[Upstream findings](upstream-qualification.md)
+
+The verified staging ZIP contains 50,284,205 bytes. Its GitHub
+SHA-256 is `c70fd6653f96bbd789dafbf7913a9ae263b62ecf23a00f23017c41599521bfba`. The bundled
+`SHA256SUMS` hashes to `888b50cbb8227d89398beadb49465503e262ad48070bf91fe86d8914042f7bf8`.
+[Staging archive](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050/artifacts/15841576781) ·
+[Package checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050) ·
+[Exact source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234)
+
+| Final artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `XPPLab-Linux-x86_64.AppImage` | 7,903,736 | `d7a8ae4024aec5248d61e66d7616c434f7d4ab6eeea3981e5e21ec20ad1b2179` |
+| `XPPLab-Linux-x86_64.tar.gz` | 7,557,980 | `99c17fd947fbd9eaeb39211b8bc99a02a01ba9a6c719887b14f2fc3bcf60695e` |
+| `XPPLab-Windows-x64.exe` | 6,818,192 | `d6c6d7b47c55afc8194eafef5cfe3fd50c2e78012ada56048b8e01581c2ea167` |
+| `XPPLab-Windows-x64.zip` | 8,894,257 | `6a8e892c34284165c9c02bbe910bb6ba3083ff20262fdcb791fcfe0472ac634f` |
+| `XPPLab-macOS.dmg` | 16,181,341 | `8fe1be6cf384cab9e2f67e2fb8adc83069a14a4b5997ef73df64ce8abc0787cf` |
+| `xpplab-0.3.0-py3-none-macosx_10_13_universal2.whl` | 1,863,149 | `4d5b25c035edb69111570fce3c374eebd58a74fad707ef23a1c6560ded5bfc36` |
+| `xpplab-0.3.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl` | 1,045,683 | `8ed3b72149123f48b702cabf14ac79a829b168df3a671fb3ff4a53c2fe318418` |
+| `xpplab-0.3.0-py3-none-win_amd64.whl` | 1,024,503 | `0f647da8b8e78161a19bc39f290fc81e6b1292d3fe6dd34eff9bb7b075e9f7ec` |
+
+To verify a fresh copy from a GNU/Linux checkout, download the named
+rehearsal artifact into an empty directory and compare its embedded
+source and package manifest.
+
+```sh
+gh run download 47332135050 --repo CesarPerdomoDiaz/xpplab --name release-assets --dir candidate-ca04491
+cd candidate-ca04491
+test "$(cat SOURCE_COMMIT)" = "ca04491235882df3b8ed9de4fdb9583750264531" &&
+echo "888b50cbb8227d89398beadb49465503e262ad48070bf91fe86d8914042f7bf8  SHA256SUMS" | sha256sum --strict -c - &&
+sha256sum --strict -c SHA256SUMS
+```
+
+## Solver completion follow-up
+
+The original Windows wheel with SHA-256 `f166fffabb1b61466970de5907058a8f3eaed8fa519b8cdda09b23aa931261de`
+returned normally for reduced Hodgkin–Huxley Gear simulations that stopped
+before the requested time of 40. Adding `@ toler=1e-6` to `hhred.ode`
+returned 38 stored points through 9.25. At `toler=1e-7` it returned seven
+points through 1.5. Both printed “Run complete” after the solver failure.
+At 1e-8 this Windows wheel reached 40. These measurements identify a
+specific production blocker in the preserved archive.
+
+The original wheel also returned normally after an invalid delay-history
+expression, exposing the eleven backward-time rows from a preceding saddle
+manifold. With a minimum Gear step larger than the requested step it
+returned four one-sample manifold branches. A bounded boundary-value
+problem returned three samples through 0.2 for a requested duration of
+2. Raising the bound gave a complete trajectory through 2. A bounded
+ensemble likewise returned normally; the following ordinary run on this
+original wheel correctly reached 0.4. These controls distinguish the
+status of each operation from the contents of the subsequent result.
+
+The targeted replacement branch starts directly from the original frozen
+commit. It includes numerical failure propagation, finite-prefix information,
+transactional desktop continuation rollback, a finite event-based MAT
+serialization fixture, and installed-wheel regressions for reduced HH.
+The release branch retains API 26. The original source and packages remain
+available for comparison. The first replacement rehearsal was stopped after
+the serialization test's two starting voltages were shown to overflow before
+its ragged-array assertions. [Stopped rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47318706321)
+
+The first assembled replacement was `08ba6205dbe1ed9a3752d9ef699198218ffcb337`.
+The original 187 trajectory comparisons and ten no-output cases passed on
+Windows without changes to the references. The targeted rollback regression
+compares the trajectory exported before and after a deliberately failed
+continuation. All 920 Python tests, 20 additional native tests and 52
+desktop session replays passed locally. The replay check explicitly expects
+two intermediate previews to reach the model bound before the requested
+simulation. Their numerical exports still reproduced bit for bit. That
+test-only change superseded a second staging run on the identical product
+code. [Replacement source](https://github.com/CesarPerdomoDiaz/xpplab/tree/08ba6205dbe1ed9a3752d9ef699198218ffcb337) ·
+[Intermediate source CI, Valgrind superseded](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321280082) ·
+[Superseded staging run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47320291327) ·
+[Intermediate package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47321341713)
+
+All 13 intermediate package jobs passed. Its verified Windows wheel,
+`c665fcbf79c94ed32a58dcea6e06b970c1edbb003842d87059ee0f44cb9b53ed`,
+changed the two incomplete Gear runs to numerical errors while retaining
+every output coordinate bit for bit. It also exposed three remaining
+problems. After a failed delay-history initialization, the C row getter
+still exposed the preceding eleven-row manifold. A failed ensemble
+left its truncated mean selected for the next ordinary run, producing
+0.2 where the analytic endpoint was 0.4. Manifold and boundary-value
+calls could still return success on a solver failure or an unmet endpoint.
+This intermediate archive is useful for reproducing the status transitions.
+
+The audited replacement is `d94a024bea05a964507ffc43d18298f7401bfc67`.
+It invalidates the previous table before failed initialization, clears
+ensemble selection, checks the output time grids used for averaging, and
+propagates the integration outcome through manifold construction and the
+final boundary-value shot. A collection with both valid and failed
+manifold branches retains its valid branches and reports the failures.
+An event can terminate an initial-value problem successfully while leaving
+a requested boundary-value endpoint unmet. The exact audited source passed
+930 Windows Python tests, 21 native CTests and 52 exact desktop-to-Python
+replays. The native suite includes 187 matching original trajectories and
+ten matching no-output cases. The Python run reported 17 warnings,
+including the newly explicit bounded trajectories.
+[Audited source](https://github.com/CesarPerdomoDiaz/xpplab/tree/d94a024bea05a964507ffc43d18298f7401bfc67) ·
+[Audited source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325328174) ·
+[Audited package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699)
+
+All 13 audited packaging jobs passed, including upgrade from the genuine
+0.2.0 installer under a standard Windows account, the FUSE-mounted
+AppImage and four Linux distributions. The mounted image produced a
+42-point Morris–Lecar AUTO diagram. The installed Linux and Windows
+wheels each passed 866 tests with 51 skips. The macOS universal wheel
+passed 863 tests with 54 skips on native arm64 and again under Rosetta
+x86_64.
+[Standard-user installation](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/job/145025763317) ·
+[Mounted AppImage](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/job/145025763504) ·
+[Two-architecture wheel](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/job/145015026097)
+
+### Audited package identities
+
+The downloaded staging ZIP contains 50,282,736 bytes and matches GitHub's
+SHA-256 `9191ec26d14d5b121446542327fa384018513b4622d983aeda21a2a77b253399`.
+Its `SOURCE_COMMIT` identifies `d94a024bea05a964507ffc43d18298f7401bfc67`.
+The manifest itself hashes to
+`de00125ad266ac6cae631bae1ffdc6d1bc563e809a6d29286015347eb60b1222`.
+[Preserved rehearsal bundle](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47325363699/artifacts/15837938329)
+
+| Audited artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `XPPLab-Linux-x86_64.AppImage` | 7,903,736 | `4fc2223786c0ca880e526eb90d3e0aeec3e391c3dbd26cd49fbb6713e5ad8086` |
+| `XPPLab-Linux-x86_64.tar.gz` | 7,558,143 | `41ce7d100a7c70b2e7f5cd126a15e411ac20a71dd53f5b89088f78a59bb52893` |
+| `XPPLab-Windows-x64.exe` | 6,817,744 | `c4a91391591831680ae215a5651900a03c711e43e845d79d8f0e675092fa76eb` |
+| `XPPLab-Windows-x64.zip` | 8,894,202 | `20e04ae2a0c9ca3952d6c2d35f9ebadbdd791a8dac185293a1330101ffe49d96` |
+| `XPPLab-macOS.dmg` | 16,180,875 | `6b7ac3547f2c73cb7a8ff3abfdad99d7f9ed5bcd272117127f4e200c114b4843` |
+| `xpplab-0.3.0-py3-none-macosx_10_13_universal2.whl` | 1,863,149 | `80c50763b36a2a3e8fec906c00639554750c4a8598d9d5e124407890c8ef5309` |
+| `xpplab-0.3.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl` | 1,045,683 | `832fb117db36991e9a38a13eed912d76861e0e236b952117e58e81870e74d14d` |
+| `xpplab-0.3.0-py3-none-win_amd64.whl` | 1,024,503 | `db494e6d1c7c3d19db2287d50249da561476ddd9b6015fa99bc767f598d2eb6e` |
+
+In an isolated check of the actual Windows wheel, Gear's two rejected
+runs reported errors at the same retained endpoints as the original.
+Their six-column numerical tables and the complete 161-row control
+matched the original wheel byte for byte. Failed delay-history
+initialization exposed zero rows. The new ordinary run after a bounded
+ensemble reached its analytic endpoint of 0.4, and the impossible
+manifold and under-length boundary-value problem both reported errors.
+The admissible boundary-value control reached its requested time of 2.
+
+To reproduce the Gear comparison, use a fresh environment for each
+downloaded Windows wheel, check its digest above, and run this unchanged
+script in each environment. The original source includes the same
+bundled model. The [high-level analysis controls](https://github.com/CesarPerdomoDiaz/xpplab/blob/d94a024bea05a964507ffc43d18298f7401bfc67/python/tests/test_integration_outcomes.py)
+give the separate recovery and boundary-value examples.
+
+```python
+from pathlib import Path
+import xpplab as xs
+
+source = Path(xs.example("hhred.ode")).read_text(encoding="ascii")
+for tolerance in (1e-6, 1e-7, 1e-8):
+    text = source.replace("\ndone", f"\n@ toler={tolerance}\ndone")
+    with xs.Model.from_text(text) as model:
+        try:
+            result = model.run()
+            status = "returned"
+        except xs.EngineError as error:
+            status, result = error.kind, model.last_run()
+        print(tolerance, status, len(result), result.t[-1])
+```
+
+## Desktop requests and their release boundary
+
+The reference notebook review found that a Python client could lose the
+running desktop when clearing its command window. The audited candidate
+contained the same command-reply implementation. The final API 26 source
+is `ca04491235882df3b8ed9de4fdb9583750264531`. Its single commit on
+top of the audited numerical branch repairs the reply and adds a
+clear-and-continue test. Both earlier package sets remain available.
+[Desktop correction](https://github.com/CesarPerdomoDiaz/xpplab/pull/298) ·
+[Final source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332101234) ·
+[Final package qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47332135050)
+
+Bard Ermentrout requested live nullclines and direction fields while
+dragging a parameter, editable minimum and maximum slider bounds, and
+working macOS shortcuts. The drag and bounds changes merged on development
+main in #254. The focused cache check measured 441 field evaluations on a
+parameter change and zero on an idle frame. Releasing the drag restores
+the full grid. Slider bounds survive saving and reopening a session.
+The ordered SDL keyboard handling merged in #257 and covers Command+R
+on macOS, Control+R elsewhere, F5 and the classic I G sequence. Physical
+Mac keyboard input and Retina rendering remain human acceptance items.
+[Original requests](https://github.com/CesarPerdomoDiaz/xpplab/issues/168#issuecomment-7263564263) ·
+[Drag and bounds evidence](https://github.com/CesarPerdomoDiaz/xpplab/pull/254) ·
+[Keyboard evidence](https://github.com/CesarPerdomoDiaz/xpplab/pull/257)
+
+Both implementation commits postdate the 0.3.0 boundary. The published
+0.2.0 and original 0.3.0 Windows archives each rejected
+`set slider iapp -0.5 0.5` when exercised on their packaged Morris–Lecar
+model. The solver-only backport retains that earlier desktop scope.
+
+## Original package acceptance
 
 All thirteen jobs in the corrected rehearsal passed. The Windows job
 installed NSIS, built the installer and ran the required install, upgrade
@@ -91,7 +333,7 @@ logistic solution at 401 sample times with maximum absolute error
   [Exact candidate Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47150039741/job/144408651066) ·
   [Identical-tree Valgrind](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47150264340/job/144409458033)
 
-## Exact rehearsal payload
+## Original rehearsal payload
 
 The extracted `SOURCE_COMMIT` equals the candidate SHA above. All eight
 downloaded files matched a fresh SHA-256 calculation, and the wheel archive
@@ -122,6 +364,13 @@ sha256sum --strict -c SHA256SUMS
 All eight public 0.2.0 binary assets also matched the separately downloaded
 archive by size and checksum. The public stable release remains 0.2.0.
 [Published 0.2.0 assets](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0)
+
+For the published 0.2.0 Windows wheel, identify the software by the
+distribution metadata and SHA-256
+`2d865751d0223bf5235c108e0198a79402c23a3aa5330c29f70bd779b9585e45`.
+That wheel's Python module constant still says 0.1.3, while its distribution
+metadata says 0.2.0 and the native interface reports API 17. The source of
+the 0.3.0 rehearsal reports 0.3.0.
 
 Publishing these candidate bytes,
 creating its version tag and promoting the versioned manual are separate

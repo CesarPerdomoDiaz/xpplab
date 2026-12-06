@@ -1,8 +1,39 @@
 # Development handover
 
+## Contributor follow-up, 6 December 2026
+
+The Limit Cyclist's shipped-model checks merged at
+`e1d53a9d0d2b48f0982bba70f60b2b3859e1bd85`. The new regression covers
+250 model inputs under the native engine, examples and tests, including
+nine expected load failures. A second commit fixes the delay-matrix
+network's diagnostic message so it prints the configured delay name.
+All eight PR checks passed, including ASan, Valgrind, SBML conformance
+and browser acceptance. This development change follows the 26 merges
+in the 4 December ledger. The frozen API 26 candidate remains at
+`ca04491235882df3b8ed9de4fdb9583750264531`. On 6 December, GitHub
+and PyPI both still listed 0.2.0 as their latest release.
+The Windows checkout of the merge passed 1,275 Python tests with 17
+warnings, 24 applicable native CTests and 54 exact session replays. The
+corpus retained 187 exact trajectories and ten expected no-output cases.
+The reviewed PR and its merge have the identical Git tree
+`e2366781389f60117c4096ca40335ed94171cf11`.
+[Contributor PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/307) ·
+[Model-loading issue](https://github.com/CesarPerdomoDiaz/xpplab/issues/304) ·
+[Source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47558952427)
+
 ## Upstream qualification and research workflows, 4 December 2026
 
 Development resumed at `ef43222b2fef1720bd1d521a36f0a9dc27360d5c`.
+
+The integrated feature tip is `6e53dc609f9c496aaedfea0add4fa904ba5934b7`. Its Windows API 28 checkout
+passed 1,025 Python tests with 17 warnings, all 24 applicable native
+CTests and 54 exact desktop-to-Python replays. The original corpus
+returned 187 exact numerical comparisons and ten expected no-output
+cases. Installer acceptance is recorded separately on the frozen API 26
+candidate.
+[Integrated source](https://github.com/CesarPerdomoDiaz/xpplab/tree/6e53dc609f9c496aaedfea0add4fa904ba5934b7) ·
+[Feature-tip Pages deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47354359202)
+
 The 0.3.0 archive at `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`
 still matches all eight package digests. A subsequent run against the
 archived Windows wheel established a release blocker. The reduced
@@ -153,6 +184,14 @@ is to compare the gains and poles numerically in the example.
 
 ### Teaching and documentation acceptance
 
+The live feature deployment served 159 development pages and 252
+archived pages from five releases. All 272 downloaded notebooks had the
+same executable cells as the locally staged copies. One generated
+Markdown cell reported different end times for the `nf3` range preview
+on hosted Linux and local Windows (1198.801 and 1199.039). Both reported
+8,644 finite samples and explicitly marked the solver status unavailable.
+[Website acceptance issue](https://github.com/CesarPerdomoDiaz/xpplab/issues/125)
+
 The 23 classic examples each have an executable notebook, a downloadable
 model and light/dark figures. All 23 notebook-generated native figures
 matched the reference pixels, including the seeded 400-trial
@@ -205,6 +244,21 @@ resolved to its own code block.
 
 ### Repeat the deployed scientific checks
 
+Chrome and Firefox both exercised the live development lab at
+`6e53dc609f9c496aaedfea0add4fa904ba5934b7`. All 12 native AUTO
+comparisons passed. Each browser's downloaded Python program reproduced
+every parameter and state in the 48-point imported branch, including
+20 stable equilibria and the fold at state 0.10000000037446562. The
+four-state examples crossed at 0.16000000000011183 (period doubling)
+and 0.19999999998512902 (torus), both with periods near 6.28318530718.
+Both exported analyses identified the served AUTO WebAssembly by SHA-256
+`7682c8c50c8b274a2e746cb13a7f9c7c3b53780b533ebec809961e89b52f8022`.
+All eight map exports agreed bit for bit with native results, including
+the 8,001-row, four-column rotation trace. Both browsers measured a
+maximum harmonic-oscillator error of 1.7460875e-6 and completed the
+CVODE, map import and bilingual cobweb exercises.
+[Feature-tip Pages deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47354359202)
+
 Use the integrated checkout and its native Python engine for comparison.
 The [browser acceptance action](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/.github/actions/browser-acceptance/action.yml)
 lists the Chrome, Firefox, Playwright and axe dependencies. With those
@@ -220,10 +274,8 @@ python tools/wasm_probe/compare_continuation_exports.py build/deployed-check
 ```
 
 Check the deployment's source commit in the corresponding Pages workflow.
-The imported shifted-fold example has 48 equilibria, of which 20 are
-stable. The four-state benchmarks put period doubling at 0.16 and torus
-onset at 0.20. Both returned periods near 2π. Compare the saved parameter
-and state coordinates for each branch and inspect its multipliers.
+Compare equilibria by their saved parameter and state coordinates, then
+inspect the multipliers on either side of each periodic crossing.
 
 ### Next decisions for the reviewer
 

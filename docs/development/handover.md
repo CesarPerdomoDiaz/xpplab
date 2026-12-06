@@ -242,6 +242,22 @@ and state coordinates for each branch and inspect its multipliers.
    class. The qualified teaching benchmarks and imported scalar fold
    provide the regression baseline.
 
+### Integrated development commits
+
+The 26 development PRs reviewed in this cycle are listed by merge
+commit. The separate API 26 candidate has its own source and package
+records above.
+
+| Work | Merge commits |
+|---|---|
+| Roadmap and release scope | [#275 `c09e211f`](https://github.com/CesarPerdomoDiaz/xpplab/commit/c09e211fb956d2b55b92d582163649747c1f93f9) |
+| Upstream engines and reference calculations | [#274 `d2c3f428`](https://github.com/CesarPerdomoDiaz/xpplab/commit/d2c3f428fdd772e497c417f3f2491b62d5dd85d1) · [#300 `fe8729db`](https://github.com/CesarPerdomoDiaz/xpplab/commit/fe8729db7cfcb93bcfdee424878902d6b841c241) |
+| Completion, event/history probes and diagnostics | [#280 `e35a2bfa`](https://github.com/CesarPerdomoDiaz/xpplab/commit/e35a2bfa38ab775eac6c09099a710eb3aa5cd84f) · [#285 `db8d70e3`](https://github.com/CesarPerdomoDiaz/xpplab/commit/db8d70e38cc9bc4d3a95ca36fe0747a084f94ec9) · [#290 `6e53dc60`](https://github.com/CesarPerdomoDiaz/xpplab/commit/6e53dc609f9c496aaedfea0add4fa904ba5934b7) |
+| Browser continuation and cobweb | [#278 `89ac6077`](https://github.com/CesarPerdomoDiaz/xpplab/commit/89ac6077bc999d29003baeb3cd2f737e9ef81ef2) · [#279 `f015bcf0`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f015bcf04ef852759d0cd3c369a661ad583f7d0e) · [#288 `ea9fa757`](https://github.com/CesarPerdomoDiaz/xpplab/commit/ea9fa757c1e2505e7d15706cd55da884d406b930) · [#296 `b6e6c927`](https://github.com/CesarPerdomoDiaz/xpplab/commit/b6e6c9271656d6808f4b163088f0bae448eec1d2) |
+| Research workflows and optional evaluator | [#276 `7c16188c`](https://github.com/CesarPerdomoDiaz/xpplab/commit/7c16188c2a4b3c817c2720510edccc7292bebc44) · [#277 `f7bf7dc6`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f7bf7dc63536cc6d4686e697eb3696d91f012610) · [#282 `1074122c`](https://github.com/CesarPerdomoDiaz/xpplab/commit/1074122cbdee7b2a14b3d7096a9bf1383f3b5c6a) · [#284 `634bd4a5`](https://github.com/CesarPerdomoDiaz/xpplab/commit/634bd4a52569d16b1710702a3ff564bc2b50a893) · [#289 `3cefa628`](https://github.com/CesarPerdomoDiaz/xpplab/commit/3cefa6282a3db8e948730629f8c60a55ad9d8f1c) |
+| Import and desktop | [#281 `c29702ac`](https://github.com/CesarPerdomoDiaz/xpplab/commit/c29702ac7fcca86863898f4c91b3f801d06c2c07) · [#283 `8b8d683e`](https://github.com/CesarPerdomoDiaz/xpplab/commit/8b8d683e5775755c0ad3f0d238bbf613339a16ee) · [#286 `bf0e29d0`](https://github.com/CesarPerdomoDiaz/xpplab/commit/bf0e29d03c4f9d3742aa7ce15164cbc5bcba380f) · [#298 `fc925a0b`](https://github.com/CesarPerdomoDiaz/xpplab/commit/fc925a0bcc754136598ca87674802d91b9ea0958) |
+| Website, gallery and reference examples | [#287 `d2272895`](https://github.com/CesarPerdomoDiaz/xpplab/commit/d227289517ccb78f28087af420ff9dc307d2f11a) · [#291 `ae2c41c2`](https://github.com/CesarPerdomoDiaz/xpplab/commit/ae2c41c24c7e7c8c1fd691c766058cbedad80cdb) · [#292 `0f88f095`](https://github.com/CesarPerdomoDiaz/xpplab/commit/0f88f09545aedf5a897932cfbfb86f22f7dc4d45) · [#293 `f93f2948`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f93f2948e3c38674ebc2aa5316d406623c908c9e) · [#294 `ad8bda61`](https://github.com/CesarPerdomoDiaz/xpplab/commit/ad8bda61442a2f216c9ec535f9ac9c91bc20dd60) · [#295 `f1b734d1`](https://github.com/CesarPerdomoDiaz/xpplab/commit/f1b734d119088c9c52e3bf1f5cf063c1bf75e55a) · [#297 `bbc1311e`](https://github.com/CesarPerdomoDiaz/xpplab/commit/bbc1311e24be20821ab772c5df370d28084bb813) |
+
 ## Scientific and product review, 3 December 2026
 
 The starting point was `de5388135d1c07cb09bce96990413c628a7de927`.

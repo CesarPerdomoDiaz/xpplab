@@ -9,6 +9,7 @@
 
 #include "parserslow.h"
 #include "markov.h"
+#include "simplenet.h" /* XPP Lab fix: reset Gillespie events at a fresh start. */
 #include "tabular.h"
 #include "adj2.h"
 #include "browse.h"
@@ -1526,6 +1527,7 @@ void do_start_flags(double *x,double *t)
  int iflagstart=1;
  double tnew=*t;
  double sss;
+ reset_gill_events(); /* XPP Lab fix: clear the event before flags and initial auxiliaries. */
  one_flag_step(x,x,&iflagstart,*t,&tnew,NODE,&sss);
 
 

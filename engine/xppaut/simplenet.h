@@ -11,6 +11,7 @@ int add_vectorizer(char *name, char *rhs);
 void add_vectorizer_name(char *name, char *rhs);
 int is_network(char *s);
 void eval_all_nets(void);
+void reset_gill_events(void); /* XPP Lab fix: clear previous reaction observations. */
 void evaluate_network(int ind);
 void update_all_ffts(void);
 void update_fft(int ind);

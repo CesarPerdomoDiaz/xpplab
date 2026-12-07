@@ -154,6 +154,14 @@ def compare_executables(exe, reference, rtol, only):
                 continue
             if a["status"] != b["status"]:
                 problem = f"status {a['status']} != reference {b['status']}"
+            elif key == "canonical/gb_wnet":
+                # Stock's five initial event auxiliaries were undefined. The
+                # state at t=0 and every later cell still have an exact oracle.
+                initial = [0, 0, 1000, 2000]
+                matches = (ra and rb and ra[0] == initial + [0] * 5
+                           and len(rb[0]) == 9 and rb[0][:4] == initial
+                           and ra[1:] == rb[1:])
+                problem = None if matches else "initial event or stock trajectory differs"
             elif ra is None:
                 problem = None
             else:
@@ -231,6 +239,10 @@ def main():
                 continue
             if info["sha256"] == ref_info["sha256"]:
                 print(f"identical {key}")
+                continue
+            if key == "canonical/gb_wnet" and os.name == "nt":
+                failures.append(f"{key}: full Windows trajectory differs from original digest")
+                print(f"FAIL      {key}")
                 continue
             if len(rows) != ref_info["rows"]:
                 problem = f"row count {len(rows)} != reference {ref_info['rows']}"

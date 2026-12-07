@@ -77,6 +77,7 @@ const CommandInfo app_command_table[] = {
     {"hist2d", "X Y [BINS]", "Two-dimensional histogram of two columns.", NULL, NEED_RUN},
     {"xcorr", "COL [COL2] [LAGS]", "Auto- or cross-correlation of the last run.", NULL, NEED_RUN},
     {"mean", "COL", "Mean, deviation and Liapunov exponent of a column.", NULL, NEED_RUN},
+    {"lyap_spectrum", "[DURATION [TRANSIENT [INTERVAL [TOLERANCE]]]]", "Full finite-time Lyapunov spectrum from the initial state.", NULL, NEED_MODEL},
     {"ensemble", NULL, "Average many runs of a noisy model: mean and variance at each time.", NULL, NEED_MODEL, "ensemble [N]: stocHastic > Compute; export F.csv analysis saves the mean and variance."},
     {"prc", NULL, "Phase response curves of the limit cycle.", NULL, NEED_MODEL, "prc [TRANSIENT] measures one period. prc stored computes the adjoint of an already stored full period."},
     {"phase", "X Y [DELTA [TMAX]]", "Find the asymptotic phase of a point.", NULL, NEED_RUN},
@@ -569,7 +570,22 @@ static void cmd_analysis(App *a, const char *cmd, char *rest) {
     app_log(a, "error: open a model first");
     return;
   }
-  if (!strcmp(cmd, "ensemble")) {
+  if (!strcmp(cmd, "lyap_spectrum")) {
+    double opts[] = {100, 20, 1, 1e-9};
+    int i = 0;
+    while ((w = next_word(&rest))) {
+      if (i == 4 || !is_number(w)) {
+        app_log(a, "error: write lyap_spectrum [DURATION [TRANSIENT [INTERVAL [TOLERANCE]]]]");
+        return;
+      }
+      opts[i++] = strtod(w, NULL);
+    }
+    n->tool = AN_LYAPUNOV_SPECTRUM;
+    n->lyap_duration = opts[0];
+    n->lyap_transient = opts[1];
+    n->lyap_interval = opts[2];
+    n->lyap_tolerance = opts[3];
+  } else if (!strcmp(cmd, "ensemble")) {
     n->tool = AN_ENSEMBLE;
     if ((w = next_word(&rest)) && is_number(w)) n->trials = atoi(w);
   } else if (!strcmp(cmd, "linearize") || !strcmp(cmd, "linearise")) {
@@ -1691,7 +1707,7 @@ void app_command(App *a, const char *line_in) {
              !strcmp(cmd, "fourier") || !strcmp(cmd, "fft") ||
              !strcmp(cmd, "power") || !strcmp(cmd, "hist") ||
              !strcmp(cmd, "hist2d") || !strcmp(cmd, "xcorr") ||
-             !strcmp(cmd, "mean") || !strcmp(cmd, "prc") ||
+             !strcmp(cmd, "mean") || !strcmp(cmd, "lyap_spectrum") || !strcmp(cmd, "prc") ||
              !strcmp(cmd, "hfun") || !strcmp(cmd, "fitdata") ||
              !strcmp(cmd, "ensemble") || !strcmp(cmd, "linearize") ||
              !strcmp(cmd, "linearise")) {

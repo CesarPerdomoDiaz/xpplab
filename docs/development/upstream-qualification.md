@@ -90,7 +90,7 @@ The test driver calls the tagged upstream objects with explicit vector
 fields. Including `lyapunov.c` in the driver provides access to its
 file-local QR computation. The stock executable retains its own entry
 point. These results qualify the indicated numerical routines outside the
-GUI. They introduce no public XPP Lab operation.
+GUI. Those stock experiments used a standalone driver. The [development API 29 spectrum](lyapunov-spectrum.md) now adopts the qualified tangent integrator.
 
 | Capability | Independent reference and measured result |
 | --- | --- |

@@ -2,8 +2,7 @@
 
 The **Analysis** window (toolbar button *Analysis*, or *Run > Analyse the
 run*) holds XPPAUT's tools from *Numerics > stocHastic* and *Numerics >
-Averaging*. Each tool analyses the **last run**, exactly as XPPAUT's menus
-do, with XPPAUT's own code. Pick a tool on the left, set its options, and
+Averaging*. The Fourier, histogram and correlation tools analyse the **last run** with XPPAUT’s own code. The [full Lyapunov spectrum](../reference/lyap_spectrum.md) starts at the current initial conditions. Pick a tool on the left, set its options, and
 press **Compute**; the result is plotted on the right. Drag to pan, scroll
 to zoom, and right-click the plot for more options.
 

@@ -56,6 +56,8 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("lyapunov_spectrum", "tests/models/radial_clock.ode", [
+        "lyap_spectrum 12.5 8 0.4 1e-9", "export {out}/spectrum.csv analysis"]),
     ("runs", "lecar.ode", [
         "set iapp=0.1 total=300", "run", "export {out}/run.csv",
         "continue 50", "export {out}/continued.csv",

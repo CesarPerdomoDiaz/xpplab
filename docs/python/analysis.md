@@ -3,8 +3,7 @@
 ![Phase response curves of Morris-Lecar in its two regimes, and a power spectrum](../images/python-analysis.png)
 
 These are XPPAUT's *Numerics > stocHastic* and *Numerics > Averaging*
-tools, run by XPPAUT's own code. Each one analyses the model's **last run**,
-as XPPAUT's menus do, and leaves the run unchanged. Most return a
+tools, run by XPPAUT's own code. The spectral-density, Fourier and histogram tools analyse the model's **last run** and preserve it. Most return a
 [`Table`](reference.md#xpplab.Table): named NumPy columns, with
 `.to_pandas()` and `.plot()`.
 
@@ -44,6 +43,14 @@ mean, sd = m.mean("V")
 Ranges default to the column's range in the run; pass `range=(lo, hi)` to
 fix them. The correlations subtract the means (they are covariances) and
 give lags in time units.
+
+## Full Lyapunov spectrum
+
+`m.lyapunov_spectrum(100, transient=20, interval=.25)` computes every
+finite-time exponent for a smooth deterministic model from its initial
+conditions. Inspect the final row and repeat at longer measurement times.
+For flows, compare the sum with the mean divergence. The [worked
+example](../reference/lyap_spectrum.md) includes a downloadable notebook.
 
 ## Liapunov exponent
 

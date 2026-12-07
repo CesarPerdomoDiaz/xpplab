@@ -231,6 +231,8 @@ const Action app_actions[] = {
              "Auto- or cross-correlation of the last run.", AN_CORRELATION),
     ANALYSIS("run.an.statistics", "Statistics",
              "Mean, standard deviation and Liapunov exponent of a column.", AN_STATISTICS),
+    ANALYSIS("run.an.lyap_spectrum", "Full Lyapunov spectrum",
+             "Compute finite-time QR exponents and inspect their convergence.", AN_LYAPUNOV_SPECTRUM),
     ANALYSIS("run.an.prc", "Phase response",
              "Phase response curves of the limit cycle: one period and its adjoint.", AN_PRC),
     ANALYSIS("run.an.hfunction", "H function",

@@ -347,6 +347,19 @@ def create_server(session: Optional[Session] = None):
                     length=length, window=window)
 
     @tool
+    def lyapunov_spectrum(
+            model: ModelArg,
+            duration: Annotated[float, Field(description="Measurement length in model time units or whole map iterates.")] = 100,
+            transient: Annotated[float, Field(description="Unmeasured initial duration for the orbit and tangent frame.")] = 20,
+            interval: Annotated[float, Field(description="Maximum interval between QR orthogonalizations.")] = 1,
+            tolerance: Annotated[float, Field(description="Absolute and relative flow integration tolerance.")] = 1e-9,
+            values: Values = None, parameter_set: ParameterSet = None) -> str:
+        """Full finite-time QR spectrum for a smooth deterministic model from its initial
+        conditions. Compare longer measurement durations; maps use whole iterations."""
+        return call("lyapunov_spectrum", model=model, duration=duration, transient=transient,
+                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set)
+
+    @tool
     def lyapunov(model: ModelArg, values: Values = None,
                  parameter_set: ParameterSet = None) -> str:
         """The largest Liapunov exponent of one run (XPPAUT's method, computed

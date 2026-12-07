@@ -157,7 +157,8 @@ extern "C" {
   X(int, xppe_auto_point_data, (int, int, double *, int))                     \
   X(int, xppe_write_mat,                                                      \
     (const char *, int, const char *const *, const double *const *, int, int, \
-     const char *const *, const double *))
+     const char *const *, const double *))                                      \
+  X(int, xppe_lyapunov_spectrum, (double, double, double, double))
 
 typedef struct {
 #define XPP_FIELD(ret, name, params) ret(*name) params;

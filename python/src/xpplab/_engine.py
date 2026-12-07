@@ -20,7 +20,7 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 28
+API_VERSION = 29
 
 OK = 0
 ERR_STATE = -1
@@ -312,6 +312,7 @@ _SIGNATURES = {
     "xppe_lyapunov": ([ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
     "xppe_lyapunov_integrate": ([ctypes.c_double,
                                  ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
+    "xppe_lyapunov_spectrum": ([ctypes.c_double] * 4, ctypes.c_int),
     "xppe_adjoint": ([ctypes.c_int, ctypes.c_double], ctypes.c_int),
     "xppe_hfunction": ([ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)],
                        ctypes.c_int),

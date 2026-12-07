@@ -2,6 +2,7 @@
 about it: a closed form, a conserved quantity or a textbook number. The
 gallery of the documentation shows these models, so they must be right."""
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -22,8 +23,9 @@ def upward(t, x, level=0.0, after=0.0):
 
 
 def test_the_classics_are_found():
-    assert len(NAMES) == 24
-    assert {"lorenz", "heat", "toggle_switch", "repressilator"} <= set(NAMES)
+    sources = Path(__file__).resolve().parents[2] / "examples" / "classics"
+    assert sorted(NAMES) == sorted(path.stem for path in sources.glob("*.ode"))
+    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose"} <= set(NAMES)
     assert xs.example("classics/lorenz.ode").name == "lorenz.ode"
     assert xs.example("classics/lorenz") != xs.example("lorenz.ode")  # XPPAUT's own
     with pytest.raises(FileNotFoundError, match="classics/lorenz.ode"):

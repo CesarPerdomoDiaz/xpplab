@@ -3,10 +3,32 @@
 [Check the latest stable release](https://github.com/CesarPerdomoDiaz/xpplab/releases/latest)
 to compare versions and download an update. The
 [release archive](https://github.com/CesarPerdomoDiaz/xpplab/releases)
-has older packages and checksums. The 0.3.0 section describes development
-since the public 0.2.0 release.
+has older packages and checksums. Version 0.2.0 is the public release.
+
+## Development after the frozen 0.3.0 candidate
+
+The development engine can compute a full Lyapunov spectrum, inspect a planar
+AUTO Hopf coefficient and estimate rightmost delay roots from a supplied
+linearization. The browser lab continues supported planar polynomial equilibria
+and can restart periodic orbits in the qualified radial family.
+[Scientific methods and validation](development/handover.md) ·
+[Browser model scope](design/browser.md)
+
+The new convergence exercise measures the error against an exact oscillator
+solution and shows how to distinguish a solver stopping time from the last
+stored sample. The desktop Models catalog includes contributed Hindmarsh–Rose
+and Sel’kov examples. [Convergence laboratory](learn/numerical-convergence.md)
+· [Model gallery](gallery/index.md)
 
 ## 0.3.0
+
+This is the frozen, unpublished candidate.
+
+**Solver completion and reaction events.** A failed integration reports its
+cause and retains the available trajectory prefix. In the targeted frozen
+candidate, a Gillespie network starts with zero elapsed event increment and
+zero reaction firings. The canonical network's 1,000 later stored rows agree
+with the earlier candidate. [Frozen source, checks and packages](https://github.com/CesarPerdomoDiaz/xpplab/blob/1a09863363977b0b5d2658c89dd622d23f5e2b68/docs/development/release-0.3.0-candidate.md)
 
 **Build models in the Editor.** Start with a blank draft or one of five
 templates. Add a differential equation, map, parameter, initial value,

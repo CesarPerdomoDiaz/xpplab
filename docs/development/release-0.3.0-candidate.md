@@ -23,6 +23,13 @@ values in row-major order is
 
 ### Package and source verification
 
+All six source CI jobs passed on the exact frozen revision. The Linux
+Valgrind run recorded 815 Python tests passed, 57 skipped and 15 warnings.
+The project stack-frame filter found zero distinct memory errors involving
+XPP Lab code. The same-source installer fault-recovery and fixture-key
+updater rehearsals also passed.
+[Source memory check](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47820261900/job/146632651140)
+
 The nonpublishing package rehearsal passed all 13 jobs. The published
 0.2.0 installer was the Windows upgrade baseline. An earlier rehearsal
 used another 0.3.0 fixture and failed the check for a change in installed

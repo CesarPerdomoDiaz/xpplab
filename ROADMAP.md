@@ -16,10 +16,12 @@ The original 0.3.0 candidate `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`
 passed all 13 rehearsal jobs and its eight packages still match the archive.
 A reproduced premature-success report in its Gear solver justified the
 audited numerical backport at `d94a024bea05a964507ffc43d18298f7401bfc67`.
-The final qualification source, `ca04491235882df3b8ed9de4fdb9583750264531`,
+The frozen source `ca04491235882df3b8ed9de4fdb9583750264531`
 also corrects a desktop command-window failure found while running the
-reference notebooks. Both earlier archives remain available. The maintainer decides
-whether to publish. Routine work on main targets 0.4.0 or later. See the
+reference notebooks. Its targeted Gillespie backport is
+`f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95`. All earlier archives remain
+available. The maintainer decides whether to publish. Routine work on main targets
+0.4.0 or later and includes development API 30. See the
 [candidate record](docs/development/release-0.3.0-candidate.md).
 
 M6 still requires signing, notarization, production updater custody and

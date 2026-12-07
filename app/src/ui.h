@@ -19,6 +19,7 @@
 #define WIN_CONSOLE "Command Window"
 #define WIN_HELP "Help"
 #define WIN_DATA "Data"
+#define WIN_DIAGNOSTICS "Run diagnostics"
 #define WIN_ARRAY "Array Plot"
 #define WIN_ANALYSIS "Analysis"
 #define WIN_VIEW3D "3D View"
@@ -92,6 +93,7 @@ void ui_auto(App *a);
 void ui_console(App *a);
 void ui_help(App *a);
 void ui_data(App *a);
+void ui_run_diagnostics(App *a);
 void ui_analysis(App *a);
 void ui_view3d(App *a);
 void ui_animator(App *a);

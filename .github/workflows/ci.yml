@@ -55,6 +55,8 @@ jobs:
           test -s shot.bmp
       - name: Phase plots clear when a model closes
         run: python tests/parity.py --app build/app/xpplab.exe --only phase phase_export_blank --out build/figure-parity
+      - name: Render compact plots and run diagnostics at 200 percent
+        run: python tests/desktop_run_report.py build/app/xpplab.exe build/desktop-report
       - name: A session saved as Python repeats it bit for bit
         run: python tests/replay.py --app build/app/xpplab.exe
       - name: If the app failed, show where (gdb)
@@ -66,7 +68,10 @@ jobs:
         if: always()
         with:
           name: windows-preview
-          path: build/app/shot.bmp
+          path: |
+            build/app/shot.bmp
+            build/desktop-report/*.png
+            build/desktop-report/*.log
           if-no-files-found: ignore
 
   unix:
@@ -196,6 +201,14 @@ jobs:
           path: |
             build/app/large-text.png
             build/app/large-text.log
+      - name: Render compact plots and run diagnostics at 200 percent under Xvfb
+        run: xvfb-run -a python3 tests/desktop_run_report.py build/app/xpplab build/desktop-report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-desktop-run-report
+          path: |
+            build/desktop-report/*.png
+            build/desktop-report/*.log
       - name: If the app crashed, show where (gdb, valgrind)
         if: failure()
         run: |

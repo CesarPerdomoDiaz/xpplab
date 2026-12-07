@@ -695,6 +695,7 @@ void ui_draw(App *a) {
   if (a->show_console) ui_console(a);
   if (a->show_help) ui_help(a);
   if (a->show_data) ui_data(a);
+  if (a->show_diagnostics) ui_run_diagnostics(a);
   if (a->show_array) ui_array_plot(a);
   if (a->show_analysis) ui_analysis(a);
   if (a->show_view3d) ui_view3d(a);
@@ -718,7 +719,7 @@ void ui_draw(App *a) {
                {"models", WIN_BROWSER, NULL}, {"array", WIN_ARRAY, NULL},
                {"analysis", WIN_ANALYSIS, NULL}, {"3d", WIN_VIEW3D, NULL},
                {"animator", WIN_ANI, NULL},   {"kinescope", WIN_KINE, NULL},
-               {"figure", WIN_FIGURE, NULL}};
+               {"figure", WIN_FIGURE, NULL},  {"diagnostics", WIN_DIAGNOSTICS, NULL}};
     int i;
     for (i = 0; i < (int)(sizeof map / sizeof map[0]); i++)
       if (SDL_strncasecmp(a->focus, map[i].key, strlen(a->focus)) == 0) {
@@ -734,6 +735,7 @@ void ui_draw(App *a) {
         if (i == 12) a->show_ani = true;
         if (i == 13) a->show_kine = true;
         if (i == 14) a->show_figure = true;
+        if (i == 15) a->show_diagnostics = true;
         igSetWindowFocus_Str(map[i].win);
         break;
       }

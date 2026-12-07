@@ -90,6 +90,31 @@ def test_period_map_reports_the_absolute_time_of_its_last_crossing():
     np.testing.assert_allclose(periods.t, [6.28, 6.28], atol=1e-5)
     assert periods.diagnostics["last_sample_time"] == section.t[-1]
     assert periods.diagnostics["samples"] == 2 and periods.diagnostics["solver_time"] == pytest.approx(21)
+    assert section.diagnostics["output_coordinate"] == "time"
+    assert periods.diagnostics["output_coordinate"] == "return_interval"
+
+
+@pytest.mark.parametrize(("method", "control"), [
+    ("rungekutta", "none"), ("gear", "toler"), ("qualrk", "toler"), ("stiff", "toler"),
+    ("cvode", "toler_atoler"), ("5dp", "toler_atoler"), ("83dp", "toler_atoler"),
+    ("2rb", "toler_atoler"),
+])
+def test_snapshot_identifies_active_step_error_tolerances(method, control):
+    with xs.Model.from_text("x'=-x\ninit x=1\n@ total=1,dt=.01\ndone\n") as m:
+        run = m.run(meth=method, toler=1e-6, atoler=1e-9)
+        assert run.diagnostics["status"] == "completed"
+        assert run.diagnostics["error_control"] == control
+        assert run.diagnostics["toler"] == 1e-6 and run.diagnostics["atoler"] == 1e-9
+        assert run["X"][-1] == pytest.approx(np.exp(-1), abs=5e-5)
+        m.set(meth="euler", toler=.001)
+        assert m.last_run().diagnostics == run.diagnostics
+
+
+def test_map_diagnostics_name_the_iteration_coordinate():
+    with xs.Model.from_text("x(t+1)=.5*x\ninit x=1\n@ meth=discrete,total=4\ndone\n") as m:
+        run = m.run()
+        assert run.diagnostics["output_coordinate"] == "iteration"
+        np.testing.assert_array_equal(run.t, np.arange(5))
 
 
 def test_parameters_are_live_and_case_insensitive(lecar):

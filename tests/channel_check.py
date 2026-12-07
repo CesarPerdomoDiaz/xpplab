@@ -87,6 +87,9 @@ with tempfile.TemporaryDirectory() as t:
             stopped = app.run()
             check(stopped.event == 1 and stopped.diagnostics["status"] == "event",
                   "the desktop channel retains the model's intentional halt")
+            panel = app.command("show diagnostics")
+            check("Termination: event" in panel and "Model event: 1" in panel,
+                  "the graphical run report identifies the stopping event")
             try:
                 app.run(bound=.25)
                 check(False, "a bounded run raises AppError")
@@ -96,6 +99,9 @@ with tempfile.TemporaryDirectory() as t:
                       err.diagnostics == prefix.diagnostics and
                       prefix.diagnostics["last_sample_time"] == prefix.t[-1] < 2,
                       "the displayed finite prefix retains its bound failure and coverage")
+                panel = app.command("show diagnostics")
+                check("Termination: bound" in panel and "X out of bounds" in panel,
+                      "the graphical report describes the retained numerical failure")
             from xpplab.mcp import Session, ToolError
             session = Session(workdir=tmp / "out", cwd=tmp)
             try:
@@ -113,6 +119,9 @@ with tempfile.TemporaryDirectory() as t:
                 check(empty["points"] == 0 and empty["t"] == [] and empty["columns"] == {"X": {}}
                       and info["last_sample_time"] is None and info["status"] == "completed",
                       "desktop MCP returns completed coverage with no stored samples")
+                panel = app.command("show diagnostics")
+                check("Stored samples: 0" in panel and "Last stored sample time: None" in panel,
+                      "the panel shows completed integration without inventing a stored time")
             finally:
                 session.close()
             app.open(model)

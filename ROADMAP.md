@@ -35,6 +35,13 @@ scientific workflows independently testable completion criteria.
 | M14. Browser, interoperability and teaching | Run a bounded imported scalar model through continuation, inspect both sides of a fold in physical coordinates, export and reopen its analysis in Chrome and Firefox. Qualify each additional SBML or NeuroML subset against pinned independent simulations and explicit refusals. Reproduce a classroom exercise with downloadable model, instructor checks and keyboard-accessible views. |
 | M15. Desktop acceptance | Exercise loading a model, editing a parameter, running a simulation, inspecting its result, and restoring a session with enlarged text at 1024 × 768. Capture evidence on Windows and Linux with the packaged resources loaded, and record physical Mac Retina checks separately. |
 
+The Windows and Linux desktop CI runs save a 1024 × 768 time plot and a
+run report at 200% text. The oscillator report checks the solver stopping
+time, last crossing time and stored return interval against the native table.
+The Linux job uses Xvfb. The local Windows capture uses SDL's Direct3D 11
+renderer. Physical display scaling, native file dialogs and a physical
+Mac Retina session remain separate acceptance checks.
+
 ## Strategy: one engine, three front ends
 
 ```

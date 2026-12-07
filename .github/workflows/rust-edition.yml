@@ -95,6 +95,7 @@ jobs:
           engine="$PWD/build/c/engine/libxppe.so"
           cli="$PWD/rust/target/release/xpplab-rs"
           python rust/qualification/cycle1_regression.py --cli "$cli" --engine "$engine" --native rust/target/release/examples/native-bench --reference build/c-bench
+          python rust/qualification/basins.py --cli "$cli" --engine "$engine"
           python rust/qualification/science.py --cli "$cli" --engine "$engine" --events "$PWD/rust/target/release/examples/direct_events"
           python rust/qualification/adaptive.py "$cli"
       - name: Stage and exercise the experimental CLI

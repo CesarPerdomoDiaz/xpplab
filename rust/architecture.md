@@ -1,6 +1,6 @@
 # XPP Lab Rust Edition architecture and feature parity
 
-The first cycle adds an experimental executor to XPP Lab. The existing C engine remains the reference for model language, operation ordering, diagnostics and saved sessions. Three details determine this design. A loaded C image has one mutable model. Its integration state uses doubles, but its ordinary stored trajectory contains floats. AUTO can change the process environment while managing restart files. A Rust implementation can own model state directly, but a legacy adapter must preserve these distinctions. [C architecture](../docs/development/architecture.md) · [API contracts](../engine/api/xppe.h) · [Adapter audit](legacy-ffi.md)
+The [Cycle II feature matrix](cycle-ii.md) records current scientific and application support. The following architectural assessment and promotion gates describe the first-cycle baseline. The first cycle added an experimental executor to XPP Lab. The existing C engine remains the reference for model language, operation ordering, diagnostics and saved sessions. Three details determine this design. A loaded C image has one mutable model. Its integration state uses doubles, but its ordinary stored trajectory contains floats. AUTO can change the process environment while managing restart files. A Rust implementation can own model state directly, but a legacy adapter must preserve these distinctions. [C architecture](../docs/development/architecture.md) · [API contracts](../engine/api/xppe.h) · [Adapter audit](legacy-ffi.md)
 
 ## Sources and migration decisions
 
@@ -26,7 +26,7 @@ The `xpplab-core` crate combines the typed model schema, explicit subset parser,
 
 The CLI assigns independent experiments to scoped worker threads. A study preserves input order, limits concurrent trajectory storage and checks cancellation during integration. The browser crate wraps the same core inside one WebAssembly module per worker. The legacy crate instead gives each model a single-threaded C worker and a private library image. A C fatal error belongs to that worker. Rust snapshots survive its destruction. Numerical callbacks, raw allocations and library function pointers stay inside C. Reproducible benchmarks must identify whether they measure direct kernel work, process setup, data copying or serialization. [CLI sweeps](crates/cli/src/sweep.rs) · [WebAssembly](crates/web/src/lib.rs) · [Legacy boundary](legacy-ffi.md)
 
-## Capability matrix and promotion gates
+## Cycle I capability matrix and promotion gates
 
 The [shared experiment API](crates/experiment/README.md) selects the backend explicitly and supports inspection and binary64 derivative evaluation on the common subset. It compares declaration order and defaults when opening a legacy worker. Trajectory APIs retain their distinct precision, failure and retained-prefix contracts.
 

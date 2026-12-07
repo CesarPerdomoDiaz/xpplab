@@ -75,3 +75,9 @@ jobs:
             names_defaults_forward_references_and_time -- --exact
           cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test native \
             experiments_keep_their_own_configuration_on_failure_and_retry -- --exact
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test language \
+            fixed_dependencies_and_auxiliary_observations_follow_the_current_stage -- --exact
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test integrators \
+            partial_bounds_storage_cancellation_and_retry_keep_valid_rows -- --exact
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test gillespie \
+            absorption_initial_conditions_and_retry_do_not_consume_draws -- --exact

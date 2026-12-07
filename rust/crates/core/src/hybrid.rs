@@ -193,7 +193,7 @@ impl Experiment {
         let mut step = Step {
             exp: self,
             workspace: StepWorkspace::new(n),
-            work: 0,
+            work: self.model().instructions_per_aux,
             evaluations: 0,
             cancel,
         };

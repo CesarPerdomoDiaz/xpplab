@@ -1,0 +1,4 @@
+# Exact slow solution x=cos(t) in the presence of a fast decay mode.
+x'=-1000*(x-cos(t))-sin(t)
+init x=1
+done

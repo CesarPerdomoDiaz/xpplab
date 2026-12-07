@@ -1,5 +1,5 @@
 //! Direction fields and piecewise-linear zero contours on a bounded regular mesh.
-use super::{Error, Experiment};
+use super::{Error, Experiment, RhsBudget};
 
 #[derive(Debug)]
 pub struct Field {
@@ -51,7 +51,8 @@ pub fn scalar_nullcline(
         ));
     }
     let axis = grid(range, cells)?;
-    let eval = |x| exp.rhs(time, &[x]).map(|v| v[0]);
+    let mut budget = RhsBudget::new(exp);
+    let mut eval = |x| budget.eval(exp, time, &[x]).map(|v| v[0]);
     let mut roots = vec![];
     let mut prev = eval(axis[0])?;
     if prev == 0.0 {
@@ -61,6 +62,9 @@ pub fn scalar_nullcline(
         let (mut lo, mut hi) = (pair[0], pair[1]);
         let next = eval(hi)?;
         if next == 0.0 {
+            if prev == 0.0 {
+                return Err(Error::new("adjacent zero samples do not identify isolated roots; refine the grid or inspect the zero interval"));
+            }
             roots.push(hi);
         } else if prev != 0.0 && next.is_sign_positive() != prev.is_sign_positive() {
             for _ in 0..64 {
@@ -101,6 +105,9 @@ pub fn planar_field(
         return Err(Error::new("planar field needs two states"));
     }
     let (xs, ys) = (grid(x, cells)?, grid(y, cells)?);
+    if xs.len() as u64 * ys.len() as u64 > RhsBudget::new(exp).calls {
+        return Err(Error::new("planar field exceeds analysis RHS work budget"));
+    }
     let mut field = Field {
         vectors: Vec::with_capacity(xs.len() * ys.len()),
         segments: vec![],

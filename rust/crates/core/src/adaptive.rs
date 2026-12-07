@@ -287,6 +287,14 @@ impl Experiment {
             run.outcome.trajectory.steps = run.accepted;
             run.outcome.solver_time = next;
             while target_index <= intervals {
+                if cancelled.load(Ordering::Acquire) {
+                    run.outcome.stop(
+                        Termination::Cancelled,
+                        "adaptive observation sampling cancelled",
+                    );
+                    break;
+                }
+
                 let target = if target_index == intervals {
                     end
                 } else {

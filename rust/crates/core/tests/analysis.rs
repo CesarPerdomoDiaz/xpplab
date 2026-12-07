@@ -106,3 +106,93 @@ fn scalar_and_planar_folds_reverse_parameter_direction_and_stability() {
         assert_ne!(points.last().unwrap().equilibrium.stability, "stable");
     }
 }
+#[test]
+fn autonomous_equilibria_ignore_purely_observational_time_dependencies() {
+    // All fixed expressions still evaluate numerically. Autonomy follows the
+    // RHS dependency graph, including nested function calls and fixed references.
+    let e = experiment("stamp(a)=a+t\nh=stamp(x)\nx'=-x\naux q=h\ndone");
+    assert!(!e.model().uses_time());
+    assert_eq!(equilibrium(&e, &[1.], 1e-10).unwrap().stability, "stable");
+    let e = experiment("stamp(a)=a+t\nh=stamp(x)\nf(a)=h+a\nx'=f(x)\ndone");
+    assert!(e.model().uses_time());
+    assert!(equilibrium(&e, &[0.], 1e-10).is_err());
+}
+
+#[test]
+fn continuation_reports_unrepresentable_arclength_and_restores_parameter() {
+    let mut exp = experiment("par mu=1\nx'=mu-x\ninit x=1\ndone");
+    let err = continue_equilibria(&mut exp, "mu", 1e-30, 3, 1e-10).unwrap_err();
+    assert!(err.to_string().contains("cannot advance"));
+    assert_eq!(exp.parameter_values(), &[1.]);
+}
+
+#[test]
+fn grid_budget_counts_nested_calls_in_fixed_expressions() {
+    let mut source = String::from("a0(v)=v+1\n");
+    for i in 1..=5 {
+        let p = i - 1;
+        source.push_str(&format!(
+            "a{i}(v)=a{p}(v)+a{p}(v)+a{p}(v)+a{p}(v)+a{p}(v)\n"
+        ));
+    }
+    source.push_str("f=a5(x)\nx'=f\ny'=0\ndone");
+    let exp = experiment(&source);
+    let err = planar_field(&exp, 0., [0., 1.], [0., 1.], 128).unwrap_err();
+    assert!(err.to_string().contains("work budget"));
+    assert_eq!(
+        planar_field(&exp, 0., [0., 1.], [0., 1.], 1)
+            .unwrap()
+            .vectors
+            .len(),
+        4
+    );
+}
+#[test]
+fn scalar_zero_interval_is_reported_as_unresolved() {
+    let exp = experiment("x'=0\ndone");
+    assert!(scalar_nullcline(&exp, 0., [-1., 1.], 4, 1e-10)
+        .unwrap_err()
+        .to_string()
+        .contains("isolated roots"));
+}
+
+#[test]
+fn observation_work_includes_nested_calls_and_depends_on_sampling() {
+    use std::sync::atomic::AtomicBool;
+    let mut source = String::from("a0(v)=v+1\n");
+    for i in 1..=5 {
+        let p = i - 1;
+        source.push_str(&format!(
+            "a{i}(v)=a{p}(v)+a{p}(v)+a{p}(v)+a{p}(v)+a{p}(v)\n"
+        ));
+    }
+    source.push_str("x'=0\naux q=a5(x)\n@ bound=1000000,maxstor=10000\ndone");
+    let e = experiment(&source);
+    let mut s = e.model().settings();
+    let cancel = AtomicBool::new(false);
+    assert!(e
+        .run_steps(s, 9000, &cancel)
+        .unwrap_err()
+        .to_string()
+        .contains("work limit"));
+    s.nout = 9000;
+    let r = e.run_steps(s, 9000, &cancel).unwrap();
+    assert_eq!(r.trajectory.auxiliary_values, [3125., 3125.]);
+}
+#[test]
+fn discontinuities_and_corners_do_not_report_spurious_equilibrium_stability() {
+    for s in [
+        "x'=if(x>0)then(-1)else(x)\ndone",
+        "x'=-2*x+abs(x)\ndone",
+        "x'=sign(x)*sqrt(abs(x))\ndone",
+    ] {
+        let e = experiment(s);
+        let err = equilibrium(&e, &[0.], 1e-10).unwrap_err();
+        assert!(err.to_string().contains("one-sided derivatives"), "{err}");
+    }
+    let smooth = experiment("x'=x*x\ndone");
+    assert_eq!(
+        equilibrium(&smooth, &[0.], 1e-10).unwrap().stability,
+        "nonhyperbolic_or_unresolved"
+    );
+}

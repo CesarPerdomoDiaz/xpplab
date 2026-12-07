@@ -1,6 +1,6 @@
 # Experimental Rust Edition
 
-XPP Lab Rust Edition can load a deterministic XPPAUT model, evaluate its equations, integrate it with fixed-step RK4 and export a trajectory. It runs from the command line or in a browser worker. The existing native application, Python package and MCP server use the qualified C engine. [Open the experimental browser](https://cesarperdomodiaz.github.io/xpplab/dev/rust-lab/) · [Rust source and development handover](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust)
+XPP Lab offers an experimental Rust backend for selected XPPAUT models. You can run it in the browser without installing anything, use it from the CLI or Python, or select a Rust experiment in the existing desktop. C remains the default. [Open the Rust laboratory](https://cesarperdomodiaz.github.io/xpplab/dev/rust-lab/) · [Scientific coverage and handover](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-ii.md)
 
 ## Why model ownership matters
 
@@ -23,15 +23,45 @@ cargo run --quiet --release -p xpplab-cli -- sweep fixtures/decay.ode --dt 0.007
 
 The example starts at `x=2` and obeys `x'=-rate*x`. At the default rate of 0.5 it reaches approximately 1.21306132 at time 1. The sweep writes results in the order of the four supplied rates. The CLI accepts `--cancel-file PATH` for interruptible runs. The browser has a Cancel button, an execution deadline and a 32 MiB WebAssembly memory ceiling. [Browser build, limits and tests](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust/browser)
 
-Rust callers can also select the native or C backend on a single model snapshot and inspect its declarations or evaluate its vector field. The cross-backend test checks independently calculated derivatives and recovery after a domain error. [Programmatic interface](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust/crates/experiment)
+### Python, MCP and desktop
+
+Download the experimental wheel matching your platform from the **Experimental Rust Python wheels** workflow linked from the review. Install the wheel in a separate Python environment with `python -m pip install path/to/wheel.whl`. When running the package from a source checkout, set `XPPLAB_RUST_CLI` to the absolute path of the release-mode `xpplab-rs` executable. [Experimental builds and test results](https://github.com/CesarPerdomoDiaz/xpplab/pull/340/checks)
+
+```python
+import xpplab as xs
+
+with xs.load(xs.example("kepler.ode"), backend="rust") as model:
+    result = model.run(dt=0.005, total=2)
+    print(result["energy"][-1], result.diagnostics["status"])
+    result.to_csv("kepler.csv")
+```
+
+The Python model supports parameters, initial conditions, RHS evaluation, qualified simulations, local equilibria and CSV export. A stopped simulation raises an engine exception carrying diagnostics and any valid prefix. The MCP tools for describing a model, simulating it and finding local equilibria accept an explicit Rust backend and return replayable Python. The bridge starts a process per calculation. The C/Python default continues to support its full scientific API.
+
+In the desktop, open a saved model and choose **Run → Rust experiment**. The window shows the native backend and allows editing parameters and initial conditions, selecting a method, running or cancelling, plotting time series and phase planes, viewing diagnostics and exporting CSV. Save the session as Python to reproduce the experiment with its source fingerprint and backend. For a local desktop build, put the experimental CLI next to the executable or set `XPPLAB_RUST_CLI` as above. [Desktop acceptance and replay](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/python/check_desktop.py)
+
+The desktop and a saved Python session produced identical CSV bytes for a 65-row oscillator run. An independent egui prototype rendered the same trajectory and accepted keyboard plot selection. The existing renderer remains the integrated route while broader GUI migration is evaluated. [Measured renderer comparison](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/gui/README.md)
 
 ## Scientific coverage
 
-The parser accepts a bounded subset of differential equations, literal parameters and initial conditions, time, arithmetic, selected built-in functions and fixed-step settings. Unsupported syntax produces a diagnostic. Discrete maps, auxiliary and fixed expressions, events, noise, delays, adaptive and stiff solvers, AUTO and the full desktop workflows still use C. The legacy worker exposes a subset of those C operations to Rust, including steady-state AUTO continuation. [Supported operations and migration gates](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/architecture.md)
+The native parser accepts 65 of 206 original models (31.6%), including 20 of the 25 classics. The 38 additions include the 49-state heat equation, Hodgkin–Huxley, Kepler, Chua, and the Hénon and logistic maps. Fixed expressions are recalculated at each integration stage. Auxiliary columns preserve source order. The language includes bounded indexed equations and nested nonrecursive functions. Unsupported constructs produce explicit diagnostics. [Model-by-model inventory](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/language-inventory.json)
 
-Seven cases exercised the native slice on Windows against the development C engine and stock XPPAUT 8.0 and 8.4.2. They included exponential decay, logistic growth, a driven polynomial, both harmonic and damped oscillators, Lorenz and 16 coupled diffusion sites. At step 1/128 over one time unit, all 903 Rust rows reproduced the C trajectory bytes after rounding to the binary32 precision used for C storage. Both stock programs matched within the precision of their text exports. Six closed-form solutions gave a largest absolute Rust error of 6.0 × 10⁻¹¹. The Lorenz comparison covers the stated time interval. [Differential test](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/compare.py)
+All 65 passed short-run C comparisons. Eleven fixtures produced 9,291 rows against Rust, the API 30 C engine and stock XPPAUT 8.0 and 8.4.2, including 8,001 map observations. Rust matched C at its binary32 storage precision. The stock output was checked at its printed precision. Euler, modified Euler, RK4 and discrete maps have reference and analytic controls. The separately named adaptive BS3(2) solver was checked against SciPy DOP853. The native scalar and planar Newton workflow reports residuals, Jacobian estimates, eigenvalues and local stability. C AUTO provides the production continuation workflows. [Numerical methods](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/integrators.md) · [Four-engine receipt](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/cycle-ii-windows.json)
 
-The CLI also inspected 206 original files across the classics gallery and the two top-level XPPAUT model collections. It accepted 14 of 25 classics, eight of 153 files under `ode/`, and five of 28 under `tstauto/`. All 27 accepted files matched the development C engine in declaration order, defaults, sampled derivatives and 33-row short trajectories at step 1/256. These runs exercise the differential equations in the AUTO examples. Continuation requires its own scientific tests. [Shipped-file results](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/windows-four-engines.json)
+An isolated stiff-solver study identified a tolerance-ordering issue in the existing C CVODE route. Its public `TOL` reaches the solver as absolute tolerance and `ATOL` as relative tolerance. On a long Robertson kinetics run one loose pair of public settings reported completion even though a concentration had become negative. The study distinguishes public settings from matched internal tolerances and records the results for both engines. [Reproduction and numerical evidence](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/stiff/README.md)
+
+The browser supports parameter overrides, time-series and phase-plane plots, scalar-map cobwebs, local equilibria and a fixed-step refinement check. **Compare with C** runs a shared source through both workers and reports the measured discrepancy and timings. For direct comparison, supply parameter values in the source and use the shared RK4 or discrete-map subset. The experiment JSON downloads the source, inputs and observations.
+
+## Coupled-system benchmarks
+
+Median time per 32-state simulation on the same eight-core Ryzen 7 8840HS was measured after model loading. Five timed samples followed a warm-up. All compared output cells were qualified first.
+
+| Workload | C interpreter | Compiled C evaluator | Rust |
+| --- | ---: | ---: | ---: |
+| Reaction–diffusion, 300 RK4 steps | 2.79 ms | 0.48 ms | 1.88 ms |
+| Forced chain with a user function, 300 RK4 steps | 5.13 ms | 1.40 ms | 3.88 ms |
+
+The compiled evaluator was fastest on both eligible models. For a 16-case reaction–diffusion sweep, eight prepared C processes took 112 ms and eight Rust threads took 95 ms. Each trajectory had 4,097 observations. The serial medians were 502 and 380 ms. These timings include the particular solver, evaluator and data representations. [Hardware, dispersion, private memory and raw measurements](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/bench/cycle-ii.md)
 
 ## What the first benchmarks measured
 
@@ -46,4 +76,4 @@ On a Windows Ryzen 7 8840HS with eight physical cores, each Lorenz sweep ran 64 
 
 The eight-instance figures are peak working sets. Rust shares the compiled model and C loads eight independent libraries. The sweep measurements include the interpreter, integrator and trajectory storage. Across the two programs these differ in representation and entry costs. Compiler choice, storage precision and the breadth of the engines also differ. These results support shared immutable models for repeated small simulations. They give no speed estimate for stiff solvers or AUTO. [Full methodology and raw samples](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust/bench)
 
-The next scientific steps are fixed expressions and user functions, then maps and event timing. Each extension needs an independently checkable oracle. AUTO stays on the qualified C path while restart behavior, branch geometry and stability are compared in physical coordinates. Desktop migration starts with replayable engine operations and scientific plotting acceptance. [Development roadmap](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/architecture.md)
+The next stages cover more original model-language constructs, source-level event and delay support, stiff integration and wider scientific and desktop qualification. [Migration priorities and feature matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-ii.md)

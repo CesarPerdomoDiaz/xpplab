@@ -463,13 +463,17 @@ impl Model {
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
         let mut fixed_cost = 0;
+        let mut time_dependent_fixed = 0_u64;
         for (i, program) in fixed.iter().enumerate() {
             let s = cost(program);
-            if s.fixed_needed > i {
+            if s.fixed_mask >> i != 0 {
                 return Err(Error::new(
                     "fixed expression depends on itself or a later fixed declaration",
                 )
                 .at(builder.fixed[i].0));
+            }
+            if s.time || s.fixed_mask & time_dependent_fixed != 0 {
+                time_dependent_fixed |= 1_u64 << i;
             }
             fixed_cost += s.cost;
         }
@@ -480,11 +484,17 @@ impl Model {
         } else {
             fixed_cost + aux.iter().map(|p| cost(p).cost).sum::<usize>()
         };
-        let uses_time = equations
-            .iter()
-            .chain(&fixed)
-            .chain(&functions)
-            .any(|p| p.iter().any(|op| matches!(op, Op::Time)));
+        if instructions_per_rhs.max(instructions_per_aux) as u64
+            > crate::simulation::MAX_INSTRUCTIONS
+        {
+            return Err(Error::new(
+                "one compiled evaluation exceeds the expression work limit",
+            ));
+        }
+        let uses_time = equations.iter().any(|program| {
+            let summary = cost(program);
+            summary.time || summary.fixed_mask & time_dependent_fixed != 0
+        });
         Ok(Self {
             states: builder.states,
             parameters: builder.parameters,

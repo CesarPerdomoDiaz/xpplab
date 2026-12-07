@@ -6,7 +6,7 @@ use std::sync::{
 
 const MAX_STEPS: usize = 1_000_000;
 const MAX_OUTPUT_VALUES: usize = 4_000_000; // Includes time, at most 32 MB of f64 samples.
-const MAX_INSTRUCTIONS: u64 = 128_000_000;
+pub(crate) const MAX_INSTRUCTIONS: u64 = 128_000_000;
 
 /// Number of intervals to cover a duration, shortening the last step. Decimal
 /// grid specifications can divide one ulp above an integer.

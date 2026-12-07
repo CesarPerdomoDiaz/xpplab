@@ -10,6 +10,8 @@ The [development handover](docs/development/handover.md) identifies the
 published release, the qualified development source and its test results.
 The [project vision](docs/vision.md) describes the longer-term goals.
 
+The experimental Rust route has its own [measured feature-parity matrix and migration priorities](rust/cycle-ii.md). C remains the reference and the default for the maintained application.
+
 ## Release boundary and development milestones
 
 The original 0.3.0 candidate `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`

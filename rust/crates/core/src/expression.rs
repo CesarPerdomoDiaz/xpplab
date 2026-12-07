@@ -348,7 +348,8 @@ pub(crate) struct Workspace {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Summary {
     pub cost: usize,
-    pub fixed_needed: usize,
+    pub fixed_mask: u64,
+    pub time: bool,
     depth: usize,
 }
 
@@ -362,10 +363,12 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
             Op::Call(i, _) => {
                 let child = functions[i];
                 result.cost += child.cost;
-                result.fixed_needed = result.fixed_needed.max(child.fixed_needed);
+                result.fixed_mask |= child.fixed_mask;
+                result.time |= child.time;
                 result.depth = result.depth.max(child.depth + 1);
             }
-            Op::Fixed(i) => result.fixed_needed = result.fixed_needed.max(i + 1),
+            Op::Fixed(i) => result.fixed_mask |= 1_u64 << i,
+            Op::Time => result.time = true,
             _ => {}
         }
     }

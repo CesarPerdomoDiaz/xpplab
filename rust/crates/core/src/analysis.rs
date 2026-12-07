@@ -5,6 +5,28 @@ use crate::{Error, Experiment};
 pub mod branch;
 pub mod field;
 
+// Cap work across the whole operation, including Jacobian perturbations,
+// Newton line searches and every point of a continuation.
+struct RhsBudget {
+    calls: u64,
+}
+
+impl RhsBudget {
+    fn new(exp: &Experiment) -> Self {
+        Self {
+            calls: crate::simulation::MAX_INSTRUCTIONS
+                / exp.model().instructions_per_rhs.max(1) as u64,
+        }
+    }
+    fn eval(&mut self, exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<f64>, Error> {
+        self.calls = self
+            .calls
+            .checked_sub(1)
+            .ok_or_else(|| Error::new("analysis RHS work budget exceeded"))?;
+        exp.rhs(time, state)
+    }
+}
+
 #[derive(Debug)]
 pub struct Equilibrium {
     pub state: Vec<f64>,
@@ -28,7 +50,8 @@ pub fn jacobian(exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<Vec<f6
             "Jacobian needs one finite time and a complete state",
         ));
     }
-    differences(state, &mut |x| exp.rhs(time, x))
+    let mut budget = RhsBudget::new(exp);
+    differences(state, &mut |x| budget.eval(exp, time, x))
 }
 
 fn differences(
@@ -181,9 +204,76 @@ fn spectrum(j: &[Vec<f64>]) -> Result<Vec<(f64, f64)>, Error> {
     Ok(eig)
 }
 
+// A centered slope across a jump can give a large eigenvalue with the
+// opposite stability from either side. Check convergence of one-sided slopes
+// at two scales before certifying a local linearization.
+fn equilibrium_jacobian(
+    exp: &Experiment,
+    time: f64,
+    state: &[f64],
+    budget: &mut RhsBudget,
+) -> Result<Vec<Vec<f64>>, Error> {
+    let n = state.len();
+    let center = budget.eval(exp, time, state)?;
+    let mut jac = vec![vec![0.; n]; n];
+    for (j, &x) in state.iter().enumerate() {
+        let h = f64::EPSILON.cbrt() * x.abs().max(1.);
+        let mut slopes = |step: f64| -> Result<Vec<(f64, f64, f64)>, Error> {
+            let mut probe = state.to_vec();
+            probe[j] = x + step;
+            let right_width = probe[j] - x;
+            let upper = budget.eval(exp, time, &probe)?;
+            probe[j] = x - step;
+            let left_width = x - probe[j];
+            let lower = budget.eval(exp, time, &probe)?;
+            Ok((0..n)
+                .map(|i| {
+                    let right = (upper[i] - center[i]) / right_width;
+                    let left = (center[i] - lower[i]) / left_width;
+                    let noise = (32.
+                        * f64::EPSILON
+                        * center[i].abs().max(upper[i].abs()).max(lower[i].abs()))
+                        / left_width.min(right_width);
+                    (left, right, noise)
+                })
+                .collect())
+        };
+        let coarse = slopes(h)?;
+        let fine = slopes(h * 0.5)?;
+        for i in 0..n {
+            let (l, r, r0) = coarse[i];
+            let (ll, rr, r1) = fine[i];
+            let outer = 0.5 * l + 0.5 * r;
+            let inner = 0.5 * ll + 0.5 * rr;
+            let scale = l.abs().max(r.abs()).max(ll.abs()).max(rr.abs());
+            let allowance = 1e-4 * scale + 64. * f64::EPSILON.cbrt().powi(2) + r0 + r1;
+            let gap = (l - r).abs();
+            if ![outer, inner, allowance, gap].iter().all(|v| v.is_finite())
+                || (ll - rr).abs() > 0.75 * gap + allowance
+                || (inner - outer).abs() > 0.05 * scale + allowance
+            {
+                return Err(Error::new(
+                    "one-sided derivatives do not resolve an equilibrium Jacobian",
+                ));
+            }
+            jac[i][j] = inner;
+        }
+    }
+    Ok(jac)
+}
+
 /// Local Newton search. A small residual alone does not establish uniqueness.
 /// For time-dependent fields a stationary point at one instant is insufficient.
 pub fn equilibrium(exp: &Experiment, seed: &[f64], tol: f64) -> Result<Equilibrium, Error> {
+    equilibrium_with_budget(exp, seed, tol, &mut RhsBudget::new(exp))
+}
+
+fn equilibrium_with_budget(
+    exp: &Experiment,
+    seed: &[f64],
+    tol: f64,
+    budget: &mut RhsBudget,
+) -> Result<Equilibrium, Error> {
     if !(1..=2).contains(&seed.len()) || seed.len() != exp.initial_values().len() {
         return Err(Error::new("equilibrium supports one or two states"));
     }
@@ -193,8 +283,9 @@ pub fn equilibrium(exp: &Experiment, seed: &[f64], tol: f64) -> Result<Equilibri
         ));
     }
     let time = exp.model().settings().t0;
-    let (state, residual, iterations) = newton(seed.to_vec(), tol, &mut |x| exp.rhs(time, x))?;
-    let jacobian = jacobian(exp, time, &state)?;
+    let (state, residual, iterations) =
+        newton(seed.to_vec(), tol, &mut |x| budget.eval(exp, time, x))?;
+    let jacobian = equilibrium_jacobian(exp, time, &state, budget)?;
     let eigenvalues = spectrum(&jacobian)?;
     // Near the imaginary axis finite differences cannot certify hyperbolicity.
     let scale = jacobian.iter().map(|r| norm(r)).fold(1.0_f64, f64::max);

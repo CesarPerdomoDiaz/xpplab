@@ -1,5 +1,5 @@
 //! Fixed-arclength continuation of regular scalar and planar equilibrium branches.
-use super::{differences, equilibrium, newton, norm, Error, Experiment};
+use super::{differences, equilibrium_with_budget, newton, norm, Error, Experiment, RhsBudget};
 
 #[derive(Debug)]
 pub struct BranchPoint {
@@ -42,7 +42,8 @@ fn trace(
     steps: usize,
     tol: f64,
 ) -> Result<Vec<BranchPoint>, Error> {
-    let first = equilibrium(exp, exp.initial_values(), tol)?;
+    let mut budget = RhsBudget::new(exp);
+    let first = equilibrium_with_budget(exp, exp.initial_values(), tol, &mut budget)?;
     let n = first.state.len();
     let time = exp.model().settings().t0;
     let mut z = first.state.clone();
@@ -58,7 +59,7 @@ fn trace(
         // The extra row is zero and used only to size the rectangular derivative.
         let mut f = |point: &[f64]| {
             exp.set_parameter(parameter, point[n])?;
-            let mut field = exp.rhs(time, &point[..n])?;
+            let mut field = budget.eval(exp, time, &point[..n])?;
             field.push(0.0);
             Ok(field)
         };
@@ -112,8 +113,19 @@ fn trace(
             Ok(r)
         })
         .map_err(|e| Error::new(format!("continuation step {step}: {e}")))?;
+        let progress: f64 = corrected
+            .iter()
+            .zip(&z)
+            .zip(&tangent)
+            .map(|((next, old), dir)| (next - old) * dir)
+            .sum();
+        if !progress.is_finite() || progress <= 0. {
+            return Err(Error::new(format!(
+                "arclength cannot advance at step {step}"
+            )));
+        }
         exp.set_parameter(parameter, corrected[n])?;
-        let eq = equilibrium(exp, &corrected[..n], tol)?;
+        let eq = equilibrium_with_budget(exp, &corrected[..n], tol, &mut budget)?;
         branch.push(BranchPoint {
             parameter: corrected[n],
             equilibrium: eq,

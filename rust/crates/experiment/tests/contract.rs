@@ -26,6 +26,31 @@ fn explicit_native_selection_and_finite_rhs_contract() {
 }
 
 #[test]
+fn native_deadline_and_caller_cancellation_have_distinct_reasons() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+    use xpplab_experiment::Status;
+
+    let source = "x'=-x\ninit x=1\n@ total=1,dt=.000001,nout=1000\ndone";
+    let mut model = Experiment::from_source(Backend::Native, source).unwrap();
+    let flag = AtomicBool::new(false);
+    let run = model
+        .run_with_deadline(&flag, Some(Instant::now() + Duration::from_millis(5)))
+        .unwrap();
+    assert_eq!(run.status, Status::Deadline);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(5));
+            flag.store(true, Ordering::Release);
+        });
+        let run = model
+            .run_with_deadline(&flag, Some(Instant::now() + Duration::from_secs(30)))
+            .unwrap();
+        assert_eq!(run.status, Status::Cancelled);
+    });
+}
+
+#[test]
 fn legacy_selection_requires_absolute_worker_paths_before_launching() {
     let legacy = Backend::Legacy {
         worker: Path::new("unused"),
@@ -39,6 +64,32 @@ fn legacy_selection_requires_absolute_worker_paths_before_launching() {
         Experiment::from_source(legacy, SOURCE),
         Err(Error::Contract(_))
     ));
+}
+
+#[test]
+#[ignore = "requires XPPLAB_RUST_ENGINE and XPPLAB_RUST_WORKER"]
+fn legacy_only_reports_selected_auxiliaries_in_output_order() {
+    let worker = PathBuf::from(std::env::var_os("XPPLAB_RUST_WORKER").unwrap());
+    let library = PathBuf::from(std::env::var_os("XPPLAB_RUST_ENGINE").unwrap());
+    let backend = Backend::Legacy {
+        worker: &worker,
+        library: &library,
+    };
+    let source = "x'=1\ny'=0\naux first=x+1\naux second=x+2\naux hidden=y\nonly second,x,first\n@ total=1,dt=.5\ndone";
+    let mut model = Experiment::from_source(backend, source).unwrap();
+    assert_eq!(model.auxiliaries(), ["second", "first"]);
+    let run = model
+        .run(&std::sync::atomic::AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(run.auxiliaries, ["second", "first"]);
+    let names: Vec<_> = run
+        .trajectory
+        .columns
+        .iter()
+        .map(|c| c.name.to_ascii_lowercase())
+        .collect();
+    assert_eq!(names, ["second", "x", "first"]);
+    assert_eq!(run.trajectory.columns[0].values, [2., 2.5, 3.]);
 }
 
 #[test]

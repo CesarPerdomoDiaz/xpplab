@@ -301,11 +301,14 @@ impl Experiment {
                 }
                 let states = c_declarations(&mut engine, NameList::Variables)?;
                 let parameters = c_declarations(&mut engine, NameList::Parameters)?;
+                let state_names: std::collections::HashSet<_> =
+                    states.iter().map(|state| state.name.as_str()).collect();
+                // ONLY can omit time or a state and can reorder exported columns.
                 let auxiliaries = engine
                     .names(NameList::Columns)?
                     .into_iter()
-                    .skip(1 + states.len())
                     .map(|n| n.to_ascii_lowercase())
+                    .filter(|n| n != "t" && !state_names.contains(n.as_str()))
                     .collect();
                 let method = engine.get("METH")?;
                 if !method.is_finite()
@@ -421,39 +424,50 @@ impl Experiment {
                 let settings = engine.model().settings();
                 result.settings = EffectiveSettings::Native(settings);
                 result.precision = Precision::Binary64;
-                let output = if let Some(limit) = deadline {
-                    let stopped = AtomicBool::new(
-                        cancelled.load(Ordering::Acquire) || Instant::now() >= limit,
-                    );
+                let already_cancelled = cancelled.load(Ordering::Acquire);
+                if already_cancelled || deadline.is_some_and(|d| Instant::now() >= d) {
+                    result.status = if already_cancelled {
+                        Status::Cancelled
+                    } else {
+                        Status::Deadline
+                    };
+                    result.executed_backend = None;
+                    result.requested_end = Some(settings.t0 + settings.total.copysign(settings.dt));
+                    result.message = Some("interrupted before dispatch".into());
+                    return Ok(result);
+                }
+                let (output, timed_out) = if let Some(limit) = deadline {
+                    let stopped = AtomicBool::new(false);
                     std::thread::scope(|scope| -> Result<_, Error> {
                         let (done, wait) = std::sync::mpsc::channel::<()>();
                         let flag = &stopped;
                         let watch =
                             std::thread::Builder::new().spawn_scoped(scope, move || loop {
-                                if cancelled.load(Ordering::Acquire) || Instant::now() >= limit {
+                                if cancelled.load(Ordering::Acquire) {
                                     flag.store(true, Ordering::Release);
-                                    break;
+                                    break false;
+                                }
+                                let remaining = limit.saturating_duration_since(Instant::now());
+                                if remaining.is_zero() {
+                                    flag.store(true, Ordering::Release);
+                                    break true;
                                 }
                                 if !matches!(
-                                    wait.recv_timeout(
-                                        limit
-                                            .saturating_duration_since(Instant::now())
-                                            .min(Duration::from_millis(5))
-                                    ),
+                                    wait.recv_timeout(remaining.min(Duration::from_millis(5))),
                                     Err(std::sync::mpsc::RecvTimeoutError::Timeout)
                                 ) {
-                                    break;
+                                    break false;
                                 }
                             })?;
                         let run = engine.run(settings, &stopped);
                         let _ = done.send(());
-                        watch
+                        let timed_out = watch
                             .join()
                             .map_err(|_| Error::Contract("native deadline supervisor failed"))?;
-                        Ok(run?)
+                        Ok((run?, timed_out))
                     })?
                 } else {
-                    engine.run(settings, cancelled)?
+                    (engine.run(settings, cancelled)?, false)
                 };
                 result.requested_end = Some(output.requested_end);
                 result.solver_time = Some(output.solver_time);
@@ -465,9 +479,7 @@ impl Experiment {
                     T::Bound => Status::Bound,
                     T::NumericalFailure => Status::NumericalFailure,
                     T::StorageLimit => Status::StorageLimit,
-                    T::Cancelled if deadline.is_some_and(|d| Instant::now() >= d) => {
-                        Status::Deadline
-                    }
+                    T::Cancelled if timed_out => Status::Deadline,
                     T::Cancelled => Status::Cancelled,
                 };
                 let tr = output.trajectory;
@@ -604,5 +616,33 @@ mod tests {
         drop(snapshot);
         assert!(!path.parent().unwrap().exists());
         assert!(other.path().is_file());
+    }
+
+    #[test]
+    #[ignore = "requires XPPLAB_RUST_ENGINE and XPPLAB_RUST_WORKER"]
+    fn c_file_model_resolves_its_relative_include() {
+        let worker = PathBuf::from(std::env::var_os("XPPLAB_RUST_WORKER").unwrap());
+        let library = PathBuf::from(std::env::var_os("XPPLAB_RUST_ENGINE").unwrap());
+        let source = "# relative include\n#include odepars.inc\nx'=gain\n@ dt=.1,total=.2\ndone\n";
+        let snapshot = PrivateSource::create(source).unwrap();
+        fs::write(snapshot.0.join("odepars.inc"), "par gain=3\n").unwrap();
+        let mut model = Experiment::from_path(
+            Backend::Legacy {
+                worker: &worker,
+                library: &library,
+            },
+            snapshot.path(),
+        )
+        .unwrap();
+        assert_eq!(model.parameters()[0].default, 3.0);
+        let run = model.run(&AtomicBool::new(false)).unwrap();
+        assert_eq!(run.status, Status::Completed);
+        assert_eq!(run.source_path, Some(snapshot.path()));
+        assert_eq!(
+            run.source_fingerprint,
+            xpplab_core::source_fingerprint(source.as_bytes())
+        );
+        assert_eq!(run.requested_method, MethodRequest::LegacyId(3));
+        assert_eq!(run.trajectory.columns[1].values[2], f64::from(0.6_f32));
     }
 }

@@ -1,4 +1,4 @@
-import { scalarModel } from "./continuation-scalar.mjs";
+import { importedModel, isImported } from "./continuation-scalar.mjs";
 
 // The same catalogue bounds both the page controls and worker requests.
 export const lessons = Object.freeze({
@@ -25,13 +25,20 @@ export const lessons = Object.freeze({
     },
 });
 
+function canStartPeriodic(settings, model) {
+    if (!isImported(settings.model)) return settings.model !== "saddle_node";
+    return Boolean(model.periodicParameter && settings.parameter === model.periodicParameter &&
+        model.values[settings.parameter] < 0 && settings.step > 0 &&
+        settings.lower >= -1 && settings.upper > 0 && settings.upper <= 1);
+}
+
 export function validateRequest(input) {
-    if (!input || (!Object.hasOwn(lessons, input.model) && input.model !== "scalar")) throw Error("Choose a supported lesson.");
-    const scalar = input.model === "scalar";
+    if (!input || (!Object.hasOwn(lessons, input.model) && !isImported(input.model))) throw Error("Choose a supported lesson.");
+    const imported = isImported(input.model);
     const keys = ["model", "parameter", "seed", "limit", "step", "hopf", "doubling"];
-    if (scalar) keys.push("source", "lower", "upper");
+    if (imported) keys.push("source", "lower", "upper");
     if (!Object.keys(input).every(key => keys.includes(key))) throw Error("Unsupported continuation option.");
-    const lesson = scalar ? scalarModel(input.source) : lessons[input.model];
+    const lesson = imported ? importedModel(input.source, input.model) : lessons[input.model];
     if (!lesson.parameters.includes(input.parameter) || !Number.isInteger(input.seed) ||
         input.seed < 0 || input.seed >= (lesson.seeds?.length ?? 1)) throw Error("Invalid starting equilibrium or parameter.");
     if (!Number.isInteger(input.limit) || input.limit < 8 || input.limit > lesson.max) throw Error("Point limit is outside the lesson range.");
@@ -39,18 +46,19 @@ export function validateRequest(input) {
     for (const label of [input.hopf, input.doubling]) {
         if (!Number.isInteger(label) || label < 0 || label > 3 * lesson.max) throw Error("Invalid restart label.");
     }
-    if (scalar && !(Number.isFinite(input.lower) && Number.isFinite(input.upper) &&
+    if (imported && !(Number.isFinite(input.lower) && Number.isFinite(input.upper) &&
         -1000 <= input.lower && input.lower < input.upper && input.upper <= 1000 &&
         input.lower <= lesson.values[input.parameter] && lesson.values[input.parameter] <= input.upper))
         throw Error("Use increasing bounds within ±1000 that contain the starting parameter.");
-    if (input.hopf && (input.model === "saddle_node" || scalar) ||
+    if (input.hopf && !canStartPeriodic(input, lesson) ||
         input.doubling && (!input.hopf || input.model !== "period_doubling")) throw Error("Unsupported restart for this lesson.");
     return lesson;
 }
 
-export function restart(point, points, settings) {
+export function restart(point, points, settings, model) {
     if (!point?.label) return null;
-    if (point.type === "HB" && !point.periodic && !settings.hopf && !["saddle_node", "scalar"].includes(settings.model) &&
+    if (point.type === "HB" && !point.periodic && !settings.hopf && canStartPeriodic(settings, model) &&
+        (settings.model !== "planar" || (Math.abs(point.parameter) < 1e-5 && point.high.every(v => Math.abs(v) < 1e-5))) &&
         points.find(p => p.type === "HB" && !p.periodic)?.label === point.label) return "hopf";
     if (point.type === "PD" && point.periodic && settings.model === "period_doubling" &&
         settings.hopf && !settings.doubling && points.find(p => p.type === "PD" && p.periodic)?.label === point.label) return "doubling";

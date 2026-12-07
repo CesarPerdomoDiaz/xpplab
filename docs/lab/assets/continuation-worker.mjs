@@ -1,6 +1,6 @@
 import createAuto from "./lab_auto.mjs";
 import { restart, validateRequest } from "./continuation-models.mjs";
-import { scalarNumerics } from "./continuation-scalar.mjs";
+import { isImported, importNumerics } from "./continuation-scalar.mjs";
 
 self.onmessage = async ({ data }) => {
     try {
@@ -23,9 +23,9 @@ self.onmessage = async ({ data }) => {
         if (!buffer) throw Error("Could not allocate the continuation buffer.");
         const read = (address, count) => Array.from(engine.HEAPF64.subarray(address / 8, address / 8 + count));
         const file = "/" + data.model + ".ode";
-        const scalar = data.model === "scalar";
-        if (scalar) engine.FS.writeFile(file, lesson.engineSource);
-        const source = scalar ? data.source : engine.FS.readFile(file, { encoding: "utf8" });
+        const imported = isImported(data.model);
+        if (imported) engine.FS.writeFile(file, lesson.engineSource);
+        const source = imported ? data.source : engine.FS.readFile(file, { encoding: "utf8" });
         engine.FS.mkdir("/run");
         engine.FS.chdir("/run");
         checked("xppe_load", ["string", "number", "number"], [file, 0, 0]);
@@ -45,11 +45,11 @@ self.onmessage = async ({ data }) => {
         checked("xppe_equilibrium", ["number", "number", "number"], [buffer, real, imaginary]);
         const equilibrium = { state: read(buffer, dimension), real: read(real, dimension), imag: read(imaginary, dimension) };
         if (!Object.values(equilibrium).flat().every(Number.isFinite)) throw Error("Newton returned a nonfinite equilibrium or spectrum.");
-        if (scalar) {
+        if (imported) {
             checked("xppe_rhs", ["number", "number", "number"], [0, buffer, real]);
-            equilibrium.residual = Math.abs(read(real, 1)[0]);
+            equilibrium.residual = Math.max(...read(real, dimension).map(Math.abs));
             if (!(equilibrium.residual <= 1e-7)) throw Error("Newton residual exceeds 1e-7. Change the initial state.");
-            for (const [key, value] of Object.entries(scalarNumerics(data)))
+            for (const [key, value] of Object.entries(importNumerics(data)))
                 checked("xppe_auto_set", ["string", "number"], [key, value]);
         }
         lesson.variables.forEach((name, i) => checked("xppe_set_number", ["string", "number"], [name, equilibrium.state[i]]));
@@ -90,7 +90,7 @@ self.onmessage = async ({ data }) => {
         for (const [stage, action] of [["hopf", "p"], ["doubling", "d"]]) {
             if (!data[stage]) continue;
             const source = points.find(point => point.label === data[stage]);
-            if (restart(source, points, replay) !== stage) throw Error("Selected restart is unavailable on this branch.");
+            if (restart(source, points, replay, lesson) !== stage) throw Error("Selected restart is unavailable on this branch.");
             checked("xppe_auto_grab", ["number"], [source.label]);
             run(action);
             replay[stage] = source.label;

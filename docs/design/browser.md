@@ -175,8 +175,8 @@ offers only the selected model's qualified parameters, seeds and restarts.
 Each computation starts a fresh worker with an in-memory filesystem and a
 128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
 with their original settings and validates the selected label and point
-type. The worker accepts the five bundled lessons and one-dimensional
-autonomous polynomial models through a restricted declaration reader. It checks
+type. The worker accepts the five bundled lessons and autonomous scalar
+and planar polynomial models through a restricted declaration reader. It checks
 the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
 
@@ -192,6 +192,46 @@ within $10^{-5}$ of unit modulus is displayed as marginal when no other
 mode is clearly unstable. The cycle classification excludes the neutral
 phase multiplier. Download the raw spectra
 and inspect neighboring samples when a classification is sensitive.
+
+### Imported planar equilibria and radial Hopf orbits
+
+Select **Your planar model** in the [bifurcation laboratory](../lab/continuation.md?lesson=planar).
+Give two distinct state equations and one initial value per state. Each
+equation can reference both states and up to four declared parameters.
+The worker reconstructs the numerical source after applying the same
+4 KiB, line, token and nesting limits as the scalar reader. It checks all
+components of the Newton residual using the infinity norm, with a threshold
+of 1e−7. Select an equilibrium sample to inspect its measured AUTO
+spectrum. The initial sample shows the independently computed Newton
+eigenvalues in the starting-equilibrium summary.
+
+Periodic restart is qualified for the displayed radial cubic family,
+
+```text
+par mu=-.12,k=2
+x'=(mu-(x^2+y^2))*x-k*y
+y'=k*x+(mu-(x^2+y^2))*y
+init x=.05,y=.03
+done
+```
+
+The growth parameter crosses zero from below. The first Hopf point must be
+at the origin within 1e−5. Positive frequency is restricted to 0.5–3,
+and continuation bounds to [−1, 1]. Keep the displayed ordering of terms
+and powers for periodic restart. State and parameter names may be changed
+within the grammar. AUTO uses 40 collocation intervals with four points
+each. At positive growth the radius is sqrt(mu), the period is 2π/k
+and the transverse multiplier is exp(−2 mu × period). The exported
+orbit records physical time and coordinates. AUTO stops after an accepted step crosses a parameter bound, so the endpoint can lie slightly beyond it. A saved analysis replays
+the equilibrium branch, Hopf restart and numerical settings in order.
+
+The browser controls also exercise a damped mechanical fold with
+q′=v and v′=a+(q−b)²−kv. At the fold, q=b and a=0. The stable
+lower root becomes a saddle on the upper branch. On the Van der Pol
+family the origin's eigenvalues cross the imaginary axis at zero
+damping, where the system is a center. AUTO can label that crossing
+HB. The interface offers its equilibrium spectra, and the radial
+family supplies the qualified periodic restart.
 
 ### Import and reproduce a scalar analysis
 

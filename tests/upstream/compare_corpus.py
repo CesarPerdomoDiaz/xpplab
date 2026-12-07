@@ -137,6 +137,8 @@ def verify(report, only):
                 allowed.update(("different", "within-tolerance"))
             if comparison["result"] not in allowed:
                 failures.append(f"{key} {pair}: {comparison}")
+        if key == "canonical/gb_wnet" and not model["runs"]["embedded"].get("zero_initial_event"):
+            failures.append(f"{key}: embedded initial event record must be all zero")
         if os.name == "nt" and reference["status"] == "ok":
             if model["runs"]["embedded"].get("numeric_sha256") != reference["sha256"]:
                 failures.append(f"{key}: embedded Windows output differs from the historical golden")
@@ -166,6 +168,9 @@ def main():
         data = {e: capture(exe, model, args.out / "raw" / key / e,
                            EMBEDDED_STOPS.get(key) if e == "embedded" else None)
                 for e, exe in executables.items()}
+        if key == "canonical/gb_wnet":
+            record, rows = data["embedded"]
+            record["zero_initial_event"] = bool(rows and rows[0] == [0, 0, 1000, 2000, 0, 0, 0, 0, 0])
         outcomes = {}
         for a, b in itertools.combinations(engines, 2):
             name = f"{a}..{b}"

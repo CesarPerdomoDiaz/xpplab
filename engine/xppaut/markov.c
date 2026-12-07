@@ -469,7 +469,11 @@ void one_gill_step(int meth,int nrxn,int *rxn,double *v)
       r[i]=get_ivar(rxn[i]);
       rate+=r[i];
     }
-    if(rate<=0.0)return;
+    if(rate<=0.0){
+      /* XPP Lab fix: without a firing, no increment is added to the event clock. */
+      v[0]=0.0;
+      return;
+    }
     /* plintf("rate=%g \n",rate); */
     v[0]=-log(ndrand48())/rate; /* next step */
     test=rate*ndrand48();

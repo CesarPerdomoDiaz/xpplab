@@ -1065,7 +1065,9 @@ int add_spec_fun(name,rhs)
     my_net[ind].root=ivar2;
     my_net[ind].n=ivar2+1;
     my_net[ind].ncon=-1;
-    my_net[ind].values=(double *)malloc((ivar2+2)*sizeof(double));
+    /* XPP Lab fix: before any draw, no waiting increment or firing exists. */
+    my_net[ind].values=(double *)calloc(ivar2+2,sizeof(double));
+    if(my_net[ind].values==NULL)return 0;
     plintf("Added gillespie chain with %d reactions \n",ivar2);
     return 1;
 
@@ -1140,6 +1142,15 @@ int is_network(s)
   return 0;
 }
   
+
+/* XPP Lab fix: a new trajectory has no previous Gillespie event. */
+void reset_gill_events(void)
+{
+  int i;
+  for(i=0;i<n_network;i++)
+    if(my_net[i].type==GILLTYPE)
+      init_net(my_net[i].values,my_net[i].n);
+}
 
 void eval_all_nets()
 {

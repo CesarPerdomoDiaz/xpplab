@@ -1,5 +1,202 @@
 # Development handover
 
+## Scientific integration and reviewer handover, 7 December 2026
+
+Review the merged development source at
+`08344fcae328306867c4e6b5f0a95a534ba71d7b`, tree
+`d1816bc738c88c0c34428d16581b76aa08e892c1`. PRs #309 through #334
+are merged. The Windows build passed 1,457 Python tests,
+28 applicable native CTests and 58 exact desktop replays. The public
+release is 0.2.0. Maintainer review of the frozen API 26 candidate
+continues separately.
+[Merged source](https://github.com/CesarPerdomoDiaz/xpplab/tree/08344fcae328306867c4e6b5f0a95a534ba71d7b) ·
+[Reviewer follow-up and deployment receipts](https://github.com/CesarPerdomoDiaz/xpplab/pull/299)
+
+The starting point was `e24951968eb1732b7e8bb3559a5ed92124cae7d8`. The Limit Cyclist’s intervening model-load checks had already landed when this review resumed. Their original model contributions are retained in the integrated history. The data-analysis, Spanish lesson and model decisions address proposals #301, #302, #303, #305 and #306. [Combined review](https://github.com/CesarPerdomoDiaz/xpplab/pull/331)
+
+The combined scientific work merged into main at
+`f330df8538bdf9b7dd9d2fe91322ade1738a5504`. Its Git tree is identical
+to the head that passed all 16 integration checks. GitHub could not
+construct a merge across the overlapping PR histories. A normal local
+two-parent merge preserved every contributor commit and produced the
+verified tree before main was fast-forwarded. GitHub recorded the
+integration and its remaining constituent PRs as merged.
+[Integration merge](https://github.com/CesarPerdomoDiaz/xpplab/commit/f330df8538bdf9b7dd9d2fe91322ade1738a5504)
+
+The qualified integration source is `5344790f42f547516d09214ffb6e00d729d919fe`,
+tree `69c359eca3016cc692afc382916c623b0c9918c7`. This Windows
+checkout passed 1,431 Python tests with 17 warnings and zero skips, including
+the MCP transport, SciPy and libSBML cases. All 28 applicable native CTests
+passed, including 187 exact original trajectories and ten expected no-output
+cases. All 57 desktop sessions repeated exactly. The staged application used
+SDL 3.4.22 and reproduced all 4,207 values of the large-text Morris–Lecar
+exercise through its exported Python session. Installer qualification runs
+separately on the frozen source.
+
+The command-reference check reproduced 89 numerical results and verified
+the recorded descriptions for 12 desktop or session outcomes. The strict
+site build passed. The 25 classic gallery notebooks and 141 original
+model notebooks reproduced their plotted pixels. The 23 subject notebooks
+replayed, and all six guided course notebooks executed in fresh kernels.
+The browser reference validator compares every authored route with its served
+examples and model-download requirement. [Integration source](https://github.com/CesarPerdomoDiaz/xpplab/tree/5344790f42f547516d09214ffb6e00d729d919fe)
+
+The deployed planar workflow at `c651069` matched native AUTO in Chrome
+and Firefox for all five fixed models and the scalar and planar imports.
+At `d9951ce` both browsers verified the contributed model downloads,
+gallery links and all 23 subject lessons. A first Chromium pass reported
+an image decode failure. All 141 light and 141 dark original images
+decoded individually, and the complete two-browser rerun passed.
+[Planar deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47838554754) ·
+[Contributor gallery deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47843399454)
+
+All five contributor proposals are closed. On the integrated Pages
+deployment, Chrome and Firefox opened the Spanish first-model lesson
+from the English lesson and the navigation menu at both desktop and
+phone sizes. Its model, command and Python blocks matched the source.
+The neuroscience path served all six referenced downloads.
+[First-model acceptance and closure](https://github.com/CesarPerdomoDiaz/xpplab/issues/306#issuecomment-7486502619)
+
+On the integrated site, all eight discrete-map CSVs from Chrome and
+Firefox matched the native engine, including 8,001 rows of the rotation
+map per browser. The fixed period-doubling and torus branches, scalar
+fold and planar Hopf restart also matched native AUTO. At 390 × 844,
+keyboard activation downloaded identical exercise notebooks and
+oscillator models in both browsers. The pinned 0.2.0 home and run
+articles retained their pre-deployment fingerprints.
+[Integrated Pages verification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47848231144)
+
+### Source and memory qualification
+
+The original engineering-study memory job reached 72% of the Python suite
+when its 90-minute limit expired. The development workflow now assigns
+whole pytest modules to four isolated Valgrind runners, reports the
+slowest tests, and checks pytest's exit status and the native memory
+reports independently. The integration revision
+`166686bac6981f76b3e88dad5ba27f536ecef856` changes only that workflow
+and its partition selector from the tested integration above. Under the
+full Windows test environment, all 1,365 eligible cases from 62 modules
+appeared once in the four selections. The slow AUTO, phase, isochron and
+lesson modules run on separate workers. The MCP suite runs in the regular
+Python jobs. [Original time limit](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47821640222/job/146637364371) ·
+[Integration CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47840296715)
+
+All twelve Linux Valgrind partitions below reported zero distinct memory
+errors involving XPP Lab code. Each cell gives passed/skipped counts.
+A module-level skip for an unavailable optional dependency can appear
+on more than one worker. Part 1 also runs the native memory probes.
+
+| Source | Part 1 | Part 2 | Part 3 | Part 4 |
+| --- | ---: | ---: | ---: | ---: |
+| [Standalone engineering `7cfea39`](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47839745189) | 296/3 | 269/29 | 270/28 | 292/6 |
+| [Scientific integration `166686b`](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47840296715) | 309/26 | 331/4 | 296/39 | 328/7 |
+| [Final sweep `429e96b`](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47844455314) | 316/23 | 321/17 | 305/33 | 335/3 |
+
+The forward-time measured-sweep revision `fd2170a` passed 1,452 Windows
+tests. The partitioned review head `2904225` retained its scientific
+source. Its 1,374 eligible tests ran once, and the separate MCP suite
+passed 78 cases. [Sweep review](https://github.com/CesarPerdomoDiaz/xpplab/pull/334)
+
+The final bidirectional reducer revision
+`a34547e9f9d7360d0562068aefb9816a9914d19b` and reconciled review head
+`429e96bdb1e23578ef6be20c92c3d303e2539a1c` share tree
+`d1816bc738c88c0c34428d16581b76aa08e892c1`. Two independent Windows
+runs each reported 20 warnings and zero skips on the full final suite.
+All 16 final sweep checks passed. The merge includes the same WebAssembly and browser sources as the
+scientific integration. Its reference manual adds the measured-sweep
+and reverse-time behavior. [Sweep memory checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47844455314) ·
+[Merged-source deployment](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47851152704)
+
+### Reproduce the scientific results
+
+| Reviewed work | Revisions and public reviews | What to reproduce |
+| --- | --- | --- |
+| Contributor SDL update, analytical data-analysis controls | [#309](https://github.com/CesarPerdomoDiaz/xpplab/pull/309) `cb963d5`, [#310](https://github.com/CesarPerdomoDiaz/xpplab/pull/310) `d3926a6` | Load the staged 3.4.22 SDL library and query its runtime version (3004022). Exercise Fourier amplitudes and phase, covariance at physical lags, histogram counts, and leading-exponent controls across the applicable solver selectors. |
+| Direct Gillespie observations | [#311](https://github.com/CesarPerdomoDiaz/xpplab/pull/311) `b5ee34a` | An initial event has zero elapsed increment and zero firings even with positive rates. A one-molecule network fires exactly once. Both patched stock executables passed twelve fresh processes. The canonical network retains all 1,000 later stored rows. [Reproduction and historical digests](gillespie-events.md) |
+| Full Lyapunov spectrum and planar Hopf criticality | [#312](https://github.com/CesarPerdomoDiaz/xpplab/pull/312) `a81c84e`, [#318](https://github.com/CesarPerdomoDiaz/xpplab/pull/318) `2ee08cf` | Compare ranked finite-time rates with analytic linear spectra and the Lorenz divergence −13⅔. For the Bautin example inspect both coefficient signs, the unresolved result near zero, and the periodic branches on either side. [QR contract](lyapunov-spectrum.md) · [Hopf example](../reference/auto-criticality.md) |
+| Convergence and delay-history accuracy | [#313](https://github.com/CesarPerdomoDiaz/xpplab/pull/313) `2466110`, [#323](https://github.com/CesarPerdomoDiaz/xpplab/pull/323) `8ff3fae` | The runtime grid-change ramp gives 1.25 at time 2. Compare the reduced-neuron waveform at 161 shared times, three drinking-duck reset instants and the delayed-cavity mean power. The opt-in stage-relative convention reproduces all eleven affected stock 8.4.2 tables at each of two step sizes. [Convergence study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/numerical-convergence) |
+| Imported planar browser AUTO | [#316](https://github.com/CesarPerdomoDiaz/xpplab/pull/316) `5b294eb` | Compare physical fold/Hopf coordinates, both equilibrium arms and radial periodic branches with native AUTO. The radial model with angular frequency 2 gives period π. A center without a qualified radial Hopf restart receives a diagnostic. [Browser scope](../design/browser.md) |
+| Square-prism galloping and parameter identification | [#315](https://github.com/CesarPerdomoDiaz/xpplab/pull/315) `589257e`, [#317](https://github.com/CesarPerdomoDiaz/xpplab/pull/317) `9d752c3` | A published square-prism force law with illustrative structural parameters gives two attracting cycles separated by a repelling cycle at reduced wind speed 45. Independent shooting amplitudes are 4.544745, 8.828441 and 11.988596. The model-aware spring fit gives a clean held-out RMS error below 4e−8 and approximately 0.0003652 m with seeded training noise. [Galloping study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/square-prism-galloping) · [Spring study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) |
+| Compiled batches, SBML and NeuroML | [#320](https://github.com/CesarPerdomoDiaz/xpplab/pull/320) `48ca8ff`, [#321](https://github.com/CesarPerdomoDiaz/xpplab/pull/321) `b4ca6f7`, [#325](https://github.com/CesarPerdomoDiaz/xpplab/pull/325) `3d2a959` | Each eligible compiled trial compares its trajectory with the interpreter. The official SBML run accepted 292 cases, explicitly refused 1,400, and found no L3V2 input for 131. All 272 previous translations retained their hashes. The experimental isolated NeuroML cell import reproduces five spikes at 250 pA across the Python and desktop entry points. [Compiled scope](../design/compiled-engine.md) · [Import scope](../design/import.md) |
+| Portable basin study and source-preserving builder | [#324](https://github.com/CesarPerdomoDiaz/xpplab/pull/324) `fb1d747`, [#326](https://github.com/CesarPerdomoDiaz/xpplab/pull/326) `eafa5ed` | Transfer the study directory and replay its checked tables. Each sink attracts 136 of the 289 initial states, with 17 unresolved boundary points. Adaptive sampling uses 163 integrations and marks 126 unsampled locations. Check a numerical-setting edit, undo and replay against the original source bytes. |
+| Transverse Floquet modes and delay root candidates | [#327](https://github.com/CesarPerdomoDiaz/xpplab/pull/327) `bd88b98`, [#330](https://github.com/CesarPerdomoDiaz/xpplab/pull/330) `f04fbdb` | The classic FitzHugh–Nagumo cycle has period 39.474415 and transverse multiplier about 2.30e−17. Compare the transported right/dual modes with the independent segmented integration. For an explicit retarded linearization inspect characteristic residuals and mesh change, then reproduce the Lambert W crossing at π/2. Accepted roots form a finite approximation. [Upstream comparisons](upstream-qualification.md) · [Delay spectrum interface](../python/analysis.md#delay-equilibrium-spectra) |
+| Contributor lessons, models and native diagnostics | [#314](https://github.com/CesarPerdomoDiaz/xpplab/pull/314) `1eb6182`, [#319](https://github.com/CesarPerdomoDiaz/xpplab/pull/319) `c216578`, [#328](https://github.com/CesarPerdomoDiaz/xpplab/pull/328) `0ebd622`, [#322](https://github.com/CesarPerdomoDiaz/xpplab/pull/322) `30ca3e6` | Follow the Spanish first-model and neuroscience lessons. In the native Models sidebar load the contributed Hindmarsh–Rose and Sel’kov examples. Both Sel’kov Hopf points agree with the analytical values 0.41999191 and 0.78968778. Check the enlarged diagnostics view on a flow and on a discrete period map with a final interpolated crossing at iteration 7.5. |
+| Step-refinement laboratory and stored continuation | [#332](https://github.com/CesarPerdomoDiaz/xpplab/pull/332) `8867563`, [#333](https://github.com/CesarPerdomoDiaz/xpplab/pull/333) `957c51e`, compatibility follow-up `6f92d67` | Compare every stored oscillator state with the integration method’s stability polynomial. Extending an oscillator section now yields the fourth positive crossing at 25.13274193. A period-interval table or a delay trajectory without restart history receives an explicit diagnostic on the current engine. [Convergence lab](../learn/numerical-convergence.md) · [Stored continuation contract](../reference/continue.md) |
+
+### Operation-specific outcomes and remaining work
+
+- **Continuation.** Native failure restores the pre-continuation table. Python reports a bounded partial segment with its own termination metadata. The tests cover the first new section or extrema crossing, unchanged data after refusal, changed output settings and recovery by a fresh run. The older-library delay fallback warns when it rebuilds prescribed prehistory.
+- **Parameter and initial-condition sweeps.** For `x'=k`, `total=2`, `dt=.125`, `bound=3` and parameter values 1 and 2, the second trial ends at 1.5 with X=3. A measured sweep now retains only the checked endpoint X=2 from the first trial. The native Range, Python exception and MCP result identify the stopped trial. The MCP replay uses the full requested grid and reproduces the failure. On a completed section with no samples, an endpoint measurement reports an empty table and a count measurement can return zero. Model inputs are restored for the next run. [Measured-sweep review](https://github.com/CesarPerdomoDiaz/xpplab/pull/334)
+- **Equilibria, ensembles, saddle manifolds and boundary values.** Newton failure produces an error. A failed equilibrium-sweep point retains its grid location with NaNs. Ensembles require a common output grid. A valid manifold branch survives failure of its companion. Failed endpoint shooting restores initial conditions and exposes the attempted shot where available. Exercise `python/tests/test_integration_outcomes.py` and `python/tests/test_model.py`.
+- **AUTO and cancellation.** Inspect the endpoint label and log when an AUTO branch ends at MX. A populated partial diagram can return normally. A failed restart preserves prior labels and parameters. The browser worker can be terminated on cancellation or deadline while retaining the last accepted diagram. The synchronous native ABI still lacks a general in-flight cancellation handle.
+- **Scientific and desktop scope.** Next controls include DDE periodic continuation and branch switching, broader imported planar periodic restarts, and physical display, file-dialog and Retina sessions. The Windows SDL and Linux Xvfb exercises verify rendered output and exact replay. Long-time chaotic observables, near-neutral directions and strongly detuned higher-order reductions need problem-specific evidence.
+
+### Independent reviewer checks
+
+For an independent two-variable sweep, set
+`x'=a*cos(t)`, `y'=-a*sin(t)`, zero initial conditions, `total=30`,
+`dt=.02` and `bound=3`. After a 1.5-unit transient, amplitudes 0.5 and 1
+each gave a period of 6.2831851414 and four rising crossings. The exact
+solutions are `x=a*sin(t)` and `y=a*(cos(t)-1)`. At amplitude 2, Y
+reaches −3 at time 2π/3. The integrator reported the bound on the next
+step at 2.10. The exported Python script reproduced all seven numeric
+columns of the two accepted trials and the failed trial's solver snapshot.
+
+For the reverse-time control `x'=1`, integrating from 0 to −2 formerly
+returned an incorrect range of [0, 0]. The
+corrected reducer selects samples by elapsed integration time. The
+range is [−2, 0] with zero transient and [−2, −0.5] after half a time
+unit. For a periodic signal it counts upward crossings with respect
+to increasing physical time, while the two half-window amplitudes retain
+integration order. Both directions reproduced the analytical period
+2π. [Final bidirectional sweep CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47844455314)
+
+Build the desktop and Python package from the sweep review revision
+`429e96bdb1e23578ef6be20c92c3d303e2539a1c` or its merged main source.
+Point `XPPLAB_ENGINE` to that build's shared library and use its Python
+sources. The following commands run the analytical controls, including
+the delay-root residuals, and compare three desktop sessions with the
+Python scripts exported by the application. Supply the executable path
+for your platform in place of `build/app/xpplab`.
+
+```sh
+python -m pytest -q python/tests/test_gillespie.py python/tests/test_lyapunov_spectrum.py python/tests/test_hopf_criticality.py python/tests/test_delay_spectrum.py
+python -m pytest -q python/tests/test_integration_outcomes.py python/tests/test_galloping_study.py
+python tests/replay.py --app build/app/xpplab --only lyapunov_spectrum,section_continue,range_partial
+```
+
+Check the three individual `ok` lines for `lyapunov_spectrum`,
+`section_continue` and `range_partial`. Older checkouts can silently omit
+an unrecognized name supplied to `--only`.
+
+For browser verification, the repository's acceptance action lists the
+commands to collect the Chrome and Firefox exports. Run
+`tools/wasm_probe/compare_continuation_exports.py` and
+`tools/wasm_probe/compare_map_exports.py` with that export directory and
+the matching native Python package. These checks compare physical
+bifurcation coordinates, multipliers and discrete iterates.
+[Browser acceptance commands](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/.github/actions/browser-acceptance/action.yml)
+
+### Next qualification steps
+
+1. Extend the delay periodic-orbit controls beyond the analytical rotating
+   wave. Compare periods, orbit geometry and nontrivial multipliers under
+   mesh refinement, then verify the direction and stability of a switched
+   branch independently before adding a user-facing restart.
+2. Carry the terminal AUTO label and stop reason through the native API,
+   Python and desktop for a branch that ends at a step limit or a failed
+   corrector. Verify that accepted points remain exportable and that a
+   later successful branch receives its own diagnostics.
+3. On a physical Retina Mac, repeat the enlarged-text load, parameter
+   edit, integration, inspection and session-restore exercise. Record the
+   hardware, scale and file-dialog behavior alongside the exported table
+   comparison. The Windows and Linux captures are already in the desktop
+   qualification record. [Desktop diagnostics review](https://github.com/CesarPerdomoDiaz/xpplab/pull/322)
+
+### Frozen release decision
+
+The original `ca04491` and earlier archives remain available. The only new API 26 candidate is the direct Gillespie backport `f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95`. All 13 packaging jobs passed, and the eight downloaded packages matched the exact manifest. The same-source installer fault recovery and fixture-key update rehearsal passed. Production updater trust, signing, key custody and publication remain maintainer decisions. Public version 0.2.0 is the release baseline. [Readiness and package hashes](release-0.3.0-candidate.md) · [Candidate documentation review](https://github.com/CesarPerdomoDiaz/xpplab/pull/329)
+
 ## Contributor follow-up, 6 December 2026
 
 The Limit Cyclist's shipped-model checks merged at

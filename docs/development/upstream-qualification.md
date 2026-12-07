@@ -40,9 +40,12 @@ nonfinite initial auxiliary values once in 8.0, twice in 8.4.2 and zero
 times in the embedding. The `GILL` declaration in `simplenet.c` allocates
 its reaction-output array with `malloc` before the initial row reads the
 auxiliaries. The qualification recognizes a difference confined to these
-five initial auxiliaries. An observed initial nonfinite value remains in the
-run record and raw trajectory. Initializing this array in both projects is
-a candidate standalone fix.
+five initial auxiliaries. The original run record and raw trajectory
+retain the observed nonfinite value. On 7 December the one-molecule
+control established that the outputs describe the last event. XPP Lab
+now starts them at zero and clears them on absorbing steps. The same
+four-file correction passed in separate builds of stock 8.0 and 8.4.2.
+[Reaction semantics, reproduction and historical hashes](gillespie-events.md)
 
 ### Delayed history
 

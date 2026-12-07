@@ -1,5 +1,89 @@
 # XPP Lab 0.3.0 candidate qualification
 
+## Targeted reaction-initialization candidate, 7 December 2026
+
+The frozen API 26 candidate for maintainer review is
+`f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95`, tree
+`fd897151792308bc3956de6da26e259a2e324499`. It descends directly from the
+preserved `ca04491` archive. The backport changes four upstream source files
+and adds qualification controls. The developer-facing API and other
+numerical methods have the same scope as the earlier frozen candidate.
+[Source comparison](https://github.com/CesarPerdomoDiaz/xpplab/compare/ca04491235882df3b8ed9de4fdb9583750264531...f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95)
+
+The Gillespie `gill(0,...)` record holds the most recent waiting increment
+and per-channel counts for that event. Before the first reaction, and on
+an absorbing zero-rate step, the increment and counts are zero. The
+propensities remain separate. On the archived Windows wheels some initial
+cells were nonfinite. The new Windows wheel returned five zeros in each
+of 12 fresh processes. All nine columns in all 1,000 later stored rows
+matched the archived `ca04491` wheel. The SHA-256 of those 9,000 binary64
+values in row-major order is
+`e2581753d03147d8c314983687c4cc6b7dd728c48ebb60a6b83cd2f15bf9949b`.
+[Development correction and stock comparisons](https://github.com/CesarPerdomoDiaz/xpplab/pull/311)
+
+### Package and source verification
+
+The nonpublishing package rehearsal passed all 13 jobs. The published
+0.2.0 installer was the Windows upgrade baseline. An earlier rehearsal
+used another 0.3.0 fixture and failed the check for a change in installed
+version. Linux FUSE and four distribution checks computed 42 Morris–Lecar
+AUTO points. Installed Linux and Windows wheels each passed 872 tests with
+51 skips. The universal macOS wheel passed 869 tests with 54 skips on
+each architecture. Local frozen source passed 936 Python tests with
+17 warnings, 23 native CTests and all 52 exact desktop session replays.
+[Package rehearsal](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47821532461) ·
+[First upgrade fixture](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47820274395) ·
+[Source CI](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47820261900)
+
+The downloaded staging ZIP is 50,286,667 bytes with SHA-256
+`80c62254221dd90a875c08fc31f7fba206247d3a0163940f1b96e1412b328b01`.
+Its embedded `SOURCE_COMMIT` identifies the revision above. The manifest
+SHA-256 is `def7ea2fef05cbedf7f90ae3e108494a646c312f32aa78774e789b84fd99b0c7`.
+Each of the eight files was hashed after extraction.
+[GitHub Actions artifact](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47821532461/artifacts/16060947580)
+
+| Qualified file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `XPPLab-Linux-x86_64.AppImage` | 7,903,736 | `c5f9a3521ba985f40d6f1d9913f71c8abc2b79920fce7744c9e059a6d416684d` |
+| `XPPLab-Linux-x86_64.tar.gz` | 7,558,228 | `93efe4517a66d5a49ffd13395aeafb7c5aaec9045dd4c0df4c87387a2d70223d` |
+| `XPPLab-Windows-x64.exe` | 6,818,650 | `da8ce4d5890424a855dbf10420dff89d7bdea9cd127c811919270eb804dc590e` |
+| `XPPLab-Windows-x64.zip` | 8,894,407 | `c3b0c26ac5b26fe444a5bc785c97b7bfd90d42c96412303e7c8ec410b9d649a0` |
+| `XPPLab-macOS.dmg` | 16,182,321 | `06b12ecd2957178a68a83706a852be25a2c16098ad76f36bc4361c23c86587ae` |
+| `xpplab-0.3.0-py3-none-macosx_10_13_universal2.whl` | 1,863,961 | `626b7b6dd052faa1aa6f4d5da72f56879d6fad17a00df6061410ac3fcad95e50` |
+| `xpplab-0.3.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl` | 1,045,788 | `ea96a1dd720136502746bcc343b9e3aaba069752cf5fc6d50bc4a8787db3b791` |
+| `xpplab-0.3.0-py3-none-win_amd64.whl` | 1,024,616 | `e83f38977023ba8ef4666a08b435ae6037cae1214b213ae8b2d6993cb95bd244` |
+
+```sh
+gh run download 47821532461 --repo CesarPerdomoDiaz/xpplab --name release-assets --dir candidate-f55bd08
+cd candidate-f55bd08
+test "$(cat SOURCE_COMMIT)" = "f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95" &&
+echo "def7ea2fef05cbedf7f90ae3e108494a646c312f32aa78774e789b84fd99b0c7  SHA256SUMS" | sha256sum --strict -c - &&
+sha256sum --strict -c SHA256SUMS
+```
+
+The packaged Windows desktop and installed wheel exported all 1,001
+Morris–Lecar rows identically. Clearing the live session preserved the
+connection. Archived-wheel tests also confirmed empty output after a
+failed delay initialization and correct BVP, manifold and ensemble
+failure propagation. On reduced Hodgkin–Huxley, Gear stopped at 9.25
+and 1.5 for tolerances of 1e-6 and 1e-7. The wheel exposed the failures
+and preserved the historical finite prefixes. At 1e-8 it reached 40.
+These measurements characterize the specified model and solver settings.
+
+### Maintainer decision
+
+Hold publication. The archived installer and fixture-key update rehearsals
+are separate from production trust approval. Publishing the tested bytes,
+promoting the manual, and approving production signing, key custody and
+automatic updates require maintainer decisions. The default updater is
+disabled. The stable GitHub release ID, publication date and all 13 asset
+IDs, sizes and digests matched the preserved 0.2.0 record on 7 December.
+[Installer recovery](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47826135033) ·
+[Updater staging](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47826144716) ·
+[Stable release](https://github.com/CesarPerdomoDiaz/xpplab/releases/tag/v0.2.0)
+
+## Historical qualification baseline
+
 The original unpublished candidate is commit `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`,
 tree `a0fac5a7aa5f1b9e360390e05073f35e1dda8d0b`. The rehearsal built five desktop
 packages and three wheels from this checkout. The baseline includes the
@@ -9,7 +93,7 @@ qualification. A production release requires explicit maintainer approval.
 [Candidate source](https://github.com/CesarPerdomoDiaz/xpplab/tree/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a) ·
 [Frozen change list](https://github.com/CesarPerdomoDiaz/xpplab/blob/48ac4a0d908f27327d9ae20e6369e2bb4f51d74a/docs/whats-new.md#030)
 
-## Final qualification
+## Preserved desktop candidate
 
 The frozen API 26 source is `ca04491235882df3b8ed9de4fdb9583750264531`. Its package rehearsal passed
 all 13 jobs. A fresh Windows standard-user installation, upgrade and

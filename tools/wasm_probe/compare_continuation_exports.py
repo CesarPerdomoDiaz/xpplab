@@ -3,7 +3,10 @@
 import argparse
 import csv
 import json
+import subprocess
+import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import xpplab
@@ -43,6 +46,39 @@ def compare_scalar(directory, browser):
                 assert exported["stability"] == ("stable" if abs(p.multipliers[0]) < 1 else "unstable")
 
 
+def compare_planar(directory, browser):
+    """Match physical fold and Hopf points, and the final cycle from the saved model."""
+    for study, parameter, event in (("mechanical", "a", "LP"), ("clock", "mu", "HB")):
+        source = directory / f"{browser}-{study}-planar.ode"
+        saved = json.loads((directory / f"{browser}-{study}-planar-analysis.json").read_text())
+        assert source.read_bytes().decode("ascii") == saved["source"]
+        settings = {k.lower(): v for k, v in saved["numerics"].items()}
+        with xpplab.load(source) as model:
+            branch = model.auto.equilibria(parameter, **settings)
+            diagram = rows(directory, browser, study, "planar")
+            steady = [p for p in diagram if int(p["branch"]) > 0]
+            compare_events(branch, steady, event, parameter, 1e-5)
+            if study == "mechanical":
+                np.testing.assert_allclose([float(p["min_Q"]) for p in steady],
+                                           [p.u0["Q"] for p in branch], atol=2e-5, rtol=0)
+                continue
+            cycles = model.auto.continue_from(branch.first("HB"), "periodic")
+            endpoint = next(p for p in reversed(diagram) if int(p["branch"]) < 0)
+            last = cycles[-1]
+            np.testing.assert_allclose([float(endpoint["period"]), float(endpoint["mu"])],
+                                       [last.period, last.value], atol=2e-5, rtol=0)
+            np.testing.assert_allclose(np.sort(np.abs(last.multipliers)), [np.exp(-2 * last.value * last.period), 1],
+                                       atol=1e-4, rtol=0)
+            assert last.stable
+        # Execute the downloaded public Python workflow with its original model filename.
+        if study == "clock":
+            with TemporaryDirectory() as work:
+                Path(work, "planar.ode").write_bytes(source.read_bytes())
+                script = (directory / f"{browser}-clock-planar-replay.py").resolve()
+                subprocess.run([sys.executable, str(script)], cwd=work, check=True)
+                assert Path(work, "diagram.csv").stat().st_size > 100
+
+
 def compare(directory, browser, key):
     canonical = (ROOT / "engine/xppaut/ode/lecar.ode" if key == "lecar" else
                  ROOT / f"tools/wasm_probe/fixtures/{key}.ode")
@@ -80,6 +116,8 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     for browser in ("chrome", "firefox"):
+        compare_planar(args.artifacts, browser)
+        print(f"{browser}: imported planar fold, Hopf and radial orbit matched native continuation")
         compare_scalar(args.artifacts, browser)
         print(f"{browser}: imported scalar fold coordinates, both arms and stability matched native continuation")
         for key in ("saddle_node", "hopf", "lecar", "period_doubling", "torus"):

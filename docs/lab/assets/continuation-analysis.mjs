@@ -1,3 +1,4 @@
+import { isImported } from "./continuation-scalar.mjs";
 import { validateRequest } from "./continuation-models.mjs";
 
 export function analysis(result) {
@@ -20,7 +21,7 @@ export function readAnalysis(text) {
         !saved.request || typeof saved.request !== "object" || "source" in saved.request)
         throw Error("Unsupported continuation analysis format.");
     const settings = { ...saved.request };
-    if (settings.model === "scalar") settings.source = saved.source;
+    if (isImported(settings.model)) settings.source = saved.source;
     validateRequest(settings);
     return { saved, settings };
 }

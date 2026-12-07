@@ -8,11 +8,14 @@ an equilibrium and offers the branch restarts qualified for that model.
   <form class="lab-controls" id="continuation-form">
     <label for="auto-model">Lesson</label><select id="auto-model" name="model"></select>
     <p id="lesson-guide"></p>
-    <fieldset data-scalar aria-label="Imported scalar model" hidden disabled>
-      <label for="auto-source">Scalar model source (.ode)</label>
+    <details data-planar-guide hidden><summary>Which planar orbits can I continue?</summary>
+      <p>Every accepted planar polynomial provides equilibrium continuation. The displayed radial Hopf equations also provide periodic continuation in the growth parameter. Preserve their expression form, use a positive initial step, set the initial growth below zero and choose bounds in [−1, 1] that include positive growth. The frequency parameter can range from 0.5 to 3. The period is 2π/frequency and the cycle radius is the square root of the growth parameter.</p>
+    </details>
+    <fieldset data-import aria-label="Imported polynomial model" hidden disabled>
+      <label data-source-label for="auto-source">Scalar model source (.ode)</label>
       <textarea id="auto-source" name="source" rows="5" maxlength="4096" spellcheck="false"></textarea>
-      <p>Use one state (x, y, z, u, v, w or q), its <code>init</code> value, and up to four <code>par</code> names from a, b, c, k, r, mu, alpha, beta, gain and bias. The right-hand side accepts decimal constants, parentheses, sums, products, differences and integer powers 1–4. End with <code>done</code>. Lines beginning with # are comments.</p>
-      <label>Open scalar .ode <input name="modelFile" type="file" accept=".ode,text/plain"></label>
+      <p>Use <span data-dimension>one state</span> chosen from x, y, z, u, v, w and q, one <code>init</code> value per state, and up to four <code>par</code> names from a, b, c, k, r, mu, alpha, beta, gain and bias. Each right-hand side accepts decimal constants, parentheses, sums, products, differences and integer powers 1–4. End with <code>done</code>. Lines beginning with # are comments.</p>
+      <label><span data-file-label>Open scalar .ode</span> <input name="modelFile" type="file" accept=".ode,text/plain"></label>
       <div class="lab-fields">
         <label>Lower parameter bound <input name="lower" type="number" step="any" min="-1000" max="1000" value="-0.5"></label>
         <label>Upper parameter bound <input name="upper" type="number" step="any" min="-1000" max="1000" value="0.5"></label>

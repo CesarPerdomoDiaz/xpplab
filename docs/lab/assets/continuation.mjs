@@ -1,6 +1,6 @@
 import { lessons, restart, validateRequest } from "./continuation-models.mjs";
 import { diagram, fmt, orbit, stability } from "./continuation-plot.mjs";
-import { scalarExample, scalarModel, scalarNumerics } from "./continuation-scalar.mjs";
+import { scalarExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
 
 const panel = document.querySelector(".continuation-lab");
@@ -10,14 +10,14 @@ const status = get("[role=status]"), results = get("#auto-results");
 const sample = get("[data-sample]"), special = get("[data-special]"), variable = get("[data-variable]");
 const orbitVariable = get("[data-orbit-variable]"), restartButton = get("[data-restart]");
 let active, timer, result;
-let scalarSource = scalarExample;
+const importSources = { scalar: scalarExample, planar: planarExample };
 
 function options(select, choices) {
     select.replaceChildren(...choices.map(([value, name]) => new Option(name, value)));
 }
 function readSettings() {
     return { model: controls.model.value, parameter: controls.parameter.value,
-        ...(controls.model.value === "scalar" ? { source: scalarSource,
+        ...(isImported(controls.model.value) ? { source: importSources[controls.model.value],
             lower: controls.lower.valueAsNumber, upper: controls.upper.valueAsNumber } : {}),
         seed: Number(controls.seed.value), limit: controls.limit.valueAsNumber,
         step: controls.step.value === "" ? null : Number(controls.step.value), hopf: 0, doubling: 0 };
@@ -29,11 +29,20 @@ function clearResult() {
 }
 function changeModel() {
     clearResult();
-    const scalar = controls.model.value === "scalar";
-    get("[data-scalar]").hidden = get("[data-scalar]").disabled = !scalar;
-    get("#lesson-guide").textContent = scalar ? "Edit the equation or import your file. Newton solves for the equilibrium nearest the initial state. Continue in either direction and inspect the state and stability on each side of a fold." : lessons[controls.model.value].instructions;
+    const id = controls.model.value, imported = isImported(id);
+    get("[data-planar-guide]").hidden = id !== "planar";
+    get("[data-import]").hidden = get("[data-import]").disabled = !imported;
+    if (imported) {
+        controls.source.value = importSources[id];
+        get("[data-source-label]").textContent = id === "planar" ? "Planar model source (.ode)" : "Scalar model source (.ode)";
+        get("[data-file-label]").textContent = "Open " + id + " .ode";
+        get("[data-dimension]").textContent = id === "planar" ? "two distinct states" : "one state";
+    }
+    get("#lesson-guide").textContent = !imported ? lessons[id].instructions : id === "scalar" ?
+        "Newton starts at the initial state. Continue in either direction and inspect the state and stability across a fold." :
+        "Continue a planar polynomial model through folds and Hopf points. The radial example also supports periodic restart in its growth parameter. Inspect the cycle radius and period after the Hopf point.";
     let model;
-    try { model = scalar ? scalarModel(controls.source.value) : lessons[controls.model.value]; }
+    try { model = imported ? importedModel(controls.source.value, id) : lessons[id]; }
     catch (error) { options(controls.parameter, []); status.textContent = error.message; return; }
     options(controls.parameter, model.parameters.map(p => [p, p]));
     options(controls.seed, (model.seeds ?? ["Model's equilibrium (Newton solve)"]).map((name, i) => [i, name]));
@@ -41,14 +50,14 @@ function changeModel() {
     options(controls.step, model.steps?.map(step => [step, String(step)]) ?? [["", "Model default"]]);
 }
 controls.source.value = scalarExample;
-options(controls.model, [...Object.entries(lessons).map(([id, model]) => [id, model.title]), ["scalar", "Your scalar model"]]);
+options(controls.model, [...Object.entries(lessons).map(([id, model]) => [id, model.title]), ["scalar", "Your scalar model"], ["planar", "Your planar model"]]);
 const linked = new URL(location.href).searchParams.get("lesson");
-if (Object.hasOwn(lessons, linked) || linked === "scalar") controls.model.value = linked;
+if (Object.hasOwn(lessons, linked) || isImported(linked)) controls.model.value = linked;
 changeModel();
 controls.model.addEventListener("change", changeModel);
 controls.source.oninput = () => {
     const { parameter, step, limit } = readSettings();
-    scalarSource = controls.source.value;
+    importSources[controls.model.value] = controls.source.value;
     changeModel();
     if ([...controls.parameter.options].some(o => o.value === parameter)) controls.parameter.value = parameter;
     if (step !== null) controls.step.value = String(step);
@@ -58,27 +67,27 @@ for (const input of [controls.seed, controls.limit, controls.parameter, controls
     input.addEventListener("input", clearResult);
 
 async function loadFile(input, size, accept) {
-    const file = input.files[0];
+    const file = input.files[0], selectedModel = controls.model.value;
     if (!file) return;
     stop();
     clearResult();
     try {
         if (file.size > size) throw Error("File exceeds the " + size / 1024 + " KiB limit.");
         const text = await file.text();
-        if (input.files[0] !== file || active) return;
+        if (input.files[0] !== file || active || (input === controls.modelFile && controls.model.value !== selectedModel)) return;
         accept(text);
     } catch (error) { status.textContent = error.message; }
     finally { input.value = ""; }
 }
 controls.modelFile.onchange = () => loadFile(controls.modelFile, 4096, source => {
-    controls.source.value = scalarSource = source;
+    importSources[controls.model.value] = source;
     changeModel();
 });
 controls.analysisFile.onchange = () => loadFile(controls.analysisFile, 65536, text => {
     const { saved, settings } = readAnalysis(text);
     controls.model.value = settings.model;
-    if (settings.model === "scalar") {
-        controls.source.value = scalarSource = settings.source;
+    if (isImported(settings.model)) {
+        importSources[settings.model] = settings.source;
         controls.lower.value = settings.lower;
         controls.upper.value = settings.upper;
     }
@@ -154,7 +163,7 @@ function showResult(firstNew) {
     options(orbitVariable, vars.map((name, i) => [i, name]));
     if (settings.doubling) orbitVariable.value = "2";
     filterSamples();
-    const next = points.findIndex((p, i) => i >= firstNew && restart(p, points, settings));
+    const next = points.findIndex((p, i) => i >= firstNew && restart(p, points, settings, result.model));
     const crossing = points.findIndex((p, i) => i >= firstNew && ["LP", "TR"].includes(p.type));
     sample.value = String(next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1);
     const branches = new Set(points.map(p => p.branch)).size;
@@ -193,7 +202,7 @@ function showPoint() {
     get("[data-spectrum]").textContent = (p.periodic ? "Floquet multipliers" : "AUTO exp(λ)") + ": " +
         (p.real.every(Number.isFinite) ? p.real.map((re, i) => complex(re, p.imag[i]) +
             " (modulus " + fmt(Math.hypot(re, p.imag[i])) + ")").join(", ") : "unmeasured at this sample") + ".";
-    const action = restart(p, points, settings);
+    const action = restart(p, points, settings, result.model);
     restartButton.hidden = !action;
     if (action) restartButton.textContent = action === "hopf" ? "Continue periodic orbits from HB" : "Switch to doubled branch from PD";
     const mesh = orbits[p.label];
@@ -208,7 +217,7 @@ function showPoint() {
 function reproduction(point) {
     const { settings: s, points } = result;
     const model = result.model;
-    const values = s.model === "scalar" ? scalarNumerics(s) : s.step ? { DS: s.step } : {};
+    const values = isImported(s.model) ? importNumerics(s) : s.step ? { DS: s.step } : {};
     const numerics = Object.entries({ NMAX: s.limit, ...values }).map(([key, value]) => key.toLowerCase() + "=" + value);
     const desktop = ["auto set " + numerics.join(" ")];
     const python = ["import xpplab as xs", 'm = xs.load("' + s.model + '.ode")'];
@@ -246,7 +255,7 @@ get("[data-branch]").onchange = () => {
     showPoint();
 };
 restartButton.onclick = () => {
-    const p = result.points[Number(sample.value)], action = restart(p, result.points, result.settings);
+    const p = result.points[Number(sample.value)], action = restart(p, result.points, result.settings, result.model);
     if (action) compute({ ...result.settings, [action]: p.label });
 };
 

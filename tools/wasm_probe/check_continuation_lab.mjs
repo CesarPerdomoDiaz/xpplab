@@ -213,14 +213,15 @@ for (const [name, engine, options, viewport] of [
         assert.ok(short.length <= 8);
         assert.ok(!short.some(p => p.type === "PD"));
         const request = { model: "period_doubling", parameter: "a", seed: 0, step: null, hopf: 0, doubling: 0, limit: 100 };
-        const rejectRequest = request => page.evaluate(async request => {
+        const workerReply = request => page.evaluate(async request => {
             const worker = new Worker(new URL("../assets/continuation-worker.mjs", location.href), { type: "module" });
             try {
                 const reply = new Promise((resolve, reject) => { worker.onmessage = e => resolve(e.data); worker.onerror = reject; });
                 worker.postMessage(request);
-                return (await reply).error;
+                return await reply;
             } finally { worker.terminate(); }
         }, request);
+        const rejectRequest = async request => (await workerReply(request)).error;
         assert.match(await rejectRequest({ ...request, limit: 50000 }), /range/);
         assert.match(await rejectRequest({ ...request, model: "local" }), /supported lesson/);
         assert.match(await rejectRequest({ ...request, numericOptions: {} }), /Unsupported continuation option/);
@@ -266,7 +267,123 @@ for (const [name, engine, options, viewport] of [
         for (const equation of ["q'=sin(q)", "q'=t+q", "q'=a\ny'=1", "@ total=1\nq'=a", "q'=q^99"]) {
             assert.ok(await rejectRequest({ ...scalar, source: source.replace("q'=a+(q-b)^2", equation) }));
         }
+        await model.selectOption("planar");
+        const editor = panel.getByLabel("Planar model source (.ode)");
+        const oscillator = await editor.inputValue();
+        await editor.focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await panel.getByLabel("Open planar .ode").evaluate(el => el === document.activeElement));
+        await panel.getByLabel("Lower parameter bound").fill("-0.4");
+        await panel.getByLabel("Upper parameter bound").fill("0.35");
+        await run(go);
+        const radial = parseCsv(await download("diagram", "clock-steady"));
+        const onset = radial.find(p => p.type === "HB");
+        near(onset.mu, 0, 5e-6);
+        for (const p of radial) {
+            near(p.min_X, 0, 1e-6);
+            near(p.min_Y, 0, 1e-6);
+            if (Math.abs(p.mu) > .001) assert.equal(p.stability, p.mu < 0 ? "stable" : "unstable");
+            if (Number.isFinite(p.spectrum_real_1)) {
+                near(p.spectrum_real_1, Math.exp(p.mu) * Math.cos(2), 1e-4);
+                near(Math.abs(p.spectrum_imag_1), Math.exp(p.mu) * Math.sin(2), 1e-4);
+            }
+        }
+        const seed = JSON.parse(await download("settings", "clock")).equilibrium;
+        assert.ok(seed.residual <= 1e-7);
+        seed.state.forEach(v => near(v, 0, 1e-7));
+        seed.real.forEach(v => near(v, -.12, 1e-5));
+        seed.imag.forEach(v => near(Math.abs(v), 2, 1e-5));
+        await select(onset.label, radial);
+        await run(panel.getByRole("button", { name: "Continue periodic orbits from HB" }));
+        const radialBranches = parseCsv(await download("diagram", "clock"));
+        const radialCycles = radialBranches.filter(p => p.branch < 0 && p.mu > .01);
+        assert.ok(radialCycles.length > 10);
+        for (const p of radialCycles) {
+            near(p.period, Math.PI, 1e-4);
+            near(p.max_X, Math.sqrt(p.mu), .002);
+            near(p.min_Y, -Math.sqrt(p.mu), .002);
+            assert.equal(p.stability, "stable");
+        }
+        const last = radialCycles.at(-1);
+        assert.ok([last.spectrum_real_1, last.spectrum_real_2].some(v => Math.abs(v - Math.exp(-2 * last.mu * Math.PI)) < 1e-4));
+        await select(last.label, radialBranches);
+        await panel.getByLabel("Orbit variable").selectOption("1");
+        assert.match(await panel.locator("[data-orbit-caption]").textContent(), /Y versus time/);
+        await panel.locator("[data-orbit-panel]").screenshot({ path: path.join(output, name + "-planar-orbit.png") });
+        const radialMesh = parseCsv(await download("orbit", "clock"));
+        near(radialMesh.at(-1).T - radialMesh[0].T, Math.PI, 1e-4);
+        for (const p of radialMesh) near(Math.hypot(p.X, p.Y), Math.sqrt(last.mu), 1e-4);
+        near(radialMesh.at(-1).X, radialMesh[0].X, 1e-6);
+        near(radialMesh.at(-1).Y, radialMesh[0].Y, 1e-6);
+        assert.equal(await download("model", "clock"), oscillator);
+        await download("python", "clock");
+        const clockRecord = await download("analysis", "clock");
+        await open.setInputFiles(file("clock.json", clockRecord));
+        await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+        assert.deepEqual(parseCsv(await download("diagram", "clock-replay")), radialBranches);
+
+        // A damped mechanical fold has q'=v and v'=a+(q-b)^2-kv.
+        // On each arm v=0. Its Jacobian determinant is -2(q-b).
+        const mechanical = "par a=-.16,b=.1,k=.6\nq'=v\nv'=a+(q-b)^2-k*v\ninit q=-.25,v=.03\ndone\n";
+        await panel.getByLabel("Open planar .ode").setInputFiles(file("mechanical.ode", mechanical));
+        await page.waitForFunction(() => document.querySelector("#auto-source").value.includes("q'=v"));
+        await run(go);
+        const mechanicalRows = parseCsv(await download("diagram", "mechanical"));
+        const mechanicalFold = mechanicalRows.find(p => p.type === "LP");
+        near(mechanicalFold.min_Q, .1, 1e-5);
+        near(mechanicalFold.a, 0, 1e-6);
+        assert.equal(mechanicalFold.stability, "marginal");
+        for (const p of mechanicalRows) {
+            near(p.min_V, 0, 1e-6);
+            near(p.a, -((p.min_Q - .1) ** 2), 1e-6);
+            if (Math.abs(p.min_Q - .1) > .001) assert.equal(p.stability, p.min_Q < .1 ? "stable" : "unstable");
+        }
+        assert.ok(mechanicalRows.some(p => p.min_Q < -.2) && mechanicalRows.some(p => p.min_Q > .2));
+        await download("model", "mechanical");
+        await download("analysis", "mechanical");
+
+        // Van der Pol at mu=0 has a center. A spectral crossing alone
+        // does not establish a generic Hopf or qualify periodic restart.
+        const vdp = "par mu=-.12\nx'=y\ny'=mu*(1-x^2)*y-x\ninit x=.05,y=.03\ndone\n";
+        await editor.fill(vdp);
+        await run(go);
+        const vdpRows = parseCsv(await download("diagram", "vdp"));
+        const center = vdpRows.find(p => p.type === "HB");
+        near(center.mu, 0, 1e-5);
+        await select(center.label, vdpRows);
+        assert.ok(await panel.locator("[data-restart]").isHidden());
+        for (const p of vdpRows) {
+            if (Math.abs(p.mu) > .001) assert.equal(p.stability, p.mu < 0 ? "stable" : "unstable");
+            if (Number.isFinite(p.spectrum_real_1)) {
+                const expected = Math.exp(p.mu / 2) * Math.cos(Math.sqrt(1 - (p.mu / 2) ** 2));
+                near(p.spectrum_real_1, expected, 1e-4);
+            }
+        }
+        const planar = { ...JSON.parse(clockRecord).request, source: vdp, hopf: center.label };
+        assert.match(await rejectRequest(planar), /Unsupported restart/);
+        assert.match(await rejectRequest({ ...planar, source: oscillator, doubling: 1 }), /Unsupported restart/);
+        for (const [from, to] of [["k=2", "k=0.2"], ["k=2", "k=4"]])
+            assert.match(await rejectRequest({ ...planar, source: oscillator.replace(from, to) }), /Unsupported restart/);
+        // Test the allowed frequency endpoints using renamed state variables
+        // and a different growth parameter on both independent browser engines.
+        for (const frequency of [.5, 3]) {
+            const renamed = oscillator.replaceAll("x", "u").replaceAll("y", "v").replaceAll("mu", "a")
+                .replace("k=2", "k=" + frequency);
+            const settings = { ...JSON.parse(clockRecord).request, source: renamed, parameter: "a", hopf: 0 };
+            const initialBranch = await workerReply(settings);
+            assert.ok(!initialBranch.error, initialBranch.error);
+            const event = initialBranch.points.find(p => p.type === "HB");
+            near(event.parameter, 0, 5e-6);
+            const completed = await workerReply({ ...settings, hopf: event.label });
+            assert.ok(!completed.error, completed.error);
+            const endpoint = completed.points.at(-1);
+            near(endpoint.period, 2 * Math.PI / frequency, 2e-4);
+            near(endpoint.high[0], Math.sqrt(endpoint.parameter), .002);
+        }
+        const help = panel.locator("[data-source-label]");
+        assert.equal(await help.getAttribute("for"), await editor.getAttribute("id"));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
         assert.deepEqual(errors, []);
-        console.log(name + " passed five continuation lessons, scalar import, physical folds, analysis replay, exports, cancellation and accessibility.");
+        console.log(name + " passed five fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }
 }

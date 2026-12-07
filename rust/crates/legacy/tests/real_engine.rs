@@ -76,7 +76,7 @@ fn real_engine_ownership_results_and_edits() {
     let stopped = a.run().unwrap();
     assert!(matches!(stopped.termination, Termination::Bound(_)));
     assert!(stopped.trajectory.rows > 0 && stopped.trajectory.rows < 101);
-    drop(a);
+    a.close().unwrap();
     assert_eq!(run.trajectory.columns[0].values[100], 1.0);
 
     b.set("x", "0").unwrap();
@@ -92,4 +92,5 @@ fn real_engine_ownership_results_and_edits() {
     assert_ne!(first.primary_parameter, last.primary_parameter);
     assert!(auto.point(count).is_err());
     auto.reset().unwrap();
+    b.close().unwrap();
 }

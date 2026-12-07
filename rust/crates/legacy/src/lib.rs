@@ -251,6 +251,19 @@ impl LegacyModel {
         Ok(value)
     }
 
+    /// Release the image and wait for confirmation that worker cleanup succeeded.
+    /// Drop also reaps the worker, but cannot return a shutdown error.
+    pub fn close(mut self) -> Result<()> {
+        self.input.take();
+        let status = self.child.wait()?;
+        if !status.success() {
+            return Err(Error::Transport(io::Error::other(format!(
+                "worker exited with {status}"
+            ))));
+        }
+        Ok(())
+    }
+
     pub fn names(&mut self, list: NameList) -> Result<Vec<String>> {
         self.request(b'N', &[&[list as u8]], |r| {
             let n = r.u32()?;

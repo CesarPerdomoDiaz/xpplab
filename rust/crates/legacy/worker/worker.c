@@ -164,7 +164,9 @@ static int command(int op, unsigned count, Arg a[], Buffer *out,
     return API.xppe_set(str(a[0]), str(a[1]));
   case 'D': {
     int n = API.xppe_count(XPPE_VARIABLES);
-    if (count != 2 || a[0].len != 8 || n <= 0 || a[1].len != (size_t)n * 8)
+    if (count != 2 || a[0].len != sizeof(double) || n <= 0 ||
+        (unsigned)n > ARG_LIMIT / sizeof(double) ||
+        a[1].len != (size_t)n * sizeof(double))
       return BAD_INPUT;
     double *dx = malloc((size_t)n * sizeof *dx);
     if (!dx)

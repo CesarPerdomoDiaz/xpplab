@@ -38,11 +38,15 @@ function draw() {
     ctx.fillText(t1.toPrecision(4), right, bottom + 16); ctx.textAlign = "left";
     ctx.fillText(t0.toPrecision(4), left, bottom + 16); ctx.textAlign = "center"; ctx.fillText("Time", (left + right) / 2, h - 2);
     ctx.strokeStyle = "#086f63"; ctx.lineWidth = 2; ctx.beginPath();
-    // Scale before subtracting extreme opposite-signed endpoints.
-    const scale = Math.max(Math.abs(lo), Math.abs(hi), Number.MIN_VALUE);
+    function fraction(value, low, high) {
+        if (low === high) return .5;
+        const width = high - low;
+        if (Number.isFinite(width)) return (value - low) / width;
+        return (value / 2 - low / 2) / (high / 2 - low / 2);
+    }
     rows.forEach(([t], j) => {
-        const x = t0 === t1 ? left : left + (t - t0) / (t1 - t0) * (right - left);
-        const y = lo === hi ? (top + bottom) / 2 : bottom - (values[j] / scale - lo / scale) / (hi / scale - lo / scale) * (bottom - top);
+        const x = left + fraction(t, t0, t1) * (right - left);
+        const y = bottom - fraction(values[j], lo, hi) * (bottom - top);
         if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
@@ -51,7 +55,12 @@ function draw() {
     canvas.setAttribute("aria-label", `Time series of ${columns[i]}. ${summary}`);
 }
 
-document.querySelector("form").addEventListener("submit", event => {
+const form = document.querySelector("form");
+form.addEventListener("input", () => {
+    clearResult();
+    finish("Ready.");
+});
+form.addEventListener("submit", event => {
     event.preventDefault();
     if (active) return;
     clearResult();

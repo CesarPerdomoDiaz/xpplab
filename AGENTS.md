@@ -134,6 +134,9 @@ valgrind. Pushes that only touch `docs/` or `*.md` skip it.
   a genuine XPPAUT bug, argued in the commit.
 - **Never reimplement XPPAUT's numerics.** New features call XPPAUT's own
   routines and are tested against XPPAUT or known answers.
+  The opt-in [Rust Edition](rust/README.md) has a separate experimental
+  contract. Qualify its native algorithms against the C engine and
+  independent references before adding a supported capability.
 - **Upstream edits are minimal and marked.** Every change in
   `engine/xppaut/` carries an `XPP Lab fix:` comment (or `XPP Lab:` for
   embedding guards), and each fix gets a row in `docs/upstream-issues.md`.

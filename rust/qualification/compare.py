@@ -108,8 +108,15 @@ def qualify(rust, engine, stocks, path, tmp):
             initial = [v + offset for v in meta["initial"]]
             overrides = [s for name, value in zip(states, initial)
                          for s in ["--initial", f"{name}={value}"]]
+            varied = meta["parameters"][:1] if offset else []
+            for name in varied:
+                value = legacy.parameters[name] + offset
+                legacy.parameters[name] = value
+                overrides.extend(["--param", f"{name}={value}"])
             rhs = json.loads(command([rust, "rhs", path, "--time", str(offset), *overrides]).stdout)
             np.testing.assert_allclose(rhs["rhs"], legacy.rhs(initial, t=offset), rtol=2e-15, atol=1e-15)
+            for name in varied:
+                legacy.parameters[name] = meta["parameter_values"][0]
         sol = legacy.run()
         require(sol.diagnostics["status"] == "completed" and sol.diagnostics["solver_time"] == 1
                 and sol.diagnostics["method"] == "rungekutta", "C termination/settings")
@@ -151,7 +158,7 @@ def main():
     binaries = {k: v.resolve(strict=True) for k, v in vars(args).items() if v}
     stocks = {k: binaries[k] for k in STOCK if k in binaries}
     report = {"platform": platform.platform(), "binary_sha256": {k: sha(v) for k, v in binaries.items()},
-              "stock_build_references": {k: STOCK[k] for k in stocks}, "dt": DT, "steps": STEPS, "cases": {}}
+              "expected_stock_sources": {k: STOCK[k] for k in stocks}, "dt": DT, "steps": STEPS, "cases": {}}
     with tempfile.TemporaryDirectory() as work:
         for path in model_files(Path(work)):
             try:

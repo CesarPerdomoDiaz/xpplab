@@ -1,0 +1,77 @@
+name: Rust worker memory checks
+
+on:
+  pull_request:
+    paths:
+      - 'rust/crates/legacy/**'
+      - 'rust/Cargo.*'
+      - 'rust/rust-toolchain.toml'
+      - 'engine/**'
+      - '.github/workflows/rust-worker-memory.yml'
+  push:
+    paths:
+      - 'rust/crates/legacy/**'
+      - 'rust/Cargo.*'
+      - 'rust/rust-toolchain.toml'
+      - 'engine/**'
+      - '.github/workflows/rust-worker-memory.yml'
+  workflow_dispatch:
+    inputs:
+      miri:
+        description: Run the native parser and experiment ownership cases under Miri
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    name: C worker ASan and UBSan with Rust client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the reference engine and instrument the adapter
+        env:
+          CC: gcc
+        run: |
+          cmake -S . -B build/c -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
+          cmake --build build/c --target xppe --parallel 3
+          cmake -S rust/crates/legacy/worker -B build/worker -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build/worker
+      - name: Exercise model lifetime, result buffers, edit and AUTO handles
+        working-directory: rust
+        env:
+          XPPLAB_RUST_ENGINE: ${{ github.workspace }}/build/c/engine/libxppe.so
+          XPPLAB_RUST_WORKER: ${{ github.workspace }}/build/worker/xpplab-rust-worker
+          # Original XPPAUT allocations have process lifetime. Its ASan and
+          # Valgrind coverage runs separately in ci.yml.
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: cargo test --locked --offline -p xpplab-legacy -- --include-ignored
+
+  miri:
+    name: Native parser and ownership under Miri
+    if: github.event_name == 'workflow_dispatch' && inputs.miri
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check independent experiments with the pinned interpreter
+        working-directory: rust
+        run: |
+          rustup toolchain install nightly-2025-11-01 --profile minimal --component miri,rust-src
+          cargo +nightly-2025-11-01 miri setup
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test native \
+            names_defaults_forward_references_and_time -- --exact
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test native \
+            experiments_keep_their_own_configuration_on_failure_and_retry -- --exact

@@ -45,6 +45,7 @@ try {
     for (const [rate, initial] of [[.5, 1], [1.25, .75]]) {
         const model = source.replace("rate=0.5", `rate=${rate}`).replace("init x=1", `init x=${initial}`);
         await page.locator("#source").fill(model);
+        assert.equal(await page.locator("#result").isHidden(), true);
         await page.locator("#run").click();
         await page.waitForFunction(() => document.querySelector("#status").textContent === "201 samples · 800 equation evaluations.");
         const csv = await page.locator("#download").evaluate(async a => (await fetch(a.href)).text());

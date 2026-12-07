@@ -14,6 +14,14 @@ name = "xpplab-core"
 version = "0.1.0"
 
 [[package]]
+name = "xpplab-experiment"
+version = "0.1.0"
+dependencies = [
+ "xpplab-core",
+ "xpplab-legacy",
+]
+
+[[package]]
 name = "xpplab-legacy"
 version = "0.1.0"
 

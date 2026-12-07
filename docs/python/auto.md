@@ -8,6 +8,11 @@ AUTO window uses, driven by function calls. For the concepts, see
 
 ## Steady states
 
+The [square-prism galloping study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/square-prism-galloping)
+follows a mechanical equilibrium through oscillatory onset and two folds of
+cycles. Independent shooting and two free releases check the competing
+stable amplitudes at one wind speed.
+
 ```python
 m = xs.load("lecar.ode")
 m.apply_set("hopf")

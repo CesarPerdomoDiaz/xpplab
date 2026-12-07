@@ -41,6 +41,7 @@ set(XPPAUT_SOURCES
     xppaut/d_sign.c
     xppaut/dae_fun.c
     xppaut/del_stab.c
+    xppaut/del_spec.c
     xppaut/delay_handle.c
     xppaut/dense.c
     xppaut/derived.c
@@ -121,6 +122,8 @@ add_library(xppengine_obj OBJECT
   api/xppe_auto.c
   api/xppe_analysis.c
   api/xppe_data.c
+  api/xppe_lyapunov.c
+  upstream842/lyapunov.c
   api/xppe_bvp.c
   api/xppe_eq.c
   api/xppe_control.c

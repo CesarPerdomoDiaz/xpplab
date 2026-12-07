@@ -94,6 +94,16 @@ m.options          # a snapshot: {'TOTAL': 200.0, 'DT': 0.05, 'METH': ...}
 m.get("total")
 ```
 
+In delay equations, `ddehist=1` selects the XPPAUT 8.4.2 stage-relative
+cubic interpolation for a forward fixed-step Euler, modified Euler, RK4
+or Volterra run without events. Use `m.run(ddehist=1, dt=.05)` or put
+`@ ddehist=1` in the model. The default `ddehist=0` preserves XPPAUT 8.0
+trajectories. The stage-aware solver samples the initial history on a
+uniform grid that extends beyond the maximum lag to supply its four-point
+stencil. History formulas must be defined there. Use a single run covering
+the whole requested interval. A stored endpoint alone cannot recover the
+history needed to continue. [Delay comparison and refinement](../development/upstream-qualification.md#delayed-history)
+
 ## Parameter sweeps
 
 ```python
@@ -176,3 +186,30 @@ try:
 except xs.EngineError as err:
     print(err)        # could not load broken.ode: Y is a duplicate name
 ```
+
+## Comparing solutions under refinement
+
+The development module `xpplab.verification` runs each settings dictionary on a
+fresh copy of a model. Each returned trajectory carries the engine's completion
+diagnostics, including any retained samples from a failed integration. The
+following compares the reduced Hodgkin–Huxley voltage on a common output grid.
+
+```python
+import numpy as np
+import xpplab as xs
+from xpplab.verification import refinement_runs, sampled_difference
+
+runs = refinement_runs(xs.example("hhred.ode"), {
+    "coarse": {"meth": "rungekutta", "dt": 0.0025, "nout": 100},
+    "fine": {"meth": "rungekutta", "dt": 0.00125, "nout": 200},
+})
+change = sampled_difference(runs["coarse"], runs["fine"], "V", np.arange(161) / 4)
+print(np.max(abs(change)))  # about 0.0042 voltage units in the Windows reference
+```
+
+Each requested time must occur once in each completed trajectory, at the
+engine's single-precision storage resolution. The result retains the units
+and sign of the selected column. Compare reset times and states separately for
+hybrid systems. For late sensitive dynamics, choose a physical observable and
+specify its averaging interval. The [worked convergence study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/numerical-convergence)
+shows both choices.

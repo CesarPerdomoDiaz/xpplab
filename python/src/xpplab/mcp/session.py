@@ -1087,6 +1087,28 @@ class Session:
         return out
 
     @_guarded
+    def lyapunov_spectrum(self, model: str, duration: float = 100, transient: float = 20,
+                          interval: float = 1, tolerance: float = 1e-9,
+                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+        """Full finite-time Lyapunov spectrum and a CSV of cumulative estimates."""
+        entry, notes = self._entry(model)
+        with self._using(entry, values, parameter_set):
+            tab = entry.model.lyapunov_spectrum(duration, transient=transient,
+                                                interval=interval, tolerance=tolerance)
+        rates = [float(tab[c][-1]) for c in tab.columns if c.startswith("lambda")]
+        out = {"model": entry.name, "exponents": rates, "duration": duration,
+               "units": "per iteration" if tab.columns[0] == "iterations" else "per model time unit",
+               "csv": self._write_csv(entry, "lyapunov-spectrum", {c: tab[c] for c in tab.columns}),
+               "python": self._snippet(entry, values, parameter_set,
+                                       f"tab = m.lyapunov_spectrum({duration!r}, transient={transient!r}, "
+                                       f"interval={interval!r}, tolerance={tolerance!r})")}
+        if "mean_divergence" in tab.columns:
+            out["mean_divergence"] = float(tab["mean_divergence"][-1])
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
     def lyapunov(self, model: str, values: dict | None = None,
                  parameter_set: str | None = None) -> dict:
         """The largest Liapunov exponent along one run."""

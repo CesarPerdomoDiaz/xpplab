@@ -22,8 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from palette_check import ALIASES  # noqa: E402
-# A manual chapter, command reference page or top-level page.
-PAGE = re.compile(r"/xpplab/(?:(?:manual|reference)/)?([A-Za-z0-9_-]+)\s*$")
+# A manual chapter, command reference, Spanish lesson or top-level page.
+PAGE = re.compile(r"/xpplab/(?:(?:manual|reference|learn/es)/)?([A-Za-z0-9_-]+)\s*$")
 
 
 def batch(exe, model, cmds, *extra):
@@ -31,7 +31,7 @@ def batch(exe, model, cmds, *extra):
     for c in cmds:
         args += ["-c", c]
     args += list(extra)
-    return subprocess.run(args, capture_output=True, text=True, errors="replace",
+    return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace",
                           timeout=120).stdout
 
 
@@ -69,6 +69,7 @@ def main():
     pages = sorted(p.stem for p in (ROOT / "docs" / "manual").glob("*.md"))
     if len(pages) < 15:
         problems.append("docs/manual has only %d pages" % len(pages))
+    pages.append("neurociencia")
 
     rows = palette_rows(exe, model)
     for name in pages:

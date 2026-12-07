@@ -56,6 +56,8 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("lyapunov_spectrum", "tests/models/radial_clock.ode", [
+        "lyap_spectrum 12.5 8 0.4 1e-9", "export {out}/spectrum.csv analysis"]),
     ("runs", "lecar.ode", [
         "set iapp=0.1 total=300", "run", "export {out}/run.csv",
         "continue 50", "export {out}/continued.csv",
@@ -68,6 +70,10 @@ CASES = [
         "use hopf", "run", "export {out}/hopf.csv",
         "set total=400 poimap=section poivar=W poipln=0.2", "run",
         "export {out}/section.csv"]),
+    ("section_continue", "tests/models/radial_clock.ode", [
+        "set total=21 poimap=section poivar=Y poisgn=1 poipln=0", "run",
+        "export {out}/first.csv", "continue 10", "export {out}/extended.csv",
+        "set poimap=max poivar=X", "run", "continue 10", "export {out}/extrema.csv"]),
     ("saddle", "lecar.ode", [
         "eq", "run", "export {out}/run.csv"]),
     ("auto", "lecar.ode", [

@@ -18,6 +18,7 @@
 #include "xppe_internal.h"
 
 #include "browse.h"
+#include "delay_handle.h"
 #include "integrate.h"
 #include "xpplim.h"
 
@@ -46,7 +47,6 @@ extern INTERN_SET intern_set[];
 void do_main(int argc, char **argv);
 void do_intern_set(char *name, char *value);
 void extract_internset(int j);
-void chk_delay(void);
 void redo_stuff(void);
 int reallocstor(int ncol, int nrow);
 int get_val(char *name, double *value);
@@ -294,6 +294,7 @@ static const option_ref option_table[] = {
     {"BOUND", &BOUND, NULL},    {"TOL", &TOLER, NULL},
     {"ATOL", &ATOLER, NULL},    {"DTMIN", &HMIN, NULL},
     {"DTMAX", &HMAX, NULL},     {"DELAY", &DELAY, NULL},
+    {"DDEHIST", NULL, &StageDelayHistory},
     {"NEWT_TOL", &EVEC_ERR, NULL}, {"JAC_EPS", &NEWT_ERR, NULL},
     {"POIPLN", &POIPLN, NULL},  {"NOUT", NULL, &NJMP},
     {"NJMP", NULL, &NJMP},      {"NMESH", NULL, &NMESH},
@@ -355,10 +356,31 @@ static int numeric_option(const char *n) {
   return 0;
 }
 
+/* Delay lookup uses DELAY / |DT| samples. Keep the current history and its
+   options until a replacement grid is available. */
+static int resize_delay_history(double old_dt, double old_delay, int old_history) {
+  extern int INFLAG;
+  if (StageDelayHistory < 0 || (DELAY > 0 && !alloc_delay(DELAY))) {
+    if (StageDelayHistory < 0)
+      xppe_set_error("DDEHIST must be 0 (legacy) or 1 (stage-aware)", NULL);
+    else
+      xppe_set_error("could not resize the delayed history for these settings", NULL);
+    DELTA_T = old_dt;
+    DELAY = old_delay;
+    StageDelayHistory = old_history;
+    return XPPE_ERR_RANGE;
+  }
+  if (DELAY <= 0) free_delay();
+  INFLAG = 0;
+  return XPPE_OK;
+}
+
 int xppe_set(const char *name, const char *value) {
   extern int METHOD;
   char n[256], v[256], *end;
   int rc, method = METHOD, is_meth;
+  double old_dt = DELTA_T, old_delay = DELAY;
+  int old_history = StageDelayHistory;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (strlen(name) >= sizeof n || strlen(value) >= sizeof v) {
     xppe_set_error("name or value too long", NULL);
@@ -403,9 +425,13 @@ int xppe_set(const char *name, const char *value) {
     METHOD = method; /* no method has that first letter */
   else
     is_meth = 0;
+  if (StageDelayHistory < 0 || DELAY != old_delay || (DELAY > 0 &&
+      (fabs(DELTA_T) != fabs(old_dt) || StageDelayHistory != old_history)))
+    rc = resize_delay_history(old_dt, old_delay, old_history);
   redo_stuff();
   XPPE_GUARD_END;
   xppe_end_call();
+  if (rc != XPPE_OK) return rc;
   /* A name that is no variable, parameter or option reaches XPPAUT's
      set_option(), which only prints that it does not know it and changes
      nothing: say so instead. */
@@ -437,14 +463,18 @@ int xppe_apply_set(const char *set_name) {
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   for (i = 0; i < Nintern_set; i++)
     if (xppe_same_name(set_name, intern_set[i].name)) {
+      double old_dt = DELTA_T, old_delay = DELAY;
+      int old_history = StageDelayHistory;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
       extract_internset(i);
-      chk_delay();
+      /* XPPAUT resets the history when a preset is applied to a delay model. */
+      if (StageDelayHistory < 0 || DELAY > 0 || DELAY != old_delay)
+        rc = resize_delay_history(old_dt, old_delay, old_history);
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
-      return XPPE_OK;
+      return rc;
     }
   xppe_set_error("no set named %s", set_name);
   return XPPE_ERR_NAME;
@@ -488,7 +518,8 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, int poimap,
+static void make_run_diagnostics(int status, int method, int nout, int poimap, int history,
+                                 int section_variable, int section_sign, double section_plane,
                                  const double settings[SOLVER_TIME]) {
   /* Match the error tolerances passed by integrate.c. Newton iteration
      tolerances for implicit solves are separate from step error control. */
@@ -531,18 +562,22 @@ static void make_run_diagnostics(int status, int method, int nout, int poimap,
 #endif
   int known_method = method >= 0 && method < (int)(sizeof methods / sizeof *methods);
   const char *coordinate = poimap == 3 ? "return_interval" : method == 0 ? "iteration" : "time";
+  char plane[48];
+  json_number(plane, section_plane);
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
            "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
-           "\"output_coordinate\":\"%s\",\"error_control\":\"%s\"}",
+           "\"output_coordinate\":\"%s\",\"error_control\":\"%s\",\"poincare_mode\":%d,"
+           "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s}",
            labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
            values[SOLVER_TIME], values[LAST_SAMPLE],
            known_method ? methods[method].name : "unknown",
            values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
            values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
-           coordinate, known_method ? methods[method].error_control : "unknown");
+           coordinate, known_method ? methods[method].error_control : "unknown", poimap,
+           section_variable, section_sign, plane, history ? "true" : "false");
   run_revision = xpplab_browser_revision;
 }
 
@@ -553,10 +588,14 @@ int xppe_integration_result(int status) {
 }
 
 int xppe_run(void) {
+  extern int NKernel;
   int rc, old_suppress;
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
+  const int history = DELAY > 0 || NKernel > 0 || method == 6;
+  const int section_variable = POIVAR, section_sign = POISGN;
+  const double section_plane = POIPLN;
   const double settings[] = {
     [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
     [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
@@ -570,7 +609,8 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, settings);
+  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, history,
+                                    section_variable, section_sign, section_plane, settings);
   return xppe_integration_result(rc);
 }
 

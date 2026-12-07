@@ -9,6 +9,7 @@ worth reporting to Bard Ermentrout.
 | File | Problem | Fix | Effect on results |
 |---|---|---|---|
 | `simplenet.c`, `integrate.c`, `markov.c` | Gillespie outputs could contain heap contents at model load, the last event at a fresh start, or the previous waiting increment after absorption. | Initialize the event record, clear it at each fresh start and return a zero applied increment when no reaction fires. | Both shipped positive-rate networks retain all subsequent values. A clock accumulated from the event increments stops at the last firing in an absorbing state. [Reproduction and stock patch](development/gillespie-events.md) |
+| `delay_handle.c`, embedding option setter | Changing the integration step in a loaded delay model could wrap the old history grid too early. The original interactive step editor already resized the grid. | Allocate the replacement history with the new step and maximum delay, then retire the previous allocation. | Runtime refinement of a linear ramp now returns the exact delayed position. The arithmetic for a fixed grid stays the same. |
 | `integrate.c`, `main.c`, `gear.c` | Silent integration reported success after solver failures, including Gear's repeated local-error rejection at first order. Finite stored samples could describe only part of the requested run. | Propagate the batch outcome and preserve the first failure in a range. Report Gear's rejected step and scaled error before restoring its history. | The solver arithmetic and stored trajectories are unchanged. The batch executable exits with code 3 on incomplete integration. |
 | `autlib1.c`, `fnspbv()` | The collocation pencil could put the transverse Floquet multiplier of a planar cycle on the wrong side of +1. The Linux Morris–Lecar run reported 0.999837 at periodic point 224. An independent periodic solve gives 1.001657 on that small cycle. | Integrate the Jacobian trace on the accepted orbit with AUTO's mesh and quadrature for ordinary two-state autonomous periodic continuation. Keep the deflated phase estimate for AUTO's accuracy check. | The Windows benchmark changes 32 periodic stability signs. All 2,049 parameter values, extrema, norms, periods, types and labels match their previous values. The general multidimensional Floquet solver remains in use. |
 | `autevd.c`, `diagram.c`, `auto_nox.c` | A periodic restart inherited the last equilibrium's spectrum because the diagram saved its initial row before AUTO calculated new multipliers. | Attach each measured spectrum only to its own branch and point. Mark missing components as NaN, including initial rows in older saved diagrams, and omit them from the stability plot. | Actual measured spectra survive save/load. Initial points and runs with detection disabled explicitly have no measurement. |
@@ -87,6 +88,10 @@ reproduce the linear error law. The shipped cavity also has an initial
 field discontinuity and sensitive mechanical feedback. The linear-history
 control isolates an error in the interpolator but cannot assign the entire
 late cavity discrepancy to it. [Cavity experiments](design/trajectory-differences.md#optical-cavity-history-and-convergence)
+
+The opt-in `DDEHIST=1` mode uses the tagged 8.4.2 timestamp and four
+distinct history samples. The original model setting remains available
+as `DDEHIST=0`. [Stage-relative interpolation and comparisons](development/upstream-qualification.md#delayed-history)
 
 ### Any backslash continues a line, even in a comment
 

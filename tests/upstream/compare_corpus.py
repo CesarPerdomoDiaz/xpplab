@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -46,12 +47,19 @@ def sha(path):
     return digest.hexdigest()
 
 
-def capture(exe, model, evidence, expected_stop=None):
+def capture(exe, model, evidence, expected_stop=None, *, option=None):
     evidence.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         # Includes, tables and any files written by batch commands are private to this run.
         work = Path(tmp) / "model"
         shutil.copytree(model.parent, work)
+        if option:
+            path = work / model.name
+            source = path.read_bytes()
+            end = re.search(rb"(?im)^[ \t]*d(?:one)?[ \t]*\r?$", source)
+            assert end is not None, f"no end directive in {model}"
+            at = end.start()
+            path.write_bytes(source[:at] + ("@ " + option + "\n").encode("ascii") + source[at:])
         out = work / "qualification.dat"
         env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, LC_ALL="C")
         try:

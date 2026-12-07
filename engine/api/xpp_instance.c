@@ -200,13 +200,16 @@ xpp_instance *xpp_instance_open(const char *library_path, char *err,
     xpp_instance_close(e);                                                   \
     return NULL;                                                             \
   }
-  XPP_ENGINE_FUNCTIONS(XPP_CHECK)
-#undef XPP_CHECK
-  if (e->api.xppe_api_version() != XPPE_API_VERSION) {
+  XPP_ENGINE_FUNCTIONS_28(XPP_CHECK)
+  int version = e->api.xppe_api_version();
+  if (version < 28 || version > XPPE_API_VERSION) {
     set_err(err, errlen, "the engine library has another API version", NULL);
     xpp_instance_close(e);
     return NULL;
   }
+  if (version >= 29) { XPP_ENGINE_FUNCTIONS_29(XPP_CHECK) }
+  if (version >= 30) { XPP_ENGINE_FUNCTIONS_30(XPP_CHECK) }
+#undef XPP_CHECK
   e->api.xppe_auto_set_workdir(e->workdir);
   return e;
 }

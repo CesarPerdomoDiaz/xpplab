@@ -85,6 +85,10 @@ def main(exe, model):
     out = batch(exe, model, "doc auto")
     check(SITE + "manual/auto" in out and "reference/" not in out,
           "doc auto opens the chapter: " + out)
+    out = batch(exe, model, "doc neurociencia")
+    check(SITE + "learn/es/neurociencia" in out, "Spanish neuroscience in embedded Help: " + out)
+    out = batch(exe, model, "palette run neurociencia")
+    check(SITE + "learn/es/neurociencia" in out, "Spanish neuroscience via the Help menu: " + out)
     out = batch(exe, model, "doc sweep")
     check("sweep is another name for range" in out or "range has no reference page yet" in out,
           "doc sweep names range: " + out)

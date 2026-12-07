@@ -27,6 +27,10 @@ typedef struct {
   int npar;
   char label[96];
   char *diagnostics;
+  int poincare_mode;
+  double section_variable, section_sign, section_plane;
+  bool history_required;
+  bool discrete, volterra;
 } Trajectory;
 
 typedef struct {
@@ -188,6 +192,7 @@ enum {
   AN_PHASE_COMPARISON,
   AN_PHASE_LOCKS,
   AN_TOOLBOX,
+  AN_LYAPUNOV_SPECTRUM,
   AN_COUNT
 };
 
@@ -261,6 +266,7 @@ typedef struct {
   char (*coupling)[128]; /* one coupling formula per variable */
   char sync_path[1024], sync_lag[APP_NAME_LEN], sync_amp1[APP_NAME_LEN], sync_amp2[APP_NAME_LEN];
   double sync_strength, sync_detuning;
+  double lyap_duration, lyap_transient, lyap_interval, lyap_tolerance;
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];
   bool log_y;
@@ -711,6 +717,7 @@ double app_auto_quantity(App *a, int i, const char *name, int which, const doubl
 bool app_auto_along(App *a, const char *column, double *lo, double *hi);
 void app_free_trajectory(Trajectory *t);
 void app_run_report(const Trajectory *t, char *out, size_t size);
+void app_snapshot_value(const char *json, const char *key, char *out, size_t size);
 
 /* Analysis (app_analysis.c) */
 void app_analysis_reset(App *a); /* a model was loaded: defaults, no result */

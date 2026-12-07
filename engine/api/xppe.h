@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 28
+#define XPPE_API_VERSION 30
 
 enum {
   XPPE_OK = 0,
@@ -146,7 +146,12 @@ XPPE_API int xppe_run(void);
    ensemble. The engine owns the string; copy it to keep a snapshot.
    solver_time is the time recorded by the integrator, including a failed
    attempt. last_sample_time is the absolute time of the final retained sample,
-   or null when no row was stored. Since API version 28. */
+   or null when no row was stored. The JSON snapshot can additionally
+   identify the Poincare mode (0 ordinary, 1 section, 2 extrema, 3 return
+   intervals), variable index, crossing sign and plane as poincare_mode,
+   poincare_variable, poincare_sign and poincare_plane. history_required
+   identifies runs that require past states for a restart. Read optional
+   fields by name when supporting older libraries. Since API version 28. */
 enum { XPPE_RUN_COMPLETED, XPPE_RUN_EVENT, XPPE_RUN_SECTION, XPPE_RUN_BOUND, XPPE_RUN_FAILED };
 typedef struct {
   double requested_end_time, solver_time, last_sample_time; /* NAN if no last sample */
@@ -298,6 +303,17 @@ XPPE_API int xppe_linearize(const double *x, int ninputs,
 /* The eigenvalues of the n x n matrix a, by XPPAUT's own routine (EISPACK's
    orthes and hqr, as Sing pts uses), in the order it finds them. */
 XPPE_API int xppe_eigenvalues(int n, const double *a, double *re, double *im);
+
+/* Rightmost distinct characteristic roots from supplied (m+1) row-major
+   n*n matrices A0,A1,...,Am and m positive lags, without loading a model.
+   1 <= n <= 16, 0 <= m <= 32, 10 <= mesh <= 40, n*(mesh+1) <= 256
+   for m>0. ev has 2*requested slots [re,im,...], polished has requested
+   slots. positive counts distinct candidates with Re>1e-9, including
+   those outside the requested output. An infinite spectrum is sampled.
+   No output arrays are modified on failure. */
+XPPE_API int xppe_delay_roots(int n, int m, const double *matrices, const double *lags,
+                              int mesh, int requested, double *ev, int *polished,
+                              int *found, int *positive);
 /* The eigenvector of the n x n matrix a for its real eigenvalue lambda, by
    XPPAUT's inverse iteration (get_evec in gear.c, which Sing pts uses to
    draw invariant sets), scaled to unit length. Its sign is whatever the
@@ -419,6 +435,16 @@ XPPE_API int xppe_lyapunov(double *exponent);
    was. Refuses delay equations, Volterra integrals and noise (wiener,
    Markov variables). Since API version 9. */
 XPPE_API int xppe_lyapunov_integrate(double eps, double *exponent);
+/* Full finite-time QR spectrum from the current double-precision initial
+   conditions. Transient is discarded; duration is measured, with QR at
+   intervals <= interval. Flows use adaptive DP5(4) with atol=rtol=tolerance;
+   maps use whole iterations and report natural logarithmic rates per iterate.
+   Result columns: elapsed time (or iterations), lambda1..lambdaN in
+   descending order at each sample, and mean_divergence for flows.
+   Up to 1000 cumulative samples including the final one; failures clear
+   this operation's table. See docs/development/lyapunov-spectrum.md. */
+XPPE_API int xppe_lyapunov_spectrum(double duration, double transient,
+                                    double interval, double tolerance);
 
 /* The adjoint of the linearised equations along the current run, which
    must be exactly one period of a stable limit cycle (Averaging > New

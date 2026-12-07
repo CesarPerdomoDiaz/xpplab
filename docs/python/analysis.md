@@ -3,8 +3,7 @@
 ![Phase response curves of Morris-Lecar in its two regimes, and a power spectrum](../images/python-analysis.png)
 
 These are XPPAUT's *Numerics > stocHastic* and *Numerics > Averaging*
-tools, run by XPPAUT's own code. Each one analyses the model's **last run**,
-as XPPAUT's menus do, and leaves the run unchanged. Most return a
+tools, run by XPPAUT's own code. The spectral-density, Fourier and histogram tools analyse the model's **last run** and preserve it. Most return a
 [`Table`](reference.md#xpplab.Table): named NumPy columns, with
 `.to_pandas()` and `.plot()`.
 
@@ -44,6 +43,14 @@ mean, sd = m.mean("V")
 Ranges default to the column's range in the run; pass `range=(lo, hi)` to
 fix them. The correlations subtract the means (they are covariances) and
 give lags in time units.
+
+## Full Lyapunov spectrum
+
+`m.lyapunov_spectrum(100, transient=20, interval=.25)` computes every
+finite-time exponent for a smooth deterministic model from its initial
+conditions. Inspect the final row and repeat at longer measurement times.
+For flows, compare the sum with the mean divergence. The [worked
+example](../reference/lyap_spectrum.md) includes a downloadable notebook.
 
 ## Liapunov exponent
 
@@ -92,6 +99,50 @@ with `Om = 0.6666667`, `dt` a 500th of the period `2*pi/Om` and
 about 0.11. In 1500 periods the time reaches 14000, where single
 precision keeps only three decimals, while a step is 0.019 long. With
 `fold=th` the stored angle also jumps by `2*pi` at each turn.
+
+## Delay equilibrium spectra
+
+`xs.delay_spectrum(A0, lags, delayed)` uses the tagged XPPAUT 8.4.2
+Chebyshev collocation and bordered Newton solver to estimate the
+rightmost distinct characteristic roots of a supplied linearization.
+For $x'(t)=A_0x(t)+\sum_k A_k x(t-\tau_k)$, pass equation rows and state
+columns, with one $A_k$ per strictly positive lag in the same model time
+units. Fold any zero-lag term into $A_0$. An empty lag list recovers the
+ordinary matrix spectrum. Derive the matrices at the equilibrium of
+interest before calling the interface. [Tagged upstream kernel](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/del_spec.c) · [Breda, Maset and Vermiglio](https://epubs.siam.org/doi/10.1137/030601600)
+
+```python
+import numpy as np
+import xpplab as xs
+
+for factor in (.9, 1, 1.1):
+    k = factor*np.pi/2
+    result = xs.delay_spectrum([[0]], [1], [[[-k]]], count=4, mesh=40)
+    print(factor, result.positive_candidates, result.roots[:2])
+```
+
+In this scalar control, $x'=-kx(t-1)$, the roots are the branches of
+$W(-k)$. At $k=\pi/2$ the leading pair is $\pm i\pi/2$. Implicit
+differentiation gives $d\mathrm{Re}(\lambda)/dk=k/(1+k^2)>0$ there.
+The sampled positive counts on the three sides are 0, 0 and 2, using
+the upstream absolute threshold $\mathrm{Re}(\lambda)>10^{-9}$.
+
+Each result includes Newton-polish flags, unit right null vectors of
+$\Delta(\lambda)=\lambda I-A_0-\sum A_k e^{-\lambda\tau_k}$, and a
+relative residual. The latter is the smallest singular value of $\Delta$
+divided by $|\lambda|+\|A_0\|_2+\sum e^{-\mathrm{Re}(\lambda)\tau_k}\|A_k\|_2$.
+`mesh_change` measures distance to the nearest root returned on a coarser
+grid. A minimum-sized grid or an ordinary matrix has no coarser result.
+Neither a small residual nor two agreeing grids certify that all
+right-half-plane roots have been found. Repeated or tightly clustered
+roots can merge under the tagged relative deduplication tolerance of
+approximately 1e−7. Far-left roots are particularly sensitive to mesh size.
+
+The bounded dense solver accepts 1–16 states, up to 32 constant
+discrete lags, 10–40 Chebyshev intervals and up to 256 total collocation
+unknowns. This operation is available with engine API 30. The current
+Python and native loaders also accept API 28 and 29 libraries for the
+operations those versions provide. [Python reference](reference.md#xpplab.delay_spectrum)
 
 ## Phase response curves
 

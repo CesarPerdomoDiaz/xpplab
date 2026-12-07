@@ -9,7 +9,7 @@
 /* Read a scalar from the engine's compact flat run snapshot. Values are
    captured with the trajectory and survive later edits to the model. In
    strings the engine escapes quotes, backslashes and individual bytes. */
-static void snapshot_value(const char *json, const char *key, char *out, size_t size) {
+void app_snapshot_value(const char *json, const char *key, char *out, size_t size) {
   char field[64];
   snprintf(field, sizeof field, "\"%s\":", key);
   const char *p = strstr(json, field);
@@ -51,7 +51,7 @@ static void append(char *report, size_t size, const char *format, ...) {
 
 static void field(char *report, size_t size, const char *snap, const char *key, const char *label) {
   char value[96];
-  snapshot_value(snap, key, value, sizeof value);
+  app_snapshot_value(snap, key, value, sizeof value);
   append(report, size, "%s: %s\n", label, value);
 }
 
@@ -63,11 +63,11 @@ void app_run_report(const Trajectory *t, char *out, size_t size) {
     return;
   }
   char status[32], message[768], coord[32], control[32], method[32];
-  snapshot_value(snap, "status", status, sizeof status);
-  snapshot_value(snap, "message", message, sizeof message);
-  snapshot_value(snap, "output_coordinate", coord, sizeof coord);
-  snapshot_value(snap, "error_control", control, sizeof control);
-  snapshot_value(snap, "method", method, sizeof method);
+  app_snapshot_value(snap, "status", status, sizeof status);
+  app_snapshot_value(snap, "message", message, sizeof message);
+  app_snapshot_value(snap, "output_coordinate", coord, sizeof coord);
+  app_snapshot_value(snap, "error_control", control, sizeof control);
+  app_snapshot_value(snap, "method", method, sizeof method);
   snprintf(out, size, "Termination: %s\n", status);
   if (!strcmp(status, "event")) field(out, size, snap, "event", "Model event");
   if (strcmp(message, "None")) append(out, size, "%s\n", message);

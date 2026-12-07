@@ -700,7 +700,8 @@ def main():
     (OUT / "img").mkdir(parents=True, exist_ok=True)
     notebooks = OUT / "notebooks"
     notebooks.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / "notebooks" / "05_map_cobweb.ipynb", notebooks / "05_map_cobweb.ipynb")
+    for name in ("05_map_cobweb.ipynb", "06_step_refinement.ipynb"):
+        shutil.copyfile(ROOT / "notebooks" / name, notebooks / name)
     print(f"gallery: {classics_page()} classics, {xppaut_page(args.limit)} of XPPAUT's models")
 
 

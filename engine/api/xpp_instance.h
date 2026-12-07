@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /* X(return type, name, parameter list) for every engine API function. */
-#define XPP_ENGINE_FUNCTIONS(X)                                               \
+#define XPP_ENGINE_FUNCTIONS_28(X)                                            \
   X(int, xppe_api_version, (void))                                            \
   X(const char *, xppe_version, (void))                                       \
   X(int, xppe_load, (const char *, int, const char *const *))                 \
@@ -158,6 +158,13 @@ extern "C" {
   X(int, xppe_write_mat,                                                      \
     (const char *, int, const char *const *, const double *const *, int, int, \
      const char *const *, const double *))
+#define XPP_ENGINE_FUNCTIONS_29(X)                                            \
+  X(int, xppe_lyapunov_spectrum, (double, double, double, double))
+#define XPP_ENGINE_FUNCTIONS_30(X)                                            \
+  X(int, xppe_delay_roots, (int, int, const double *, const double *, int,     \
+                            int, double *, int *, int *, int *))
+#define XPP_ENGINE_FUNCTIONS(X)                                               \
+  XPP_ENGINE_FUNCTIONS_28(X) XPP_ENGINE_FUNCTIONS_29(X) XPP_ENGINE_FUNCTIONS_30(X)
 
 typedef struct {
 #define XPP_FIELD(ret, name, params) ret(*name) params;

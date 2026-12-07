@@ -132,12 +132,15 @@ nav:
   - Learn by example:
       - Overview: learn/index.md
       - Build a first model: learn/first-model.md
+      - Construye tu primer modelo: learn/es/primer-modelo.md
       - One-dimensional maps and cobwebs: learn/cobweb.md
       - Introducción en español: learn/es/mapas.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md
+      - Measure numerical convergence: learn/numerical-convergence.md
       - Browser laboratory: lab/index.md
       - Bifurcation laboratory: lab/continuation.md
       - Neuroscience: learn/neuroscience.md
+      - Neurociencia: learn/es/neurociencia.md
       - Ecology: learn/ecology.md
       - Gene circuits: learn/genes.md
       - Chemistry: learn/chemistry.md
@@ -196,6 +199,7 @@ nav:
       - kinescope play: reference/kinescope-play.md
       - kinescope clear: reference/kinescope-clear.md
       - mean: reference/mean.md
+      - lyap_spectrum: reference/lyap_spectrum.md
       - ensemble: reference/ensemble.md
       - fitdata: reference/fitdata.md
       - linearize: reference/linearize.md
@@ -246,6 +250,7 @@ nav:
       - XPPAUT 8.4.2 briefing: development/upstream-842.md
       - Stock engine numerical qualification: development/upstream-qualification.md
       - Gillespie event observations: development/gillespie-events.md
+      - Full Lyapunov spectrum: development/lyapunov-spectrum.md
       - AUTO scientific qualification: development/auto-qualification.md
       - Building a release: development/releases.md
       - 0.3.0 candidate qualification: development/release-0.3.0-candidate.md

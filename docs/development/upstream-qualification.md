@@ -52,7 +52,7 @@ the step index. For `x′=e x(t−1)` with history `x(s)=exp(s)` and fixed-step
 RK4, the exact solution is `exp(t)`. The maximum relative errors through
 `t=3` on Windows were:
 
-| Step | Stock 8.0 and XPP Lab | Stock 8.4.2 |
+| Step | Stock 8.0 and default XPP Lab | Stock 8.4.2 and XPP Lab with `DDEHIST=1` |
 | ---: | ---: | ---: |
 | 0.20 | 0.06532 | 3.97e−5 |
 | 0.10 | 0.03213 | 2.54e−6 |
@@ -62,6 +62,29 @@ These runs attribute the corpus differences to the transition between the
 stock releases. They demonstrate an accuracy gain on this analytical
 delay equation. Independent solutions for the nine individual trajectories
 would be needed to quantify their accuracy. [Tagged history implementation](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/delay_handle.c)
+
+XPP Lab selectively ports the timestamped, four-sample interpolation as
+`@ DDEHIST=1`. Repeated stores at a solver time overwrite that sample.
+A positive lag shorter than the current stage offset uses at most one
+step of extrapolation. A zero lag retains the upstream newest-sample
+convention. The initial grid has three guard steps beyond the rounded-up
+maximum lag and at least eight samples. The supported forward fixed-step
+methods are Euler, modified Euler, RK4 and Volterra, without global events.
+The historical `DDEHIST=0` remains the default. [Python options](../python/simulation.md#options)
+
+On Windows the selected kernel reproduced every stored cell of the nine
+delayed models and two delayed-shift models on the original mesh and at
+half the integration step. The refined mesh doubles the output stride.
+Comparisons use the same physical times to assess each observable. For
+`canonical/fp`, halving the step from 0.05 to 0.025 changed the mean late
+optical power from 3.7463 to 2.9973. For `ode/myret` the maximum
+population balance error stayed below 4e−7. For the Volterra sinusoidal
+test the late maximum reference error was about 9.1e−5 on both grids.
+These controls distinguish agreement with upstream from convergence of
+an individual model. The workflow retains every row and the two-grid
+physical-observable report in `stage-history/`. Smooth manufactured
+cubic histories additionally test fractional lags, sub-step lags and
+the declared maximum at a nonintegral grid boundary.
 
 ### Incomplete integrations
 
@@ -90,7 +113,7 @@ The test driver calls the tagged upstream objects with explicit vector
 fields. Including `lyapunov.c` in the driver provides access to its
 file-local QR computation. The stock executable retains its own entry
 point. These results qualify the indicated numerical routines outside the
-GUI. They introduce no public XPP Lab operation.
+GUI. Those stock experiments used a standalone driver. The [development API 29 spectrum](lyapunov-spectrum.md) now adopts the qualified tangent integrator.
 
 | Capability | Independent reference and measured result |
 | --- | --- |
@@ -98,7 +121,7 @@ GUI. They introduce no public XPP Lab operation.
 | Hopf criticality | For `z′=(α+2i)z+c zabs(z)²−zabs(z)⁴` at α=0, unit-norm q and the Hermitian pairing ⟨p,q⟩=1 give `l₁=2c/ω=c`. The estimates at `c=−1,0,+1` were −1.0000045, −4.50e−6 and +0.9999955 with frequency 2. The residual at the generalized Hopf quantifies the finite-difference bias. A reliable general-purpose generalized-Hopf classifier must account for derivative error near zero. |
 | Phase and amplitude | The radial clock has period π, transverse exponent −0.5 and multiplier exp(−π/2). Its time-phase adjoint is `(−y,x)/2`; the radial Floquet direction and dual normalization also agree. With isotropic diffusion the predicted second-order phase-difference term vanishes. For x-only diffusion at ε=0.02 the full transverse monodromy gives −0.0199938657. First-order error is 6.13e−6 and second-order error is 1.95e−8. This measures the local in-phase rate for that coupling. |
 | Other oscillators | The tagged first-order response against the XPP Lab first-order interaction curve differs by at most 0.00177 on van der Pol and 0.00157 on FitzHugh–Nagumo in the Windows run. Independent DOP853 crossings verify the periods. The tagged solver skips a transverse multiplier of magnitude below 1e−10. The planar study below resolves the classic FitzHugh–Nagumo multiplier and both of its moving directions. |
-| Delay equilibrium | For `x′=−k x(t−1)`, the characteristic roots are the branches of `W(−k)`. The four rightmost computed roots agree with four SciPy Lambert W branches to 1e−8 at `k/(π/2)=0.9,1,1.1`. The Hopf roots are ±iπ/2. The computed unstable counts are 0,0,2 using upstream's positive-real-part threshold. The method approximates a finite rightmost subset of an infinite spectrum. |
+| Delay equilibrium | For `x′=−k x(t−1)`, the four rightmost roots agree with four SciPy Lambert W branches to 1e−8 at `k/(π/2)=0.9,1,1.1`. The public matrix interface agrees with tagged XPPAUT within 1e−9. The Hopf pair is ±iπ/2 and the sampled positive counts are 0,0,2. A nonsymmetric two-lag system checks the returned **right** eigenvectors. Raw residuals and mesh differences are in the scientific JSON. [Public interface, numerical limits and example](../python/analysis.md#delay-equilibrium-spectra) |
 | Delay periodic continuation | The genuine delayed oscillator `z′=(a+2.2i−abs(z)²)z+0.2z(t−π/4)` has the exact rotating wave `sqrt(a) exp(2it)`. Pseudo-arclength continuation with degree 3 followed `a=0.6…0.8`. Refining from 12 to 24 intervals reduced the maximum radius error from 1.56e−5 to 9.26e−7. In rotating coordinates the characteristic equation is `λ(λ+2a)+0.04(exp(−λπ/4)−1)²=0`. At the endpoint its nontrivial real root predicts multiplier 0.00983100165; the refined numerical value is 0.00983100063. This covers one branch and one transverse multiplier. Delay branch switching and general delay spectra need separate controls. |
 
 The independent scientific checks use NumPy and SciPy. Their raw tables,
@@ -182,7 +205,7 @@ register](../upstream-issues.md) gives individual symptoms and reproductions.
 | Process globals and error handling | Preserve library initialization, run scope, log capture, queued dialog answers and guarded AUTO exits. Snapshot/restore tests must exercise sequential models and failed runs. |
 | Model storage and C API | Upstream owns its float trajectory storage. XPP Lab's `engine/api` owns the ABI, data-copy conventions and model lifetime. Porting the double QR work arrays does not change stored trajectory precision. |
 | Parser, event and external callbacks | Review `form_ode.c`, `load_eqn.c`, `extra.*`, `flags.c` and their upstream deltas independently. Use malformed models, event ownership, missing external functions and Unicode paths as controls. |
-| Numerical integration | Preserve the 8.0 output contract. Delayed stage evaluation is a scientific change requiring separate opt-in/versioning review, refined analytic tests and explicit historical compatibility. CVODE cleanup and Volterra no-history fixes are smaller upstream contribution candidates. |
+| Numerical integration | The 8.0 delay contract remains the default. Opt-in stage-relative history is qualified on the fixed-step controls above. CVODE cleanup and Volterra no-history fixes are separate upstream contribution candidates. |
 | AUTO and scientific analyses | Preserve restart ownership, point-specific spectra, full-precision diagrams and dimension checks. Extract one tagged kernel at a time behind an adapter with explicit state and callbacks. Verify each using its own controls before exposing it through the API. |
 | WebAssembly | Table and compiler parity above cover native hosts. A new browser kernel needs the browser worker's cancellation and memory limits, ABI tests and numerical comparisons against the same analytic controls. |
 

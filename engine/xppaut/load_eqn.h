@@ -48,6 +48,7 @@ typedef struct {
    int BOUND;
    int TOLER;
    int DELAY;
+   int DDEHIST; /* XPP Lab: preserve precedence of the opt-in history mode. */
    int XLO;
    int XHI;
    int YLO;

@@ -71,6 +71,7 @@ short summary of a command instead.
 
 | Page | What it does |
 |---|---|
+| [lyap_spectrum](lyap_spectrum.md) | All finite-time Lyapunov exponents and their convergence. |
 | [mean](mean.md) | The mean and standard deviation of a column, and the largest Liapunov exponent of the run. |
 | [hist](hist.md) | A histogram of a column of the last run: how much of the run is spent at each value. |
 | [hist2d](hist2d.md) | A two-dimensional histogram of two columns: the fraction of the run in each cell. |

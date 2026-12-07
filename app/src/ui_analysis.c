@@ -71,7 +71,9 @@ static const char *about[AN_COUNT] = {
     "model's phase difference in cycles.",
     "Prepare one full period and its adjoint. Enter one coupling formula per "
     "variable, the signed coupling strength and the frequency difference. "
-    "The zeros of the phase drift give the locked differences."};
+    "The zeros of the phase drift give the locked differences.",
+    [AN_LYAPUNOV_SPECTRUM] = "Finite-time QR growth rates from the initial conditions. "
+    "Repeat with a longer measurement to assess whether near-zero directions converge."};
 
 /* The result's view stays where the user zoomed it when the same result is
    computed again; another one, or another scale, is shown whole. */
@@ -536,6 +538,7 @@ static const char *tool_doc(const AnalysisUI *n) {
   case AN_PHASE_COMPARISON: return "phase_compare";
   case AN_PHASE_LOCKS: return "phase_locks";
   case AN_TOOLBOX: return "toolbox";
+  case AN_LYAPUNOV_SPECTRUM: return "lyap_spectrum";
   default: return "reference";
   }
 }
@@ -888,6 +891,13 @@ static void controls(App *a) {
   }
   igPushItemWidth(-90);
   switch (n->tool) {
+  case AN_LYAPUNOV_SPECTRUM:
+    InputDouble("Measurement", &n->lyap_duration, "%.9g");
+    InputDouble("Transient", &n->lyap_transient, "%.9g");
+    InputDouble("QR interval", &n->lyap_interval, "%.9g");
+    if (a->meth != 0) InputDouble("Tolerance", &n->lyap_tolerance, "%.3g");
+    igTextDisabled("%s", a->meth == 0 ? "Durations in whole iterations." : "Durations in model time units.");
+    break;
   case AN_SPECTRUM:
     if (igBeginCombo("Kind", spectra[n->spec_kind], 0)) {
       for (i = 0; i < 3; i++)
@@ -1114,6 +1124,11 @@ static void plot_result(App *a) {
       igTextDisabled("Choose a tool and press Compute. The tools analyse the "
                      "last run.");
     return;
+  }
+  if (n->res_tool == AN_LYAPUNOV_SPECTRUM && igTreeNode_Str("Final estimates")) {
+    for (j = 1; j < r->ncols; j++)
+      igText("%s  %.9g", r->names[j], r->cols[j][r->nrows - 1]);
+    igTreePop();
   }
   if (n->res_tool == AN_PHASE_REDUCTION && r->ncols >= 6)
     phase_lock_table(r, false);

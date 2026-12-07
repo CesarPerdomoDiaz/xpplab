@@ -16,6 +16,7 @@
 #include "xppe_internal.h"
 
 #include "xpplim.h"
+#include "del_stab.h"
 
 extern int NODE, NMarkov, NUPAR;
 extern char upar_names[MAXPAR][11];
@@ -209,6 +210,35 @@ int xppe_linearize(const double *x, int ninputs, const char *const *inputs,
   if (rc != XPPE_OK) xppe_set_error("%s", why);
   free(scratch);
   return rc;
+}
+
+int xppe_delay_roots(int n, int m, const double *matrices, const double *lags,
+                     int mesh, int requested, double *ev, int *polished,
+                     int *found, int *positive) {
+  if (n < 1 || n > 16 || m < 0 || m > 32 || mesh < 10 || mesh > 40 ||
+      (m && n * (mesh + 1) > 256) || requested < 1 || requested > 256 ||
+      !matrices || (m && !lags) || !ev || !polished || !found || !positive) {
+    xppe_set_error("invalid delay spectrum dimensions, mesh, or output buffers", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int i = 0; i < (m + 1) * n * n; ++i)
+    if (!isfinite(matrices[i])) {
+      xppe_set_error("delay spectrum matrices must be finite", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  for (int i = 0; i < m; ++i)
+    if (!(lags[i] > 0) || !isfinite(lags[i])) {
+      xppe_set_error("delay spectrum lags must be finite and positive", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  int rc = xpplab_delay_spectrum(matrices, lags, n, m, requested, ev, positive, polished, mesh);
+  if (rc < 0) {
+    xppe_set_error(rc == -1 ? "could not allocate the delay spectrum workspace" :
+                   "delay spectrum eigensolver did not converge", NULL);
+    return XPPE_ERR_NUMERIC;
+  }
+  *found = rc;
+  return XPPE_OK;
 }
 
 int xppe_eigenvalues(int n, const double *a, double *re, double *im) {

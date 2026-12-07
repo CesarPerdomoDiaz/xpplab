@@ -38,6 +38,7 @@ PRINTED = {
     "hist2d/1": ["V, W and count in the most populated bin"],
     "ic/1": ["Centre of the rod, initial and final values"],
     "many/1": ["Starts with large oscillations and starts near rest"],
+    "lyap_spectrum/1": ["Sum of finite-time exponents and analytical mean divergence"],
     "mean/1": ["Resting neuron: (mean V, SD), Lyapunov exponent",
                "Firing neuron: (mean V, SD), Lyapunov exponent",
                "Lorenz model: (mean X, SD), Lyapunov exponent"],

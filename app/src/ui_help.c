@@ -24,7 +24,7 @@ void ui_show_help(App *a, const char *page) {
   const doc_page *p = docs_find(page);
   if (!p) {
     char names[512];
-    docs_names(names, sizeof names);
+    docs_names(names, sizeof names, false);
     app_log(a, "No help page '%s'. Pages: %s.", page, names);
     return;
   }

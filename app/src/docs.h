@@ -3,6 +3,7 @@
 #define XPPS_DOCS_H
 
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef struct {
   const char *name; /* file name without .md */
@@ -17,6 +18,7 @@ const doc_page *docs_find(const char *name);
 const char *docs_title(const doc_page *p, char *buf, int len);
 int docs_count(void);
 /* The page names, separated by commas, copied into buf. */
-void docs_names(char *buf, size_t len);
+bool docs_is_chapter(const doc_page *page);
+void docs_names(char *buf, size_t len, bool chapters_only);
 
 #endif

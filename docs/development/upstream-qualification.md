@@ -52,7 +52,7 @@ the step index. For `x′=e x(t−1)` with history `x(s)=exp(s)` and fixed-step
 RK4, the exact solution is `exp(t)`. The maximum relative errors through
 `t=3` on Windows were:
 
-| Step | Stock 8.0 and XPP Lab | Stock 8.4.2 |
+| Step | Stock 8.0 and default XPP Lab | Stock 8.4.2 and XPP Lab with `DDEHIST=1` |
 | ---: | ---: | ---: |
 | 0.20 | 0.06532 | 3.97e−5 |
 | 0.10 | 0.03213 | 2.54e−6 |
@@ -62,6 +62,29 @@ These runs attribute the corpus differences to the transition between the
 stock releases. They demonstrate an accuracy gain on this analytical
 delay equation. Independent solutions for the nine individual trajectories
 would be needed to quantify their accuracy. [Tagged history implementation](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/delay_handle.c)
+
+XPP Lab selectively ports the timestamped, four-sample interpolation as
+`@ DDEHIST=1`. Repeated stores at a solver time overwrite that sample.
+A positive lag shorter than the current stage offset uses at most one
+step of extrapolation. A zero lag retains the upstream newest-sample
+convention. The initial grid has three guard steps beyond the rounded-up
+maximum lag and at least eight samples. The supported forward fixed-step
+methods are Euler, modified Euler, RK4 and Volterra, without global events.
+The historical `DDEHIST=0` remains the default. [Python options](../python/simulation.md#options)
+
+On Windows the selected kernel reproduced every stored cell of the nine
+delayed models and two delayed-shift models on the original mesh and at
+half the integration step. The refined mesh doubles the output stride.
+Comparisons use the same physical times to assess each observable. For
+`canonical/fp`, halving the step from 0.05 to 0.025 changed the mean late
+optical power from 3.7463 to 2.9973. For `ode/myret` the maximum
+population balance error stayed below 4e−7. For the Volterra sinusoidal
+test the late maximum reference error was about 9.1e−5 on both grids.
+These controls distinguish agreement with upstream from convergence of
+an individual model. The workflow retains every row and the two-grid
+physical-observable report in `stage-history/`. Smooth manufactured
+cubic histories additionally test fractional lags, sub-step lags and
+the declared maximum at a nonintegral grid boundary.
 
 ### Incomplete integrations
 
@@ -122,7 +145,7 @@ register](../upstream-issues.md) gives individual symptoms and reproductions.
 | Process globals and error handling | Preserve library initialization, run scope, log capture, queued dialog answers and guarded AUTO exits. Snapshot/restore tests must exercise sequential models and failed runs. |
 | Model storage and C API | Upstream owns its float trajectory storage. XPP Lab's `engine/api` owns the ABI, data-copy conventions and model lifetime. Porting the double QR work arrays does not change stored trajectory precision. |
 | Parser, event and external callbacks | Review `form_ode.c`, `load_eqn.c`, `extra.*`, `flags.c` and their upstream deltas independently. Use malformed models, event ownership, missing external functions and Unicode paths as controls. |
-| Numerical integration | Preserve the 8.0 output contract. Delayed stage evaluation is a scientific change requiring separate opt-in/versioning review, refined analytic tests and explicit historical compatibility. CVODE cleanup and Volterra no-history fixes are smaller upstream contribution candidates. |
+| Numerical integration | The 8.0 delay contract remains the default. Opt-in stage-relative history is qualified on the fixed-step controls above. CVODE cleanup and Volterra no-history fixes are separate upstream contribution candidates. |
 | AUTO and scientific analyses | Preserve restart ownership, point-specific spectra, full-precision diagrams and dimension checks. Extract one tagged kernel at a time behind an adapter with explicit state and callbacks. Verify each using its own controls before exposing it through the API. |
 | WebAssembly | Table and compiler parity above cover native hosts. A new browser kernel needs the browser worker's cancellation and memory limits, ABI tests and numerical comparisons against the same analytic controls. |
 

@@ -16,8 +16,10 @@ LOCAL_PATCHES = {
     "animation": ["aniparse.c"],
     "AUTO and spectrum ownership": ["autevd.c", "autlib1.c", "autlib5.c",
                                     "auto_nox.c", "diagram.c", "gogoauto.c", "xAuto.h"],
-    "solver lifetime and history": ["cv2.c", "integrate.c", "simplenet.c", "volterra2.c"],
-    "parser, UTF-8 paths and external callbacks": ["form_ode.c", "load_eqn.c", "extra.c", "extra.h"],
+    "solver lifetime and history": ["cv2.c", "delay_handle.c", "delay_handle.h", "do_fit.c",
+                                    "integrate.c", "odesol2.c", "simplenet.c", "volterra2.c"],
+    "parser, UTF-8 paths and external callbacks": ["form_ode.c", "load_eqn.c", "load_eqn.h",
+                                                  "extra.c", "extra.h"],
     "dialog and log adapters": ["dialog_box.c", "ggets.c", "main.c", "pop_list.c", "rubber.c"],
     "event API and model state": ["flags.c"],
 }

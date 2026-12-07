@@ -1317,6 +1317,14 @@ static bool continue_run(App *a, double more) {
   double t0 = a->t0, total = a->total;
   bool keep = a->keep_curves;
   int i, j;
+  double delay, history;
+  if (a->eng->api.xppe_get("DELAY", &delay) == XPPE_OK && delay > 0 &&
+      a->eng->api.xppe_get("DDEHIST", &history) == XPPE_OK && history == 1) {
+    app_log(a, "error: A stage-aware delay run needs the complete history interval. "
+               "Use one run with the full requested duration.");
+    app_status(a, "Continue needs the complete delay history.");
+    return false;
+  }
   old = a->traj;
   memset(&a->traj, 0, sizeof a->traj);
   a->have_traj = false;

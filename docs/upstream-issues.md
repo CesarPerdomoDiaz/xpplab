@@ -89,6 +89,10 @@ field discontinuity and sensitive mechanical feedback. The linear-history
 control isolates an error in the interpolator but cannot assign the entire
 late cavity discrepancy to it. [Cavity experiments](design/trajectory-differences.md#optical-cavity-history-and-convergence)
 
+The opt-in `DDEHIST=1` mode uses the tagged 8.4.2 timestamp and four
+distinct history samples. The original model setting remains available
+as `DDEHIST=0`. [Stage-relative interpolation and comparisons](development/upstream-qualification.md#delayed-history)
+
 ### Any backslash continues a line, even in a comment
 
 The documentation says lines "can be continued with the standard backslash

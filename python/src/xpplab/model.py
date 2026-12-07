@@ -40,7 +40,7 @@ _METHOD_BY_INDEX = ["discrete", "euler", "modeuler", "rungekutta", "adams",
 
 # Numerical options readable through the engine (see xppe_get).
 OPTIONS = ["TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",
-           "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "NEWT_TOL",
+           "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "DDEHIST", "NEWT_TOL",
            "NEWT_ITER", "JAC_EPS", "POIMAP", "POIVAR", "POISGN", "POIPLN",
            "POISTOP", "NMESH"]
 
@@ -670,6 +670,9 @@ class Model(AnalysisMixin):
         """
         if trajectory is None or not len(trajectory):
             return self.run()
+        if self.get("DELAY") > 0 and self.get("DDEHIST") == 1:
+            raise ValueError("A stage-aware delay run needs the complete history interval. "
+                             "Use one run with the full requested duration.")
         t0, total = float(self.get("T0")), float(self.get("TOTAL"))
         ics = {v: float(self.get(v)) for v in self.variables}
         more = float(time) if time is not None and time > 0 else total

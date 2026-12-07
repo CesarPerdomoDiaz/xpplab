@@ -242,6 +242,7 @@ int argc;
   notAlreadySet.BOUND=1;
   notAlreadySet.TOLER=1;
   notAlreadySet.DELAY=1;
+  notAlreadySet.DDEHIST=1; /* XPP Lab: select the stage-aware delay history explicitly. */
   notAlreadySet.XLO=1;
   notAlreadySet.XHI=1;
   notAlreadySet.YLO=1;

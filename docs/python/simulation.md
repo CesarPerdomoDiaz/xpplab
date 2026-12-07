@@ -94,6 +94,16 @@ m.options          # a snapshot: {'TOTAL': 200.0, 'DT': 0.05, 'METH': ...}
 m.get("total")
 ```
 
+In delay equations, `ddehist=1` selects the XPPAUT 8.4.2 stage-relative
+cubic interpolation for a forward fixed-step Euler, modified Euler, RK4
+or Volterra run without events. Use `m.run(ddehist=1, dt=.05)` or put
+`@ ddehist=1` in the model. The default `ddehist=0` preserves XPPAUT 8.0
+trajectories. The stage-aware solver samples the initial history on a
+uniform grid that extends beyond the maximum lag to supply its four-point
+stencil. History formulas must be defined there. Use a single run covering
+the whole requested interval. A stored endpoint alone cannot recover the
+history needed to continue. [Delay comparison and refinement](../development/upstream-qualification.md#delayed-history)
+
 ## Parameter sweeps
 
 ```python

@@ -233,3 +233,45 @@ def test_circular_parameter_initial_assignments_preserve_source(tmp_path):
         xs.import_model(path)
     assert path.read_text(encoding="utf-8") == xml
     assert not path.with_suffix(".ode").exists()
+
+
+def test_time_dependent_parameter_drives_compartment_reaction(tmp_path):
+    time_symbol = '<csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/time">t</csymbol>'
+    xml = MODEL.replace('id="timeRate" value=".2" constant="true"',
+                        'id="timeRate" value=".2" constant="false"')
+    rules = (f'<listOfRules><rateRule variable="timeRate"><math xmlns="http://www.w3.org/1998/Math/MathML">'
+             f'{time_symbol}</math></rateRule></listOfRules>')
+    path = tmp_path / "changing-rate.xml"
+    path.write_text(xml.replace("<listOfReactions>", rules + "<listOfReactions>"), encoding="utf-8")
+    converted = _compile_sbml(path)
+    with xs.import_model(path) as model:
+        run = model.run(meth="cvode", dt=.05, total=2, tol=1e-10, atol=1e-12)
+    t = run.t
+    expected = 1 + 6 * (1 - np.exp(-t)) + .1*t**2 + t**4/8
+    np.testing.assert_allclose(run[converted.amounts["SIN"]], expected, atol=4e-7)
+    np.testing.assert_allclose(run[converted.concentrations["SIN"]], expected/5, atol=1e-7)
+    np.testing.assert_allclose(run[converted.values["timeRate"]], .2 + t**2/2, atol=1e-7)
+
+
+def test_coupled_parameter_rate_rules_without_reactions(tmp_path):
+    header = '<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">'
+    math = '<math xmlns="http://www.w3.org/1998/Math/MathML">'
+    xml = (header + '<model id="oscillator"><listOfParameters>'
+           '<parameter id="q" constant="false"/><parameter id="p" constant="false" value="0"/>'
+           '<parameter id="a" constant="true" value="1"/></listOfParameters>'
+           f'<listOfInitialAssignments><initialAssignment symbol="q">{math}<ci>a</ci></math>'
+           '</initialAssignment></listOfInitialAssignments><listOfRules>'
+           f'<rateRule variable="p">{math}<apply><minus/><ci>q</ci></apply></math></rateRule>'
+           f'<rateRule variable="q">{math}<ci>p</ci></math></rateRule>'
+           '</listOfRules></model></sbml>')
+    path = tmp_path / "rates.xml"
+    path.write_text(xml, encoding="utf-8")
+    converted = _compile_sbml(path)
+    with xs.import_model(path) as native:
+        run = native.run(meth="rungekutta", dt=.01, total=6)
+    np.testing.assert_allclose(run[converted.values["q"]], np.cos(run.t), atol=3e-7)
+    np.testing.assert_allclose(run[converted.values["p"]], -np.sin(run.t), atol=3e-7)
+    for symbol in ("assignmentRule", "algebraicRule"):
+        path.write_text(xml.replace("rateRule", symbol), encoding="utf-8")
+        with pytest.raises(ValueError, match="rules|invalid SBML"):
+            _compile_sbml(path)

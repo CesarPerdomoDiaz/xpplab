@@ -20,7 +20,6 @@ OPERATORS = {
     "power": (2, 2), "exp": (1, 1), "ln": (1, 1), "sin": (1, 1), "cos": (1, 1),
 }
 REFUSED_LISTS = {
-    "listOfRules": "rules",
     "listOfEvents": "events", "listOfConstraints": "constraints",
     "listOfFunctionDefinitions": "functions",
 }
@@ -111,6 +110,25 @@ def scope_refusals(root):
         if factor is not None and factor not in parameter_ids:
             reasons.add("conversion factor without a global parameter")
     global_symbols = {element.get("id") for element in (*compartments, *species_list, *parameters)}
+    rules = model.find(CORE + "listOfRules")
+    changing_parameters = {p.get("id") for p in parameters if p.get("constant") not in TRUE}
+    rate_targets = set()
+    if rules is not None:
+        for rule in rules:
+            if rule.tag in METADATA:
+                continue
+            target = rule.get("variable")
+            if rule.tag != CORE + "rateRule" or target not in changing_parameters or target in rate_targets:
+                reasons.add("rule outside distinct variable global parameter rates")
+                continue
+            rate_targets.add(target)
+            math = rule.find(MATH + "math")
+            if math is None or len(math) != 1:
+                reasons.add("missing rate rule expression")
+            elif reason := math_refusal(math[0], global_symbols):
+                reasons.add(f"rate rule: {reason}")
+    if any(element.get("conversionFactor") in rate_targets for element in (model, *species_list)):
+        reasons.add("conversion factor requires a fixed parameter")
     for compartment in compartments:
         size = compartment.get("size")
         dimension = compartment.get("spatialDimensions")
@@ -124,10 +142,11 @@ def scope_refusals(root):
                 len(amounts) != 1 or not finite(amounts[0]) or float(amounts[0]) < 0):
             reasons.add("species without one finite nonnegative literal initial value")
     for parameter in parameters:
-        if parameter.get("constant") not in TRUE or (parameter.get("id") not in assigned and not finite(parameter.get("value"))):
+        if ((parameter.get("constant") not in TRUE and parameter.get("id") not in rate_targets)
+                or (parameter.get("id") not in assigned and not finite(parameter.get("value")))):
             reasons.add("parameter without a fixed finite value")
     reactions = model.findall(f"{CORE}listOfReactions/{CORE}reaction")
-    if not reactions:
+    if not reactions and not rate_targets:
         reasons.add("no reactions")
     for reaction in reactions:
         if reaction.get("fast") in TRUE:

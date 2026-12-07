@@ -282,6 +282,9 @@ jobs:
           (cd "$d/ode" && timeout 1200 $VG --log-file="$GITHUB_WORKSPACE/vg-mlvolt.log" \
              "$GITHUB_WORKSPACE/build/cli/xppaut-headless" mlvolt.ode -silent -outfile out.dat \
              </dev/null >/dev/null) || true
+          (cd "$d" && valgrind --error-exitcode=1 --track-origins=yes --log-file="$GITHUB_WORKSPACE/vg-gillespie.log" \
+             "$GITHUB_WORKSPACE/build/cli/xppaut-headless" "$GITHUB_WORKSPACE/tests/fixtures/gill_observation.ode" \
+             -silent -outfile gillespie.dat </dev/null >/dev/null)
       - name: Python tests under valgrind
         # The MCP layer is pure Python over the calls tested here already.
         run: |

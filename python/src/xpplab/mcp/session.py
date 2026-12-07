@@ -846,6 +846,8 @@ class Session:
             return row
 
         requested = len(grid)
+        grid_code = (f"grid = np.array({grid.tolist()!r})" if at is not None
+                     else f"grid = np.linspace({float(start)!r}, {float(stop)!r}, {steps})")
         failed = None
         with self._using(entry, values, parameter_set):
             try:
@@ -897,16 +899,24 @@ class Session:
                 name = "run_" + name
             csv_columns[name] = [row[field] for row in coverage]
         out["csv"] = self._write_csv(entry, "sweep", csv_columns)
-        meas = (f"lambda s: (s[{var[0]!r}][s.t >= s.t[0] + {transient!r}].max(), "
-                f"s[{var[0]!r}][s.t >= s.t[0] + {transient!r}].min())")
-        out["python"] = self._snippet(
-            entry, values, parameter_set, "import numpy as np",
-            f"grid = np.array({_rlist(grid, 12)!r})" if at is not None or failed is not None
-            else f"grid = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
-            f"maxmin = m.sweep({parameter!r}, grid, measure={meas}"
-            + (", continue_runs=True" if continue_runs else "") + ")"
-            + ("\nlyap = m.sweep(" + repr(parameter) + ", grid, measure=lambda s: m.lyapunov()"
-               + (", continue_runs=True" if continue_runs else "") + ")" if lyapunov else ""))
+        window = f"s[{var[0]!r}][s.t >= s.t[0] + {transient!r}]"
+        observables = f"{window}.max(), {window}.min()" + (", m.lyapunov()" if lyapunov else "")
+        call = (f"m.sweep({parameter!r}, grid, measure=lambda s: ({observables})"
+                + (", continue_runs=True" if continue_runs else "") + ")")
+        if failed is None:
+            replay = f"measurements = {call}.reshape(-1, {3 if lyapunov else 2})"
+        else:
+            replay = (f"try:\n    measurements = {call}\nexcept xs.SweepError as stopped:\n"
+                      f"    measurements = np.asarray(stopped.measurements).reshape(-1, {3 if lyapunov else 2})\n"
+                      "    completed_coordinates = stopped.completed_coordinates\n"
+                      "    failed_coordinates = stopped.coordinates\n"
+                      "    failed_diagnostics = stopped.diagnostics\n"
+                      "    failed_trajectory = stopped.trajectory\n"
+                      "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+        replay += "\nmaxmin = measurements[:, :2]"
+        if lyapunov:
+            replay += "\nlyap = measurements[:, 2]"
+        out["python"] = self._snippet(entry, values, parameter_set, "import numpy as np", grid_code, replay)
         if notes:
             out["notes"] = notes
         return out

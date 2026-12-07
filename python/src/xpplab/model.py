@@ -39,6 +39,10 @@ _METHOD_BY_INDEX = ["discrete", "euler", "modeuler", "rungekutta", "adams",
                     "5dp", "83dp", "2rb", "ymp"]
 
 
+class _MissingColumn(KeyError):
+    """A trajectory has no stored column with the requested name."""
+
+
 class SweepError(E.EngineError):
     r"""A measured sweep stopped at a failed integration or engine measurement.
 
@@ -1791,9 +1795,11 @@ class Model(AnalysisMixin):
                 except E.EngineError as error:
                     raise SweepError(names, point, coordinates, out, snapshots, sol, str(error),
                                      error.code, error.diagnostics) from error
-                except (KeyError, ValueError) as error:
-                    if len(sol) and not (isinstance(error, KeyError) and error.args and isinstance(error.args[0], str)
-                                         and error.args[0] not in sol):
+                except (_MissingColumn, IndexError, ValueError) as error:
+                    empty_array_error = not len(sol) and (
+                        "out of bounds for axis 0 with size 0" in str(error)
+                        or "zero-size array to reduction operation" in str(error))
+                    if not empty_array_error and not isinstance(error, _MissingColumn):
                         raise
                     raise SweepError(names, point, coordinates, out, snapshots, sol, str(error),
                                      E.ERR_RANGE, sol.diagnostics) from error
@@ -2116,7 +2122,7 @@ class Trajectory:
         for k, v in self._data.items():
             if _key(k) == _key(name):
                 return v
-        raise KeyError(f"no column {name!r}; available: {', '.join(self._data)}")
+        raise _MissingColumn(f"no column {name!r}; available: {', '.join(self._data)}")
 
     def __contains__(self, name: str) -> bool:
         return any(_key(k) == _key(name) for k in self._data)

@@ -84,6 +84,30 @@ def test_solver_failure_before_first_sweep_measurement():
         assert model.run(meth="rungekutta")["X"][-1] == 2
 
 
+def test_empty_section_endpoint_preserves_checked_trials_and_valid_empty_reducers():
+    source = ("par r=1\nx'=r\n"
+              "@ total=2,dt=.125,poimap=section,poivar=x,poipln=.9,poisgn=1\ndone")
+    with xs.Model.from_text(source) as model:
+        with pytest.raises(xs.SweepError) as caught:
+            model.sweep("r", [1, .25], measure=lambda s: s["X"][-1])
+        error = caught.value
+        assert error.measurements == pytest.approx((.9,))
+        assert error.completed_coordinates == ((1,),) and error.coordinates == {"r": .25}
+        assert len(error.trajectory) == 0 and error.diagnostics["status"] == "completed"
+        assert error.diagnostics["samples"] == 0 and error.diagnostics["last_sample_time"] is None
+        assert model.get("r") == 1
+        counts, info = model.sweep("r", [1, .25], measure=len, with_diagnostics=True)
+        assert counts.tolist() == [1, 0] and [d["samples"] for d in info] == [1, 0]
+        for exc in (IndexError, ValueError, KeyError):
+            def fails(_):
+                raise exc("user reducer failure")
+            with pytest.raises(exc, match="user reducer failure"):
+                model.sweep("r", [.25], measure=fails)
+        with pytest.raises(IndexError):
+            model.sweep("r", [1], measure=lambda s: s["X"][1000])
+        assert model.run()["X"][-1] == pytest.approx(.9)
+
+
 def test_ensemble_requires_a_shared_output_grid():
     source = ("par q=0,r=.4\nx'=1\nglobal 1 x-r {r=r+.3;arret=1}\n"
               "@ total=2,dt=.1\ndone\n")

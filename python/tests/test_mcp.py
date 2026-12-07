@@ -263,10 +263,12 @@ def test_sweep(session):
 
 
 @pytest.mark.parametrize(("values", "kept"), [([1, 2], 1), ([2, 3], 0)])
-def test_measured_sweep_exports_only_completed_trials(session, tmp_path, values, kept):
+@pytest.mark.parametrize("explicit_grid", [True, False])
+def test_measured_sweep_exports_only_completed_trials(session, tmp_path, values, kept, explicit_grid):
     path = write(tmp_path, "range.ode", "par k=1\nx'=k\n@ total=2,dt=.125,bound=3\ndone\n")
+    grid_args = {"at": values} if explicit_grid else {"start": values[0], "stop": values[1], "steps": 2}
     with pytest.warns(RuntimeWarning, match="bounds"):
-        result = session.sweep(path, "k", at=values, variables=["X"])
+        result = session.sweep(path, "k", variables=["X"], **grid_args)
     assert not result["complete"] and result["runs"] == kept and result["requested_runs"] == 2
     failed = result["failed_trial"]
     assert failed["values"] == {"k": 2} and failed["index"] == kept + 1
@@ -275,6 +277,17 @@ def test_measured_sweep_exports_only_completed_trials(session, tmp_path, values,
     if kept:
         assert result["table"]["rows"][0][1] == 2 and result["coverage"][0]["status"] == "completed"
     assert len(Path(result["csv"]).read_text().splitlines()) == kept + 1
+    replay = {}
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        exec(result["python"], replay)
+    try:
+        assert replay["grid"].tolist() == values and replay["maxmin"].shape == (kept, 2)
+        assert replay["failed_coordinates"] == failed["values"]
+        assert replay["failed_diagnostics"] == failed["diagnostics"]
+        assert replay["failed_trajectory"].t[-1] == 1.5
+        assert len(replay["completed_coordinates"]) == kept
+    finally:
+        replay["m"].close()
     recovered = session.sweep(path, "k", at=[0, 1], variables=["X"])
     assert recovered["complete"] and recovered["runs"] == recovered["requested_runs"] == 2
 

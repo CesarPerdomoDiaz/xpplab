@@ -49,7 +49,7 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
             }
             return [urls.size, examples, modelPages];
         });
-        assert.deepEqual(coverage, [83, 112, 81]);
+        assert.deepEqual(coverage, [84, 113, 82]);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
             const ready = page.waitForEvent("download");
@@ -114,6 +114,10 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         await go("toolbox");
         assert((await download("Download the example input (oscillator.ode)")).includes("v'=-4*x"));
         assert((await download("Download these results (CSV)")).includes("3.14159"));
+        await go("lyap_spectrum");
+        const qr = JSON.parse(await download("Download the worked examples as a notebook"));
+        assert(qr.cells.some(c => c.cell_type === "code" && c.source.includes("m.lyapunov_spectrum(")));
+        assert((await download("Download these results (CSV)")).includes("-13.6667"));
         await go("figure");
         const plot = page.getByRole("img", { name: "Exported voltage trace and phase portrait" });
         assert(await plot.evaluate(img => img.complete && img.naturalWidth === 2031));

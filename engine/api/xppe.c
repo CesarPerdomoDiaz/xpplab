@@ -488,10 +488,15 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, const double settings[SOLVER_TIME]) {
-  static const char *const methods[] = {
-    "discrete", "euler", "modeuler", "rungekutta", "adams", "gear", "volterra",
-    "backeul", "qualrk", "stiff", "cvode", "5dp", "83dp", "2rb", "ymp"
+static void make_run_diagnostics(int status, int method, int nout, int poimap,
+                                 const double settings[SOLVER_TIME]) {
+  /* Match the error tolerances passed by integrate.c. Newton iteration
+     tolerances for implicit solves are separate from step error control. */
+  static const struct { const char *name, *error_control; } methods[] = {
+    {"discrete", "none"}, {"euler", "none"}, {"modeuler", "none"}, {"rungekutta", "none"},
+    {"adams", "none"}, {"gear", "toler"}, {"volterra", "none"}, {"backeul", "none"},
+    {"qualrk", "toler"}, {"stiff", "toler"}, {"cvode", "toler_atoler"},
+    {"5dp", "toler_atoler"}, {"83dp", "toler_atoler"}, {"2rb", "toler_atoler"}, {"ymp", "none"}
   };
   char values[RUN_VALUES][48], message[6 * sizeof xpplab_batch_error + 3], *p = message;
   int rows = xppe_rows();
@@ -524,16 +529,20 @@ static void make_run_diagnostics(int status, int method, int nout, const double 
 #else
   const char *backend = "native";
 #endif
+  int known_method = method >= 0 && method < (int)(sizeof methods / sizeof *methods);
+  const char *coordinate = poimap == 3 ? "return_interval" : method == 0 ? "iteration" : "time";
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
-           "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\"}",
+           "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
+           "\"output_coordinate\":\"%s\",\"error_control\":\"%s\"}",
            labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
            values[SOLVER_TIME], values[LAST_SAMPLE],
-           method >= 0 && method < (int)(sizeof methods / sizeof *methods) ? methods[method] : "unknown",
+           known_method ? methods[method].name : "unknown",
            values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
-           values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version());
+           values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
+           coordinate, known_method ? methods[method].error_control : "unknown");
   run_revision = xpplab_browser_revision;
 }
 
@@ -547,7 +556,7 @@ int xppe_run(void) {
   int rc, old_suppress;
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  const int method = METHOD, nout = NJMP, ordinary = !batch_range && !STOCH_FLAG;
+  const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
   const double settings[] = {
     [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
     [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
@@ -561,7 +570,7 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  if (ordinary) make_run_diagnostics(rc, method, nout, settings);
+  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, settings);
   return xppe_integration_result(rc);
 }
 

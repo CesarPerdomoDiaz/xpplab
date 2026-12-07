@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include "export.h"
+#include "gui_backend.h"
 #include "ui.h"
 
 static const ImVec4_c palette[] = {
@@ -95,6 +96,7 @@ void ui_time_plot(App *a) {
     /* The axes fit the data, run after run, until the user zooms in. */
     fit = ui_view_follow(a, &time_view, "t", NULL) ? ImPlotAxisFlags_AutoFit : 0;
     ImPlot_SetupAxes("t", NULL, fit, fit);
+    gui_space_y_ticks();
     ImPlot_SetupLegend(ImPlotLocation_NorthEast, 0);
     for (k = 0; k < a->nfrozen; k++) {
       Trajectory *t = &a->frozen[k];
@@ -536,6 +538,7 @@ void ui_phase_plot(App *a) {
     ImPlotRect_c lim;
     int jx = -1, jy = -1;
     ImPlot_SetupAxes(a->vars[p->xvar], a->vars[p->yvar], 0, 0);
+    gui_space_y_ticks();
     if (p->set_window) {
       ImPlot_SetupAxesLimits(p->win_xlo, p->win_xhi, p->win_ylo, p->win_yhi,
                              ImPlotCond_Always);

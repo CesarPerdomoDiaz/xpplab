@@ -10,7 +10,7 @@ show WINDOW
 
 `WINDOW` is one of `time`, `phase`, `auto`, `editor`, `data`, `help`,
 `console`, `workspace`, `models`, `array`, `analysis`, `3d`, `animator`,
-`kinescope`, `figure` and `python`; the start of a name is enough.
+`diagnostics`, `kinescope`, `figure` and `python`; the start of a name is enough.
 
 - **In the app:** the View menu.
 - **In Python:** figures are drawn with matplotlib: `sol.plot("V")`,
@@ -24,6 +24,8 @@ model's editor, the Data table, Help, the console, the Workspace, the
 Models window, the Array plot, the Analysis window, the 3-D view, the
 Animator, the Kinescope or the Figure window. `show python` opens the
 Workspace at its Python tab.
+`show diagnostics` opens the **Run diagnostics** window for the trajectory on screen.
+You can also open it from the Data table.
 
 It is how a script of commands, or an agent driving the app, makes sure
 the window it is about to use is the one in view.

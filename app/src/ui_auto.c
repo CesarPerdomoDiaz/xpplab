@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "export.h"
+#include "gui_backend.h"
 #include "ui.h"
 
 static const char *describe(const xppe_auto_point_info *p) {
@@ -311,6 +312,7 @@ static void diagram_plot(App *a, bool two_param) {
     double xlo, xhi, ylo, yhi;
     bool follow = ui_view_follow(a, v, xname, ylabel);
     ImPlot_SetupAxes(xname, ylabel, ImPlotAxisFlags_None, ImPlotAxisFlags_None);
+    gui_space_y_ticks();
     if (follow) {
       diagram_extent(a, two_param, &xlo, &xhi, &ylo, &yhi);
       if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_MAXMIN && a->sw.result_kind == 0 && !a->sw.over_ic &&

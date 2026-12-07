@@ -99,7 +99,7 @@ const CommandInfo app_command_table[] = {
     {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
     {"script", "FILE.py", "Save the session as a Python script that repeats it.", NULL, NEED_NONE},
     {"echo", "on | off", "Show each action as Python in the command window, or not.", NULL, NEED_NONE},
-    {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, help, console, workspace, models, array, kinescope, figure. The start of a name is enough. show python opens the Workspace's Python tab."},
+    {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
     {"hide", "WINDOW", "Close a window.", NULL, NEED_NONE, "WINDOW is as for show, except kinescope, figure and python."},
     {"layout", "side | tabs", "The phase plane beside the time series, or all plots in tabs.", NULL, NEED_NONE},
     {"theme", "dark | light", "Switch the colour theme.", NULL, NEED_NONE},
@@ -903,17 +903,17 @@ static const char *action_key(App *a, int point, const char *word) {
 /* The show_ flag of a window named as in 'show NAME'. */
 #define WINDOW_NAMES                                                              \
   "time, phase, auto, editor, data, help, console, workspace, models, array, "   \
-  "analysis, 3d, animator"
+  "analysis, 3d, animator, diagnostics"
 
 static bool *window_flag(App *a, const char *w) {
   static const char *names[] = {"time",      "phase",   "auto",   "editor",   "data",
                                 "help",      "console", "workspace", "models", "array",
-                                "analysis",  "3d",      "animator"};
+                                "analysis",  "3d",      "animator", "diagnostics"};
   bool *flags[] = {&a->show_time,     &a->show_phase,    &a->show_auto,
                    &a->show_editor,   &a->show_data,     &a->show_help,
                    &a->show_console,  &a->show_workspace, &a->show_browser,
                    &a->show_array,    &a->show_analysis, &a->show_view3d,
-                   &a->show_ani};
+                   &a->show_ani,       &a->show_diagnostics};
   int i;
   for (i = 0; i < (int)(sizeof names / sizeof names[0]); i++)
     if (SDL_strncasecmp(w, names[i], strlen(w)) == 0) return flags[i];
@@ -2032,7 +2032,13 @@ void app_command(App *a, const char *line_in) {
             a->echo.console ? "" : "no longer ");
   } else if (!strcmp(cmd, "show")) {
     char *w = next_word(&rest);
-    if (w && !strcmp(w, "python")) { /* the Workspace's Python tab */
+    if (w && !strcmp(w, "diagnostics")) {
+      char report[2048];
+      app_run_report(&a->traj, report, sizeof report);
+      app_log(a, "%s", report);
+      a->show_diagnostics = true;
+      snprintf(a->focus, sizeof a->focus, "diagnostics");
+    } else if (w && !strcmp(w, "python")) { /* the Workspace's Python tab */
       a->reveal_python = true;
       a->show_workspace = true;
       snprintf(a->focus, sizeof a->focus, "workspace");

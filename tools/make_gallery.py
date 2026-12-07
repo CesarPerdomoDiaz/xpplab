@@ -206,7 +206,9 @@ FIGURES = {
     "henon": (partial(scatter, "X", "Y"), "20 000 points of one orbit."),
     "fitzhugh_nagumo": (partial(series, ["V", "W"], ["v", "w"]), "Repetitive firing at I = 0.5."),
     "hodgkin_huxley": (partial(series, ["V"], ["v (mV)"]), "A train of action potentials at I = 10."),
+    "hindmarsh_rose": (partial(series, ["X"], ["x"]), "Bursts of two spikes at I = 2."),
     "brusselator": (partial(phase, "X", "Y", lw=1.0), "The start spirals out to the limit cycle."),
+    "selkov": (partial(phase, "X", "Y", lw=1.0), "At b = 0.6 the fixed point is unstable and the start winds out to a cycle."),
     "heat": (partial(space_time, "U", 49, 1.0), "Temperature along the rod as time goes up."),
     "kuramoto": (kuramoto, "Weak coupling leaves them apart; strong coupling locks them."),
     "mackey_glass": (mackey_glass, "The count now against the count 17 time units ago."),
@@ -274,11 +276,22 @@ C\,\dot v &= I - g_{\mathrm{Na}}\, m^3 h\,(v - E_{\mathrm{Na}})
 \dot h &= \alpha_h(v)\,(1 - h) - \beta_h(v)\,h\\
 \dot n &= \alpha_n(v)\,(1 - n) - \beta_n(v)\,n
 \end{aligned}""",
+    "hindmarsh_rose": r"""\begin{aligned}
+\dot x &= y - a x^3 + b x^2 - z + I\\
+\dot y &= c - d x^2 - y\\
+\dot z &= r\,(s\,(x - x_R) - z)
+\end{aligned}
+\qquad I = 2,\; r = 0.006""",
     "brusselator": r"""\begin{aligned}
 \dot x &= a - (b + 1)\,x + x^2 y\\
 \dot y &= b x - x^2 y
 \end{aligned}
 \qquad a = 1,\; b = 3""",
+    "selkov": r"""\begin{aligned}
+\dot x &= -x + a y + x^2 y\\
+\dot y &= b - a y - x^2 y
+\end{aligned}
+\qquad a = 0.1,\; b = 0.6""",
     "heat": r"""\frac{\partial u}{\partial t} = D\,\frac{\partial^2 u}{\partial x^2},
 \qquad u(0, t) = u(1, t) = 0""",
     "kuramoto": r"""\dot\theta_j = \omega_j + \frac{K}{N} \sum_{k=1}^{N} \sin(\theta_k - \theta_j),
@@ -300,9 +313,9 @@ TITLES = {"rossler": "The Rössler attractor", "henon": "The Hénon map"}
 #: the order of the gallery, by subject
 SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
-    ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "kuramoto"]),
+    ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "selkov", "kuramoto"]),
     ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
-              "toggle_switch", "repressilator"]),
+              "hindmarsh_rose", "toggle_switch", "repressilator"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),
 ]

@@ -8,6 +8,23 @@ const [base, modules] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
 
+// Compare each served route to its authored command page. Two independent
+// commands may add the same number of examples and model downloads.
+const referenceDirectory = new URL("../../docs/reference/", import.meta.url);
+const expected = {};
+for (const file of await fs.readdir(referenceDirectory)) {
+    if (!file.endsWith(".md")) continue;
+    const markdown = await fs.readFile(new URL(file, referenceDirectory), "utf8");
+    const section = markdown.split(/^## Examples\s*$/m)[1]?.split(/^## /m)[0];
+    if (section === undefined) continue;
+    const command = file.slice(0, -3);
+    expected[command] = {
+        examples: section.match(/^### .+$/gm)?.length || 1,
+        model: !["kinescope-clear", "python"].includes(command),
+    };
+}
+assert(Object.keys(expected).length > 0, "missing authored command references");
+
 for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
@@ -18,7 +35,7 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
             const urls = new Set([...article.querySelectorAll("a[href]")].map(a => new URL(a.href))
                 .filter(u => u.origin === location.origin && /\/reference\/[\w-]+\/$/.test(u.pathname) && u.pathname !== location.pathname)
                 .map(u => u.pathname));
-            let examples = 0, modelPages = 0;
+            const commands = {};
             for (const url of urls) {
                 const response = await fetch(url);
                 if (!response.ok) throw new Error(url + " returned " + response.status);
@@ -26,10 +43,8 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
                 const heading = doc.querySelector("article h2#examples");
                 const download = doc.querySelector("article a[download][href$='.ipynb']");
                 if (!heading || !download) throw new Error("Missing examples or notebook at " + url);
-                if (doc.querySelector("article a[download][href$='.ode']")) {
-                    modelPages++;
-                } else if (!/\/(kinescope-clear|python)\/$/.test(url) ||
-                           !doc.querySelector("article").textContent.includes("requires no model file")) {
+                const model = Boolean(doc.querySelector("article a[download][href$='.ode']"));
+                if (!model && !doc.querySelector("article").textContent.includes("requires no model file")) {
                     throw new Error("Missing model resource at " + url);
                 }
                 let groups = 0, titles = 0;
@@ -45,11 +60,12 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
                     }
                 }
                 if (!groups) throw new Error("Missing final example tabs at " + url);
-                examples += titles || 1;
+                const command = url.split("/").filter(Boolean).pop();
+                commands[command] = { examples: titles || 1, model };
             }
-            return [urls.size, examples, modelPages];
+            return commands;
         });
-        assert.deepEqual(coverage, [84, 113, 82]);
+        assert.deepEqual(coverage, expected);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
             const ready = page.waitForEvent("download");

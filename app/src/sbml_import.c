@@ -7,12 +7,13 @@
 static SDL_Process *importer;
 static char output[4096], destination[1200];
 static size_t used;
+static const char *active_format;
 
-bool sbml_import_start(App *app, const char *source, const char *target) {
+bool model_import_start(App *app, const char *source, const char *target, bool point_cell) {
   char python[1100];
   bool launcher;
   if (importer || app->editor_dirty) {
-    app_status(app, importer ? "An SBML import is already running."
+    app_status(app, importer ? "A model import is already running."
                              : "Save or revert the current draft before importing.");
     return false;
   }
@@ -21,19 +22,23 @@ bool sbml_import_start(App *app, const char *source, const char *target) {
     return false;
   }
   if (!pyconsole_find_python(app, python, sizeof python, &launcher)) {
-    app_status(app, "Choose a Python with xpplab[sbml] installed.");
-    app_log(app, "Use 'python use PATH' to choose a Python with xpplab[sbml] installed.");
+    app_status(app, "Choose a Python with %s installed.", point_cell ? "xpplab" : "xpplab[sbml]");
+    app_log(app, "Use 'python use PATH' to choose the Python interpreter for conversion.");
     return false;
   }
   SDL_Environment *env = pyconsole_model_environment(app, python);
   SDL_PropertiesID props = SDL_CreateProperties();
   if (env && props) {
-    const char *args[9];
+    const char *args[11];
     int n = 0;
     args[n++] = python;
     if (launcher) args[n++] = "-3";
     args[n++] = "-c";
     args[n++] = "from xpplab.sbml import main; raise SystemExit(main())";
+    if (point_cell) {
+      args[n++] = "--format";
+      args[n++] = "neuroml-point-cell";
+    }
     args[n++] = "--out";
     args[n++] = target;
     args[n++] = "--";
@@ -48,13 +53,14 @@ bool sbml_import_start(App *app, const char *source, const char *target) {
   SDL_DestroyProperties(props);
   if (env) SDL_DestroyEnvironment(env);
   if (!importer) {
-    app_log(app, "error: could not start the SBML converter: %s", SDL_GetError());
+    app_log(app, "error: could not start the model converter: %s", SDL_GetError());
     return false;
   }
   snprintf(destination, sizeof destination, "%s", target);
   used = 0;
   output[0] = '\0';
-  app_status(app, "Validating and converting SBML…");
+  active_format = point_cell ? "NeuroML point cell" : "SBML";
+  app_status(app, "Validating and converting %s…", active_format);
   return true;
 }
 
@@ -74,7 +80,7 @@ static void read_import_output(void) {
   output[used] = '\0';
 }
 
-void sbml_import_poll(App *app) {
+void model_import_poll(App *app) {
   if (!importer) return;
   read_import_output();
   int code;
@@ -83,20 +89,20 @@ void sbml_import_poll(App *app) {
   SDL_DestroyProcess(importer);
   importer = NULL;
   if (code != 0) {
-    app_log(app, "error: SBML import failed. %s", output[0] ? output : "The Python process returned no diagnostics.");
-    app_status(app, "SBML import failed. See the log for diagnostics.");
+    app_log(app, "error: %s import failed. %s", active_format, output[0] ? output : "The Python process returned no diagnostics.");
+    app_status(app, "%s import failed. See the log for diagnostics.", active_format);
     app->show_console = true;
   } else if (app->editor_dirty) {
-    app_log(app, "Imported SBML to %s. Open it after saving the current draft.", destination);
-    app_status(app, "SBML converted. The current draft still has unsaved changes.");
+    app_log(app, "Imported %s to %s. Open it after saving the current draft.", active_format, destination);
+    app_status(app, "%s converted. The current draft still has unsaved changes.", active_format);
   } else if (app_open_quiet(app, destination, NULL)) {
     app->show_editor = true;
     snprintf(app->focus, sizeof app->focus, "editor");
-    app_status(app, "SBML converted. Inspect the ODE source, then run the model.");
+    app_status(app, "%s converted. Inspect the ODE source, then run the model.", active_format);
   }
 }
 
-void sbml_import_stop(void) {
+void model_import_stop(void) {
   if (!importer) return;
   /* The converter owns its exclusive output. Let it finish so that it can
    * discard partial output if validation or writing fails. */

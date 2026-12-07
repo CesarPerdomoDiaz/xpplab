@@ -104,7 +104,7 @@ void ui_palette(App *a); /* the command palette, when open */
 
 /* Native file dialogs (results arrive on a later frame). */
 void ui_dialog_open(App *a);
-void ui_dialog_import_sbml(App *a);
+void ui_dialog_import_model(App *a, bool point_cell);
 void ui_dialog_sync_model(App *a);
 void ui_dialog_save_as(App *a);
 void ui_dialog_export_csv(App *a);

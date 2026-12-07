@@ -3,8 +3,8 @@
 
 #include "app.h"
 
-bool sbml_import_start(App *app, const char *source, const char *target);
-void sbml_import_poll(App *app);
-void sbml_import_stop(void);
+bool model_import_start(App *app, const char *source, const char *target, bool point_cell);
+void model_import_poll(App *app);
+void model_import_stop(void);
 
 #endif

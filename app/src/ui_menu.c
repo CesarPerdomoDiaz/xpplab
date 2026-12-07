@@ -68,7 +68,9 @@ static void draw_menu(App *a, const char *menu) {
       igEndMenu();
     }
     if (!strcmp(x->id, "file.open")) {
-      if (igMenuItem_Bool("Import SBML…", NULL, false, true)) ui_dialog_import_sbml(a);
+      if (igMenuItem_Bool("Import SBML…", NULL, false, true)) ui_dialog_import_model(a, false);
+      if (igMenuItem_Bool("Import NeuroML point cell (experimental)…", NULL, false, true))
+        ui_dialog_import_model(a, true);
       menu_open_recent(a);
     }
     i++;

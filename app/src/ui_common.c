@@ -167,11 +167,11 @@ void ui_apply_theme(App *a) {
 enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
-       DLG_SBML, DLG_SBML_SAVE, DLG_ANALYSIS_TABLE };
+       DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
-static char dlg_sbml_source[1024];
+static char dlg_import_source[1024];
 static bool dlg_ready;
 static int dlg_figure; /* the figure a PNG/SVG export is for */
 
@@ -201,14 +201,16 @@ void ui_dialog_open(App *a) {
                          a->examples_dir, false);
 }
 
-void ui_dialog_import_sbml(App *a) {
+void ui_dialog_import_model(App *a, bool point_cell) {
+  static const SDL_DialogFileFilter cell_filters[] = {
+      {"NeuroML point cells (*.nml, *.xml)", "nml;xml"}, {"All files", "*"}};
   if (a->editor_dirty) {
     app_status(a, "Save or revert the current draft before importing.");
     return;
   }
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
-  SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_SBML,
-                         a->window, sbml_filters, 2, NULL, false);
+  SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)(point_cell ? DLG_POINT_CELL : DLG_SBML),
+                         a->window, point_cell ? cell_filters : sbml_filters, 2, NULL, false);
 }
 
 void ui_dialog_sync_model(App *a) {
@@ -344,15 +346,16 @@ void ui_dialog_poll(App *a) {
   dlg_ready = false;
   SDL_UnlockMutex(dlg_lock);
   if (kind == DLG_OPEN) app_open(a, path);
-  if (kind == DLG_SBML) {
-    snprintf(dlg_sbml_source, sizeof dlg_sbml_source, "%s", path);
-    SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_SBML_SAVE,
+  if (kind == DLG_SBML || kind == DLG_POINT_CELL) {
+    snprintf(dlg_import_source, sizeof dlg_import_source, "%s", path);
+    int save_kind = kind == DLG_POINT_CELL ? DLG_POINT_CELL_SAVE : DLG_SBML_SAVE;
+    SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)save_kind,
                            a->window, ode_filters, 1, NULL);
   }
-  if (kind == DLG_SBML_SAVE) {
+  if (kind == DLG_SBML_SAVE || kind == DLG_POINT_CELL_SAVE) {
     char target[1100];
     with_extension(path, ".ode", target, sizeof target);
-    sbml_import_start(a, dlg_sbml_source, target);
+    model_import_start(a, dlg_import_source, target, kind == DLG_POINT_CELL_SAVE);
   }
   if (kind == DLG_SYNC_MODEL)
     snprintf(a->an.sync_path, sizeof a->an.sync_path, "%s", path);

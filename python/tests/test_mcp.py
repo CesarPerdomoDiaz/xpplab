@@ -43,7 +43,7 @@ done
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "ensemble", "equilibria", "find_equilibria", "sweep", "continuation", "spectrum", "lyapunov",
-         "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
+         "lyapunov_spectrum", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
          "plot_phase_plane", "plot_bifurcation", "plot_table",
@@ -334,6 +334,15 @@ def test_lyapunov(session):
     assert r["lyapunov"] > 0.5 and r["reading"].startswith("positive")
     r = session.lyapunov(CLOCK)
     assert r["lyapunov"] < 0.01 and r["reading"].startswith("zero or negative")
+
+
+def test_lyapunov_spectrum(session):
+    result = session.lyapunov_spectrum(CLOCK, duration=12, transient=20, interval=.25)
+    np.testing.assert_allclose(result["exponents"], [0, -2], atol=1e-6)
+    assert result["mean_divergence"] == pytest.approx(-2, abs=1e-6)
+    assert result["units"] == "per model time unit"
+    assert Path(result["csv"]).read_text().splitlines()[0] == "elapsed,lambda1,lambda2,mean_divergence"
+    assert "m.lyapunov_spectrum(" in result["python"]
 
 
 def test_limit_cycle_and_prc(session):

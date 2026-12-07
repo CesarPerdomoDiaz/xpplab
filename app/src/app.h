@@ -188,6 +188,7 @@ enum {
   AN_PHASE_COMPARISON,
   AN_PHASE_LOCKS,
   AN_TOOLBOX,
+  AN_LYAPUNOV_SPECTRUM,
   AN_COUNT
 };
 
@@ -261,6 +262,7 @@ typedef struct {
   char (*coupling)[128]; /* one coupling formula per variable */
   char sync_path[1024], sync_lag[APP_NAME_LEN], sync_amp1[APP_NAME_LEN], sync_amp2[APP_NAME_LEN];
   double sync_strength, sync_detuning;
+  double lyap_duration, lyap_transient, lyap_interval, lyap_tolerance;
   char fit_file[1024];
   char fit_vars[128], fit_cols[64], fit_pars[256];
   bool log_y;

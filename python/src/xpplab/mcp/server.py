@@ -347,6 +347,15 @@ def create_server(session: Optional[Session] = None):
                     length=length, window=window)
 
     @tool
+    def lyapunov_spectrum(model: ModelArg, duration: float = 100, transient: float = 20,
+                          interval: float = 1, tolerance: float = 1e-9,
+                          values: Values = None, parameter_set: ParameterSet = None) -> str:
+        """Full finite-time QR spectrum for a smooth deterministic model from its initial
+        conditions. Compare longer measurement durations; maps use whole iterations."""
+        return call("lyapunov_spectrum", model=model, duration=duration, transient=transient,
+                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set)
+
+    @tool
     def lyapunov(model: ModelArg, values: Values = None,
                  parameter_set: ParameterSet = None) -> str:
         """The largest Liapunov exponent of one run (XPPAUT's method, computed

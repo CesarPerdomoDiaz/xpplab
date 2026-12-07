@@ -735,6 +735,45 @@ class AnalysisMixin:
                           ctypes.byref(s))
         return m.value, s.value
 
+    def lyapunov_spectrum(self, duration: float = 100, *, transient: float = 20,
+                          interval: float = 1, tolerance: float = 1e-9) -> Table:
+        """Full finite-time Lyapunov spectrum from the current initial conditions.
+
+        The tangent frame evolves during the discarded transient and is
+        orthogonalized every interval. The table contains up to 1000 cumulative
+        estimates, including the final duration. Columns lambda1, lambda2, ...
+        are sorted in descending order at each sample. Exponents are natural
+        logarithms per model time unit for flows or per iteration for maps.
+        Flow results include independently sampled mean divergence. Maps need
+        whole iteration counts. Repeat at longer durations to assess convergence.
+        The model must be smooth and deterministic in the region visited.
+
+        Args:
+            duration: measurement length after the transient.
+            transient: initial unmeasured duration for both orbit and frame.
+            interval: maximum spacing between orthogonalizations.
+            tolerance: absolute and relative tolerance of the tangent integrator for flows.
+
+        Returns:
+            Table of elapsed measurement time, ranked growth rates and flow divergence.
+
+        Raises:
+            EngineError: unsupported model, invalid settings or numerical failure.
+
+        Examples:
+            >>> with xs.Model.from_text("x'=-2*x\\ninit x=0\\ndone") as m:
+            ...     tab = m.lyapunov_spectrum(4, transient=0, interval=.25)
+            >>> print(f"{tab['lambda1'][-1]:.5f}")
+            -2.00000
+
+        See also:
+            [lyap_spectrum](../reference/lyap_spectrum.md) and
+            [`lyapunov`][xpplab.Model.lyapunov] for the largest exponent.
+        """
+        self._engine.call("xppe_lyapunov_spectrum", float(duration), float(transient),
+                          float(interval), float(tolerance))
+        return self._result("Full Lyapunov spectrum")
+
     def lyapunov(self, *, stored: bool = False, **values) -> float:
         """The largest Liapunov exponent of a run from the current initial
         conditions.

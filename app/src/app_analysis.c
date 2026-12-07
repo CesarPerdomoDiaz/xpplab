@@ -16,7 +16,7 @@ static const char *tool_names[AN_COUNT] = {
     "Correlation", "Statistics",     "Phase response", "H function",
     "Fit to data", "Ensemble of noisy runs", "Linearise", "Isochrons",
     "Phase of a point", "Phase reduction", "Synchronization comparison", "Detuned phase locks",
-    "Installed toolboxes"};
+    "Installed toolboxes", "Full Lyapunov spectrum"};
 
 static bool ani_load(App *a, const char *path, bool quiet);
 
@@ -57,6 +57,10 @@ void app_analysis_reset(App *a) {
   first = a->ncols > 1 && SDL_strcasecmp(a->cols[0], "T") == 0 ? 1 : 0;
   n->col = first < a->ncols ? first : 0;
   n->col2 = first + 1 < a->ncols ? first + 1 : n->col;
+  n->lyap_duration = 100;
+  n->lyap_transient = 20;
+  n->lyap_interval = 1;
+  n->lyap_tolerance = 1e-9;
   n->spec_len = 512;
   n->spec_window = 2; /* Hamming */
   n->bins = 50;
@@ -843,6 +847,12 @@ static void echo_analysis(App *a, const char *c1, const char *c2, int spec_len,
     else
       echo_line(a, "spec = m.spectrum(%s, %s, kind=\"%s\", length=%d, window=%s)", s1,
                 s2, kinds[n->spec_kind], spec_len, win);
+    break;
+  case AN_LYAPUNOV_SPECTRUM:
+    table = "spectrum_qr";
+    echo_line(a, "spectrum_qr = m.lyapunov_spectrum(%s, transient=%s, interval=%s, tolerance=%s)",
+              echo_num(n->lyap_duration, v[0], 64), echo_num(n->lyap_transient, v[1], 64),
+              echo_num(n->lyap_interval, v[2], 64), echo_num(n->lyap_tolerance, v[3], 64));
     break;
   case AN_FOURIER:
     table = "fourier";
@@ -1994,7 +2004,7 @@ static bool analysis_run(App *a, bool outer) {
   if (n->tool == AN_ENSEMBLE) return ensemble(a, outer);
   if (n->tool == AN_LINEARIZE) return linearize(a, outer);
   if (!a->have_traj && n->tool != AN_FIT && n->tool != AN_PRC &&
-      n->tool != AN_HFUNCTION) {
+      n->tool != AN_HFUNCTION && n->tool != AN_LYAPUNOV_SPECTRUM) {
     if (!app_run(a)) return false;
     if (outer) echo_line(a, "sol = m.run()");
   }
@@ -2003,6 +2013,13 @@ static bool analysis_run(App *a, bool outer) {
   n->summary[0] = '\0';
   an_error[0] = '\0';
   switch (n->tool) {
+  case AN_LYAPUNOV_SPECTRUM:
+    app_free_trajectory(&n->res);
+    n->have = false;
+    a->echo.table[0] = '\0';
+    rc = x->xppe_lyapunov_spectrum(n->lyap_duration, n->lyap_transient, n->lyap_interval,
+                                   n->lyap_tolerance);
+    break;
   case AN_SPECTRUM: {
     /* A window longer than the run gives nothing: shorten it. */
     int rows = x->xppe_rows(), len = n->spec_len;
@@ -2129,6 +2146,9 @@ static bool analysis_run(App *a, bool outer) {
   if (n->tool == AN_PRC || n->tool == AN_HFUNCTION)
     app_log(a, "%s: %d points over one period (%.6g).",
             app_analysis_name(n->tool), n->res.nrows, n->period);
+  else if (n->tool == AN_LYAPUNOV_SPECTRUM)
+    app_log(a, "Full Lyapunov spectrum: %d running estimates through %.9g %s.",
+            n->res.nrows, n->lyap_duration, a->meth == 0 ? "iterations" : "time units");
   else if ((n->tool == AN_CORRELATION && n->col2 != n->col) ||
            n->tool == AN_HISTOGRAM2D ||
            (n->tool == AN_SPECTRUM && n->spec_kind > 0 && n->spec_kind <= 2))

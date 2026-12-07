@@ -196,6 +196,7 @@ nav:
       - kinescope play: reference/kinescope-play.md
       - kinescope clear: reference/kinescope-clear.md
       - mean: reference/mean.md
+      - lyap_spectrum: reference/lyap_spectrum.md
       - ensemble: reference/ensemble.md
       - fitdata: reference/fitdata.md
       - linearize: reference/linearize.md
@@ -244,6 +245,7 @@ nav:
       - Planar Floquet multipliers: development/planar-floquet.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md
       - Stock engine numerical qualification: development/upstream-qualification.md
+      - Full Lyapunov spectrum: development/lyapunov-spectrum.md
       - AUTO scientific qualification: development/auto-qualification.md
       - Building a release: development/releases.md
       - 0.3.0 candidate qualification: development/release-0.3.0-candidate.md

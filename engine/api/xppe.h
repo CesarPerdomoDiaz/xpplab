@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 28
+#define XPPE_API_VERSION 29
 
 enum {
   XPPE_OK = 0,
@@ -418,6 +418,16 @@ XPPE_API int xppe_lyapunov(double *exponent);
    was. Refuses delay equations, Volterra integrals and noise (wiener,
    Markov variables). Since API version 9. */
 XPPE_API int xppe_lyapunov_integrate(double eps, double *exponent);
+/* Full finite-time QR spectrum from the current double-precision initial
+   conditions. Transient is discarded; duration is measured, with QR at
+   intervals <= interval. Flows use adaptive DP5(4) with atol=rtol=tolerance;
+   maps use whole iterations and report natural logarithmic rates per iterate.
+   Result columns: elapsed time (or iterations), lambda1..lambdaN in
+   descending order at each sample, and mean_divergence for flows.
+   Up to 1000 cumulative samples including the final one; failures clear
+   this operation's table. See docs/development/lyapunov-spectrum.md. */
+XPPE_API int xppe_lyapunov_spectrum(double duration, double transient,
+                                    double interval, double tolerance);
 
 /* The adjoint of the linearised equations along the current run, which
    must be exactly one period of a stable limit cycle (Averaging > New

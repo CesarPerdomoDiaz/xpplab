@@ -5,21 +5,46 @@ expressions. The first implementation uses an explicit opt-in batch
 tool and a system C compiler. XPPAUT's interpreted evaluator remains the
 reference for every supported opcode, parameter and stored trajectory.
 
-## Sweeping a user model
+## Running a checked batch simulation
 
-The optional batch driver takes an ordinary source file and a declared
-parameter. With NumPy and the checkout's Python package on your Python
-path, build the isolated probe and run it against the bundled damped
-oscillator on Linux, macOS or MinGW Windows. Use `--compiler clang` on macOS
-and supply the executable's `.exe` suffix on Windows.
+The development Python package provides `xpplab-batch` and
+`xpplab.batch.run_batch`. A bounded, fixed-step model can run through the
+installed engine with no external helper or compiler. Each invocation writes
+its CSV and execution record together to a fresh output directory.
+
+```sh
+xpplab-batch examples/classics/oscillator.ode --output build/oscillator
+```
+
+For compiled execution, build the optional helper from the matching source.
+Select GCC on Linux or MinGW Windows, or Clang on macOS. The Windows helper
+has an additional `.exe` suffix.
 
 ```sh
 cmake -S tools/compiled_rhs -B build/probe -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/probe --target rhs_probe
-python tools/run_compiled_model.py examples/classics/oscillator.ode --probe build/probe/rhs_probe --parameter k --values 0.8 1 1.2 --compiler gcc --output build/spring-sweep
+xpplab-batch examples/classics/oscillator.ode --backend compiled --probe build/probe/rhs_probe --parameter k --values 0.8 1 1.2 --compiler gcc --output build/spring-sweep
 ```
 
-The bounded input profile accepts 1–32 explicit ODEs, named literal
+```python
+from xpplab.batch import run_batch
+
+report = run_batch("oscillator.ode", "spring-run", parameter="k", values=[0.8, 1, 1.2])
+for trial in report["trials"]:
+    print(trial["value"], trial["backend"], trial["reference_diagnostics"]["solver_time"])
+```
+
+A batch uses a snapshot of the input. Each compiled run must match every
+stored value from the package engine byte for byte. The report identifies the
+requested and actual evaluator, numerical termination, retained rows, engine
+and trace hashes, compilation cost and per-trial elapsed time. The native
+diagnostic snapshot describes the reference run. Unavailable compilers,
+helpers and unsupported postfix operations use the reference trajectory and
+record the reason. A partial reference retains its rows and the CLI exits
+with status 1. An interrupted batch discards its staging directory. Launch
+the same command with a new output directory to replay it.
+
+The bounded input profile accepts 1–128 explicit ODEs, named literal
 parameters and initial conditions, and up to 8,000 fixed RK4 steps.
 Equations use arithmetic or a small set of elementary functions.
 Only named axis limits and axis selections on separate option lines are
@@ -27,7 +52,7 @@ discarded when staging the numerical source. Both source digests appear
 in the report. Expressions pass through XPPAUT's parser and the existing
 checked postfix generator. Model text never enters the C compiler. Each
 sweep uses a temporary private compilation directory and one kernel for all
-the parameter changes. Each trial runs a separate interpreter reference and
+the parameter changes. Each trial runs an interpreter reference and
 compares every stored coordinate before exporting the compiled trajectory.
 Missing compilers, unsupported operations and failed comparisons select the
 interpreter result. Inputs outside the source profile receive a diagnostic.
@@ -372,8 +397,7 @@ compiled RHS speeds up the Jacobian by finite differences too. Not measured here
 
 ## 5. Proposed user controls
 
-These controls describe a future API and desktop design. The current
-implementation lives entirely in the standalone batch probe.
+These controls describe a future API and desktop design. The batch section above describes the controls available today.
 
 - **Python:** `m.compile()` returns `True` or `False` and the reason;
   `xs.load(path, compiled=True)` does it at load. `m.compiled` tells

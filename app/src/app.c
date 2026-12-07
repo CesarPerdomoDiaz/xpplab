@@ -2720,6 +2720,28 @@ bool app_auto_orbit(App *a, int point) {
   return true;
 }
 
+bool app_auto_hopf_criticality(App *a, int point) {
+  double r[XPPE_HOPF_COUNT];
+  if (!a->model_ok || point < 0 || point >= a->au.count) return false;
+  if (a->eng->api.xppe_auto_point_data(point, XPPE_AUTO_HOPF, r, XPPE_HOPF_COUNT) != XPPE_HOPF_COUNT) {
+    app_log(a, "error: %s", a->eng->api.xppe_error());
+    return false;
+  }
+  int label = a->au.info[point].label;
+  const char *classification = r[XPPE_HOPF_SIGN] < 0 ? "supercritical" :
+                               r[XPPE_HOPF_SIGN] > 0 ? "subcritical" : "unresolved";
+  app_log(a, "HB %d %s, omega=%.10g, l1=%.10g, sign resolution=%.4g",
+          label, classification, r[XPPE_HOPF_OMEGA], r[XPPE_HOPF_L1], r[XPPE_HOPF_RESOLUTION]);
+  for (int j = 0; j < 2; ++j)
+    app_log(a, "%s  q=%.8g%+.8gi  p=%.8g%+.8gi", a->vars[j],
+            r[XPPE_HOPF_Q_RE+j], r[XPPE_HOPF_Q_IM+j], r[XPPE_HOPF_P_RE+j], r[XPPE_HOPF_P_IM+j]);
+  app_status(a, "HB %d %s, l1=%.6g", label, classification, r[XPPE_HOPF_L1]);
+  bool outer = echo_begin(a);
+  if (outer) echo_line(a, "criticality = m.auto.hopf_criticality(%d)", label);
+  echo_end(a);
+  return true;
+}
+
 bool app_auto_prepare_cycle(App *a, int point, int intervals) {
   if (!a->model_ok || point < 0 || point >= a->au.count) return false;
   int label = a->au.info[point].label;

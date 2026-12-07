@@ -19,6 +19,8 @@
 #include "xppe.h"
 #include "xppe_internal.h"
 #include "xpps_embed_internal.h"
+#include "auto_scope.h"
+#include "hopf_projection.h"
 
 #include "auto_nox.h"
 #include "xpplim.h"
@@ -382,6 +384,68 @@ int xppe_auto_point(int i, xppe_auto_point_info *info) {
   return XPPE_OK;
 }
 
+static int planar_hopf_data(const DIAGRAM *d, double *out, int n) {
+  extern double variables[];
+  extern int FIX_VAR;
+  int on_curve = d->flag2 == XPPE_AUTO_HOPF_CURVE;
+  int at_crossing = !d->flag2 && !strcmp(type_name(d->itp), "HB");
+  if (d->ibr <= 0 || !d->lab || !(at_crossing || on_curve)) {
+    xppe_set_error("select a labelled Hopf point or a labelled point on a two-parameter Hopf curve", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (!xpps_planar_flow_supported() || NAutoPar != NUPAR || NAutoPar > 8) {
+    xppe_set_error("Hopf criticality requires a supported smooth autonomous planar ODE with all parameters saved by AUTO", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (!out || n < 0 || !isfinite(d->u0[0]) || !isfinite(d->u0[1])) {
+    xppe_set_error("invalid Hopf point or result buffer", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int j = 0; j < NAutoPar; ++j) {
+    if (!isfinite(d->par[j])) {
+      xppe_set_error("AUTO point has a nonfinite parameter", NULL);
+      return XPPE_ERR_STATE;
+    }
+  }
+  /* The scope excludes derived parameters, tables, events and side effects.
+     my_rhs updates parser time, states and fixed variables while sampling. */
+  double saved_par[8], saved_var[MAXODE1];
+  int nvars = 1 + NODE + FIX_VAR;
+  if (nvars > MAXODE1) return XPPE_ERR_RANGE;
+  memcpy(saved_var, variables, nvars * sizeof(double));
+  for (int j = 0; j < NAutoPar; ++j) {
+    saved_par[j] = constants[Auto_index_to_array[j]];
+    constants[Auto_index_to_array[j]] = d->par[j];
+  }
+  double h = .0005 * (1.0 + fmax(fabs(d->u0[0]), fabs(d->u0[1])));
+  xpps_hopf_projection coarse, medium, fine;
+  int ok = xpps_planar_hopf_step(d->u0, 4*h, &coarse) &&
+           xpps_planar_hopf_step(d->u0, 2*h, &medium) &&
+           xpps_planar_hopf_step(d->u0, h, &fine);
+  for (int j = 0; j < NAutoPar; ++j) constants[Auto_index_to_array[j]] = saved_par[j];
+  memcpy(variables, saved_var, nvars * sizeof(double));
+  if (!ok) {
+    xppe_set_error("Hopf equilibrium, nonzero imaginary pair or coefficient could not be resolved", NULL);
+    return XPPE_ERR_NUMERIC;
+  }
+  double spread = fmax(fabs(coarse.l1-medium.l1), fabs(medium.l1-fine.l1));
+  double resolution = fmax(fine.roundoff, 2*spread);
+  if (!isfinite(resolution)) {
+    xppe_set_error("Hopf coefficient resolution exceeded numerical range", NULL);
+    return XPPE_ERR_NUMERIC;
+  }
+  double data[XPPE_HOPF_COUNT] = {fine.omega, fine.l1, resolution, coarse.l1,
+      medium.l1, h, fine.equilibrium_residual, fine.real_part};
+  memcpy(data + XPPE_HOPF_Q_RE, fine.qr, sizeof(fine.qr));
+  memcpy(data + XPPE_HOPF_Q_IM, fine.qi, sizeof(fine.qi));
+  memcpy(data + XPPE_HOPF_P_RE, fine.pr, sizeof(fine.pr));
+  memcpy(data + XPPE_HOPF_P_IM, fine.pi, sizeof(fine.pi));
+  data[XPPE_HOPF_SIGN] = (fine.l1 > resolution) - (fine.l1 < -resolution);
+  if (n > XPPE_HOPF_COUNT) n = XPPE_HOPF_COUNT;
+  memcpy(out, data, n * sizeof(double));
+  return n;
+}
+
 int xppe_auto_point_data(int i, int what, double *out, int n) {
   DIAGRAM *d = nth_point(i);
   const double *src = NULL;
@@ -391,6 +455,7 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
     return XPPE_ERR_RANGE;
   }
   switch (what) {
+  case XPPE_AUTO_HOPF: return planar_hopf_data(d, out, n);
   case XPPE_AUTO_U0: src = d->u0; break;
   case XPPE_AUTO_UMAX: src = d->uhi; break;
   case XPPE_AUTO_UMIN: src = d->ulo; break;

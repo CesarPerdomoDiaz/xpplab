@@ -496,6 +496,7 @@ static const struct {
     {"cmd:auto steady", "continuation branch bifurcation"},
     {"cmd:auto from", "continuation branch bifurcation two-parameter periodic orbit"},
     {"cmd:auto orbit", "branch continuation"},
+    {"cmd:auto criticality", "Hopf bifurcation first Lyapunov coefficient supercritical subcritical Bautin"},
     {"cmd:auto prepare", "branch continuation stable cycle adjoint phase isochrons"},
     {"cmd:auto save", "branch diagram"},
     {"cmd:auto load", "branch diagram"},

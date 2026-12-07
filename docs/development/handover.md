@@ -229,7 +229,7 @@ LQR responses.
 [Upstream model replays](https://github.com/CesarPerdomoDiaz/xpplab/pull/295) ·
 [Subject lessons](https://github.com/CesarPerdomoDiaz/xpplab/pull/294)
 
-The 83 command-reference pages contain 112 worked examples. Each example
+At the time of this review, the 83 command-reference pages contained 112 worked examples. Each example
 now has an observed result or action outcome. The review counted eight
 existing checked tables, four plotted numerical series, 88 measured
 summary tables and twelve desktop or session outcomes. The reference

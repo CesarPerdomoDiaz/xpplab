@@ -567,6 +567,22 @@ class Diagram:
                     rows, len(special)))
 
 
+@dataclass(frozen=True)
+class HopfCriticality:
+    """Local planar Hopf projection, with vectors in the model's variable order."""
+
+    omega: float
+    l1: float
+    resolution: float
+    coefficients: tuple[float, float, float]
+    fine_step: float
+    equilibrium_residual: float
+    real_part: float
+    q: np.ndarray
+    p: np.ndarray
+    classification: str
+
+
 class Auto:
     """AUTO's continuation of a model: ``m.auto``.
 
@@ -790,6 +806,59 @@ class Auto:
         """
         self._eng.call("xppe_auto_load", os.fsencode(Path(path).resolve()))
         return self.diagram
+
+    def hopf_criticality(self, point: Point | int) -> HopfCriticality:
+        """Inspect a labelled HB or a labelled point on a planar Hopf curve.
+
+        The projection uses all of the point's saved parameters. The right
+        vector has unit Euclidean norm and the left vector has Hermitian
+        pairing one with the right. Frequency is in radians per model time.
+        The numerical resolution includes step sensitivity and an estimate
+        of third-difference roundoff. An unresolved sign on its own cannot
+        establish a generalized Hopf bifurcation.
+
+        Args:
+            point: a Hopf point or its label in the current AUTO diagram.
+
+        Returns:
+            The coefficient, frequency, coarse-to-fine coefficient estimates,
+            sign classification, residuals and left/right eigenvectors.
+
+        Examples:
+            >>> m = xs.Model.from_text('''par a=-.1
+            ... g=a-x*x-y*y
+            ... x'=g*x-2*y
+            ... y'=2*x+g*y
+            ... done''')
+            >>> d = m.auto.equilibria("a", ds=.02, dsmax=.025, nmax=18,
+            ...                       parmin=-.2, parmax=.2)
+            >>> hb = d.first("HB")
+            >>> m.auto.hopf_criticality(hb).classification
+            'supercritical'
+
+        See also:
+            [auto criticality](../reference/auto-criticality.md) for the model
+            and the independent periodic-branch calculation.
+        """
+        label = point.label if isinstance(point, Point) else int(point)
+        if label <= 0:
+            raise ValueError("the Hopf projection requires a labelled point")
+        current = self.diagram.label(label)
+        if isinstance(point, Point) and (point.type != current.type or point.u0 != current.u0
+                                          or point.parameters != current.parameters):
+            raise ValueError("the supplied point differs from the current diagram")
+        raw = np.empty(17, dtype=np.float64)
+        ptr = raw.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
+        count = self._eng.call("xppe_auto_point_data", current.index, E.AUTO_HOPF, ptr, len(raw))
+        if count != len(raw):
+            raise E.EngineError("incomplete Hopf projection")
+        return HopfCriticality(
+            omega=raw[0], l1=raw[1], resolution=raw[2],
+            coefficients=(raw[3], raw[4], raw[1]), fine_step=raw[5],
+            equilibrium_residual=raw[6], real_part=raw[7],
+            q=raw[8:10] + 1j * raw[10:12], p=raw[12:14] + 1j * raw[14:16],
+            classification={-1: "supercritical", 0: "unresolved", 1: "subcritical"}[int(raw[16])],
+        )
 
     def orbit(self, point: Point | int):
         """The periodic orbit at a labelled point, one period long, from

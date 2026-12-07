@@ -36,6 +36,12 @@ def tokens(path):
 
 with tempfile.TemporaryDirectory() as t:
     tmp = Path(t)
+    hopf_model = Path(__file__).resolve().parents[1] / "examples/studies/hopf-criticality/bautin.ode"
+    inspected = run([str(hopf_model), "-c", "auto steady a", "-c", "auto criticality 2"], tmp)
+    match = re.search(r"HB 2 supercritical, omega=([^,]+), l1=([^,]+),", inspected.stdout)
+    check(inspected.returncode == 0 and match and abs(float(match[1])-2) < 1e-6
+          and abs(float(match[2])+1) < 3e-6,
+          "batch inspects the bifurcation at the AUTO label")
     (tmp / "bounded.ode").write_text("x'=1\n@ total=2,dt=.1,bound=.25\ndone\n")
     stopped = run(["bounded.ode", "-c", "run"], tmp)
     check(stopped.returncode != 0 and "Integration incomplete" in stopped.stdout + stopped.stderr,

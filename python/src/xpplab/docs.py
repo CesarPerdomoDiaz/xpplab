@@ -7,7 +7,7 @@ import webbrowser
 SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
-PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto save",
+PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality", "auto save",
          "auto load", "auto reset", "run", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",
@@ -24,6 +24,7 @@ PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "
 #: A method of a class, ``Class.method``, wins over a bare name.
 METHODS = {"equilibria": "auto steady", "continue_from": "auto from",
            "orbit": "auto orbit", "Auto.prepare_cycle": "auto prepare",
+           "Auto.hopf_criticality": "auto criticality",
            "Auto.save": "auto save", "Auto.load": "auto load",
            "Auto.set": "auto set", "reset": "auto reset", "Model.run": "run",
            "equilibrium": "eq", "find_equilibria": "eq all",

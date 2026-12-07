@@ -670,9 +670,16 @@ class Model(AnalysisMixin):
         """
         if trajectory is None or not len(trajectory):
             return self.run()
-        if self.get("DELAY") > 0 and self.get("DDEHIST") == 1:
-            raise ValueError("A stage-aware delay run needs the complete history interval. "
-                             "Use one run with the full requested duration.")
+        if self.get("DELAY") > 0:
+            try:
+                history = self.get("DDEHIST")
+            except E.EngineError as error:
+                if error.code != E.ERR_NAME:
+                    raise
+                history = 0  # Older compatible libraries provide legacy history only.
+            if history == 1:
+                raise ValueError("A stage-aware delay run needs the complete history interval. "
+                                 "Use one run with the full requested duration.")
         t0, total = float(self.get("T0")), float(self.get("TOTAL"))
         ics = {v: float(self.get(v)) for v in self.variables}
         more = float(time) if time is not None and time > 0 else total

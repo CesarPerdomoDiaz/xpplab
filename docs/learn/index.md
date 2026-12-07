@@ -10,6 +10,10 @@ The [downloadable cobweb notebook](../gallery/notebooks/05_map_cobweb.ipynb){ do
 is a 30-minute lab on fixed points and two-cycles. It creates its own
 desktop model and CSVs, plots the actual map iterates and includes instructor checks.
 
+The [numerical convergence lab](numerical-convergence.md) asks you to choose an
+integration step for a spring oscillator, measure its observed order, and explain an
+early solver stop using the exact solution and the recorded diagnostics.
+
 To begin in a browser, [build a first model](first-model.md) and run it in
 the [simulation lab](../lab/index.md). Use the
 [bifurcation lab](../lab/continuation.md) to follow equilibria as a parameter

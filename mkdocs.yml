@@ -136,6 +136,7 @@ nav:
       - One-dimensional maps and cobwebs: learn/cobweb.md
       - Introducción en español: learn/es/mapas.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md
+      - Measure numerical convergence: learn/numerical-convergence.md
       - Browser laboratory: lab/index.md
       - Bifurcation laboratory: lab/continuation.md
       - Neuroscience: learn/neuroscience.md

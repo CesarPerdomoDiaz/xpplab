@@ -2,6 +2,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -43,8 +44,10 @@ def test_first_model_lesson_download(tmp_path, monkeypatch):
 
 
 def test_first_model_lesson_commands(tmp_path):
-    default_app = LEARN.parents[1] / "build/app/xpplab"
-    app = Path(os.environ.get("XPPLAB_APP") or default_app)
+    app_dir = LEARN.parents[1] / "build/app"
+    if sys.platform == "darwin":
+        app_dir = app_dir / "xpplab.app/Contents/MacOS"
+    app = Path(os.environ.get("XPPLAB_APP") or app_dir / "xpplab").resolve()
     exe = app.with_name("xpplab-batch.exe" if os.name == "nt" else "xpplab-batch")
     if not exe.is_file():
         pytest.skip("the desktop batch executable is unavailable")
@@ -53,7 +56,8 @@ def test_first_model_lesson_commands(tmp_path):
     args = [str(exe), str(model)]
     for line in lesson_code("es/primer-modelo.md")["text"].splitlines():
         args.extend(("-c", line))
-    subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, timeout=30)
+    result = subprocess.run(args, cwd=tmp_path, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
     t, x = np.loadtxt(tmp_path / "logistic-edited.csv", delimiter=",", skiprows=1).T
     assert len(t) == 201
     np.testing.assert_allclose(x, 3 / (1 + 3 * np.exp(-1.25 * t)), rtol=0, atol=2e-5)

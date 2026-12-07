@@ -242,7 +242,12 @@ and the corresponding ordinary-run snapshots. A raw sweep yields individual
 trajectories for BOUND stops so callers can inspect the prefixes directly.
 The MCP sweep reports requested and completed counts and identifies the
 failed trial. Its CSV contains only accepted measurements, together with
-their termination status and time coverage.
+their termination status and time coverage. A solver can reach its
+requested endpoint without recording a section crossing. The MCP result
+then reports a completed integration, zero stored samples and the reason
+the measurement could not be made. A transient that excludes existing
+samples has its own diagnostic. The supplied Python reproduces the full
+requested grid, including the first failed measurement.
 
 ## References
 

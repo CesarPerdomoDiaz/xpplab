@@ -1794,7 +1794,7 @@ class Model(AnalysisMixin):
                     value = measure(sol) if measure is not None else sol
                 except E.EngineError as error:
                     raise SweepError(names, point, coordinates, out, snapshots, sol, str(error),
-                                     error.code, error.diagnostics) from error
+                                     error.code, error.diagnostics or sol.diagnostics) from error
                 except (_MissingColumn, IndexError, ValueError) as error:
                     empty_array_error = not len(sol) and (
                         "out of bounds for axis 0 with size 0" in str(error)

@@ -292,6 +292,35 @@ def test_measured_sweep_exports_only_completed_trials(session, tmp_path, values,
     assert recovered["complete"] and recovered["runs"] == recovered["requested_runs"] == 2
 
 
+@pytest.mark.parametrize(("source", "at", "transient", "kept", "samples", "reason"), [
+    ("par r=1\nx'=r\n@ total=2,dt=.125,poimap=section,poivar=x,poipln=.9,poisgn=1\ndone",
+     [1, .25], 0, 1, 0, "stored no samples"),
+    ("par r=1\nx'=r\n@ total=2,dt=.125\ndone",
+     [1], 3, 0, 17, "excludes all stored samples"),
+    ("par r=1\nx'=r*y\ny'=-r*x\ninit x=0,y=1\n@ total=21,dt=.01,poimap=period,poivar=x,poisgn=1\ndone",
+     [1], 0, 0, 2, "return-interval"),
+])
+def test_sweep_window_refusals_keep_valid_rows_and_replay_physical_coverage(
+        session, tmp_path, source, at, transient, kept, samples, reason):
+    path = write(tmp_path, "observation.ode", source)
+    result = session.sweep(path, "r", at=at, transient=transient, variables=["X"])
+    failed = result["failed_trial"]
+    assert not result["complete"] and result["runs"] == kept and result["requested_runs"] == len(at)
+    assert failed["diagnostics"]["status"] == "completed" and failed["diagnostics"]["samples"] == samples
+    assert reason in failed["message"] and len(result["table"]["rows"]) == kept
+    if kept:
+        assert result["table"]["rows"][0][1] == pytest.approx(.9)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        assert replay["grid"].tolist() == at and replay["maxmin"].shape == (kept, 2)
+        assert replay["failed_diagnostics"] == failed["diagnostics"]
+        assert replay["failure_reason"] == failed["message"]
+        assert len(replay["failed_trajectory"]) == samples
+    finally:
+        replay["m"].close()
+
+
 # -- AUTO -------------------------------------------------------------------------
 
 def test_continuation_hopf_to_periodic(session):

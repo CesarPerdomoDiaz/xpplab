@@ -815,15 +815,19 @@ class Session:
         transient = float(transient)
         time_fields = ("status", "output_coordinate", "requested_end_time", "solver_time",
                        "last_sample_time", "samples")
+        interval_reason = "A return-interval table cannot supply the physical time axis for a sweep period."
+        empty_reason = "The integration stored no samples to measure."
+        transient_reason = f"transient={transient:g} excludes all stored samples from the observation window."
 
         def measure(sol):
             info = sol.diagnostics or {}
             if info.get("output_coordinate") == "return_interval":
-                raise ToolError("A return-interval table cannot supply the physical time axis for a sweep period.")
-            keep = sol.t >= sol.t[0] + transient if len(sol) else []
+                raise E.EngineError(interval_reason)
+            if not len(sol):
+                raise E.EngineError(empty_reason)
+            keep = sol.t >= sol.t[0] + transient
             if not np.any(keep):
-                raise ToolError(f"transient={transient} is longer than the run; "
-                                f"raise total in values")
+                raise E.EngineError(transient_reason)
             t = sol.t[keep]
             row = []
             for v in var:
@@ -899,9 +903,15 @@ class Session:
                 name = "run_" + name
             csv_columns[name] = [row[field] for row in coverage]
         out["csv"] = self._write_csv(entry, "sweep", csv_columns)
-        window = f"s[{var[0]!r}][s.t >= s.t[0] + {transient!r}]"
-        observables = f"{window}.max(), {window}.min()" + (", m.lyapunov()" if lyapunov else "")
-        call = (f"m.sweep({parameter!r}, grid, measure=lambda s: ({observables})"
+        observables = "x.max(), x.min()" + (", m.lyapunov()" if lyapunov else "")
+        measurement = ("def measure(s):\n"
+                       "    if (s.diagnostics or {}).get('output_coordinate') == 'return_interval':\n"
+                       f"        raise xs.EngineError({interval_reason!r})\n"
+                       f"    if not len(s):\n        raise xs.EngineError({empty_reason!r})\n"
+                       f"    keep = s.t >= s.t[0] + {transient!r}\n"
+                       f"    if not np.any(keep):\n        raise xs.EngineError({transient_reason!r})\n"
+                       f"    x = s[{var[0]!r}][keep]\n    return {observables}")
+        call = (f"m.sweep({parameter!r}, grid, measure=measure"
                 + (", continue_runs=True" if continue_runs else "") + ")")
         if failed is None:
             replay = f"measurements = {call}.reshape(-1, {3 if lyapunov else 2})"
@@ -912,11 +922,12 @@ class Session:
                       "    failed_coordinates = stopped.coordinates\n"
                       "    failed_diagnostics = stopped.diagnostics\n"
                       "    failed_trajectory = stopped.trajectory\n"
+                      "    failure_reason = str(stopped)\n"
                       "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
         replay += "\nmaxmin = measurements[:, :2]"
         if lyapunov:
             replay += "\nlyap = measurements[:, 2]"
-        out["python"] = self._snippet(entry, values, parameter_set, "import numpy as np", grid_code, replay)
+        out["python"] = self._snippet(entry, values, parameter_set, "import numpy as np", grid_code, measurement, replay)
         if notes:
             out["notes"] = notes
         return out

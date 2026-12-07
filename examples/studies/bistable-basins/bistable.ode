@@ -1,0 +1,9 @@
+# u=(x+y)/2 grows toward a sign-selected equilibrium; v=(x-y)/2 decays.
+par a=1,b=1
+u=(x+y)/2
+v=(x-y)/2
+x'=a*u-u^3-b*v
+y'=a*u-u^3+b*v
+init x=0,y=0
+@ meth=rungekutta,total=10,dt=.025,nout=4
+done

@@ -339,6 +339,33 @@ where the last ended ("Use old ICs" = No), so a branch is followed as the
 parameter moves. Each run equals XPPAUT's batch range digit for digit.
 `m.ic_last()` alone is XPPAUT's *Initial conds > Last*.
 
+## Basins of stable equilibria
+
+The development Python interface samples independent initial conditions
+for planar autonomous polynomial ODEs. Declare both state axes, supply
+Newton guesses for candidate sinks and choose a proximity radius in each
+coordinate's units. The example uses the two stable states of the bundled
+bistable study.
+
+```python
+from xpplab.basins import equilibrium_basins
+import numpy as np
+
+axis = np.linspace(-1.5, 1.5, 17)
+grid = equilibrium_basins("bistable.ode", {"x": axis, "y": axis},
+                          [{"x": -1, "y": -1}, {"x": 1, "y": 1}],
+                          radii=[0.02, 0.02], dwell=1, settings={"total": 10})
+```
+
+Positive labels index the supplied equilibria starting at one. A zero
+means the trajectory could not be assigned within the observed time.
+Inspect `grid.status` for output coverage and numerical failures. Sparse
+sampling with `refine=True` leaves unvisited points at -1. The
+[replayable basin study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/bistable-basins)
+compares both grids and their endpoints with a closed-form solution.
+
+![Full and refined grids show two stable basins and an unresolved diagonal boundary](../images/bistable-basins.png)
+
 ## Boundary-value problems
 
 ```python

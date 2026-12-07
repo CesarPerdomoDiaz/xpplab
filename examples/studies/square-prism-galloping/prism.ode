@@ -1,0 +1,13 @@
+# Transverse galloping of a spring-mounted square prism in steady crossflow.
+# Time = natural angular frequency * seconds. q = displacement / section width.
+# wind = air speed / (width * natural angular frequency), v = dq/dt.
+# For wind > 0. Parkinson-Smith quasi-steady transverse force polynomial.
+par wind=25,zeta=.02,mu=.0005
+ratio=v/wind
+force(s)=s*(2.69+s^2*(-168+s^2*(6270-59900*s^2)))
+q'=v
+v'=-q-2*zeta*v+mu*wind^2*force(ratio)
+init q=0,v=0
+@ meth=rungekutta,dt=.01,total=100,bound=100
+@ parmin=23,parmax=60,ds=.025,dsmax=.15,ntst=60,nmax=1000,npr=10
+done

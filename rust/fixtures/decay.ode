@@ -1,0 +1,6 @@
+# Exponential decay. Exact solution x(t) = 2 exp(-rate t).
+par rate=0.5
+init x=2
+x'=-rate*x
+@ meth=rungekutta,dt=0.0078125,total=1
+done

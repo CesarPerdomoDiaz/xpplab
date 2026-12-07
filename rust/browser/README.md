@@ -1,0 +1,43 @@
+# Rust Edition browser experiment
+
+The worker loads the Rust `xpplab-core` parser, expression evaluator and fixed-step RK4 integrator into a fresh WebAssembly instance per run. Edit the logistic model or enter another model in the supported deterministic subset. The time step and step count come from the form. The CSV includes the initial point and every completed step, in binary64 round-trip decimal notation.
+
+From the `rust` workspace, install the pinned toolchain's WebAssembly standard library and build the module.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --locked --release --target wasm32-unknown-unknown -p xpplab-web
+python -c "from shutil import copyfile; copyfile('target/wasm32-unknown-unknown/release/xpplab_web.wasm', 'browser/xpplab_web.wasm')"
+python -m http.server --bind 127.0.0.1 --directory browser 8765
+```
+
+Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
+
+## Verification
+
+```sh
+node browser/smoke.mjs target/wasm32-unknown-unknown/release/xpplab_web.wasm
+node browser/acceptance.mjs target/wasm32-unknown-unknown/release/xpplab_web.wasm
+```
+
+The smoke check runs the compiled module in Node and verifies the analytic logistic solution, RK4 diagnostics, memory ceiling, input validation and reuse after failure. The browser check serves the actual page over loopback and drives it with Playwright, including editing the model, reading its complete CSV, cancelling a run and submitting unsupported syntax. Use the repository's Playwright 1.58.0 acceptance environment or set `PLAYWRIGHT_MODULE` to an installed Playwright module. Set `BROWSER_EXECUTABLE` for a specific Chromium binary or `BROWSER_ENGINE=firefox` for Playwright Firefox.
+
+Pass the existing C lab's built `lab/assets` directory as the second argument to the browser check to compare both workers at every sample of two logistic runs. The test requires all C output cells to match the Rust output rounded to the C storage precision. Set `BROWSER_BENCH_TRIALS=15` to time each worker after the numerical comparisons. This measures a full worker request from creation to receipt of the trajectory, including module loading, parsing, integration and output preparation. Rust returns CSV and C returns typed arrays.
+
+## Windows browser measurements
+
+Chrome 158.0.8127.89 ran the first-model lesson at step 0.01 to time 2 on Windows build 26300, AMD Ryzen 7 8840HS, 16 logical processors and 15.3 GiB usable RAM. The C module was the retained first-model browser acceptance build (952,310 bytes, SHA-256 `b7ec09f34cf2653b762087c07eac6e7c72f7c1c5b40cc4405e8b0ec296c3d3c6`). The binary identifies the tested reference. These measurements cover the logistic lesson and the specified browser.
+
+| Rate | Initial value | Samples | Max Rust error against analytic solution | Max absolute Rust–C cell difference |
+|---:|---:|---:|---:|---:|
+| 0.5 | 1 | 201 | 3.13e-13 | 5.87e-8 |
+| 1.25 | 0.75 | 201 | 3.45e-11 | 1.19e-7 |
+
+All 804 time and state values agreed after rounding to the C trajectory's binary32 storage precision. The largest timestamp error against the requested mesh was 1.56e-15 in Rust. On the first case, a fresh browser context made one request to each engine, followed by 15 requests per engine with alternating order and a new worker each time.
+
+| Worker | First request in fresh context | Warm median | Warm median absolute deviation |
+|---|---:|---:|---:|
+| Rust | 18.3 ms | 11.8 ms | 0.4 ms |
+| C | 36.1 ms | 29.7 ms | 1.4 ms |
+
+Both timings include startup and data transfer. The production C worker loads a broader numerical runtime. Isolating arithmetic throughput would require timing the numerical loop inside each module.

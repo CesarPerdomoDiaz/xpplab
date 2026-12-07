@@ -1,0 +1,144 @@
+name: Experimental Rust Edition
+
+on:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'engine/**'
+      - 'python/src/xpplab/**'
+      - 'examples/classics/**'
+      - '.github/workflows/rust-edition.yml'
+  push:
+    branches: [main]
+    paths: ['rust/**', 'engine/**', '.github/workflows/rust-edition.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Rust and C / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - if: runner.os == 'Windows'
+        name: Build development C engine and isolated worker
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build/c -G Ninja -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
+          cmake --build build/c --target xppe
+          cmake -S rust/crates/legacy/worker -B build/worker -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/worker
+          cygpath -aw /ucrt64/bin >> "$GITHUB_PATH"
+      - if: runner.os != 'Windows'
+        name: Build development C engine and isolated worker
+        run: |
+          cmake -S . -B build/c -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
+          cmake --build build/c --target xppe --parallel 3
+          cmake -S rust/crates/legacy/worker -B build/worker -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/worker
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy
+      - name: Pinned workspace, lint and offline build
+        working-directory: rust
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --offline --all-targets --workspace -- -D warnings
+          cargo build --locked --offline --workspace --release
+          cargo metadata --locked --offline --format-version 1 > cargo-metadata.json
+      - name: Reject unreviewed external Rust dependencies
+        working-directory: rust
+        shell: python
+        run: |
+          import json
+          from pathlib import Path
+          packages = json.loads(Path("cargo-metadata.json").read_bytes())["packages"]
+          assert all(p["source"] is None for p in packages), "Review the new dependency and enable a RustSec advisory check"
+      - name: Real engine contract and native numerical differential
+        shell: python
+        run: |
+          import os, platform, subprocess, sys
+          from pathlib import Path
+          root = Path.cwd()
+          system = platform.system()
+          ext = ".exe" if system == "Windows" else ""
+          lib = {"Windows": "libxppe.dll", "Darwin": "libxppe.dylib", "Linux": "libxppe.so"}[system]
+          engine = root/"build/c/engine"/lib
+          env = dict(os.environ, XPPLAB_RUST_ENGINE=str(engine), XPPLAB_RUST_WORKER=str(root/"build/worker"/("xpplab-rust-worker"+ext)))
+          subprocess.run(["cargo", "test", "--workspace", "--locked", "--offline", "--", "--include-ignored"], cwd=root/"rust", env=env, check=True)
+          subprocess.run([sys.executable, "rust/qualification/compare.py", "--engine", engine, "--rust", root/"rust/target/release"/("xpplab-rs"+ext)], check=True)
+      - if: runner.os == 'Linux'
+        uses: actions/checkout@v7
+        with:
+          repository: Ermentrout/xppaut
+          ref: 497bf97671fed6fcee85ba1f425bda145dc61f5c
+          path: build/stock842
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        name: Qualify against both stock executables
+        run: |
+          sudo apt-get update && sudo apt-get install -y libx11-dev
+          sh tests/build_reference.sh build/stock80
+          make -C build/stock842 -j2 xppaut CC=gcc \
+            CFLAGS="-std=gnu99 -O2 -w -fcommon -ffp-contract=off -fpermissive -D_XOPEN_SOURCE=600 -DNOERRNO -DNON_UNIX_STDIO -DAUTO -DCVODE_YES -DHAVEDLL -DMYSTR1=8.4 -DMYSTR2=2 $(pkg-config --cflags x11)" \
+            LDFLAGS="" LIBS="$(pkg-config --libs x11) -lm -ldl"
+          python rust/qualification/compare.py --engine build/c/engine/libxppe.so --rust rust/target/release/xpplab-rs \
+            --stock80 build/stock80/xppaut-reference --stock842 build/stock842/xppaut > build/four-engines.json
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: experimental-rust-four-engine-results
+          path: build/four-engines.json
+          if-no-files-found: error
+
+  browser:
+    name: Rust WebAssembly / Chromium and Firefox
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build experimental worker and exercise the real module
+        working-directory: rust
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --locked --offline --release -p xpplab-web --target wasm32-unknown-unknown
+          cp target/wasm32-unknown-unknown/release/xpplab_web.wasm browser/
+          node browser/smoke.mjs browser/xpplab_web.wasm
+      - name: Compare both browser workers
+        shell: bash
+        run: |
+          git clone --quiet --depth 1 --branch 4.0.20 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.20
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.20
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S tools/wasm_probe -B build/lab -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/lab --target lab_engine
+          cp docs/lab/assets/{worker,models}.mjs build/lab/
+          npm install --prefix build/browser playwright@1.58.0
+          build/browser/node_modules/.bin/playwright install --with-deps chromium firefox
+          export PLAYWRIGHT_MODULE="$PWD/build/browser/node_modules/playwright"
+          for browser in chromium firefox; do
+            BROWSER_ENGINE="$browser" node rust/browser/acceptance.mjs rust/browser/xpplab_web.wasm build/lab
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: experimental-rust-browser
+          if-no-files-found: error
+          path: |
+            rust/browser/*.html
+            rust/browser/*.css
+            rust/browser/*.mjs
+            rust/browser/*.wasm

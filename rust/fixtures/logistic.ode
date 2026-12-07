@@ -1,0 +1,6 @@
+# Closed-form reference with positive initial population.
+par rate=1.5,cap=3
+init x=0.25
+x'=rate*x*(1-x/cap)
+@ meth=rungekutta,dt=0.0078125,total=1
+done

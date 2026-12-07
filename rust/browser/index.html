@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XPP Lab Rust Edition · Browser experiment</title>
+  <link rel="stylesheet" href="lab.css">
+  <script type="module" src="lab.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="product">XPP Lab <span>Rust Edition</span></p>
+      <h1>Browser experiment</h1>
+      <p>Run a deterministic XPPAUT model with the experimental Rust RK4 integrator.</p>
+    </header>
+    <form>
+      <label for="source">Model source <span>.ode</span></label>
+      <textarea id="source" maxlength="16384" rows="6" spellcheck="false">par rate=0.5, carrying=3
+init x=1
+x'=rate*x*(1-x/carrying)
+done</textarea>
+      <div class="settings">
+        <label>Time step <input id="dt" required type="number" step="any" value="0.01"></label>
+        <label>Number of steps <input id="steps" required type="number" min="1" max="8000" value="200"></label>
+      </div>
+      <div class="actions">
+        <button type="submit" id="run">Run simulation</button>
+        <button type="button" id="cancel" disabled>Cancel</button>
+      </div>
+    </form>
+    <p id="status" role="status">Ready.</p>
+    <section id="result" hidden aria-labelledby="trajectory">
+      <div class="heading"><h2 id="trajectory">Trajectory</h2><a id="download" download="trajectory.csv">Download CSV</a></div>
+      <label>State <select id="state"></select></label>
+      <canvas id="plot" role="img"></canvas>
+      <p id="endpoint"></p>
+    </section>
+  </main>
+</body>
+</html>

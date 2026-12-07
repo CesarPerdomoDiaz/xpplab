@@ -1,0 +1,5 @@
+# Nonautonomous equation with exact polynomial solution.
+init x=0
+dx/dt=3*t^2-2*t+1
+@ meth=rungekutta,dt=0.0078125,total=1
+done

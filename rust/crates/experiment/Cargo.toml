@@ -1,0 +1,12 @@
+[package]
+name = "xpplab-experiment"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Shared deterministic model inspection and RHS evaluation for XPP Lab"
+
+[dependencies]
+xpplab-core = { path = "../core" }
+xpplab-legacy = { path = "../legacy" }

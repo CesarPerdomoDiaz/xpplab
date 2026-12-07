@@ -1,0 +1,1059 @@
+{
+  "hardware": {
+    "cpu": "AMD Ryzen 7 8840HS w/ Radeon 780M Graphics",
+    "system": "Windows",
+    "os_version": "10.0.26300",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "memory_bytes": 16410656768
+  },
+  "repeats": 7,
+  "python": "3.12.10",
+  "psutil": "7.2.2",
+  "sources": {
+    "C": {
+      "bytes": 71938,
+      "sha256": "8fff4104b4409f71fe48637d3fc19da821b9e8135175684de78c0f61f087d9c4"
+    },
+    "Rust": {
+      "bytes": 1367784,
+      "sha256": "ae5fb4fd743eea736c01dbf491c470d808b3311018459eb41fbfe3127cd77e36"
+    },
+    "decay": {
+      "bytes": 136,
+      "sha256": "40fa5efa21e4c3e7825ab14e38d3b1e056c291cde5eb08f767c943a6468406a9"
+    },
+    "lorenz": {
+      "bytes": 404,
+      "sha256": "810d941e2635b4dff81a9069add369252ca8036e9766d9abca2b1b5e988f3494"
+    },
+    "C engine": {
+      "bytes": 1951885,
+      "sha256": "17f633bbbd360257049aefb73e5cf8f26da234b408145f01c81fd14a0faa409b"
+    }
+  },
+  "qualification": {
+    "decay": {
+      "rows_per_case": 4097,
+      "cases": 64,
+      "per_case_digest_list_sha256": "421510966e696c6b1208274bc64f79aad99c83d41de8f1fe4bcdbbf102781d57"
+    },
+    "lorenz": {
+      "rows_per_case": 4097,
+      "cases": 64,
+      "per_case_digest_list_sha256": "04913b2f0c0bebfc0f6e906b7ae3aa479cd808cd29a11755af46b5f6423776a0"
+    }
+  },
+  "timings": {
+    "decay/load/1/1": {
+      "C": [
+        {
+          "wall_ms": 8.94,
+          "worker_ms": 8.840499999999999,
+          "resident_bytes": 6705152,
+          "peak_bytes": 6705152
+        },
+        {
+          "wall_ms": 6.6698,
+          "worker_ms": 6.5858,
+          "resident_bytes": 6705152,
+          "peak_bytes": 6705152
+        },
+        {
+          "wall_ms": 8.0723,
+          "worker_ms": 7.949700000000001,
+          "resident_bytes": 6713344,
+          "peak_bytes": 6713344
+        },
+        {
+          "wall_ms": 7.9562,
+          "worker_ms": 7.8467,
+          "resident_bytes": 6709248,
+          "peak_bytes": 6709248
+        },
+        {
+          "wall_ms": 7.799,
+          "worker_ms": 7.7003,
+          "resident_bytes": 6709248,
+          "peak_bytes": 6709248
+        },
+        {
+          "wall_ms": 8.308,
+          "worker_ms": 8.2147,
+          "resident_bytes": 6701056,
+          "peak_bytes": 6701056
+        },
+        {
+          "wall_ms": 15.1972,
+          "worker_ms": 15.0877,
+          "resident_bytes": 6709248,
+          "peak_bytes": 6709248
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 0.2732,
+          "worker_ms": 0.1785,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5435392
+        },
+        {
+          "wall_ms": 0.2242,
+          "worker_ms": 0.15330000000000002,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.2841,
+          "worker_ms": 0.19010000000000002,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.2609,
+          "worker_ms": 0.1855,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.2775,
+          "worker_ms": 0.1873,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5435392
+        },
+        {
+          "wall_ms": 0.2238,
+          "worker_ms": 0.15259999999999999,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.3155,
+          "worker_ms": 0.2273,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        }
+      ]
+    },
+    "decay/load/8/1": {
+      "C": [
+        {
+          "wall_ms": 98.3456,
+          "worker_ms": 98.24239999999999,
+          "resident_bytes": 14323712,
+          "peak_bytes": 14323712
+        },
+        {
+          "wall_ms": 105.9356,
+          "worker_ms": 105.8378,
+          "resident_bytes": 14327808,
+          "peak_bytes": 14327808
+        },
+        {
+          "wall_ms": 177.2473,
+          "worker_ms": 177.13129999999998,
+          "resident_bytes": 14323712,
+          "peak_bytes": 14323712
+        },
+        {
+          "wall_ms": 166.278,
+          "worker_ms": 166.1708,
+          "resident_bytes": 14323712,
+          "peak_bytes": 14323712
+        },
+        {
+          "wall_ms": 114.0405,
+          "worker_ms": 113.9368,
+          "resident_bytes": 14327808,
+          "peak_bytes": 14327808
+        },
+        {
+          "wall_ms": 100.119,
+          "worker_ms": 100.0091,
+          "resident_bytes": 14327808,
+          "peak_bytes": 14327808
+        },
+        {
+          "wall_ms": 170.8148,
+          "worker_ms": 170.6793,
+          "resident_bytes": 14327808,
+          "peak_bytes": 14327808
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 0.2054,
+          "worker_ms": 0.1392,
+          "resident_bytes": 5419008,
+          "peak_bytes": 5419008
+        },
+        {
+          "wall_ms": 0.2998,
+          "worker_ms": 0.1983,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.3513,
+          "worker_ms": 0.2323,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.2641,
+          "worker_ms": 0.17579999999999998,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.2686,
+          "worker_ms": 0.1873,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.2554,
+          "worker_ms": 0.1733,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.2385,
+          "worker_ms": 0.16670000000000001,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        }
+      ]
+    },
+    "decay/churn/16/1": {
+      "C": [
+        {
+          "wall_ms": 399.9415,
+          "worker_ms": 399.7922,
+          "resident_bytes": 6291456,
+          "peak_bytes": 7340032
+        },
+        {
+          "wall_ms": 275.8982,
+          "worker_ms": 275.7903,
+          "resident_bytes": 6287360,
+          "peak_bytes": 7335936
+        },
+        {
+          "wall_ms": 135.6661,
+          "worker_ms": 135.50590000000003,
+          "resident_bytes": 6295552,
+          "peak_bytes": 7344128
+        },
+        {
+          "wall_ms": 122.1399,
+          "worker_ms": 122.0056,
+          "resident_bytes": 6291456,
+          "peak_bytes": 7340032
+        },
+        {
+          "wall_ms": 147.5447,
+          "worker_ms": 147.4061,
+          "resident_bytes": 6295552,
+          "peak_bytes": 7344128
+        },
+        {
+          "wall_ms": 130.4538,
+          "worker_ms": 130.3169,
+          "resident_bytes": 6295552,
+          "peak_bytes": 7344128
+        },
+        {
+          "wall_ms": 146.1617,
+          "worker_ms": 146.0176,
+          "resident_bytes": 6291456,
+          "peak_bytes": 7340032
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 0.7588,
+          "worker_ms": 0.6778,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.9638,
+          "worker_ms": 0.8502,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.9182,
+          "worker_ms": 0.7898000000000001,
+          "resident_bytes": 5443584,
+          "peak_bytes": 5443584
+        },
+        {
+          "wall_ms": 0.8728,
+          "worker_ms": 0.7574,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.8457,
+          "worker_ms": 0.7636000000000001,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 0.6945,
+          "worker_ms": 0.626,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        },
+        {
+          "wall_ms": 0.7569,
+          "worker_ms": 0.6676,
+          "resident_bytes": 5427200,
+          "peak_bytes": 5427200
+        }
+      ]
+    },
+    "decay/rhs/200000/1": {
+      "C": [
+        {
+          "wall_ms": 13.5644,
+          "worker_ms": 13.4355,
+          "resident_bytes": 6746112,
+          "peak_bytes": 6746112
+        },
+        {
+          "wall_ms": 16.2731,
+          "worker_ms": 16.1033,
+          "resident_bytes": 6750208,
+          "peak_bytes": 6750208
+        },
+        {
+          "wall_ms": 13.4743,
+          "worker_ms": 13.2821,
+          "resident_bytes": 6754304,
+          "peak_bytes": 6754304
+        },
+        {
+          "wall_ms": 14.3339,
+          "worker_ms": 14.1957,
+          "resident_bytes": 6750208,
+          "peak_bytes": 6750208
+        },
+        {
+          "wall_ms": 16.1427,
+          "worker_ms": 15.9176,
+          "resident_bytes": 6746112,
+          "peak_bytes": 6746112
+        },
+        {
+          "wall_ms": 13.9289,
+          "worker_ms": 13.8306,
+          "resident_bytes": 6754304,
+          "peak_bytes": 6754304
+        },
+        {
+          "wall_ms": 15.0793,
+          "worker_ms": 14.9593,
+          "resident_bytes": 6750208,
+          "peak_bytes": 6750208
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 6.4953,
+          "worker_ms": 6.3449,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5435392
+        },
+        {
+          "wall_ms": 7.4097,
+          "worker_ms": 7.2748,
+          "resident_bytes": 5423104,
+          "peak_bytes": 5423104
+        },
+        {
+          "wall_ms": 7.5417,
+          "worker_ms": 7.338,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 7.2945,
+          "worker_ms": 7.1665,
+          "resident_bytes": 5431296,
+          "peak_bytes": 5431296
+        },
+        {
+          "wall_ms": 7.2537,
+          "worker_ms": 7.1355,
+          "resident_bytes": 5423104,
+          "peak_bytes": 5423104
+        },
+        {
+          "wall_ms": 7.2038,
+          "worker_ms": 7.0874,
+          "resident_bytes": 5423104,
+          "peak_bytes": 5423104
+        },
+        {
+          "wall_ms": 7.126,
+          "worker_ms": 7.041300000000001,
+          "resident_bytes": 5423104,
+          "peak_bytes": 5423104
+        }
+      ]
+    },
+    "lorenz/rhs/200000/1": {
+      "C": [
+        {
+          "wall_ms": 23.4957,
+          "worker_ms": 23.327199999999998,
+          "resident_bytes": 6795264,
+          "peak_bytes": 6795264
+        },
+        {
+          "wall_ms": 22.5103,
+          "worker_ms": 22.3573,
+          "resident_bytes": 6799360,
+          "peak_bytes": 6799360
+        },
+        {
+          "wall_ms": 21.8495,
+          "worker_ms": 21.6689,
+          "resident_bytes": 6795264,
+          "peak_bytes": 6795264
+        },
+        {
+          "wall_ms": 21.2894,
+          "worker_ms": 21.0999,
+          "resident_bytes": 6799360,
+          "peak_bytes": 6799360
+        },
+        {
+          "wall_ms": 21.7218,
+          "worker_ms": 21.5621,
+          "resident_bytes": 6791168,
+          "peak_bytes": 6791168
+        },
+        {
+          "wall_ms": 21.3453,
+          "worker_ms": 21.2133,
+          "resident_bytes": 6791168,
+          "peak_bytes": 6791168
+        },
+        {
+          "wall_ms": 21.6104,
+          "worker_ms": 21.4649,
+          "resident_bytes": 6791168,
+          "peak_bytes": 6791168
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 13.3624,
+          "worker_ms": 13.2177,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5435392
+        },
+        {
+          "wall_ms": 11.9246,
+          "worker_ms": 11.8256,
+          "resident_bytes": 5439488,
+          "peak_bytes": 5439488
+        },
+        {
+          "wall_ms": 11.9818,
+          "worker_ms": 11.8439,
+          "resident_bytes": 5439488,
+          "peak_bytes": 5439488
+        },
+        {
+          "wall_ms": 14.126,
+          "worker_ms": 13.994100000000001,
+          "resident_bytes": 5443584,
+          "peak_bytes": 5443584
+        },
+        {
+          "wall_ms": 15.2663,
+          "worker_ms": 15.0902,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5435392
+        },
+        {
+          "wall_ms": 12.6079,
+          "worker_ms": 12.5088,
+          "resident_bytes": 5439488,
+          "peak_bytes": 5439488
+        },
+        {
+          "wall_ms": 13.6757,
+          "worker_ms": 13.5581,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5435392
+        }
+      ]
+    },
+    "decay/sweep/1/1": {
+      "C": [
+        {
+          "wall_ms": 1.5709,
+          "worker_ms": 1.4529,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        },
+        {
+          "wall_ms": 1.6183,
+          "worker_ms": 1.5393,
+          "resident_bytes": 6836224,
+          "peak_bytes": 6868992
+        },
+        {
+          "wall_ms": 1.5766,
+          "worker_ms": 1.4604,
+          "resident_bytes": 6844416,
+          "peak_bytes": 6877184
+        },
+        {
+          "wall_ms": 1.6237,
+          "worker_ms": 1.5118,
+          "resident_bytes": 6836224,
+          "peak_bytes": 6868992
+        },
+        {
+          "wall_ms": 1.5109,
+          "worker_ms": 1.4356,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        },
+        {
+          "wall_ms": 1.6664,
+          "worker_ms": 1.5691,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        },
+        {
+          "wall_ms": 1.2783,
+          "worker_ms": 1.2143,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 0.5475,
+          "worker_ms": 0.4706,
+          "resident_bytes": 5496832,
+          "peak_bytes": 5496832
+        },
+        {
+          "wall_ms": 0.4405,
+          "worker_ms": 0.3754,
+          "resident_bytes": 5496832,
+          "peak_bytes": 5496832
+        },
+        {
+          "wall_ms": 0.4562,
+          "worker_ms": 0.3955,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5464064
+        },
+        {
+          "wall_ms": 0.4593,
+          "worker_ms": 0.3662,
+          "resident_bytes": 5500928,
+          "peak_bytes": 5500928
+        },
+        {
+          "wall_ms": 0.447,
+          "worker_ms": 0.3622,
+          "resident_bytes": 5500928,
+          "peak_bytes": 5500928
+        },
+        {
+          "wall_ms": 0.3998,
+          "worker_ms": 0.3428,
+          "resident_bytes": 5505024,
+          "peak_bytes": 5505024
+        },
+        {
+          "wall_ms": 0.4238,
+          "worker_ms": 0.3507,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5464064
+        }
+      ]
+    },
+    "lorenz/sweep/1/1": {
+      "C": [
+        {
+          "wall_ms": 2.3461,
+          "worker_ms": 2.2504999999999997,
+          "resident_bytes": 6950912,
+          "peak_bytes": 6950912
+        },
+        {
+          "wall_ms": 2.2325,
+          "worker_ms": 2.1472,
+          "resident_bytes": 6942720,
+          "peak_bytes": 6942720
+        },
+        {
+          "wall_ms": 2.215,
+          "worker_ms": 2.1498,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 2.2219,
+          "worker_ms": 2.1508,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 2.5278,
+          "worker_ms": 2.3994,
+          "resident_bytes": 6938624,
+          "peak_bytes": 6938624
+        },
+        {
+          "wall_ms": 2.3432,
+          "worker_ms": 2.2612,
+          "resident_bytes": 6942720,
+          "peak_bytes": 6942720
+        },
+        {
+          "wall_ms": 2.1508,
+          "worker_ms": 2.0818999999999996,
+          "resident_bytes": 6942720,
+          "peak_bytes": 6942720
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 1.2068,
+          "worker_ms": 1.1399,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        },
+        {
+          "wall_ms": 1.0932,
+          "worker_ms": 1.0245,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        },
+        {
+          "wall_ms": 1.108,
+          "worker_ms": 1.037,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        },
+        {
+          "wall_ms": 1.4452,
+          "worker_ms": 1.3223,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        },
+        {
+          "wall_ms": 1.0948,
+          "worker_ms": 1.0196,
+          "resident_bytes": 5582848,
+          "peak_bytes": 5582848
+        },
+        {
+          "wall_ms": 1.3077,
+          "worker_ms": 1.2352,
+          "resident_bytes": 5578752,
+          "peak_bytes": 5578752
+        },
+        {
+          "wall_ms": 1.3483,
+          "worker_ms": 1.2497,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        }
+      ]
+    },
+    "decay/sweep/64/1": {
+      "C": [
+        {
+          "wall_ms": 79.5084,
+          "worker_ms": 79.3228,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        },
+        {
+          "wall_ms": 79.8013,
+          "worker_ms": 79.62610000000001,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        },
+        {
+          "wall_ms": 76.3591,
+          "worker_ms": 76.1351,
+          "resident_bytes": 6840320,
+          "peak_bytes": 6873088
+        },
+        {
+          "wall_ms": 79.1441,
+          "worker_ms": 79.01389999999999,
+          "resident_bytes": 6844416,
+          "peak_bytes": 6877184
+        },
+        {
+          "wall_ms": 69.8335,
+          "worker_ms": 69.6976,
+          "resident_bytes": 6836224,
+          "peak_bytes": 6868992
+        },
+        {
+          "wall_ms": 71.311,
+          "worker_ms": 71.14059999999999,
+          "resident_bytes": 6836224,
+          "peak_bytes": 6868992
+        },
+        {
+          "wall_ms": 63.3851,
+          "worker_ms": 63.2505,
+          "resident_bytes": 6836224,
+          "peak_bytes": 6868992
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 23.5266,
+          "worker_ms": 23.3488,
+          "resident_bytes": 5509120,
+          "peak_bytes": 5509120
+        },
+        {
+          "wall_ms": 23.0611,
+          "worker_ms": 22.8783,
+          "resident_bytes": 5500928,
+          "peak_bytes": 5500928
+        },
+        {
+          "wall_ms": 27.1719,
+          "worker_ms": 26.9288,
+          "resident_bytes": 5435392,
+          "peak_bytes": 5464064
+        },
+        {
+          "wall_ms": 21.7784,
+          "worker_ms": 21.574099999999998,
+          "resident_bytes": 5439488,
+          "peak_bytes": 5468160
+        },
+        {
+          "wall_ms": 21.8516,
+          "worker_ms": 21.6094,
+          "resident_bytes": 5500928,
+          "peak_bytes": 5500928
+        },
+        {
+          "wall_ms": 21.1145,
+          "worker_ms": 20.8677,
+          "resident_bytes": 5500928,
+          "peak_bytes": 5500928
+        },
+        {
+          "wall_ms": 22.5871,
+          "worker_ms": 22.2973,
+          "resident_bytes": 5439488,
+          "peak_bytes": 5468160
+        }
+      ]
+    },
+    "decay/sweep/64/4": {
+      "C": [
+        {
+          "wall_ms": 28.9878,
+          "worker_ms": 28.8184,
+          "resident_bytes": 27369472,
+          "peak_bytes": 27500544
+        },
+        {
+          "wall_ms": 32.7424,
+          "worker_ms": 32.583,
+          "resident_bytes": 27361280,
+          "peak_bytes": 27492352
+        },
+        {
+          "wall_ms": 34.5585,
+          "worker_ms": 34.4058,
+          "resident_bytes": 27365376,
+          "peak_bytes": 27496448
+        },
+        {
+          "wall_ms": 32.0182,
+          "worker_ms": 31.880899999999997,
+          "resident_bytes": 27357184,
+          "peak_bytes": 27488256
+        },
+        {
+          "wall_ms": 35.6711,
+          "worker_ms": 35.5197,
+          "resident_bytes": 27369472,
+          "peak_bytes": 27500544
+        },
+        {
+          "wall_ms": 31.7688,
+          "worker_ms": 31.6154,
+          "resident_bytes": 27353088,
+          "peak_bytes": 27484160
+        },
+        {
+          "wall_ms": 33.1064,
+          "worker_ms": 32.977199999999996,
+          "resident_bytes": 27361280,
+          "peak_bytes": 27492352
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 17.0716,
+          "worker_ms": 16.8251,
+          "resident_bytes": 5509120,
+          "peak_bytes": 5750784
+        },
+        {
+          "wall_ms": 16.2029,
+          "worker_ms": 16.0573,
+          "resident_bytes": 5517312,
+          "peak_bytes": 5791744
+        },
+        {
+          "wall_ms": 18.0985,
+          "worker_ms": 17.9536,
+          "resident_bytes": 5521408,
+          "peak_bytes": 5787648
+        },
+        {
+          "wall_ms": 19.1832,
+          "worker_ms": 18.9613,
+          "resident_bytes": 5513216,
+          "peak_bytes": 5775360
+        },
+        {
+          "wall_ms": 16.7385,
+          "worker_ms": 16.5263,
+          "resident_bytes": 5509120,
+          "peak_bytes": 5779456
+        },
+        {
+          "wall_ms": 19.0928,
+          "worker_ms": 18.9426,
+          "resident_bytes": 5505024,
+          "peak_bytes": 5771264
+        },
+        {
+          "wall_ms": 16.1027,
+          "worker_ms": 15.896600000000001,
+          "resident_bytes": 5509120,
+          "peak_bytes": 5767168
+        }
+      ]
+    },
+    "lorenz/sweep/64/1": {
+      "C": [
+        {
+          "wall_ms": 113.1673,
+          "worker_ms": 113.0182,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 111.1445,
+          "worker_ms": 111.0235,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 112.9895,
+          "worker_ms": 112.8553,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 110.3206,
+          "worker_ms": 110.11410000000001,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 108.5594,
+          "worker_ms": 108.38889999999999,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 110.5312,
+          "worker_ms": 110.3895,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        },
+        {
+          "wall_ms": 134.5278,
+          "worker_ms": 134.3459,
+          "resident_bytes": 6946816,
+          "peak_bytes": 6946816
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 55.0304,
+          "worker_ms": 54.7746,
+          "resident_bytes": 5582848,
+          "peak_bytes": 5582848
+        },
+        {
+          "wall_ms": 61.8634,
+          "worker_ms": 61.706700000000005,
+          "resident_bytes": 5578752,
+          "peak_bytes": 5578752
+        },
+        {
+          "wall_ms": 64.2574,
+          "worker_ms": 64.012,
+          "resident_bytes": 5578752,
+          "peak_bytes": 5578752
+        },
+        {
+          "wall_ms": 55.0786,
+          "worker_ms": 54.8523,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        },
+        {
+          "wall_ms": 55.5387,
+          "worker_ms": 55.400600000000004,
+          "resident_bytes": 5574656,
+          "peak_bytes": 5574656
+        },
+        {
+          "wall_ms": 58.842,
+          "worker_ms": 58.608399999999996,
+          "resident_bytes": 5586944,
+          "peak_bytes": 5586944
+        },
+        {
+          "wall_ms": 55.7203,
+          "worker_ms": 55.5469,
+          "resident_bytes": 5578752,
+          "peak_bytes": 5578752
+        }
+      ]
+    },
+    "lorenz/sweep/64/4": {
+      "C": [
+        {
+          "wall_ms": 76.8106,
+          "worker_ms": 76.6238,
+          "resident_bytes": 27787264,
+          "peak_bytes": 27787264
+        },
+        {
+          "wall_ms": 47.9534,
+          "worker_ms": 47.7673,
+          "resident_bytes": 27779072,
+          "peak_bytes": 27779072
+        },
+        {
+          "wall_ms": 43.8774,
+          "worker_ms": 43.6627,
+          "resident_bytes": 27779072,
+          "peak_bytes": 27779072
+        },
+        {
+          "wall_ms": 45.5058,
+          "worker_ms": 45.3506,
+          "resident_bytes": 27779072,
+          "peak_bytes": 27779072
+        },
+        {
+          "wall_ms": 50.187,
+          "worker_ms": 50.024899999999995,
+          "resident_bytes": 27783168,
+          "peak_bytes": 27783168
+        },
+        {
+          "wall_ms": 39.2839,
+          "worker_ms": 39.192699999999995,
+          "resident_bytes": 27787264,
+          "peak_bytes": 27787264
+        },
+        {
+          "wall_ms": 43.5454,
+          "worker_ms": 43.3908,
+          "resident_bytes": 27774976,
+          "peak_bytes": 27774976
+        }
+      ],
+      "Rust": [
+        {
+          "wall_ms": 33.2398,
+          "worker_ms": 33.059900000000006,
+          "resident_bytes": 5623808,
+          "peak_bytes": 6017024
+        },
+        {
+          "wall_ms": 34.8041,
+          "worker_ms": 34.5808,
+          "resident_bytes": 5648384,
+          "peak_bytes": 6029312
+        },
+        {
+          "wall_ms": 29.2176,
+          "worker_ms": 29.0038,
+          "resident_bytes": 5611520,
+          "peak_bytes": 6033408
+        },
+        {
+          "wall_ms": 23.7868,
+          "worker_ms": 23.526,
+          "resident_bytes": 5513216,
+          "peak_bytes": 6029312
+        },
+        {
+          "wall_ms": 31.9778,
+          "worker_ms": 31.8009,
+          "resident_bytes": 5509120,
+          "peak_bytes": 6004736
+        },
+        {
+          "wall_ms": 32.0109,
+          "worker_ms": 31.790100000000002,
+          "resident_bytes": 5517312,
+          "peak_bytes": 6025216
+        },
+        {
+          "wall_ms": 33.2039,
+          "worker_ms": 33.0077,
+          "resident_bytes": 5615616,
+          "peak_bytes": 6033408
+        }
+      ]
+    }
+  },
+  "startup_ms": {
+    "C": [
+      12.8617,
+      13.2449,
+      10.8262,
+      9.9862,
+      10.6975,
+      10.3566,
+      10.9043
+    ],
+    "Rust": [
+      13.4222,
+      11.4475,
+      12.9079,
+      11.6398,
+      11.9065,
+      12.3464,
+      12.8069
+    ]
+  }
+}

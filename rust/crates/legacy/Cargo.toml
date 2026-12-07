@@ -1,0 +1,8 @@
+[package]
+name = "xpplab-legacy"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Process-isolated interface to the XPP Lab API 30 C engine"
+license.workspace = true

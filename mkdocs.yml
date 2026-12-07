@@ -245,6 +245,7 @@ nav:
   - Develop:
       - Vision: vision.md
       - Architecture: development/architecture.md
+      - Experimental Rust Edition: development/rust-edition.md
       - Development handover: development/handover.md
       - Planar Floquet multipliers: development/planar-floquet.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md

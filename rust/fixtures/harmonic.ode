@@ -1,0 +1,6 @@
+# x(t) = cos(t), v(t) = -sin(t).
+init x=1,v=0
+x'=v
+v'=-x
+@ meth=rungekutta,dt=0.0078125,total=1
+done

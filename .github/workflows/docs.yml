@@ -3,7 +3,7 @@ name: Documentation
 on:
   push:
     branches: [main, codex/wasm-lab]
-    paths: ["docs/**", "python/**", "engine/**", "mkdocs.yml", "tools/**", "README.md", "examples/classics/**", "CMakeLists.txt", "pyproject.toml", ".github/actions/browser-acceptance/**", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "rust/**", "python/**", "engine/**", "mkdocs.yml", "tools/**", "README.md", "examples/classics/**", "CMakeLists.txt", "pyproject.toml", ".github/actions/browser-acceptance/**", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 # Pages accepts one active deployment. Let it finish before publishing the
@@ -28,6 +28,16 @@ jobs:
       - uses: ./.github/actions/browser-acceptance
       - name: Build the pinned release documentation
         run: python tools/build_docs_versions.py build/site
+      - name: Stage the experimental Rust browser under the development manual
+        working-directory: rust
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --locked --offline --release -p xpplab-web --target wasm32-unknown-unknown
+          module=target/wasm32-unknown-unknown/release/xpplab_web.wasm
+          PLAYWRIGHT_MODULE="$GITHUB_WORKSPACE/build/lab-test/node_modules/playwright" BROWSER_ENGINE=firefox \
+            node browser/acceptance.mjs "$module" ../build/site/lab/assets
+          mkdir -p ../build/site/dev/rust-lab
+          cp browser/{index.html,lab.css,lab.mjs,worker.mjs,engine.mjs} "$module" ../build/site/dev/rust-lab/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/site

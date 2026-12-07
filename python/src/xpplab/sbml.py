@@ -24,7 +24,6 @@ _OPERATORS = {
     "ln": (1, 1, "ln"), "sin": (1, 1, "sin"), "cos": (1, 1, "cos"),
 }
 _UNSUPPORTED = {
-    "listOfRules": "rules",
     "listOfEvents": "events", "listOfConstraints": "constraints",
     "listOfFunctionDefinitions": "functions",
 }
@@ -88,7 +87,7 @@ def _reject_extensions(root):
             _reject_extensions(child)
 
 
-def _initial_values(model, species_ids, parameters):
+def _initial_values(model, species_ids, parameters, rate_rules):
     """Resolve fixed global parameters before initializing species in SBML units."""
     assignments = {}
     polynomial = {"math", "apply", "cn", "ci", "plus", "times", "minus"}
@@ -108,7 +107,7 @@ def _initial_values(model, species_ids, parameters):
 
     values = {}
     for ident, parameter in parameters.items():
-        if parameter.get("constant") not in _TRUE:
+        if parameter.get("constant") not in _TRUE and ident not in rate_rules:
             raise ValueError(f"parameter {ident} must be fixed")
         if ident not in assignments:
             values[ident] = _number(parameter.get("value"), f"parameter {ident}")
@@ -229,10 +228,29 @@ def _compile_sbml(path: Path) -> _ReactionModel:
     global_parameters = {}
     species_list = _children(model, "listOfSpecies", "species")
     parameters = {item.attrib["id"]: item for item in _children(model, "listOfParameters", "parameter")}
-    parameter_values, assigned = _initial_values(model, {s.attrib["id"] for s in species_list}, parameters)
+    rules = model.find(_CORE + "listOfRules")
+    rate_rules = {}
+    if rules is not None:
+        for rule in rules:
+            if rule.tag in _SKIP:
+                continue
+            target = rule.get("variable")
+            if rule.tag != _CORE + "rateRule" or target not in parameters:
+                raise ValueError("supported SBML rules are rate rules on global parameters")
+            if parameters[target].get("constant") in _TRUE or target in rate_rules:
+                raise ValueError(f"rate rule for {target} requires one nonconstant global parameter")
+            math = rule.find(_MATH + "math")
+            if math is None or len(math) != 1:
+                raise ValueError(f"rate rule for {target} requires one expression")
+            rate_rules[target] = math[0]
+    parameter_values, assigned = _initial_values(model, {s.attrib["id"] for s in species_list},
+                                                parameters, rate_rules)
     for i, (ident, item) in enumerate(parameters.items(), 1):
         name = f"sbp{i}"
-        parameter(name, parameter_values[ident])
+        if ident in rate_rules:
+            lines.append(f"init {name}={parameter_values[ident]:.17g}")
+        else:
+            parameter(name, parameter_values[ident])
         remember(ident, name, item, "units")
         global_parameters[ident] = name
     symbols.update(global_parameters)
@@ -242,7 +260,7 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         ref = element.get("conversionFactor")
         if ref is None:
             return default
-        if ref not in global_parameters:
+        if ref not in global_parameters or ref in rate_rules:
             raise ValueError(f"conversion factor {ref!r} must reference a fixed global parameter")
         return global_parameters[ref]
 
@@ -312,9 +330,16 @@ def _compile_sbml(path: Path) -> _ReactionModel:
                 if species in derivatives and coefficient:
                     derivatives[species].append(f"({sign * coefficient:.17g})*{rate}")
 
-    if not reactions:
-        raise ValueError("SBML model requires at least one reaction")
-    equation_count = max(1, len(derivatives)) + len(reactions) + len(observables) + len(values)
+    rate_equations = []
+    for ident, expression in rate_rules.items():
+        try:
+            derivative = _formula(expression, symbols)
+        except (ValueError, RecursionError) as error:
+            raise ValueError(f"rate rule for {ident}: {error}") from error
+        rate_equations.append(f"{global_parameters[ident]}'={derivative}")
+    if not reactions and not rate_equations:
+        raise ValueError("SBML model requires at least one reaction or global parameter rate rule")
+    equation_count = max(1, len(derivatives) + len(rate_equations)) + len(reactions) + len(observables) + len(values)
     if parameter_count >= 400 or equation_count >= 5000:
         raise ValueError("SBML model exceeds XPPAUT's parameter or equation limit")
     equations = []
@@ -323,6 +348,7 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         if terms and name in factors:
             rate_sum = f"{factors[name]}*({rate_sum})"
         equations.append(f"{amounts[name]}'={rate_sum}")
+    equations.extend(rate_equations)
     if not equations:
         equations.append("sbzero'=0")
     fixed_values = [f"aux sbu{i}={name}" for i, name in enumerate(values.values(), 1)]

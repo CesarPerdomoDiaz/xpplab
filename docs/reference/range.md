@@ -253,6 +253,14 @@ leading exponent as the MCP result. The script's `table` maps every
 reported numerical column to its values and `coverage` records each
 accepted trial's termination and time coordinates.
 
+For a backward integration, the transient is elapsed time measured from
+the first stored point along the run. With `t0=0`, `total=2` and
+`dt=-.125`, a transient of `.5` retains times from `-.5` through `-2`.
+The reducer counts upward crossings in increasing physical time and
+reports a positive period. First-half and second-half amplitudes follow
+integration order, so they describe the earlier and later stages of the
+requested run.
+
 ## References
 
 - Strogatz, S. H. (2015). *Nonlinear Dynamics and Chaos*, 2nd edition.

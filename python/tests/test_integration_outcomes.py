@@ -87,6 +87,20 @@ def test_solver_failure_before_first_sweep_measurement():
         assert model.run(meth="rungekutta")["X"][-1] == 2
 
 
+@pytest.mark.parametrize(("dt", "transient", "bounds"),
+                         [(-.125, 0, (-2, 0)), (-.125, .5, (-2, -.5)),
+                          (.125, 0, (0, 2)), (.125, .5, (.5, 2))])
+def test_sweep_window_follows_elapsed_time_and_retains_amplitude_order(dt, transient, bounds):
+    with xs.Model.from_text("x'=1\naux q=t*t\n@ total=2\ndone") as model:
+        trial = model.run(dt=dt)
+        row = xs.sweep_observables(trial, ["Q", "X"], transient=transient)
+        assert (row["X_min"], row["X_max"]) == bounds
+        selected = np.arange(transient, 2.125, .125) ** 2
+        half = len(selected) // 2
+        assert row["first_half_amplitude"] == np.ptp(selected[:half])
+        assert row["second_half_amplitude"] == np.ptp(selected[half:])
+
+
 def test_empty_section_endpoint_preserves_checked_trials_and_valid_empty_reducers():
     source = ("par r=1\nx'=r\n"
               "@ total=2,dt=.125,poimap=section,poivar=x,poipln=.9,poisgn=1\ndone")

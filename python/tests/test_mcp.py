@@ -375,6 +375,27 @@ def test_sweep_coordinate_survives_a_measurement_name_collision(session, tmp_pat
         replay["m"].close()
 
 
+def test_backward_sweep_replay_counts_physically_rising_crossings(session, tmp_path):
+    # x=-2*cos(t), y=sin(t). On [-21.5,-.25] there are three rising and
+    # four falling midrange crossings, so reversing the count is observable.
+    source = ("par rate=1\nx'=2*rate*y\ny'=-.5*rate*x\ninit x=-2,y=0\n"
+              "@ total=21.5,dt=-.025\ndone")
+    path = write(tmp_path, "backward.ode", source)
+    result = session.sweep(path, "rate", at=[1], variables=["X", "Y"], transient=.25)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        assert result["complete"] and replay["coverage"] == result["coverage"]
+        row = dict(zip(result["table"]["columns"], result["table"]["rows"][0]))
+        for column, value in row.items():
+            assert replay["table"][column][0] == pytest.approx(value, rel=5e-6)
+        assert replay["table"]["cycles"].tolist() == [3]
+        assert replay["table"]["period"][0] == pytest.approx(2 * np.pi, abs=1e-5)
+        assert replay["coverage"][0]["last_sample_time"] == -21.5
+    finally:
+        replay["m"].close()
+
+
 # -- AUTO -------------------------------------------------------------------------
 
 def test_continuation_hopf_to_periodic(session):

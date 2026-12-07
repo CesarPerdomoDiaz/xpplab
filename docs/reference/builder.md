@@ -9,6 +9,7 @@ builder
 builder par NAME VALUE
 builder init NAME VALUE
 builder number NAME VALUE
+builder option NAME VALUE
 builder expression LINE FORMULA
 builder insert DECLARATION
 builder remove KIND NAME
@@ -97,6 +98,14 @@ with xs.ModelBuilder.from_file("logistic.ode") as draft:
 
 Names ignore case. Use a finite decimal value in the source form,
 including scientific notation such as `1.25e-2`.
+Edit an existing integration setting with its `@` field in the Editor,
+`builder option DT .025`, or `b.option(dt=".025")` in Python. Supported
+fields are DT, DTMIN, DTMAX, T0, TOTAL, TRANS, BOUND, TOL, ATOL and NOUT.
+TOLER, ATOLER and NJMP share the TOL, ATOL and NOUT fields respectively.
+NOUT accepts positive decimal digits. A repeated setting, including an
+alias, or an opaque option line makes the edit ambiguous. The source keeps
+its original option name, surrounding settings, spacing and line endings.
+Apply the draft to use the new values in a simulation.
 Use a single-line expression with no leading or trailing space. XPPAUT
 checks the edited formula when the model is opened or applied.
 

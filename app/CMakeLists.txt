@@ -191,7 +191,7 @@ set_target_properties(xpplab PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in"
   INSTALL_RPATH "$ORIGIN"
   BUILD_RPATH "$ORIGIN")
-target_include_directories(xpplab PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api ${TP})
+target_include_directories(xpplab PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api ${PROJECT_SOURCE_DIR}/engine/source ${TP})
 target_link_libraries(xpplab PRIVATE xpps_gui xpps_fig SDL3::SDL3)
 
 if(XPPS_BUILD_TESTS)

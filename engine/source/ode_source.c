@@ -1,7 +1,9 @@
 #include "ode_source.h"
+#include "ode_setting.h"
 
 #include <stdbool.h>
 #include <math.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -463,6 +465,7 @@ static bool opaque_scalar_declaration(const XppOdeSource *source, XppOdeSpan spa
   Cursor line = physical_line(source->bytes, span.start,
                               physical_end(source->bytes, span.end, span.start));
   if (take(&line, "#include")) return true;
+  if (kind == XPP_ODE_OPTION) return take(&line, "@") || command_prefix(line, "o");
   /* XPPAUT classifies command declarations by their first letter. A
    * declaration the reader could not split may override a visible field. */
   if (kind == XPP_ODE_CONSTANT) return command_prefix(line, "n");
@@ -514,7 +517,8 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
   if (!patch) return XPP_ODE_EDIT_INVALID;
   *patch = NULL;
   if (!source || !name || !replacement ||
-      (kind != XPP_ODE_PARAMETER && kind != XPP_ODE_INITIAL && kind != XPP_ODE_CONSTANT))
+      (kind != XPP_ODE_PARAMETER && kind != XPP_ODE_INITIAL && kind != XPP_ODE_CONSTANT &&
+       kind != XPP_ODE_OPTION))
     return XPP_ODE_EDIT_INVALID;
   Cursor symbol = {name, 0, strlen(name)};
   if (!symbol_name(read_name(&symbol)) || symbol.pos != symbol.end)
@@ -524,6 +528,23 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
   if (new_size > SOURCE_NUMBER_MAX || !decimal((Cursor){replacement, 0, new_size}) ||
       !isfinite(strtod(replacement, &end)) || *end)
     return XPP_ODE_EDIT_INVALID;
+  XppOdeSetting setting = XPP_SETTING_NONE;
+  if (kind == XPP_ODE_OPTION) {
+    setting = xpp_ode_setting(name, strlen(name), false);
+    double v = strtod(replacement, NULL);
+    switch (setting) {
+      case XPP_SETTING_NONE: return XPP_ODE_EDIT_INVALID;
+      case XPP_START: break;
+      case XPP_STEP: if (v == 0) return XPP_ODE_EDIT_INVALID; break;
+      case XPP_DURATION: case XPP_TRANSIENT: if (v < 0) return XPP_ODE_EDIT_INVALID; break;
+      case XPP_OUTPUT:
+        /* XPPAUT reads NOUT with atoi. Scientific notation would silently truncate. */
+        for (const char *p = replacement; *p; ++p) if (!digit(*p)) return XPP_ODE_EDIT_INVALID;
+        if (v < 1 || v > INT_MAX) return XPP_ODE_EDIT_INVALID;
+        break;
+      default: if (v <= 0) return XPP_ODE_EDIT_INVALID;
+    }
+  }
   for (size_t i = 0; i < source->item_count; i++) {
     XppOdeItem item = source->items[i];
     if (item.kind == XPP_ODE_OPAQUE &&
@@ -532,7 +553,12 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
     if (item.kind != kind) continue;
     for (size_t j = 0; j < item.field_count; j++) {
       XppOdeField field = source->fields[item.first_field + j];
-      if (!name_matches(source->bytes, field.name, name)) continue;
+      if (kind == XPP_ODE_OPTION) {
+        const char *key = source->bytes + field.name.start;
+        size_t length = field.name.end - field.name.start;
+        if (xpp_ode_setting(key, length, true) != setting) continue;
+        if (xpp_ode_setting(key, length, false) != setting) return XPP_ODE_EDIT_AMBIGUOUS;
+      } else if (!name_matches(source->bytes, field.name, name)) continue;
       if (value.end) return XPP_ODE_EDIT_AMBIGUOUS;
       value = field.value;
       line_size = item.source.end - item.source.start;
@@ -540,7 +566,7 @@ XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revis
   }
   if (!value.end) return XPP_ODE_EDIT_NOT_FOUND;
   if (value.end - value.start > SOURCE_NUMBER_MAX ||
-      !decimal((Cursor){source->bytes, value.start, value.end}))
+      (kind != XPP_ODE_OPTION && !decimal((Cursor){source->bytes, value.start, value.end})))
     return XPP_ODE_EDIT_INVALID;
   return replace_span(source, revision, value, line_size, replacement, new_size, patch);
 }

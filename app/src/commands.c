@@ -1940,10 +1940,12 @@ void app_command(App *a, const char *line_in) {
       snprintf(a->focus, sizeof a->focus, "editor");
       return;
     }
-    if (!strcmp(action, "par") || !strcmp(action, "init") || !strcmp(action, "number")) {
+    if (!strcmp(action, "par") || !strcmp(action, "init") ||
+        !strcmp(action, "number") || !strcmp(action, "option")) {
       char *name = next_word(&rest), *value = next_word(&rest);
       if (name && value && !*skip_space(rest)) {
         int kind = action[0] == 'n' ? XPPE_SOURCE_CONSTANT :
+                   action[0] == 'o' ? XPPE_SOURCE_OPTION :
                    action[0] == 'p' ? XPPE_SOURCE_PARAMETER : XPPE_SOURCE_INITIAL;
         app_builder_edit(a, kind, name, value);
         return;
@@ -1981,7 +1983,7 @@ void app_command(App *a, const char *line_in) {
       app_builder_write(a, skip_space(rest));
       return;
     }
-    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder number NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder remove KIND NAME, builder inline PARAMETER, builder rename KIND NAME NEW_NAME, builder undo, builder redo or builder write FILE.ode");
+    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder number NAME VALUE, builder option NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder remove KIND NAME, builder inline PARAMETER, builder rename KIND NAME NEW_NAME, builder undo, builder redo or builder write FILE.ode");
   } else if (!strcmp(cmd, "save")) {
     char *p = skip_space(rest);
     if (*p)

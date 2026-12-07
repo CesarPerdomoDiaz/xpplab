@@ -165,10 +165,13 @@ int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,
     case XPPE_SOURCE_PARAMETER: declaration = XPP_ODE_PARAMETER; break;
     case XPPE_SOURCE_INITIAL: declaration = XPP_ODE_INITIAL; break;
     case XPPE_SOURCE_CONSTANT: declaration = XPP_ODE_CONSTANT; break;
+    case XPPE_SOURCE_OPTION: declaration = XPP_ODE_OPTION; break;
     default: return edit_status(XPP_ODE_EDIT_INVALID);
   }
   XppOdePatch *patch;
   XppOdeEditResult planned = xpp_ode_scalar_patch(source->view, revision, declaration, name, value, &patch);
+  if (kind == XPPE_SOURCE_OPTION && planned == XPP_ODE_EDIT_INVALID)
+    return refused(XPPE_ERR_RANGE, "expected a supported numerical setting and a valid finite value for it");
   return planned == XPP_ODE_EDIT_OK ? record_edit(source, patch) : edit_status(planned);
 }
 

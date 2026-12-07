@@ -421,7 +421,8 @@ int main(int argc, char **argv) {
   if (argc == 7 && !strcmp(argv[1], "trial")) {
     char *end;
     double value = strtod(argv[5], &end);
-    if (end == argv[5] || *end || !isfinite(value) || xppe_set_number(argv[4], value) != XPPE_OK) return 1;
+    if (end == argv[5] || *end || !isfinite(value)) return 1;
+    if (strcmp(argv[4], "-") && xppe_set_number(argv[4], value) != XPPE_OK) return 1;
     if (strcmp(argv[6], "-")) {
       compiled = load_kernel(argv[6]);
       if (!compiled) return 1;

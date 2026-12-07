@@ -19,6 +19,9 @@ if(Python3_FOUND)
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/golden.py check
             --exe $<TARGET_FILE:xppaut-headless>)
   set_tests_properties(golden_examples PROPERTIES TIMEOUT 1800)
+  add_test(NAME gillespie_headless
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py
+            $<TARGET_FILE:xppaut-headless>)
 endif()
 
 add_executable(api_smoke api_smoke.c)
@@ -106,6 +109,8 @@ if(Python3_FOUND AND TARGET xpplab-batch)
             ${XPPS_BATCH} $<TARGET_FILE:xppaut-headless>
             ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
   set_tests_properties(batch_cli PROPERTIES TIMEOUT 600)
+  add_test(NAME gillespie_batch
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py ${XPPS_BATCH})
   # The command palette: its table covers the menus and the commands, and
   # running an entry does what the menu item or command does.
   add_test(NAME palette

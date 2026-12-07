@@ -1,0 +1,13 @@
+# One molecule can fire once. The second channel has zero propensity.
+init x=1
+p1=2*x
+p2=0
+special z=gill(0,p1,p2)
+tr'=tr+z(0)
+x'=x-z(1)
+aux elapsed=z(0)
+aux fired=z(1)
+aux inactive=z(2)
+aux rate=p1
+@ meth=discrete,total=4,njmp=1
+done

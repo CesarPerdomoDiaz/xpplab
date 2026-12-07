@@ -499,10 +499,12 @@ class Linearization:
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
             >>> lin = m.linearize(inputs=["iapp"])
-            >>> lin.lqr()
-            LQR(K=[[ 2.5521 -1.2845]], poles=[-1.4048+0.j -0.4194+0.j])
-            >>> lin.lqr(Q=[10, 1], R=0.1)
-            LQR(K=[[11.2347 -0.95  ]], poles=[-10.0468+0.j  -0.46  +0.j])
+            >>> equal = lin.lqr()
+            >>> np.testing.assert_allclose(equal.K, [[2.5521, -1.2845]], atol=5e-5)
+            >>> np.testing.assert_allclose(np.sort_complex(equal.poles), [-1.4048, -0.4194], atol=5e-5)
+            >>> weighted = lin.lqr(Q=[10, 1], R=0.1)
+            >>> np.testing.assert_allclose(weighted.K, [[11.2347, -0.9500]], atol=5e-5)
+            >>> np.testing.assert_allclose(np.sort_complex(weighted.poles), [-10.0468, -0.4600], atol=5e-5)
 
         See also:
             [lqr](../reference/lqr.md) in the command window;

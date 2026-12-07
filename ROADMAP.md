@@ -36,7 +36,9 @@ scientific workflows independently testable completion criteria.
 | M15. Desktop acceptance | Exercise loading a model, editing a parameter, running a simulation, inspecting its result, and restoring a session with enlarged text at 1024 × 768. Capture evidence on Windows and Linux with the packaged resources loaded, and record physical Mac Retina checks separately. |
 
 The Windows and Linux desktop CI runs save a 1024 × 768 time plot and a
-run report at 200% text. The oscillator report checks the solver stopping
+run report at 200% text. The Morris–Lecar study saves its session as
+Python and compares all 601 × 7 replayed values with the native output.
+The oscillator report checks the solver stopping
 time, last crossing time and stored return interval against the native table.
 The Linux job uses Xvfb. The local Windows capture uses SDL's Direct3D 11
 renderer. Physical display scaling, native file dialogs and a physical

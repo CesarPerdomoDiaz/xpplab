@@ -174,38 +174,11 @@ jobs:
           build/toolbox-env/bin/python -m pip install numpy
           XPPLAB_ENGINE="$PWD/build/engine/libxppe.so" xvfb-run -a \
             build/toolbox-env/bin/python tests/toolbox_workflow.py build/app/xpplab
-      - name: Edit a parameter with 200 percent text and replay the trajectory
-        run: |
-          cd build/app
-          xvfb-run -a ./xpplab examples/lecar.ode --size 1024x768 --reset-layout \
-            --cmd "palette run 200%" --cmd "show workspace" --cmd "set iapp=-0.123456" \
-            --cmd "get iapp" --cmd "run" --cmd "export $PWD/large-text.csv" \
-            --cmd "script $PWD/large-text.py" --log large-text.log --screenshot large-text.png --frames 15
-          grep -F 'Loaded lecar.ode: 2 variables, 12 parameters' large-text.log
-          grep -F 'iapp = -0.123456' large-text.log
-          test -s large-text.png
-          mv large-text.csv large-text-native.csv
-          PYTHONPATH="$GITHUB_WORKSPACE/python/src" XPPLAB_ENGINE="$PWD/../engine/libxppe.so" \
-            ../toolbox-env/bin/python large-text.py
-          ../toolbox-env/bin/python - <<'PY'
-          import numpy as np
-          from pathlib import Path
-          native, replay = (Path(f) for f in ("large-text-native.csv", "large-text.csv"))
-          assert native.read_text().splitlines()[0] == replay.read_text().splitlines()[0]
-          a, b = [np.loadtxt(f, delimiter=",", skiprows=1) for f in (native, replay)]
-          assert a.shape == b.shape == (601, 7) and a.tobytes() == b.tobytes()
-          PY
+      - name: Render compact plots and run diagnostics at 200 percent under Xvfb
+        run: xvfb-run -a build/toolbox-env/bin/python tests/desktop_run_report.py build/app/xpplab build/desktop-report
       - uses: actions/upload-artifact@v7
         with:
           name: linux-desktop-large-text
-          path: |
-            build/app/large-text.png
-            build/app/large-text.log
-      - name: Render compact plots and run diagnostics at 200 percent under Xvfb
-        run: xvfb-run -a python3 tests/desktop_run_report.py build/app/xpplab build/desktop-report
-      - uses: actions/upload-artifact@v7
-        with:
-          name: linux-desktop-run-report
           path: |
             build/desktop-report/*.png
             build/desktop-report/*.log

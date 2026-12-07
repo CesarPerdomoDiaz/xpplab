@@ -1,11 +1,14 @@
 """Exercise the native run report and a compact 200% plot on the same display."""
 import csv
 import math
+import os
 from pathlib import Path
 import re
 import struct
 import subprocess
 import sys
+
+from replay import engine_of
 
 
 app, out = (Path(arg).resolve() for arg in sys.argv[1:])
@@ -29,13 +32,27 @@ def screenshot(model, name, commands):
 
 
 table = out / "lecar.csv"
+study = out / "large-text-study.py"
 text = screenshot(app.parent / "examples/lecar.ode", "large-text-time",
                   ["show workspace", "set iapp=-0.123456", "get iapp", "run", "show time",
-                   f"export {table.as_posix()}"])
+                   f"export {table.as_posix()}", f"script {study.as_posix()}"])
+assert "Loaded lecar.ode: 2 variables, 12 parameters" in text, text
 assert "iapp = -0.123456" in text and "Exported 601 rows" in text, text
 with table.open() as stream:
     rows = list(csv.reader(stream))
 assert len(rows) == 602 and all(len(row) == 7 for row in rows)
+table.replace(out / "lecar-native.csv")
+engine = engine_of(app)
+assert engine, app
+src = Path(__file__).resolve().parents[1] / "python/src"
+env = dict(os.environ, XPPLAB_ENGINE=str(engine))
+env["PYTHONPATH"] = os.pathsep.join([str(src), env.get("PYTHONPATH", "")])
+subprocess.run([sys.executable, str(study)], cwd=out, env=env, check=True, timeout=90)
+with table.open() as stream:
+    replayed = list(csv.reader(stream))
+assert replayed[0] == rows[0]
+assert [[float(v).hex() for v in row] for row in rows[1:]] == [
+    [float(v).hex() for v in row] for row in replayed[1:]]
 
 oscillator = out / "returns.ode"
 oscillator.write_text("x'=y\ny'=-x\ninit x=0,y=1\n"
@@ -54,4 +71,4 @@ assert len(stored) == 3
 interval = float(fields["Last stored return interval"])
 assert abs(interval - float(stored[-1][0])) < 1e-7
 assert abs(interval - 2 * math.pi) < float(fields["Configured step (DT)"])
-print("200% native plot and period diagnostics rendered at 1024 x 768")
+print("200% native plot and period diagnostics rendered at 1024 x 768; all 601 x 7 values replayed exactly")

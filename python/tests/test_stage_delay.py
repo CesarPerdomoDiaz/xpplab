@@ -99,4 +99,5 @@ def test_legacy_library_without_history_option_can_continue(monkeypatch):
             return get(name)
 
         monkeypatch.setattr(model, "get", older_get)
-        assert model.continue_run(initial, 1)["X"][-1] == pytest.approx(2)
+        with pytest.warns(RuntimeWarning, match="older engine"):
+            assert model.continue_run(initial, 1)["X"][-1] == pytest.approx(2)

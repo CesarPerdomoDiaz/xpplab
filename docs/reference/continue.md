@@ -16,14 +16,27 @@ continue TIME
 
 ## Description
 
-`continue TIME` takes the state at the end of the last run and integrates
-for `TIME` more, with the same method and step. The new points are added to
-the run, so the Time Series shows one longer run, not two. Without `TIME`,
+`continue TIME` starts at the last **stored** state and integrates for
+`TIME` more using the current method and step. The Time Series shows the
+original samples followed by the new ones. Without `TIME`,
 or with a time that is not positive, it integrates for the total time
 (`total`) again.
 
-The model's initial values, its start time and its total time are not
-changed: the next [run](run.md) starts from the beginning as before.
+The next [run](run.md) uses the original initial values, start time and
+duration.
+
+Ordinary output uses physical time, while a discrete map uses its
+iteration count. A section or extremum table starts the next integration
+at its last stored crossing, which may precede the solver's endpoint. Keep
+the same output mode, section variable, crossing direction and, for a
+plane section, plane value. Every state variable must be present. The
+first new crossing appears in the combined table.
+
+A period map stores return intervals in its first column. Use one longer
+run to compute additional periods. A delay or Volterra model needs its
+past interval as well as its current state. Run such a model once for the
+full duration. With older engines that lack the `DDEHIST` option, legacy
+delay continuation emits a warning and restarts the prescribed prehistory.
 
 Use it when a run was too short: to see whether the model settles, to let a
 slow transient die away, or to add periods to an oscillation, without
@@ -55,7 +68,7 @@ sol = m.continue_run(sol, 170)
 ```
 
 The run grows from 601 points ending at `t` = 30 to 4001 points ending at
-`t` = 200, and the status line says "Continued to t = 200".
+`t` = 200, and the status line shows the final stored time.
 
 How to read it. The result is the run you would have had with `total=200`
 from the start. Comparing the two, `V` differs by at most 6e-8, at any
@@ -88,11 +101,14 @@ this one ended instead, use `ic last`.
 
 ## Results
 
-- **The run** is longer, by `TIME`, and every window that shows it is
-  redrawn.
+- **The run** includes each newly stored sample. A short continuation of
+  a section can end before the next crossing, leaving the row count unchanged.
 - **The status line** shows the new final time.
-- **In Python** `m.continue_run()` returns the whole run, the old points
-  and the new.
+- **In Python** `m.continue_run()` returns the combined trajectory.
+  `sol.segment_diagnostics` holds the available engine snapshots in run
+  order. Each records its own requested endpoint, solver time, sample
+  count and termination status. `sol.diagnostics` is undefined for the
+  combined table (`None`).
 
 ## More about
 
@@ -124,8 +140,8 @@ those of one long run. The result still agrees closely: in the example,
 The state at the last stored point becomes the initial value, the start
 time becomes the last stored time, and XPPAUT's integration routine runs
 for `TIME`. The new points are added to the stored run, and the initial
-values, start time and total time are then put back. This is XPPAUT's
-*Continue*.
+values, start time and total time are then put back. Only a first row with
+the same stored coordinate as the previous endpoint is dropped on append.
 
 ## When it fails
 

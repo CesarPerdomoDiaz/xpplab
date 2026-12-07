@@ -1057,6 +1057,22 @@ static void fetch_run(App *a, Trajectory *t) {
   int rows = x->xppe_rows(), j;
   const char *info = x->xppe_run_diagnostics(NULL);
   t->diagnostics = info ? SDL_strdup(info) : NULL;
+  double mode = 0, method = 0;
+  x->xppe_get("POIMAP", &mode);
+  x->xppe_get("METH", &method);
+  t->discrete = method == 0;
+  t->volterra = method == 6;
+  t->poincare_mode = (int)mode;
+  x->xppe_get("POIVAR", &t->section_variable);
+  x->xppe_get("POISGN", &t->section_sign);
+  x->xppe_get("POIPLN", &t->section_plane);
+  if (info) {
+    char field[32];
+    app_snapshot_value(info, "poincare_mode", field, sizeof field);
+    if (field[0] >= '0' && field[0] <= '3') t->poincare_mode = atoi(field);
+    app_snapshot_value(info, "history_required", field, sizeof field);
+    t->history_required = !strcmp(field, "true");
+  }
   t->nrows = rows;
   t->ncols = a->ncols;
   t->names = calloc((size_t)a->ncols, APP_NAME_LEN);
@@ -1317,19 +1333,51 @@ static bool continue_run(App *a, double more) {
   double t0 = a->t0, total = a->total;
   bool keep = a->keep_curves;
   int i, j;
-  double delay, history;
-  if (a->eng->api.xppe_get("DELAY", &delay) == XPPE_OK && delay > 0 &&
-      a->eng->api.xppe_get("DDEHIST", &history) == XPPE_OK && history == 1) {
-    app_log(a, "error: A stage-aware delay run needs the complete history interval. "
-               "Use one run with the full requested duration.");
-    app_status(a, "Continue needs the complete delay history.");
+  double delay = 0, history, mode = 0, method = 0, variable = 0, sign = 0, plane = 0;
+  a->eng->api.xppe_get("POIMAP", &mode);
+  a->eng->api.xppe_get("POIVAR", &variable);
+  a->eng->api.xppe_get("POISGN", &sign);
+  a->eng->api.xppe_get("POIPLN", &plane);
+  a->eng->api.xppe_get("METH", &method);
+  const char *reason = NULL;
+  if (a->traj.poincare_mode == 3 || mode == 3)
+    reason = "A return interval cannot restart the physical clock. Use one longer period-map run.";
+  else if (a->traj.poincare_mode != (int)mode)
+    reason = "The continuation must use the same Poincaré output mode as the stored trajectory.";
+  else if (a->traj.discrete != (method == 0))
+    reason = "Time and map iteration are different coordinates. Start a fresh run.";
+  else if (mode && (a->traj.section_variable != variable || a->traj.section_sign != sign ||
+                    (mode == 1 && a->traj.section_plane != plane)))
+    reason = "The stored trajectory has a different Poincaré section. Start a fresh run.";
+  else if (a->traj.volterra || method == 6)
+    reason = "Volterra continuation needs the complete history interval. Use one longer run.";
+  else if (a->traj.history_required ||
+           (a->eng->api.xppe_get("DELAY", &delay) == XPPE_OK && delay > 0)) {
+    int rc = a->eng->api.xppe_get("DDEHIST", &history);
+    if (rc == XPPE_ERR_NAME)
+      app_log(a, "warning: This older engine restarts the prescribed prehistory. Use one longer run to preserve delay history.");
+    else
+      reason = "Continuation of this model needs the complete history interval. Use one run with the full requested duration.";
+  }
+  for (i = 0; !reason && i < a->nvars; ++i) {
+    for (j = 1; j < a->traj.ncols; ++j)
+      if (!SDL_strcasecmp(a->traj.names[j], a->vars[i])) break;
+    if (j == a->traj.ncols) reason = "Continuation requires all state columns in the stored trajectory.";
+  }
+  if (reason) {
+    app_log(a, "error: %s", reason);
+    app_status(a, "%s", reason);
+    return false;
+  }
+  ic_saved = malloc(sizeof(double) * (size_t)a->nvars);
+  if (!ic_saved) {
+    app_status(a, "Insufficient memory to continue the stored trajectory.");
     return false;
   }
   old = a->traj;
   memset(&a->traj, 0, sizeof a->traj);
   a->have_traj = false;
   t_end = old.cols[0][old.nrows - 1];
-  ic_saved = malloc(sizeof(double) * (size_t)a->nvars);
   memcpy(ic_saved, a->ic, sizeof(double) * (size_t)a->nvars);
   a->eng->api.xppe_set_number("T0", t_end);
   a->eng->api.xppe_set_number("TOTAL", more);
@@ -1344,27 +1392,33 @@ static bool continue_run(App *a, double more) {
     a->traj = old;
     a->have_traj = true;
   } else {
-    /* Join: old rows, then the new ones without their duplicate first row. */
-    SDL_free(old.diagnostics);
-    old.diagnostics = NULL; /* a joined trajectory spans two engine snapshots */
-    int n = old.nrows + (a->traj.nrows > 0 ? a->traj.nrows - 1 : 0);
-    for (j = 0; j < a->traj.ncols && j < old.ncols; j++) {
+    /* Section and extrema tables can start at the next physical crossing. */
+    int skip = a->traj.nrows > 0 && a->traj.cols[0][0] == t_end;
+    int added = a->traj.nrows - skip;
+    int n = old.nrows + added;
+    for (j = 0; added && j < old.ncols; j++) {
       double *c = realloc(old.cols[j], sizeof(double) * (size_t)n);
-      if (!c) continue;
-      if (a->traj.nrows > 1)
-        memcpy(c + old.nrows, a->traj.cols[j] + 1,
-               sizeof(double) * (size_t)(a->traj.nrows - 1));
+      if (!c) {
+        completed = false;
+        app_status(a, "Insufficient memory to append the continuation.");
+        break;
+      }
+      memcpy(c + old.nrows, a->traj.cols[j] + skip, sizeof(double) * (size_t)added);
       old.cols[j] = c;
     }
-    old.nrows = n;
-    free(old.par); /* the parameters of the new run, as Model.continue_run does */
-    old.par = a->traj.par;
-    old.npar = a->traj.npar;
-    a->traj.par = NULL;
+    if (completed) {
+      old.nrows = n;
+      SDL_free(old.diagnostics);
+      old.diagnostics = NULL; /* a joined trajectory spans two engine snapshots */
+      free(old.par);
+      old.par = a->traj.par;
+      old.npar = a->traj.npar;
+      a->traj.par = NULL;
+      app_status(a, "Last stored point at t = %g", old.cols[0][n - 1]);
+    }
     free_traj(&a->traj);
     a->traj = old;
     a->have_traj = true;
-    app_status(a, "Continued to t = %g", a->traj.cols[0][n - 1]);
   }
   a->keep_curves = keep;
   a->eng->api.xppe_set_number("T0", t0);

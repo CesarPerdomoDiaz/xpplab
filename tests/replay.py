@@ -70,6 +70,10 @@ CASES = [
         "use hopf", "run", "export {out}/hopf.csv",
         "set total=400 poimap=section poivar=W poipln=0.2", "run",
         "export {out}/section.csv"]),
+    ("section_continue", "tests/models/radial_clock.ode", [
+        "set total=21 poimap=section poivar=Y poisgn=1 poipln=0", "run",
+        "export {out}/first.csv", "continue 10", "export {out}/extended.csv",
+        "set poimap=max poivar=X", "run", "continue 10", "export {out}/extrema.csv"]),
     ("saddle", "lecar.ode", [
         "eq", "run", "export {out}/run.csv"]),
     ("auto", "lecar.ode", [

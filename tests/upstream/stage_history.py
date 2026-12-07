@@ -33,7 +33,7 @@ def source_grid(model):
     for line in model.read_text(encoding="latin-1").splitlines():
         if line.lstrip().startswith("@"):
             for name, value in re.findall(r"\b(dt|nout|njmp)\s*=\s*([^\s,]+)", line, re.I):
-                settings.setdefault(name.lower(), value)
+                settings[name.lower()] = value
     return float(settings.get("dt", ".05")), int(settings.get("nout", settings.get("njmp", 1)))
 
 

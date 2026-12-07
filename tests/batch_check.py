@@ -51,6 +51,13 @@ with tempfile.TemporaryDirectory() as t:
     check(again.returncode != 0 and "Integration incomplete" in again.stdout + again.stderr
           and (tmp / "before.csv").read_bytes() == (tmp / "after.csv").read_bytes(),
           "a failed continuation restores the complete prior trajectory")
+    (tmp / "delayed.ode").write_text("x'=exp(1)*delay(x,1)\nx(0)=exp(t)\ninit x=1\n"
+                                     "@ ddehist=1,delay=2,total=1,dt=.05\ndone\n")
+    again = run(["delayed.ode", "--keep-going", "-c", "run", "-c", "export delay-before.csv",
+                 "-c", "continue 1", "-c", "export delay-after.csv"], tmp)
+    check(again.returncode != 0 and "history interval" in again.stdout + again.stderr
+          and (tmp / "delay-before.csv").read_bytes() == (tmp / "delay-after.csv").read_bytes(),
+          "an endpoint alone cannot continue the stage-aware delay trajectory")
     # The same control as the Workspace slider: preserve an out-of-range value,
     # refuse invalid bounds atomically, isolate models, and sample the newest
     # parameter without changing the saved reference contours.

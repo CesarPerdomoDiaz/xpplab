@@ -76,7 +76,7 @@ Standalone builds behave exactly like XPPAUT.
 
 ## Open
 
-### The default 8.0 delay interpolation duplicates its leftmost history value
+### The delay interpolation duplicates its leftmost history value
 
 In `delay_handle.c:get_delay`, the cubic interpolant uses four distinct
 abscissae, but `n0=n1` supplies the same history value for its first two

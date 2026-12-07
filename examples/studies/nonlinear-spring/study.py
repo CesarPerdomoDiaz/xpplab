@@ -11,10 +11,10 @@ from pathlib import Path
 import matplotlib
 import numpy as np
 import scipy
-from scipy.optimize import least_squares
 from scipy.special import ellipj
 
 import xpplab as xs
+from xpplab.identification import Observation, estimate_parameters
 
 
 MODEL = Path(__file__).with_name("spring.ode")
@@ -76,18 +76,17 @@ def study(output, noise_std, seed):
     observations = exact_data[:2] + rng.normal(0, noise_std, exact_data[:2].shape)
     amplitudes = AMPLITUDES[:2]
     dt = 0.005
+    names = ("alpha", "beta")
+    training = [Observation(TIMES, {"X": y}, {"x": a, "v": 0})
+                for a, y in zip(amplitudes, observations)]
+    held = Observation(TIMES, {"X": exact_data[2]}, {"x": AMPLITUDES[2], "v": 0})
+    estimate = estimate_parameters(source, training, bounds=dict(zip(names, zip(*BOUNDS))),
+                                   starts=[dict(zip(names, s)) for s in STARTS],
+                                   settings={"dt": dt}, held_out=[held])
+    best = [float(estimate.parameters[k]) for k in names]
+    fitted = np.array([record["X"] for record in estimate.predictions + estimate.held_out])
     with xs.load(source) as model:
-        def residual(coefficients):
-            return prediction(model, amplitudes, coefficients, dt) - observations.ravel()
-
-        fits = [least_squares(residual, start, bounds=BOUNDS, jac="3-point",
-                              diff_step=3e-4) for start in STARTS]
-        converged = [fit for fit in fits if fit.success]
-        if not converged:
-            raise RuntimeError("All parameter fits failed to converge")
-        best = min(converged, key=lambda fit: fit.cost)
-        fitted = prediction(model, AMPLITUDES, best.x, dt).reshape(exact_data.shape)
-        refined = prediction(model, AMPLITUDES, best.x, dt / 2).reshape(exact_data.shape)
+        refined = prediction(model, AMPLITUDES, best, dt / 2).reshape(exact_data.shape)
 
     times = np.tile(TIMES, len(AMPLITUDES))
     measured = np.vstack((observations, exact_data[2]))
@@ -97,7 +96,7 @@ def study(output, noise_std, seed):
         residuals.ravel(), exact_data.ravel(), refined.ravel())), delimiter=",",
         header="amplitude_m,time_s,observation_m,fitted_m,residual_m,exact_m,refined_m", comments="")
     # Columns are derivatives with respect to relative changes in each coefficient.
-    scaled = best.jac * best.x
+    scaled = estimate.weighted_jacobian * best
     singular = {label: np.linalg.svd(block, compute_uv=False).tolist() for label, block in
                 (("low_amplitude", scaled[:len(TIMES)]), ("combined", scaled))}
     import matplotlib.pyplot as plt
@@ -123,10 +122,10 @@ def study(output, noise_std, seed):
                      "starts": STARTS, "v0_m_per_s": 0.0, "fit_amplitudes_m": amplitudes,
                      "validation_amplitude_m": AMPLITUDES[2], "measured_variable": "X",
                      "objective": "unweighted displacement least squares",
-                     "jacobian": "3-point, relative difference step 0.0003"},
-        "fits": [{"coefficients": fit.x.tolist(), "success": bool(fit.success),
-                  "status": fit.status, "evaluations": fit.nfev, "cost": fit.cost} for fit in fits],
-        "best_coefficients": best.x.tolist(), "relative_parameter_singular_values": singular,
+                     "jacobian": "forward variational equations with fixed initial states"},
+        "fits": estimate.attempts, "parameter_correlation": (
+            estimate.correlation.tolist() if estimate.correlation is not None else None),
+        "best_coefficients": best, "relative_parameter_singular_values": singular,
         "validation_rms_m": float(np.sqrt(np.mean(residuals[-1]**2))),
         "refinement_max_change_m": float(np.max(np.abs(fitted-refined))),
         "replay": ["python", "study.py", "--output", "repeat", "--noise-std", str(noise_std),

@@ -2,6 +2,7 @@
 about it: a closed form, a conserved quantity or a textbook number. The
 gallery of the documentation shows these models, so they must be right."""
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -22,8 +23,9 @@ def upward(t, x, level=0.0, after=0.0):
 
 
 def test_the_classics_are_found():
-    assert len(NAMES) == 23
-    assert {"lorenz", "heat", "toggle_switch", "repressilator"} <= set(NAMES)
+    sources = Path(__file__).resolve().parents[2] / "examples" / "classics"
+    assert sorted(NAMES) == sorted(path.stem for path in sources.glob("*.ode"))
+    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose"} <= set(NAMES)
     assert xs.example("classics/lorenz.ode").name == "lorenz.ode"
     assert xs.example("classics/lorenz") != xs.example("lorenz.ode")  # XPPAUT's own
     with pytest.raises(FileNotFoundError, match="classics/lorenz.ode"):
@@ -238,3 +240,33 @@ def test_ornstein_uhlenbeck():
         assert np.mean(var[t > 3]) == pytest.approx(0.125, rel=0.05)
         assert var[0] == 0 and mean[0] == pytest.approx(2)
 
+
+
+def test_hindmarsh_rose_rest_hopf_and_bursts():
+    """Rest at I = 0, the Hopf point of AUTO, and bursts at I = 2 (two spikes
+    per burst, one burst every 128.5), against single spikes at I = 1.5."""
+    with load("hindmarsh_rose") as m:
+        m.set(I=0)
+        eq = m.equilibrium({"x": -1.6, "y": -10, "z": 0})
+        assert eq.stable
+        assert eq.values["X"] == pytest.approx(-1.6045, abs=5e-4)
+        assert eq.values["Y"] == pytest.approx(-11.8727, abs=5e-4)
+        assert eq.values["Z"] == pytest.approx(-0.0181, abs=5e-4)
+
+        hb = m.auto.equilibria("I", parmin=-1, parmax=5).first("HB")
+        assert hb.value == pytest.approx(1.3587, abs=5e-4)
+
+        def bursts(current, dt):
+            sol = m.run(I=current, total=3000, dt=dt)
+            spikes = upward(sol.t, sol["X"], after=500)
+            starts = np.r_[0, np.where(np.diff(spikes) > 50)[0] + 1]
+            return spikes, starts
+
+        for dt in (0.05, 0.02):
+            spikes, starts = bursts(2, dt)
+            assert len(spikes) == 38 and len(starts) == 19
+            assert (np.diff(starts) == 2).all()
+            assert np.diff(spikes[starts]).mean() == pytest.approx(128.5, abs=0.2)
+            spikes, starts = bursts(1.5, dt)
+            assert len(starts) == len(spikes)       # every spike alone
+            assert np.diff(spikes).mean() == pytest.approx(149.5, abs=0.2)

@@ -1,0 +1,15 @@
+# The Hindmarsh-Rose model
+# A bursting neuron in three variables: a fast voltage x and fast recovery y,
+# and a slow adaptation z. For a middle range of the current I the cell
+# fires bursts of spikes, separated by silent stretches (Hindmarsh and Rose, 1984).
+# At I = 0 the cell rests at x = -1.6045, y = -11.8727, z = -0.0181. AUTO finds
+# the Hopf point at I = 1.3587; run I = 2 for bursts of two spikes, about 128.5
+# time units apart, and I = 1.5 for single spikes every 149.5.
+x'=y-a*x^3+b*x^2-z+I
+y'=c-d*x^2-y
+z'=r*(s*(x-xr)-z)
+par I=2,a=1,b=3,c=1,d=5,s=4,xr=-1.6,r=0.006
+init x=-1.6,y=-10,z=2
+@ total=1000,dt=0.05,meth=rungekutta
+@ xp=t,yp=x,xlo=0,xhi=1000,ylo=-2.5,yhi=2.5
+done

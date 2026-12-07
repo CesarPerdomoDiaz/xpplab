@@ -17,7 +17,10 @@ def pytest_collection_modifyitems(config, items):
     sizes = Counter(item.path for item in items)
     loads = [0] * total
     owners = {}
-    for path in sorted(sizes, key=lambda p: (-sizes[p], p)):
+    # These modules spend most of their time integrating, including the
+    # shared lesson fixture. Distribute them before balancing case counts.
+    slow = {"test_learn.py", "test_auto.py", "test_isochrons.py", "test_asymptotic_phase.py"}
+    for path in sorted(sizes, key=lambda p: (p.name not in slow, -sizes[p], p)):
         runner = min(range(total), key=loads.__getitem__)
         owners[path] = runner + 1
         loads[runner] += sizes[path]

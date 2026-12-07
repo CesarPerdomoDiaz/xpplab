@@ -251,7 +251,7 @@ static void cmd_help(App *a, char *rest) {
   const doc_page *p;
   int i, found;
   for (end = topic + strlen(topic); end > topic && isspace((unsigned char)end[-1]);) *--end = '\0';
-  docs_names(pages, sizeof pages);
+  docs_names(pages, sizeof pages, true);
   if (!*topic) {
     help_say(a, "Commands (XPPAUT keyboard equivalents in brackets; help COMMAND "
                 "for one command, help PAGE for a manual page):");
@@ -262,7 +262,7 @@ static void cmd_help(App *a, char *rest) {
   }
   /* help opens a chapter of the manual; a command's reference page is doc's */
   p = strchr(topic, ' ') ? NULL : docs_find(topic);
-  if (p && strcmp(p->dir, "manual")) p = NULL;
+  if (!docs_is_chapter(p)) p = NULL;
   if (p) ui_show_help(a, p->name);
   found = help_commands(a, topic);
   if (found && doc_page_of(topic)) {

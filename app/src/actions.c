@@ -79,7 +79,7 @@ static void act_palette(App *a, int arg) { (void)arg, palette_open(a); }
 const char *const app_help_pages[] = {
     "welcome", "tutorial", "neuron-tutorial", "analysis", "auto", "tools", "figures",
     "odefile", "numerics", "commands", "xppaut", "matlab", "auto07p", "codim2", "about",
-    "reference", "whats-new"};
+    "reference", "whats-new", "neurociencia"};
 const int app_nhelp_pages = (int)(sizeof app_help_pages / sizeof app_help_pages[0]);
 static void act_help(App *a, int arg) { ui_show_help(a, app_help_pages[arg]); }
 
@@ -302,6 +302,8 @@ const Action app_actions[] = {
          "Write, run and explore a first model.", 1),
     HELP("help.neuron", false, "Tutorial: why does a neuron fire?", NULL,
          "A neuron model, its equilibria and its bifurcation.", 2),
+    HELP("help.neurociencia", false, "Neurociencia en español", NULL,
+         "Membrana pasiva, neurona theta y bifurcaciones de FitzHugh y Nagumo.", 17),
     HELP("help.analysis", false, "Data analysis", NULL,
          "Spectra, histograms, correlations, averaging, phase response and control.", 3),
     HELP("help.auto", false, "Bifurcation analysis with AUTO", NULL,

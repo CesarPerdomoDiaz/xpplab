@@ -70,6 +70,18 @@ def on_page_markdown(markdown, page, config, files):
         # Both pages are generated. Link the edit action to their tracked source.
         page.edit_url = f"{config.repo_url}/edit/main/tools/make_gallery.py"
     spanish = page.file.src_uri.startswith("learn/es/")
+    if page.file.src_uri == "learn/es/neurociencia.md":
+        # Native Help embeds the lesson verbatim. The website also offers
+        # the same downloadable studies as the English lesson.
+        downloads = []
+        for key, title in (("leak", "Membrana pasiva"), ("theta", "Neurona theta"),
+                           ("fhn", "FitzHugh y Nagumo")):
+            downloads.append(f"- {title} · [Modelo {key}.ode](../worked/{key}/{key}.ode) "
+                             f"· [Cuaderno {key}](../worked/{key}/{key}.ipynb)")
+        markdown = "\n\n".join(('<div lang="es" markdown>', markdown.rstrip(),
+                                "## Modelos y cuadernos", "\n".join(downloads),
+                                '[Versión en inglés](../neuroscience.md){ lang=en hreflang=en }',
+                                "</div>"))
     prompt = "¿Te ha resultado útil esta página?" if spanish else "Was this page helpful?"
     feedback = "Enviar comentarios" if spanish else "Give feedback"
     edit = "Editar esta página" if spanish else "Edit this page"

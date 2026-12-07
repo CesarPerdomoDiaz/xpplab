@@ -78,19 +78,23 @@ if(NOT WIN32)
   target_link_libraries(xpps_fig PUBLIC m)
 endif()
 
-# The manual chapters (docs/manual) and the reference pages (docs/reference,
-# one per command or action, opened by `doc NAME`). A page is found by its
-# file name, so the two folders must not share one.
+# The desktop Help pages, opened by `doc NAME`. A page is found by its
+# file name, so the folders must not share one.
 set(DOC_SOURCES "")
 set(DOC_TABLE "")
 set(DOC_DECLS "")
 set(DOC_STEMS "")
-foreach(dir manual reference)
-  file(GLOB DOC_PAGES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/${dir}/*.md)
+foreach(dir manual reference learn/es)
+  if(dir STREQUAL "learn/es")
+    # This lesson also works offline in the native Markdown viewer.
+    set(DOC_PAGES ${PROJECT_SOURCE_DIR}/docs/learn/es/neurociencia.md)
+  else()
+    file(GLOB DOC_PAGES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/${dir}/*.md)
+  endif()
   foreach(page ${DOC_PAGES})
     get_filename_component(stem ${page} NAME_WE)
     if(stem IN_LIST DOC_STEMS)
-      message(FATAL_ERROR "docs/manual and docs/reference both have ${stem}.md")
+      message(FATAL_ERROR "Two desktop Help pages have the name ${stem}.md")
     endif()
     list(APPEND DOC_STEMS ${stem})
     string(MAKE_C_IDENTIFIER "doc_${stem}" sym)

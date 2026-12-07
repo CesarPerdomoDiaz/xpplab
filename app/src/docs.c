@@ -32,10 +32,15 @@ int docs_count(void) {
   return n;
 }
 
-void docs_names(char *buf, size_t len) {
+bool docs_is_chapter(const doc_page *p) {
+  return p && p->dir[0] && strcmp(p->dir, "reference") != 0;
+}
+
+void docs_names(char *buf, size_t len, bool chapters_only) {
   const doc_page *p;
   size_t n = 0;
   if (len) buf[0] = 0;
   for (p = doc_pages; p->name && n < len; p++)
-    n += (size_t)snprintf(buf + n, len - n, "%s%s", n ? ", " : "", p->name);
+    if (!chapters_only || docs_is_chapter(p))
+      n += (size_t)snprintf(buf + n, len - n, "%s%s", n ? ", " : "", p->name);
 }

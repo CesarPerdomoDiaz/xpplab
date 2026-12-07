@@ -40,6 +40,8 @@ dirección de la curva.
 Para repetir el ejercicio en tu equipo, sigue la guía de
 [instalación](instalacion.md) y la práctica
 [Simular en el escritorio y en Python](escritorio-python.md).
-La [lección en inglés](../first-model.md) incluye las tres formas de trabajar.
+En [Construye tu primer modelo](primer-modelo.md) escribirás la ecuación
+y editarás su código. Después, [la práctica de neurociencia](neurociencia.md)
+te guiará desde una membrana pasiva hasta el diagrama de bifurcación de una neurona.
 
 </div>

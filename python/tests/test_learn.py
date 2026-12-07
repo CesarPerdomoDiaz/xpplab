@@ -16,7 +16,8 @@ import xpplab as xs
 
 ROOT = Path(__file__).resolve().parents[2]
 LEARN = ROOT / "docs" / "learn"
-PAGES = ["neuroscience", "ecology", "chemistry", "mechanics", "kite", "control"]
+NEUROSCIENCE = ["neuroscience", "es/neurociencia"]
+PAGES = NEUROSCIENCE + ["ecology", "chemistry", "mechanics", "kite", "control"]
 
 
 def blocks(page, language):
@@ -68,7 +69,7 @@ def runs(tmp_path_factory):
     cwd = Path.cwd()
     try:
         for page in PAGES:
-            workdir = tmp_path_factory.mktemp(page)
+            workdir = tmp_path_factory.mktemp(Path(page).name)
             import os
             os.chdir(workdir)
             out[page] = Run(page, workdir)
@@ -135,14 +136,20 @@ def test_links_inside_learn_exist():
     for page in ["index"] + PAGES:
         text = (LEARN / f"{page}.md").read_text(encoding="utf-8")
         for target in re.findall(r"\]\(([^)#]+\.md)(?:#[^)]*)?\)", text):
-            assert (LEARN / target).resolve().is_file() or \
+            assert (LEARN / Path(page).parent / target).resolve().is_file() or \
                 target.startswith("../gallery/"), (page, target)
 
 
 # -- neuroscience ---------------------------------------------------------------
 
-def test_neuroscience_leak(runs):
-    r = runs["neuroscience"]
+def test_neuroscience_translation_keeps_models_and_scripts():
+    for language in ("ode", "python"):
+        assert blocks(NEUROSCIENCE[0], language) == blocks(NEUROSCIENCE[1], language)
+
+
+@pytest.mark.parametrize("page", NEUROSCIENCE)
+def test_neuroscience_leak(runs, page):
+    r = runs[page]
     assert r.first("err") < 1e-6
     eq = r.first("eq")
     assert eq.kind == "stable node"
@@ -153,8 +160,9 @@ def test_neuroscience_leak(runs):
     approx(t95, 10 * np.log(20), 0.02)
 
 
-def test_neuroscience_theta(runs):
-    r = runs["neuroscience"]
+@pytest.mark.parametrize("page", NEUROSCIENCE)
+def test_neuroscience_theta(runs, page):
+    r = runs[page]
     rest, thr = r.first("rest"), r.first("thr")
     assert (rest.kind, thr.kind) == ("stable node", "unstable node")
     approx(rest["th"], -np.arccos(2 / 3), 1e-5)
@@ -182,8 +190,9 @@ def test_neuroscience_theta(runs):
     approx(-0.8411 + 2 * np.pi, 5.4421, 1e-4)
 
 
-def test_neuroscience_fitzhugh_nagumo(runs):
-    r = runs["neuroscience"]
+@pytest.mark.parametrize("page", NEUROSCIENCE)
+def test_neuroscience_fitzhugh_nagumo(runs, page):
+    r = runs[page]
     fhn = r.ns["fhn"]
     eq = r.history["eq"][-1]
     assert eq.kind == "stable focus"
@@ -219,6 +228,10 @@ def test_neuroscience_fitzhugh_nagumo(runs):
     approx(vstar, -0.9675, 5e-5)
     approx((vstar + 0.7) / 0.8 - vstar + vstar ** 3 / 3, 0.3313, 5e-5)
     approx((-1 + 0.7) / 0.8 + 1 - 1 / 3, 0.2917, 5e-5)
+    # As a graph of w versus v the left knee of the v-nullcline is a minimum.
+    for v, sign in ((-1, 1), (1, -1)):
+        knee = v - v**3 / 3
+        assert all(sign * (x - x**3 / 3 - knee) > 0 for x in (v - .1, v + .1))
     # exercise 2: the threshold
     fhn.set(total=150)
     w0 = eq["w"]

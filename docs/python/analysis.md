@@ -207,6 +207,46 @@ fits two stiffness coefficients from several release amplitudes using bounded
 least squares and the shared engine. It includes independent exact observations,
 a held-out displacement record, sensitivity diagnostics, a figure and replay.
 
+For several records with known initial conditions, the development Python
+interface uses SciPy's bounded least squares and XPP Lab's forward sensitivity
+equations. Supply a self-contained smooth RK4 model with measured state
+variables. The estimator rejects conditionals, comparisons and nonsmooth
+functions such as `heav` and `abs` in the dynamics. Their branchwise
+derivatives can miss how the time of a switch changes with a parameter.
+All records must fit within the stored forward simulation interval. Endpoint
+coverage uses XPPAUT's single-precision timestamps. Interior measurements
+are interpolated at the supplied times.
+
+```python
+from xpplab.identification import Observation, estimate_parameters
+
+# times, displacement and check_displacement are measured arrays.
+training = Observation(times, {"x": displacement}, {"x": 1.0, "v": 0.0},
+                       sigma={"x": 0.002})
+check = Observation(times, {"x": check_displacement}, {"x": 0.65, "v": 0.0})
+fit = estimate_parameters("spring.ode", [training], held_out=[check],
+                          bounds={"alpha": (0.5, 4), "beta": (0.1, 3)},
+                          starts=[{"alpha": 1, "beta": 0.5}, {"alpha": 3, "beta": 2}],
+                          settings={"dt": 0.005, "total": 4})
+residual = fit.held_out[0]["x"] - check_displacement
+```
+
+Each measured state has its own optional positive standard deviations. The
+objective uses the difference divided by those deviations. The default loss is
+ordinary least squares. `loss="huber"` and `loss="soft_l1"` accept `f_scale` in
+standardized residual units. Inspect the result of every starting guess in
+`fit.attempts`. A held-out record influences neither optimization nor selection
+of the best fit.
+
+`scaled_singular_values` describes the weighted Jacobian after multiplying
+its columns by the supplied parameter interval widths. For a full-rank
+interior linear-loss solution, `correlation` gives the local parameter
+correlation implied by independent measurement errors. A robust fit, an
+active parameter bound or a rank-deficient Jacobian leaves this field empty.
+These diagnostics depend on the observation times, weighting and experiment.
+Use a smaller integration step to check numerical error before interpreting
+small residuals.
+
 ```python
 fitted = m.fit("recording.dat", variables="V", parameters=["gca", "gk"])
 ```

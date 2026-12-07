@@ -88,6 +88,7 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
     } else if (name) {
       char key[80], number[180];
       const char *method = kind == XPPE_SOURCE_CONSTANT ? "number" :
+                           kind == XPPE_SOURCE_OPTION ? "option" :
                            kind == XPPE_SOURCE_PARAMETER ? "par" : "init";
       echo_line(a, "b.%s(**{%s: %s})", method,
                 echo_str(name, key, sizeof key), echo_str(value, number, sizeof number));

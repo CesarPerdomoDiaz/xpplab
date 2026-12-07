@@ -1414,7 +1414,10 @@ static bool continue_run(App *a, double more) {
       old.par = a->traj.par;
       old.npar = a->traj.npar;
       a->traj.par = NULL;
-      app_status(a, "Last stored point at t = %g", old.cols[0][n - 1]);
+      if (added)
+        app_status(a, "Continued to t = %g", old.cols[0][n - 1]);
+      else
+        app_status(a, "No new samples; last stored point at t = %g", t_end);
     }
     free_traj(&a->traj);
     a->traj = old;

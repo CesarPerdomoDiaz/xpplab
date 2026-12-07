@@ -4,6 +4,7 @@
 #include "integrate.h"
 
 #include <stdlib.h> 
+#include <limits.h>
 /*   This handles the delay stuff    */
 
 #include <stdio.h>
@@ -63,24 +64,30 @@ double delay_stab_eval(delay,var)
 int alloc_delay(big)
 double big;
 {
- int n,i;
-
- 
- n=(int)(big/fabs(DELTA_T))+1;
+ /* XPP Lab fix: keep the current history until a replacement grid exists.
+    XPPAUT indexes this grid with signed integer sample and state offsets. */
+ double steps = DELTA_T != 0 ? floor(big/fabs(DELTA_T)) : -1;
+ double *work;
+ int n;
+ if (!(steps >= 0 && NODE > 0 && steps < INT_MAX/NODE)) {
+  err_msg("Delay and step do not define a representable history grid");
+  return 0;
+ }
+ n=(int)steps+1;
+ work=(double *)calloc((size_t)n*NODE,sizeof(double));
+ if(work==NULL){
+  err_msg("Could not allocate memory for Delay");
+  return 0;
+ }
+ free_delay();
+ DelayWork=work;
 
  MaxDelay=n;
  LatestDelay=1;
- DelayFlag=0;
- DelayWork=(double *)calloc(n*(NODE ),sizeof(double));
- if(DelayWork==NULL){
-  err_msg("Could not allocate memory for Delay");
-  return(0);
- }
  DelayFlag=1;
  NDelay=0;
  WhichDelay=-1;
  del_stab_flag=1;
- for(i=0;i<n*(NODE );i++)DelayWork[i]=0.0;
  return(1);
 }
 

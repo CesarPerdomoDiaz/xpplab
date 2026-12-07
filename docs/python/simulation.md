@@ -176,3 +176,30 @@ try:
 except xs.EngineError as err:
     print(err)        # could not load broken.ode: Y is a duplicate name
 ```
+
+## Comparing solutions under refinement
+
+The development module `xpplab.verification` runs each settings dictionary on a
+fresh copy of a model. Each returned trajectory carries the engine's completion
+diagnostics, including any retained samples from a failed integration. The
+following compares the reduced Hodgkin–Huxley voltage on a common output grid.
+
+```python
+import numpy as np
+import xpplab as xs
+from xpplab.verification import refinement_runs, sampled_difference
+
+runs = refinement_runs(xs.example("hhred.ode"), {
+    "coarse": {"meth": "rungekutta", "dt": 0.0025, "nout": 100},
+    "fine": {"meth": "rungekutta", "dt": 0.00125, "nout": 200},
+})
+change = sampled_difference(runs["coarse"], runs["fine"], "V", np.arange(161) / 4)
+print(np.max(abs(change)))  # about 0.0042 voltage units in the Windows reference
+```
+
+Each requested time must occur once in each completed trajectory, at the
+engine's single-precision storage resolution. The result retains the units
+and sign of the selected column. Compare reset times and states separately for
+hybrid systems. For late sensitive dynamics, choose a physical observable and
+specify its averaging interval. The [worked convergence study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/numerical-convergence)
+shows both choices.

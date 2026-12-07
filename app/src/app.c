@@ -1465,7 +1465,7 @@ static void set_swept(App *a, bool over_ic, int i, double v) {
    values together: a tuple of names) or Model.sweep_grid(), whose measure
    takes the max and min over the same rows. overlay: the runs kept. */
 static void echo_sweep(App *a, bool overlay, bool two, bool grid, int n1, int n2,
-                       const char *what, const char *what2) {
+                       const char *what, const char *what2, bool incomplete) {
   SweepUI *s = &a->sw;
   char nm[160], nm2[160], var[160], f[64], t[64], tr[64], call[512], meas[400];
   const char *cont = s->continue_runs ? ", continue_runs=True" : "";
@@ -1501,6 +1501,17 @@ static void echo_sweep(App *a, bool overlay, bool two, bool grid, int n1, int n2
   if (overlay) {
     echo_line(a, "runs = %s", call);
     echo_line(a, grid ? "sol = runs[-1][-1]" : "sol = runs[-1]");
+  } else if (incomplete) {
+    echo_line(a, "import numpy as np");
+    echo_line(a, "try:");
+    echo_line(a, "    sweep = %s", call);
+    echo_line(a, "except xs.SweepError as stopped:");
+    echo_line(a, "    sweep = np.asarray(stopped.measurements)");
+    echo_line(a, "    sweep_values = [point[0] for point in stopped.completed_coordinates]");
+    if (two) echo_line(a, "    sweep_values2 = [point[1] for point in stopped.completed_coordinates]");
+    echo_line(a, "    sol = stopped.trajectory");
+    echo_line(a, "else:");
+    echo_line(a, "    raise RuntimeError('The replay completed a sweep that originally stopped early.')");
   } else {
     echo_line(a, "sweep = %s", call);
     echo_line(a, "sol = m.run()");
@@ -1589,7 +1600,10 @@ bool app_sweep(App *a) {
     if (!app_run(a)) break;
     if (s->mode == SWEEP_LYAPUNOV) {
       double z = 0;
-      if (a->eng->api.xppe_lyapunov_integrate(0, &z) != XPPE_OK) z = NAN;
+      if (a->eng->api.xppe_lyapunov_integrate(0, &z) != XPPE_OK) {
+        app_log(a, "error: Liapunov measurement failed: %s", a->eng->api.xppe_error());
+        break;
+      }
       s->x[s->n] = v;
       s->x2[s->n] = v2;
       s->ymax[s->n] = s->ymin[s->n] = z;
@@ -1601,7 +1615,10 @@ bool app_sweep(App *a) {
       if (col < 0)
         for (j = 1; j < t->ncols; j++)
           if (SDL_strcasecmp(t->names[j], a->vars[s->var]) == 0) col = j;
-      if (col < 0) break;
+      if (col < 0 || start >= t->nrows) {
+        app_log(a, "error: Range measurement has no stored values for %s", a->vars[s->var]);
+        break;
+      }
       for (j = start; j < t->nrows; j++) {
         double y = t->cols[col][j];
         if (y > hi) hi = y;
@@ -1621,13 +1638,19 @@ bool app_sweep(App *a) {
   a->live = live;
   a->keep_curves = keep;
   if (!s->overlay) {
-    app_run(a);
+    if (k == n) app_run(a);
     s->reveal = true;
     a->show_workspace = true;
     snprintf(a->focus, sizeof a->focus, "workspace");
   }
-  if (outer && k == n) echo_sweep(a, s->overlay, two, grid, n1, n2, what, what2);
+  if (outer && (k == n || !s->overlay))
+    echo_sweep(a, s->overlay, two, grid, n1, n2, what, what2, k < n);
   echo_end(a);
+  if (k < n) {
+    app_log(a, "error: Range over %s completed %d of %d trials.", what, k, n);
+    app_status(a, "Range over %s: %d of %d completed", what, k, n);
+    return false;
+  }
   if (grid)
     app_log(a, "Range over %s from %g to %g and %s from %g to %g: a grid of %d "
                "runs%s%s.", what, s->from, s->to, what2, s->from2, s->to2, n,
@@ -1708,7 +1731,7 @@ static void film_end(App *a, bool done) {
   a->keep_curves = k->film.keep;
   k->film.on = false;
   if (done && k->film.outer)
-    echo_sweep(a, true, k->film.two, k->film.grid, k->film.n1, k->film.n2, what, what2);
+    echo_sweep(a, true, k->film.two, k->film.grid, k->film.n1, k->film.n2, what, what2, false);
   echo_end(a);
   if (done) {
     app_log(a, "Filmed %d runs over %s%s%s: %d frames in the Kinescope.", k->film.n, what,
@@ -2996,7 +3019,8 @@ bool app_export_range_csv(App *a, const char *path) {
      the measure. A grid's rows go through the first value for each of the
      second's. */
   memset(&t, 0, sizeof t);
-  kind = s->result_kind;
+  /* A stopped grid is a list of the evaluated coordinates. */
+  kind = s->result_kind == 2 && s->n < s->n1 * s->n2 ? 1 : s->result_kind;
   snprintf(names[0], APP_NAME_LEN, "%s", a->echo.sweep_name);
   c[0] = s->x;
   t.ncols = 1;

@@ -37,7 +37,7 @@ import numpy as np
 from .. import _engine as E
 from ..analysis import _period
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
-from ..model import METHODS, Model
+from ..model import METHODS, Model, SweepError
 from ..sbml import import_model
 from .diagnose import diagnose, lint
 
@@ -813,8 +813,13 @@ class Session:
         parameter = names[_key(parameter)]
         var = [_match(v, m.variables, "variable") for v in (variables or m.variables[:3])]
         transient = float(transient)
+        time_fields = ("status", "output_coordinate", "requested_end_time", "solver_time",
+                       "last_sample_time", "samples")
 
         def measure(sol):
+            info = sol.diagnostics or {}
+            if info.get("output_coordinate") == "return_interval":
+                raise ToolError("A return-interval table cannot supply the physical time axis for a sweep period.")
             keep = sol.t >= sol.t[0] + transient if len(sol) else []
             if not np.any(keep):
                 raise ToolError(f"transient={transient} is longer than the run; "
@@ -840,9 +845,20 @@ class Session:
                 row.append(m.lyapunov())
             return row
 
+        requested = len(grid)
+        failed = None
         with self._using(entry, values, parameter_set):
-            table = m.sweep(parameter, grid, measure=measure,
-                            continue_runs=bool(continue_runs))
+            try:
+                table, snapshots = m.sweep(parameter, grid, measure=measure, with_diagnostics=True,
+                                           continue_runs=bool(continue_runs))
+            except SweepError as error:
+                failed = {"index": len(error.measurements) + 1, "values": error.coordinates,
+                          "message": str(error), "diagnostics": error.diagnostics}
+                grid = grid[:len(error.measurements)]
+                table = np.asarray(error.measurements)
+                snapshots = error.completed_diagnostics
+        coverage = [{field: (info or {}).get(field) for field in time_fields} for info in snapshots]
+        table = table.reshape(len(grid), 2 * len(var) + 4 + int(bool(lyapunov)))
         cols = {parameter: grid}
         for i, v in enumerate(var):
             cols[f"{v}_max"] = table[:, 2 * i]
@@ -855,7 +871,10 @@ class Session:
             cols["lyapunov"] = table[:, k + 4]
         regimes = _regimes(grid, cols, halves, var[0], lyapunov)
         out = {"model": entry.name, "parameter": parameter, "runs": len(grid),
+               "requested_runs": requested, "complete": failed is None,
                "measured": var, "transient": transient, "regimes": regimes}
+        if failed is not None:
+            out["failed_trial"] = failed
         kinds = {r["regime"] for r in regimes}
         advice = []
         if "oscillating, too few cycles" in kinds:
@@ -870,12 +889,19 @@ class Session:
             out["table"] = {"columns": list(cols),
                             "rows": [[_r(cols[c][i]) for c in cols]
                                      for i in range(len(grid))]}
-        out["csv"] = self._write_csv(entry, "sweep", cols)
+            out["coverage"] = coverage
+        csv_columns = dict(cols)
+        for field in time_fields:
+            name = field
+            while name in csv_columns:
+                name = "run_" + name
+            csv_columns[name] = [row[field] for row in coverage]
+        out["csv"] = self._write_csv(entry, "sweep", csv_columns)
         meas = (f"lambda s: (s[{var[0]!r}][s.t >= s.t[0] + {transient!r}].max(), "
                 f"s[{var[0]!r}][s.t >= s.t[0] + {transient!r}].min())")
         out["python"] = self._snippet(
             entry, values, parameter_set, "import numpy as np",
-            f"grid = np.array({_rlist(grid, 12)!r})" if at is not None
+            f"grid = np.array({_rlist(grid, 12)!r})" if at is not None or failed is not None
             else f"grid = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
             f"maxmin = m.sweep({parameter!r}, grid, measure={meas}"
             + (", continue_runs=True" if continue_runs else "") + ")"

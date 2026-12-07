@@ -74,6 +74,9 @@ CASES = [
         "set total=21 poimap=section poivar=Y poisgn=1 poipln=0", "run",
         "export {out}/first.csv", "continue 10", "export {out}/extended.csv",
         "set poimap=max poivar=X", "run", "continue 10", "export {out}/extrema.csv"]),
+    ("range_partial", "tests/models/bounded_sweep.ode", [
+        "range k 1 2 2 x 0 2 2 X", "export {out}/accepted.csv range",
+        "export {out}/failed.csv", "run", "export {out}/recovered.csv"]),
     ("saddle", "lecar.ode", [
         "eq", "run", "export {out}/run.csv"]),
     ("auto", "lecar.ode", [
@@ -591,6 +594,20 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             errors.remove(stop)
         else:
             problems.append(f"expected the bounded preview after {action}")
+    if name == "range_partial":
+        expected = ["error: Integration incomplete at t=1.625: X out of bounds (13 retained points)",
+                    "error: Range over k completed 3 of 4 trials."]
+        if errors != expected:
+            problems.append(f"unexpected grid termination: {errors}")
+        errors = [line for line in errors if line not in expected]
+        for filename, rows, endpoint in (("accepted.csv", 3, 4), ("failed.csv", 13, 5),
+                                         ("recovered.csv", 17, 2)):
+            path = d / filename
+            if path.exists():
+                with path.open(newline="") as stream:
+                    records = list(csv.DictReader(stream))
+                if len(records) != rows or float(records[-1].get("X_max", records[-1].get("X"))) != endpoint:
+                    problems.append(f"wrong analytical range result in {filename}")
     if name == "builder_inline":
         refusal = "error: line 4 (another formula or setting refers to this declaration)"
         if errors.count(refusal) != 1:

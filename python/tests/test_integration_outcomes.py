@@ -22,6 +22,68 @@ def test_failed_ensemble_keeps_the_failed_trial_and_allows_a_fresh_run():
         np.testing.assert_allclose(m.ensemble(3).mean["X"], recovered["X"], rtol=np.finfo(np.float32).eps)
 
 
+@pytest.mark.parametrize(("parameter", "values", "last", "failed"),
+                         [("r", [1, 2], 1.5, 2), ("x", [0, 2], 1, 2)])
+def test_measured_sweep_refuses_bound_prefix_and_restores_inputs(parameter, values, last, failed):
+    with xs.Model.from_text(LINEAR) as model:
+        model.set(dt=.125, bound=3)
+        measured = []
+        def endpoint(sol):
+            measured.append(sol.t[-1])
+            return sol["X"][-1]
+        with pytest.warns(RuntimeWarning, match="bounds"), pytest.raises(xs.SweepError) as caught:
+            model.sweep(parameter, values, measure=endpoint)
+        error = caught.value
+        assert measured == [2]
+        assert error.measurements == (2,) and error.completed_coordinates == ((values[0],),)
+        assert error.coordinates == {parameter: failed}
+        assert error.diagnostics["status"] == "bound" and error.diagnostics["requested_end_time"] == 2
+        assert [d["status"] for d in error.completed_diagnostics] == ["completed"]
+        assert error.trajectory.t[-1] == last and model.last_run().t[-1] == last
+        assert model.get("r") == 1 and model.get("x") == 0
+        assert model.run()["X"][-1] == 2
+        with pytest.warns(RuntimeWarning, match="bounds"):
+            raw = model.sweep(parameter, values)
+        assert [s.diagnostics["status"] for s in raw] == ["completed", "bound"]
+
+
+def test_partial_measured_grid_coordinates_and_successful_generator_grid():
+    with xs.Model.from_text(LINEAR) as model:
+        model.set(dt=.125, bound=5)
+        with pytest.warns(RuntimeWarning), pytest.raises(xs.SweepError) as caught:
+            model.sweep_grid("r", iter([1, 2]), "x", iter([0, 2]), measure=lambda s: s["X"][-1])
+        error = caught.value
+        assert error.measurements == (2, 4, 4)
+        assert error.completed_coordinates == ((1, 0), (2, 0), (1, 2))
+        assert error.coordinates == {"r": 2, "x": 2}
+        assert error.diagnostics["status"] == "bound"
+        assert model.get("r") == 1 and model.get("x") == 0
+        model.set(bound=10)
+        result, diagnostics = model.sweep_grid("r", iter([1, 2]), "x", iter([0, 2]),
+                                               measure=lambda s: [s["X"][0], s["X"][-1]],
+                                               with_diagnostics=True)
+        np.testing.assert_array_equal(result, [[[0, 2], [0, 4]], [[2, 4], [2, 6]]])
+        assert [[d["status"] for d in row] for row in diagnostics] == [["completed"] * 2] * 2
+
+
+def test_measured_sweep_keeps_intentional_event_coverage():
+    with xs.Model.from_text("par r=1\nx'=r\nglobal 1 x-.91 {arret=1}\n@ total=2,dt=.125\ndone") as model:
+        endpoints, info = model.sweep("r", [.25, 1], measure=lambda s: s["X"][-1], with_diagnostics=True)
+        assert endpoints[0] == .5 and endpoints[1] == pytest.approx(.91, abs=.125)
+        assert [s["status"] for s in info] == ["completed", "event"]
+        assert info[1]["requested_end_time"] == 2 and info[1]["last_sample_time"] < 2
+
+
+def test_solver_failure_before_first_sweep_measurement():
+    with xs.Model.from_text(LINEAR) as model:
+        with pytest.raises(xs.SweepError) as caught:
+            model.sweep("r", [1, 2], measure=lambda s: pytest.fail("failed trial measured"),
+                        meth="gear", dtmin=.2)
+        assert caught.value.measurements == () and caught.value.diagnostics["status"] == "failed"
+        assert caught.value.trajectory.t.tolist() == [0]
+        assert model.run(meth="rungekutta")["X"][-1] == 2
+
+
 def test_ensemble_requires_a_shared_output_grid():
     source = ("par q=0,r=.4\nx'=1\nglobal 1 x-r {r=r+.3;arret=1}\n"
               "@ total=2,dt=.1\ndone\n")

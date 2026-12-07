@@ -262,6 +262,23 @@ def test_sweep(session):
     assert got == pytest.approx(vmax, rel=1e-5)
 
 
+@pytest.mark.parametrize(("values", "kept"), [([1, 2], 1), ([2, 3], 0)])
+def test_measured_sweep_exports_only_completed_trials(session, tmp_path, values, kept):
+    path = write(tmp_path, "range.ode", "par k=1\nx'=k\n@ total=2,dt=.125,bound=3\ndone\n")
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        result = session.sweep(path, "k", at=values, variables=["X"])
+    assert not result["complete"] and result["runs"] == kept and result["requested_runs"] == 2
+    failed = result["failed_trial"]
+    assert failed["values"] == {"k": 2} and failed["index"] == kept + 1
+    assert failed["diagnostics"]["status"] == "bound" and failed["diagnostics"]["last_sample_time"] == 1.5
+    assert len(result["table"]["rows"]) == len(result["coverage"]) == kept
+    if kept:
+        assert result["table"]["rows"][0][1] == 2 and result["coverage"][0]["status"] == "completed"
+    assert len(Path(result["csv"]).read_text().splitlines()) == kept + 1
+    recovered = session.sweep(path, "k", at=[0, 1], variables=["X"])
+    assert recovered["complete"] and recovered["runs"] == recovered["requested_runs"] == 2
+
+
 # -- AUTO -------------------------------------------------------------------------
 
 def test_continuation_hopf_to_periodic(session):

@@ -228,7 +228,21 @@ initial values), as XPPAUT's *Sing pts > Range* does.
 |---|---|---|
 | `Write: range NAME FROM TO [STEPS] ...` | A word is missing, or `NAME` is not a parameter or variable of the model. | Check the name with `whos` and the order of the words. |
 | Points scattered near a change | The runs have not settled. | Raise `total` and `trans`. |
-| A run stops early | It diverged at that value. | As for [run](run.md): check the step, or raise `bound`. |
+| Range stopped after some of the requested trials | The current integration or measurement failed. | Inspect the failed trajectory and diagnostics, then check the step and model before retrying. Previous measurements can be exported. |
+
+For example, integrate `x'=k` for two time units with `dt=.125` and
+`bound=3`. Starting at zero, `k=1` reaches `x=2` at the requested
+endpoint. For `k=2` the last stored point is `x=3` at `t=1.5`.
+A measured sweep stops after the first of two requested trials. In Python,
+the caught `xs.SweepError` exposes the valid prefix in `measurements`,
+`completed_coordinates` and `completed_diagnostics`. Its `coordinates`,
+`trajectory` and `diagnostics` describe the failed trial. Pass
+`with_diagnostics=True` to a sweep or grid to receive both its result
+and the corresponding ordinary-run snapshots. A raw sweep yields individual
+trajectories for BOUND stops so callers can inspect the prefixes directly.
+The MCP sweep reports requested and completed counts and identifies the
+failed trial. Its CSV contains only accepted measurements, together with
+their termination status and time coverage.
 
 ## References
 

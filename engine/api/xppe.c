@@ -518,7 +518,8 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, int poimap,
+static void make_run_diagnostics(int status, int method, int nout, int poimap, int history,
+                                 int section_variable, int section_sign, double section_plane,
                                  const double settings[SOLVER_TIME]) {
   /* Match the error tolerances passed by integrate.c. Newton iteration
      tolerances for implicit solves are separate from step error control. */
@@ -561,18 +562,22 @@ static void make_run_diagnostics(int status, int method, int nout, int poimap,
 #endif
   int known_method = method >= 0 && method < (int)(sizeof methods / sizeof *methods);
   const char *coordinate = poimap == 3 ? "return_interval" : method == 0 ? "iteration" : "time";
+  char plane[48];
+  json_number(plane, section_plane);
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
            "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
-           "\"output_coordinate\":\"%s\",\"error_control\":\"%s\"}",
+           "\"output_coordinate\":\"%s\",\"error_control\":\"%s\",\"poincare_mode\":%d,"
+           "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s}",
            labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
            values[SOLVER_TIME], values[LAST_SAMPLE],
            known_method ? methods[method].name : "unknown",
            values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
            values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
-           coordinate, known_method ? methods[method].error_control : "unknown");
+           coordinate, known_method ? methods[method].error_control : "unknown", poimap,
+           section_variable, section_sign, plane, history ? "true" : "false");
   run_revision = xpplab_browser_revision;
 }
 
@@ -583,10 +588,14 @@ int xppe_integration_result(int status) {
 }
 
 int xppe_run(void) {
+  extern int NKernel;
   int rc, old_suppress;
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
+  const int history = DELAY > 0 || NKernel > 0 || method == 6;
+  const int section_variable = POIVAR, section_sign = POISGN;
+  const double section_plane = POIPLN;
   const double settings[] = {
     [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
     [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
@@ -600,7 +609,8 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, settings);
+  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, history,
+                                    section_variable, section_sign, section_plane, settings);
   return xppe_integration_result(rc);
 }
 

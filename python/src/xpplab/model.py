@@ -641,9 +641,12 @@ class Model(AnalysisMixin):
 
     def continue_run(self, trajectory: "Trajectory",
                      time: float | None = None) -> "Trajectory":
-        """Integrate more from where a run ended, as XPPAUT's Continue does.
+        """Integrate from the final stored state and append the new samples.
 
-        The initial conditions, ``T0`` and ``TOTAL`` are left as they were.
+        The final row must contain all state variables and a physical
+        time or map iteration. A section or extremum supplies that time.
+        Return intervals and models requiring a history interval need one
+        longer run. The initial conditions, ``T0`` and ``TOTAL`` are restored.
 
         Args:
             trajectory: the run to continue. An empty one, or ``None``, gives
@@ -670,29 +673,53 @@ class Model(AnalysisMixin):
         """
         if trajectory is None or not len(trajectory):
             return self.run()
-        if self.get("DELAY") > 0:
+        prior = trajectory.segment_diagnostics[-1] if trajectory.segment_diagnostics else {}
+        mode = int(self.get("POIMAP"))
+        if (mode == 3 or prior.get("output_coordinate") == "return_interval"
+                or prior.get("poincare_mode") == 3):
+            raise ValueError("A return interval cannot restart the physical clock. Use one longer period-map run.")
+        if prior.get("poincare_mode", mode) != mode:
+            raise ValueError("The continuation must use the same Poincaré output mode as the stored trajectory.")
+        method = self.get("METH")
+        if ("method" in prior and (prior["method"] == "discrete") != (method == "discrete")):
+            raise ValueError("Time and map iteration are different coordinates. Start a fresh run.")
+        if mode:
+            section = [("poincare_variable", "POIVAR"), ("poincare_sign", "POISGN")]
+            if mode == 1:
+                section.append(("poincare_plane", "POIPLN"))
+            for field, option in section:
+                if field in prior and prior[field] != self.get(option):
+                    raise ValueError("The stored trajectory has a different Poincaré section. Start a fresh run.")
+        missing = [v for v in self.variables if v not in trajectory]
+        if missing:
+            raise ValueError(f"Continuation requires all state columns; missing {', '.join(missing)}")
+        if method == "volterra" or prior.get("method") == "volterra":
+            raise ValueError("Volterra continuation needs the complete history interval. Use one longer run.")
+        if prior.get("history_required") or self.get("DELAY") > 0:
             try:
-                history = self.get("DDEHIST")
+                self.get("DDEHIST")
             except E.EngineError as error:
                 if error.code != E.ERR_NAME:
                     raise
-                history = 0  # Older compatible libraries provide legacy history only.
-            if history == 1:
-                raise ValueError("A stage-aware delay run needs the complete history interval. "
+                warnings.warn("This older engine restarts the prescribed prehistory from the stored state. "
+                              "Use one longer run to preserve delay history.", RuntimeWarning, stacklevel=2)
+            else:
+                raise ValueError("Continuation of this model needs the complete history interval. "
                                  "Use one run with the full requested duration.")
         t0, total = float(self.get("T0")), float(self.get("TOTAL"))
         ics = {v: float(self.get(v)) for v in self.variables}
         more = float(time) if time is not None and time > 0 else total
-        self.set(T0=float(trajectory.t[-1]), TOTAL=more)
-        self.set(**{v: float(trajectory[v][-1]) for v in self.variables
-                    if v in trajectory})
         try:
+            self.set(T0=float(trajectory.t[-1]), TOTAL=more)
+            self.set(**{v: float(trajectory[v][-1]) for v in self.variables})
             new = self.run()
         finally:
             self.set(T0=t0, TOTAL=total, **ics)
-        data = {k: np.concatenate([trajectory[k], new[k][1:]])
+        skip = int(bool(len(new)) and new.t[0] == trajectory.t[-1])
+        data = {k: np.concatenate([trajectory[k], new[k][skip:]])
                 for k in trajectory.columns if k in new}
         out = Trajectory(data, log=new.log)
+        out.segment_diagnostics = trajectory.segment_diagnostics + new.segment_diagnostics
         out.params = new.params
         out.event = new.event
         out.failure = new.failure
@@ -1951,6 +1978,9 @@ class Trajectory:
             and step sizes, event number, backend and engine version. The
             solver time may be a failed attempt. Composite or imported
             trajectories can have no engine snapshot.
+        segment_diagnostics (tuple): available engine snapshots in run order.
+            A continuation carries one per constituent ordinary run. Each
+            snapshot describes the samples and termination of that segment.
         event (int): the global flag that stopped the run, counted from 1
             (see [`Model.flags`][xpplab.Model.flags]), or 0 when no global
             flag stopped it.
@@ -1975,6 +2005,7 @@ class Trajectory:
         self.log = log
         self.params = None
         self.diagnostics = diagnostics
+        self.segment_diagnostics = (diagnostics,) if diagnostics else ()
         self.event = diagnostics["event"] if diagnostics else 0
         self.failure = diagnostics["message"] if diagnostics else None
 

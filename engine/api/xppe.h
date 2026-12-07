@@ -146,7 +146,12 @@ XPPE_API int xppe_run(void);
    ensemble. The engine owns the string; copy it to keep a snapshot.
    solver_time is the time recorded by the integrator, including a failed
    attempt. last_sample_time is the absolute time of the final retained sample,
-   or null when no row was stored. Since API version 28. */
+   or null when no row was stored. The JSON snapshot can additionally
+   identify the Poincare mode (0 ordinary, 1 section, 2 extrema, 3 return
+   intervals), variable index, crossing sign and plane as poincare_mode,
+   poincare_variable, poincare_sign and poincare_plane. history_required
+   identifies runs that require past states for a restart. Read optional
+   fields by name when supporting older libraries. Since API version 28. */
 enum { XPPE_RUN_COMPLETED, XPPE_RUN_EVENT, XPPE_RUN_SECTION, XPPE_RUN_BOUND, XPPE_RUN_FAILED };
 typedef struct {
   double requested_end_time, solver_time, last_sample_time; /* NAN if no last sample */

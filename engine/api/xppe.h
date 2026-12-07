@@ -753,7 +753,22 @@ enum {
   XPPE_AUTO_UMEAN = 3,  /* mean of each variable over the orbit */
   XPPE_AUTO_EIG_RE = 4, /* eigenvalues or Floquet multipliers, real part */
   XPPE_AUTO_EIG_IM = 5, /* ... imaginary part */
-  XPPE_AUTO_PARAMS = 6  /* the values of all AUTO parameter slots */
+  XPPE_AUTO_PARAMS = 6, /* the values of all AUTO parameter slots */
+  XPPE_AUTO_HOPF = 7   /* planar HB projection at the point's saved parameters */
+};
+
+enum {
+  XPPE_AUTO_HOPF_CURVE = 3  /* two_parameter field for XPPAUT's HB2 curve */
+};
+/* XPPE_AUTO_HOPF result indices. L1 is the finest of three directional
+   difference estimates. SIGN is -1, 0 (unresolved), or +1. Each real or
+   imaginary part of an eigenvector is a pair of state components. */
+enum {
+  XPPE_HOPF_OMEGA, XPPE_HOPF_L1, XPPE_HOPF_RESOLUTION, XPPE_HOPF_COARSE,
+  XPPE_HOPF_MEDIUM, XPPE_HOPF_FINE_STEP, XPPE_HOPF_EQUILIBRIUM_RESIDUAL,
+  XPPE_HOPF_REAL_PART, XPPE_HOPF_Q_RE, XPPE_HOPF_Q_IM=10,
+  XPPE_HOPF_P_RE=12, XPPE_HOPF_P_IM=14, XPPE_HOPF_SIGN=16,
+  XPPE_HOPF_COUNT=17
 };
 
 XPPE_API int xppe_auto_count(void);

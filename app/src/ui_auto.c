@@ -539,6 +539,14 @@ static void selected_actions(App *a) {
     DocHover("auto from");
     igPopID();
   }
+  if (!p->periodic && p->label && a->nvars == 2 &&
+      ((!p->two_parameter && !strcmp(p->type_name, "HB")) || p->two_parameter == XPPE_AUTO_HOPF_CURVE)) {
+    if (ButtonW("Inspect Hopf criticality", -DocWidth())) {
+      app_auto_hopf_criticality(a, u->selected);
+      a->show_console = true;
+    }
+    DocButton(a, "auto criticality");
+  }
   if (p->periodic && p->label) {
     if (ButtonW("Show this orbit as the run", -DocWidth())) app_auto_orbit(a, u->selected);
     Tooltip("Make this periodic orbit, one period from AUTO's own solution, "

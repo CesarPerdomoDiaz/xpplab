@@ -10,6 +10,7 @@ from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 from scipy.special import lambertw
 import xpplab as xs
+from fhn_transverse import qualify as qualify_fhn
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -149,6 +150,7 @@ def check(path):
     for metric in ("radius", "multiplier_error"):
         assert wave_errors[24][metric] < .1*wave_errors[12][metric]
     report["delay_rotating_wave"] = wave_errors
+    report["fhn_transverse"] = qualify_fhn(groups, path.parent / "fhn-modes")
     return report
 
 

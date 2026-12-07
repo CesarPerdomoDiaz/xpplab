@@ -80,7 +80,8 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
         params = list(original.parameters)
         if not set(names) <= {name.lower() for name in params}:
             raise ValueError("fit only parameters declared in the model")
-        source, derivatives = augmented_text(original.path.read_text(), states, params, names)
+        source, derivatives = augmented_text(original.path.read_text(), states, params, names,
+                                             smooth_only=True)
     indices = {state.upper(): index for index, state in enumerate(states)}
     settings = settings or {}
     allowed = {"meth", "method", "total", "t0", "dt", "nout", "bound", "maxstor"}
@@ -115,8 +116,12 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
         residuals, jacobians, predictions = [], [], []
         for model, t, series in prepared:
             run = model.run(**dict(zip(names, x)))
+            # XPPAUT stores timestamps in binary32. An endpoint such as 0.7
+            # may round just inside the physical observation interval.
+            with np.errstate(over="ignore"):
+                first, last = t[[0, -1]].astype(np.float32)
             if (not run.diagnostics or run.diagnostics["status"] != "completed" or not len(run)
-                    or not np.all(np.diff(run.t) > 0) or t[0] < run.t[0] or t[-1] > run.t[-1]):
+                    or not np.all(np.diff(run.t) > 0) or first < run.t[0] or last > run.t[-1]):
                 raise RuntimeError(f"run did not cover observation times: {run.diagnostics}")
             curves = {}
             for col, index, measured, sigma in series:

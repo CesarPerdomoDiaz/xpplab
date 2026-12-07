@@ -44,3 +44,28 @@ def test_incomplete_coverage_and_invalid_weights(tmp_path):
         estimate_parameters(model, [Observation([0, 2], {"x": [0, 2]})], **options)
     with pytest.raises(ValueError, match="standard deviations"):
         estimate_parameters(model, [Observation([0], {"x": [1]}, sigma={"x": 0})], **options)
+
+
+def test_decimal_endpoints_match_at_output_precision(tmp_path):
+    model = tmp_path / "ramp.ode"
+    model.write_text("x'=a\npar a=1\n@ t0=.1,total=.6,dt=.005\ndone\n")
+    t = np.array([.1, .3545, .7])
+    observations = Observation(t, {"x": .7 * (t - .1)})
+    options = dict(bounds={"a": (.1, 2)}, starts=[{"a": 1.5}])
+    result = estimate_parameters(model, [observations], **options)
+    assert result.parameters["a"] == pytest.approx(.7, abs=1e-6)
+    np.testing.assert_allclose(result.weighted_jacobian[:, 0], t - .1, atol=1e-7)
+    for outside in ([.09999, .7], [.1, .70001]):
+        with pytest.raises(RuntimeError, match="cover observation times"):
+            estimate_parameters(model, [Observation(outside, {"x": [0, 1]})], **options)
+
+
+@pytest.mark.parametrize("switch", ["if(t>a)then(1)else(0)", "heav(t-a)", "abs(t-a)", "(t>a)"])
+def test_refuse_branchwise_gradients_in_parameter_estimation(tmp_path, switch):
+    # For the moving step x(1) = 1 - a. A branchwise derivative of zero
+    # would falsely declare every initial guess a successful optimum.
+    model = tmp_path / "switch.ode"
+    model.write_text(f"x'=gate(t)\ngate(t)={switch}\npar a=.7\n@ total=1,dt=.005\ndone\n")
+    with pytest.raises(ValueError, match="requires a smooth RHS"):
+        estimate_parameters(model, [Observation([1], {"x": [.65]})],
+                            bounds={"a": (.01, .99)}, starts=[{"a": .7}])

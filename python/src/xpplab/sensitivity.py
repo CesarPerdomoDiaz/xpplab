@@ -350,7 +350,7 @@ def _unique_prefix(names):
     return prefix
 
 
-def augmented_text(text, states, parameters, wanted):
+def augmented_text(text, states, parameters, wanted, *, smooth_only=False):
     """The .ode text with the variational equations for the parameters in
     ``wanted`` added; returns (text, {parameter: [state names]})."""
     mod = _Model(text, states, parameters)
@@ -378,6 +378,8 @@ def augmented_text(text, states, parameters, wanted):
                 d = D(n[1])
                 return None if d is None else ("neg", d)
             if kind == "if":
+                if smooth_only:
+                    raise SensitivityError("parameter estimation requires a smooth RHS; found if/then/else")
                 da, db = D(n[2]), D(n[3])
                 if da is None and db is None:
                     return None
@@ -386,6 +388,8 @@ def augmented_text(text, states, parameters, wanted):
                 return D_call(n)
             op, a, b = n[1], n[2], n[3]
             if op in ("<", ">", "<=", ">=", "==", "!=", "&&", "||"):
+                if smooth_only:
+                    raise SensitivityError(f"parameter estimation requires a smooth RHS; found {op}")
                 return None
             da, db = D(a), D(b)
             if op == "+":
@@ -414,6 +418,8 @@ def augmented_text(text, states, parameters, wanted):
             if name in _UNSUPPORTED:
                 raise SensitivityError(
                     f"{name}() is not supported by sensitivity()")
+            if smooth_only and (name in _ZERO_DERIVATIVE or name == "abs"):
+                raise SensitivityError(f"parameter estimation requires a smooth RHS; found {name}()")
             if name == "abs" and len(args) == 1:
                 du = D(args[0])
                 if du is None:

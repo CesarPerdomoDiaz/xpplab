@@ -210,7 +210,12 @@ a held-out displacement record, sensitivity diagnostics, a figure and replay.
 For several records with known initial conditions, the development Python
 interface uses SciPy's bounded least squares and XPP Lab's forward sensitivity
 equations. Supply a self-contained smooth RK4 model with measured state
-variables. All records must fit within the requested forward simulation interval.
+variables. The estimator rejects conditionals, comparisons and nonsmooth
+functions such as `heav` and `abs` in the dynamics. Their branchwise
+derivatives can miss how the time of a switch changes with a parameter.
+All records must fit within the stored forward simulation interval. Endpoint
+coverage uses XPPAUT's single-precision timestamps. Interior measurements
+are interpolated at the supplied times.
 
 ```python
 from xpplab.identification import Observation, estimate_parameters

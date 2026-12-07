@@ -10,8 +10,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
-from xpplab import Model
-from xpplab._neuroml import point_cell_ode
+from xpplab import import_model
 
 
 JAR_SHA256 = "45ee565a65a66008a3b41935358d11b7c19cb6b5a67bbec22481d519f53db931"
@@ -73,7 +72,7 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
     ET.ElementTree(document).write(source, encoding="utf-8")
     recovery = component == "izhikevich2007Cell"
     time, states, events = lems_run(directory, jar, element, current_pa, step, recovery)
-    with Model.from_text(point_cell_ode(source, current_pa=current_pa)) as model:
+    with import_model(source, format="neuroml-point-cell", current_pa=current_pa) as model:
         run = model.run()
         t = run["T"]
         np.testing.assert_allclose(t, np.arange(10001) * 0.01, rtol=0, atol=1e-5)
@@ -140,6 +139,9 @@ def main():
         ("rs-negative", dict(RS, v0="-65mV"), -50, 0, dict(component="izhikevich2007Cell")),
         ("rs-spike", RS, 100, 1, dict(component="izhikevich2007Cell")),
         ("rs-repetitive", dict(RS, v0="-55mV"), 200, 4, dict(component="izhikevich2007Cell")),
+        ("rs-drive-225", RS, 225, 4, dict(component="izhikevich2007Cell")),
+        ("rs-drive-low-v", dict(RS, v0="-65mV"), 250, 5, dict(component="izhikevich2007Cell")),
+        ("rs-drive-high-v", dict(RS, v0="-55mV"), 250, 5, dict(component="izhikevich2007Cell")),
         ("ib-equilibrium", IB, 0, 0, dict(component="izhikevich2007Cell")),
         ("ib-subthreshold", IB, 300, 0, dict(component="izhikevich2007Cell")),
         ("ib-single", IB, 350, 1, dict(component="izhikevich2007Cell")),
@@ -149,7 +151,7 @@ def main():
     for name, cell, current, count, options in cases:
         if args.only and args.only not in name:
             continue
-        if name == "ib-burst":
+        if name == "ib-burst" or name.startswith("rs-drive"):
             steps = (0.0002, 0.0001)
         else:
             steps = (0.0004, 0.0002) if name in {"ref-repetitive", "rs-repetitive"} else (0.0002,)

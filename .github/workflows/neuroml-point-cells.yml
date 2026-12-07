@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/neuroml-point-cells.yml"
       - "python/src/xpplab/_neuroml.py"
+      - "python/src/xpplab/sbml.py"
       - "python/tests/test_neuroml*.py"
       - "tools/compare_neuroml_iaf.py"
       - "engine/xppaut/flags.c"

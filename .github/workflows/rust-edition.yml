@@ -85,6 +85,18 @@ jobs:
           env = dict(os.environ, XPPLAB_RUST_ENGINE=str(engine), XPPLAB_RUST_WORKER=str(root/"build/worker"/("xpplab-rust-worker"+ext)))
           subprocess.run(["cargo", "test", "--workspace", "--locked", "--offline", "--", "--include-ignored"], cwd=root/"rust", env=env, check=True)
           subprocess.run([sys.executable, "rust/qualification/compare.py", "--engine", engine, "--rust", root/"rust/target/release"/("xpplab-rs"+ext), "--shipped"], check=True)
+      - if: runner.os == 'Linux'
+        name: Reproduce long trajectories, continuation, stochastic events and adaptive convergence
+        shell: bash
+        run: |
+          python -m pip install scipy psutil
+          (cd rust && cargo build --release --examples --locked --offline)
+          cc -std=gnu11 -O3 -Iengine/api rust/bench/reference.c engine/api/xpp_instance.c -ldl -o build/c-bench
+          engine="$PWD/build/c/engine/libxppe.so"
+          cli="$PWD/rust/target/release/xpplab-rs"
+          python rust/qualification/cycle1_regression.py --cli "$cli" --engine "$engine" --native rust/target/release/examples/native-bench --reference build/c-bench
+          python rust/qualification/science.py --cli "$cli" --engine "$engine" --events "$PWD/rust/target/release/examples/direct_events"
+          python rust/qualification/adaptive.py "$cli"
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |

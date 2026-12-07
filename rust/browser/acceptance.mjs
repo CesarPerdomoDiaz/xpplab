@@ -1,5 +1,6 @@
 // node acceptance.mjs <compiled Rust wasm> [existing C browser lab assets dir]
 import assert from "node:assert/strict";
+import { checkCycleII } from "./cycle-ii-check.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -21,6 +22,7 @@ files.set("/xpplab_web.wasm", binary);
 if (cAssets) {
     for (const name of ["worker.mjs", "models.mjs", "lab_engine.mjs", "lab_engine.wasm"]) {
         files.set("/baseline/" + name, path.join(cAssets, name));
+        files.set("/lab/assets/" + name, path.join(cAssets, name));
     }
 }
 const types = { ".wasm": "application/wasm", ".mjs": "text/javascript", ".html": "text/html", ".css": "text/css" };
@@ -85,6 +87,7 @@ try {
         }
         results.push({ rate, initial, rows: rows.length, maxAnalytical, maxTimeError, maxC });
     }
+    const cycleII = await checkCycleII(page, Boolean(cAssets));
     // Cancel in the same event-loop turn, before a result from the worker can arrive.
     await page.evaluate(() => { document.querySelector("#run").click(); document.querySelector("#cancel").click(); });
     assert.equal(await page.locator("#status").textContent(), "Cancelled.");
@@ -133,7 +136,7 @@ try {
         }, { source, trials });
         await fresh.close();
     }
-    console.log(JSON.stringify({ browser: browser.version(), results, timings }));
+    console.log(JSON.stringify({ browser: browser.version(), results, cycleII, timings }));
 } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

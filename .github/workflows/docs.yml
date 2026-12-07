@@ -68,11 +68,15 @@ jobs:
       - name: Exercise the deployed continuation lessons
         run: |
           npm install --prefix build/lab-test playwright@1.58.0 axe-core@4.11.1
-          build/lab-test/node_modules/.bin/playwright install --with-deps firefox
+          build/lab-test/node_modules/.bin/playwright install --with-deps chromium firefox
           url=https://cesarperdomodiaz.github.io/xpplab/dev/lab/continuation/
           curl --fail --retry 8 --retry-all-errors --retry-delay 4 --output /dev/null "$url"
           node tools/wasm_probe/check_continuation_lab.mjs "$url" build/lab-test build/hosted-continuation
           node tools/wasm_probe/check_lab.mjs "${url%continuation/}" build/lab-test build/hosted-continuation cobweb
+          export PLAYWRIGHT_MODULE="$PWD/build/lab-test/node_modules/playwright"
+          for browser in chromium firefox; do
+            BROWSER_ENGINE="$browser" node rust/browser/cycle-ii-check.mjs "${url%lab/continuation/}rust-lab/" > "build/hosted-continuation/rust-$browser.json"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:

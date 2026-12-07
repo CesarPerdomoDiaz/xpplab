@@ -12,17 +12,23 @@
     <header>
       <p class="product">XPP Lab <span>Rust Edition</span></p>
       <h1>Browser experiment</h1>
-      <p>Run a deterministic XPPAUT model with the experimental Rust RK4 integrator.</p>
+      <p>Run a model with the Rust engine, inspect its dynamics and download the experiment.</p>
     </header>
     <form>
+      <label>Example <select id="example"><option value="logistic">Logistic growth</option><option value="oscillator">Damped oscillator</option><option value="map">Logistic map</option></select></label>
       <label for="source">Model source <span>.ode</span></label>
       <textarea id="source" maxlength="16384" rows="6" spellcheck="false">par rate=0.5, carrying=3
 init x=1
 x'=rate*x*(1-x/carrying)
 done</textarea>
       <div class="settings">
+        <label>Method <select id="method"><option value="source">Model setting</option><option value="rk4">Runge–Kutta 4</option><option value="euler">Euler</option><option value="modeuler">Modified Euler</option><option value="discrete">Discrete map</option><option value="bs32">Adaptive BS3(2)</option></select></label>
         <label>Time step <input id="dt" required type="number" step="any" value="0.01"></label>
         <label>Number of steps <input id="steps" required type="number" min="1" max="8000" value="200"></label>
+      </div>
+      <label>Parameter overrides <input id="parameters" placeholder="rate=0.75" maxlength="1024"></label>
+      <div class="settings">
+        <label>Analysis <select id="analysis"><option value="trajectory">Trajectory</option><option value="equilibrium">Local equilibrium</option><option value="refinement">Halve time step</option><option value="compare">Compare with C</option></select></label>
       </div>
       <div class="actions">
         <button type="submit" id="run">Run simulation</button>
@@ -31,8 +37,9 @@ done</textarea>
     </form>
     <p id="status" role="status">Ready.</p>
     <section id="result" hidden aria-labelledby="trajectory">
-      <div class="heading"><h2 id="trajectory">Trajectory</h2><a id="download" download="trajectory.csv">Download CSV</a></div>
-      <label>State <select id="state"></select></label>
+      <div class="heading"><h2 id="trajectory">Trajectory</h2><div><a id="download" download="trajectory.csv">Trajectory CSV</a> · <a id="experiment" download="xpplab-experiment.json">Experiment JSON</a></div></div>
+      <div id="axes" class="settings"><label>Horizontal axis <select id="axis"></select></label><label>Vertical axis <select id="state"></select></label></div>
+      <p id="measurement"></p>
       <canvas id="plot" role="img"></canvas>
       <p id="endpoint"></p>
     </section>

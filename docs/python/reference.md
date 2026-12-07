@@ -27,6 +27,12 @@ method.
 
 ::: xpplab.find_engine_library
 
+## Linear delay equations
+
+::: xpplab.delay_spectrum
+
+::: xpplab.DelaySpectrum
+
 ## Model source editing
 
 ::: xpplab.ModelBuilder

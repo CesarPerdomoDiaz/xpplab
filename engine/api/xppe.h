@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 29
+#define XPPE_API_VERSION 30
 
 enum {
   XPPE_OK = 0,
@@ -298,6 +298,17 @@ XPPE_API int xppe_linearize(const double *x, int ninputs,
 /* The eigenvalues of the n x n matrix a, by XPPAUT's own routine (EISPACK's
    orthes and hqr, as Sing pts uses), in the order it finds them. */
 XPPE_API int xppe_eigenvalues(int n, const double *a, double *re, double *im);
+
+/* Rightmost distinct characteristic roots from supplied (m+1) row-major
+   n*n matrices A0,A1,...,Am and m positive lags, without loading a model.
+   1 <= n <= 16, 0 <= m <= 32, 10 <= mesh <= 40, n*(mesh+1) <= 256
+   for m>0. ev has 2*requested slots [re,im,...], polished has requested
+   slots. positive counts distinct candidates with Re>1e-9, including
+   those outside the requested output. An infinite spectrum is sampled.
+   No output arrays are modified on failure. */
+XPPE_API int xppe_delay_roots(int n, int m, const double *matrices, const double *lags,
+                              int mesh, int requested, double *ev, int *polished,
+                              int *found, int *positive);
 /* The eigenvector of the n x n matrix a for its real eigenvalue lambda, by
    XPPAUT's inverse iteration (get_evec in gear.c, which Sing pts uses to
    draw invariant sets), scaled to unit length. Its sign is whatever the

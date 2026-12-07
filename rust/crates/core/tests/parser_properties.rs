@@ -180,8 +180,8 @@ fn bounded_source_edits_and_character_truncations_are_replayable() {
 fn unsupported_statements_and_oversized_sources_fail_closed() {
     for statement in [
         "wiener r",
-        "aux q=x",
-        "x(t+1)=x",
+        "aux q=unknown",
+        "x(t+2)=x",
         "global 1 x-1 {x=0}",
         "y'=λ",
         "x(0)=∞",

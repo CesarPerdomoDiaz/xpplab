@@ -1,13 +1,14 @@
-//! A common inspection and vector-field interface for deterministic ODEs.
+//! Explicit native or API-30 model inspection, vector fields and integration.
 //! Both backends receive the same source snapshot. Selection is explicit.
 #![forbid(unsafe_code)]
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use xpplab_core::{Experiment as NativeExperiment, Model};
 use xpplab_legacy::{LegacyModel, NameList};
 
@@ -90,28 +91,30 @@ fn declarations(names: &[String], values: &[f64]) -> Vec<Declaration> {
         .collect()
 }
 
-fn check_declarations(
-    engine: &mut LegacyModel,
-    list: NameList,
-    expected: &[Declaration],
-) -> Result<(), Error> {
-    let names = engine.names(list)?;
-    if names.len() != expected.len() {
-        return Err(Error::Contract("C and Rust declaration counts disagree"));
-    }
-    for (name, declared) in names.iter().zip(expected) {
-        if !name.eq_ignore_ascii_case(&declared.name) {
-            return Err(Error::Contract(
-                "C and Rust declaration names or order disagree",
-            ));
-        }
-        if engine.get(name)?.to_bits() != declared.default.to_bits() {
-            return Err(Error::Contract("C and Rust declaration defaults disagree"));
-        }
-    }
-    Ok(())
+fn c_declarations(engine: &mut LegacyModel, list: NameList) -> Result<Vec<Declaration>, Error> {
+    engine
+        .names(list)?
+        .into_iter()
+        .map(|name| {
+            Ok(Declaration {
+                default: engine.get(&name)?,
+                name: name.to_ascii_lowercase(),
+            })
+        })
+        .collect()
 }
 
+fn source_bytes(path: &Path) -> Result<Vec<u8>, Error> {
+    const LIMIT: u64 = 16 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(Error::Contract("top-level source exceeds 16 MiB"));
+    }
+    Ok(bytes)
+}
 struct PrivateSource(PathBuf);
 impl PrivateSource {
     fn create(source: &str) -> io::Result<Self> {
@@ -166,48 +169,379 @@ enum Execution {
     Legacy {
         // Field drop order stops the worker before removing its working directory.
         engine: LegacyModel,
-        _source: PrivateSource,
+        _source: Option<PrivateSource>,
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Precision {
+    Binary64,
+    Binary32Widened,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Completed,
+    Bound,
+    NumericalFailure,
+    Event(i32),
+    Section,
+    Cancelled,
+    Deadline,
+    StorageLimit,
+    Unreported,
+}
+
+#[derive(Debug)]
+pub enum EffectiveSettings {
+    Native(xpplab_core::Settings),
+    /// Original diagnostics include the exact C method, DT, NOUT, tolerances,
+    /// transient, coordinate and history requirements on ordinary runs.
+    Legacy {
+        diagnostics_json: Option<String>,
+    },
+}
+
+/// Method requested by the loaded model. API 30 exposes METH as a numeric ID.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MethodRequest {
+    Native(xpplab_core::Method),
+    LegacyId(i32),
+}
+
+#[derive(Debug)]
+pub struct RunReport {
+    pub selected_backend: BackendKind,
+    pub executed_backend: Option<BackendKind>,
+    pub source_fingerprint: String,
+    pub source_path: Option<PathBuf>,
+    pub requested_method: MethodRequest,
+    pub states: Vec<String>,
+    pub auxiliaries: Vec<String>,
+    /// Actual exported column names and data, including any C model selection.
+    pub trajectory: xpplab_legacy::Table,
+    pub status: Status,
+    pub message: Option<String>,
+    pub precision: Precision,
+    pub settings: EffectiveSettings,
+    pub requested_end: Option<f64>,
+    pub solver_time: Option<f64>,
+    pub last_sample_time: Option<f64>,
+    pub steps: Option<usize>,
+    pub evaluations: Option<usize>,
+}
+
 pub struct Experiment {
+    source_fingerprint: String,
+    source_path: Option<PathBuf>,
+    requested_method: MethodRequest,
+    auxiliaries: Vec<String>,
     execution: Execution,
     states: Vec<Declaration>,
     parameters: Vec<Declaration>,
 }
 
 impl Experiment {
-    /// Compile one immutable, self-contained UTF-8 snapshot. Reject any construct
-    /// outside the native deterministic ODE subset for either backend.
+    /// Source-only legacy models load in an isolated directory. Use from_path
+    /// for a model whose includes, lookup tables or other inputs are relative.
     pub fn from_source(backend: Backend<'_>, source: &str) -> Result<Self, Error> {
-        let definition = Model::parse(source)?;
-        let states = declarations(definition.states(), definition.initial_values());
-        let parameters = declarations(definition.parameters(), definition.parameter_values());
-        let execution = match backend {
-            Backend::Native => Execution::Native(NativeExperiment::new(Arc::new(definition))),
+        Self::load(backend, source.as_bytes(), None)
+    }
+
+    /// The digest identifies the top-level source bytes. Dependencies of legacy
+    /// multi-file models must also be archived by the caller for replay.
+    pub fn from_path(backend: Backend<'_>, path: impl AsRef<Path>) -> Result<Self, Error> {
+        let path = path.as_ref();
+        Self::load(backend, &source_bytes(path)?, Some(path))
+    }
+
+    fn load(backend: Backend<'_>, bytes: &[u8], path: Option<&Path>) -> Result<Self, Error> {
+        let source_fingerprint = xpplab_core::source_fingerprint(bytes);
+        let text = || {
+            std::str::from_utf8(bytes)
+                .map_err(|_| Error::Contract("source snapshot requires UTF-8"))
+        };
+        let (execution, states, parameters, auxiliaries, requested_method) = match backend {
+            Backend::Native => {
+                let definition = Model::parse(text()?)?;
+                let states = declarations(definition.states(), definition.initial_values());
+                let parameters =
+                    declarations(definition.parameters(), definition.parameter_values());
+                let auxiliaries = definition.auxiliaries().to_vec();
+                let requested_method = MethodRequest::Native(definition.settings().method);
+                (
+                    Execution::Native(NativeExperiment::new(Arc::new(definition))),
+                    states,
+                    parameters,
+                    auxiliaries,
+                    requested_method,
+                )
+            }
             Backend::Legacy { worker, library } => {
                 if !worker.is_absolute() || !library.is_absolute() {
                     return Err(Error::Contract(
                         "the worker and C library paths must be absolute",
                     ));
                 }
-                let snapshot = PrivateSource::create(source)?;
-                let mut engine = LegacyModel::open(worker, library, snapshot.path())?;
-                check_declarations(&mut engine, NameList::Variables, &states)?;
-                check_declarations(&mut engine, NameList::Parameters, &parameters)?;
-                Execution::Legacy {
-                    engine,
-                    _source: snapshot,
+                if bytes.len() > 16 * 1024 * 1024 {
+                    return Err(Error::Contract("top-level source exceeds 16 MiB"));
                 }
+                let snapshot = if path.is_none() {
+                    Some(PrivateSource::create(text()?)?)
+                } else {
+                    None
+                };
+                let file = match &snapshot {
+                    Some(s) => s.path(),
+                    None => path.unwrap().to_owned(),
+                };
+                let mut engine = LegacyModel::open(worker, library, &file)?;
+                if path.is_some() && source_bytes(&file)? != bytes {
+                    return Err(Error::Contract("model source changed during loading"));
+                }
+                let states = c_declarations(&mut engine, NameList::Variables)?;
+                let parameters = c_declarations(&mut engine, NameList::Parameters)?;
+                let auxiliaries = engine
+                    .names(NameList::Columns)?
+                    .into_iter()
+                    .skip(1 + states.len())
+                    .map(|n| n.to_ascii_lowercase())
+                    .collect();
+                let method = engine.get("METH")?;
+                if !method.is_finite()
+                    || method.fract() != 0.
+                    || method < 0.
+                    || method > i32::MAX as f64
+                {
+                    return Err(Error::Contract("invalid legacy method identifier"));
+                }
+                let requested_method = MethodRequest::LegacyId(method as i32);
+                (
+                    Execution::Legacy {
+                        engine,
+                        _source: snapshot,
+                    },
+                    states,
+                    parameters,
+                    auxiliaries,
+                    requested_method,
+                )
             }
         };
         Ok(Self {
+            source_fingerprint,
+            source_path: path.map(Path::to_owned),
+            requested_method,
+            auxiliaries,
             execution,
             states,
             parameters,
         })
     }
 
+    pub fn source_fingerprint(&self) -> &str {
+        &self.source_fingerprint
+    }
+
+    pub fn set_parameter(&mut self, name: &str, value: f64) -> Result<(), Error> {
+        if !value.is_finite()
+            || !self
+                .parameters
+                .iter()
+                .any(|d| d.name.eq_ignore_ascii_case(name))
+        {
+            return Err(Error::Contract("unknown parameter or nonfinite value"));
+        }
+        match &mut self.execution {
+            Execution::Native(e) => e.set_parameter(name, value)?,
+            Execution::Legacy { engine, .. } => engine.set(name, &value.to_string())?,
+        }
+        Ok(())
+    }
+
+    pub fn set_initial(&mut self, name: &str, value: f64) -> Result<(), Error> {
+        if !value.is_finite()
+            || !self
+                .states
+                .iter()
+                .any(|d| d.name.eq_ignore_ascii_case(name))
+        {
+            return Err(Error::Contract("unknown state or nonfinite value"));
+        }
+        match &mut self.execution {
+            Execution::Native(e) => e.set_initial(name, value)?,
+            Execution::Legacy { engine, .. } => engine.set(name, &value.to_string())?,
+        }
+        Ok(())
+    }
+
+    pub fn run(&mut self, cancelled: &AtomicBool) -> Result<RunReport, Error> {
+        self.run_with_deadline(cancelled, None)
+    }
+
+    /// An in-flight legacy interruption retires its worker. Native outcomes
+    /// retain accepted samples. Previously returned snapshots remain owned.
+    pub fn run_with_deadline(
+        &mut self,
+        cancelled: &AtomicBool,
+        deadline: Option<Instant>,
+    ) -> Result<RunReport, Error> {
+        let backend = self.backend();
+        let fields = self
+            .states
+            .iter()
+            .map(|s| s.name.clone())
+            .collect::<Vec<_>>();
+        let mut result = RunReport {
+            selected_backend: backend,
+            executed_backend: Some(backend),
+            source_fingerprint: self.source_fingerprint.clone(),
+            states: fields,
+            source_path: self.source_path.clone(),
+            requested_method: self.requested_method,
+            auxiliaries: self.auxiliaries.clone(),
+            status: Status::Unreported,
+            trajectory: xpplab_legacy::Table {
+                rows: 0,
+                columns: Vec::new(),
+            },
+            message: None,
+            settings: EffectiveSettings::Legacy {
+                diagnostics_json: None,
+            },
+            precision: Precision::Binary32Widened,
+            requested_end: None,
+            solver_time: None,
+            last_sample_time: None,
+            steps: None,
+            evaluations: None,
+        };
+        match &mut self.execution {
+            Execution::Native(engine) => {
+                let settings = engine.model().settings();
+                result.settings = EffectiveSettings::Native(settings);
+                result.precision = Precision::Binary64;
+                let output = if let Some(limit) = deadline {
+                    let stopped = AtomicBool::new(
+                        cancelled.load(Ordering::Acquire) || Instant::now() >= limit,
+                    );
+                    std::thread::scope(|scope| -> Result<_, Error> {
+                        let (done, wait) = std::sync::mpsc::channel::<()>();
+                        let flag = &stopped;
+                        let watch =
+                            std::thread::Builder::new().spawn_scoped(scope, move || loop {
+                                if cancelled.load(Ordering::Acquire) || Instant::now() >= limit {
+                                    flag.store(true, Ordering::Release);
+                                    break;
+                                }
+                                if !matches!(
+                                    wait.recv_timeout(
+                                        limit
+                                            .saturating_duration_since(Instant::now())
+                                            .min(Duration::from_millis(5))
+                                    ),
+                                    Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                                ) {
+                                    break;
+                                }
+                            })?;
+                        let run = engine.run(settings, &stopped);
+                        let _ = done.send(());
+                        watch
+                            .join()
+                            .map_err(|_| Error::Contract("native deadline supervisor failed"))?;
+                        Ok(run?)
+                    })?
+                } else {
+                    engine.run(settings, cancelled)?
+                };
+                result.requested_end = Some(output.requested_end);
+                result.solver_time = Some(output.solver_time);
+                result.message = output.message;
+                use xpplab_core::Termination as T;
+                result.status = match output.termination {
+                    T::Completed => Status::Completed,
+                    T::Event(n) => Status::Event(n as i32),
+                    T::Bound => Status::Bound,
+                    T::NumericalFailure => Status::NumericalFailure,
+                    T::StorageLimit => Status::StorageLimit,
+                    T::Cancelled if deadline.is_some_and(|d| Instant::now() >= d) => {
+                        Status::Deadline
+                    }
+                    T::Cancelled => Status::Cancelled,
+                };
+                let tr = output.trajectory;
+                result.last_sample_time = tr.times.last().copied();
+                result.steps = Some(tr.steps);
+                result.evaluations = Some(tr.rhs_evaluations);
+                result.trajectory.rows = tr.times.len();
+                result.trajectory.columns.push(xpplab_legacy::Column {
+                    name: "t".into(),
+                    values: tr.times,
+                });
+                for (names, data) in [
+                    (engine.model().states(), tr.values),
+                    (engine.model().auxiliaries(), tr.auxiliary_values),
+                ] {
+                    for (j, name) in names.iter().enumerate() {
+                        result.trajectory.columns.push(xpplab_legacy::Column {
+                            name: name.clone(),
+                            values: data.chunks_exact(names.len()).map(|r| r[j]).collect(),
+                        });
+                    }
+                }
+            }
+            Execution::Legacy { engine, .. } => {
+                let run = match engine.run_controlled(cancelled, deadline) {
+                    Ok(r) => r,
+                    Err(xpplab_legacy::Error::Interrupted { deadline, retired }) => {
+                        result.status = if deadline {
+                            Status::Deadline
+                        } else {
+                            Status::Cancelled
+                        };
+                        result.executed_backend = retired.then_some(backend);
+                        result.message = Some(if retired {
+                            "interrupted C worker was retired; reopen the model".into()
+                        } else {
+                            "interrupted before dispatch".into()
+                        });
+                        return Ok(result);
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+                result.message = match run.termination {
+                    xpplab_legacy::Termination::Success => None,
+                    xpplab_legacy::Termination::Bound(s) => {
+                        result.status = Status::Bound;
+                        Some(s)
+                    }
+                    xpplab_legacy::Termination::NumericalFailure(s) => {
+                        result.status = Status::NumericalFailure;
+                        Some(s)
+                    }
+                };
+                result.settings = EffectiveSettings::Legacy {
+                    diagnostics_json: run.diagnostics_json,
+                };
+                result.trajectory = run.trajectory;
+                if let Some(info) = engine.run_info()? {
+                    result.requested_end = Some(info.requested_end);
+                    result.solver_time = Some(info.solver_time);
+                    result.last_sample_time = info.last_sample_time;
+                    result.status = match info.status {
+                        0 => Status::Completed,
+                        1 => Status::Event(info.event),
+                        2 => Status::Section,
+                        3 => Status::Bound,
+                        4 => Status::NumericalFailure,
+                        _ => Status::Unreported,
+                    };
+                }
+            }
+        }
+        Ok(result)
+    }
     pub fn backend(&self) -> BackendKind {
         match self.execution {
             Execution::Native(_) => BackendKind::Native,
@@ -217,12 +551,15 @@ impl Experiment {
     pub fn states(&self) -> &[Declaration] {
         &self.states
     }
+    pub fn auxiliaries(&self) -> &[String] {
+        &self.auxiliaries
+    }
     pub fn parameters(&self) -> &[Declaration] {
         &self.parameters
     }
 
     /// Return binary64 derivatives in declaration order. The state and time
-    /// belong to this call. Defaults and parameters stay as declared in the source.
+    /// belong to this call. Parameters use the current experiment overrides.
     pub fn rhs(&mut self, time: f64, state: &[f64]) -> Result<Vec<f64>, Error> {
         if state.len() != self.states.len()
             || !time.is_finite()

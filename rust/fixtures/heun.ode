@@ -1,0 +1,5 @@
+# Modified Euler oracle x_n=(1-2*h+2*h^2)^n.
+x'=-2*x
+init x=1
+@ meth=modeuler,total=1,dt=.0078125
+done

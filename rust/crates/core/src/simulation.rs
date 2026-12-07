@@ -1,4 +1,4 @@
-use crate::{expression::Workspace, Error, Model};
+use crate::{expression::Workspace, Error, Method, Model, Settings};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -8,13 +8,83 @@ const MAX_STEPS: usize = 1_000_000;
 const MAX_OUTPUT_VALUES: usize = 4_000_000; // Includes time, at most 32 MB of f64 samples.
 const MAX_INSTRUCTIONS: u64 = 128_000_000;
 
+/// Number of intervals to cover a duration, shortening the last step. Decimal
+/// grid specifications can divide one ulp above an integer.
+pub(crate) fn grid_intervals(duration: f64, spacing: f64) -> Result<usize, Error> {
+    let q = duration / spacing;
+    if !q.is_finite() || q > (MAX_STEPS + 1) as f64 {
+        return Err(Error::new("regular grid exceeds step limit"));
+    }
+    if duration == 0.0 {
+        return Ok(0);
+    }
+    let near = q.round();
+    let count = if (q - near).abs() <= 4.0 * f64::EPSILON * q {
+        near
+    } else {
+        q.ceil()
+    };
+    let count = (count as usize).max(1);
+    if count > MAX_STEPS {
+        return Err(Error::new("regular grid exceeds step limit"));
+    }
+    Ok(count)
+}
+
 #[derive(Debug)]
 pub struct Trajectory {
     pub times: Vec<f64>,
     /// State values in row-major order, with model.states().len() entries per sample.
     pub values: Vec<f64>,
+    /// Auxiliary values in row-major order, synchronized with times.
+    pub auxiliary_values: Vec<f64>,
     pub steps: usize,
     pub rhs_evaluations: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Termination {
+    Completed,
+    Event(usize),
+    Bound,
+    NumericalFailure,
+    Cancelled,
+    StorageLimit,
+}
+
+#[derive(Debug)]
+pub struct RunOutcome {
+    pub trajectory: Trajectory,
+    pub termination: Termination,
+    pub message: Option<String>,
+    /// Scientific request and the time reached by the numerical stepper.
+    pub requested_end: f64,
+    pub solver_time: f64,
+}
+
+impl RunOutcome {
+    pub(crate) fn stop(&mut self, termination: Termination, message: impl Into<String>) {
+        self.termination = termination;
+        self.message = Some(message.into());
+    }
+}
+
+pub(crate) struct StepWorkspace {
+    evaluator: Workspace,
+    accum: Vec<f64>,
+    stage: Vec<f64>,
+    derivative: Vec<f64>,
+}
+
+impl StepWorkspace {
+    pub(crate) fn new(n: usize) -> Self {
+        Self {
+            evaluator: Workspace::default(),
+            accum: vec![0.0; n],
+            stage: vec![0.0; n],
+            derivative: vec![0.0; n],
+        }
+    }
 }
 
 /// Only the immutable model is shared. Each integration starts from these owned
@@ -62,7 +132,7 @@ impl Experiment {
         set(self.model.states(), &mut self.initials, name, value)
     }
 
-    fn evaluate(
+    pub(crate) fn evaluate(
         &self,
         time: f64,
         state: &[f64],
@@ -74,19 +144,34 @@ impl Experiment {
                 "nonfinite time or state evaluating RHS at t={time}"
             )));
         }
-        for (i, program) in self.model.equations.iter().enumerate() {
-            out[i] = work
-                .evaluate(program, time, state, &self.parameters)
-                .ok_or_else(|| {
-                    Error::new(format!(
-                        "nonfinite expression in equation '{}' at t={time}",
-                        self.model.states()[i]
-                    ))
-                })?;
-        }
-        Ok(())
+        self.model
+            .evaluate_rhs(time, state, &self.parameters, out, work)
     }
 
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
+    /// Auxiliary columns at an arbitrary finite state in model declaration order.
+    pub fn auxiliaries_at(&self, time: f64, state: &[f64]) -> Result<Vec<f64>, Error> {
+        if state.len() != self.initials.len()
+            || !time.is_finite()
+            || state.iter().any(|x| !x.is_finite())
+        {
+            return Err(Error::new(
+                "invalid time or state for auxiliary observations",
+            ));
+        }
+        let mut values = vec![0.0; self.model.auxiliaries().len()];
+        self.model.evaluate_aux(
+            time,
+            state,
+            &self.parameters,
+            &mut values,
+            &mut Workspace::default(),
+        )?;
+        Ok(values)
+    }
     /// Evaluate into caller-owned storage. On failure discard the output buffer.
     pub fn rhs_into(&self, time: f64, state: &[f64], out: &mut [f64]) -> Result<(), Error> {
         if state.len() != self.initials.len() || out.len() != state.len() {
@@ -103,100 +188,277 @@ impl Experiment {
         Ok(out)
     }
 
-    /// A successful run returns exactly steps + 1 complete samples. Cancellation and
-    /// numerical failures discard partial output and leave the experiment reusable.
+    /// Cycle-I convenience interface: forward steps, complete output or error.
+    /// Use run_steps to retain a valid prefix and its termination category.
     pub fn integrate(
         &self,
         dt: f64,
         steps: usize,
         cancelled: &AtomicBool,
     ) -> Result<Trajectory, Error> {
-        let n = self.initials.len();
-        let settings = self.model.settings();
-        if !(dt.is_finite() && dt > 0.0) {
-            return Err(Error::new("forward RK4 requires a finite positive dt"));
+        if !dt.is_finite() || dt <= 0.0 {
+            return Err(Error::new("forward integration requires positive dt"));
         }
-        if steps > MAX_STEPS
-            || steps + 1 > settings.maxstor
-            || steps + 1 > MAX_OUTPUT_VALUES / (n + 1)
-            || 4 * steps as u64 * self.model.instructions_per_rhs as u64 > MAX_INSTRUCTIONS
-        {
+        let mut settings = self.model.settings();
+        settings.dt = dt;
+        let result = self.run_steps(settings, steps, cancelled)?;
+        if result.termination != Termination::Completed {
             return Err(Error::new(
-                "integration exceeds step, maxstor, output or work limit",
+                result
+                    .message
+                    .unwrap_or_else(|| "incomplete integration".into()),
             ));
         }
-        if cancelled.load(Ordering::Relaxed) {
-            return Err(Error::new("integration cancelled before step 1"));
-        }
-        let check_sample = |state: &[f64], step, time| {
-            if let Some(i) = state
-                .iter()
-                .position(|v| !v.is_finite() || v.abs() > settings.bound)
-            {
-                Err(Error::new(format!(
-                    "nonfinite or out-of-bound state '{}' at step {step}, t={time}",
-                    self.model.states()[i]
-                )))
-            } else {
-                Ok(())
-            }
-        };
-        let mut time = settings.t0;
-        let mut state = self.initials.clone();
-        check_sample(&state, 0, time)?;
-        let mut times = Vec::with_capacity(steps + 1);
-        let mut values = Vec::with_capacity((steps + 1) * n);
-        times.push(time);
-        values.extend_from_slice(&state);
-        let mut work = Workspace::default();
-        let mut accum = vec![0.0; n];
-        let mut stage = vec![0.0; n];
-        let mut derivative = vec![0.0; n];
+        Ok(result.trajectory)
+    }
 
-        for step in 1..=steps {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err(Error::new(format!(
-                    "integration cancelled before step {step}"
-                )));
-            }
-            let midpoint = time + 0.5 * dt;
-            let next_time = time + dt;
-            if !next_time.is_finite() || next_time <= time {
-                return Err(Error::new(format!(
-                    "time cannot advance at step {step}, t={time}"
-                )));
-            }
-            // Bard Ermentrout's one_step_rk4 in engine/xppaut/odesol2.c.
-            // Preserve the accumulation order and the placement of the factors of 1/2.
-            self.evaluate(time, &state, &mut derivative, &mut work)?;
-            for i in 0..n {
-                accum[i] = state[i] + dt * derivative[i] / 6.0;
-                stage[i] = state[i] + dt * derivative[i] * 0.5;
-            }
-            self.evaluate(midpoint, &stage, &mut derivative, &mut work)?;
-            for i in 0..n {
-                accum[i] += dt * derivative[i] / 3.0;
-                stage[i] = state[i] + 0.5 * dt * derivative[i];
-            }
-            self.evaluate(midpoint, &stage, &mut derivative, &mut work)?;
-            for i in 0..n {
-                accum[i] += dt * derivative[i] / 3.0;
-                stage[i] = state[i] + dt * derivative[i];
-            }
-            self.evaluate(next_time, &stage, &mut derivative, &mut work)?;
-            for i in 0..n {
-                state[i] = accum[i] + dt * derivative[i] / 6.0;
-            }
-            check_sample(&state, step, next_time)?;
-            time = next_time;
-            times.push(time);
-            values.extend_from_slice(&state);
+    /// Run for model TOTAL. XPPAUT floors TOTAL/abs(DT) with a 0.1-step
+    /// allowance and advances whole NOUT groups. The achieved time may differ
+    /// from the requested endpoint. Maps count iterations and use unit steps.
+    pub fn run(&self, settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
+        self.validate_settings(settings)?;
+        let magnitude = settings.dt.abs();
+        let count = if settings.method == Method::Discrete {
+            settings.total.floor()
+        } else {
+            ((settings.total + magnitude * 0.1) / magnitude).floor()
+        };
+        if !count.is_finite() || count > MAX_STEPS as f64 {
+            return Err(Error::new("integration exceeds step limit"));
         }
-        Ok(Trajectory {
-            times,
-            values,
-            steps,
-            rhs_evaluations: steps * 4,
-        })
+        let steps = (count as usize)
+            .div_ceil(settings.nout)
+            .checked_mul(settings.nout)
+            .ok_or_else(|| Error::new("output grid exceeds step limit"))?;
+        let requested_end = settings.t0 + settings.total.copysign(settings.dt);
+        self.run_grid(settings, steps, requested_end, cancelled)
+    }
+
+    /// Run exactly this many internal steps. Observations follow the NOUT
+    /// grid and absolute TRANS threshold, including when time runs backwards.
+    pub fn run_steps(
+        &self,
+        settings: Settings,
+        steps: usize,
+        cancelled: &AtomicBool,
+    ) -> Result<RunOutcome, Error> {
+        self.validate_settings(settings)?;
+        let dt = if settings.method == Method::Discrete {
+            settings.dt.signum()
+        } else {
+            settings.dt
+        };
+        self.run_grid(settings, steps, settings.t0 + dt * steps as f64, cancelled)
+    }
+
+    pub(crate) fn validate_settings(&self, s: Settings) -> Result<(), Error> {
+        if !s.dt.is_finite()
+            || s.dt == 0.0
+            || !s.t0.is_finite()
+            || !s.total.is_finite()
+            || s.total < 0.0
+            || !s.trans.is_finite()
+            || s.trans < 0.0
+            || !s.bound.is_finite()
+            || s.bound <= 0.0
+            || s.nout == 0
+            || s.maxstor == 0
+        {
+            return Err(Error::new("invalid integration settings"));
+        }
+        if (s.method == Method::Discrete) != (self.model.settings().method == Method::Discrete) {
+            return Err(Error::new("cannot change between map and ODE semantics"));
+        }
+        Ok(())
+    }
+
+    fn run_grid(
+        &self,
+        settings: Settings,
+        steps: usize,
+        requested_end: f64,
+        cancelled: &AtomicBool,
+    ) -> Result<RunOutcome, Error> {
+        let n = self.initials.len();
+        let a = self.model.auxiliaries().len();
+        let stages = match settings.method {
+            Method::Rk4 => 4,
+            Method::ModifiedEuler => 2,
+            _ => 1,
+        };
+        if steps > MAX_STEPS || !requested_end.is_finite() {
+            return Err(Error::new("integration exceeds step or time limit"));
+        }
+        let grid_rows = steps / settings.nout + 1;
+        let capacity = grid_rows.min(settings.maxstor);
+        let work = (steps as u64) * (stages as u64) * (self.model.instructions_per_rhs as u64)
+            + ((grid_rows + 1) as u64) * (self.model.instructions_per_aux as u64);
+        if capacity > MAX_OUTPUT_VALUES / (n + a + 1) || work > MAX_INSTRUCTIONS {
+            return Err(Error::new("integration exceeds output or work limit"));
+        }
+        let mut result = RunOutcome {
+            trajectory: Trajectory {
+                times: Vec::with_capacity(capacity),
+                values: Vec::with_capacity(capacity * n),
+                auxiliary_values: Vec::with_capacity(capacity * a),
+                steps: 0,
+                rhs_evaluations: 0,
+            },
+            termination: Termination::Completed,
+            message: None,
+            requested_end,
+            solver_time: settings.t0,
+        };
+        let dt = if settings.method == Method::Discrete {
+            settings.dt.signum()
+        } else {
+            settings.dt
+        };
+        let mut state = self.initials.clone();
+        let mut workspace = StepWorkspace::new(n);
+        let mut aux = vec![0.0; a];
+        for step in 0..=steps {
+            if cancelled.load(Ordering::Relaxed) {
+                result.stop(
+                    Termination::Cancelled,
+                    format!(
+                        "integration cancelled after {} steps",
+                        result.trajectory.steps
+                    ),
+                );
+                break;
+            }
+            if step > 0 {
+                let time = result.solver_time;
+                let next = time + dt;
+                if !next.is_finite() || next == time {
+                    result.stop(
+                        Termination::NumericalFailure,
+                        format!("time cannot advance at step {step}, t={time}"),
+                    );
+                    break;
+                }
+                if let Err(e) = self.advance(
+                    settings.method,
+                    time,
+                    dt,
+                    &mut state,
+                    &mut workspace,
+                    &mut result.trajectory.rhs_evaluations,
+                ) {
+                    result.stop(Termination::NumericalFailure, e.to_string());
+                    break;
+                }
+                result.trajectory.steps = step;
+                result.solver_time = next;
+            }
+            if !step.is_multiple_of(settings.nout) {
+                continue;
+            }
+            let time = result.solver_time;
+            if a > 0 {
+                if let Err(e) = self.model.evaluate_aux(
+                    time,
+                    &state,
+                    &self.parameters,
+                    &mut aux,
+                    &mut workspace.evaluator,
+                ) {
+                    result.stop(Termination::NumericalFailure, e.to_string());
+                    break;
+                }
+            }
+            let invalid = state
+                .iter()
+                .chain(&aux)
+                .position(|v| !v.is_finite() || v.abs() > settings.bound);
+            if let Some(i) = invalid {
+                let (name, value) = if i < n {
+                    (&self.model.states()[i], state[i])
+                } else {
+                    (&self.model.auxiliaries()[i - n], aux[i - n])
+                };
+                let cause = if value.is_finite() {
+                    Termination::Bound
+                } else {
+                    Termination::NumericalFailure
+                };
+                result.stop(
+                    cause,
+                    format!("nonfinite or out-of-bound column '{name}' at step {step}, t={time}"),
+                );
+                break;
+            }
+            if time.abs() < settings.trans {
+                continue;
+            }
+            if result.trajectory.times.len() == settings.maxstor {
+                result.stop(
+                    Termination::StorageLimit,
+                    format!("maxstor reached at t={time}"),
+                );
+                break;
+            }
+            result.trajectory.times.push(time);
+            result.trajectory.values.extend_from_slice(&state);
+            result.trajectory.auxiliary_values.extend_from_slice(&aux);
+        }
+        Ok(result)
+    }
+
+    // Follow the arithmetic order in XPPAUT's one_step_* in odesol2.c.
+    pub(crate) fn advance(
+        &self,
+        method: Method,
+        time: f64,
+        dt: f64,
+        state: &mut [f64],
+        w: &mut StepWorkspace,
+        evaluations: &mut usize,
+    ) -> Result<(), Error> {
+        let mut rhs = |t: f64, y: &[f64], d: &mut [f64]| {
+            *evaluations += 1;
+            self.evaluate(t, y, d, &mut w.evaluator)
+        };
+        rhs(time, state, &mut w.derivative)?;
+
+        match method {
+            Method::Discrete => state.copy_from_slice(&w.derivative),
+            Method::Euler => {
+                for (y, &d) in state.iter_mut().zip(&w.derivative) {
+                    *y += dt * d;
+                }
+            }
+            Method::ModifiedEuler => {
+                for (i, &y) in state.iter().enumerate() {
+                    w.stage[i] = dt * w.derivative[i] + y;
+                }
+                rhs(time + dt, &w.stage, &mut w.derivative)?;
+                for (i, y) in state.iter_mut().enumerate() {
+                    *y = 0.5 * (*y + w.stage[i] + dt * w.derivative[i]);
+                }
+            }
+            Method::Rk4 => {
+                for (i, &y) in state.iter().enumerate() {
+                    w.accum[i] = y + dt * w.derivative[i] / 6.0;
+                    w.stage[i] = y + dt * w.derivative[i] * 0.5;
+                }
+                rhs(time + 0.5 * dt, &w.stage, &mut w.derivative)?;
+                for (i, &y) in state.iter().enumerate() {
+                    w.accum[i] += dt * w.derivative[i] / 3.0;
+                    w.stage[i] = y + 0.5 * dt * w.derivative[i];
+                }
+                rhs(time + 0.5 * dt, &w.stage, &mut w.derivative)?;
+                for (i, &y) in state.iter().enumerate() {
+                    w.accum[i] += dt * w.derivative[i] / 3.0;
+                    w.stage[i] = y + dt * w.derivative[i];
+                }
+                rhs(time + dt, &w.stage, &mut w.derivative)?;
+                for (i, y) in state.iter_mut().enumerate() {
+                    *y = w.accum[i] + dt * w.derivative[i] / 6.0;
+                }
+            }
+        }
+        Ok(())
     }
 }

@@ -93,17 +93,9 @@ fn sweep_keeps_input_order_and_isolates_failed_cases() {
 }
 
 #[test]
-fn invalid_overrides_and_precancelled_runs_return_no_trajectory() {
+fn invalid_overrides_return_no_trajectory() {
     let fixture = Fixture::new();
     for args in [
-        vec![
-            "--dt",
-            "0.1",
-            "--steps",
-            "4",
-            "--cancel-file",
-            fixture.0.to_str().unwrap(),
-        ],
         vec![
             "--dt", "0.1", "--steps", "4", "--param", "rate=1", "--param", "RATE=2",
         ],
@@ -117,4 +109,20 @@ fn invalid_overrides_and_precancelled_runs_return_no_trajectory() {
             .unwrap()
             .starts_with("{\"error\":"));
     }
+}
+
+#[test]
+fn precancelled_run_reports_zero_observations_and_its_backend() {
+    let source = Fixture::new();
+    let result = source.run(
+        "run",
+        &["--steps", "4", "--cancel-file", source.0.to_str().unwrap()],
+    );
+    assert!(!result.status.success());
+    assert_eq!(
+        std::str::from_utf8(&result.stdout).unwrap().trim(),
+        "time,x"
+    );
+    let report = std::str::from_utf8(&result.stderr).unwrap();
+    assert!(report.contains("\"status\":\"cancelled\"") && report.contains("\"rows\":0"));
 }

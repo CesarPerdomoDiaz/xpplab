@@ -1,0 +1,14 @@
+# x'=rate*x+t+1. The fixed terms are recalculated at each RK4 stage.
+# The function argument shadows a model parameter, including in the nested call.
+par rate=1
+number unit=1
+shifted(rate,delta)=scale(rate)+delta
+scale(arg)=arg*unit
+drive=shifted(rate*x,t)
+force=drive+1
+x'=force
+aux velocity=force
+aux check=if(x>0)then(mod(t,2))else(sqrt(-x))
+init x=1
+@ meth=rungekutta,dt=.0078125,total=1
+done

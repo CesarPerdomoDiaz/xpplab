@@ -28,6 +28,8 @@ fn sweep(model: Arc<Model>, first: usize, count: usize, check: bool) -> Result<V
     for i in first..first + count {
         let (key, value) = if n == 1 {
             ("rate", (i + 1) as f64 / 128.)
+        } else if n > 3 {
+            ("gain", 2. + (i + 1) as f64 / 8.)
         } else {
             ("r", 20. + (i + 1) as f64 / 8.)
         };
@@ -70,7 +72,7 @@ fn main() -> Result<()> {
     let count: usize = args[2].parse()?;
     let first: usize = args[3].parse()?;
     let workers: usize = args[4].parse()?;
-    if count == 0 || count > 1_000_000 || first > 1_000_000 || !(1..=4).contains(&workers) {
+    if count == 0 || count > 1_000_000 || first > 1_000_000 || !(1..=32).contains(&workers) {
         return Err("argument out of range".into());
     }
     let mut held = Vec::new();

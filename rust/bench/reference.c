@@ -51,8 +51,8 @@ static void sweep(xpp_instance *m, int n, int first, int count, int verify, uint
     if (!cols) fail("allocation failed");
     for (int j = 0; j < count; ++j) {
         int i = first + j;
-        const char *key = n == 1 ? "rate" : "r";
-        double value = n == 1 ? (i + 1) / 128.0 : 20.0 + (i + 1) / 8.0;
+        const char *key = n == 1 ? "rate" : n == 3 ? "r" : "gain";
+        double value = n == 1 ? (i + 1) / 128.0 : (n == 3 ? 20.0 : 2.0) + (i + 1) / 8.0;
         if (m->api.xppe_set_number(key, value) || m->api.xppe_run()) fail(m->api.xppe_error());
         if (m->api.xppe_rows() != ROWS) fail("unexpected trajectory length");
         if (verify) {
@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
     if (is_sweep || !strcmp(mode, "rhs")) {
         m = load(path);
         n = m->api.xppe_count(XPPE_VARIABLES);
-        if (n != 1 && n != 3) fail("expected the decay or Lorenz fixture");
+        if (n < 1 || n > 64) fail("expected at most 64 states");
         if (m->api.xppe_set_number("dt", 1.0 / STEPS) || m->api.xppe_set_number("total", 1))
             fail(m->api.xppe_error());
     }
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < count; ++i) xpp_instance_close(load(path));
         results[0] = (uint64_t)count;
     } else if (!strcmp(mode, "rhs")) {
-        double arg[3] = {0}, out[3], sum = 0;
+        double arg[64] = {0}, out[64], sum = 0;
         for (int i = 0; i < n; ++i)
             if (m->api.xppe_get(m->api.xppe_name(XPPE_VARIABLES, i), &arg[i]))
                 fail(m->api.xppe_error());

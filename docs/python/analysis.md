@@ -126,6 +126,11 @@ event, per unit of kick, in time units. XPPAUT normalises the adjoint so
 that its dot product with the vector field is 1. Divide by `prc.period` for
 the phase response in cycles.
 
+The FitzHugh–Nagumo study combines an aligned cycle and its adjoint to
+recover the transverse Floquet multiplier, right direction and dual
+response even in the strongly contracting regime. It includes a replay
+script and independent accuracy checks. [Transverse Floquet study](../development/upstream-qualification.md#fitzhughnagumo-transverse-floquet-resolution)
+
 In the figure, Morris-Lecar near a saddle-node on an invariant circle
 (SNIC) has a type I PRC: kicks only advance it. Near a Hopf bifurcation it
 has a type II PRC: early kicks delay it.

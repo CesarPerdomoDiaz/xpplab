@@ -120,7 +120,7 @@ GUI. Those stock experiments used a standalone driver. The [development API 29 s
 | Full Lyapunov spectrum | A five-dimensional linear system has ordered rates `(.25,0,−.5,−1,−2)`. At both QR intervals (0.25 and 1), increasing the measurement time from 40 to 160 reduced the maximum rate error from about 1.03e−6 to 2.57e−7 after a 20-unit transient. Two phase-coupled oscillators gave `(0,−0.8)`. The Lorenz flow at (10,28,8/3) gave finite-time rates near (0.89,0,−14.55) in one Windows run. The analytic divergence is −41/3. Checks cover ordering, the finite-time Lorenz leading-rate range and the full-spectrum sum. |
 | Hopf criticality | For `z′=(α+2i)z+c zabs(z)²−zabs(z)⁴` at α=0, unit-norm q and the Hermitian pairing ⟨p,q⟩=1 give `l₁=2c/ω=c`. The estimates at `c=−1,0,+1` were −1.0000045, −4.50e−6 and +0.9999955 with frequency 2. The residual at the generalized Hopf quantifies the finite-difference bias. A reliable general-purpose generalized-Hopf classifier must account for derivative error near zero. |
 | Phase and amplitude | The radial clock has period π, transverse exponent −0.5 and multiplier exp(−π/2). Its time-phase adjoint is `(−y,x)/2`; the radial Floquet direction and dual normalization also agree. With isotropic diffusion the predicted second-order phase-difference term vanishes. For x-only diffusion at ε=0.02 the full transverse monodromy gives −0.0199938657. First-order error is 6.13e−6 and second-order error is 1.95e−8. This measures the local in-phase rate for that coupling. |
-| Other oscillators | The tagged first-order response against the XPP Lab first-order interaction curve differs by at most 0.00177 on van der Pol and 0.00157 on FitzHugh–Nagumo in the Windows run. Independent DOP853 crossings verify the two periods. Upstream obtained an isostable for van der Pol and skipped it for FitzHugh–Nagumo because the dominant transverse multiplier was numerically zero. The radial second-order accuracy result does not extend to an oscillator where this mode is unresolved. |
+| Other oscillators | The tagged first-order response against the XPP Lab first-order interaction curve differs by at most 0.00177 on van der Pol and 0.00157 on FitzHugh–Nagumo in the Windows run. Independent DOP853 crossings verify the periods. The tagged solver skips a transverse multiplier of magnitude below 1e−10. The planar study below resolves the classic FitzHugh–Nagumo multiplier and both of its moving directions. |
 | Delay equilibrium | For `x′=−k x(t−1)`, the characteristic roots are the branches of `W(−k)`. The four rightmost computed roots agree with four SciPy Lambert W branches to 1e−8 at `k/(π/2)=0.9,1,1.1`. The Hopf roots are ±iπ/2. The computed unstable counts are 0,0,2 using upstream's positive-real-part threshold. The method approximates a finite rightmost subset of an infinite spectrum. |
 | Delay periodic continuation | The genuine delayed oscillator `z′=(a+2.2i−abs(z)²)z+0.2z(t−π/4)` has the exact rotating wave `sqrt(a) exp(2it)`. Pseudo-arclength continuation with degree 3 followed `a=0.6…0.8`. Refining from 12 to 24 intervals reduced the maximum radius error from 1.56e−5 to 9.26e−7. In rotating coordinates the characteristic equation is `λ(λ+2a)+0.04(exp(−λπ/4)−1)²=0`. At the endpoint its nontrivial real root predicts multiplier 0.00983100165; the refined numerical value is 0.00983100063. This covers one branch and one transverse multiplier. Delay branch switching and general delay spectra need separate controls. |
 
@@ -128,6 +128,66 @@ The independent scientific checks use NumPy and SciPy. Their raw tables,
 measurement grids, tolerances, operating system, binary hashes and exact
 compiler commands accompany each qualification run. The Python check uses
 the freshly built public XPP Lab API for the first-order phase comparison.
+
+### FitzHugh–Nagumo transverse Floquet resolution
+
+For an autonomous planar periodic orbit, one Floquet multiplier is one.
+Liouville's formula then gives the other multiplier directly. For the
+shipped model `v'=v-v³/3-w+I`, `w'=eps*(v+a-b*w)`, integrate
+$\log\mu=\int_0^T(1-v^2-\mathrm{eps}\,b)\,dt$ over one period. The study
+uses three successively finer XPP Lab RK4 grids and the existing
+`Model.limit_cycle` and `Model.adjoint` interfaces. It exports the
+time-dependent transverse Floquet direction and its dual in voltage and
+recovery coordinates. Run the study from a source checkout with
+`python examples/studies/fhn-floquet/fhn_floquet.py --out meshes.json --modes modes`.
+[Study script](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/examples/studies/fhn-floquet/fhn_floquet.py) ·
+[Tagged isostable selection](https://github.com/Ermentrout/xppaut/blob/497bf97671fed6fcee85ba1f425bda145dc61f5c/phase_red.c)
+
+| FHN regime | Period | Reference multiplier | Transverse exponent | Fine-grid error in log multiplier |
+| --- | ---: | ---: | ---: | ---: |
+| Weak, `eps=25, a=b=I=0` | 1.25977534 | 0.282826994 | −1.00249612 | 1.2e−8 |
+| Moderate, `eps=.2` | 21.18721970 | 4.5699501e−7 | −0.68902827 | 6.4e−7 |
+| Classic, `eps=.08` | 39.47441498 | 2.2994790e−17 | −0.97053405 | 2.5e−7 |
+| Strong relaxation, `eps=.04` | 67.95077492 | 2.8622980e−34 | −1.13665030 | 2.6e−7 |
+
+The last three regimes use `a=.7, b=.8, I=.5`. Rescaling time in the weak
+case gives the van der Pol equation with nonlinearity 0.2. The independent
+reference detects upward voltage crossings with DOP853 and integrates the
+two-column variational system on 32 and 64 short subintervals. Summing
+their log determinants avoids extracting a tiny eigenvalue from an almost
+rank-one period matrix. The compact report includes the direct matrix
+estimate, both numerical refinement differences and the independent
+residual. These differences describe measured sensitivity at the stated
+resolutions.
+
+Let $S(v,w)=(-w,v)$, $Z$ be the time-phase adjoint and
+$\kappa=\log(\mu)/T$. The right mode is proportional to
+$\exp(\int_0^t(\mathrm{div}\,f-\kappa)ds)SZ$. Its maximum Euclidean
+norm is one. The dual $I$ is proportional to $Sf$ with $I^TR=1$. The
+common sign of the modes is arbitrary. Comparing their transport across
+64 intervals with independently integrated tangent maps gave maximum
+relative residuals below 3.2e−5 over these four controls. Raw mode samples
+accompany the full workflow artifact.
+
+For two identical oscillators with voltage-only diffusive coupling at
+strengths 0.01, 0.02 and 0.04, the tagged second-order in-phase decay rate
+had less than one fifth of the first-order error in the weak and moderate
+cases. At strength 0.02, the weak errors were 2.15e−6 and 1.61e−7. The
+moderate errors were 2.63e−4 and 2.07e−6. Their reference is the full
+antisymmetric variational dynamics. The tagged second-order calculation
+continues to skip the classic and strong-relaxation cases. Obtaining the
+transverse modes alone does not establish the needed phase-response
+correction in those regimes.
+
+The detuned comparison is experimental. It scales the second oscillator's
+intrinsic vector field by $1\pm0.0005$ at coupling 0.02 and measures the
+locked lag between rising voltage sections in cycles. At positive
+detuning the weak first- and second-order predictions were 0.0199943
+and 0.0199922 against 0.0199911 observed. With moderate damping they
+were 0.0014555 and 0.0014797 against 0.0014183. The second-order
+correction increased the moderate section-lag error for both detuning
+signs. Section lags and reduced phase differ under coupling, so the
+zero-detuning improvement in local decay rate has a narrower scope.
 
 ## Patch inventory and adoption boundary
 

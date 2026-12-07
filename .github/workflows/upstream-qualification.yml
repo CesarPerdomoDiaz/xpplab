@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/upstream-qualification.yml'
+      - 'examples/studies/fhn-floquet/**'
       - 'tests/upstream/**'
 
 permissions:
@@ -111,6 +112,7 @@ jobs:
           export XPPLAB_ENGINE=$(find "$PWD/build/embedded/engine" -maxdepth 1 \( -name 'libxppe.so' -o -name 'libxppe.dylib' \) | head -1)
           PYTHONPATH=python/src python tests/upstream/verify_science.py build/science/scientific.txt
           cp build/science/{scientific.txt,science-comparison.json} build/evidence/
+          cp -r build/science/fhn-modes build/evidence/
       - name: Independent Windows scientific controls
         if: runner.os == 'Windows'
         shell: msys2 {0}
@@ -118,6 +120,7 @@ jobs:
           python tests/upstream/build_probe.py --source build/stock842 --objects build/win842 --out build/science
           XPPLAB_ENGINE="$(cygpath -aw build/embedded/engine/libxppe.dll)" PYTHONPATH=python/src python tests/upstream/verify_science.py build/science/scientific.txt
           cp build/science/{scientific.txt,science-comparison.json} build/evidence/
+          cp -r build/science/fhn-modes build/evidence/
       - if: always()
         uses: actions/upload-artifact@v7
         with:

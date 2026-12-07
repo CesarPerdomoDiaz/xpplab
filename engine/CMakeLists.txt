@@ -41,6 +41,7 @@ set(XPPAUT_SOURCES
     xppaut/d_sign.c
     xppaut/dae_fun.c
     xppaut/del_stab.c
+    xppaut/del_spec.c
     xppaut/delay_handle.c
     xppaut/dense.c
     xppaut/derived.c

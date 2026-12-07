@@ -20,7 +20,8 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 29
+API_VERSION = 30
+_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30}
 
 OK = 0
 ERR_STATE = -1
@@ -313,6 +314,10 @@ _SIGNATURES = {
     "xppe_lyapunov_integrate": ([ctypes.c_double,
                                  ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
     "xppe_lyapunov_spectrum": ([ctypes.c_double] * 4, ctypes.c_int),
+    "xppe_delay_roots": ([ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_double),
+                          ctypes.POINTER(ctypes.c_double), ctypes.c_int, ctypes.c_int,
+                          ctypes.POINTER(ctypes.c_double)] + [ctypes.POINTER(ctypes.c_int)] * 3,
+                         ctypes.c_int),
     "xppe_adjoint": ([ctypes.c_int, ctypes.c_double], ctypes.c_int),
     "xppe_hfunction": ([ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)],
                        ctypes.c_int),
@@ -424,15 +429,25 @@ class Engine:
         self.workdir = self._tmpdir / "work"
         self.workdir.mkdir()
         self._lib = ctypes.CDLL(str(self._path))
-        for name, (args, res) in _SIGNATURES.items():
-            fn = getattr(self._lib, name)
-            fn.argtypes = args
-            fn.restype = res
-        if self._lib.xppe_api_version() != API_VERSION:
-            raise EngineError("engine library has an incompatible API version")
         self.cwd: Path | None = None
         self._closed = False
         self._batch = 0
+        try:
+            self.api_version = self._lib.xppe_api_version()
+            if not 28 <= self.api_version <= API_VERSION:
+                raise EngineError("engine library has an incompatible API version")
+            for name, (args, res) in _SIGNATURES.items():
+                if self.api_version < _ADDED_IN.get(name, 28):
+                    continue
+                fn = getattr(self._lib, name)
+                fn.argtypes = args
+                fn.restype = res
+        except AttributeError as exc:
+            self.close()
+            raise EngineError(f"engine library lacks a required API symbol: {exc}") from exc
+        except EngineError:
+            self.close()
+            raise
 
     # -- plumbing ---------------------------------------------------------
 
@@ -456,6 +471,9 @@ class Engine:
         raise EngineError on failure."""
         if self._closed:
             raise EngineError("this model has been closed")
+        if self.api_version < _ADDED_IN.get(name, 28):
+            raise EngineError(f"{name} requires engine API {_ADDED_IN[name]} or later "
+                              f"(loaded API {self.api_version})")
         fn = getattr(self._lib, name)
         with _process_lock:
             if self._batch:

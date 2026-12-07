@@ -17,6 +17,7 @@ LOCAL_PATCHES = {
     "AUTO and spectrum ownership": ["autevd.c", "autlib1.c", "autlib5.c",
                                     "auto_nox.c", "diagram.c", "gogoauto.c", "xAuto.h"],
     "solver lifetime and history": ["cv2.c", "integrate.c", "simplenet.c", "volterra2.c"],
+    "delay equilibrium analysis": ["del_spec.c", "del_stab.h"],
     "parser, UTF-8 paths and external callbacks": ["form_ode.c", "load_eqn.c", "extra.c", "extra.h"],
     "dialog and log adapters": ["dialog_box.c", "ggets.c", "main.c", "pop_list.c", "rubber.c"],
     "event API and model state": ["flags.c"],

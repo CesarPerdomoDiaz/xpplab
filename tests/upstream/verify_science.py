@@ -117,10 +117,18 @@ def check(path):
         assert abs(period-native_period) < .02 and error < .03
         report[name] = dict(stock_period=period, embedded_period=native_period, max_h_difference=error,
                             isostable=int(iso), skip_reason=int(reason), has_B=int(has_b))
+    delay_results = {}
     for i, count, refined, j, re, im in groups["delay"]:
         i, j = int(i), int(j)
         root = complex(float(re), float(im))
         k = np.pi/2*i/10
+        if i not in delay_results:
+            delay_results[i] = xs.delay_spectrum([[0]], [1], [[[-k]]], count=4, mesh=40)
+        computed = delay_results[i]
+        assert min(abs(computed.roots-root)) < 1e-9
+        assert computed.positive_candidates == int(count)
+        assert np.all(computed.polished) and np.max(computed.residuals) < 1e-10
+        assert np.max(computed.mesh_change) < 1e-9
         branches = [lambertw(-k, b) for b in (-2, -1, 0, 1)]
         assert min(abs(root-w) for w in branches) < 1e-8
         assert abs(root+k*np.exp(-root)) < 1e-8
@@ -128,6 +136,11 @@ def check(path):
         if j < 2 and i == 10:
             assert abs(root.real) < 1e-8 and abs(abs(root.imag)-np.pi/2) < 1e-8
     assert len(groups["delay"]) == 12 and len(groups["oscillator"]) == 2
+    report["delay_equilibrium_roots"] = {
+        str(i/10): {"roots": [[z.real, z.imag] for z in result.roots],
+                    "residuals": result.residuals.tolist(), "mesh_change": result.mesh_change.tolist(),
+                    "positive_candidates": result.positive_candidates}
+        for i, result in delay_results.items()}
     wave_errors = {}
     for mesh in (12, 24):
         points = np.array([r[1:] for r in groups["delaycycle"] if int(r[0]) == mesh], dtype=float)

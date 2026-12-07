@@ -16,6 +16,7 @@ from .animation import Animation
 from .auto import Diagram, Point
 from .builder import ModelBuilder
 from .control import LQR, Linearization, RootLocus
+from .delay import DelaySpectrum, delay_spectrum
 from .sensitivity import Sensitivity
 from .docs import doc
 from .examples import example
@@ -26,7 +27,7 @@ from .sbml import import_model
 from . import app  # xs.app.connect(): drive the running desktop app
 
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium", "EquilibriumList", "Linearization",
-           "LQR", "RootLocus",
+           "LQR", "RootLocus", "DelaySpectrum", "delay_spectrum",
            "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder",
            "EngineError", "METHODS", "load", "import_model", "example", "doc", "find_engine_library", "app",
            "__version__"]

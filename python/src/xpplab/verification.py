@@ -1,5 +1,7 @@
 """Step, tolerance and method comparisons on ordinary physical-time output."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 from os import PathLike
 

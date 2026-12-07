@@ -18,7 +18,10 @@ negative-time history. Changing it defines a different problem. The
 give the reference settings, validity intervals and platform-dependent Gear outcomes.
 
 Runtime changes to the integration step and maximum delay now resize the
-physical history ring. For a manufactured ramp with delay 0.75, changing the
+physical history ring. An invalid replacement grid preserves the previous
+step, maximum delay and history, including when a named preset requests
+the change. Other assignments in the preset take effect in source order.
+For a manufactured ramp with delay 0.75, changing the
 step from 0.25 to 0.0625 gives the exact value 1.25 at time 2. The previous
 runtime path returned 1.875. The regression compares every sample with a
 freshly loaded grid and tests the exact ramp once the delayed state is at

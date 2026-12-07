@@ -47,7 +47,6 @@ extern INTERN_SET intern_set[];
 void do_main(int argc, char **argv);
 void do_intern_set(char *name, char *value);
 void extract_internset(int j);
-void chk_delay(void);
 void redo_stuff(void);
 int reallocstor(int ncol, int nrow);
 int get_val(char *name, double *value);
@@ -356,8 +355,26 @@ static int numeric_option(const char *n) {
   return 0;
 }
 
+/* Delay lookup uses DELAY / |DT| samples. Keep the current history and its
+   options until a replacement grid is available. */
+static int resize_delay_history(double old_dt, double old_delay) {
+  extern int INFLAG;
+  if (DELAY > 0) {
+    if (!alloc_delay(DELAY)) {
+      DELTA_T = old_dt;
+      DELAY = old_delay;
+      xppe_set_error("could not resize the delayed history for these settings", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  } else {
+    free_delay();
+  }
+  INFLAG = 0;
+  return XPPE_OK;
+}
+
 int xppe_set(const char *name, const char *value) {
-  extern int METHOD, INFLAG;
+  extern int METHOD;
   char n[256], v[256], *end;
   int rc, method = METHOD, is_meth;
   double old_dt = DELTA_T, old_delay = DELAY;
@@ -405,25 +422,12 @@ int xppe_set(const char *name, const char *value) {
     METHOD = method; /* no method has that first letter */
   else
     is_meth = 0;
-  /* The delay ring stores DELAY / |DT| samples. Its lookup uses the
-     current step even when the ring was allocated for an older grid. */
-  if (DELAY != old_delay || (DELAY > 0 && fabs(DELTA_T) != fabs(old_dt))) {
-    if (DELAY > 0 && !alloc_delay(DELAY)) {
-      DELTA_T = old_dt;
-      DELAY = old_delay;
-      rc = XPPE_ERR_RANGE;
-    } else {
-      if (DELAY <= 0) free_delay();
-      INFLAG = 0;
-    }
-  }
+  if (DELAY != old_delay || (DELAY > 0 && fabs(DELTA_T) != fabs(old_dt)))
+    rc = resize_delay_history(old_dt, old_delay);
   redo_stuff();
   XPPE_GUARD_END;
   xppe_end_call();
-  if (rc != XPPE_OK) {
-    xppe_set_error("could not resize the delayed history for these settings", NULL);
-    return rc;
-  }
+  if (rc != XPPE_OK) return rc;
   /* A name that is no variable, parameter or option reaches XPPAUT's
      set_option(), which only prints that it does not know it and changes
      nothing: say so instead. */
@@ -455,14 +459,17 @@ int xppe_apply_set(const char *set_name) {
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   for (i = 0; i < Nintern_set; i++)
     if (xppe_same_name(set_name, intern_set[i].name)) {
+      double old_dt = DELTA_T, old_delay = DELAY;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
       extract_internset(i);
-      chk_delay();
+      /* XPPAUT resets the history when a preset is applied to a delay model. */
+      if (DELAY > 0 || DELAY != old_delay)
+        rc = resize_delay_history(old_dt, old_delay);
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
-      return XPPE_OK;
+      return rc;
     }
   xppe_set_error("no set named %s", set_name);
   return XPPE_ERR_NAME;

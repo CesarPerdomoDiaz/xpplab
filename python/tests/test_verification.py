@@ -46,3 +46,20 @@ def test_delay_refinement_and_changed_horizon_match_the_exact_history():
             model.set(dt=0)
         assert model.get("DT") == 0.125
         np.testing.assert_array_equal(model.run()["PAST"], sol["PAST"])
+
+
+def test_delay_preset_keeps_previous_grid_on_rejection():
+    source = ("x(0)=t\nx'=1\naux past=delay(x,lag)\npar lag=.75\n"
+              "set refine {dt=.0625}\nset invalid {delay=2,dt=0}\n"
+              "@ delay=1,dt=.25,total=2\ndone\n")
+    with xs.Model.from_text(source) as model:
+        model.apply_set("refine")
+        original = model.run()
+        assert original["PAST"][-1] == 1.25
+        with pytest.raises(xs.EngineError, match="history"):
+            model.apply_set("invalid")
+        assert (model.get("DT"), model.get("DELAY")) == (0.0625, 1)
+        # The previous solution can still seed an initial condition.
+        model.ic_last()
+        assert model.get("X") == 2
+        np.testing.assert_array_equal(model.run(x=0)["PAST"], original["PAST"])

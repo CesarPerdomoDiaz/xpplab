@@ -156,7 +156,9 @@ jobs:
       - run: |
           cmake -S . -B build -G Ninja -DXPPS_BUILD_TESTS=OFF -DXPPS_FETCH_SDL3=ON \
                 -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          cmake --build build --target xpplab-data
+          cmake --build build --target xpplab-batch
+      - name: Verify native Gillespie events through the Linux batch frontend
+        run: python3 tests/gillespie_check.py build/app/xpplab-batch
       - name: The app starts under a virtual display and renders
         run: |
           cd build/app

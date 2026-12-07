@@ -11,7 +11,7 @@ import io
 import json
 import os
 import sys
-from typing import Annotated, Any, Dict, List, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import Field
 
@@ -24,6 +24,8 @@ except ImportError:  # mcp 1.x
 
 from .. import __version__
 from .session import Session, ToolError, describe_file, doc_path, examples_dir
+
+Backend = Annotated[Literal["c", "rust"], Field(description="Numerical backend. C is the default; Rust runs the experimental native model subset.")]
 
 INSTRUCTIONS = """\
 XPP Lab runs XPPAUT's integrators and its AUTO continuation on .ode model
@@ -135,11 +137,11 @@ def create_server(session: Optional[Session] = None):
         return call("check_model", model=model)
 
     @tool
-    def describe_model(model: ModelArg) -> str:
+    def describe_model(model: ModelArg, backend: Backend = "c") -> str:
         """Variables with their initial conditions, parameters with their
         defaults, auxiliary columns, named parameter sets, the numerical
         options (total, dt, method, ...) and AUTO's main settings."""
-        return call("describe_model", model=model)
+        return call("describe_model", model=model, backend=backend)
 
     @tool
     def find_examples(
@@ -192,14 +194,15 @@ def create_server(session: Optional[Session] = None):
             points: Annotated[int, Field(description=(
                 "Also return this many evenly spaced samples of each column "
                 "inline (0 = none, at most 2000). The CSV always has every point."))] = 0,
+            backend: Backend = "c",
     ) -> str:
-        """Integrate the model once with XPPAUT's integrator. Returns min, max,
+        """Integrate with the selected C or experimental Rust backend. Returns min, max,
         mean and final value of each column, what the run does in the end
         (steady state, periodic with its period, damped oscillation, not
         settled), warnings (blow-up, early stop), and the CSV file of the
         whole run."""
         return call("simulate", model=model, values=values,
-                    parameter_set=parameter_set, columns=columns, points=points)
+                    parameter_set=parameter_set, columns=columns, points=points, backend=backend)
 
     @tool
     def ensemble(
@@ -221,12 +224,13 @@ def create_server(session: Optional[Session] = None):
             guesses: Annotated[Optional[List[Dict[str, float]]], Field(description=(
                 "More starting points for Newton's method, each a dict of "
                 "variable values (others keep their initial values)."))] = None,
+            backend: Backend = "c",
     ) -> str:
         """Equilibria by Newton's method from the initial conditions and from
         each guess, with the eigenvalues of the Jacobian, stability and type
         (stable node, unstable focus, saddle, ...). Duplicates are removed."""
         return call("equilibria", model=model, values=values,
-                    parameter_set=parameter_set, guesses=guesses)
+                    parameter_set=parameter_set, guesses=guesses, backend=backend)
 
     @tool
     def find_equilibria(

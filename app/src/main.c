@@ -22,6 +22,7 @@
  * The app lets Python connect (channel.c) unless --no-serve is given; a
  * screenshot or recording does so only with --serve.
  */
+#include "rust_experiment.h"
 #include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -364,6 +365,7 @@ int main(int argc, char **argv) {
     pyfetch_poll(&app);
     model_import_poll(&app);
     toolbox_poll(&app);
+    rust_experiment_poll(&app, false);
     update_check_poll();
     if (frame == 4)
       for (i = 0; i < nlater; i++) {
@@ -389,6 +391,7 @@ int main(int argc, char **argv) {
     if (scripted) ImGuiIO_AddMousePosEvent(igGetIO_Nil(), -FLT_MAX, -FLT_MAX);
     igNewFrame();
     ui_draw(&app);
+    rust_experiment_draw(&app);
     if (app.quit && !quit_reason) quit_reason = "a quit command or shortcut";
     igRender();
     SDL_SetRenderDrawColor(renderer, 30, 31, 34, 255);
@@ -440,6 +443,7 @@ int main(int argc, char **argv) {
   pyfetch_cancel(&app);
   model_import_stop();
   toolbox_stop();
+  rust_experiment_stop();
   update_check_cancel();
   pyconsole_stop(&app);
   channel_stop(&app);

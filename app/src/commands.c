@@ -1,5 +1,6 @@
 /* Commands typed in the command window. Toolbar buttons and XPPAUT's
    keyboard commands run through here too, so both always behave alike. */
+#include "rust_experiment.h"
 #include <ctype.h>
 #include <limits.h>
 #include <math.h>
@@ -1487,6 +1488,8 @@ void app_command(App *a, const char *line_in) {
     app_continue(a, w ? atof(w) : 0.0);
   } else if (!strcmp(cmd, "toolbox")) {
     toolbox_command(a, rest);
+  } else if (!strcmp(cmd, "rust")) {
+    rust_experiment_command(a, rest);
   } else if (!strcmp(cmd, "set")) {
     cmd_set(a, rest);
     if (a->needs_run) app_run_live(a);

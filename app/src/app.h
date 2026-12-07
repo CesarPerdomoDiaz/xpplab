@@ -802,6 +802,7 @@ bool app_write_mat(App *a, const char *path, int ncols, const char *const *names
                    const char *const *pnames, const double *pvalues);
 bool app_export_csv(App *a, const char *path);          /* the last run */
 bool app_write_table(App *a, const char *path, const Trajectory *t);
+bool app_write_csv_table(App *a, const char *path, const Trajectory *t, bool python_floats);
 bool app_export_auto_csv(App *a, const char *path);     /* the diagram's points */
 bool app_export_analysis_csv(App *a, const char *path); /* the Analysis result */
 bool app_export_range_csv(App *a, const char *path);    /* a measuring Range */

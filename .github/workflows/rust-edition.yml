@@ -84,7 +84,7 @@ jobs:
           engine = root/"build/c/engine"/lib
           env = dict(os.environ, XPPLAB_RUST_ENGINE=str(engine), XPPLAB_RUST_WORKER=str(root/"build/worker"/("xpplab-rust-worker"+ext)))
           subprocess.run(["cargo", "test", "--workspace", "--locked", "--offline", "--", "--include-ignored"], cwd=root/"rust", env=env, check=True)
-          subprocess.run([sys.executable, "rust/qualification/compare.py", "--engine", engine, "--rust", root/"rust/target/release"/("xpplab-rs"+ext)], check=True)
+          subprocess.run([sys.executable, "rust/qualification/compare.py", "--engine", engine, "--rust", root/"rust/target/release"/("xpplab-rs"+ext), "--shipped"], check=True)
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |

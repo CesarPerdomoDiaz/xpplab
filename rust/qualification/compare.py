@@ -94,7 +94,7 @@ def stock_rows(exe, model, directory):
         return np.loadtxt(Path(work) / "output.dat", ndmin=2)
 
 
-def qualify(rust, engine, stocks, path, tmp):
+def qualify(rust, engine, stocks, path, tmp, *, dt=DT, steps=STEPS, analytic=True):
     meta = json.loads(command([rust, "inspect", path]).stdout)
     with xpplab.load(path, engine_library=engine) as legacy:
         states = names(legacy.variables)
@@ -117,25 +117,26 @@ def qualify(rust, engine, stocks, path, tmp):
             np.testing.assert_allclose(rhs["rhs"], legacy.rhs(initial, t=offset), rtol=2e-15, atol=1e-15)
             for name in varied:
                 legacy.parameters[name] = meta["parameter_values"][0]
-        sol = legacy.run()
-        require(sol.diagnostics["status"] == "completed" and sol.diagnostics["solver_time"] == 1
+        sol = legacy.run(dt=dt, total=steps*dt)
+        end = meta["t0"] + steps*dt
+        require(sol.diagnostics["status"] == "completed" and sol.diagnostics["solver_time"] == end
                 and sol.diagnostics["method"] == "rungekutta", "C termination/settings")
         cref = np.column_stack([sol.t, *[sol[s] for s in states]])
-    run = command([rust, "run", path, "--dt", str(DT), "--steps", str(STEPS)])
+    run = command([rust, "run", path, "--dt", str(dt), "--steps", str(steps)])
     diag = json.loads(run.stderr)
-    require(diag["method"] == "rk4" and diag["rhs_evaluations"] == 4*STEPS and
-            diag["steps"] == STEPS and diag["rows"] == STEPS+1, "Rust step accounting")
+    require(diag["method"] == "rk4" and diag["rhs_evaluations"] == 4*steps and
+            diag["steps"] == steps and diag["rows"] == steps+1, "Rust step accounting")
     data = csv.reader(io.StringIO(run.stdout))
     require(names(next(data)) == ["time", *states], "trajectory columns")
     arr = np.array(list(data), dtype=np.float64)
-    require(arr.shape == cref.shape == (STEPS+1, len(states)+1), "trajectory dimensions")
+    require(arr.shape == cref.shape == (steps+1, len(states)+1), "trajectory dimensions")
     require(np.isfinite(arr).all() and np.isfinite(cref).all(), "nonfinite trajectory")
-    np.testing.assert_array_equal(arr[:, 0], np.arange(STEPS+1)*DT)
+    np.testing.assert_array_equal(arr[:, 0], meta["t0"] + np.arange(steps+1)*dt)
     # The C storage array is float even though the RK4 state and RHS are doubles.
     require(arr.astype("<f4").tobytes() == cref.astype("<f4").tobytes(), "stored binary32 mismatch")
     result = {"source_sha256": sha(path), "rows": len(arr), "states": len(states),
               "binary32_identical": True, "max_abs_vs_C_stored": float(np.max(np.abs(arr-cref)))}
-    analytical = exact(path.stem, arr[:, 0], arr[0, 1:])
+    analytical = exact(path.stem, arr[:, 0], arr[0, 1:]) if analytic else None
     if analytical is not None:
         error = float(np.max(np.abs(arr[:, 1:] - analytical)))
         require(error < 1e-9, f"{path.stem} closed-form error {error}")
@@ -150,12 +151,41 @@ def qualify(rust, engine, stocks, path, tmp):
     return result
 
 
+def shipped(rust, engine, tmp):
+    """Keep accepted files as regressions; exercise newly accepted files automatically."""
+    roots = {
+        "examples/classics": "brusselator duffing fitzhugh_nagumo hindmarsh_rose lorenz lotka_volterra oscillator pendulum repressilator rossler selkov sir toggle_switch vanderpol",
+        "engine/xppaut/ode": "ai bob greg linc phs rossler simplecube triple",
+        "engine/xppaut/tstauto": "pen phs2 phssimp simplefold tsthom",
+    }
+    results = {}
+    for folder, baseline in roots.items():
+        cases = {}
+        files = sorted((ROOT / folder).glob("*.ode"))
+        for path in files:
+            proc = subprocess.run([rust, "inspect", path], capture_output=True, text=True, timeout=60)
+            if proc.returncode:
+                # Only a declared parser diagnostic counts as a model refusal.
+                require(proc.returncode == 1 and json.loads(proc.stderr).get("error"),
+                        f"unexpected inspect failure for {path.name}")
+                continue
+            try:
+                cases[path.stem] = qualify(rust, engine, {}, path, tmp, dt=1/256, steps=32, analytic=False)
+            except Exception as exc:
+                raise RuntimeError(f"short-run qualification failed for {folder}/{path.name}") from exc
+        missing = set(baseline.split()) - cases.keys()
+        require(not missing, f"{folder} lost qualified models: {sorted(missing)}")
+        results[folder] = dict(total=len(files), refused=len(files)-len(cases), qualified=cases)
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shipped", action="store_true", help="also qualify every accepted original file in three shipped model directories")
     for name in ["rust", "engine", *STOCK]:
         parser.add_argument("--"+name, type=Path, required=name in ("rust", "engine"))
     args = parser.parse_args()
-    binaries = {k: v.resolve(strict=True) for k, v in vars(args).items() if v}
+    binaries = {k: v.resolve(strict=True) for k, v in vars(args).items() if isinstance(v, Path)}
     stocks = {k: binaries[k] for k in STOCK if k in binaries}
     report = {"platform": platform.platform(), "binary_sha256": {k: sha(v) for k, v in binaries.items()},
               "expected_stock_sources": {k: STOCK[k] for k in stocks}, "dt": DT, "steps": STEPS, "cases": {}}
@@ -165,6 +195,8 @@ def main():
                 report["cases"][path.stem] = qualify(binaries["rust"], binaries["engine"], stocks, path, work)
             except Exception as exc:
                 raise RuntimeError(f"qualification failed for {path.name}") from exc
+        if args.shipped:
+            report["shipped_short_runs"] = shipped(binaries["rust"], binaries["engine"], work)
     print(json.dumps(report, indent=2, allow_nan=False))
 
 

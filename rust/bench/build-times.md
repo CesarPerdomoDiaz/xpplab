@@ -1,5 +1,20 @@
 # CLI build time and allocation profiling
 
+## Linux heap profile
+
+The Linux CI comparison on revision `ddd8c90704555b197aee1fb0a3b9b38767337373` used Valgrind 3.26.0. Both complete CLI processes loaded the decay model and exported 129 samples. Rust made **more allocations** and requested fewer total bytes. These counts include parsing, startup and output.
+
+| Linux heap observation | C headless | Rust CLI |
+| --- | ---: | ---: |
+| Allocation calls / frees | 51 / 14 | 57 / 56 |
+| Cumulative allocated bytes | 110,807 | 16,460 |
+| Peak useful live heap, bytes | 99,981 | 12,451 |
+| Peak including allocator overhead, bytes | 100,512 | 12,808 |
+| Definitely lost at exit, bytes | 2,609 | 0 |
+| Still reachable at exit, bytes | 88,708 | 456 |
+
+Memcheck placed the C definitely-lost bytes in nine blocks. This report does not localize those allocations to a numerical routine. Peak heap excludes stacks and executable mappings. [Original allocation logs and Massif snapshots](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47890055975/artifacts/16092127045)
+
 ## Release builds on Windows
 
 Each trial started with empty build directories and used the same committed source snapshot, `ee8afde73aa0cbb52a0fa05ee4e1882c3f477d6d`. The mini-benchmark uses four compile jobs and alternates the order of the two targets between trials. The host was an AMD Ryzen 7 8840HS with 16 logical processors and 15.3 GiB usable RAM on Windows build 26300. Rust used rustc and Cargo 1.90.0, GNU x86-64 target, LLVM 20.1.8. The C executable used MSYS2 UCRT64 GCC 16.2.0, CMake 4.4.4 and Ninja 1.13.2.

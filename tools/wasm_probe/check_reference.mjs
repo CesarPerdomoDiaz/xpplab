@@ -49,7 +49,7 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
             }
             return [urls.size, examples, modelPages];
         });
-        assert.deepEqual(coverage, [83, 112, 81]);
+        assert.deepEqual(coverage, [84, 113, 82]);
         async function download(label, index = 0) {
             const link = page.getByRole("link", { name: label, exact: true }).nth(index);
             const ready = page.waitForEvent("download");

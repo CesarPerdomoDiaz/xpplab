@@ -823,6 +823,22 @@ class Auto:
         Returns:
             The coefficient, frequency, coarse-to-fine coefficient estimates,
             sign classification, residuals and left/right eigenvectors.
+
+        Examples:
+            >>> m = xs.Model.from_text('''par a=-.1
+            ... g=a-x*x-y*y
+            ... x'=g*x-2*y
+            ... y'=2*x+g*y
+            ... done''')
+            >>> d = m.auto.equilibria("a", ds=.02, dsmax=.025, nmax=18,
+            ...                       parmin=-.2, parmax=.2)
+            >>> hb = d.first("HB")
+            >>> m.auto.hopf_criticality(hb).classification
+            'supercritical'
+
+        See also:
+            [auto criticality](../reference/auto-criticality.md) for the model
+            and the independent periodic-branch calculation.
         """
         label = point.label if isinstance(point, Point) else int(point)
         if label <= 0:

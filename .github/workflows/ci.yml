@@ -247,13 +247,17 @@ jobs:
           exit $bad
 
   valgrind:
-    name: Uninitialised memory (valgrind)
+    name: Uninitialised memory (valgrind, part ${{ matrix.part }})
     # Reads of uninitialised memory can corrupt the heap at random; valgrind
     # reports them with the allocation they came from.
     if: vars.XPPS_LIGHT_CI != '1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    # The Python tests alone take 45 to 60 minutes under valgrind, more on a
-    # slow runner, and grow with every tested page and model.
+    # Keep whole pytest modules together on isolated runners. The combined
+    # scientific suite exceeded the single runner's 90-minute budget.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     timeout-minutes: 90
     env:
       VG: valgrind --error-exitcode=0 --track-origins=yes --fullpath-after= --num-callers=30
@@ -269,28 +273,35 @@ jobs:
           cmake -S . -B build -G Ninja -DXPPS_BUILD_APP=OFF -DCMAKE_C_FLAGS=-g
           cmake --build build
       - name: Engine API and AUTO under valgrind
+        if: matrix.part == 1
         run: |
           d=$(mktemp -d)
           cp -r engine/xppaut/ode engine/xppaut/tstauto "$d/"
           for m in ode/lecar ode/lorenz ode/fhn tstauto/bob; do
             (cd "$d/$(dirname $m)" && $VG --log-file="$GITHUB_WORKSPACE/vg-$(basename $m).log" \
-               "$GITHUB_WORKSPACE/build/tests/api_smoke" "$(basename $m).ode" >/dev/null) || true
+               "$GITHUB_WORKSPACE/build/tests/api_smoke" "$(basename $m).ode")
           done
           (cd "$d/ode" && $VG --log-file="$GITHUB_WORKSPACE/vg-auto.log" \
-             "$GITHUB_WORKSPACE/build/tests/auto_smoke" lecar.ode iapp hopf diagram.txt >/dev/null) || true
+             "$GITHUB_WORKSPACE/build/tests/auto_smoke" lecar.ode iapp hopf diagram.txt)
           # Valgrind found why mlvolt.ode used to differ between runs.
           (cd "$d/ode" && timeout 1200 $VG --log-file="$GITHUB_WORKSPACE/vg-mlvolt.log" \
              "$GITHUB_WORKSPACE/build/cli/xppaut-headless" mlvolt.ode -silent -outfile out.dat \
-             </dev/null >/dev/null) || true
+             </dev/null >/dev/null)
+          for name in lecar lorenz fhn bob auto mlvolt; do test -s "vg-$name.log"; done
       - name: Python tests under valgrind
         # The MCP layer is pure Python over the calls tested here already.
         run: |
-          PYTHONMALLOC=malloc PYTHONPATH=python/src $VG --log-file=vg-python.%p.log \
-            python -m pytest -q python/tests --ignore=python/tests/test_mcp.py || true
+          PYTHONMALLOC=malloc PYTHONPATH=python/src:tests $VG --log-file=vg-python.%p.log \
+            python -m pytest -q --durations=12 python/tests --ignore=python/tests/test_mcp.py \
+            -p valgrind_partition --vg-part ${{ matrix.part }} --vg-parts ${{ strategy.job-total }}
+          logs=(vg-python.*.log)
+          test -s "${logs[0]}"
       - name: Errors in XPP Lab code
+        if: ${{ !cancelled() }}
         run: python tests/valgrind_report.py vg-*.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: valgrind-logs
+          name: valgrind-logs-${{ matrix.part }}
           path: vg-*.log
+          if-no-files-found: error

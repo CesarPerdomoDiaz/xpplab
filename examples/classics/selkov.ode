@@ -1,0 +1,19 @@
+# The Sel'kov glycolysis oscillator
+# A two-variable model of the oscillation of glycolysis: x is the ADP and
+# y the F6P concentration (Sel'kov, 1968). The product x makes the enzyme
+# work faster, which sustains the oscillation.
+#
+# Fixed point: x' = y' = 0 gives x = b and y = b/(a + b^2).
+# Jacobian there: [[-1 + 2xy, a + x^2], [-2xy, -(a + x^2)]], so
+#   det = a + b^2 > 0 and tr = -1 + 2b^2/(a + b^2) - (a + b^2).
+# Hopf curve: tr = 0, that is s = b^2 solves s^2 + (2a - 1) s + a^2 + a = 0,
+#   b^2 = (1 - 2a +- sqrt(1 - 8a))/2, two distinct positive roots for 0 < a < 1/8.
+# For a = 0.1 the Hopf points are b = 0.4200 and b = 0.7897: the fixed
+# point is unstable between them and stable outside.
+x'=-x+a*y+x^2*y
+y'=b-a*y-x^2*y
+par a=0.1,b=0.6
+init x=1,y=1
+@ total=200,dt=0.05,meth=rungekutta
+@ xp=x,yp=y,xlo=0,xhi=2,ylo=0,yhi=2
+done

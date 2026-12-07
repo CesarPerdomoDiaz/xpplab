@@ -53,7 +53,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             assert.equal(await images.filter({ visible: true }).count(), 2 * classics.length);
             assert.equal(await page.locator(`article img[src$='#only-${hidden}']:visible`).count(), 0);
         }
-        for (const model of ["lorenz", "hindmarsh_rose"]) {
+        for (const model of ["lorenz", "hindmarsh_rose", "selkov"]) {
             const normalize = text => text.replace(/\r\n/g, "\n").trim();
             const ode = normalize(await download(page, model + ".ode"));
             const source = await fs.readFile(new URL(`../../examples/classics/${model}.ode`, import.meta.url), "utf8");

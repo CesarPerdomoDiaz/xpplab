@@ -1,7 +1,8 @@
 # The Sel'kov glycolysis oscillator
-# A two-variable model of the oscillation of glycolysis: x is the ADP and
-# y the F6P concentration (Sel'kov, 1968). The product x makes the enzyme
-# work faster, which sustains the oscillation.
+# Dimensionless form of the glycolysis oscillator studied by Sel'kov (1968).
+# Here x represents product (ADP) and y substrate (F6P). Product activation
+# speeds substrate consumption and can sustain oscillations. See Strogatz,
+# Nonlinear Dynamics and Chaos (1994), pp. 205-207, for this two-variable form.
 #
 # Fixed point: x' = y' = 0 gives x = b and y = b/(a + b^2).
 # Jacobian there: [[-1 + 2xy, a + x^2], [-2xy, -(a + x^2)]], so

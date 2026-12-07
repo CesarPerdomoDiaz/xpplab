@@ -27,6 +27,15 @@ endif()
 add_executable(api_smoke api_smoke.c)
 target_link_libraries(api_smoke PRIVATE xppengine)
 
+add_executable(delay_workspace delay_workspace.c)
+target_link_libraries(delay_workspace PRIVATE xppengine)
+add_test(NAME delay_workspace COMMAND delay_workspace)
+
+add_executable(engine_compat engine_compat.c ${PROJECT_SOURCE_DIR}/engine/api/xpp_instance.c)
+target_include_directories(engine_compat PRIVATE ${PROJECT_SOURCE_DIR}/engine/api)
+target_link_libraries(engine_compat PRIVATE ${CMAKE_DL_LIBS})
+add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 30)
+
 if(Python3_FOUND)
   foreach(model ode/lecar ode/lorenz ode/fhn tstauto/bob)
     string(REPLACE "/" "_" name ${model})

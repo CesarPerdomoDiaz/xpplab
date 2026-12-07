@@ -2014,6 +2014,10 @@ static bool analysis_run(App *a, bool outer) {
   an_error[0] = '\0';
   switch (n->tool) {
   case AN_LYAPUNOV_SPECTRUM:
+    if (!x->xppe_lyapunov_spectrum) {
+      app_log(a, "error: The full Lyapunov spectrum requires engine API 29 or later.");
+      return false;
+    }
     app_free_trajectory(&n->res);
     n->have = false;
     a->echo.table[0] = '\0';

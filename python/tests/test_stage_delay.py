@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 import xpplab as xs
+from xpplab import _engine as E
 
 
 EXPONENTIAL = """x'=exp(1)*delay(x,1)
@@ -85,3 +86,17 @@ def test_stage_history_refuses_backward_or_event_stepping(changes):
     with xs.Model.from_text(EXPONENTIAL.replace(*changes)) as model:
         with pytest.raises(xs.EngineError, match="history"):
             model.run(ddehist=1)
+
+
+def test_legacy_library_without_history_option_can_continue(monkeypatch):
+    with xs.Model.from_text("x'=1\naux history=delay(x,.5)\n@ delay=1,total=1,dt=.05\ndone") as model:
+        initial = model.run()
+        get = model.get
+
+        def older_get(name):
+            if name == "DDEHIST":
+                raise xs.EngineError("unknown name DDEHIST", E.ERR_NAME)
+            return get(name)
+
+        monkeypatch.setattr(model, "get", older_get)
+        assert model.continue_run(initial, 1)["X"][-1] == pytest.approx(2)

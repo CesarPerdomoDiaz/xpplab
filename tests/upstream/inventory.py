@@ -20,6 +20,7 @@ LOCAL_PATCHES = {
                                     "integrate.c", "odesol2.c", "simplenet.c", "volterra2.c"],
     "parser, UTF-8 paths and external callbacks": ["form_ode.c", "load_eqn.c", "load_eqn.h",
                                                   "extra.c", "extra.h"],
+    "delay equilibrium analysis": ["del_spec.c", "del_stab.h"],
     "dialog and log adapters": ["dialog_box.c", "ggets.c", "main.c", "pop_list.c", "rubber.c"],
     "event API and model state": ["flags.c"],
 }

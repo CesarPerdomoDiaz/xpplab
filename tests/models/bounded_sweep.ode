@@ -1,0 +1,5 @@
+# x=x(0)+k*t tests a measured range that reaches BOUND at one grid point.
+par k=1
+x'=k
+@ total=2,dt=.125,bound=5
+done

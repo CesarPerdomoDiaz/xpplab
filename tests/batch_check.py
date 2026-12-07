@@ -52,6 +52,21 @@ with tempfile.TemporaryDirectory() as t:
           and len(tokens(tmp / "prefix.dat")) == 3,
           "headless solver preserves its finite prefix and returns incomplete status")
     (tmp / "continue.ode").write_text("x'=1\n@ total=.2,dt=.1,bound=.35\ndone\n")
+    (tmp / "range.ode").write_text("par k=1\nx'=k\n@ total=2,dt=.125,bound=3\ndone\n")
+    measured = run(["range.ode", "--keep-going", "-c", "range k 1 2 2 X",
+                    "-c", "export accepted.csv range", "-c", "export failed.csv",
+                    "-c", "run", "-c", "export recovered.csv"], tmp)
+    with (tmp / "accepted.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    with (tmp / "failed.csv").open(newline="") as stream:
+        failed = list(csv.DictReader(stream))
+    with (tmp / "recovered.csv").open(newline="") as stream:
+        recovered = list(csv.DictReader(stream))
+    check(measured.returncode == 1 and "Range over k completed 1 of 2 trials." in measured.stdout
+          and len(rows) == 1 and float(rows[0]["X_max"]) == 2
+          and float(failed[-1]["T"]) == 1.5 and float(failed[-1]["X"]) == 3
+          and float(recovered[-1]["T"]) == float(recovered[-1]["X"]) == 2,
+          "a partial measured range retains only accepted measurements and preserves the failed trial")
     again = run(["continue.ode", "--keep-going", "-c", "run", "-c", "export before.csv",
                  "-c", "continue 1", "-c", "export after.csv"], tmp)
     check(again.returncode != 0 and "Integration incomplete" in again.stdout + again.stderr

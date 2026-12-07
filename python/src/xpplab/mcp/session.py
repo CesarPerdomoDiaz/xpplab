@@ -29,15 +29,15 @@ import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from functools import wraps
+from functools import partial, wraps
 from pathlib import Path
 
 import numpy as np
 
 from .. import _engine as E
-from ..analysis import _period
+from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
-from ..model import METHODS, Model
+from ..model import METHODS, Model, SweepError
 from ..sbml import import_model
 from .diagnose import diagnose, lint
 
@@ -813,49 +813,39 @@ class Session:
         parameter = names[_key(parameter)]
         var = [_match(v, m.variables, "variable") for v in (variables or m.variables[:3])]
         transient = float(transient)
+        time_fields = ("status", "output_coordinate", "requested_end_time", "solver_time",
+                       "last_sample_time", "samples")
+        measure = partial(sweep_observables, variables=var, transient=transient,
+                          lyapunov=m.lyapunov if lyapunov else None)
 
-        def measure(sol):
-            keep = sol.t >= sol.t[0] + transient if len(sol) else []
-            if not np.any(keep):
-                raise ToolError(f"transient={transient} is longer than the run; "
-                                f"raise total in values")
-            t = sol.t[keep]
-            row = []
-            for v in var:
-                x = sol[v][keep]
-                row += [float(np.max(x)), float(np.min(x))]
-            x = sol[var[0]][keep]
-            try:
-                row.append(_period(t, x))
-            except E.EngineError:
-                row.append(float("nan"))
-            # Cycles measured, and the amplitude in each half of the window
-            # (a damped oscillation shrinks from one half to the next).
-            s = x - 0.5 * (x.max() + x.min())
-            row.append(float(np.count_nonzero((s[:-1] < 0) & (s[1:] >= 0))))
-            h = len(x) // 2
-            row += [float(np.ptp(x[:h])) if h > 1 else 0.0,
-                    float(np.ptp(x[h:])) if h > 1 else 0.0]
-            if lyapunov:
-                row.append(m.lyapunov())
-            return row
-
+        requested = len(grid)
+        grid_code = (f"grid = np.array({grid.tolist()!r})" if at is not None
+                     else f"grid = np.linspace({float(start)!r}, {float(stop)!r}, {steps})")
+        failed = None
         with self._using(entry, values, parameter_set):
-            table = m.sweep(parameter, grid, measure=measure,
-                            continue_runs=bool(continue_runs))
-        cols = {parameter: grid}
-        for i, v in enumerate(var):
-            cols[f"{v}_max"] = table[:, 2 * i]
-            cols[f"{v}_min"] = table[:, 2 * i + 1]
-        k = 2 * len(var)
-        cols["period"] = table[:, k]
-        cols["cycles"] = table[:, k + 1]
-        halves = table[:, k + 2:k + 4]
+            try:
+                table, snapshots = m.sweep(parameter, grid, measure=measure, with_diagnostics=True,
+                                           continue_runs=bool(continue_runs))
+            except SweepError as error:
+                failed = {"index": len(error.measurements) + 1, "values": error.coordinates,
+                          "message": str(error), "diagnostics": error.diagnostics}
+                grid = grid[:len(error.measurements)]
+                table = np.asarray(error.measurements)
+                snapshots = error.completed_diagnostics
+        coverage = [{field: (info or {}).get(field) for field in time_fields} for info in snapshots]
+        names = [f"{v}_{suffix}" for v in var for suffix in ("max", "min")] + ["period", "cycles"]
         if lyapunov:
-            cols["lyapunov"] = table[:, k + 4]
+            names.append("lyapunov")
+        parameter_column = f"{parameter}_value" if parameter in names else parameter
+        cols = {parameter_column: grid}
+        cols.update({name: np.asarray([row[name] for row in table], dtype=float) for name in names})
+        halves = [(row["first_half_amplitude"], row["second_half_amplitude"]) for row in table]
         regimes = _regimes(grid, cols, halves, var[0], lyapunov)
         out = {"model": entry.name, "parameter": parameter, "runs": len(grid),
+               "requested_runs": requested, "complete": failed is None,
                "measured": var, "transient": transient, "regimes": regimes}
+        if failed is not None:
+            out["failed_trial"] = failed
         kinds = {r["regime"] for r in regimes}
         advice = []
         if "oscillating, too few cycles" in kinds:
@@ -870,17 +860,39 @@ class Session:
             out["table"] = {"columns": list(cols),
                             "rows": [[_r(cols[c][i]) for c in cols]
                                      for i in range(len(grid))]}
-        out["csv"] = self._write_csv(entry, "sweep", cols)
-        meas = (f"lambda s: (s[{var[0]!r}][s.t >= s.t[0] + {transient!r}].max(), "
-                f"s[{var[0]!r}][s.t >= s.t[0] + {transient!r}].min())")
-        out["python"] = self._snippet(
-            entry, values, parameter_set, "import numpy as np",
-            f"grid = np.array({_rlist(grid, 12)!r})" if at is not None
-            else f"grid = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
-            f"maxmin = m.sweep({parameter!r}, grid, measure={meas}"
-            + (", continue_runs=True" if continue_runs else "") + ")"
-            + ("\nlyap = m.sweep(" + repr(parameter) + ", grid, measure=lambda s: m.lyapunov()"
-               + (", continue_runs=True" if continue_runs else "") + ")" if lyapunov else ""))
+            out["coverage"] = coverage
+        csv_columns = dict(cols)
+        for field in time_fields:
+            name = field
+            while name in csv_columns:
+                name = "run_" + name
+            csv_columns[name] = [row[field] for row in coverage]
+        out["csv"] = self._write_csv(entry, "sweep", csv_columns)
+        measurement = (f"measure = partial(xs.sweep_observables, variables={var!r}, transient={transient!r}"
+                       + (", lyapunov=m.lyapunov)" if lyapunov else ")"))
+        call = (f"m.sweep({parameter!r}, grid, measure=measure, with_diagnostics=True"
+                + (", continue_runs=True" if continue_runs else "") + ")")
+        if failed is None:
+            replay = f"measurements, snapshots = {call}\ncompleted_coordinates = tuple((v,) for v in grid)"
+        else:
+            replay = (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
+                      "    measurements = stopped.measurements\n"
+                      "    snapshots = stopped.completed_diagnostics\n"
+                      "    completed_coordinates = stopped.completed_coordinates\n"
+                      "    failed_coordinates = stopped.coordinates\n"
+                      "    failed_diagnostics = stopped.diagnostics\n"
+                      "    failed_trajectory = stopped.trajectory\n"
+                      "    failure_reason = str(stopped)\n"
+                      "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+        replay += (f"\ntable = {{{parameter_column!r}: np.array([v[0] for v in completed_coordinates])}}\n"
+                   f"for column in {names!r}:\n"
+                   "    table[column] = np.array([row[column] for row in measurements], dtype=float)\n"
+                   f"coverage = [{{key: (d or {{}}).get(key) for key in {time_fields!r}}} for d in snapshots]\n"
+                   f"maxmin = np.column_stack((table[{names[0]!r}], table[{names[1]!r}]))")
+        if lyapunov:
+            replay += "\nlyap = table['lyapunov']"
+        out["python"] = self._snippet(entry, values, parameter_set, "import numpy as np",
+                                      "from functools import partial", grid_code, measurement, replay)
         if notes:
             out["notes"] = notes
         return out

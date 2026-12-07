@@ -16,7 +16,7 @@ from . import _engine as E
 from .analysis import AnalysisMixin
 from .sensitivity import Sensitivity
 
-__all__ = ["Model", "Trajectory", "RunList", "Values", "Equilibrium",
+__all__ = ["Model", "Trajectory", "RunList", "Values", "Equilibrium", "SweepError",
            "EquilibriumList", "load", "METHODS", "Sensitivity"]
 
 # XPPAUT's integrators, by the names its ODE files use. The value is the
@@ -37,6 +37,44 @@ METHODS.update({
 _METHOD_BY_INDEX = ["discrete", "euler", "modeuler", "rungekutta", "adams",
                     "gear", "volterra", "backeul", "qualrk", "stiff", "cvode",
                     "5dp", "83dp", "2rb", "ymp"]
+
+
+class _MissingColumn(KeyError):
+    """A trajectory has no stored column with the requested name."""
+
+
+class SweepError(E.EngineError):
+    r"""A measured sweep stopped at a failed integration or engine measurement.
+
+    `coordinates` names the failed trial's parameter values or initial
+    conditions. `completed_coordinates`, `measurements` and
+    `completed_diagnostics` hold the prior valid rows in trial order
+    (row-major for a grid). `trajectory` holds
+    the failed integration's retained samples when available.
+
+    Examples:
+        >>> with xs.Model.from_text("par k=1\nx'=k\n@ total=2,dt=.125,bound=3\ndone") as model:
+        ...     try:
+        ...         model.sweep("k", [1, 2], measure=lambda s: s["X"][-1])
+        ...     except xs.SweepError as error:
+        ...         print(len(error.measurements), error.coordinates["k"], error.diagnostics["status"])
+        1 2.0 bound
+
+    See also:
+        [range](../reference/range.md) in the command window;
+        [`Model.sweep`][xpplab.Model.sweep] and [`Model.sweep_grid`][xpplab.Model.sweep_grid].
+    """
+
+    def __init__(self, names, point, previous, measurements, snapshots, trajectory, reason, code, diagnostics):
+        self.coordinates = dict(zip(names, point))
+        self.completed_coordinates = tuple(previous)
+        self.measurements = tuple(measurements)
+        self.completed_diagnostics = tuple(snapshots)
+        self.trajectory = trajectory
+        location = ", ".join(f"{key}={value:g}" for key, value in self.coordinates.items())
+        super().__init__(f"Sweep trial {len(previous) + 1} ({location}) stopped after "
+                         f"{len(previous)} measured trials: {reason}", code)
+        self.diagnostics = diagnostics
 
 # Numerical options readable through the engine (see xppe_get).
 OPTIONS = ["TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",
@@ -1673,7 +1711,7 @@ class Model(AnalysisMixin):
         return self
 
     def sweep(self, parameter: str, values, *, measure=None,
-              continue_runs: bool = False, **run_kw):
+              continue_runs: bool = False, with_diagnostics: bool = False, **run_kw):
         """Run once per value of a parameter or initial condition, as
         XPPAUT's *Initial conds > Range* does.
 
@@ -1693,12 +1731,21 @@ class Model(AnalysisMixin):
                 ``lambda s: s["V"].max()``. The result is then its value at
                 each parameter value: a brute-force bifurcation diagram.
             continue_runs: start each run where the one before ended.
+            with_diagnostics: return the result and a list of the corresponding
+                ordinary-run snapshots, including intentional events and
+                section stops. An unavailable snapshot is ``None``.
             **run_kw: set before the first run, as by
                 [`set`][xpplab.Model.set], and kept: ``total=200``.
 
         Returns:
             Without ``measure``, a list of [`Trajectory`][xpplab.Trajectory];
             with it, a NumPy array of the measure.
+
+        Raises:
+            SweepError: a measured integration or engine measurement failed.
+                Its completed coordinates and measurements survive, along
+                with the failed trial's coordinates, trajectory and available
+                diagnostics. A BOUND prefix is never passed to the reducer.
 
         Examples:
             The amplitude of the oscillation of ``lecar.ode`` over the
@@ -1721,22 +1768,55 @@ class Model(AnalysisMixin):
         old = [self.get(n) for n in names]
         ics = {v: float(self.get(v)) for v in self.variables}
         out = []
+        coordinates = []
+        snapshots = []
         try:
             for i, v in enumerate(values):
                 if continue_runs and i > 0:
                     self.ic_last()
-                for name, x in zip(names, v if len(names) > 1 else (v,)):
-                    self.set(**{name: float(x)})
-                sol = self.run(**run_kw)
-                out.append(measure(sol) if measure else sol)
+                point = tuple(map(float, v)) if len(names) > 1 else (float(v),)
+                if len(names) != len(point):
+                    raise ValueError("A sweep trial needs one value for each named parameter or variable.")
+                for name, x in zip(names, point):
+                    self.set(**{name: x})
+                try:
+                    sol = self.run(**run_kw)
+                except E.EngineError as error:
+                    if measure is None or error.code not in (E.ERR_BOUND, E.ERR_NUMERIC):
+                        raise
+                    trajectory = self.last_run() if error.diagnostics is not None else None
+                    raise SweepError(names, point, coordinates, out, snapshots, trajectory, str(error),
+                                     error.code, error.diagnostics) from error
+                if measure is not None and sol.failure:
+                    raise SweepError(names, point, coordinates, out, snapshots, sol, sol.failure,
+                                     E.ERR_BOUND, sol.diagnostics)
+                try:
+                    value = measure(sol) if measure is not None else sol
+                except E.EngineError as error:
+                    raise SweepError(names, point, coordinates, out, snapshots, sol, str(error),
+                                     error.code, error.diagnostics or sol.diagnostics) from error
+                except (_MissingColumn, IndexError, ValueError) as error:
+                    empty_array_error = not len(sol) and (
+                        "out of bounds for axis 0 with size 0" in str(error)
+                        or "zero-size array to reduction operation" in str(error))
+                    if not empty_array_error and not isinstance(error, _MissingColumn):
+                        raise
+                    raise SweepError(names, point, coordinates, out, snapshots, sol, str(error),
+                                     E.ERR_RANGE, sol.diagnostics) from error
+                out.append(value)
+                if measure is not None:
+                    coordinates.append(point)
+                if measure is not None or with_diagnostics:
+                    snapshots.append(sol.diagnostics)
         finally:
             self.set(**ics)
             for name, o in zip(names, old):
                 self.set(**{name: o})
-        return np.array(out) if measure else out
+        result = np.array(out) if measure is not None else out
+        return (result, snapshots) if with_diagnostics else result
 
     def sweep_grid(self, parameter: str, values, parameter2: str, values2, *,
-                   measure=None, continue_runs: bool = False, **run_kw):
+                   measure=None, continue_runs: bool = False, with_diagnostics: bool = False, **run_kw):
         """Run once for every pair of values on a grid, as XPPAUT's *2par
         range* (Array) does.
 
@@ -1753,6 +1833,8 @@ class Model(AnalysisMixin):
                 [`sweep`][xpplab.Model.sweep].
             continue_runs: start each run where the one before ended, row
                 after row.
+            with_diagnostics: return the result and the snapshots on the
+                same two-dimensional grid.
             **run_kw: set before the first run, as by
                 [`set`][xpplab.Model.set], and kept.
 
@@ -1761,6 +1843,10 @@ class Model(AnalysisMixin):
             ``(len(values2), len(values))`` (plus the measure's own shape),
             ready for ``plt.imshow(..., origin="lower")``. Without it, a list
             of rows of [`Trajectory`][xpplab.Trajectory].
+
+        Raises:
+            SweepError: as for [`sweep`][xpplab.Model.sweep]. Completed
+                coordinates and measurements are in row-major trial order.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -1774,26 +1860,18 @@ class Model(AnalysisMixin):
             [range](../reference/range.md) in the command window;
             [`sweep`][xpplab.Model.sweep].
         """
-        old, old2 = self.get(parameter), self.get(parameter2)
-        ics = {v: float(self.get(v)) for v in self.variables}
-        out, k = [], 0
-        try:
-            for v2 in values2:
-                row = []
-                for v in values:
-                    if continue_runs and k > 0:
-                        self.ic_last()
-                    self.set(**{parameter: float(v)})
-                    self.set(**{parameter2: float(v2)})
-                    sol = self.run(**run_kw)
-                    row.append(measure(sol) if measure else sol)
-                    k += 1
-                out.append(row)
-        finally:
-            self.set(**ics)
-            self.set(**{parameter: old})
-            self.set(**{parameter2: old2})
-        return np.array(out) if measure else out
+        xs, ys = tuple(values), tuple(values2)
+        points = ((x, y) for y in ys for x in xs)
+        out = self.sweep((parameter, parameter2), points, measure=measure,
+                         continue_runs=continue_runs, with_diagnostics=with_diagnostics, **run_kw)
+        if with_diagnostics:
+            out, snapshots = out
+            snapshots = [snapshots[i * len(xs):(i + 1) * len(xs)] for i in range(len(ys))]
+        if measure is not None:
+            result = out.reshape(len(ys), len(xs), *out.shape[1:])
+        else:
+            result = [out[i * len(xs):(i + 1) * len(xs)] for i in range(len(ys))]
+        return (result, snapshots) if with_diagnostics else result
 
     def interact(self, *parameters: str, y: str | list | None = None,
                  **ranges):
@@ -2044,7 +2122,7 @@ class Trajectory:
         for k, v in self._data.items():
             if _key(k) == _key(name):
                 return v
-        raise KeyError(f"no column {name!r}; available: {', '.join(self._data)}")
+        raise _MissingColumn(f"no column {name!r}; available: {', '.join(self._data)}")
 
     def __contains__(self, name: str) -> bool:
         return any(_key(k) == _key(name) for k in self._data)

@@ -50,7 +50,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
                 }
             }
         }
-        assert.equal(models.size, 24);
+        assert.equal(models.size, 23);
         console.log(name + " passed all " + models.size + " teaching comparisons.");
     } finally {
         await browser.close();

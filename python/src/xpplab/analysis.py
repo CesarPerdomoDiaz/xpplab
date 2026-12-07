@@ -1512,6 +1512,68 @@ class AnalysisMixin:
         return {p: float(self.get(p)) for p in parameters}
 
 
+def sweep_observables(trajectory, variables, *, transient=0., lyapunov=None):
+    r"""Measure each requested variable on the sampled time window of a sweep trial.
+
+    Args:
+        trajectory: the stored result of the current run.
+        variables: ordered state or auxiliary column names.
+        transient: time excluded after the first stored point.
+        lyapunov: optional callable for the current model's leading exponent,
+            usually ``model.lyapunov``. Evaluate before running another trial.
+
+    Returns:
+        A dictionary containing each column's maximum and minimum. For the
+        first variable it also contains the interpolated period (NaN if
+        unresolved), upward midrange crossing count, and amplitude in the
+        first and second halves of the window. An optional exponent is
+        stored under ``lyapunov``.
+
+    Examples:
+        >>> with xs.Model.from_text("x'=1\ny'=-2\n@ total=2,dt=.125\ndone") as model:
+        ...     row = xs.sweep_observables(model.run(), ["X", "Y"], transient=1)
+        >>> row["X_min"], row["Y_min"], row["cycles"]
+        (1.0, -4.0, 1)
+
+    See also:
+        [range](../reference/range.md) in the command window and
+        [`Model.sweep`][xpplab.Model.sweep] in Python.
+    """
+    variables = [variables] if isinstance(variables, str) else tuple(variables)
+    if not variables:
+        raise ValueError("Select at least one stored variable to measure.")
+    if trajectory.failure:
+        info = trajectory.diagnostics or {}
+        error = E.EngineError(trajectory.failure, E.ERR_BOUND if info.get("status") == "bound" else E.ERR_NUMERIC)
+        error.diagnostics = trajectory.diagnostics
+        raise error
+    if (trajectory.diagnostics or {}).get("output_coordinate") == "return_interval":
+        raise E.EngineError("A return-interval table cannot supply the physical time axis for a sweep period.")
+    if not len(trajectory):
+        raise E.EngineError("The integration stored no samples to measure.")
+    keep = trajectory.t >= trajectory.t[0] + transient
+    if not np.any(keep):
+        raise E.EngineError(f"transient={transient:g} excludes all stored samples from the observation window.")
+    row = {}
+    for variable in variables:
+        observed = trajectory[variable][keep]
+        row[f"{variable}_max"] = float(observed.max())
+        row[f"{variable}_min"] = float(observed.min())
+    x = trajectory[variables[0]][keep]
+    try:
+        row["period"] = _period(trajectory.t[keep], x)
+    except E.EngineError:
+        row["period"] = float("nan")
+    centered = x - .5 * (x.max() + x.min())
+    row["cycles"] = int(np.count_nonzero((centered[:-1] < 0) & (centered[1:] >= 0)))
+    half = len(x) // 2
+    row["first_half_amplitude"] = float(np.ptp(x[:half])) if half > 1 else 0.
+    row["second_half_amplitude"] = float(np.ptp(x[half:])) if len(x) - half > 1 else 0.
+    if lyapunov is not None:
+        row["lyapunov"] = float(lyapunov())
+    return row
+
+
 def _period(t: np.ndarray, x: np.ndarray) -> float:
     """The period of an oscillation from upward crossings of the middle of
     its range, interpolated linearly, averaged over the last few cycles."""

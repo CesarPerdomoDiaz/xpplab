@@ -11,7 +11,7 @@ library. No Fortran or C compiler and no X11 server are needed.
 """
 
 from ._engine import EngineError, find_engine_library
-from .analysis import Table
+from .analysis import Table, sweep_observables
 from .animation import Animation
 from .auto import Diagram, Point
 from .builder import ModelBuilder
@@ -29,7 +29,7 @@ from . import app  # xs.app.connect(): drive the running desktop app
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium", "EquilibriumList", "Linearization",
            "LQR", "RootLocus", "DelaySpectrum", "delay_spectrum",
            "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder",
-           "EngineError", "SweepError", "METHODS", "load", "import_model", "example", "doc", "find_engine_library", "app",
+           "EngineError", "SweepError", "sweep_observables", "METHODS", "load", "import_model", "example", "doc", "find_engine_library", "app",
            "__version__"]
 
 __version__ = "0.3.0"

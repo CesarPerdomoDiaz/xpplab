@@ -6,6 +6,7 @@ itself, its schemas and resources, and one real round trip over stdio with
 the SDK's own client need the ``mcp`` package and are skipped without it.
 """
 import asyncio
+import csv
 import json
 import os
 import sys
@@ -317,6 +318,59 @@ def test_sweep_window_refusals_keep_valid_rows_and_replay_physical_coverage(
         assert replay["failed_diagnostics"] == failed["diagnostics"]
         assert replay["failure_reason"] == failed["message"]
         assert len(replay["failed_trajectory"]) == samples
+    finally:
+        replay["m"].close()
+
+
+@pytest.mark.parametrize(("values", "complete"), [([0, .1], True), ([0, 1], False)])
+@pytest.mark.parametrize("lyapunov", [False, True])
+def test_sweep_replay_reproduces_every_multivariable_column(session, tmp_path, values, complete, lyapunov):
+    source = ("par k=0\nx'=2*y\ny'=-.5*x\nz'=k\ninit x=-2,y=0,z=0\n"
+              "@ total=25,dt=.05,bound=9\ndone")
+    path = write(tmp_path, "three_states.ode", source)
+    result = session.sweep(path, "k", at=values, variables=["X", "Y"], lyapunov=lyapunov)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        assert result["complete"] == complete and result["coverage"] == replay["coverage"]
+        count = len(values) if complete else len(values) - 1
+        assert replay["completed_coordinates"] == tuple((v,) for v in values[:count])
+        names = ["k", "X_max", "X_min", "Y_max", "Y_min", "period", "cycles"]
+        if lyapunov:
+            names.append("lyapunov")
+            np.testing.assert_array_equal(replay["lyap"], replay["table"]["lyapunov"])
+        assert names == list(replay["table"]) == result["table"]["columns"]
+        with Path(result["csv"]).open(newline="") as stream:
+            records = list(csv.DictReader(stream))
+        for col in names:
+            np.testing.assert_array_equal(replay["table"][col], [float(row[col]) for row in records])
+        np.testing.assert_array_equal(replay["maxmin"], np.column_stack((replay["table"]["X_max"],
+                                                                       replay["table"]["X_min"])))
+        np.testing.assert_allclose(replay["table"]["period"], 2 * np.pi, atol=1e-4)
+        # x=-2*cos(t), y=sin(t), with four rising midrange crossings
+        # from pi/2 to pi/2+6*pi inside this 25-unit observation window.
+        np.testing.assert_allclose(replay["table"]["X_min"], -2, atol=1e-4)
+        np.testing.assert_allclose(replay["table"]["Y_max"], 1, atol=1e-3)
+        assert all(replay["table"]["cycles"] == 4)
+        if not complete:
+            assert replay["failed_coordinates"] == {"k": 1}
+            assert replay["failed_diagnostics"] == result["failed_trial"]["diagnostics"]
+            prefix = replay["failed_trajectory"]
+            np.testing.assert_array_equal(prefix["Z"], prefix.t)  # z'=1 on the failed trial
+            assert 0 <= 9 - prefix.t[-1] <= .05 + np.spacing(np.float32(9))
+    finally:
+        replay["m"].close()
+
+
+def test_sweep_coordinate_survives_a_measurement_name_collision(session, tmp_path):
+    path = write(tmp_path, "named_period.ode", "par period=1\nx'=period\n@ total=2,dt=.125\ndone")
+    result = session.sweep(path, "period", at=[1, 2], variables=["X"])
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        assert result["table"]["columns"][0] == "period_value"
+        assert replay["table"]["period_value"].tolist() == [1, 2]
+        assert not np.isfinite(replay["table"]["period"]).any()
     finally:
         replay["m"].close()
 

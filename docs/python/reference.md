@@ -27,6 +27,8 @@ method.
 
 ::: xpplab.SweepError
 
+::: xpplab.sweep_observables
+
 ::: xpplab.find_engine_library
 
 ## Linear delay equations

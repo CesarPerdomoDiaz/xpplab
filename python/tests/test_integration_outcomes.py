@@ -45,6 +45,9 @@ def test_measured_sweep_refuses_bound_prefix_and_restores_inputs(parameter, valu
         with pytest.warns(RuntimeWarning, match="bounds"):
             raw = model.sweep(parameter, values)
         assert [s.diagnostics["status"] for s in raw] == ["completed", "bound"]
+        with pytest.raises(xs.EngineError) as direct:
+            xs.sweep_observables(raw[-1], ["X"])
+        assert direct.value.diagnostics["status"] == "bound"
 
 
 def test_partial_measured_grid_coordinates_and_successful_generator_grid():

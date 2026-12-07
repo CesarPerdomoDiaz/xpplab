@@ -247,7 +247,11 @@ requested endpoint without recording a section crossing. The MCP result
 then reports a completed integration, zero stored samples and the reason
 the measurement could not be made. A transient that excludes existing
 samples has its own diagnostic. The supplied Python reproduces the full
-requested grid, including the first failed measurement.
+requested grid, including the first failed measurement. It uses
+`xs.sweep_observables` for the same extrema, period, crossings and optional
+leading exponent as the MCP result. The script's `table` maps every
+reported numerical column to its values and `coverage` records each
+accepted trial's termination and time coordinates.
 
 ## References
 

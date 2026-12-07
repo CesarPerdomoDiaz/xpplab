@@ -93,6 +93,26 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await follow(page.getByRole("navigation", { name: "All documentation pages" })
                 .getByRole("link", { name: "Primeros pasos en español", exact: true }));
             await page.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
+            await follow(article.getByRole("link", { name: "Construye tu primer modelo", exact: true }));
+            const population = await article.locator("tbody tr").last().innerText();
+            assert.match(population, /1,728351/);
+            assert.match(population, /2,407212/);
+            await follow(article.getByRole("link", { name: "Práctica de neurociencia", exact: true }));
+            await article.getByRole("heading", { level: 1, name: /Neurociencia/ }).waitFor();
+            for (const key of ["leak", "theta", "fhn"]) {
+                for (const [label, ext] of [[`Modelo ${key}.ode`, "ode"], [`Cuaderno ${key}`, "ipynb"]]) {
+                    const link = article.getByRole("link", { name: label, exact: true });
+                    const url = new URL(await link.getAttribute("href"), page.url());
+                    const result = await page.request.get(url.href);
+                    assert.equal(result.status(), 200);
+                    if (ext === "ode") assert.match(await result.text(), /^# .*\.ode/m);
+                    else assert.ok((await result.json()).cells.some(cell => cell.cell_type === "code"));
+                }
+            }
+            await follow(article.getByRole("link", { name: "Versión en inglés", exact: true }));
+            await follow(article.getByRole("link", { name: "Leer en español", exact: true }));
+            await article.getByRole("heading", { level: 1, name: /Neurociencia/ }).waitFor();
+            await page.goto(new URL("learn/es/primera-simulacion/", home).href);
             await follow(article.getByRole("link", { name: "instalación", exact: true }));
             await follow(article.getByRole("link", { name: "práctica de escritorio y Python", exact: true }));
             await page.getByRole("heading", { level: 1, name: /Simular en el escritorio y en Python/ }).waitFor();

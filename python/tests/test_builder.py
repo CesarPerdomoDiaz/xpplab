@@ -1,5 +1,8 @@
 import math
+import os
 import re
+import subprocess
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -8,8 +11,24 @@ import pytest
 import xpplab as xs
 
 
-def test_first_model_lesson_download():
-    source = Path(__file__).resolve().parents[2] / "docs/learn/files/logistic.ode"
+LEARN = Path(__file__).resolve().parents[2] / "docs/learn"
+
+
+def lesson_code(page):
+    source = (LEARN / page).read_text(encoding="utf-8")
+    blocks = re.findall(r"^( *)```(ode|python|text)\n(.*?)^\1```", source, re.M | re.S)
+    return {language: textwrap.dedent(block) for _, language, block in blocks}
+
+
+def test_first_model_lesson_download(tmp_path, monkeypatch):
+    source = LEARN / "files/logistic.ode"
+    code = lesson_code("es/primer-modelo.md")
+    assert code == lesson_code("first-model.md")
+    assert set(code) == {"ode", "python", "text"}
+    assert code["ode"].strip() == '--8<-- "logistic.ode"'
+    (tmp_path / "logistic.ode").write_bytes(source.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    exec(code["python"], {})
     with xs.ModelBuilder.from_file(source) as draft:
         with draft.model() as model:
             original = model.run()
@@ -21,6 +40,23 @@ def test_first_model_lesson_download():
         assert list(run["T"]) == pytest.approx([i / 100 for i in range(201)], abs=1e-6)
         exact = [3 / (1 + (3 / initial - 1) * math.exp(-rate * t)) for t in run["T"]]
         assert list(run["X"]) == pytest.approx(exact, abs=2e-5)
+
+
+def test_first_model_lesson_commands(tmp_path):
+    default_app = LEARN.parents[1] / "build/app/xpplab"
+    app = Path(os.environ.get("XPPLAB_APP") or default_app)
+    exe = app.with_name("xpplab-batch.exe" if os.name == "nt" else "xpplab-batch")
+    if not exe.is_file():
+        pytest.skip("the desktop batch executable is unavailable")
+    model = tmp_path / "logistic.ode"
+    model.write_bytes((LEARN / "files/logistic.ode").read_bytes())
+    args = [str(exe), str(model)]
+    for line in lesson_code("es/primer-modelo.md")["text"].splitlines():
+        args.extend(("-c", line))
+    subprocess.run(args, cwd=tmp_path, check=True, capture_output=True, timeout=30)
+    t, x = np.loadtxt(tmp_path / "logistic-edited.csv", delimiter=",", skiprows=1).T
+    assert len(t) == 201
+    np.testing.assert_allclose(x, 3 / (1 + 3 * np.exp(-1.25 * t)), rtol=0, atol=2e-5)
 
 
 def test_insertion_from_blank_and_engine_validation():

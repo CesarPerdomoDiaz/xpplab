@@ -1,5 +1,7 @@
 # Neuroscience: from a leaky membrane to a spiking neuron
 
+[Leer en español](es/neurociencia.md){ lang=es hreflang=es }
+
 A neuron at rest sits at an equilibrium. Inject enough current and it fires
 action potentials, one after another. How the rest state gives way to
 firing, and what that implies for how the neuron responds to inputs, is a
@@ -281,8 +283,9 @@ init v=-1.2, w=-0.6
 done
 ```
 
-**Nullclines.** The $v$-nullcline $w = v - v^3/3 + I$ is a cubic: it rises,
-falls and rises again. The $w$-nullcline $w = (v + a)/b$ is a straight
+**Nullclines.** The $v$-nullcline $w = v - v^3/3 + I$ falls to a local
+minimum at $v=-1$, rises to a local maximum at $v=1$, then falls again.
+Its slope is $1-v^2$. The $w$-nullcline $w = (v + a)/b$ is a straight
 line. The current $I$ only lifts the cubic. The equilibrium sits where they
 cross; the phase plane of the app shows it at once
 (`m.phase_plane("v", "w")` in Python).
@@ -410,7 +413,7 @@ for eps in (0.08, 0.04, 0.02, 0.01):
        the curve of shift against arrival time is the phase response curve
        (see `phase_response` in the [analysis guide](../python/analysis.md),
        and [DSN ch. 10]).
-    4. The knee is at $v = -1$, the maximum of the cubic's left branch.
+    4. The left knee is a local minimum of the cubic at $v = -1$.
        The crossing is there when $I = (-1 + 0.7)/0.8 + 1 - 1/3 = 0.2917$.
        The Hopf point, 0.3313, is a little beyond it: the trace
        $1 - (v^*)^2 - \varepsilon b$ is still negative at the knee, where $(v^*)^2 = 1$,

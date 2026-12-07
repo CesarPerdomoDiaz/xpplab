@@ -1,6 +1,6 @@
 # Build a first model
 
-[Primera simulación en español](es/primera-simulacion.md){ lang=es hreflang=es }
+[Construye tu primer modelo en español](es/primer-modelo.md){ lang=es hreflang=es }
 
 The logistic growth model has one state, population \(x\), a growth rate \(r\) and a
 carrying capacity \(K\). Its equation is

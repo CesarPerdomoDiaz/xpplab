@@ -9,6 +9,7 @@
 int hopf_l1(int n, const double *x, double *l1, double *omega);
 static const double pi = 3.14159265358979323846;
 static double cubic;
+static double fhn_eps = .08, fhn_a = .7, fhn_b = .8, fhn_i = .5;
 static int equation;
 enum { LINEAR, LORENZ, COUPLED, HOPF, CLOCK, VDP, FHN };
 
@@ -33,8 +34,8 @@ static int field(double t, double *x, double *f, int n) {
         f[1] = (1 - x[0]*x[0])*x[1] - x[0];
         break;
     case FHN:
-        f[0] = x[0] - x[0]*x[0]*x[0]/3 - x[1] + .5;
-        f[1] = .08*(x[0] + .7 - .8*x[1]);
+        f[0] = x[0] - x[0]*x[0]*x[0]/3 - x[1] + fhn_i;
+        f[1] = fhn_eps*(x[0] + fhn_a - fhn_b*x[1]);
         break;
     case HOPF:
     case CLOCK:
@@ -68,6 +69,42 @@ static int spectrum(const char *label, int model, int n, double T, double tau) {
 static void diffusion(const double *own, const double *other, double *f, void *both) {
     f[0] = other[0] - own[0];
     f[1] = *(const int *)both ? other[1] - own[1] : 0;
+}
+
+/* Paired quadratures of the stock cycle, including the unresolved-isostable
+ * return. Section seeds are at v=0, rising; the independent calculation
+ * redetects them without the period or section seed supplied here. */
+static int fhn_cycles(void) {
+    const struct { const char *name; double eps, a, b, i, T, w; } cases[] = {
+        {"weak", 25, 0, 0, 0, 1.2597753427703111, -10.035393264172681},
+        {"moderate", .2, .7, .8, .5, 21.18721970235157, -.08090434345296436},
+        {"classic", .08, .7, .8, .5, 39.47441498023511, -.15663698685827554},
+        {"strong", .04, .7, .8, .5, 67.95077491645213, -.1731313962832871},
+    };
+    equation = FHN;
+    for (size_t j = 0; j < sizeof cases / sizeof cases[0]; ++j) {
+        fhn_eps = cases[j].eps; fhn_a = cases[j].a; fhn_b = cases[j].b; fhn_i = cases[j].i;
+        for (int mesh = 800; mesh <= 1600; mesh *= 2) {
+            double x0[] = {0, cases[j].w}, log_mu = 0;
+            PHASE ph = {0};
+            if (!phase_adjoint(2, x0, cases[j].T, mesh, &ph)) return 0;
+            for (int k = 0; k < ph.P - 1; ++k) {
+                double v = ph.U[2*k];
+                log_mu += (1 - v*v - fhn_eps*fhn_b) * ph.T / (ph.P-1);
+            }
+            printf("fhncycle %s %d %.17g %.17g %.17g %d %d %.17g %d\n",
+                   cases[j].name, mesh, ph.T, ph.U[1], log_mu, ph.iso, ph.isoSkip, ph.nu, ph.hasB);
+            if (mesh == 1600 && ph.iso && ph.hasB) {
+                PHASEH h = {0}; int idx[] = {0}, both = 0;
+                if (!phase_hfun(&ph, idx, 1, diffusion, &both, &h)) return 0;
+                for (int k = 0; k <= h.Mp; ++k)
+                    printf("fhninteraction %s %d %.17g %.17g\n", cases[j].name, k, h.g1[k], h.g23[k]);
+                phase_h_free(&h);
+            }
+            phase_free(&ph);
+        }
+    }
+    return 1;
 }
 
 /* z'=(a+2.2i-|z|²)z + .2 z(t-pi/4) has the exact rotating wave
@@ -164,5 +201,5 @@ int main(void) {
         for (int j = 0; j < nr; ++j)
             printf("delay %d %d %d %d %.17g %.17g\n", i, unstable, refined, j, ev[2*j], ev[2*j+1]);
     }
-    return delayed_branch(12) && delayed_branch(24) ? 0 : 1;
+    return delayed_branch(12) && delayed_branch(24) && fhn_cycles() ? 0 : 1;
 }

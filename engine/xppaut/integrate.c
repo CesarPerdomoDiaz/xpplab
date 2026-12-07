@@ -1956,6 +1956,7 @@ int count,nout, *start;
  
 
   int i_nan=0; /* NaN */
+ if(DelayFlag && StageDelayHistory && !delay_method_supported(dt))return 1;
 MSWTCH(xpv.x,x);
 
 if(Xup) cwidth=get_command_width();

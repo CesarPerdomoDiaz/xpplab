@@ -360,17 +360,17 @@ static int numeric_option(const char *n) {
    options until a replacement grid is available. */
 static int resize_delay_history(double old_dt, double old_delay, int old_history) {
   extern int INFLAG;
-  if (DELAY > 0) {
-    if (!alloc_delay(DELAY)) {
-      DELTA_T = old_dt;
-      DELAY = old_delay;
-      StageDelayHistory = old_history;
+  if (StageDelayHistory < 0 || (DELAY > 0 && !alloc_delay(DELAY))) {
+    if (StageDelayHistory < 0)
+      xppe_set_error("DDEHIST must be 0 (legacy) or 1 (stage-aware)", NULL);
+    else
       xppe_set_error("could not resize the delayed history for these settings", NULL);
-      return XPPE_ERR_RANGE;
-    }
-  } else {
-    free_delay();
+    DELTA_T = old_dt;
+    DELAY = old_delay;
+    StageDelayHistory = old_history;
+    return XPPE_ERR_RANGE;
   }
+  if (DELAY <= 0) free_delay();
   INFLAG = 0;
   return XPPE_OK;
 }
@@ -388,10 +388,6 @@ int xppe_set(const char *name, const char *value) {
   }
   strcpy(n, name);
   strcpy(v, value);
-  if (xppe_same_name(n, "DDEHIST") && strcmp(v, "0") && strcmp(v, "1")) {
-    xppe_set_error("DDEHIST must be 0 (legacy) or 1 (stage-aware)", NULL);
-    return XPPE_ERR_RANGE;
-  }
   if (numeric_option(n)) {
     double x = strtod(v, &end);
     while (*end && isspace((unsigned char)*end)) end++;
@@ -429,7 +425,7 @@ int xppe_set(const char *name, const char *value) {
     METHOD = method; /* no method has that first letter */
   else
     is_meth = 0;
-  if (DELAY != old_delay || (DELAY > 0 &&
+  if (StageDelayHistory < 0 || DELAY != old_delay || (DELAY > 0 &&
       (fabs(DELTA_T) != fabs(old_dt) || StageDelayHistory != old_history)))
     rc = resize_delay_history(old_dt, old_delay, old_history);
   redo_stuff();
@@ -473,7 +469,7 @@ int xppe_apply_set(const char *set_name) {
       XPPE_GUARD_BEGIN((void)0);
       extract_internset(i);
       /* XPPAUT resets the history when a preset is applied to a delay model. */
-      if (DELAY > 0 || DELAY != old_delay)
+      if (StageDelayHistory < 0 || DELAY > 0 || DELAY != old_delay)
         rc = resize_delay_history(old_dt, old_delay, old_history);
       redo_stuff();
       XPPE_GUARD_END;

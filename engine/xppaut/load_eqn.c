@@ -1677,7 +1677,9 @@ if(msc(yyl,s1)){
      if(notAlreadySet.DDEHIST || force || (mask && mask->DDEHIST)){
        if(strcmp(s2,"0") && strcmp(s2,"1")){
          plintf("DDEHIST must be 0 (legacy) or 1 (stage-aware)\n");
-         exit(-1);
+         if (!force) exit(-1);
+         StageDelayHistory=-1;
+         return;
        }
        StageDelayHistory=atoi(s2);
        notAlreadySet.DDEHIST=0;

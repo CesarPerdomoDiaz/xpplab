@@ -246,6 +246,22 @@ double tau;
   return(y);
  }
 
+/* Stage-relative interpolation assumes a uniform, forward history grid. */
+int delay_method_supported(double step)
+{
+ extern int METHOD,NFlags;
+ if(StageDelayHistory < 0){
+   err_msg("DDEHIST must be 0 (legacy) or 1 (stage-aware)");
+   return 0;
+ }
+ if(StageDelayHistory && (!(step>0) || NFlags ||
+      !(METHOD==1 || METHOD==2 || METHOD==3 || METHOD==6))){
+   err_msg("DDEHIST=1 requires forward Euler, modified Euler, RK4 or Volterra without events");
+   return 0;
+ }
+ return 1;
+}
+
 /*  Handling of the initial data  */
 int do_init_delay(big)
 double big;
@@ -257,12 +273,7 @@ double big;
  int *del_form[MAXODE];
  /* XPP Lab: the opt-in stencil needs three guard samples. Its uniform
     history has only been qualified on forward fixed-step solvers. */
- extern int METHOD,NFlags;
- if(StageDelayHistory && (!(DELTA_T>0) || NFlags ||
-      !(METHOD==1 || METHOD==2 || METHOD==3 || METHOD==6))){
-   err_msg("DDEHIST=1 requires forward Euler, modified Euler, RK4 or Volterra without events");
-   return 0;
- }
+ if(!delay_method_supported(DELTA_T))return 0;
  if((grid_stage || StageDelayHistory) && (grid_stage!=StageDelayHistory ||
      grid_step!=fabs(DELTA_T) || grid_delay!=big) && !alloc_delay(big))return 0;
  nt=grid_stage ? MaxDelay-1 : (int)(big/fabs(DELTA_T));

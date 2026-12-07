@@ -53,3 +53,35 @@ def test_unsupported_integration_and_recovery():
             m.run(ddehist=1, meth="cvode")
         restored = m.run(meth="rungekutta")
         assert restored.t[-1] == pytest.approx(3)
+
+
+def test_preset_switches_history_and_preserves_previous_grid_on_rejection():
+    source = EXPONENTIAL.replace("done", "set old {ddehist=0}\n"
+                                 "set new {ddehist=1,dt=.1}\n"
+                                 "set invalid {ddehist=0,dt=0}\n"
+                                 "set badmode {dt=.2,ddehist=2}\ndone")
+    with xs.Model.from_text(source) as model:
+        original = model.run()["X"]
+        model.apply_set("new")
+        stage = model.run()
+        assert model.options["DDEHIST"] == 1
+        with pytest.raises(xs.EngineError, match="history"):
+            model.apply_set("invalid")
+        with pytest.raises(xs.EngineError, match="DDEHIST"):
+            model.apply_set("badmode")
+        assert model.get("DT") == .1 and model.get("DDEHIST") == 1
+        np.testing.assert_array_equal(model.run()["X"], stage["X"])
+        with pytest.raises(ValueError, match="history interval"):
+            model.continue_run(stage, 1)
+        model.apply_set("old")
+        np.testing.assert_array_equal(model.run(dt=.05)["X"], original)
+    with xs.Model.from_text(EXPONENTIAL) as model:
+        assert model.get("DDEHIST") == 0
+
+
+@pytest.mark.parametrize("changes", [("dt=.05", "dt=-.05"),
+                                    ("done", "global 1 t-2 {x=1}\ndone")])
+def test_stage_history_refuses_backward_or_event_stepping(changes):
+    with xs.Model.from_text(EXPONENTIAL.replace(*changes)) as model:
+        with pytest.raises(xs.EngineError, match="history"):
+            model.run(ddehist=1)

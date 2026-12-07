@@ -9,6 +9,7 @@ int alloc_delay(double big);
 void free_delay(void);
 /* XPP Lab: opt-in 8.4.2 interpolation uses actual solver timestamps. */
 extern int StageDelayHistory;
+int delay_method_supported(double step);
 void stor_delay(double *y, double t);
 double get_delay_old(int in, double tau);
 void polint(double *xa, double *ya, int n, double x, double *y, double *dy);

@@ -76,7 +76,7 @@ Standalone builds behave exactly like XPPAUT.
 
 ## Open
 
-### The delay interpolation duplicates its leftmost history value
+### The default 8.0 delay interpolation duplicates its leftmost history value
 
 In `delay_handle.c:get_delay`, the cubic interpolant uses four distinct
 abscissae, but `n0=n1` supplies the same history value for its first two
@@ -87,6 +87,10 @@ reproduce the linear error law. The shipped cavity also has an initial
 field discontinuity and sensitive mechanical feedback. The linear-history
 control isolates an error in the interpolator but cannot assign the entire
 late cavity discrepancy to it. [Cavity experiments](design/trajectory-differences.md#optical-cavity-history-and-convergence)
+
+The opt-in `DDEHIST=1` mode uses the tagged 8.4.2 timestamp and four
+distinct history samples. The original model setting remains available
+as `DDEHIST=0`. [Stage-relative interpolation and comparisons](development/upstream-qualification.md#delayed-history)
 
 ### Any backslash continues a line, even in a comment
 

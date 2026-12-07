@@ -5,6 +5,8 @@ import path from "node:path";
 
 const [url, modules] = process.argv.slice(2);
 const { chromium, firefox } = createRequire(path.resolve(modules, "package.json"))("playwright");
+const classics = (await fs.readdir(new URL("../../examples/classics/", import.meta.url)))
+    .filter(name => name.endsWith(".ode")).sort();
 
 async function download(page, filename) {
     const link = page.locator(`article a[download="${filename}"]`);
@@ -31,27 +33,34 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
         await page.route("**/mathjax@*/es5/*", route => route.abort());
         await page.goto(url, { waitUntil: "domcontentloaded" });
         const notebooks = page.locator("article a[download$='.ipynb']");
-        assert.equal(await notebooks.count(), 23);
-        assert.equal(await page.locator("article a[download$='.ode']").count(), 23);
+        const modelNames = await page.locator("article a[download$='.ode']").evaluateAll(links =>
+            links.map(link => link.download).sort());
+        assert.deepEqual(modelNames, classics);
+        assert.deepEqual(await notebooks.evaluateAll(links => links.map(link => link.download).sort()),
+            classics.map(name => name.replace(/\.ode$/, ".ipynb")));
         const workflows = page.locator("article details").filter({ hasText: "Run the model and export a trajectory" });
-        assert.equal(await workflows.count(), 23);
-        await checkCopyTargets(page, 46);
+        assert.equal(await workflows.count(), classics.length);
+        await checkCopyTargets(page, 2 * classics.length);
         await workflows.first().locator("summary").click();
         await workflows.first().locator(".tabbed-labels label").filter({ hasText: "Command" }).click();
         await workflows.first().locator(".tabbed-block:visible").filter({ hasText: "export lorenz.csv" }).waitFor();
         for (const [scheme, visible, hidden] of [["default", "light", "dark"], ["slate", "dark", "light"]]) {
             await page.locator("body").evaluate((body, scheme) =>
                 body.setAttribute("data-md-color-scheme", scheme), scheme);
-            const images = page.locator(`article img[src$='#only-${visible}']:visible`);
+            const images = page.locator(`article img[src$='#only-${visible}']`);
+            await images.evaluateAll(items => Promise.all(items.map(img => img.decode())));
             // Both the card and the full-size figure follow Material's manual theme switch.
-            assert.equal(await images.count(), 46);
+            assert.equal(await images.filter({ visible: true }).count(), 2 * classics.length);
             assert.equal(await page.locator(`article img[src$='#only-${hidden}']:visible`).count(), 0);
-            await images.evaluateAll(images => Promise.all(images.map(image => image.decode())));
         }
-        const ode = await download(page, "lorenz.ode");
-        const notebook = JSON.parse(await download(page, "lorenz.ipynb"));
-        assert.ok(ode.includes("x'="));
-        assert.ok(notebook.cells.some(cell => cell.source.join("").includes(ode.trim().replace(/\r\n/g, "\n"))));
+        for (const model of ["lorenz", "hindmarsh_rose", "selkov"]) {
+            const normalize = text => text.replace(/\r\n/g, "\n").trim();
+            const ode = normalize(await download(page, model + ".ode"));
+            const source = await fs.readFile(new URL(`../../examples/classics/${model}.ode`, import.meta.url), "utf8");
+            assert.equal(ode, normalize(source));
+            const notebook = JSON.parse(await download(page, model + ".ipynb"));
+            assert.ok(notebook.cells.some(cell => cell.source.join("").includes(ode)));
+        }
         await page.goto(new URL("xppaut/", url).href, { waitUntil: "domcontentloaded" });
         const originals = page.locator("article a[download$='.ode']");
         assert.equal(await originals.count(), 141);
@@ -62,10 +71,10 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
         for (const [scheme, visible, hidden] of [["default", "light", "dark"], ["slate", "dark", "light"]]) {
             await page.locator("body").evaluate((body, scheme) =>
                 body.setAttribute("data-md-color-scheme", scheme), scheme);
-            const images = cards.locator(`img[src$='#only-${visible}']:visible`);
-            assert.equal(await images.count(), 141);
+            const images = cards.locator(`img[src$='#only-${visible}']`);
+            await images.evaluateAll(items => Promise.all(items.map(img => img.decode())));
+            assert.equal(await images.filter({ visible: true }).count(), 141);
             assert.equal(await cards.locator(`img[src$='#only-${hidden}']:visible`).count(), 0);
-            await images.evaluateAll(images => Promise.all(images.map(image => image.decode())));
         }
         const dae = cards.filter({ has: page.locator('[download="dae_ex3.ode"]') });
         await dae.locator("summary").click();
@@ -120,7 +129,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             }
         }
         assert.ok((await download(page, "lecar.ode")).toLowerCase().includes("done"));
-        console.log(`${name} verified 23 classic and 141 upstream notebook/model links, workflows and both palettes`);
+        console.log(`${name} verified ${classics.length} classic and 141 upstream notebook/model links, workflows and both palettes`);
     } finally {
         await browser.close();
     }

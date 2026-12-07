@@ -94,7 +94,8 @@ XPPE_API int xppe_model_item(const XppeModelSource *source, size_t index,
 XPPE_API int xppe_model_field(const XppeModelSource *source, size_t item,
                               size_t index, XppeSourceField *out);
 XPPE_API uint64_t xppe_model_revision(const XppeModelSource *source);
-/* Edit one existing numeric parameter or initial condition. Undo and redo
+/* Edit one existing numeric parameter, constant, initial condition, or integration
+   option (DT, DTMIN, DTMAX, T0, TOTAL, TRANS, BOUND, TOL, ATOL, NOUT). Undo and redo
    use the same revision check. Return 1 if changed, 0 for a no-op or empty
    history, or an XPPE_ERR_* code. Rejected actions change nothing. */
 XPPE_API int xppe_model_edit_number(XppeModelSource *source, uint64_t revision,

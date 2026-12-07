@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "ui.h"
+#include "ode_setting.h"
 
 static int count_lines(const char *s) {
   int n = 1;
@@ -246,7 +247,12 @@ static bool expression_kind(int kind) {
 
 static bool editable_kind(int kind) {
   return kind == XPPE_SOURCE_PARAMETER || kind == XPPE_SOURCE_INITIAL ||
-         kind == XPPE_SOURCE_CONSTANT || expression_kind(kind);
+         kind == XPPE_SOURCE_CONSTANT || kind == XPPE_SOURCE_OPTION || expression_kind(kind);
+}
+
+static bool editable_field(int kind, const char *text, XppeSourceField field) {
+  return kind != XPPE_SOURCE_OPTION ||
+         xpp_ode_setting(text + field.name.start, field.name.end - field.name.start, false);
 }
 
 static void builder_add(App *a) {
@@ -353,8 +359,12 @@ static void builder_panel(App *a) {
   size_t rows = 0;
   for (size_t i = 0; i < count && rows < 5; ++i) {
     XppeSourceItem item;
-    if (x->xppe_model_item(a->builder, i, &item) == XPPE_OK && editable_kind(item.kind))
-      rows += item.field_count;
+    if (x->xppe_model_item(a->builder, i, &item) != XPPE_OK || !editable_kind(item.kind)) continue;
+    for (size_t j = 0; j < item.field_count && rows < 5; ++j) {
+      XppeSourceField field;
+      if (x->xppe_model_field(a->builder, i, j, &field) == XPPE_OK &&
+          editable_field(item.kind, a->editor, field)) ++rows;
+    }
   }
   if (!rows) {
     igTextDisabled("Add a differential equation or map to define a state.");
@@ -379,11 +389,13 @@ static void builder_panel(App *a) {
       char name[APP_NAME_LEN], value[1024], label[96];
       size_t namesize = field.name.end - field.name.start;
       size_t valuesize = field.value.end - field.value.start;
+      if (!editable_field(item.kind, a->editor, field)) continue;
       size_t capacity = expression ? sizeof value : 64;
       if (namesize >= sizeof name || valuesize >= capacity) continue;
       snprintf(name, sizeof name, "%.*s", (int)namesize, a->editor + field.name.start);
       snprintf(value, sizeof value, "%.*s", (int)valuesize, a->editor + field.value.start);
       const char *prefix = item.kind == XPPE_SOURCE_AUXILIARY ? "aux " :
+                           item.kind == XPPE_SOURCE_OPTION ? "@ " :
                            item.kind == XPPE_SOURCE_CONSTANT ? "number " :
                            item.kind == XPPE_SOURCE_RESIDUAL ? "0" : "";
       const char *suffix = item.kind == XPPE_SOURCE_INITIAL ? "(0)" :

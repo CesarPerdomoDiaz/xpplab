@@ -203,6 +203,28 @@ class ModelBuilder:
         """
         return self._scalar("number", values)
 
+    def option(self, **values: float | str) -> bool:
+        r"""Replace one existing numerical integration setting in the source.
+
+        Args:
+            **values: one named setting from DT, DTMIN, DTMAX, T0, TOTAL,
+                TRANS, BOUND, TOL, ATOL and NOUT. TOLER, ATOLER and NJMP
+                are equivalent source spellings. NOUT needs positive digits.
+
+        Returns:
+            True when the stored spelling changes.
+
+        Examples:
+            >>> with xs.ModelBuilder("x'=-x\n@ dt=.1,total=1\ndone\n") as b:
+            ...     _ = b.option(DT=".025")
+            ...     print(b.text.splitlines()[1])
+            @ dt=.025,total=1
+
+        See also:
+            [`undo`][xpplab.ModelBuilder.undo] restores the original bytes.
+        """
+        return self._scalar("option", values)
+
     def expression(self, line: int, expression: str) -> bool:
         r"""Replace the right-hand side of an expression at a source line.
 

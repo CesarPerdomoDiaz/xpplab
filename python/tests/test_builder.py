@@ -8,6 +8,46 @@ import pytest
 import xpplab as xs
 
 
+def test_numerical_setting_source_spans_and_effective_grid():
+    raw = (b"# preserve \xc3\xa9\r\nx'=1\r\n@  DT=.25, total=1\r\n"
+           b"@ njmp=2, toler=1e-5, xp=t\r\ndone\r\ntrailer")
+    with xs.ModelBuilder(raw) as draft:
+        assert draft.option(dt=".125")
+        assert draft.option(NOUT=4)
+        assert draft.option(tol="2e-6")
+        expected = raw.replace(b".25", b".125").replace(b"njmp=2", b"njmp=4")
+        assert draft.source_bytes == expected.replace(b"1e-5", b"2e-6")
+        assert not draft.option(dt=".125")
+        with draft.model() as m:
+            assert (m.get("DT"), m.get("NOUT"), m.get("TOL")) == (.125, 4, 2e-6)
+            run = m.run()
+            np.testing.assert_array_equal(run.t, [0, .5, 1])
+            np.testing.assert_array_equal(run["X"], run.t)
+        assert all(draft.undo() for _ in range(3))
+        assert draft.source_bytes == raw
+        assert draft.redo() and draft.source_bytes == raw.replace(b".25", b".125")
+
+    with xs.ModelBuilder("@ dt=typo\ndone\n") as draft:
+        assert draft.option(dt=".1")
+        assert draft.undo() and draft.text == "@ dt=typo\ndone\n"
+
+
+@pytest.mark.parametrize("line,name,value", [
+    ("@ nout=1,njmp=1", "nout", 3), ("@ dt=.1,dtlegacy=.2", "dt", .05),
+    ("@ tol=1e-4,toler=1e-4", "toler", .001), ("@ dt=.1\n@ step[x]=1", "dt", .05),
+    ("@ dt=.1", "dt", 0), ("@ dtmin=.1", "dtmin", -.1), ("@ tol=.1", "tol", "inf"),
+    ("@ nout=1", "nout", "1e2"), ("@ njmp=1", "nout", "1.5"), ("@ nout=1", "nout", 2**40),
+    ("@ xp=t", "xp", 2), ("@ total=2", "dt", .01),
+])
+def test_invalid_or_ambiguous_numerical_setting_is_a_no_op(line, name, value):
+    source = f"x'=-x\n{line}\ndone\n".encode()
+    with xs.ModelBuilder(source) as draft:
+        with pytest.raises(xs.EngineError):
+            draft.option(**{name: value})
+        assert draft.source_bytes == source and not draft.undo()
+
+
+
 def test_first_model_lesson_download():
     source = Path(__file__).resolve().parents[2] / "docs/learn/files/logistic.ode"
     with xs.ModelBuilder.from_file(source) as draft:

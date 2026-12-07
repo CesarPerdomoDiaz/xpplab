@@ -70,8 +70,8 @@ typedef enum {
   XPP_ODE_EDIT_REFERENCED
 } XppOdeEditResult;
 
-/* Plan an edit of a single existing, unambiguous parameter or initial
- * value. Only scalar decimal literals can be replaced. Names are matched
+/* Plan an edit of an existing unambiguous scalar declaration or numerical
+ * integration option. The replacement is a decimal literal. Names are matched
  * case-insensitively, and supported declaration aliases share one scope. */
 XppOdeEditResult xpp_ode_scalar_patch(const XppOdeSource *source, uint64_t revision,
                                     XppOdeKind kind, const char *name,

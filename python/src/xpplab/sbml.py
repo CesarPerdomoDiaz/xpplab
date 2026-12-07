@@ -333,11 +333,16 @@ def _compile_sbml(path: Path) -> _ReactionModel:
     return _ReactionModel("\n".join(comments + content) + "\n", amounts, concentrations, value_outputs)
 
 
-def import_model(path: str | Path, *, out: str | Path | None = None) -> Model:
-    """Import a supported SBML reaction model and open the resulting ODE file.
+def import_model(path: str | Path, *, out: str | Path | None = None,
+                 format: str = "sbml", current_pa: float | None = None) -> Model:
+    """Translate a supported SBML model or experimental isolated NeuroML point cell.
 
     Args:
-        path: the source SBML file.
+        path: the source XML file.
+        format: ``"sbml"`` (default) or ``"neuroml-point-cell"`` for the
+            experimental isolated-cell profile. File extensions do not select a format.
+        current_pa: constant injected current in pA for a NeuroML point cell.
+            The default is zero. Time and voltage are expressed in ms and mV.
         out: new output ODE file. Defaults to the source path with a `.ode` suffix.
 
     Returns:
@@ -354,7 +359,18 @@ def import_model(path: str | Path, *, out: str | Path | None = None) -> Model:
     target = Path(out) if out is not None else path.with_suffix(".ode")
     if target.suffix.lower() != ".ode":
         raise ValueError("the SBML output path must end in .ode")
-    source = _compile_sbml(path).source
+    if format == "sbml":
+        if current_pa is not None:
+            raise ValueError("injected current is available only for NeuroML point cells")
+        source = _compile_sbml(path).source
+    elif format == "neuroml-point-cell":
+        from ._neuroml import point_cell_ode
+        try:
+            source = point_cell_ode(path, current_pa=0.0 if current_pa is None else current_pa)
+        except ET.ParseError as error:
+            raise ValueError(f"invalid NeuroML XML: {error}") from error
+    else:
+        raise ValueError(f"unsupported model format {format!r}")
     stream = target.open("x", encoding="utf-8", newline="\n")
     try:
         with stream:
@@ -366,12 +382,14 @@ def import_model(path: str | Path, *, out: str | Path | None = None) -> Model:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("path", type=Path, help="source SBML XML file")
+    parser = argparse.ArgumentParser(description="Translate an SBML model or isolated NeuroML point cell")
+    parser.add_argument("path", type=Path, help="source XML file")
     parser.add_argument("--out", type=Path, help="new ODE file (default: source with .ode suffix)")
+    parser.add_argument("--format", choices=("sbml", "neuroml-point-cell"), default="sbml")
+    parser.add_argument("--current-pa", type=float, help="constant injected current for a NeuroML point cell")
     args = parser.parse_args(argv)
     try:
-        with import_model(args.path, out=args.out) as model:
+        with import_model(args.path, out=args.out, format=args.format, current_pa=args.current_pa) as model:
             print(model.path)
     except (ValueError, OSError, ImportError, EngineError) as error:
         parser.error(str(error))

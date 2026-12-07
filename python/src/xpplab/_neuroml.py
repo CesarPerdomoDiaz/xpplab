@@ -137,8 +137,8 @@ def _izhikevich_2007(cell, current_pa):
     ib = dict(C=150, k=1.2, vr=-75, vt=-45, vpeak=50, a=.01, b=5, c=-56, d=130)
     initial = _number(cell, "v0", VOLTAGE)
     if all(math.isclose(p[key], value, rel_tol=1e-14) for key, value in rs.items()):
-        if not -65 <= initial <= -55 or not -50 <= current_pa <= 200:
-            raise ValueError("iz2007RS requires v0 from -65 to -55 mV and current from -50 to 200 pA")
+        if not -65 <= initial <= -55 or not -50 <= current_pa <= 250:
+            raise ValueError("iz2007RS requires v0 from -65 to -55 mV and current from -50 to 250 pA")
     elif all(math.isclose(p[key], value, rel_tol=1e-14) for key, value in ib.items()):
         if initial != -75 or not 0 <= current_pa <= 550:
             raise ValueError("the IB profile requires v0 of -75 mV and current from 0 to 550 pA")

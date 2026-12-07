@@ -3,7 +3,8 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import pytest
 
-from xpplab import Model
+from xpplab import Model, import_model
+from xpplab.sbml import main
 from xpplab._neuroml import iaf_ode, point_cell_ode
 
 
@@ -85,7 +86,7 @@ def test_iz2007rs_physical_units_recovery_and_resets(tmp_path):
     ("izhikevich2007Cell", dict(RS, k="1nS"), 0, "k needs"),
     ("izhikevich2007Cell", dict(RS, k="0.6nS_per_mV"), 0, "qualified iz2007RS"),
     ("izhikevich2007Cell", dict(RS, v0="-66mV"), 0, "requires v0"),
-    ("izhikevich2007Cell", RS, 201, "current from"),
+    ("izhikevich2007Cell", RS, 251, "current from"),
     ("izhikevich2007Cell", dict(IB, v0="-70mV"), 0, "requires v0"),
     ("izhikevich2007Cell", IB, 551, "current from"),
     ("izhikevich2007Cell", dict(IB, d="100pA"), 0, "qualified iz2007RS and IB"),
@@ -111,3 +112,33 @@ def test_iz2007_bursting_spikes_recovery_and_equivalent_units(tmp_path):
                                rtol=0, atol=.03)
     np.testing.assert_allclose(run["V"][hits], -56, rtol=0, atol=.1)
     assert (run["V"][0], run["U"][0], run["SPIKES"][0]) == (-75, 0, 0)
+
+
+def test_public_point_cell_import_and_cli_share_source_and_spike_times(tmp_path):
+    cell = document(tmp_path / "source.nml", "izhikevich2007Cell", dict(RS, v0="-55mV"))
+    original = cell.read_bytes()
+    target = tmp_path / "from-cli.ode"
+    with import_model(cell, format="neuroml-point-cell", current_pa=250) as model:
+        run = model.run()
+        observed = run.t[1:][np.diff(run["SPIKES"]) > 0]
+        # Independent event-localized DOP853 integration in mV, ms and pA.
+        expected = [14.83580716, 30.64339607, 50.19729174, 71.85409041, 94.09966852]
+        np.testing.assert_allclose(observed, expected, rtol=0, atol=.011)
+        source = model.path.read_bytes()
+    assert main([str(cell), "--format", "neuroml-point-cell", "--current-pa", "250",
+                 "--out", str(target)]) == 0
+    assert target.read_bytes() == source and cell.read_bytes() == original
+    with pytest.raises(FileExistsError):
+        import_model(cell, format="neuroml-point-cell", out=target)
+    assert target.read_bytes() == source
+    with pytest.raises(ValueError, match="only for NeuroML"):
+        import_model(cell, current_pa=2)
+
+
+def test_public_point_cell_refusal_keeps_existing_files(tmp_path):
+    path = tmp_path / "invalid.nml"
+    path.write_text("<neuroml>", encoding="utf-8")
+    target = tmp_path / "new.ode"
+    with pytest.raises(ValueError, match="invalid NeuroML XML"):
+        import_model(path, format="neuroml-point-cell", out=target)
+    assert not target.exists()

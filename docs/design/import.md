@@ -1,8 +1,8 @@
 # Design: importing SBML and NeuroML models
 
 The 0.3.0 development build supports the first SBML subset through the
-desktop app, Python, the `xpplab-import` command and MCP. NeuroML is a
-separate M11 task.
+desktop app, Python, the `xpplab-import` command and MCP. Later development
+also provides an experimental import for isolated NeuroML point cells.
 
 In the desktop app, choose **File → Import SBML**. Select the SBML XML
 and a new `.ode` file for the result. The converter uses the Python
@@ -318,9 +318,22 @@ cases (which are not time courses).
 
 ### NeuroML: what is realistic
 
-The experimental Python helper `xpplab._neuroml.point_cell_ode(path, current_pa=0)`
-reads one standalone NeuroML 2 point cell and returns XPPAUT source in mV,
-ms and pA. The caller supplies the constant injected current. An upward
+Choose **File → Import NeuroML point cell (experimental)** to open one
+supported cell in the desktop Editor. The desktop import initializes constant
+injected current to zero. To apply a stimulus in the generated model, set
+`stim` in pA within the qualified range for that cell. The equivalent
+desktop startup option is `--import-neuroml INPUT OUTPUT`.
+
+```sh
+xpplab-import cell.nml --format neuroml-point-cell --current-pa 225 --out cell.ode
+```
+
+```python
+with xs.import_model("cell.nml", format="neuroml-point-cell", current_pa=225) as model:
+    trace = model.run()
+```
+
+The generated XPPAUT source uses mV, ms and pA. The caller supplies the constant injected current. An upward
 threshold event resets voltage and counts spikes. The NeuroML component
 definition determines the refractory hold or the recovery-current jump.
 [NeuroML cell definitions](https://docs.neuroml.org/Userdocs/Schemas/Cells.html)
@@ -331,7 +344,7 @@ and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd236
 | Isolated `iafCell` with finite electrical quantities and initial and reset voltages below threshold | Converted and checked against analytic voltage and spike times. |
 | Initial voltage at or above threshold | Refused because this requires matching the semantics of an event at initialization. |
 | Isolated `iafRefCell` | Positive, resolvable `refract` in ms or s. Holds voltage at reset, then resumes integration. The reported membrane current includes the applied current during the hold. |
-| Isolated `izhikevich2007Cell` | Core `iz2007RS` parameters, initial voltage −65 to −55 mV, constant current −50 to 200 pA. RK4 uses a 0.001 ms internal step. Reports voltage, recovery current, spikes and membrane current. |
+| Isolated `izhikevich2007Cell` | Core `iz2007RS` parameters, initial voltage −65 to −55 mV, constant current −50 to 250 pA. RK4 uses a 0.001 ms internal step. Reports voltage, recovery current, spikes and membrane current. |
 | Isolated `izhikevich2007Cell`, one-compartment IB | Izhikevich's figure 8.19 parameter set, initial voltage −75 mV, constant current 0–550 pA. Uses the same two state equations and event reset with a 0.001 ms RK4 step. |
 | Other Izhikevich parameter sets, `izhikevichCell`, `iafTauCell`, morphology, synapses, networks, includes or custom LEMS definitions | Refused. |
 | Files over 64 KiB, invalid XML, DTDs, entity definitions or duplicate identifiers | Refused. Schema location metadata is inert. |
@@ -341,7 +354,11 @@ supported forms. The regular-spiking parameters come from the NeuroML schema
 example. The one-compartment IB parameters come from figure 8.19 of
 Izhikevich's *Dynamical Systems in Neuroscience*. [NeuroML example](https://docs.neuroml.org/Userdocs/Schemas/Cells.html#izhikevich2007cell) · [Author's book and errata](https://izhikevich.org/publications/dsn/index.htm)
 Additional cell types require their own reference models.
-The experiment has no public desktop, CLI or Python import entry point.
+At 225 pA the regular-spiking example produced four spikes in 100 ms.
+At 250 pA, initial voltages of −65 and −55 mV each produced five.
+The finer 0.0001 ms jLEMS reference gave maximum absolute differences
+below 0.037 mV away from resets, 0.0042 pA in recovery current and
+0.0089 ms in sampled spike time across the three tests.
 
 NeuroML 2 is the XML layer; the behaviour of its components is defined in
 LEMS, a second language in which each *ComponentType* has parameters, state

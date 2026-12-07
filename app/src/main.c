@@ -4,7 +4,7 @@
  *   xpplab [model.ode] [--cmd "command"]... [--then "command"]...
  *             [--screenshot out.bmp] [--frames N] [--size WxH] [--reset-layout]
  *             [--record DIR [--fps N] [--script FILE] [--at FRAME "command"]...]
- *             [--log FILE] [--serve | --no-serve] [--import-sbml INPUT OUTPUT]
+ *             [--log FILE] [--serve | --no-serve] [--import-sbml INPUT OUTPUT | --import-neuroml INPUT OUTPUT]
  *
  * --cmd runs a command-window command after start-up (repeatable); --then
  * runs one after the first few frames, once the windows exist.
@@ -177,7 +177,8 @@ int main(int argc, char **argv) {
   SDL_Renderer *renderer;
   const char *base;
   const char *model = NULL, *shot = NULL, *record = NULL, *script = NULL, *logfile = NULL;
-  const char *sbml = NULL, *converted = NULL;
+  const char *import_source = NULL, *converted = NULL;
+  bool point_cell = false;
   const char *cmds[32], *later[32];
   int ncmds = 0, nlater = 0, frames = 12, width = 1500, height = 920, frame = 0, i;
   int fps = 20, saved = 0;
@@ -204,8 +205,9 @@ int main(int argc, char **argv) {
       script = argv[++i];
     else if (!strcmp(argv[i], "--log") && i + 1 < argc)
       logfile = argv[++i];
-    else if (!strcmp(argv[i], "--import-sbml") && i + 2 < argc) {
-      sbml = argv[++i];
+    else if ((!strcmp(argv[i], "--import-sbml") || !strcmp(argv[i], "--import-neuroml")) && i + 2 < argc) {
+      point_cell = !strcmp(argv[i], "--import-neuroml");
+      import_source = argv[++i];
       converted = argv[++i];
     }
     else if (!strcmp(argv[i], "--at") && i + 2 < argc) {
@@ -229,7 +231,7 @@ int main(int argc, char **argv) {
   shot = absolute(shot, shot_path, sizeof shot_path);
   record = absolute(record, rec_path, sizeof rec_path);
   logfile = absolute(logfile, log_path, sizeof log_path);
-  sbml = absolute(sbml, sbml_path, sizeof sbml_path);
+  import_source = absolute(import_source, sbml_path, sizeof sbml_path);
   converted = absolute(converted, ode_path, sizeof ode_path);
   scripted = shot || record;
   err_file = shot ? shot : record;
@@ -319,7 +321,7 @@ int main(int argc, char **argv) {
     app_log(&app, ">> %s", cmds[i]);
     app_command(&app, cmds[i]);
   }
-  if (sbml && converted) sbml_import_start(&app, sbml, converted);
+  if (import_source && converted) model_import_start(&app, import_source, converted, point_cell);
   if (serve == 1 || (serve == -1 && !scripted)) channel_start(&app);
   update_check_startup(&app);
 
@@ -360,7 +362,7 @@ int main(int argc, char **argv) {
     channel_poll(&app);
     pyconsole_poll(&app);
     pyfetch_poll(&app);
-    sbml_import_poll(&app);
+    model_import_poll(&app);
     toolbox_poll(&app);
     update_check_poll();
     if (frame == 4)
@@ -436,7 +438,7 @@ int main(int argc, char **argv) {
   }
 
   pyfetch_cancel(&app);
-  sbml_import_stop();
+  model_import_stop();
   toolbox_stop();
   update_check_cancel();
   pyconsole_stop(&app);

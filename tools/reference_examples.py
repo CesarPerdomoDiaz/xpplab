@@ -27,6 +27,8 @@ PYTHON = re.compile(r"^- \*\*In Python:\*\* (.*(?:\n  [^\n]+)*)", re.M)
 
 # Some pages describe the methods in ordinary prose instead of syntax bullets.
 OTHER_ROUTES = {
+    "auto-criticality": ("Select a labelled planar HB in **Bifurcation**, then **Inspect Hopf criticality**.",
+                         "`m.auto.hopf_criticality(point)`"),
     "auto-prepare": ("Select a labelled stable orbit in **Bifurcation**, then **Prepare for phase analysis**.",
                      "`m.auto.prepare_cycle(point)`"),
     "builder": ("Open **Editor > Model builder**.", "`xs.ModelBuilder.from_file(path)`"),
@@ -54,6 +56,7 @@ SETUP_MODELS = {
     "phase_locks": ROOT / "tests/models/radial_clock.ode",
 }
 COMMAND_INPUTS = {
+    "auto-criticality": {"bautin.ode": ROOT / "examples/studies/hopf-criticality/bautin.ode"},
     "phase": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode"},
     "isochrons": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode"},
     "phase_compare": {"sync_clock.ode": ROOT / "tests/models/sync_clock.ode",

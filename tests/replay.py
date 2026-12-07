@@ -100,6 +100,9 @@ CASES = [
         "auto set ds=.02 dsmax=.05 parmax=3 nmax=100", "auto steady b",
         "export {out}/diagram.csv auto", "new brusselator", "export {out}/cycle.csv",
         "new logistic-map", "export {out}/iterates.csv"]),
+    ("hopf_criticality", "examples/studies/hopf-criticality/bautin.ode", [
+        "auto steady a", "auto criticality 2", "auto from 2 periodic",
+        "export {out}/diagram.csv auto"]),
     ("builder_blank", "lecar.ode", [
         "new blank", "builder insert x'=-k*x", "builder insert par k=2", "builder insert init x=3",
         "builder insert @ total=1", "builder insert aux square=x*x", "builder undo", "builder redo",
@@ -542,7 +545,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         model_file = d / ode
         model_file.write_text(body[0], encoding="utf-8")
     else:
-        model_file = ROOT / model if model.startswith("tests/") else EXAMPLES / model
+        model_file = ROOT / model if model.startswith(("tests/", "examples/")) else EXAMPLES / model
     if name == "unicode_load":
         script = d / UNICODE_DIR / "séssion.py"
         shutil.copy(model_file, d / UNICODE_DIR / ("lécar" + model_file.suffix))

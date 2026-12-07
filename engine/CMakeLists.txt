@@ -116,6 +116,7 @@ add_library(xppengine_obj OBJECT
   platform/nullx/nullx.c
   platform/embed/xpps_embed.c
   platform/embed/auto_scope.c
+  platform/embed/hopf_projection.c
   api/xppe.c
   api/xppe_auto.c
   api/xppe_analysis.c

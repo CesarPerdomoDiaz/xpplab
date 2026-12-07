@@ -206,6 +206,7 @@ FIGURES = {
     "henon": (partial(scatter, "X", "Y"), "20 000 points of one orbit."),
     "fitzhugh_nagumo": (partial(series, ["V", "W"], ["v", "w"]), "Repetitive firing at I = 0.5."),
     "hodgkin_huxley": (partial(series, ["V"], ["v (mV)"]), "A train of action potentials at I = 10."),
+    "hindmarsh_rose": (partial(series, ["X"], ["x"]), "Bursts of two spikes at I = 2."),
     "brusselator": (partial(phase, "X", "Y", lw=1.0), "The start spirals out to the limit cycle."),
     "heat": (partial(space_time, "U", 49, 1.0), "Temperature along the rod as time goes up."),
     "kuramoto": (kuramoto, "Weak coupling leaves them apart; strong coupling locks them."),
@@ -274,6 +275,12 @@ C\,\dot v &= I - g_{\mathrm{Na}}\, m^3 h\,(v - E_{\mathrm{Na}})
 \dot h &= \alpha_h(v)\,(1 - h) - \beta_h(v)\,h\\
 \dot n &= \alpha_n(v)\,(1 - n) - \beta_n(v)\,n
 \end{aligned}""",
+    "hindmarsh_rose": r"""\begin{aligned}
+\dot x &= y - a x^3 + b x^2 - z + I\\
+\dot y &= c - d x^2 - y\\
+\dot z &= r\,(s\,(x - x_R) - z)
+\end{aligned}
+\qquad I = 2,\; r = 0.006""",
     "brusselator": r"""\begin{aligned}
 \dot x &= a - (b + 1)\,x + x^2 y\\
 \dot y &= b x - x^2 y
@@ -302,7 +309,7 @@ SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
     ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "kuramoto"]),
     ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
-              "toggle_switch", "repressilator"]),
+              "hindmarsh_rose", "toggle_switch", "repressilator"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),
 ]

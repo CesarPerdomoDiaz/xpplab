@@ -31,10 +31,10 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
         await page.route("**/mathjax@*/es5/*", route => route.abort());
         await page.goto(url, { waitUntil: "domcontentloaded" });
         const notebooks = page.locator("article a[download$='.ipynb']");
-        assert.equal(await notebooks.count(), 23);
-        assert.equal(await page.locator("article a[download$='.ode']").count(), 23);
+        assert.equal(await notebooks.count(), 24);
+        assert.equal(await page.locator("article a[download$='.ode']").count(), 24);
         const workflows = page.locator("article details").filter({ hasText: "Run the model and export a trajectory" });
-        assert.equal(await workflows.count(), 23);
+        assert.equal(await workflows.count(), 24);
         await checkCopyTargets(page, 46);
         await workflows.first().locator("summary").click();
         await workflows.first().locator(".tabbed-labels label").filter({ hasText: "Command" }).click();
@@ -120,7 +120,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             }
         }
         assert.ok((await download(page, "lecar.ode")).toLowerCase().includes("done"));
-        console.log(`${name} verified 23 classic and 141 upstream notebook/model links, workflows and both palettes`);
+        console.log(`${name} verified 24 classic and 141 upstream notebook/model links, workflows and both palettes`);
     } finally {
         await browser.close();
     }

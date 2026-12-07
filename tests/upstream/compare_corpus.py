@@ -46,12 +46,15 @@ def sha(path):
     return digest.hexdigest()
 
 
-def capture(exe, model, evidence, expected_stop=None):
+def capture(exe, model, evidence, expected_stop=None, *, option=None):
     evidence.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         # Includes, tables and any files written by batch commands are private to this run.
         work = Path(tmp) / "model"
         shutil.copytree(model.parent, work)
+        if option:
+            path = work / model.name
+            path.write_bytes(("@ " + option + "\n").encode("ascii") + path.read_bytes())
         out = work / "qualification.dat"
         env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, LC_ALL="C")
         try:

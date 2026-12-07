@@ -1,4 +1,5 @@
 #include "load_eqn.h"
+#include "delay_handle.h" /* XPP Lab: explicit delay interpolation selection. */
 #include "parserslow.h"
 
 #include "read_dir.h"
@@ -239,6 +240,7 @@ void notBothOptions(OptionsSet nasA,OptionsSet nasB)
    nasA.BOUND = (nasA.BOUND & nasB.BOUND);
    nasA.TOLER = (nasA.TOLER & nasB.TOLER);
    nasA.DELAY = (nasA.DELAY & nasB.DELAY);
+   nasA.DDEHIST = (nasA.DDEHIST & nasB.DDEHIST);
    nasA.XLO = (nasA.XLO & nasB.XLO);
    nasA.XHI = (nasA.XHI & nasB.XHI);
    nasA.YLO = (nasA.YLO & nasB.YLO);
@@ -564,6 +566,7 @@ void set_all_vals()
  if (notAlreadySet.MaxEulIter){MaxEulIter=10;notAlreadySet.MaxEulIter=0;}
  if (notAlreadySet.EulTol){EulTol=1.e-7;notAlreadySet.EulTol=0;};
  if (notAlreadySet.DELAY){DELAY=0.0;notAlreadySet.DELAY=0;};
+ if (notAlreadySet.DDEHIST){StageDelayHistory=0;notAlreadySet.DDEHIST=0;}
  if (notAlreadySet.DTMIN){HMIN=1e-12;notAlreadySet.DTMIN=0;};
  if (notAlreadySet.EVEC_ITER){EVEC_ITER=100;notAlreadySet.EVEC_ITER=0;};
  if (notAlreadySet.EVEC_ERR){EVEC_ERR=.001;notAlreadySet.EVEC_ERR=0;};
@@ -1667,6 +1670,17 @@ if(msc(yyl,s1)){
      	cv_bandflag=1;
      	cv_bandupper=atoi(s2);
      	notAlreadySet.BANDUP=0;
+     }
+     return;
+   }
+   if(strcmp("DDEHIST",s1)==0){
+     if(notAlreadySet.DDEHIST || force || (mask && mask->DDEHIST)){
+       if(strcmp(s2,"0") && strcmp(s2,"1")){
+         plintf("DDEHIST must be 0 (legacy) or 1 (stage-aware)\n");
+         exit(-1);
+       }
+       StageDelayHistory=atoi(s2);
+       notAlreadySet.DDEHIST=0;
      }
      return;
    }

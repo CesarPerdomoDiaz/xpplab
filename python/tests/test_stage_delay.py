@@ -1,0 +1,55 @@
+import numpy as np
+import pytest
+
+import xpplab as xs
+
+
+EXPONENTIAL = """x'=exp(1)*delay(x,1)
+x(0)=exp(t)
+init x=1
+@ delay=2,total=3,dt=.05,meth=rungekutta
+done
+"""
+
+
+def test_method_of_steps_against_exponential_history_and_legacy():
+    with xs.Model.from_text(EXPONENTIAL) as m:
+        assert m.get("ddehist") == 0
+        legacy = m.run()
+        assert np.max(abs(legacy["X"]/np.exp(legacy.t)-1)) == pytest.approx(.01593, abs=1e-5)
+        errors = []
+        for dt in (.2, .1, .05):
+            run = m.run(ddehist=1, dt=dt)
+            errors.append(np.max(abs(run["X"]/np.exp(run.t)-1)))
+        assert errors[1] < errors[0]/8 and errors[2] < errors[1]/4
+        assert errors[2] < 5e-7
+        restored = m.run(ddehist=0, dt=.05)
+        np.testing.assert_array_equal(restored["X"], legacy["X"])
+
+
+@pytest.mark.parametrize("lag", [.025, .175, .35])
+def test_stage_time_inside_and_at_history_boundary(lag):
+    # The polynomial history remains an exact solution: x' = 3(t+t0)^2.
+    # A query of x(t-lag) supplies a cubic which cancels only at stage time.
+    source = f"""par tau={lag}
+x'=delay(x,tau)-(t+2-tau)^3+3*(t+2)^2
+x(0)=(t+2)^3
+init x=8
+@ ddehist=1,delay=.35,total=1,dt=.1,meth=rungekutta
+done
+"""
+    with xs.Model.from_text(source) as model:
+        assert model.get("ddehist") == 1
+        sol = model.run()
+        np.testing.assert_allclose(sol["X"], (sol.t+2)**3, rtol=2e-7)
+        with pytest.raises(xs.EngineError, match="DDEHIST"):
+            model.set(ddehist=2)
+        assert model.get("ddehist") == 1
+
+
+def test_unsupported_integration_and_recovery():
+    with xs.Model.from_text(EXPONENTIAL) as m:
+        with pytest.raises(xs.EngineError):
+            m.run(ddehist=1, meth="cvode")
+        restored = m.run(meth="rungekutta")
+        assert restored.t[-1] == pytest.approx(3)

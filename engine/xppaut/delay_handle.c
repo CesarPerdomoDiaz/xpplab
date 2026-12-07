@@ -18,6 +18,10 @@ double *DelayWork;
 int LatestDelay;
 int MaxDelay;
 int DelayFlag=0;
+/* XPP Lab: opt-in stage-relative history from XPPAUT 8.4.2, 497bf976. */
+int StageDelayHistory=0;
+static int grid_stage, have_time;
+static double grid_step, grid_delay, latest_time;
 
 int NDelay,del_stab_flag,WhichDelay,DelayGrid=1000;
 double variable_shift[2][MAXODE];
@@ -66,9 +70,10 @@ double big;
 {
  /* XPP Lab fix: keep the current history until a replacement grid exists.
     XPPAUT indexes this grid with signed integer sample and state offsets. */
- double steps = DELTA_T != 0 ? floor(big/fabs(DELTA_T)) : -1;
+ double steps = DELTA_T != 0 ? big/fabs(DELTA_T) : -1;
  double *work;
  int n;
+ if (StageDelayHistory && steps >= 0) steps=fmax(7,ceil(steps-1e-9)+3);
  if (!(steps >= 0 && NODE > 0 && steps < INT_MAX/NODE)) {
   err_msg("Delay and step do not define a representable history grid");
   return 0;
@@ -81,6 +86,10 @@ double big;
  }
  free_delay();
  DelayWork=work;
+ grid_step=fabs(DELTA_T);
+ grid_delay=big;
+ grid_stage=StageDelayHistory;
+ have_time=0;
 
  MaxDelay=n;
  LatestDelay=1;
@@ -97,14 +106,18 @@ void free_delay()
  DelayFlag=0;
 }
 
-void stor_delay(y)
-double *y;
+void stor_delay(double *y,double t)
 {
  int i,in;
  int nodes=NODE;
  if(DelayFlag==0)return;
- --LatestDelay;
- if(LatestDelay<0)LatestDelay+=MaxDelay;
+ /* XPP Lab: stock 8.4.2 overwrites a repeated timestamp. Keep the 8.0
+    push for the default grid, including its initial duplicate sample. */
+ if(!(grid_stage && have_time && fabs(t-latest_time)<=1e-6*grid_step)){
+   --LatestDelay;
+   if(LatestDelay<0)LatestDelay+=MaxDelay;
+ }
+ if(grid_stage){latest_time=t; have_time=1;}
  in=LatestDelay*(nodes );
  for(i=0;i<(nodes );i++)DelayWork[i+in]=y[i];
 
@@ -163,11 +176,36 @@ void polint(xa,ya,n,x,y,dy)
   }
 }
 
+/* XPP Lab: stage-relative cubic from stock 8.4.2 delay_handle.c.
+   At a lag shorter than the stage offset, extrapolate from the four
+   newest committed samples. The original grid stays the default. */
+static double stage_delay(int in,double tau)
+{
+ double off=have_time ? variables[0]-latest_time : 0.0;
+ if(!isfinite(tau) || tau<0.0 || tau>DELAY*(1.0+1e-12)+1e-12){
+   err_msg("Delay negative or too large");
+   stop_integration();
+   return 0.0;
+ }
+ if(tau==0.0)return DelayWork[in+NODE*LatestDelay];
+ if(off<0 || off>grid_step*(1.0+1e-6))off=0;
+ double s=(tau-off)/grid_step;
+ int k0=(int)fmax(0,fmin(MaxDelay-4,floor(s)-1));
+ double u=s-k0;
+ size_t i0=((size_t)k0+LatestDelay)%MaxDelay;
+ size_t i1=(i0+1)%MaxDelay,i2=(i1+1)%MaxDelay,i3=(i2+1)%MaxDelay;
+ return -(u-1.0)*(u-2.0)*(u-3.0)/6.0 * DelayWork[in+NODE*i0]
+        + u*(u-2.0)*(u-3.0)/2.0 * DelayWork[in+NODE*i1]
+        - u*(u-1.0)*(u-3.0)/2.0 * DelayWork[in+NODE*i2]
+        + u*(u-1.0)*(u-2.0)/6.0 * DelayWork[in+NODE*i3];
+}
+
 /* this is like get_delay but uses cubic interpolation */
 double get_delay(in,tau)
 int in;
 double tau;
 {
+ if(grid_stage)return stage_delay(in,tau);
  double x=tau/fabs(DELTA_T);
  double dd=fabs(DELTA_T);
  double y,ya[4],xa[4],dy;
@@ -217,7 +255,17 @@ double big;
  int len;
  
  int *del_form[MAXODE];
- nt=(int)(big/fabs(DELTA_T));
+ /* XPP Lab: the opt-in stencil needs three guard samples. Its uniform
+    history has only been qualified on forward fixed-step solvers. */
+ extern int METHOD,NFlags;
+ if(StageDelayHistory && (!(DELTA_T>0) || NFlags ||
+      !(METHOD==1 || METHOD==2 || METHOD==3 || METHOD==6))){
+   err_msg("DDEHIST=1 requires forward Euler, modified Euler, RK4 or Volterra without events");
+   return 0;
+ }
+ if((grid_stage || StageDelayHistory) && (grid_stage!=StageDelayHistory ||
+     grid_step!=fabs(DELTA_T) || grid_delay!=big) && !alloc_delay(big))return 0;
+ nt=grid_stage ? MaxDelay-1 : (int)(big/fabs(DELTA_T));
  NCON=NCON_START;
  NSYM=NSYM_START;
  for(i=0;i<(NODE );i++){
@@ -239,6 +287,7 @@ double big;
 		}
 	 }        /*  Okay all formulas are cool... */
   LatestDelay=1;
+  have_time=0;
 
   get_val("t",&old_t);
  
@@ -247,7 +296,7 @@ double big;
 	set_val("t",t);
 	for(j=0;j<(NODE );j++)
 		y[j]=evaluate(del_form[j]);
-	stor_delay(y);
+	stor_delay(y,t);
   }
    for(j=0;j<(NODE );j++)free(del_form[j]);
    NCON=NCON_START;

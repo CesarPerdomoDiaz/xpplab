@@ -4,12 +4,20 @@ import {createRequire} from "node:module";
 import {pathToFileURL} from "node:url";
 
 export async function checkCycleII(page, compareC = true) {
+    const comparisons = {};
     const run = async () => {
         await page.locator("#run").click();
         await page.waitForFunction(() => !document.querySelector("#run").disabled);
         assert.equal(
             await page.locator("#result").isVisible(), true, await page.locator("#status").textContent());
         return page.locator("#experiment").evaluate(a => fetch(a.href).then(r => r.json()));
+    };
+    const compareWithC = async key => {
+        await page.locator("#analysis").selectOption("compare");
+        const {comparison, observations} = await run();
+        assert.equal(comparison.storageMismatches, 0);
+        assert.ok(comparison.maxAbsolute < 1e-6 && comparison.cWorkerMs > 0 && comparison.rustWorkerMs > 0);
+        comparisons[key] = {rows: observations.values.length, ...comparison};
     };
     await page.locator("#example").selectOption("oscillator");
     await page.locator("#parameters").fill("damp=0.4");
@@ -39,6 +47,7 @@ export async function checkCycleII(page, compareC = true) {
         assert.equal(values[i][0], i);
         assert.ok(Math.abs(values[i][1] - 3.2 * x * (1 - x)) < 1e-14);
     }
+    if (compareC) await compareWithC("logisticMap");
     await page.locator("#example").selectOption("logistic");
     await page.locator("#analysis").selectOption("trajectory");
     await page.locator("#method").selectOption("bs32");
@@ -46,18 +55,14 @@ export async function checkCycleII(page, compareC = true) {
     assert.equal(adaptive.effectiveMethod,"bs32");
     assert.ok(Math.abs(adaptive.observations.values.at(-1)[1]-3/(1+2*Math.exp(-1)))<1e-5);
     await page.locator("#method").selectOption("source");
-    if (compareC) {
-        await page.locator("#analysis").selectOption("compare");
-        const comparison = (await run()).comparison;
-        assert.equal(comparison.storageMismatches, 0);
-        assert.ok(comparison.maxAbsolute < 1e-6 && comparison.cWorkerMs > 0 && comparison.rustWorkerMs > 0);
-    }
+    if (compareC) await compareWithC("logisticGrowth");
     await page.locator("#analysis").selectOption("trajectory");
     return {
         oscillatorRows: tr.observations.values.length,
         stability: eq.stability,
         mapRows: values.length,
-        comparedC: compareC
+        comparedC: compareC,
+        comparisons
     };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

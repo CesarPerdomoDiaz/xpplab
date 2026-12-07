@@ -30,7 +30,7 @@ Download the experimental wheel matching your platform from the **Experimental R
 ```python
 import xpplab as xs
 
-with xs.load(xs.example("kepler.ode"), backend="rust") as model:
+with xs.load(xs.example("classics/kepler.ode"), backend="rust") as model:
     result = model.run(dt=0.005, total=2)
     print(result["energy"][-1], result.diagnostics["status"])
     result.to_csv("kepler.csv")

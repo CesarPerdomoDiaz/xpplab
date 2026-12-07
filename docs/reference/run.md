@@ -33,6 +33,15 @@ before the requested end. A transient can suppress all stored output,
 in which case `samples` is zero and `last_sample_time` is null. A range,
 joined run, or derived table can lack an ordinary-run snapshot.
 
+Open **View > Run diagnostics**, or enter `show diagnostics`, to inspect
+the snapshot for the displayed trajectory. It retains the solver settings
+from the start of that run, even after an option is edited. For a period
+map it shows both the absolute time of the final crossing and the stored
+return interval. The snapshot's `output_coordinate` identifies time,
+iteration or return interval. Its `error_control` reports which of
+`TOLER` and `ATOLER` the solver uses to control the step error. Implicit
+solvers may also use separate tolerances for their nonlinear iterations.
+
 `run` solves the model's equations from time `T0`, starting at the initial
 values, for a time `TOTAL`, with the method and the step that are set. The
 result replaces the previous run. The Time Series and Phase Plane windows

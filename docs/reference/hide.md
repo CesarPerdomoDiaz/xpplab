@@ -9,7 +9,7 @@ hide WINDOW
 ```
 
 `WINDOW` is one of `time`, `phase`, `auto`, `editor`, `data`, `help`,
-`console`, `workspace`, `models`, `array`, `analysis`, `3d` and
+`console`, `workspace`, `models`, `array`, `analysis`, `3d`, `diagnostics` and
 `animator`; the start of a name is enough.
 
 - **In the app:** the window's close button, or the View menu.

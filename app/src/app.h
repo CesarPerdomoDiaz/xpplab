@@ -522,6 +522,7 @@ typedef struct App {
   int nhistory;
 
   /* interface */
+  bool show_diagnostics;
   bool show_browser, show_workspace, show_editor, show_time, show_phase,
       show_auto, show_console, show_help, show_data, show_demo, show_array,
       show_analysis, show_view3d, show_ani, show_kine, show_figure;
@@ -711,6 +712,7 @@ double app_auto_quantity(App *a, int i, const char *name, int which, const doubl
    orbits at labelled points (Auto.along); lo, hi hold a->au.count values. */
 bool app_auto_along(App *a, const char *column, double *lo, double *hi);
 void app_free_trajectory(Trajectory *t);
+void app_run_report(const Trajectory *t, char *out, size_t size);
 
 /* Analysis (app_analysis.c) */
 void app_analysis_reset(App *a); /* a model was loaded: defaults, no result */

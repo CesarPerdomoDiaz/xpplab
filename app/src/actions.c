@@ -84,9 +84,9 @@ const int app_nhelp_pages = (int)(sizeof app_help_pages / sizeof app_help_pages[
 static void act_help(App *a, int arg) { ui_show_help(a, app_help_pages[arg]); }
 
 /* An action that is a command of the command window. */
-static const char *const action_commands[] = {"eq", "eq all", "erase", "bvp", "dirfield"};
+static const char *const action_commands[] = {"eq", "eq all", "erase", "bvp", "dirfield", "show diagnostics"};
 static void act_command(App *a, int arg) { app_command(a, action_commands[arg]); }
-enum { CMD_EQ, CMD_EQ_ALL, CMD_ERASE, CMD_BVP, CMD_DIRFIELD };
+enum { CMD_EQ, CMD_EQ_ALL, CMD_ERASE, CMD_BVP, CMD_DIRFIELD, CMD_DIAGNOSTICS };
 
 /* ---- When they are available ------------------------------------------------ */
 
@@ -262,6 +262,9 @@ const Action app_actions[] = {
     WINDOW("view.auto", "Bifurcation", show_auto, NULL),
     WINDOW("view.console", "Command Window", show_console, NULL),
     WINDOW("view.data", "Data", show_data, NULL),
+    ITEM("view.diagnostics", "View", false, "Run diagnostics", NULL,
+         "Inspect the displayed run's integration settings, stopping reason and output coverage.",
+         NULL, act_command, CMD_DIAGNOSTICS, NULL, NULL),
     WINDOW("view.array", "Array Plot", show_array, NULL),
     WINDOW("view.analysis", "Analysis", show_analysis, NULL),
     WINDOW("view.view3d", "3D View", show_view3d, NULL),

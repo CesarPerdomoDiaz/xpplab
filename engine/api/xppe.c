@@ -18,6 +18,7 @@
 #include "xppe_internal.h"
 
 #include "browse.h"
+#include "delay_handle.h"
 #include "integrate.h"
 #include "xpplim.h"
 
@@ -356,9 +357,10 @@ static int numeric_option(const char *n) {
 }
 
 int xppe_set(const char *name, const char *value) {
-  extern int METHOD;
+  extern int METHOD, INFLAG;
   char n[256], v[256], *end;
   int rc, method = METHOD, is_meth;
+  double old_dt = DELTA_T, old_delay = DELAY;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (strlen(name) >= sizeof n || strlen(value) >= sizeof v) {
     xppe_set_error("name or value too long", NULL);
@@ -403,9 +405,25 @@ int xppe_set(const char *name, const char *value) {
     METHOD = method; /* no method has that first letter */
   else
     is_meth = 0;
+  /* The delay ring stores DELAY / |DT| samples. Its lookup uses the
+     current step even when the ring was allocated for an older grid. */
+  if (DELAY != old_delay || (DELAY > 0 && fabs(DELTA_T) != fabs(old_dt))) {
+    if (DELAY > 0 && !alloc_delay(DELAY)) {
+      DELTA_T = old_dt;
+      DELAY = old_delay;
+      rc = XPPE_ERR_RANGE;
+    } else {
+      if (DELAY <= 0) free_delay();
+      INFLAG = 0;
+    }
+  }
   redo_stuff();
   XPPE_GUARD_END;
   xppe_end_call();
+  if (rc != XPPE_OK) {
+    xppe_set_error("could not resize the delayed history for these settings", NULL);
+    return rc;
+  }
   /* A name that is no variable, parameter or option reaches XPPAUT's
      set_option(), which only prints that it does not know it and changes
      nothing: say so instead. */

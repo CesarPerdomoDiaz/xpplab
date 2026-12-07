@@ -90,6 +90,16 @@ with tempfile.TemporaryDirectory() as t:
             panel = app.command("show diagnostics")
             check("Termination: event" in panel and "Model event: 1" in panel,
                   "the graphical run report identifies the stopping event")
+            period_map = tmp / "period-map.ode"
+            period_map.write_text("x(t+1)=-x\ninit x=1\n"
+                                  "@ meth=discrete,total=8,dt=1,poivar=x,poipln=0,poisgn=1,poimap=period\ndone\n")
+            app.open(period_map)
+            periods = app.run()
+            panel = app.command("show diagnostics")
+            check(list(periods.t) == [2, 2, 2] and "Solver stopping iteration: 8" in panel and
+                  "Last stored sample (iteration coordinate): 7.5" in panel and
+                  "Last stored return interval (iterations): 2" in panel,
+                  "a discrete period map reports its interpolated crossing and the interval in iterations")
             try:
                 app.run(bound=.25)
                 check(False, "a bounded run raises AppError")

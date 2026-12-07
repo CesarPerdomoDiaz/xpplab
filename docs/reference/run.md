@@ -36,8 +36,10 @@ joined run, or derived table can lack an ordinary-run snapshot.
 Open **View > Run diagnostics**, or enter `show diagnostics`, to inspect
 the snapshot for the displayed trajectory. It retains the solver settings
 from the start of that run, even after an option is edited. For a period
-map it shows both the absolute time of the final crossing and the stored
-return interval. The snapshot's `output_coordinate` identifies time,
+map it shows both the absolute coordinate of the final crossing and the stored
+return interval. Discrete maps use iteration units for both. Interpolation
+can place the crossing between two integer iterations.
+The snapshot's `output_coordinate` identifies time,
 iteration or return interval. Its `error_control` reports which of
 `TOLER` and `ATOLER` the solver uses to control the step error. Implicit
 solvers may also use separate tolerances for their nonlinear iterations.

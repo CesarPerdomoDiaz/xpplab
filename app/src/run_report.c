@@ -62,24 +62,26 @@ void app_run_report(const Trajectory *t, char *out, size_t size) {
     snprintf(out, size, "This table has no ordinary-run snapshot.");
     return;
   }
-  char status[32], message[768], coord[32], control[32];
+  char status[32], message[768], coord[32], control[32], method[32];
   snapshot_value(snap, "status", status, sizeof status);
   snapshot_value(snap, "message", message, sizeof message);
   snapshot_value(snap, "output_coordinate", coord, sizeof coord);
   snapshot_value(snap, "error_control", control, sizeof control);
+  snapshot_value(snap, "method", method, sizeof method);
   snprintf(out, size, "Termination: %s\n", status);
   if (!strcmp(status, "event")) field(out, size, snap, "event", "Model event");
   if (strcmp(message, "None")) append(out, size, "%s\n", message);
-  bool iterates = !strcmp(coord, "iteration");
+  bool iterates = !strcmp(method, "discrete");
   field(out, size, snap, "start_time", iterates ? "Starting iteration" : "Starting time");
   field(out, size, snap, "requested_end_time", iterates ? "Requested final iteration" : "Requested end");
   field(out, size, snap, "solver_time", iterates ? "Solver stopping iteration" : "Solver stopping time");
   field(out, size, snap, "samples", "Stored samples");
-  field(out, size, snap, "last_sample_time", iterates ? "Last stored iteration" : "Last stored sample time");
+  field(out, size, snap, "last_sample_time",
+        iterates ? "Last stored sample (iteration coordinate)" : "Last stored sample time");
   if (!strcmp(coord, "return_interval") && t->nrows && t->ncols && t->cols && t->cols[0])
-    append(out, size, "Last stored return interval: %.9g\n", t->cols[0][t->nrows - 1]);
-  append(out, size, "\n");
-  field(out, size, snap, "method", "Method");
+    append(out, size, "Last stored return interval%s: %.9g\n",
+           iterates ? " (iterations)" : "", t->cols[0][t->nrows - 1]);
+  append(out, size, "\nMethod: %s\n", method);
   field(out, size, snap, "backend", "Backend");
   field(out, size, snap, "dt", "Configured step (DT)");
   field(out, size, snap, "nout", "Store every N steps (NOUT)");

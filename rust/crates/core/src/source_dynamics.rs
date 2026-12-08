@@ -1,4 +1,5 @@
 //! Source-level numerical declarations. Each run owns its random stream or history grid.
+pub(crate) mod checkpoint;
 use crate::expression::{Lag, Workspace};
 use crate::gillespie::{DirectEvents, RandomStream};
 use crate::hybrid::{Event, HybridRun};

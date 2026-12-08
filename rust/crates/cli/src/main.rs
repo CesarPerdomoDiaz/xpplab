@@ -2,6 +2,7 @@
 
 mod adaptive;
 mod bvp;
+mod delay_checkpoint;
 mod editor;
 mod periodic_mesh;
 mod reports;
@@ -22,6 +23,7 @@ use xpplab_core::{Experiment, Method, Model, Settings, Termination, MAX_SOURCE_B
 const USAGE: &str = "\
 xpplab-rs inspect MODEL
 xpplab-rs bvp MODEL [--t0 T --end T --grid STEPS --tol R --iterations N --initial NAME=GUESS --param NAME=VALUE --cancel-file PATH]
+xpplab-rs delay-checkpoint MODEL --steps N [--restore FILE --save NEW_FILE --dt DT --t0 T --initial NAME=VALUE --param NAME=VALUE]
 xpplab-rs configure MODEL [--param NAME=VALUE] [--initial NAME=VALUE]
 xpplab-rs source MODEL copy|items|refs NAME|set parameter/initial/setting NAME VALUE|expression NAME EXPR|rename OLD NEW|remove NAME
 xpplab-rs rhs MODEL [--time T] [--param NAME=VALUE] [--initial NAME=VALUE]
@@ -443,6 +445,9 @@ fn execute() -> CliResult<bool> {
     if matches!(cmd.as_str(), "-h" | "--help" | "help") {
         println!("{USAGE}");
         return Ok(true);
+    }
+    if cmd == "delay-checkpoint" {
+        return delay_checkpoint::execute(raw);
     }
     if cmd=="bvp" {
         return bvp::execute(raw);

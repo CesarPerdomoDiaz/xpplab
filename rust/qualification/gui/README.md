@@ -21,6 +21,8 @@ The existing renderer reuses the app's SDL3, Dear ImGui, ImPlot, embedded fonts 
 
 ## Dependency advisory review
 
+The prototype archive inventories its selected platform dependencies and ships their license files. Some published crate tarballs omit repository-level notices. The packaging step adds the corresponding pinned upstream notices, declared authors and license expressions. The macOS package also carries upstream objc2's Apple SDK licensing notes. [Supplemental texts and source revisions](notices/sources.json)
+
 Cargo-audit 0.23.0 checked all 300 entries in this lockfile against the RustSec snapshot dated 2026-12-07 22:07 UTC, across all targets with no ignored advisories. It reported zero known vulnerabilities and one maintenance advisory. The Windows viewer uses the unmaintained font parser `ttf-parser` 0.25.1 through `owned_ttf_parser`, `ab_glyph` and `epaint`. RustSec lists no patched version. Before adopting this renderer, qualify an updated font stack with a maintained parser and repeat text rendering, accessibility and platform checks. Repeat the advisory scan on that lockfile. [RustSec database revision](https://github.com/RustSec/advisory-db/commit/b5747e8b3a855e37e7667a550df07110e553de13) · [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html)
 
 ## Reproduce the comparison

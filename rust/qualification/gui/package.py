@@ -28,6 +28,8 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     archive = args.out/f"xpplab-rust-native-prototype-{host}.zip"
     records = []
+    supplements = json.loads((HERE/"notices/sources.json").read_text(encoding="utf-8"))
+    copied_notices = set()
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, strict_timestamps=False) as z:
         # Preserve executable permissions when a Windows-built or Unix-built file is unpacked.
         info = ZipInfo.from_file(args.binary, args.binary.name)
@@ -62,8 +64,19 @@ def main():
                     dest = f"licenses/{name}-{version}/{path.relative_to(src).as_posix()}"
                     z.write(path,dest)
                     names.append(dest)
+            references = supplements.get(f"{name}@{version}", [])
+            for entry in references:
+                filename = entry["file"]
+                dest = "licenses/upstream/"+filename
+                if dest not in copied_notices:
+                    z.write(HERE/"notices"/filename,dest)
+                    copied_notices.add(dest)
+                names.append(dest)
+            if not names:
+                raise RuntimeError(f"No license notice available for {name} {version}")
             records.append({"package":name,"version":version,"license":pkg["license"],"source":pkg["source"],
-                            "repository":pkg["repository"],"notices":names})
+                            "repository":pkg["repository"],"authors":pkg["authors"],"notices":names,
+                            "supplemental_sources":[entry["upstream"] for entry in references]})
         z.writestr("dependencies.json",json.dumps(records,indent=2))
         z.writestr("build.json",json.dumps({"target":host,"revision":git,
                    "executable_sha256":hashlib.sha256(args.binary.read_bytes()).hexdigest()},indent=2))

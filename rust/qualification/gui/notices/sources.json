@@ -1,0 +1,278 @@
+{
+  "block2@0.5.1": [
+    {
+      "file": "objc2-LICENSE.txt-e353f37b.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "clipboard-win@5.5.0": [
+    {
+      "file": "clipboard-win-LICENSE-c9bff757.txt",
+      "upstream": "https://github.com/DoumanAsh/clipboard-win/blob/a71229f8eab05000491982a0e6b4b3e66b3e0c6c/LICENSE"
+    }
+  ],
+  "dispatch2@0.3.1": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    },
+    {
+      "file": "license-list-data-Zlib.txt-bfb1112d.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Zlib.txt"
+    },
+    {
+      "file": "license-list-data-Apache-2.0.txt-074e6e32.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Apache-2.0.txt"
+    }
+  ],
+  "dispatch@0.2.0": [
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "ecolor@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "eframe@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "egui-winit@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "egui@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "egui_glow@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "egui_plot@0.33.0": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui_plot/blob/875477028270faf0f1d60c34496c4e4f619a005b/LICENSE-APACHE"
+    },
+    {
+      "file": "egui_plot-LICENSE-MIT-23f18e03.txt",
+      "upstream": "https://github.com/emilk/egui_plot/blob/875477028270faf0f1d60c34496c4e4f619a005b/LICENSE-MIT"
+    }
+  ],
+  "emath@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "epaint@0.32.3": [
+    {
+      "file": "egui-LICENSE-APACHE-8173d5c2.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE"
+    },
+    {
+      "file": "egui-LICENSE-MIT-95ca92f5.txt",
+      "upstream": "https://github.com/emilk/egui/blob/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT"
+    }
+  ],
+  "gl_generator@0.14.0": [
+    {
+      "file": "gl-rs-LICENSE-cfc7749b.txt",
+      "upstream": "https://github.com/brendanzab/gl-rs/blob/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE"
+    }
+  ],
+  "khronos_api@3.1.0": [
+    {
+      "file": "gl-rs-LICENSE-cfc7749b.txt",
+      "upstream": "https://github.com/brendanzab/gl-rs/blob/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE"
+    }
+  ],
+  "objc-sys@0.3.5": [
+    {
+      "file": "objc2-LICENSE.txt-e353f37b.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "objc2-app-kit@0.2.2": [
+    {
+      "file": "objc2-LICENSE.txt-e353f37b.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "objc2-app-kit@0.3.2": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    },
+    {
+      "file": "license-list-data-Zlib.txt-bfb1112d.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Zlib.txt"
+    },
+    {
+      "file": "license-list-data-Apache-2.0.txt-074e6e32.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Apache-2.0.txt"
+    }
+  ],
+  "objc2-core-foundation@0.3.2": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    },
+    {
+      "file": "license-list-data-Zlib.txt-bfb1112d.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Zlib.txt"
+    },
+    {
+      "file": "license-list-data-Apache-2.0.txt-074e6e32.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Apache-2.0.txt"
+    }
+  ],
+  "objc2-core-graphics@0.3.2": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    },
+    {
+      "file": "license-list-data-Zlib.txt-bfb1112d.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Zlib.txt"
+    },
+    {
+      "file": "license-list-data-Apache-2.0.txt-074e6e32.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/Apache-2.0.txt"
+    }
+  ],
+  "objc2-encode@4.1.0": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "objc2-foundation@0.2.2": [
+    {
+      "file": "objc2-LICENSE.txt-e353f37b.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "objc2-foundation@0.3.2": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "objc2@0.5.3": [
+    {
+      "file": "objc2-LICENSE.txt-e353f37b.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/5237cbf081d04ef75a1f6a207b4018e7c1ae7438/LICENSE.txt"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "objc2@0.6.5": [
+    {
+      "file": "objc2-LICENSE.md-7f976f7e.txt",
+      "upstream": "https://github.com/madsmtm/objc2/blob/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md"
+    },
+    {
+      "file": "license-list-data-MIT.txt-b85dcd3e.txt",
+      "upstream": "https://github.com/spdx/license-list-data/blob/v3.25.0/text/MIT.txt"
+    }
+  ],
+  "profiling@1.0.18": [
+    {
+      "file": "profiling-LICENSE-APACHE-10d30a67.txt",
+      "upstream": "https://github.com/aclysma/profiling/blob/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE"
+    },
+    {
+      "file": "profiling-LICENSE-MIT-c8167fde.txt",
+      "upstream": "https://github.com/aclysma/profiling/blob/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT"
+    }
+  ],
+  "winapi-x86_64-pc-windows-gnu@0.4.0": [
+    {
+      "file": "winapi-rs-LICENSE-APACHE-b40930bb.txt",
+      "upstream": "https://github.com/retep998/winapi-rs/blob/0.3.9/LICENSE-APACHE"
+    },
+    {
+      "file": "winapi-rs-LICENSE-MIT-ce7bc349.txt",
+      "upstream": "https://github.com/retep998/winapi-rs/blob/0.3.9/LICENSE-MIT"
+    }
+  ]
+}

@@ -258,6 +258,7 @@ nav:
       - AUTO scientific qualification: development/auto-qualification.md
       - Building a release: development/releases.md
       - 0.3.0 candidate qualification: development/release-0.3.0-candidate.md
+      - Corrected 0.3.0 CVODE candidate: development/release-0.3.0-cvode.md
       - Engine benchmarks: development/engine-benchmarks.md
       - Writing a reference page: development/reference-pages.md
       - Working with the maintainer agent: development/maintainer-agent.md

@@ -12,16 +12,6 @@ run
 - **In Python:** `sol = m.run()`. Values can be given for the run:
   `m.run(total=200, iapp=0.1)`.
 
-## CVODE tolerances
-
-CVODE uses the component scale `TOL * abs(y[i]) + ATOL`. Older versions
-interchanged these settings. Use `@ cvodeold=1` in the source or
-`m.run(cvodeold=1)` in Python to reproduce an older run with unequal
-tolerances. The Numerics panel shows the applied pair. The read-only
-names `CVODE.MODE`, `CVODE.RTOL` and `CVODE.ATOL` report the current
-routing in the C API, Python and the desktop console. The engine's log
-records the applied values when they differ.
-
 ## Description
 
 `run` solves the model's equations from time `T0`, starting at the initial
@@ -60,9 +50,9 @@ sol = m.run()
 The command window answers "Integrated lecar.ode: 601 points to t = 30".
 
 How to read it. The model's file asks for a time of 30 in steps of 0.05,
-which is 600 steps and 601 stored points. From its start at `V` = −0.144
+which is 600 steps and 601 stored points. From its start at `V` = âˆ’0.144
 the membrane potential rises to 0.2283 at `t` = 4.7, one spike, and then
-falls to rest: `V` ends at −0.3825. With this little current (`iapp` =
+falls to rest: `V` ends at âˆ’0.3825. With this little current (`iapp` =
 0.05) the neuron fires once and stays quiet.
 
 ### More current, a longer time: repetitive firing
@@ -112,6 +102,14 @@ and `dt` = 0.05 the period is 16.43, and with the model's own fourth-order
 Runge-Kutta method at that step it is 16.47.
 
 ## Settings
+
+CVODE uses the component scale `TOL * abs(y[i]) + ATOL`. Older versions
+interchanged these settings. Use `@ cvodeold=1` in the source or
+`m.run(cvodeold=1)` in Python to reproduce an older run with unequal
+tolerances. The Numerics panel shows the applied pair. The read-only
+names `CVODE.MODE`, `CVODE.RTOL` and `CVODE.ATOL` report the current
+routing in the C API, Python and the desktop console. The engine's log
+records the applied values when they differ.
 
 Set them in the Workspace window (**Numerics**), with `set NAME=VALUE`, in
 the model file with `@` lines, or as keywords of `m.run()`.
@@ -195,7 +193,7 @@ gives, bit for bit, for every example model that came with it.
 
 - Strogatz, S. H. (2015). *Nonlinear Dynamics and Chaos*, 2nd edition.
   Westview Press. Section 2.8 (solving equations on the computer).
-- Hairer, E., Nørsett, S. P. and Wanner, G. (1993). *Solving Ordinary
+- Hairer, E., NÃ¸rsett, S. P. and Wanner, G. (1993). *Solving Ordinary
   Differential Equations I: Nonstiff Problems*, 2nd edition. Springer.
 - Ermentrout, B. (2002). *Simulating, Analyzing, and Animating Dynamical
   Systems: A Guide to XPPAUT for Researchers and Students*. SIAM.

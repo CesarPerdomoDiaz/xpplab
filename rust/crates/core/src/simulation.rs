@@ -289,6 +289,16 @@ impl Experiment {
         self.run_grid(settings, steps, settings.t0 + dt * steps as f64, cancelled)
     }
 
+    /// Let native hosts retain the requested grid up to the existing shared
+    /// output budget. Each integration reserves at most its predicted rows.
+    /// The default fixed-capacity policy continues to honor source MAXSTOR.
+    pub fn growing_storage(&self, mut settings: Settings) -> Result<Settings, Error> {
+        self.validate_settings(settings)?;
+        settings.maxstor =
+            MAX_OUTPUT_VALUES / (1 + self.initials.len() + self.model.auxiliaries().len());
+        Ok(settings)
+    }
+
     pub(crate) fn validate_settings(&self, s: Settings) -> Result<(), Error> {
         if !s.dt.is_finite()
             || s.dt == 0.0

@@ -35,7 +35,7 @@ pub struct HybridRun {
     pub hits: Vec<Hit>,
 }
 
-fn crosses(d: Direction, start: f64, end: f64) -> bool {
+pub(crate) fn crosses(d: Direction, start: f64, end: f64) -> bool {
     let up = start < 0. && end >= 0.;
     let down = start > 0. && end <= 0.;
     match d {

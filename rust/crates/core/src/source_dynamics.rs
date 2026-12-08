@@ -13,7 +13,7 @@ impl Experiment {
         settings: Settings,
         cancelled: &AtomicBool,
     ) -> Result<HybridRun, Error> {
-        self.source_hybrid_resets(settings, cancelled, true)
+        self.with_source_events(true, |events| self.hybrid(settings, events, cancelled))
     }
 
     /// Use the same refined event location, evaluating every assignment within a guard
@@ -23,15 +23,14 @@ impl Experiment {
         settings: Settings,
         cancelled: &AtomicBool,
     ) -> Result<HybridRun, Error> {
-        self.source_hybrid_resets(settings, cancelled, false)
+        self.with_source_events(false, |events| self.hybrid(settings, events, cancelled))
     }
 
-    fn source_hybrid_resets(
+    pub(crate) fn with_source_events<R>(
         &self,
-        settings: Settings,
-        cancelled: &AtomicBool,
         ordered: bool,
-    ) -> Result<HybridRun, Error> {
+        run: impl FnOnce(&[Event<'_>]) -> Result<R, Error>,
+    ) -> Result<R, Error> {
         let model = self.model();
         if model.dynamics() != Dynamics::Hybrid {
             return Err(Error::new("source has no qualified global events"));
@@ -102,7 +101,7 @@ impl Experiment {
                 terminal: e.terminal,
             })
             .collect();
-        self.hybrid(settings, &callbacks, cancelled)
+        run(&callbacks)
     }
 }
 

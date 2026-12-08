@@ -318,8 +318,11 @@ impl Experiment {
     /// Run for model TOTAL. XPPAUT floors TOTAL/abs(DT) with a 0.1-step
     /// allowance and advances whole NOUT groups. The achieved time may differ
     /// from the requested endpoint. Maps count iterations and use unit steps.
-    pub fn run(&self, settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
+    pub fn run(&self, mut settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
         self.validate_settings(settings)?;
+        if settings.method == Method::Qualrk {
+            settings.nout = 1;
+        }
         let magnitude = settings.dt.abs();
         let count = if settings.method == Method::Discrete {
             settings.total.floor()
@@ -337,15 +340,19 @@ impl Experiment {
         self.run_grid(settings, steps, requested_end, cancelled)
     }
 
-    /// Run exactly this many internal steps. Observations follow the NOUT
+    /// Run exactly this many DT intervals. QUALRK may subdivide each interval.
+    /// Observations follow the NOUT
     /// grid and absolute TRANS threshold, including when time runs backwards.
     pub fn run_steps(
         &self,
-        settings: Settings,
+        mut settings: Settings,
         steps: usize,
         cancelled: &AtomicBool,
     ) -> Result<RunOutcome, Error> {
         self.validate_settings(settings)?;
+        if settings.method == Method::Qualrk {
+            settings.nout = 1;
+        }
         let dt = if settings.method == Method::Discrete {
             settings.dt.signum()
         } else {
@@ -382,6 +389,14 @@ impl Experiment {
         if (s.method == Method::Discrete) != (self.model.settings().method == Method::Discrete) {
             return Err(Error::new("cannot change between map and ODE semantics"));
         }
+        if s.method == Method::Qualrk {
+            if !s.tol.is_finite() || s.tol <= 0. || !s.dtmin.is_finite() || s.dtmin < 0. {
+                return Err(Error::new(
+                    "QUALRK requires positive finite TOL and nonnegative finite DTMIN",
+                ));
+            }
+            self.model.validate_qualrk()?;
+        }
         Ok(())
     }
 
@@ -395,6 +410,7 @@ impl Experiment {
         let n = self.initials.len();
         let a = self.model.auxiliaries().len();
         let stages = match settings.method {
+            Method::Qualrk => 6,
             Method::Rk4 => 4,
             Method::ModifiedEuler => 2,
             _ => 1,
@@ -446,6 +462,13 @@ impl Experiment {
         };
         let mut state = self.initials.clone();
         let mut workspace = StepWorkspace::new(n);
+        let mut qualrk = (settings.method == Method::Qualrk).then(|| {
+            let aux_budget = (grid_rows as u64 + 1) * self.model.instructions_per_aux as u64;
+            let calls = (MAX_INSTRUCTIONS.saturating_sub(aux_budget)
+                / self.model.instructions_per_rhs.max(1) as u64)
+                .min(6 * MAX_STEPS as u64) as usize;
+            crate::qualrk::Stepper::new(settings, n, calls)
+        });
         workspace.history = crate::source_dynamics::HistoryGrid::new(self, settings)?;
         stochastic.initialize(&mut workspace.evaluator);
         let mut aux = vec![0.0; a];
@@ -462,7 +485,11 @@ impl Experiment {
             }
             if step > 0 {
                 let time = result.solver_time;
-                let next = time + dt;
+                let next = if qualrk.is_some() {
+                    settings.t0 + dt * step as f64
+                } else {
+                    time + dt
+                };
                 if !next.is_finite() || next == time {
                     result.stop(
                         Termination::NumericalFailure,
@@ -470,7 +497,15 @@ impl Experiment {
                     );
                     break;
                 }
-                if let Err(e) = stochastic
+                if let Some(q) = &mut qualrk {
+                    let advanced = q.interval(self, time, next, &mut state, cancelled);
+                    result.trajectory.rhs_evaluations = q.calls;
+                    result.trajectory.steps = q.accepted;
+                    if let Err((reason, message)) = advanced {
+                        result.stop(reason, message);
+                        break;
+                    }
+                } else if let Err(e) = stochastic
                     .prepare(self, time, dt, &state, &mut workspace.evaluator)
                     .and_then(|_| {
                         self.advance(
@@ -489,7 +524,9 @@ impl Experiment {
                 if let Some(history) = &mut workspace.history {
                     history.push(next, &state);
                 }
-                result.trajectory.steps = step;
+                if qualrk.is_none() {
+                    result.trajectory.steps = step;
+                }
                 result.solver_time = next;
             }
             if !step.is_multiple_of(settings.nout) {
@@ -569,6 +606,9 @@ impl Experiment {
         rhs(time, state, &mut w.derivative)?;
 
         match method {
+            Method::Qualrk => {
+                return Err(Error::new("QUALRK needs its adaptive output-grid driver"))
+            }
             Method::Discrete => state.copy_from_slice(&w.derivative),
             Method::Euler => {
                 for (y, &d) in state.iter_mut().zip(&w.derivative) {

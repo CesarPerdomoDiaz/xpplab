@@ -14,6 +14,7 @@ mod adaptive;
 pub mod delay;
 pub mod hybrid;
 mod model;
+mod qualrk;
 pub mod periodic_report;
 mod resources;
 mod simulation;

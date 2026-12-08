@@ -34,6 +34,7 @@ pub enum Method {
     Euler,
     ModifiedEuler,
     Rk4,
+    Qualrk,
 }
 
 impl Method {
@@ -43,6 +44,7 @@ impl Method {
             Self::Euler => "euler",
             Self::ModifiedEuler => "modeuler",
             Self::Rk4 => "rk4",
+            Self::Qualrk => "qualrk",
         }
     }
     pub fn parse(name: &str) -> Option<Self> {
@@ -51,6 +53,7 @@ impl Method {
             "e" | "euler" => Self::Euler,
             "m" | "modeuler" => Self::ModifiedEuler,
             "r" | "rk4" | "rungekutta" => Self::Rk4,
+            "q" | "qualrk" | "qualrk4" => Self::Qualrk,
             _ => return None,
         })
     }
@@ -67,6 +70,10 @@ pub struct Settings {
     pub method: Method,
     pub nout: usize,
     pub trans: f64,
+    /// XPPAUT QUALRK weighted local error tolerance.
+    pub tol: f64,
+    /// XPPAUT QUALRK minimum proposed internal step.
+    pub dtmin: f64,
 }
 
 impl Default for Settings {
@@ -81,6 +88,8 @@ impl Default for Settings {
             method: Method::Rk4,
             nout: 1,
             trans: 0.,
+            tol: 0.001,
+            dtmin: 1e-12,
         }
     }
 }
@@ -292,6 +301,8 @@ impl Builder {
                     )
                 }
                 "dt" => self.settings.dt = finite_literal(value)?,
+                "tol" => self.settings.tol = finite_literal(value)?,
+                "dtmin" => self.settings.dtmin = finite_literal(value)?,
                 "total" => self.settings.total = finite_literal(value)?,
                 "t0" => self.settings.t0 = finite_literal(value)?,
                 "bound" | "bounds" => self.settings.bound = finite_literal(value)?,
@@ -314,6 +325,10 @@ impl Builder {
                         as usize
                 }
                 "trans" | "transient" => self.settings.trans = finite_literal(value)?,
+                // XPPAUT load_eqn.c uses LT only to set the plotted line type.
+                "lt" if value.parse::<i32>().is_ok_and(|i| (-5..=1).contains(&i)) => {
+                    self.plot_options.insert(key.to_owned(), value.to_owned());
+                }
                 "xp" | "yp" | "zp" | "xplot" | "yplot" | "zplot" | "xp2" | "yp2" | "xp3"
                 | "yp3" | "zp2" | "zp3" | "xp4" | "yp4" | "zp4" | "xp5" | "yp5" | "zp5" | "xp6"
                 | "yp6" | "zp6" | "autovar"
@@ -340,6 +355,8 @@ impl Builder {
             || self.settings.trans < 0.
             || self.settings.total < 0.0
             || self.settings.bound <= 0.0
+            || self.settings.tol <= 0.0
+            || self.settings.dtmin < 0.0
             || self.settings.maxstor == 0
             || self.settings.maxstor > i32::MAX as usize
         {
@@ -986,7 +1003,16 @@ impl Model {
             let summary = cost(program);
             summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
         });
-        Ok(Self {
+        if builder.settings.method == Method::Qualrk {
+            // XPPAUT numerics.c set_method forces NJMP=1 for QUALRK,
+            // independently of the order of the source option assignments.
+            builder.settings.nout = 1;
+        } else if builder.seen_options.contains("tol") || builder.seen_options.contains("dtmin") {
+            return Err(Error::new(
+                "source TOL and DTMIN are qualified only for QUALRK",
+            ));
+        }
+        let model = Self {
             dynamics,
             register_plan: None,
             noise_count: builder.noise.len(),
@@ -1018,7 +1044,52 @@ impl Model {
             aux,
             functions,
             uses_time,
-        })
+        };
+        if model.settings.method == Method::Qualrk {
+            model.validate_qualrk()?;
+        }
+        Ok(model)
+    }
+
+    pub(crate) fn validate_qualrk(&self) -> Result<(), Error> {
+        let smooth = |op: &Op| {
+            matches!(
+                op,
+                Op::Literal(_)
+                    | Op::Time
+                    | Op::State(_)
+                    | Op::Parameter(_)
+                    | Op::Fixed(_)
+                    | Op::Argument(_)
+                    | Op::Call(_, _)
+                    | Op::Smooth(_)
+                    | Op::Add
+                    | Op::Subtract
+                    | Op::Multiply
+                    | Op::Divide
+                    | Op::Power
+            )
+        };
+        let mut pending = self.fixed.iter().chain(&self.equations).collect::<Vec<_>>();
+        let mut visited = vec![false; self.functions.len()];
+        let mut eligible = self.dynamics == Dynamics::Ordinary;
+        // A plotting function may contain a piecewise expression without
+        // changing the dynamics. Only called functions can affect the RHS.
+        while let Some(program) = pending.pop() {
+            for op in program {
+                if let Op::Call(i, _) = *op {
+                    if !visited[i] {
+                        visited[i] = true;
+                        pending.push(&self.functions[i]);
+                    }
+                }
+                eligible &= smooth(op);
+            }
+        }
+        if !eligible {
+            return Err(Error::new("QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators"));
+        }
+        Ok(())
     }
 
     pub fn states(&self) -> &[String] {

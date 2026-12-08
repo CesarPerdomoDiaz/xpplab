@@ -1,0 +1,509 @@
+{
+  "native_binary_sha256": "6cbd846b881087764c0c34d5cb4881254774a0133ef8d394dd837ea667787851",
+  "c_engine_sha256": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d",
+  "analytical": [
+    {
+      "method": "q",
+      "dt": 0.25,
+      "tolerance": 0.001,
+      "max_abs_error": 9.84025353589768e-07,
+      "accepted_steps": 8,
+      "rhs_calls": 48,
+      "identical_f32_rows": 9
+    },
+    {
+      "method": "qualrk",
+      "dt": 0.25,
+      "tolerance": 1e-10,
+      "max_abs_error": 4.829114885751551e-11,
+      "accepted_steps": 72,
+      "rhs_calls": 437,
+      "identical_f32_rows": 9
+    },
+    {
+      "method": "qualrk4",
+      "dt": -0.25,
+      "tolerance": 0.001,
+      "max_abs_error": 0.0012164268774341735,
+      "accepted_steps": 8,
+      "rhs_calls": 48,
+      "identical_f32_rows": 9
+    },
+    {
+      "method": "qualrk4",
+      "dt": -0.25,
+      "tolerance": 1e-10,
+      "max_abs_error": 9.28788779219758e-09,
+      "accepted_steps": 88,
+      "rhs_calls": 533,
+      "identical_f32_rows": 9
+    }
+  ],
+  "original_models": [
+    {
+      "path": "engine/xppaut/ode/clustor.ode",
+      "source_sha256": "a2de5beaba3a4dda0fa93f10e0d034b0992528cb4d6eb49de1dbf80802b32d31",
+      "refusal": {
+        "accepted": false,
+        "line": 5,
+        "statement": "special ke[0..5]=conv(even,61,5,je,w0_[j])",
+        "diagnostic": "line 5: only direct Gillespie special is supported",
+        "category": "special-construct/special"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex3.ode",
+      "source_sha256": "f803fe7b75949250f663197b14d327566789f4a3a93bce583e7f27260c70ca75",
+      "refusal": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= v_*(1-v_*v_)-w",
+        "diagnostic": "line 3: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/duck.ode",
+      "source_sha256": "23687d6759b20fe6697a5890cb711053dd822005386887889ca9aea7e371d514",
+      "refusal": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "source hybrid or delayed dynamics require RK4",
+        "category": "syntax/other-statement"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/duckx.ode",
+      "source_sha256": "3355f93160cb5a63c996dc795fbff0130d303dc40ac666a0427c2bcffadb52c3",
+      "refusal": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "source hybrid or delayed dynamics require RK4",
+        "category": "syntax/other-statement"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/elaspen.ode",
+      "source_sha256": "5ea06a2d56fd6ed87fdffd22a17c88fe95c780fe048b7ee8a5f33e73e613e9b0",
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 4,
+      "auxiliaries": [
+        "e"
+      ],
+      "settings": {
+        "dt": 0.25,
+        "total": 400,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 5.922864998453292e-08,
+        "endpoint_state_aux_abs": 5.037970129961877e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          1601,
+          1601
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          400,
+          400
+        ],
+        "rhs_evaluations": 9600,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.1912079811438048e-07,
+        "endpoint_state_aux_abs": 2.7794557877491854e-08
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/geisel.ode",
+      "source_sha256": "a493e2cf1fc0bad4b7bb11b7d11dcd10edb50a136a192409f6c6951269469a33",
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 4,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.25,
+        "total": 8000,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.8852564522831017e-06,
+        "endpoint_state_aux_abs": 8.672365154893669e-07
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          32001,
+          32001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          8000,
+          8000
+        ],
+        "rhs_evaluations": 192000,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 0.00012206617975607514,
+        "endpoint_state_aux_abs": 9.464533286518417e-05
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ielaspen.ode",
+      "source_sha256": "acb642678f6d3211d51cb13a6addd8e0269ff3e55e5faff24737065e0850105c",
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 4,
+      "auxiliaries": [
+        "e"
+      ],
+      "settings": {
+        "dt": 0.1,
+        "total": 100,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 5.828086813153277e-08,
+        "endpoint_state_aux_abs": 1.2899346368833164e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          1001,
+          1001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          100,
+          100
+        ],
+        "rhs_evaluations": 6000,
+        "binary32_equal": true,
+        "max_time_abs": 3.051757815342171e-06,
+        "max_state_aux_abs": 5.9572791366591105e-08,
+        "endpoint_state_aux_abs": 1.3625674255557385e-08
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/invpend.ode",
+      "source_sha256": "35cda01533a25d0f996756eb0d7cb55efffe0d7e8f854a2361ba93373b9da977",
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 2,
+      "auxiliaries": [
+        "mth"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 30,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.181169566599749e-07,
+        "endpoint_state_aux_abs": 7.452416017628138e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          601,
+          601
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          30,
+          30
+        ],
+        "rhs_evaluations": 3600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629394538355427e-07,
+        "max_state_aux_abs": 9.47714188015425e-07,
+        "endpoint_state_aux_abs": 2.5195233277486295e-07
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_ml.ode",
+      "source_sha256": "d27ab27da79d398fcf4b1944f0eae9d9231be9b7c86a5d271cecffad523402ba",
+      "refusal": {
+        "accepted": false,
+        "line": 4,
+        "statement": "par alpha=0.32,beta=1.e-6,gamma=1.0,K=1.e9,mu=1.e-5,Ltot",
+        "diagnostic": "line 4: expected a name=value assignment",
+        "category": "declaration/initial-or-parameter-assignment"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_sillen.ode",
+      "source_sha256": "8096703ee95b624c86b438ace663cd74c7e9702c554683a9e8aeceb676492263",
+      "refusal": {
+        "accepted": false,
+        "line": 15,
+        "statement": "mksol mysol",
+        "diagnostic": "line 15: unsupported model statement",
+        "category": "syntax/other-statement"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/transient.ode",
+      "source_sha256": "0a28b6502d4951216235a93d3cb0220f7829b08f1382747d347ad963f8cbd66f",
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 3,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.002,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.0625,
+          0.0625
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.001953125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.6656744890042319e-06,
+        "endpoint_state_aux_abs": 4.2624696128257256e-07
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          10001,
+          10001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20,
+          20
+        ],
+        "rhs_evaluations": 60000,
+        "binary32_equal": true,
+        "max_time_abs": 9.460449206244448e-07,
+        "max_state_aux_abs": 3.8146660585880454e-06,
+        "endpoint_state_aux_abs": 1.7793079081229735e-06
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wave (Dan Dougherty's conflicted copy 2017-01-01).ode",
+      "source_sha256": "ed4fcd69f73c55a341c109198a35fc4f73f3332f5af09bc8df7b780e872eb63a",
+      "refusal": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators",
+        "category": "syntax/other-statement"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wave (Dan Dougherty's conflicted copy 2017-06-03).ode",
+      "source_sha256": "ed4fcd69f73c55a341c109198a35fc4f73f3332f5af09bc8df7b780e872eb63a",
+      "refusal": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators",
+        "category": "syntax/other-statement"
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wave.ode",
+      "source_sha256": "e3b294aebc7cd4c8fd5aca076dd50bf498a428b40cbff15d68616eb2b7332be3",
+      "refusal": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators",
+        "category": "syntax/other-statement"
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/she.ode",
+      "source_sha256": "0f7328832e15540eb320c21122d8fafc6f69bd5eb70acfe35e9600f06b953b78",
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 5,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.01,
+        "total": 85.07,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.4566858164144492e-08,
+        "endpoint_state_aux_abs": 4.876779757800875e-09
+      },
+      "source_defaults": {
+        "classification": "different-output-grid",
+        "rows": [
+          8508,
+          5000
+        ],
+        "statuses": [
+          "completed",
+          "storage_limit"
+        ],
+        "solver_times": [
+          85.07000000000001,
+          50
+        ],
+        "rhs_evaluations": 30000,
+        "native_message": "maxstor reached at t=50"
+      },
+      "full_duration_with_capacity": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          8508,
+          8508
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          85.07000000000001,
+          85.07000000000001
+        ],
+        "rhs_evaluations": 51042,
+        "native_storage_policy": "grow",
+        "binary32_equal": true,
+        "max_time_abs": 3.662109378410605e-06,
+        "max_state_aux_abs": 1.48959580781316e-08,
+        "endpoint_state_aux_abs": 2.7325913233566812e-11
+      }
+    }
+  ]
+}

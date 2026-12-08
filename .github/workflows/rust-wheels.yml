@@ -37,18 +37,31 @@ jobs:
           subprocess.run([sys.executable, "-m", "pip", "install", wheel, "pandas", "mcp>=1.25,<2"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_wheel.py"], check=True)
       - if: runner.os == 'Windows'
-        name: Desktop Rust experiment and exact session replay
+        name: Build the native desktop and batch programs
         shell: msys2 {0}
         run: |
           cmake -S . -B build/gui -G Ninja -DCMAKE_BUILD_TYPE=Release -DXPPS_BUILD_TESTS=OFF
-          cmake --build build/gui --target xpplab-data --parallel 4
+          cmake --build build/gui --target xpplab-batch --parallel 4
       - if: runner.os == 'Windows'
-        run: python -I rust/python/check_desktop.py --app build/gui/app/xpplab.exe --out build/gui-check
+        name: Qualify the unpacked portable desktop and replay
+        shell: python
+        run: |
+          import pathlib, subprocess, sys
+          wheel, = pathlib.Path("wheelhouse").glob("*+rust.2-*.whl")
+          subprocess.run([sys.executable, "-I", "rust/python/portable_desktop.py", "--build", "build/gui",
+                          "--wheel", wheel, "--out", "build/portable-rust"], check=True)
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
           name: experimental-rust-desktop-acceptance
-          path: build/gui-check/
+          path: build/portable-rust/acceptance/
+          if-no-files-found: error
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: experimental-xpplab-rust-portable-windows-x86_64
+          path: build/portable-rust/xpplab-rust-experimental-windows-x86_64.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: experimental-xpplab-rust-wheel-${{ matrix.os }}

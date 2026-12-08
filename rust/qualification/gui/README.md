@@ -19,6 +19,10 @@ The separate Rust numerical worker occupied 1,715,546 bytes. The parent working-
 
 The existing renderer reuses the app's SDL3, Dear ImGui, ImPlot, embedded fonts and desktop packaging. It adds no graphics packages to the Rust workspace. The viewer pins eframe 0.32.3 and egui_plot 0.33.0 and uses the glow backend. Its separate lockfile resolved 300 packages including the prototype. Cargo reported 112 distinct packages including the prototype in the Windows normal/build dependency tree. An optional or target-specific lock entry need not be linked on Windows. The viewer is a standalone qualification project. Its dependencies stay outside the production engine, browser and wheel builds. [eframe crate](https://docs.rs/crate/eframe/0.32.3) · [egui_plot crate](https://docs.rs/crate/egui_plot/0.33.0)
 
+## Dependency advisory review
+
+Cargo-audit 0.23.0 checked all 300 entries in this lockfile against the RustSec snapshot dated 2026-12-07 22:07 UTC, across all targets with no ignored advisories. It reported zero known vulnerabilities and one maintenance advisory. The Windows viewer uses the unmaintained font parser `ttf-parser` 0.25.1 through `owned_ttf_parser`, `ab_glyph` and `epaint`. RustSec lists no patched version. Before adopting this renderer, qualify an updated font stack with a maintained parser and repeat text rendering, accessibility and platform checks. Repeat the advisory scan on that lockfile. [RustSec database revision](https://github.com/RustSec/advisory-db/commit/b5747e8b3a855e37e7667a550df07110e553de13) · [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html)
+
 ## Reproduce the comparison
 
 Run the [installed-wheel and desktop acceptance](../../python/README.md) to create the qualified directory containing `desktop.csv` and `oscillator.ode`. The prototype uses an independent Cargo workspace. Build and launch it from the repository root.

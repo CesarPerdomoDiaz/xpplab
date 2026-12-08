@@ -16,13 +16,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--adjacent-runner", action="store_true",
+                        help="exercise the portable Windows package with system-only PATH")
     args = parser.parse_args()
     app = args.app.resolve(strict=True)
     args.out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="rust-desktop-", dir=args.out.resolve()))
-    cli = os.environ.get("XPPLAB_RUST_CLI") or str(Path(xs.__file__).parent / "_bin" /
-                                                    ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs"))
-    env = dict(os.environ, XPPLAB_RUST_CLI=cli)
+    env = os.environ.copy()
+    if args.adjacent_runner:
+        if os.name != "nt" or not app.with_name("xpplab-rs.exe").is_file():
+            parser.error("--adjacent-runner requires a Windows app with the Rust executable beside it")
+        for key in ("XPPLAB_RUST_CLI", "XPPLAB_ENGINE", "PYTHONPATH"):
+            env.pop(key, None)
+        system = Path(os.environ["SystemRoot"])
+        env["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
+    elif not env.get("XPPLAB_RUST_CLI"):
+        env["XPPLAB_RUST_CLI"] = str(Path(xs.__file__).parent / "_bin" /
+                                     ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs"))
     tic = work / "oscillator.ode"
     tic.write_text("par k=1\nx'=v\nv'=-k*x\ninit x=1,v=0\n"
                    "@ meth=rungekutta,dt=.03125,total=2,maxstor=1000\ndone\n", encoding="ascii")

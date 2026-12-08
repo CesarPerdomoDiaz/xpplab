@@ -60,6 +60,8 @@ Use the optional JSON argument `"backend": "rust"` with `describe_model`, `simul
 
 ## Desktop experiment
 
+On Windows x86-64, download the **experimental-xpplab-rust-portable-windows-x86_64** artifact from the same workflow as the wheel. Unpack its inner `xpplab-rust-experimental-windows-x86_64.zip` and launch `xpplab.exe` from the extracted folder. The portable folder includes the reference engine, SDL runtime, licenses, examples, normal desktop and batch programs, and the same Rust executable as the Windows wheel. The Run menu finds this adjacent executable automatically. Keep the folder together when moving the application. Install the matching experimental wheel in a Python environment to replay a saved Python session.
+
 Build the usual desktop with SDL3 and its data target. Put `xpplab-rs` beside the application executable, or set `XPPLAB_RUST_CLI` to its absolute path. On Windows, its filename is `xpplab-rs.exe`. Python session replay needs the experimental package or the development source installation with the same executable.
 
 1. Open a saved supported model in XPP Lab and choose **Run → Rust experiment…**. The window identifies the active native backend and source file. Initial values come from the current desktop controls.
@@ -79,3 +81,10 @@ python -I rust/python/check_desktop.py --app /absolute/path/to/xpplab --out vali
 ```
 
 Leave `XPPLAB_RUST_CLI` and `XPPLAB_ENGINE` unset for the installed-wheel check. It exercises both bundled backends, NumPy/pandas, the actual MCP SDK schemas, replay, independent parallel models, immutable sources, adaptive integration, stability, cancellation, partial output and recovery. The desktop check automates a harmonic oscillator in the real graphical application. It saves PNGs, logs, the session and CSVs, compares all 65 trajectory rows to the analytic solution, checks byte-for-byte Python replay, then cancels a second run.
+
+To reproduce the Windows portable package, build the existing desktop and batch targets in Release mode, install the matching wheel into the active environment and run the packaging check. The script runs the normal CMake `app` component installation, adds the wheel's runner, builds the ZIP and validates a freshly extracted copy in a path containing a space. For this test both engine overrides are removed from the child environment and its PATH contains only the Windows system directories. The desktop therefore uses the adjacent numerical runner, while the independent Python replay uses the installed wheel.
+
+```powershell
+cmake --build build/gui --target xpplab-batch --parallel 4
+python -I rust/python/portable_desktop.py --build build/gui --wheel wheelhouse/xpplab-0.3.0+rust.2-py3-none-win_amd64.whl --out build/portable-rust
+```

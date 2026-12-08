@@ -35,7 +35,7 @@ def main():
         for filename in ["CMakeLists.txt", "LICENSE", "THIRD-PARTY-NOTICES.md", "python/README.md"]:
             shutil.copy2(ROOT / filename, stage / filename)
         cfg = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        cfg, count = re.subn(r'^version = "(\d+\.\d+\.\d+)"$', r'version = "\1+rust.3"', cfg, flags=re.M)
+        cfg, count = re.subn(r'^version = "(\d+\.\d+\.\d+)"$', r'version = "\1+rust.4"', cfg, flags=re.M)
         if count != 1:
             raise RuntimeError("expected one base project version")
         (stage / "pyproject.toml").write_text(cfg, encoding="utf-8")

@@ -10,15 +10,17 @@ pub struct Reply {
     pub metadata: String,
     pub blocks: [Vec<f64>; 3],
     pub columns: Vec<u8>,
+    pub summary: String,
 }
 
 impl Reply {
-    fn json(metadata: String) -> Self {
+    pub(crate) fn json(metadata: String) -> Self {
         Self {
             status: 0,
             metadata,
             blocks: Default::default(),
             columns: Vec::new(),
+            summary: String::new(),
         }
     }
 
@@ -209,8 +211,12 @@ pub fn execute(
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
     let mut supplied_tolerance = false;
+    let mut storage = "bounded";
+    let mut explicit_maxstor = false;
     let mut time = if op == 6 { s.t0 } else { 0.0 };
     let mut tol = 1e-10;
+    let mut shooting = analysis::periodic::ShootingOptions::default();
+    let mut period = None;
     let mut input = None;
     let mut output = None;
     let mut ds = None;
@@ -232,11 +238,18 @@ pub fn execute(
             }
             "--time" if matches!(op, 1 | 6) => time = finite(v)?,
             "--tol" if matches!(op, 3 | 5) => tol = finite(v)?,
+            "--period" if matches!(op, 7 | 8) => period = Some(finite(v)?),
+            "--grid" if matches!(op, 7 | 8) => {
+                shooting.steps = v.parse().map_err(|_| "invalid shooting grid")?
+            }
+            "--tol" if matches!(op, 7 | 8) => shooting.tolerance = finite(v)?,
             "--input" if op == 4 => input = Some(v),
             "--output" if op == 4 => output = Some(v),
-            "--vary" if op == 5 => input = Some(v),
-            "--ds" if op == 5 => ds = Some(finite(v)?),
-            "--steps" if op == 5 => steps = Some(v.parse().map_err(|_| "invalid branch length")?),
+            "--vary" if matches!(op, 5 | 8) => input = Some(v),
+            "--ds" if matches!(op, 5 | 8) => ds = Some(finite(v)?),
+            "--steps" if matches!(op, 5 | 8) => {
+                steps = Some(v.parse().map_err(|_| "invalid branch length")?)
+            }
             "--tangent" if op == 5 => {
                 tangent = Some(v.split(',').map(finite).collect::<Result<Vec<_>, _>>()?)
             }
@@ -245,7 +258,11 @@ pub fn execute(
             "--t0" if op == 2 => s.t0 = finite(v)?,
             "--trans" if op == 2 => s.trans = finite(v)?,
             "--bound" if op == 2 => s.bound = finite(v)?,
-            "--maxstor" if op == 2 => s.maxstor = v.parse().map_err(|_| "invalid maxstor")?,
+            "--storage" if op == 2 && matches!(v, "bounded" | "grow") => storage = v,
+            "--maxstor" if op == 2 => {
+                explicit_maxstor = true;
+                s.maxstor = v.parse().map_err(|_| "invalid maxstor")?;
+            }
             "--nout" if op == 2 => s.nout = v.parse().map_err(|_| "invalid nout")?,
             "--atol" | "--rtol" if op == 2 => {
                 supplied_tolerance = true;
@@ -278,6 +295,65 @@ pub fn execute(
         }
     }
     match op {
+        7 | 8 => {
+            use xpplab_core::periodic_report::{self, Branch};
+            let branch = if op == 8 {
+                Some(Branch {
+                    parameter: input.ok_or("--vary required")?,
+                    ds: ds.ok_or("--ds required")?,
+                    points: steps.ok_or("--steps required")?,
+                })
+            } else {
+                None
+            };
+            let report = periodic_report::solve(
+                &mut exp,
+                &model.fingerprint,
+                period.ok_or("--period required")?,
+                shooting,
+                branch,
+                cancel,
+            )
+            .map_err(|e| e.to_string())?;
+            // The desktop consumes the same result as a numeric table without parsing
+            // floating-point arrays from JSON. All blocks belong to this request.
+            let mut r = Reply::json(report.json);
+            let mut columns = Vec::new();
+            match report.solution {
+                periodic_report::Solution::Orbit(o) => {
+                    r.summary=format!("Period {:.10} · {} · closure {:.3e} · Floquet multipliers {:?} · neutral index {}",o.period,o.stability,o.residual,o.multipliers,o.neutral_index);
+                    columns.push("T".to_owned());
+                    columns.extend(model.model.states().iter().cloned());
+                    r.blocks[0] = o.times;
+                    r.blocks[1] = o.samples.into_iter().flatten().collect();
+                }
+                periodic_report::Solution::Branch(b) => {
+                    r.summary = format!(
+                        "{} periodic solutions · {} · fold brackets {:?} · {}",
+                        b.points.len(),
+                        b.termination,
+                        b.fold_brackets,
+                        b.message.as_deref().unwrap_or("")
+                    );
+                    columns.push(input.unwrap().to_owned());
+                    columns.push("period".to_owned());
+                    for prefix in ["min_", "max_"] {
+                        columns.extend(model.model.states().iter().map(|n| format!("{prefix}{n}")));
+                    }
+                    for p in b.points {
+                        r.blocks[0].push(p.parameter);
+                        r.blocks[1].push(p.period);
+                        r.blocks[1].extend(p.minima);
+                        r.blocks[1].extend(p.maxima);
+                    }
+                }
+            }
+            for n in columns {
+                r.columns.extend(n.bytes());
+                r.columns.push(0);
+            }
+            Ok(r)
+        }
         1 => {
             let mut r = Reply::json("{}".into());
             r.blocks[0] = exp
@@ -292,6 +368,12 @@ pub fn execute(
             if s.method == Method::Discrete && s.dt.abs() != 1.0 {
                 return Err("discrete maps require a unit step".into());
             }
+            if storage == "grow" {
+                if explicit_maxstor {
+                    return Err("--maxstor and growing storage cannot be combined".into());
+                }
+                s = exp.growing_storage(s).map_err(|e| e.to_string())?;
+            }
             let (run, extra) = if matches!(method, "bs32" | "dopri5") {
                 let a = if method == "bs32" {
                     exp.adaptive(s, options, cancel)
@@ -302,8 +384,8 @@ pub fn execute(
                 (
                     a.outcome,
                     format!(
-                        ",\"atol\":{},\"rtol\":{},\"accepted_steps\":{},\"rejected_steps\":{}",
-                        options.atol, options.rtol, a.accepted, a.rejected
+                        ",\"atol\":{},\"rtol\":{},\"accepted_steps\":{},\"rejected_steps\":{},\"event_count\":{}",
+                        options.atol, options.rtol, a.accepted, a.rejected,a.hits.len()
                     ),
                 )
             } else {
@@ -333,15 +415,16 @@ pub fn execute(
             let message = run.message.as_deref().map_or_else(|| "null".into(), quoted);
             let metadata=format!(concat!("{{\"protocol_version\":2,\"abi_version\":1,\"transport\":\"native\",",
                 "\"source_fingerprint\":\"{}\",\"dependencies\":{{{}}},\"dynamics\":\"{}\",\"seed\":{},\"status\":\"{}\",\"message\":{},\"selected_backend\":\"rust\",",
-                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"method\":\"{}\",\"dt\":{},",
+                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{}\",\"method\":\"{}\",\"dt\":{},",
                 "\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},",
                 "\"achieved_time\":{},\"last_stored_time\":{},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{},\"event\":{}{} }}"),
-                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
+                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,storage,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
                 run.solver_time,last,tr.steps,tr.rhs_evaluations,tr.times.len(),event,extra);
             Ok(Reply {
                 status: i32::from(!completed),
                 metadata,
                 blocks: [tr.times, tr.values, tr.auxiliary_values],
+                summary: String::new(),
                 columns: Vec::new(),
             })
         }

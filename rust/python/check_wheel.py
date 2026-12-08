@@ -19,7 +19,7 @@ from xpplab.mcp import create_server
 
 
 def main():
-    assert importlib.metadata.version("xpplab").endswith("+rust.3")
+    assert importlib.metadata.version("xpplab").endswith("+rust.4")
     assert not any(os.environ.get(k) for k in ("XPPLAB_RUST_CLI","XPPLAB_RUST_LIBRARY","XPPLAB_ENGINE"))
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "décay.ode"

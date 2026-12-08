@@ -18,6 +18,7 @@ static struct {
   uint64_t compiled, request;
   char hash[65], resource_dir[1024], options[32768];
   size_t used;
+  unsigned operation;
   SDL_Thread *thread;
 } abi;
 
@@ -62,12 +63,12 @@ static bool metadata(uint64_t h, char *out, size_t cap) {
 
 static int SDLCALL calculate(void *unused) {
   (void)unused;
-  return abi.call(abi.request, 2, abi.options, abi.used);
+  return abi.call(abi.request, abi.operation, abi.options, abi.used);
 }
 
 bool rust_native_busy(void) { return abi.thread != NULL; }
 
-bool rust_native_start(const char *path, const char *hash, const char *root, const char **args, char *message, size_t cap) {
+bool rust_native_start(const char *path, const char *hash, const char *root, unsigned operation, const char **args, char *message, size_t cap) {
   if (abi.thread || !load_api(message,cap)) return false;
   if (!abi.compiled || strcmp(abi.hash,hash) || strcmp(abi.resource_dir,root)) {
     size_t size=0;
@@ -90,6 +91,7 @@ bool rust_native_start(const char *path, const char *hash, const char *root, con
     snprintf(abi.hash,sizeof abi.hash,"%s",hash);
     snprintf(abi.resource_dir,sizeof abi.resource_dir,"%s",root);
   }
+  abi.operation=operation;
   abi.used=0;
   for (; *args; ++args) {
     size_t len=strlen(*args)+1;
@@ -107,7 +109,7 @@ bool rust_native_start(const char *path, const char *hash, const char *root, con
 
 static bool trajectory(Trajectory *t) {
   char header[16384];
-  ptrdiff_t length=abi.copy(abi.compiled,4,header,sizeof header);
+  ptrdiff_t length=abi.copy(abi.operation == 2 ? abi.compiled : abi.request,4,header,sizeof header);
   if (length<3 || (size_t)length>sizeof header || header[length-1]) return false;
   int cols=0;
   for (ptrdiff_t i=0;i<length;i++) if (!header[i]) cols++;
@@ -146,10 +148,21 @@ failure:
   app_free_trajectory(t); return false;
 }
 
-bool rust_native_poll(bool wait, Trajectory *out, char *message, size_t cap, int *code) {
+bool rust_native_poll(bool wait, Trajectory *out, char *message, size_t cap, int *code, char **analysis_json) {
   if (!abi.thread || (!wait && SDL_GetThreadState(abi.thread)!=SDL_THREAD_COMPLETE)) return false;
   SDL_WaitThread(abi.thread,code); abi.thread=NULL;
-  if (!metadata(abi.request,message,cap)) {
+  if (abi.operation != 2 && *code == 0) {
+    ptrdiff_t n=abi.copy(abi.request,0,NULL,0);
+    char *data=n>0 && n<=8*1024*1024 ? SDL_malloc((size_t)n+1) : NULL;
+    if (!data || abi.copy(abi.request,0,data,(size_t)n)!=n || !trajectory(out)) {
+      SDL_free(data); *code=-1; snprintf(message,cap,"Periodic result exceeds desktop limits or has inconsistent dimensions.");
+    } else {
+      data[n]=0; *analysis_json=data;
+      ptrdiff_t length=abi.copy(abi.request,5,message,cap-1);
+      if(length>0 && (size_t)length<cap) message[length]=0;
+      else snprintf(message,cap,"Periodic result: %d rows.",out->nrows);
+    }
+  } else if (!metadata(abi.request,message,cap)) {
     snprintf(message,cap,"Native Rust result has no readable diagnostic."); *code=-1;
   } else if (*code>=0 && !trajectory(out)) {
     snprintf(message,cap,"Rust output exceeded the desktop limits or had inconsistent dimensions."); *code=-1;

@@ -443,6 +443,39 @@ impl SourceDocument {
             false,
         )
     }
+    /// Replace the expression of one state, fixed variable or auxiliary. The
+    /// compiler validates the candidate before history or source are changed.
+    pub fn set_expression(
+        &mut self,
+        revision: u64,
+        name: &str,
+        expression: &str,
+    ) -> Result<(), Error> {
+        self.check(revision)?;
+        if expression.trim().is_empty()
+            || expression.len() >= 1024
+            || !expression.is_ascii()
+            || expression
+                .bytes()
+                .any(|b| b.is_ascii_control() || matches!(b, b'#' | b';' | b'"' | b'\\'))
+        {
+            return Err(Error::new("expected a single bounded scalar expression"));
+        }
+        let (index, field) = self.symbol(name)?;
+        let item = &self.items[index];
+        if !matches!(item.kind, Kind::State | Kind::Fixed | Kind::Auxiliary) {
+            return Err(Error::new("expected a state, fixed variable or auxiliary"));
+        }
+        if item.span.len() - field.value.len() + expression.len() >= 1024 {
+            return Err(Error::new("edited expression exceeds line length limit"));
+        }
+        self.replace(
+            revision,
+            vec![(field.value.clone(), expression.as_bytes().to_vec())],
+            true,
+        )
+    }
+
     /// Symbol-wide operations require a complete executable scalar namespace.
     /// The parser supplies the final reserved-name, collision and grammar checks.
     fn ordinary_model(&self) -> Result<(), Error> {

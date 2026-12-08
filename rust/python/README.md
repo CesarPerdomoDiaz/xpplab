@@ -8,7 +8,7 @@ Download and unpack the wheel artifact for your OS and architecture from the **E
 
 ```powershell
 python -m venv .venv-rust
-.venv-rust/Scripts/python -m pip install .\xpplab-0.3.0+rust.3-py3-none-win_amd64.whl pandas "mcp>=1.25,<2"
+.venv-rust/Scripts/python -m pip install .\xpplab-0.3.0+rust.4-py3-none-win_amd64.whl pandas "mcp>=1.25,<2"
 ```
 
 To build a local wheel from the checkout, install the ordinary project C build prerequisites, Python's `build` module, Ninja and a native Rust toolchain, then run:
@@ -17,9 +17,48 @@ To build a local wheel from the checkout, install the ordinary project C build p
 python rust/python/build_wheel.py --out wheelhouse
 ```
 
-The script builds the locked local Rust workspace offline, then builds the C engine with the project's wheel configuration. It adds the platform executable and the `+rust.3` version in a temporary build tree. These artifacts are specific to their build platform. The workflow retains them as nonpublishing CI artifacts. Ordinary release packaging continues to use the base version.
+The script builds the locked local Rust workspace offline, then builds the C engine with the project's wheel configuration. It adds the platform executable and the `+rust.4` version in a temporary build tree. These artifacts are specific to their build platform. The workflow retains them as nonpublishing CI artifacts. Ordinary release packaging continues to use the base version.
 
 For development, point `XPPLAB_RUST_LIBRARY` at a trusted ABI 1 library or pass `rust_library=...`. To select the subprocess use `transport="cli"` and optionally `XPPLAB_RUST_CLI` or `rust_executable=...`. An explicit path takes precedence over its environment variable and packaged component.
+
+## Periodic orbits, continuation and source editing
+
+The native ABI, CLI, Python, MCP, browser and SDL desktop call the same phase-fixed single-shooting and pseudo-arclength continuation routines. A smooth autonomous ODE with two to eight states requires a nonstationary initial guess and a positive period guess. The solution may cover multiple traversals if the guess is close to a multiple of the fundamental period. The mesh contains 32 to 8192 RK4 intervals on native hosts. Each report identifies the source and dependencies, initial state, parameters, mesh and residual tolerance.
+
+```python
+import xpplab as xs
+
+text = """par mu=1
+x'=mu*x-y-(x*x+y*y)*x
+y'=x+mu*y-(x*x+y*y)*y
+init x=1,y=0
+done
+"""
+with xs.Model.from_text(text, backend="rust") as model:
+    orbit = model.periodic_orbit(6.28, grid=256)
+    print(orbit["period"], orbit["residual"], orbit["multipliers"])
+    branch = model.periodic_branch("mu", 6.28, .05, 12)
+    print(branch["termination"], branch["fold_brackets"])
+```
+
+The orbit report gives the sampled trace, monodromy matrix, real/imaginary Floquet pairs, neutral multiplier index, conditioning and phase diagnostics. A branch returns the accepted points and the reason it stopped. The MCP `limit_cycle` tool accepts `backend="rust"` and `period`. The `continuation` tool accepts `backend="rust", action="periodic"`, a parameter and settings for period, step, point count and shooting mesh. Each includes a CSV and a Python replay.
+
+In the SDL desktop, open **Rust experiment** and expand **Periodic orbit and Floquet multipliers**. Correct an orbit, inspect the phase-plane curve, or continue it in one parameter. Export the complete report as JSON. The equivalent console commands are `rust periodic 6.28 256`, `rust periodic-branch mu 6.28 .05 12 256`, `rust wait` and `rust report cycle.json`. Saved Python sessions reproduce both operations.
+
+```python
+with xs.SourceDocument(text) as doc:
+    doc.set_number("parameter", "mu", 1.5, expected_revision=0)
+    doc.expression("x", "mu*x-y-(x*x+y*y)*x")
+    with doc.compile() as model:
+        print(model.rhs())
+    doc.undo()
+    doc.redo()
+    doc.save("edited.ode")
+```
+
+The document owns the original bytes, CRLF line endings, opaque text and a bounded undo history. `snapshot()` returns exact bytes. `items()` and `references(name)` report half-open byte ranges. Each edit can require an expected revision. Expression changes, renames and removals require a fully understood namespace and must compile before they commit. Compiled models retain their independent source snapshot. Source files can be up to 2 MiB for editing and 64 KiB for execution.
+
+For host simulations, `run(storage="grow")` expands trajectory capacity to the shared numeric output budget. The default `bounded` policy honors model `MAXSTOR`. An explicit `maxstor` override conflicts with `grow`. Adaptive DOPRI5 hybrid diagnostics include accepted and rejected steps, event count, terminal reason and achieved time. Installation acceptance exercises both transports, the editor, MCP and terminal output in `rust/python/check_cycle_iv.py`.
 
 ## Python model and trajectory
 
@@ -94,5 +133,5 @@ To reproduce the Windows portable package, build the existing desktop and batch 
 
 ```powershell
 cmake --build build/gui --target xpplab-batch --parallel 4
-python -I rust/python/portable_desktop.py --build build/gui --wheel wheelhouse/xpplab-0.3.0+rust.3-py3-none-win_amd64.whl --out build/portable-rust
+python -I rust/python/portable_desktop.py --build build/gui --wheel wheelhouse/xpplab-0.3.0+rust.4-py3-none-win_amd64.whl --out build/portable-rust
 ```

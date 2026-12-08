@@ -15,6 +15,17 @@ uint64_t xpr_model(const uint8_t *source, size_t length);
    absolute directory. Its root and ancestor locations must stay trusted and
    stable during the synchronous parse. Supply nested logical paths in mode 1. */
 uint64_t xpr_model_resources(const uint8_t *source,size_t length,uint32_t mode,const uint8_t *resources,size_t size);
+/* Lossless editor, including opaque and post-done bytes. A document owns up to
+   2 MiB of source plus bounded undo history. Its creation metadata never changes.
+   xpr_edit returns an independently releasable snapshot or diagnostic. UTF-8
+   options are NUL-separated tokens <=4096 bytes, without a trailing NUL.
+   snapshot reads the current revision. All other operations require the exact
+   revision: items, refs NAME, set parameter|initial|setting NAME VALUE,
+   expression NAME EXPR, rename OLD NEW, remove NAME, undo, redo. Success
+   block 0 gives the revision/hash and block 4 holds a byte-exact source copy.
+   Zero means invalid document handle or no free result handle. */
+uint64_t xpr_document(const uint8_t *source, size_t length);
+uint64_t xpr_edit(uint64_t document, uint64_t revision, const uint8_t *options, size_t length);
 /* Independently releasable handle to the same compiled source and resource snapshot. */
 uint64_t xpr_retain_model(uint64_t model);
 /* Each request retains the compiled model independently, starts from its
@@ -22,10 +33,11 @@ uint64_t xpr_retain_model(uint64_t model);
 uint64_t xpr_prepare(uint64_t model);
 /* Options are UTF-8 NUL-separated flag/value tokens, <=32 KiB. Operation
    IDs: 1 RHS, 2 integrate, 3 equilibrium, 4 linearization, 5 equilibrium
-   branch report, 6 automatic and finite-difference Jacobians. */
+   branch report, 6 automatic and finite-difference Jacobians, 7 periodic orbit
+   shooting and Floquet multipliers, 8 periodic-orbit continuation. */
 int32_t xpr_call(uint64_t request, uint32_t operation, const uint8_t *options, size_t length);
-/* Signals integration cancellation. A prepared ticket may be pre-cancelled;
-   bounded analysis operations do not consume the integration cancellation flag. */
+/* Signals cancellation for integration and periodic operations (2, 7, 8).
+   Their prepared tickets may be pre-cancelled. */
 int32_t xpr_cancel(uint64_t request);
 /* 0 success, 1 valid partial trajectory, -1 diagnostic, -2 stale/wrong/pending. */
 int32_t xpr_status(uint64_t handle);
@@ -35,7 +47,10 @@ int32_t xpr_status(uint64_t handle);
    row-major state, row-major auxiliary. RHS uses block 1. Input buffers must
    be valid, initialized and immutable for the synchronous call. Output buffers must be writable and owned
    by the caller for the duration of a call. Model block 4 contains NUL-terminated
-   ASCII output column names, in returned order. No returned bytes borrow Rust storage. */
+   ASCII output column names, in returned order. For periodic operations request block 0
+   is the full JSON scientific report. Request block 4 names the plotted table:
+   block 1 holds time or branch parameter, block 2 holds each remaining column
+   in row-major order. Block 3 is empty. Block 5 summarizes the periodic result in UTF-8. No returned bytes borrow Rust storage. */
 ptrdiff_t xpr_copy(uint64_t handle, uint32_t block, uint8_t *destination, size_t capacity);
 /* Idempotent. Running calls and copies retain ownership until they return.
    Released numeric IDs are never reassigned. At most 1024 handles are live. */

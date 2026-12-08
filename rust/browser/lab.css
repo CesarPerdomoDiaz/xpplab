@@ -1,5 +1,6 @@
 :root { color-scheme: light; font-family: "Source Sans 3", system-ui, sans-serif; color: #172f36; background: #f5f7f6; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 main { max-width: 52rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; }
 .product { color: #176459; font-weight: 700; }
 .product span { font-weight: 400; }

@@ -9,16 +9,20 @@ fn boundary<T>(failure: T, f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(failure)
 }
 
-unsafe fn input<'a>(p: *const u8, len: usize, max: usize) -> Result<&'a str, &'static str> {
+unsafe fn bytes<'a>(p: *const u8, len: usize, max: usize) -> Result<&'a [u8], &'static str> {
     if len == 0 {
-        return Ok("");
+        return Ok(&[]);
     }
     if p.is_null() || len > max {
         return Err("null or oversized native input");
     }
     // SAFETY: the foreign caller lends len initialized, immutable readable bytes for this call.
-    let bytes = unsafe { std::slice::from_raw_parts(p, len) };
-    std::str::from_utf8(bytes).map_err(|_| "native input must be UTF-8")
+    Ok(unsafe { std::slice::from_raw_parts(p, len) })
+}
+
+unsafe fn input<'a>(p: *const u8, len: usize, max: usize) -> Result<&'a str, &'static str> {
+    // SAFETY: upheld by the exported synchronous buffer contract.
+    std::str::from_utf8(unsafe { bytes(p, len, max)? }).map_err(|_| "native input must be UTF-8")
 }
 
 #[unsafe(no_mangle)]
@@ -54,6 +58,52 @@ pub unsafe extern "C" fn xpr_model_resources(
             Ok(model) => Object::Model(Arc::new(model)),
             Err(error) => Object::Error(Reply::error(&error)),
         })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xpr_document(p: *const u8, len: usize) -> u64 {
+    use xpplab_core::source::{SourceDocument, MAX_BYTES};
+    boundary(0, || {
+        // SAFETY: call-scoped, bounded caller input, copied by SourceDocument.
+        let doc = unsafe { bytes(p, len, MAX_BYTES) }
+            .map_err(str::to_owned)
+            .and_then(|b| SourceDocument::read(b).map_err(|e| e.to_string()));
+        store::insert(match doc {
+            Ok(d) => Object::Document(
+                std::sync::Mutex::new(d),
+                Reply::json(r#"{"revision":0,"backend":"rust"}"#.into()),
+            ),
+            Err(e) => Object::Error(Reply::error(&e)),
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xpr_edit(document: u64, revision: u64, p: *const u8, len: usize) -> u64 {
+    boundary(0, || {
+        let owner = store::get(document);
+        let Some(Object::Document(mutex, _)) = owner.as_deref() else {
+            return 0;
+        };
+        // Reserve the reply slot before a mutation can commit.
+        let id = store::insert(Object::Snapshot(OnceLock::new()));
+        let snapshot = store::get(id);
+        let Some(Object::Snapshot(cell)) = snapshot.as_deref() else {
+            return 0;
+        };
+        let reply = boundary(Reply::error("panic in source operation"), || {
+            // SAFETY: borrowed UTF-8 argument bytes live through this call.
+            unsafe { input(p, len, 4096) }
+                .map_err(str::to_owned)
+                .and_then(|args| {
+                    let mut doc = mutex.lock().map_err(|_| "source document is unavailable")?;
+                    crate::document::edit(&mut doc, revision, args)
+                })
+                .unwrap_or_else(|e| Reply::error(&e))
+        });
+        let _ = cell.set(reply);
+        id
     })
 }
 
@@ -133,6 +183,7 @@ pub unsafe extern "C" fn xpr_copy(handle: u64, block: u32, dst: *mut u8, cap: us
         let (p, len) = match block {
             0 => (r.metadata.as_ptr(), r.metadata.len()),
             4 => (r.columns.as_ptr(), r.columns.len()),
+            5 => (r.summary.as_ptr(), r.summary.len()),
             1..=3 => {
                 let v = &r.blocks[block as usize - 1];
                 (v.as_ptr().cast::<u8>(), std::mem::size_of_val(v.as_slice()))
@@ -205,6 +256,37 @@ mod tests {
         assert_eq!(xpr_release(req), 1);
         assert_eq!(xpr_release(m), 1);
         assert_eq!(boundary(99, || panic!("exercising panic containment")), 99);
+    }
+
+    #[test]
+    fn editor_snapshot_survives_changes_and_release() {
+        let src = b"par k=2\r\nx'=k\r\ndone\r\n\xff";
+        // SAFETY: all input and output buffers below are live for each synchronous call.
+        unsafe {
+            let d = xpr_document(src.as_ptr(), src.len());
+            assert_eq!(xpr_status(d), 0);
+            let take = |rev: u64, command: &[u8]| xpr_edit(d, rev, command.as_ptr(), command.len());
+            let old = take(0, b"snapshot");
+            let changed = take(0, b"set\0parameter\0k\x003");
+            assert_eq!(xpr_status(changed), 0);
+            let stale = take(0, b"undo");
+            assert_eq!(xpr_status(stale), -1);
+            let undo = take(1, b"undo");
+            assert_eq!(xpr_status(undo), 0);
+            assert_eq!(xpr_release(d), 1);
+            assert_eq!(take(0, b"snapshot"), 0);
+            for h in [old, undo] {
+                let mut out = vec![0; src.len()];
+                assert_eq!(
+                    xpr_copy(h, 4, out.as_mut_ptr(), out.len()),
+                    src.len() as isize
+                );
+                assert_eq!(out, src);
+            }
+            for h in [old, changed, stale, undo] {
+                assert_eq!(xpr_release(h), 1);
+            }
+        }
     }
 
     #[test]

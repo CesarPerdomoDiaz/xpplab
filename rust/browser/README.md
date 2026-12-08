@@ -13,6 +13,12 @@ python -m http.server --bind 127.0.0.1 --directory browser 8765
 
 Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters, 16 columns including time and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
 
+## Periodic orbits and adaptive events
+
+Select **Hopf normal form** to correct a period guess with phase-fixed RK4 shooting. The phase plane opens with the two state axes selected. The experiment JSON records source hashes, period, residual, monodromy, Floquet multipliers and the neutral index. Select **Periodic orbit continuation** to follow the sustained oscillation in a parameter. Its plot can show period or state extrema against the parameter. The worker allows 32 to 1024 shooting intervals and up to 64 periodic branch points. The existing worker deadline and cancellation controls apply.
+
+For a source-defined crossing or reset, **Dormand–Prince 5(4)** produces adaptive integration diagnostics including the event count. A terminal event exports its retained prefix and achieved time. Browser runs always enforce the bounded observation capacity.
+
 ## Cycle III experiments
 
 Select **Equilibrium fold** to follow a three-state equilibrium curve and inspect its localized turning point. In continuation mode the signed step is arclength and the browser allows up to 128 steps. The experiment JSON records states, tangents and spectral candidates. The ordinary trajectory controls also accept Dormand–Prince 5(4), model-file events and compatible stochastic or delay sources. The resource picker supplies up to eight named UTF-8 files of 16 KiB each to that worker. The engine records the hashes of dependencies it used. For shared RK4 or map comparisons, both engines must report compatible requested and achieved endpoints and termination status.

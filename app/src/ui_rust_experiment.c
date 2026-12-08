@@ -22,7 +22,10 @@ static struct {
   int npar, nic, method, xcol, ycol;
   char names[MAX_VALUES][APP_NAME_LEN], methods[6][APP_NAME_LEN];
   double values[MAX_VALUES], dt, total, t0, trans, bound, atol, rtol;
-  int nout;
+  int nout, grid, points, vary;
+  unsigned operation;
+  double period, ds;
+  char *analysis_json;
   SDL_Process *worker;
   Trajectory trajectory;
 } r;
@@ -32,6 +35,11 @@ static bool busy(void) { return r.worker != NULL || rust_native_busy(); }
 static void report(App *a, const char *message) {
   snprintf(r.status, sizeof r.status, "%s", message);
   app_log(a, "Rust experiment: %s", r.status);
+}
+
+static void clear_result(void) {
+  SDL_free(r.analysis_json); r.analysis_json=NULL;
+  app_free_trajectory(&r.trajectory); r.completed=false;
 }
 
 static void cleanup(void) {
@@ -50,8 +58,7 @@ void rust_experiment_stop(void) {
     r.worker = NULL;
   }
   cleanup();
-  app_free_trajectory(&r.trajectory);
-  r.completed = false;
+  clear_result();
 }
 
 static bool open_model(App *a) {
@@ -59,8 +66,8 @@ static bool open_model(App *a) {
   if (!a->model_ok || a->editor_dirty || a->npars + a->nvars > MAX_VALUES) {
     report(a, "Open a saved model with at most 192 states and parameters."); return false;
   }
-  app_free_trajectory(&r.trajectory);
-  r.completed = false;
+  clear_result();
+  r.operation=2; r.period=6.28; r.grid=256; r.points=12; r.ds=.05; r.vary=0;
   r.use_workspace = false;
   r.allow_resources = false;
   r.zoom = false;
@@ -112,17 +119,22 @@ static bool source_hash(void) {
   return true;
 }
 
-static void start(App *a) {
+static void start_operation(App *a, unsigned operation) {
   if (busy() || (!r.open && !open_model(a))) return;
   r.started=SDL_GetTicksNS();
-  if (r.method < 0 || r.method > 5) { report(a, "Select a supported numerical method."); return; }
+  if (operation != 2 && (r.cli || (operation==8 && !r.npar))) {
+    report(a,"Periodic analysis requires native transport and continuation requires a model parameter."); return;
+  }
+  if (operation == 2 && (r.method < 0 || r.method > 5)) { report(a, "Select a supported numerical method."); return; }
   if (!source_hash()) { report(a, "Could not read the model or it exceeds 64 KiB."); return; }
-  if (r.nout < 1 || r.dt == 0 || !isfinite(r.dt) || !isfinite(r.total) ||
-      ceil(fabs(r.total / (r.method == 0 ? 1 : r.dt))) / r.nout > 100000) {
+  if (operation == 2 && (r.nout < 1 || r.dt == 0 || !isfinite(r.dt) || !isfinite(r.total) ||
+      ceil(fabs(r.total / (r.method == 0 ? 1 : r.dt))) / r.nout > 100000)) {
     report(a, "Use a finite step size and an output grid of at most 100001 rows."); return;
   }
-  app_free_trajectory(&r.trajectory);
-  r.completed = false;
+  clear_result();
+  r.operation=operation;
+  if (operation!=2 && !strcmp(r.csv,"rust-trajectory.csv")) strcpy(r.csv,"rust-periodic.json");
+  if (operation==2 && !strcmp(r.csv,"rust-periodic.json")) strcpy(r.csv,"rust-trajectory.csv");
   if (r.cli && (!temp_file(r.output, sizeof r.output) || !temp_file(r.errors, sizeof r.errors) ||
       !temp_file(r.cancel, sizeof r.cancel) || !SDL_RemovePath(r.cancel))) {
     report(a, "Could not reserve temporary experiment files."); cleanup(); return;
@@ -146,8 +158,18 @@ static void start(App *a) {
   int n = 0;
   argv[n++] = exe; argv[n++] = "run"; argv[n++] = r.path;
   argv[n++] = "--cancel-file"; argv[n++] = r.cancel;
-  argv[n++] = "--method"; argv[n++] = r.methods[r.method];
-  for (int i = 0; i < (r.method >= 4 ? 8 : 6); i++) {
+  if (operation == 2) {argv[n++] = "--method"; argv[n++] = r.methods[r.method];}
+  if (operation != 2) {
+    snprintf(number[0],sizeof number[0],"%.17g",r.period);
+    snprintf(number[1],sizeof number[1],"%d",r.grid);
+    argv[n++]="--period"; argv[n++]=number[0]; argv[n++]="--grid"; argv[n++]=number[1];
+    if (operation==8) {
+      snprintf(number[2],sizeof number[2],"%.17g",r.ds); snprintf(number[3],sizeof number[3],"%d",r.points);
+      argv[n++]="--vary"; argv[n++]=r.names[r.vary]; argv[n++]="--ds"; argv[n++]=number[2];
+      argv[n++]="--steps"; argv[n++]=number[3];
+    }
+  }
+  for (int i = 0; operation==2 && i < (r.method >= 4 ? 8 : 6); i++) {
     snprintf(number[i], sizeof number[i], "%.17g", settings[i]);
     argv[n++] = flags[i]; argv[n++] = number[i];
   }
@@ -158,7 +180,7 @@ static void start(App *a) {
   argv[n] = NULL;
   if (!r.cli) {
     char msg[16384];
-    rust_native_start(r.path,r.hash,r.allow_resources ? r.resource_dir : "",argv+5,msg,sizeof msg);
+    rust_native_start(r.path,r.hash,r.allow_resources ? r.resource_dir : "",operation,argv+5,msg,sizeof msg);
     report(a,msg);
     return;
   }
@@ -181,6 +203,8 @@ static void start(App *a) {
   }
   report(a, "Running Rust integration…");
 }
+
+static void start(App *a) { start_operation(a,2); }
 
 /* Numeric CSV produced by the versioned CLI uses ASCII identifiers, commas
    and round-trip f64 values. Validate dimensions before allocating the plot. */
@@ -236,7 +260,7 @@ static void replay(App *a) {
       char root[4400];
       echo_line(a, "rust_m = xs.load(%s, backend='rust', transport='native', resource_dir=%s)",
                 echo_str(r.path,path,sizeof path), echo_str(r.resource_dir,root,sizeof root));
-      const char *deps=strstr(r.status,"\"dependencies\":{");
+      const char *deps=strstr(r.analysis_json ? r.analysis_json : r.status,"\"dependencies\":{");
       if (deps) {
         deps=strchr(deps,'{');
         const char *end=strchr(deps,'}');
@@ -245,11 +269,13 @@ static void replay(App *a) {
     } else echo_line(a, "rust_m = xs.load(%s, backend='rust', transport='%s')",
                     echo_str(r.path, path, sizeof path), r.cli ? "cli" : "native");
     echo_line(a, "assert rust_m.source_sha256 == '%s'", r.hash);
-    if (r.method >= 4) echo_line(a, "rust_m.set(atol=%.17g, rtol=%.17g)", r.atol, r.rtol);
+    if (r.operation==2 && r.method >= 4) echo_line(a, "rust_m.set(atol=%.17g, rtol=%.17g)", r.atol, r.rtol);
     for (int i = 0; i < r.npar + r.nic; i++)
       echo_line(a, "rust_m.%s[%s] = %s", i < r.npar ? "parameters" : "ics",
                 echo_str(r.names[i], name, sizeof name), echo_num(r.values[i], num, sizeof num));
-    echo_line(a, "rust_sol = rust_m.run(meth='%s', dt=%.17g, total=%.17g, t0=%.17g, trans=%.17g, bound=%.17g, nout=%d)",
+    if (r.operation==7) echo_line(a, "rust_report = rust_m.periodic_orbit(%.17g, grid=%d)",r.period,r.grid);
+    else if (r.operation==8) echo_line(a,"rust_report = rust_m.periodic_branch(%s, %.17g, %.17g, %d, grid=%d)",echo_str(r.names[r.vary],name,sizeof name),r.period,r.ds,r.points,r.grid);
+    else echo_line(a, "rust_sol = rust_m.run(meth='%s', dt=%.17g, total=%.17g, t0=%.17g, trans=%.17g, bound=%.17g, nout=%d)",
               r.methods[r.method], r.dt, r.total, r.t0, r.trans, r.bound, r.nout);
   }
   echo_end(a);
@@ -259,15 +285,16 @@ void rust_experiment_poll(App *a, bool wait) {
   int rc;
   if (rust_native_busy()) {
     char msg[16384];
-    if (!rust_native_poll(wait,&r.trajectory,msg,sizeof msg,&rc)) return;
+    if (!rust_native_poll(wait,&r.trajectory,msg,sizeof msg,&rc,&r.analysis_json)) return;
     report(a,msg);
     r.completed = rc==0 || (rc==1 && strstr(msg,"\"status\":\"event\""));
     if (rc>=0) r.trajectory.diagnostics=SDL_strdup(msg);
-    r.xcol = r.trajectory.ncols >= 3 ? 1 : 0;
-    r.ycol = r.trajectory.ncols >= 3 ? 2 : 1;
+    r.xcol = r.operation!=8 && r.trajectory.ncols >= 3 ? 1 : 0;
+    r.ycol = r.operation!=8 && r.trajectory.ncols >= 3 ? 2 : 1;
     if (r.completed) {
       app_log(a,"Rust submit_to_collection_ms=%.6f transport=native",(double)(SDL_GetTicksNS()-r.started)/1e6);
       replay(a);
+      if (r.operation!=2) return;
       if (r.use_workspace && a->model_ok && !strcmp(r.path,a->model_path) &&
           a->ncols==r.trajectory.ncols) {
         bool same=true;
@@ -314,6 +341,7 @@ static void cancel_run(App *a) {
 }
 
 static void export_csv(App *a, const char *path) {
+  if (r.analysis_json) {report(a,"Use rust report PATH to export the periodic scientific result."); return;}
   if (!r.completed || !r.trajectory.nrows) { report(a, "Run a complete Rust trajectory before export."); return; }
   if (app_write_csv_table(a, path, &r.trajectory, true)) {
     char absolute[2100], escaped[4400];
@@ -352,6 +380,30 @@ void rust_experiment_command(App *a, char *rest) {
     if (busy()) { report(a,"Finish or cancel the active experiment first."); return; }
     r.cli=!strcmp(rest,"cli"); r.completed=false; app_free_trajectory(&r.trajectory);
     report(a,r.cli ? "Selected Rust CLI reference transport." : "Selected persistent Rust native ABI."); return;
+  }
+  if (!strncmp(rest,"periodic ",9) || !strncmp(rest,"periodic-branch ",16)) {
+    if (busy() || (!r.open && !open_model(a))) return;
+    char extra,par[APP_NAME_LEN]; int grid=0,points=0; double period=0,ds=0;
+    bool branch=rest[8]=='-';
+    if ((!branch && sscanf(rest+9,"%lf %d %c",&period,&grid,&extra)!=2) ||
+        (branch && sscanf(rest+16,"%31s %lf %lf %d %d %c",par,&period,&ds,&points,&grid,&extra)!=5)) {
+      report(a,"Use rust periodic PERIOD GRID or rust periodic-branch PARAM PERIOD DS POINTS GRID."); return;
+    }
+    if (branch) {
+      int i=0; while(i<r.npar && SDL_strcasecmp(par,r.names[i])) i++;
+      if (i==r.npar) { report(a,"Unknown continuation parameter."); return; }
+      r.vary=i; r.ds=ds; r.points=points;
+    }
+    r.period=period; r.grid=grid; start_operation(a,branch?8:7); return;
+  }
+  if (!strncmp(rest,"report ",7)) {
+    if (!r.completed || !r.analysis_json || !SDL_SaveFile(rest+7,r.analysis_json,strlen(r.analysis_json))) {
+      report(a,"Could not export a completed periodic report."); return;
+    }
+    char absolute[2100],escaped[4400]; echo_abs_path(rest+7,absolute,sizeof absolute);
+    bool outer=echo_begin(a);
+    if (outer) { echo_line(a,"import json, pathlib"); echo_line(a,"pathlib.Path(%s).write_text(json.dumps(rust_report), encoding='utf-8')",echo_str(absolute,escaped,sizeof escaped)); }
+    echo_end(a); app_log(a,"Exported periodic report %s",rest+7); return;
   }
   if (!strcmp(rest, "run")) { start(a); return; }
   if (!strcmp(rest, "cancel")) { cancel_run(a); return; }
@@ -413,9 +465,27 @@ void rust_experiment_draw(App *a) {
     }
     if (edited) { app_free_trajectory(&r.trajectory); r.completed = false; }
     if (Button("Run with Rust")) start(a);
+    if (!r.cli && igCollapsingHeader_TreeNodeFlags("Periodic orbit and Floquet multipliers",0)) {
+      edited=InputDouble("Period guess",&r.period,"%.10g");
+      edited|=igInputInt("Shooting grid",&r.grid,16,128,0);
+      if (r.npar) {
+        edited|=Combo("Continuation parameter",&r.vary,r.names,r.npar);
+        edited|=InputDouble("Arclength step",&r.ds,"%.10g");
+        edited|=igInputInt("Branch points",&r.points,1,8,0);
+      }
+      if (edited) clear_result();
+      if (Button("Correct periodic orbit")) start_operation(a,7);
+      if (r.npar && Button("Continue periodic orbit")) start_operation(a,8);
+    }
     igEndDisabled();
     if (busy() && Button("Cancel Rust run")) cancel_run(a);
-    if (r.trajectory.nrows && r.completed) {
+    if (r.analysis_json && r.completed) {
+      TextWrapped(r.status);
+      igInputText("Report path",r.csv,sizeof r.csv,0,NULL,NULL);
+      if (Button("Export periodic JSON")) {
+        char command[1200]; snprintf(command,sizeof command,"report %s",r.csv); rust_experiment_command(a,command);
+      }
+    } else if (r.trajectory.nrows && r.completed) {
       igText("Completed: %d observations, final stored time %.10g",
              r.trajectory.nrows, r.trajectory.cols[0][r.trajectory.nrows - 1]);
       if (igCollapsingHeader_TreeNodeFlags("Run diagnostics", 0)) TextWrapped(r.status);
@@ -424,10 +494,10 @@ void rust_experiment_draw(App *a) {
     }
     if (r.trajectory.nrows) {
       Combo("Time-series column", &r.ycol, r.trajectory.names, r.trajectory.ncols);
-      plot("Time series", 0, r.ycol);
+      plot(r.operation==8 ? "Periodic branch" : "Time series", 0, r.ycol);
       Combo("Horizontal phase axis", &r.xcol, r.trajectory.names, r.trajectory.ncols);
-      plot("Phase plane", r.xcol, r.ycol);
-      if (r.completed) {
+      plot(r.operation==8 ? "Branch projection" : "Phase plane", r.xcol, r.ycol);
+      if (r.completed && !r.analysis_json) {
         igInputText("CSV path", r.csv, sizeof r.csv, 0, NULL, NULL);
         if (Button("Export Rust CSV")) export_csv(a, r.csv);
       }

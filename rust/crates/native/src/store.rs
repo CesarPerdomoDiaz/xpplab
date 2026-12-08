@@ -14,6 +14,8 @@ pub enum Object {
     Model(Arc<Compiled>),
     Request(Request),
     Error(Reply),
+    Document(Mutex<xpplab_core::source::SourceDocument>, Reply),
+    Snapshot(OnceLock<Reply>),
 }
 
 impl Object {
@@ -21,7 +23,8 @@ impl Object {
         match self {
             Self::Model(model) => Some(&model.info),
             Self::Request(req) => req.reply.get(),
-            Self::Error(error) => Some(error),
+            Self::Error(error) | Self::Document(_, error) => Some(error),
+            Self::Snapshot(cell) => cell.get(),
         }
     }
 }

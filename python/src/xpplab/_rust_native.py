@@ -92,7 +92,7 @@ class Native:
 
     def metadata(self, handle):
         length = self.lib.xpr_copy(handle, 0, None, 0)
-        if not 0 < length <= 1024 * 1024:
+        if not 0 < length <= 8 * 1024 * 1024:
             raise E.EngineError("Missing or oversized Rust metadata", E.ERR_STATE)
         storage = C.create_string_buffer(length)
         if self.lib.xpr_copy(handle, 0, storage, length) != length:

@@ -1,5 +1,6 @@
 // Shared by the local two-engine acceptance and the post-deployment browser jobs.
 import {checkCycleIII} from "./cycle-iii-check.mjs";
+import {checkCycleIV} from "./cycle-iv-check.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {pathToFileURL} from "node:url";
@@ -64,7 +65,7 @@ export async function checkCycleII(page, compareC = true) {
         mapRows: values.length,
         comparedC: compareC,
         comparisons,
-        cycleIII: await checkCycleIII(page)
+        cycleIII: await checkCycleIII(page), cycleIV: await checkCycleIV(page)
     };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

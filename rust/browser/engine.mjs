@@ -1,6 +1,6 @@
 export function simulate(wasm, source, dt, steps, options = {}) {
     if (typeof source !== "string" || source.length > 16384) throw Error("Source exceeds 16 KiB.");
-    if (!(Number.isFinite(dt) && (dt > 0 || (options.analysis === "branch" && dt < 0))) || !Number.isInteger(steps) || steps < 1 || steps > 8000) {
+    if (!(Number.isFinite(dt) && (dt > 0 || (["branch","periodic-branch"].includes(options.analysis) && dt < 0))) || !Number.isInteger(steps) || steps < 1 || steps > 8000) {
         throw Error("Use a positive step size and 1 to 8000 steps.");
     }
     const bytes = new TextEncoder().encode(source);
@@ -31,8 +31,13 @@ export function simulate(wasm, source, dt, steps, options = {}) {
         send(2, content, 16384);
         if (!wasm.xpplab_web_input(3, 0)) throw Error("Invalid local resource.");
     }
-    const analysis = options.analysis === "branch" ? 2 : Number(options.analysis === "equilibrium");
-    if (analysis === 2) send(0, options.vary, 10);
+    const analysis = ({equilibrium:1, branch:2, periodic:3, "periodic-branch":4})[options.analysis] ?? 0;
+    if (analysis === 2 || analysis === 4) send(0, options.vary, 10);
+    if (analysis >= 3) {
+        const grid=options.grid ?? 256, tol=options.tol ?? 1e-9;
+        if (!Number.isInteger(grid) || !wasm.xpplab_web_shooting(options.period, grid, tol))
+            throw Error("Use a positive period, a grid of 32 to 1024, and tolerance between 1e-14 and 1e-3.");
+    }
     const ok = wasm.xpplab_web_execute(dt, steps, method, analysis);
     const view = new Uint8Array(wasm.memory.buffer, wasm.xpplab_web_output_ptr(), wasm.xpplab_web_output_len());
     const text = new TextDecoder("utf-8", { fatal: true }).decode(view);
@@ -40,6 +45,10 @@ export function simulate(wasm, source, dt, steps, options = {}) {
     const metadata = { method: methods[wasm.xpplab_web_method()], rhsEvaluations: wasm.xpplab_web_rhs_evaluations() };
     metadata.diagnostics = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer,
         wasm.xpplab_web_diagnostics_ptr(), wasm.xpplab_web_diagnostics_len())));
+    if (analysis >= 3) {
+        const periodic = JSON.parse(text);
+        return {...metadata, periodic, method:periodic.method, rhsEvaluations:periodic.evaluations ?? null};
+    }
     if (analysis === 1) return {equilibrium: JSON.parse(text), ...metadata};
     if (analysis === 2) return {branch: JSON.parse(text), ...metadata};
     return {csv: text, ...metadata};

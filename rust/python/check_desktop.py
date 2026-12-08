@@ -75,6 +75,21 @@ def main():
     subprocess.run([sys.executable, work / "event_replay.py"], cwd=work, env=env, check=True, timeout=40)
     assert (work / "event.csv").read_bytes() == expected_event
 
+    cycle = work / "hopf.ode"
+    cycle.write_text("par mu=1\nx'=mu*x-y-(x*x+y*y)*x\ny'=x+mu*y-(x*x+y*y)*y\ninit x=1,y=0\ndone\n", encoding="ascii")
+    log = desktop(cycle, ["rust open", "rust periodic 6.28 256", "rust wait", "rust report orbit.json",
+                          "rust periodic-branch mu 6.28 .05 5 256", "rust wait", "rust report branch.json",
+                          "script cycle-replay.py"], "periodic")
+    assert "Floquet multipliers" in log
+    results = [json.loads((work / f).read_text()) for f in ("orbit.json","branch.json")]
+    assert abs(results[0]["period"]-2*np.pi)<1e-6 and len(results[1]["points"])==5
+    for f in ("orbit.json","branch.json"):
+        (work / f).rename(work / ("desktop-"+f))
+    subprocess.run([sys.executable, work / "cycle-replay.py"], cwd=work, env=env, check=True, timeout=40)
+    for f, original in zip(("orbit.json","branch.json"),results):
+        replay = json.loads((work / f).read_text())
+        assert replay.pop("transport")=="native" and replay==original
+
     long = work / "long.ode"
     long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"
                     "@ meth=rungekutta,dt=.00001,total=.5,maxstor=50002\ndone\n", encoding="ascii")

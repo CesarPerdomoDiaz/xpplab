@@ -28,6 +28,7 @@ pub(super) fn execute(path: &Path, args: &[String]) -> CliResult<bool> {
             let kind=match *group {"parameter"=>Kind::Parameter,"initial"=>Kind::Initial,"setting"=>Kind::Setting,_=>return Err("expected parameter, initial or setting".into())};
             doc.set_number(0,kind,name,super::finite(value)?).map_err(|e|e.to_string())?;
         }
+        ["expression",name,expr]=>doc.set_expression(0,name,expr).map_err(|e|e.to_string())?,
         ["rename",old,new]=>doc.rename(0,old,new).map_err(|e|e.to_string())?,
         ["remove",name]=>doc.remove(0,name).map_err(|e|e.to_string())?,
         _=>return Err("source MODEL copy|items|refs NAME|set parameter/initial/setting NAME VALUE|rename OLD NEW|remove NAME".into())

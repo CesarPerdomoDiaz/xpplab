@@ -33,11 +33,12 @@ jobs:
         shell: python
         run: |
           import pathlib, subprocess, sys
-          wheel, = pathlib.Path("wheelhouse").glob("*+rust.3-*.whl")
+          wheel, = pathlib.Path("wheelhouse").glob("*+rust.4-*.whl")
           subprocess.run([sys.executable, "-m", "pip", "install", wheel, "pandas", "mcp>=1.25,<2"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_wheel.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_native.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_science.py"], check=True)
+          subprocess.run([sys.executable, "-I", "rust/python/check_cycle_iv.py"], check=True)
       - if: runner.os == 'Windows'
         name: Build the native desktop and batch programs
         shell: msys2 {0}
@@ -49,7 +50,7 @@ jobs:
         shell: python
         run: |
           import pathlib, subprocess, sys
-          wheel, = pathlib.Path("wheelhouse").glob("*+rust.3-*.whl")
+          wheel, = pathlib.Path("wheelhouse").glob("*+rust.4-*.whl")
           subprocess.run([sys.executable, "-I", "rust/python/portable_desktop.py", "--build", "build/gui",
                           "--wheel", wheel, "--out", "build/portable-rust"], check=True)
       - if: runner.os == 'Windows'

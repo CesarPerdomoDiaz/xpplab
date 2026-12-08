@@ -200,18 +200,37 @@ class RustModel:
             raise E.EngineError("Rust model is closed", E.ERR_STATE)
 
     def _json(self, command, args, code):
+        periodic = command in ("periodic", "periodic-branch")
         if self._native is not None:
             handle = self._native.prepare()
             try:
-                operations = {"rhs": 1, "equilibrium": 3, "linearize": 4, "branch-report": 5, "jacobian": 6}
+                operations = {"rhs": 1, "equilibrium": 3, "linearize": 4, "branch-report": 5,
+                              "jacobian": 6, "periodic": 7, "periodic-branch": 8}
+                if periodic:
+                    with self._request_lock:
+                        self._cancel = handle
                 info = self._native.call(handle, operations[command], args, code)
                 if command == "rhs":
                     info["rhs"] = self._native.array(handle, 1, (len(self.variables),))
                 return info
             finally:
-                self._native.lib.xpr_release(handle)
-        result = subprocess.run([self._exe, command, self._source, *args], capture_output=True,
-                                timeout=30, check=False)
+                with self._request_lock:
+                    if periodic:
+                        self._cancel = None
+                    self._native.lib.xpr_release(handle)
+        cancel = Path(self._folder.name) / "periodic.cancel"
+        if periodic:
+            with self._request_lock:
+                self._cancel = cancel
+            args = [*args, "--cancel-file", cancel]
+        try:
+            result = subprocess.run([self._exe, command, self._source, *args], capture_output=True,
+                                    timeout=60 if periodic else 30, check=False)
+        finally:
+            if periodic:
+                with self._request_lock:
+                    self._cancel = None
+                    cancel.unlink(missing_ok=True)
         if result.returncode:
             diagnostic = _diagnostic(result.stderr)
             raise E.EngineError(diagnostic.get("error") or result.stderr.decode("utf-8", "replace"), code)
@@ -324,12 +343,33 @@ class RustModel:
             options += ["--tangent", ",".join(repr(_finite(v)) for v in tangent)]
         return self._science("branch-report", options)
 
+    def periodic_orbit(self, period, *, at=None, grid=256, tol=1e-9):
+        """Correct a nonstationary orbit guess by phase-fixed single shooting.
+
+        The ordered samples span one period. Multipliers are real/imaginary
+        pairs, including the autonomous neutral multiplier identified by index.
+        """
+        return self._science("periodic", ["--period", repr(_finite(period)), "--grid", str(grid),
+                                          "--tol", repr(_finite(tol))], at)
+
+    def periodic_branch(self, parameter, period, ds, points, *, at=None, grid=256, tol=1e-9):
+        """Continue a periodic orbit in one parameter using pseudo-arclength.
+
+        The first point counts toward the requested length. Inspect termination
+        and message before interpreting a partial branch or a fold bracket.
+        """
+        return self._science("periodic-branch", [
+            "--vary", parameter, "--period", repr(_finite(period)), "--ds", repr(_finite(ds)),
+            "--steps", str(points), "--grid", str(grid), "--tol", repr(_finite(tol))], at)
+
     def jacobian_report(self, at=None, *, time=None):
         """Evaluate automatic and independently differenced derivatives in physical coordinates."""
         options = [] if time is None else ["--time", repr(_finite(time))]
         return self._science("jacobian", options, at)
 
-    def run(self, **values):
+    def run(self, *, storage=None, **values):
+        if storage is not None and storage not in ("bounded", "grow"):
+            raise ValueError("storage must be bounded or grow")
         with self._lock:
             self._require_open()
             options = {}
@@ -337,11 +377,15 @@ class RustModel:
                 collection, key = self._lookup(name)
                 if collection is self._settings:
                     options[key] = value
+            if storage == "grow" and ("MAXSTOR" in options or "MAXSTOR" in self._overridden):
+                raise ValueError("growing storage cannot be combined with explicit maxstor")
             method = self._methods.get(str(options.get("METH", self._settings["METH"])).lower())
             if options.keys() & {"RTOL", "ATOL"} and method not in ("bs32", "dopri5"):
                 raise ValueError("Rust tolerance overrides require bs32 or dopri5")
             self.set(**values)
             args = self._args(self._initial)
+            if storage is not None:
+                args += ["--storage", storage]
             for key in sorted(self._overridden):
                 if key in ("ATOL", "RTOL") and self._settings["METH"] not in ("bs32", "dopri5"):
                     continue

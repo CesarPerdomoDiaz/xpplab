@@ -116,7 +116,7 @@ def one(rust, engine, path):
 
 
 def verify_qualified_runs(previous, current):
-    """Preserve each qualified trajectory, including the two bound-stopped prefixes."""
+    """Preserve each qualified trajectory, including bound-stopped prefixes."""
     actual = {r["path"]: r for r in current}
     for baseline in previous:
         if "short_grid" not in baseline:
@@ -125,7 +125,8 @@ def verify_qualified_runs(previous, current):
         record = actual.get(path, {})
         if record.get("source_sha256") != baseline["source_sha256"]:
             raise RuntimeError(f"{path}: missing or changed qualified source")
-        for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings"):
+        for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings",
+                    "full_duration_with_work_budget"):
             expected = baseline.get(key, {})
             if not expected.get("binary32_equal"):
                 continue
@@ -141,7 +142,7 @@ def main():
         parser.add_argument("--"+key, type=Path, required=key in ("rust", "engine"))
     args = parser.parse_args()
     archives = {Path(__file__).with_name(f"cycle-{cycle}-source-corpus.json").resolve()
-                for cycle in ("iii", "iv")}
+                for cycle in ("iii", "iv", "v")}
     if args.output and args.output.resolve() in archives:
         parser.error("choose a new output file to preserve the archived corpus receipts")
     if args.one:
@@ -183,6 +184,9 @@ def main():
     baseline = cycle_iv_results()
     verify_qualified_runs(baseline["sources"], records)
     verify_qualified_runs(baseline["contributed_sources"], receipt["contributed_sources"])
+    current_baseline = json.loads(Path(__file__).with_name("cycle-v-source-corpus.json").read_text(encoding="utf-8"))
+    verify_qualified_runs(current_baseline["sources"], records)
+    verify_qualified_runs(current_baseline["contributed_sources"], receipt["contributed_sources"])
 
 
 if __name__ == "__main__":

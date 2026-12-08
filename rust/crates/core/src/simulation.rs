@@ -73,8 +73,8 @@ impl RunOutcome {
 }
 
 pub(crate) struct StepWorkspace {
-    evaluator: Workspace,
-    history: Option<crate::source_dynamics::HistoryGrid>,
+    pub(crate) evaluator: Workspace,
+    pub(crate) history: Option<crate::source_dynamics::HistoryGrid>,
     accum: Vec<f64>,
     stage: Vec<f64>,
     derivative: Vec<f64>,
@@ -444,6 +444,11 @@ impl Experiment {
         if (s.method == Method::Discrete) != (self.model.settings().method == Method::Discrete) {
             return Err(Error::new("cannot change between map and ODE semantics"));
         }
+        if (s.method == Method::Volterra) != (self.model.dynamics() == crate::Dynamics::Volterra)
+            || (s.method == Method::Volterra && (s.dt <= 0. || s.t0 != 0.))
+        {
+            return Err(Error::new("regular Volterra requires forward steps from zero and its integral-equation method"));
+        }
         if s.method == Method::Qualrk {
             if !s.tol.is_finite() || s.tol <= 0. || !s.dtmin.is_finite() || s.dtmin < 0. {
                 return Err(Error::new(
@@ -486,16 +491,24 @@ impl Experiment {
         let grid_rows = steps / settings.nout + 1;
         let capacity = grid_rows.min(settings.maxstor);
         let history_cost = (self.model.lags.len() * n) as u64;
-        let work = (steps as u64)
-            * ((stages as u64) * (self.model.instructions_per_rhs as u64 + history_cost)
-                + if matches!(
-                    self.model.dynamics(),
-                    Dynamics::Gillespie | Dynamics::Markov
-                ) {
-                    self.model.source_cost as u64
-                } else {
-                    0
-                })
+        let integral_work = self
+            .model
+            .volterra
+            .as_ref()
+            .map(|k| k.history_work(steps))
+            .transpose()?
+            .unwrap_or(0);
+        let work = integral_work
+            + (steps as u64)
+                * ((stages as u64) * (self.model.instructions_per_rhs as u64 + history_cost)
+                    + if matches!(
+                        self.model.dynamics(),
+                        Dynamics::Gillespie | Dynamics::Markov
+                    ) {
+                        self.model.source_cost as u64
+                    } else {
+                        0
+                    })
             + ((grid_rows + 1) as u64)
                 * (self.model.instructions_per_aux as u64 + if a > 0 { history_cost } else { 0 });
         if capacity > MAX_OUTPUT_VALUES / (n + a + 1) {
@@ -526,6 +539,11 @@ impl Experiment {
         };
         let mut state = self.initials.clone();
         let mut workspace = StepWorkspace::new(n);
+        let mut volterra = self
+            .model
+            .volterra
+            .as_ref()
+            .map(|_| crate::model::volterra::History::new(steps));
         let mut qualrk = (settings.method == Method::Qualrk).then(|| {
             let aux_budget = (grid_rows as u64 + 1) * self.model.instructions_per_aux as u64;
             let calls = (MAX_INSTRUCTIONS.saturating_sub(aux_budget)
@@ -561,7 +579,20 @@ impl Experiment {
                     );
                     break;
                 }
-                if let Some(q) = &mut qualrk {
+                if let Some(history) = &mut volterra {
+                    match history.step(self, settings, next, cancelled, &mut workspace.evaluator) {
+                        Ok(v) => state[0] = v,
+                        Err(e) => {
+                            let reason = if cancelled.load(Ordering::Relaxed) {
+                                Termination::Cancelled
+                            } else {
+                                Termination::NumericalFailure
+                            };
+                            result.stop(reason, e.to_string());
+                            break;
+                        }
+                    }
+                } else if let Some(q) = &mut qualrk {
                     let advanced = q.interval(self, time, next, &mut state, cancelled);
                     result.trajectory.rhs_evaluations = q.calls;
                     result.trajectory.steps = q.accepted;
@@ -670,6 +701,7 @@ impl Experiment {
         rhs(time, state, &mut w.derivative)?;
 
         match method {
+            Method::Volterra => return Err(Error::new("Volterra requires its history grid")),
             Method::Qualrk => {
                 return Err(Error::new("QUALRK needs its adaptive output-grid driver"))
             }

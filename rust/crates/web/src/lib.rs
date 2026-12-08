@@ -21,6 +21,7 @@ struct Session {
     event_mode: u32,
     branch_name: Vec<u8>,
     science: Vec<u8>,
+    registers: bool,
     shooting: Option<(f64, u32, f64)>,
     diagnostics: String,
     overrides: Vec<u8>,
@@ -49,8 +50,9 @@ fn simulate(
         return Err("use a positive finite step size and 1 to 8000 steps".into());
     }
     let source = std::str::from_utf8(&s.source).map_err(|_| "source is not UTF-8")?;
-    let model =
-        Arc::new(Model::parse_with_resources(source, &s.resources).map_err(|e| e.to_string())?);
+    let mut model=Model::parse_with_resources(source,&s.resources).map_err(|e|e.to_string())?;
+    if s.registers{model.compile_rhs().map_err(|e|e.to_string())?;}
+    let model=Arc::new(model);
     let n = model.states().len();
     let a = model.auxiliaries().len();
     if n > MAX_STATES || model.parameters().len() > MAX_PARAMETERS || n + a > 15 {
@@ -67,10 +69,15 @@ fn simulate(
         3 => Method::ModifiedEuler,
         4 => Method::Discrete,
         7 => Method::Qualrk,
+        8 => Method::Volterra,
         _ => return Err("unknown browser method".into()),
     };
     if (chosen == Method::Discrete) != (settings.method == Method::Discrete) {
         return Err("cannot change between a map and a continuous ODE".into());
+    }
+    if (chosen==Method::Volterra)!=(settings.method==Method::Volterra)
+        || (chosen==Method::Volterra && (steps>512 || analysis!=0)) {
+        return Err("browser Volterra supports trajectories up to 512 intervals for qualified scalar integral sources".into());
     }
     if analysis != 2 && analysis != 5 && chosen == Method::Discrete && dt != 1.0 {
         return Err("discrete maps require a unit step".into());
@@ -89,6 +96,7 @@ fn simulate(
             Method::ModifiedEuler => 3,
             Method::Discrete => 4,
             Method::Qualrk => 7,
+            Method::Volterra => 8,
         }
     };
     let mut exp = Experiment::new(Arc::clone(&model));
@@ -102,10 +110,10 @@ fn simulate(
         .collect::<Vec<_>>()
         .join(",");
     let base = format!(
-        r#""source_sha256":"{}","dynamics":"{}","seed":{},"dependencies":{{{hashes}}}"#,
+        r#""source_sha256":"{}","dynamics":"{}","seed":{},"rhs_evaluator":"{}","dependencies":{{{hashes}}}"#,
         xpplab_core::source_fingerprint(source.as_bytes()),
         model.dynamics().name(),
-        exp.seed()
+        exp.seed(),if s.registers {"register"}else{"stack"}
     );
     let mut parameters = Vec::new();
     for token in std::str::from_utf8(&s.overrides)
@@ -151,6 +159,12 @@ fn simulate(
                 return Err(format!("{key} exceeds the browser limit {max}"));
             }
         }
+        if operation=="mesh-branch" && value("--steps",4.)?>12. {return Err("browser mesh continuation accepts at most twelve points".into());}
+        if matches!(operation,"study"|"statistics"|"convergence") {
+            let runs=match operation {"study"=>args.iter().find(|(k,_)|*k=="--values").map_or(1.,|(_,vs)|vs.split(',').count() as f64),"convergence"=>2f64.powf(value("--levels",3.)?)-1.,_=>1.};
+            if runs*value("--steps",256.)?>8000.{return Err("scientific study exceeds 8000 browser steps".into());}
+        }
+        if operation=="isochrons" && (value("--steps",4.)?>8.||value("--phases",4.)?>8.||value("--periods",3.)?>6.){return Err("browser isochrons accept up to eight curves, eight steps per side and six return periods".into());}
         let settings = model.settings();
         if matches!(operation, "spectrum" | "section") {
             let duration = value(
@@ -518,6 +532,7 @@ pub extern "C" fn xpplab_web_input(field: u32, byte: u32) -> u32 {
             return 0;
         }
         let ok = match field {
+            5 if byte==1 => {s.registers=true;true}
             4 if byte < 128 && s.science.len() < 8192 => {
                 s.science.push(byte as u8);
                 true

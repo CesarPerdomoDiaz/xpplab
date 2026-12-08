@@ -156,6 +156,7 @@ jobs:
           python rust/qualification/spatial.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-spatial.json
           python rust/qualification/markov.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-markov.json
           python rust/qualification/bvp.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-bvp.json
+          python rust/qualification/volterra.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-volterra.json
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |
@@ -215,6 +216,7 @@ jobs:
             build/cycle5-spatial.json
             build/cycle5-markov.json
             build/cycle5-bvp.json
+            build/cycle5-volterra.json
           if-no-files-found: error
       - if: runner.os == 'Linux'
         name: Measure allocations on the qualified decay trajectory

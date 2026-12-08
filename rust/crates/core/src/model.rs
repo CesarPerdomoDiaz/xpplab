@@ -1,5 +1,6 @@
 mod markov;
 mod network;
+pub(crate) mod volterra;
 use crate::expression::{compile, reserved, Lag, Op, Symbols, Workspace};
 use crate::{finite_literal, Error};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,6 +17,7 @@ pub enum Dynamics {
     Wiener,
     Gillespie,
     Markov,
+    Volterra,
     Delay,
 }
 
@@ -27,6 +29,7 @@ impl Dynamics {
             Self::Wiener => "wiener",
             Self::Gillespie => "gillespie",
             Self::Markov => "markov",
+            Self::Volterra => "volterra",
             Self::Delay => "delay",
         }
     }
@@ -39,6 +42,7 @@ pub enum Method {
     ModifiedEuler,
     Rk4,
     Qualrk,
+    Volterra,
 }
 
 impl Method {
@@ -49,6 +53,7 @@ impl Method {
             Self::ModifiedEuler => "modeuler",
             Self::Rk4 => "rk4",
             Self::Qualrk => "qualrk",
+            Self::Volterra => "volterra",
         }
     }
     pub fn parse(name: &str) -> Option<Self> {
@@ -58,6 +63,7 @@ impl Method {
             "m" | "modeuler" => Self::ModifiedEuler,
             "r" | "rk4" | "rungekutta" => Self::Rk4,
             "q" | "qualrk" | "qualrk4" => Self::Qualrk,
+            "volterra" => Self::Volterra,
             _ => return None,
         })
     }
@@ -107,6 +113,7 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) volterra: Option<volterra::Kernel>,
     pub(crate) boundaries: Vec<Vec<Op>>,
     pub(crate) boundary_work: usize,
     pub(crate) chains: Vec<markov::Chain>,
@@ -122,6 +129,7 @@ pub struct Model {
     pub(crate) histories: Vec<Option<Vec<Op>>>,
     pub(crate) max_delay: Option<f64>,
     pub(crate) delay_stage: bool,
+    pub(crate) delay_source_sha256: Option<String>,
     pub(crate) source_cost: usize,
     sets: BTreeMap<String, Vec<(String, f64)>>,
     interactive_sets: BTreeMap<String, String>,
@@ -205,6 +213,7 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    volterra: Option<volterra::Declaration>,
     boundaries: Vec<(usize, String)>,
     chains: Vec<markov::Declaration>,
     networks: Vec<network::Declaration>,
@@ -574,6 +583,23 @@ impl Builder {
             .ok_or_else(|| Error::new("unsupported model statement"))?;
         let left = left.trim_end();
         let right = right.trim();
+        if right.contains("int{") || right.contains("int[") {
+            let target = left
+                .strip_suffix("(t)")
+                .or_else(|| left.strip_prefix("volt "))
+                .ok_or_else(|| {
+                    Error::new("regular Volterra integral requires a scalar u(t) equation")
+                })?;
+            if self.volterra.is_some() {
+                return Err(Error::new("coupled Volterra equations are unsupported"));
+            }
+            let target = self.unique_name(target.trim())?;
+            let (decl, forcing) = volterra::Declaration::parse(&target, right, line)?;
+            self.states.push(target);
+            self.rhs.push((line, forcing));
+            self.volterra = Some(decl);
+            return Ok(());
+        }
         if let Some(key) = left.strip_suffix("(0)") {
             let key = name(key.trim())?;
             if self
@@ -676,6 +702,7 @@ impl Model {
 
     pub(crate) fn parse_expanded(
         source: &str,
+        original: &str,
         mut supplied: BTreeMap<usize, crate::resources::Table>,
         dependencies: BTreeMap<String, String>,
     ) -> Result<Self, Error> {
@@ -813,6 +840,28 @@ impl Model {
         }
         if builder.settings.method == Method::Discrete {
             builder.settings.dt = 1.;
+        }
+        if builder.volterra.is_some() {
+            if builder.states.len() != 1
+                || builder.max_delay.is_some()
+                || !builder.boundaries.is_empty()
+                || !builder.networks.is_empty()
+                || builder.settings.t0 != 0.
+                || builder.settings.dt <= 0.
+                || builder
+                    .histories
+                    .values()
+                    .any(|(_, s)| finite_literal(s).is_err())
+                || (builder.seen_options.contains("meth")
+                    && builder.settings.method != Method::Volterra)
+            {
+                return Err(Error::new("regular Volterra requires a single scalar integral equation with the Volterra method"));
+            }
+            builder.settings.method = Method::Volterra;
+        } else if builder.settings.method == Method::Volterra {
+            return Err(Error::new(
+                "Volterra method requires a qualified scalar integral equation",
+            ));
         }
         for targets in builder.sets.values() {
             if targets
@@ -984,6 +1033,7 @@ impl Model {
             ));
         }
         let types = [
+            (builder.volterra.is_some(), Dynamics::Volterra),
             (!events.is_empty(), Dynamics::Hybrid),
             (
                 !builder.noise.is_empty() && chains.is_empty(),
@@ -1043,6 +1093,14 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        let volterra = builder
+            .volterra
+            .as_ref()
+            .map(|d| {
+                d.bind(&symbols, &equations[0], &functions, &summary)
+                    .map_err(|e| e.at(d.line))
+            })
+            .transpose()?;
         let boundaries = builder
             .boundaries
             .iter()
@@ -1201,6 +1259,7 @@ impl Model {
             ));
         }
         let model = Self {
+            volterra,
             boundaries,
             boundary_work,
             chains,
@@ -1215,6 +1274,8 @@ impl Model {
             histories,
             max_delay: builder.max_delay,
             delay_stage: builder.delay_stage,
+            delay_source_sha256: (dynamics == Dynamics::Delay)
+                .then(|| crate::source_fingerprint(original.as_bytes())),
             sets: builder.sets,
             interactive_sets: builder.interactive_sets,
             notes: builder.notes,
@@ -1294,6 +1355,12 @@ impl Model {
     /// Boundary equations apply to a two-point solve; an ordinary run uses the initial values.
     pub fn boundary_count(&self) -> usize {
         self.boundaries.len()
+    }
+    /// Spacing of the historical source-initialized Volterra lag table.
+    pub fn volterra_lag_dt(&self) -> Option<f64> {
+        self.volterra
+            .as_ref()
+            .and_then(|k| k.lag_dt(self.settings.dt))
     }
     pub fn named_sets(&self) -> &BTreeMap<String, Vec<(String, f64)>> {
         &self.sets
@@ -1375,7 +1442,7 @@ impl Model {
         if !aux {
             if let Some(plan) = &self.register_plan {
                 return plan
-                    .evaluate(time, state, bindings.parameters, out, work)
+                    .evaluate(time, state, bindings, out, work)
                     .map_err(|i| {
                         if i < self.fixed.len() {
                             Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))

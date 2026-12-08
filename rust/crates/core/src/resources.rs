@@ -331,11 +331,11 @@ pub(crate) fn parse(
                 s.eq_ignore_ascii_case("table") || s.eq_ignore_ascii_case("tabular")
             })
     }) {
-        return Model::parse_expanded(source, BTreeMap::new(), BTreeMap::new());
+        return Model::parse_expanded(source, source, BTreeMap::new(), BTreeMap::new());
     }
     let mut expansion = Expansion::default();
     expansion.add(source, "", load)?;
-    Model::parse_expanded(&expansion.text, expansion.tables, expansion.dependencies).map_err(
+    Model::parse_expanded(&expansion.text, source, expansion.tables, expansion.dependencies).map_err(
         |mut error| {
             if let Some((origin, line)) = error.line.and_then(|n| expansion.origins.get(n - 1)) {
                 error.line = Some(*line);

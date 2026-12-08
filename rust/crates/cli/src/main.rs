@@ -583,7 +583,9 @@ fn execute() -> CliResult<bool> {
                     return Ok((adaptive.outcome,meta));
                 }
                 let run=match opt.steps {Some(n)=>exp.run_steps(settings,n,cancel),None=>exp.run(settings,cancel)}.map_err(|e|e.to_string())?;
-                let meta=if method=="qualrk" {format!(",\"tol\":{},\"dtmin\":{}",settings.tol,settings.dtmin)} else {String::new()};
+                let meta=if method=="qualrk" {format!(",\"tol\":{},\"dtmin\":{}",settings.tol,settings.dtmin)} else if method=="volterra" {
+                    format!(",\"history_convention\":\"xppaut8-full\",\"source_lag_dt\":{}",model.volterra_lag_dt().map_or_else(||"null".to_owned(),|v|v.to_string()))
+                }else{String::new()};
                 Ok((run,meta))
             })?;
             let tr=&run.trajectory;

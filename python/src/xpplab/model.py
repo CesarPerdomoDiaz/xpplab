@@ -189,7 +189,8 @@ class Model(AnalysisMixin):
             raise FileNotFoundError(self.path)
         self._engine = E.Engine(engine_library)
         self._engine.cwd = self.path.parent
-        opts = [_b(o) for o in options]
+        opts = [os.fsencode(o) if i and self._options[i - 1] == "-setfile" else _b(o)
+                for i, o in enumerate(self._options)]
         argv = (ctypes.c_char_p * max(1, len(opts)))(*opts)
         try:
             self._engine.call("xppe_load", os.fsencode(self.path.name), len(opts), argv)

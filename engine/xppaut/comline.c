@@ -283,6 +283,11 @@ int argc;
  for(i=1;i<argc;i++){
    k=parse_it(argv[i]);
    if(k==1){
+     /* XPP Lab fix: the UTF-8 byte length must fit the saved pathname. */
+     if(i+1>=argc || strlen(argv[i+1])>=sizeof(setfilename)){
+       plintf("Missing or overlong -setfile path\n");
+       exit(1);
+     }
      strcpy(setfilename,argv[i+1]);
      i++;
      loadsetfile=1;
@@ -517,7 +522,7 @@ int if_needed_load_set()
   {
     return 1;
   }
-  fp=fopen(setfilename,"r");
+  fp=xpps_fopen(setfilename,"r"); /* XPP Lab fix: UTF-8 .set path while embedded */
   if(fp==NULL)
   {
     plintf("Couldn't load %s\n",setfilename);

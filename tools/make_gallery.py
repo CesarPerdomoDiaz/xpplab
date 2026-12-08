@@ -189,6 +189,8 @@ FIGURES = {
                       "Exchanging the initial levels selects the other stable equilibrium."),
     "repressilator": (partial(series, ["X", "Y", "Z"], ["x", "y", "z"]),
                       "The three components oscillate in sequence."),
+    "goodwin": (partial(series, ["X", "Y", "Z"], ["x", "y", "z"]),
+                "With a above its Hopf value the negative feedback loop oscillates."),
     "lorenz": (partial(phase, "X", "Z", lw=0.4), "The butterfly: x against z."),
     "rossler": (partial(phase, "X", "Y", skip=50, lw=0.4), "x against y, after the transient."),
     "chua": (partial(phase, "X", "Y", skip=20, lw=0.3), "The double scroll: x against y."),
@@ -224,6 +226,7 @@ FIGURES = {
 EQUATIONS = {
     "toggle_switch": r"\dot x = a/(1+y^2)-x,\qquad \dot y=b/(1+x^2)-y",
     "repressilator": r"\dot x = h(z)-x,\quad \dot y=h(x)-y,\quad \dot z=h(y)-z,\quad h(s)=a/(1+s^3)",
+    "goodwin": r"\dot x = a/(1+z^n)-x,\qquad \dot y=x-y,\qquad \dot z=y-z",
     "lorenz": r"""\begin{aligned}
 \dot x &= \sigma\,(y - x)\\
 \dot y &= x\,(r - z) - y\\
@@ -315,7 +318,7 @@ SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
     ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "selkov", "kuramoto"]),
     ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
-              "hindmarsh_rose", "toggle_switch", "repressilator"]),
+              "hindmarsh_rose", "toggle_switch", "repressilator", "goodwin"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),
 ]

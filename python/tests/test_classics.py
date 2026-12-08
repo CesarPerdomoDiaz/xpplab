@@ -25,7 +25,7 @@ def upward(t, x, level=0.0, after=0.0):
 def test_the_classics_are_found():
     sources = Path(__file__).resolve().parents[2] / "examples" / "classics"
     assert sorted(NAMES) == sorted(path.stem for path in sources.glob("*.ode"))
-    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose", "selkov"} <= set(NAMES)
+    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose", "selkov", "goodwin"} <= set(NAMES)
     assert xs.example("classics/lorenz.ode").name == "lorenz.ode"
     assert xs.example("classics/lorenz") != xs.example("lorenz.ode")  # XPPAUT's own
     with pytest.raises(FileNotFoundError, match="classics/lorenz.ode"):
@@ -297,3 +297,24 @@ def test_hindmarsh_rose_rest_hopf_and_bursts():
             spikes, starts = bursts(1.5, dt)
             assert len(starts) == len(spikes)       # every spike alone
             assert np.diff(spikes).mean() == pytest.approx(149.5, abs=0.2)
+
+
+def test_goodwin_hopf_matches_the_closed_form():
+    """Equal unit decays: the steady state x = y = z = s has s (1 + s^n) = a
+    and (lambda + 1)^3 = -k with k = n s^n / (1 + s^n). A pair crosses at
+    lambda = ± i sqrt(3), where k = 8: s^n = 8/(n - 8) (so n > 8) and
+    a = s (1 + s^n). For n = 10 that is a = 5 * 4^0.1."""
+    n = 10
+    s = (8 / (n - 8)) ** (1 / n)
+    a_hopf = s * (1 + s**n)
+    assert a_hopf == pytest.approx(5 * 4**0.1, rel=1e-12)
+    with load("goodwin") as m:
+        m.parameters["a"] = 4.0
+        m.set(x=s, y=s, z=s)
+        d = m.auto.equilibria("a", parmin=1.0, parmax=10.0, ds=0.01)
+        hb = d.first("HB")
+        assert hb.value == pytest.approx(a_hopf, abs=1e-4)
+        assert hb.u0["X"] == pytest.approx(s, abs=1e-4)
+        for a, oscillates in ((a_hopf - 0.5, False), (a_hopf + 0.5, True)):
+            late = m.run(a=a, x=s + 0.1, y=s, z=s, total=600)["X"][-5000:]
+            assert (np.ptp(late) > 0.1) == oscillates

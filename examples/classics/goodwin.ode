@@ -1,0 +1,14 @@
+# Goodwin oscillator
+# Three-step negative feedback: the last product z represses the first step. Oscillates only if n > 8 and a is above the Hopf value.
+# With equal unit decay rates the steady state is x=y=z=s, s(1+s^n)=a. The linearisation is
+# (lambda+1)^3 = -k with k = n s^n/(1+s^n). A pair crosses the imaginary axis when
+# lambda+1 = 2 exp(+-i pi/3), that is k = 8 and lambda = +-i sqrt(3). So s^n = 8/(n-8),
+# which needs n > 8, and the Hopf value is a = s(1+s^n) = (n/(n-8)) (8/(n-8))^(1/n).
+# For n=10: s^n=4, s=4^(1/10), a = 5*4^(1/10) = 5.7435, period 2 pi/sqrt(3) = 3.63.
+par a=7,n=10
+x'=a/(1+z^n)-x
+y'=x-y
+z'=y-z
+init x=1,y=1,z=1
+@ total=200,dt=.02,meth=rungekutta
+done

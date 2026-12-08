@@ -26,6 +26,8 @@ The six full hybrid comparisons use two independently built C libraries. A passi
 | SBML and NeuroML | The existing importer writes a single XPPAUT source snapshot. All 292 eligible SBML translations met official tolerances through the Rust ABI. Three NeuroML profiles matched every C observation using historical RK4. | SBML initial assignments can call the C evaluator during translation. Translator support remains confined to its established SBML and isolated-cell profiles. [Model-level results](qualification/cycle-iv-imports.json) · [Official semantic suite](https://sbml.org/software/sbml-test-suite/) |
 | Desktop, Python, MCP and browser | Persistent native model handles, ordered and adaptive events, periodic studies, structured source edits. The SDL Run button and model builder support explicit Rust selection. | Dedicated C analyses consume C-owned scientific data. The egui application remains experimental. [Client interfaces](python/README.md) · [Browser limits](browser/README.md) |
 
+Two regressions cover the limits of binary64 arithmetic. The control rank calculation rescales its full matrix before taking column norms. Historical event integration retains the last valid solver time when a step is too small to advance the clock or its right-hand side fails after a reset. [Control tests](crates/core/tests/control_sections.rs) · [Historical event tests](crates/core/tests/legacy_source.rs)
+
 On the contributed Goodwin oscillator, equilibrium continuation locates the oscillatory crossing at a = 5.7434916781, compared with the analytical value 5.7434917750. Independently corrected cycles at a = 7, 6.15 and 5.86 have decreasing amplitude, periods of 3.64970, 3.63475 and 3.62964, and stable transverse multipliers. This three-state result uses shooting and spectral comparison. Native first-Lyapunov-coefficient classification is currently planar. [Goodwin study](qualification/cycle-iv-goodwin.json)
 
 ## Reproducing selected workflows
@@ -43,4 +45,3 @@ On the measured Windows workstation the optional checked register evaluator redu
 ## Release and provenance
 
 The independent C-based 0.3.0 backport derives from the frozen source `f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95`. Candidate `a6d8d544a734de9e45db1ce2ddcbf632c6d38a12` keeps the public API at 26 and exposes historical CVODE tolerance routing through `CVODEOLD=1`. Production release and updater activation require a separate maintainer decision. The development workflows distribute experimental artifacts. [Candidate PR and release sheet](https://github.com/CesarPerdomoDiaz/xpplab/pull/343) · [Development PR](https://github.com/CesarPerdomoDiaz/xpplab/pull/344)
-

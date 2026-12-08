@@ -1,3 +1,4 @@
+mod markov;
 mod network;
 use crate::expression::{compile, reserved, Lag, Op, Symbols, Workspace};
 use crate::{finite_literal, Error};
@@ -14,6 +15,7 @@ pub enum Dynamics {
     Hybrid,
     Wiener,
     Gillespie,
+    Markov,
     Delay,
 }
 
@@ -24,6 +26,7 @@ impl Dynamics {
             Self::Hybrid => "hybrid",
             Self::Wiener => "wiener",
             Self::Gillespie => "gillespie",
+            Self::Markov => "markov",
             Self::Delay => "delay",
         }
     }
@@ -104,6 +107,7 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) chains: Vec<markov::Chain>,
     pub(crate) networks: Vec<network::Network>,
     pub(crate) network_values: usize,
     pub(crate) register_plan: Option<crate::expression::compiled::RegisterPlan>,
@@ -199,6 +203,7 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    chains: Vec<markov::Declaration>,
     networks: Vec<network::Declaration>,
     seed: Option<u32>,
     events: Vec<EventText>,
@@ -235,6 +240,7 @@ impl Builder {
     fn unique_name(&self, text: &str) -> Result<String, Error> {
         let key = name(text)?;
         if self.states.contains(&key)
+            || self.chains.iter().any(|d| d.name == key)
             || self.networks.iter().any(|d| d.name == key)
             || self.noise.contains(&key)
             || self.reaction.as_ref().is_some_and(|(n, _, _)| n == &key)
@@ -345,7 +351,7 @@ impl Builder {
                 | "zmax" | "theta" | "phi" | "nmesh" | "nplot" | "colormap" | "ncdraw"
                 | "dfdraw" | "dfgrid" | "runnow" | "autoxmin" | "autoxmax" | "autoymin"
                 | "autoymax" | "parmin" | "parmax" | "ds" | "dsmin" | "dsmax" | "npr" | "nmax"
-                | "ntst" | "autoeval" => {
+                | "ntst" | "ncol" | "epsl" | "epsu" | "epss" | "autoeval" => {
                     finite_literal(value)?;
                     self.plot_options.insert(key.to_owned(), value.to_owned());
                 }
@@ -716,6 +722,25 @@ impl Model {
                 done = true;
                 continue;
             }
+            if let Some(rest) = text.strip_prefix("markov ") {
+                let items = rest.split_whitespace().collect::<Vec<_>>();
+                let [target, length] = items.as_slice() else {
+                    return Err(Error::new("expected markov name number-of-states").at(line));
+                };
+                let n = length
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (2..=16).contains(n))
+                    .ok_or_else(|| Error::new("Markov chain requires 2..=16 states").at(line))?;
+                if builder.chains.len() >= 8 {
+                    return Err(Error::new("at most eight Markov chains are supported").at(line));
+                }
+                let target = builder.unique_name(target).map_err(|e| e.at(line))?;
+                builder
+                    .chains
+                    .push(markov::Declaration::parse(target, n, line, &mut lines)?);
+                continue;
+            }
             if let Some(table) = supplied.remove(&line) {
                 let target = text
                     .split_whitespace()
@@ -739,6 +764,17 @@ impl Model {
             return Err(Error::new(
                 "expected differential equations and a final 'done'",
             ));
+        }
+        if builder.states.len() + builder.chains.len() > MAX_STATES {
+            return Err(Error::new(
+                "continuous and Markov states exceed state limit",
+            ));
+        }
+        // Historical storage places all chains after the continuous states.
+        // Their values change before each ODE step and remain fixed in its stages.
+        for d in &builder.chains {
+            builder.states.push(d.name.clone());
+            builder.rhs.push((d.line, "0".to_owned()));
         }
         let mut initial_values = vec![0.0; builder.states.len()];
         for (key, (line, value)) in &builder.initials {
@@ -916,9 +952,29 @@ impl Model {
             }
             histories[i] = Some(code);
         }
+        let chains = builder
+            .chains
+            .iter()
+            .map(|c| c.bind(&symbols))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (chain, initial) in chains
+            .iter()
+            .zip(&initial_values[initial_values.len() - chains.len()..])
+        {
+            chain.validate(*initial)?;
+        }
+        if !chains.is_empty() && builder.max_delay.is_some() {
+            return Err(Error::new(
+                "combined Markov and delayed dynamics are unsupported",
+            ));
+        }
         let types = [
             (!events.is_empty(), Dynamics::Hybrid),
-            (!builder.noise.is_empty(), Dynamics::Wiener),
+            (
+                !builder.noise.is_empty() && chains.is_empty(),
+                Dynamics::Wiener,
+            ),
+            (!chains.is_empty(), Dynamics::Markov),
             (!propensities.is_empty(), Dynamics::Gillespie),
             (!lags.is_empty(), Dynamics::Delay),
         ];
@@ -937,6 +993,14 @@ impl Model {
             }
             Dynamics::Wiener if builder.settings.method != Method::Euler => {
                 return Err(Error::new("source Wiener equations require Euler"))
+            }
+            Dynamics::Markov
+                if !matches!(builder.settings.method, Method::Rk4 | Method::Euler)
+                    || (!builder.noise.is_empty() && builder.settings.method != Method::Euler) =>
+            {
+                return Err(Error::new(
+                    "Markov dynamics require fixed RK4 or Euler, and Wiener forcing requires Euler",
+                ));
             }
             Dynamics::Gillespie if builder.settings.method != Method::Discrete => {
                 return Err(Error::new(
@@ -964,6 +1028,24 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        // A draw uses rates based on the old joint state. Historical references
+        // to an earlier stochastic draw, or to a delay inside a rate, are outside
+        // this contract. Reject those through user functions and fixed bindings too.
+        if !chains.is_empty() {
+            for op in chains
+                .iter()
+                .flat_map(|c| c.rows.iter().flatten().flatten())
+                .chain(fixed.iter().flatten())
+                .chain(functions.iter().flatten())
+            {
+                if matches!(
+                    op,
+                    Op::Wiener(_) | Op::Delayed(_, _) | Op::Reaction(_) | Op::Network(_, _)
+                ) {
+                    return Err(Error::new("Markov transition rates and fixed/function definitions require deterministic pointwise expressions"));
+                }
+            }
+        }
         let networks = builder
             .networks
             .iter()
@@ -1029,7 +1111,18 @@ impl Model {
         let instructions_per_rhs = (fixed_cost
             + equations.iter().map(|p| cost(p).cost).sum::<usize>())
         .saturating_add(network_cost);
+        let markov_cost: usize = chains
+            .iter()
+            .map(|c| {
+                c.rows
+                    .iter()
+                    .map(|row| row.iter().map(|p| cost(p).cost).sum::<usize>())
+                    .max()
+                    .unwrap_or(0)
+            })
+            .sum();
         let source_cost = fixed_cost
+            + markov_cost
             + propensities.iter().map(|p| cost(p).cost).sum::<usize>()
             + events
                 .iter()
@@ -1054,7 +1147,15 @@ impl Model {
         let network_uses_time = networks
             .iter()
             .any(|n| n.uses_time(&summary, time_dependent_fixed));
-        let uses_time = network_uses_time
+        let rate_uses_time = chains
+            .iter()
+            .flat_map(|c| c.rows.iter().flatten())
+            .any(|p| {
+                let s = cost(p);
+                s.time || s.fixed_mask.intersects(time_dependent_fixed)
+            });
+        let uses_time = rate_uses_time
+            || network_uses_time
             || equations.iter().any(|program| {
                 let summary = cost(program);
                 summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
@@ -1069,6 +1170,7 @@ impl Model {
             ));
         }
         let model = Self {
+            chains,
             networks,
             network_values,
             dynamics,

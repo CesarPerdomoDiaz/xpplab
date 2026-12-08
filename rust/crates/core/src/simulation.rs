@@ -159,6 +159,7 @@ impl Experiment {
             if self.model.parameters().contains(name) {
                 set(self.model.parameters(), &mut parameters, name, *value)?;
             } else {
+                self.validate_chain_initial(name, *value)?;
                 set(self.model.states(), &mut initials, name, *value)?;
             }
         }
@@ -227,7 +228,19 @@ impl Experiment {
     }
 
     pub fn set_initial(&mut self, name: &str, value: f64) -> Result<(), Error> {
+        self.validate_chain_initial(name, value)?;
         set(self.model.states(), &mut self.initials, name, value)
+    }
+    fn validate_chain_initial(&self, name: &str, value: f64) -> Result<(), Error> {
+        let model = self.model();
+        let offset = model.states().len() - model.chains.len();
+        if let Some(i) = model.states()[offset..]
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(name))
+        {
+            model.chains[i].validate(value)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn evaluate(
@@ -272,20 +285,7 @@ impl Experiment {
     }
     /// Evaluate into caller-owned storage. On failure discard the output buffer.
     pub fn rhs_into(&self, time: f64, state: &[f64], out: &mut [f64]) -> Result<(), Error> {
-        if matches!(
-            self.model.dynamics(),
-            crate::Dynamics::Wiener | crate::Dynamics::Gillespie | crate::Dynamics::Delay
-        ) {
-            return Err(Error::new(
-                "pointwise RHS requires the run's random stream or historical state",
-            ));
-        }
-        if state.len() != self.initials.len() || out.len() != state.len() {
-            return Err(Error::new(
-                "RHS buffer length does not match model state count",
-            ));
-        }
-        self.evaluate(time, state, out, &mut Workspace::default())
+        self.rhs_with_workspace(time, state, out, &mut crate::RhsWorkspace::default())
     }
 
     pub fn rhs(&self, time: f64, state: &[f64]) -> Result<Vec<f64>, Error> {
@@ -488,7 +488,10 @@ impl Experiment {
         let history_cost = (self.model.lags.len() * n) as u64;
         let work = (steps as u64)
             * ((stages as u64) * (self.model.instructions_per_rhs as u64 + history_cost)
-                + if self.model.dynamics() == Dynamics::Gillespie {
+                + if matches!(
+                    self.model.dynamics(),
+                    Dynamics::Gillespie | Dynamics::Markov
+                ) {
                     self.model.source_cost as u64
                 } else {
                     0
@@ -567,7 +570,7 @@ impl Experiment {
                         break;
                     }
                 } else if let Err(e) = stochastic
-                    .prepare(self, time, dt, &state, &mut workspace.evaluator)
+                    .prepare(self, time, dt, &mut state, &mut workspace.evaluator)
                     .and_then(|_| {
                         self.advance(
                             settings.method,

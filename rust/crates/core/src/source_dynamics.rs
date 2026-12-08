@@ -105,10 +105,11 @@ impl Experiment {
 
 pub(crate) enum Stochastic {
     None,
-    Noise {
+    Draws {
         rng: Box<RandomStream>,
         spare: Option<f64>,
         count: usize,
+        updated_chains: Vec<f64>,
     },
     Reactions {
         events: Box<DirectEvents>,
@@ -120,18 +121,34 @@ impl Stochastic {
     pub fn new(exp: &Experiment, s: Settings) -> Result<Self, Error> {
         let model = exp.model();
         match model.dynamics() {
-            Dynamics::Wiener if s.method == Method::Euler && s.dt > 0. => Ok(Self::Noise {
-                rng: Box::new(RandomStream::new(exp.seed())?),
-                spare: None,
-                count: model.noise_count,
-            }),
+            Dynamics::Wiener | Dynamics::Markov => {
+                if s.dt <= 0.
+                    || !matches!(s.method, Method::Rk4 | Method::Euler)
+                    || (model.noise_count != 0 && s.method != Method::Euler)
+                {
+                    return Err(Error::new("stochastic source requires forward RK4 or Euler, with Euler for Wiener forcing"));
+                }
+                for (chain, initial) in model
+                    .chains
+                    .iter()
+                    .zip(&exp.initial_values()[exp.initial_values().len() - model.chains.len()..])
+                {
+                    chain.validate(*initial)?;
+                }
+                Ok(Self::Draws {
+                    rng: Box::new(RandomStream::new(exp.seed())?),
+                    spare: None,
+                    count: model.noise_count,
+                    updated_chains: vec![0.; model.chains.len()],
+                })
+            }
             Dynamics::Gillespie if s.method == Method::Discrete && s.dt > 0. => {
                 Ok(Self::Reactions {
                     events: Box::new(DirectEvents::new(exp.seed(), model.propensities.len())?),
                     rates: vec![0.; model.propensities.len()],
                 })
             }
-            Dynamics::Wiener | Dynamics::Gillespie => Err(Error::new(
+            Dynamics::Gillespie => Err(Error::new(
                 "stochastic source requires its forward declared solver family",
             )),
             _ => Ok(Self::None),
@@ -140,7 +157,7 @@ impl Stochastic {
     pub fn initialize(&self, w: &mut Workspace) {
         match self {
             Self::None => {}
-            Self::Noise { count, .. } => w.external.resize(*count, 0.),
+            Self::Draws { count, .. } => w.external.resize(*count, 0.),
             Self::Reactions { rates, .. } => w.external.resize(rates.len() + 1, 0.),
         }
     }
@@ -149,12 +166,33 @@ impl Stochastic {
         exp: &Experiment,
         time: f64,
         dt: f64,
-        state: &[f64],
+        state: &mut [f64],
         w: &mut Workspace,
     ) -> Result<(), Error> {
         match self {
             Self::None => {}
-            Self::Noise { rng, spare, .. } => {
+            Self::Draws {
+                rng,
+                spare,
+                updated_chains,
+                ..
+            } => {
+                if !updated_chains.is_empty() {
+                    let model = exp.model();
+                    model.fixed_at(time, state, exp.bindings(), w)?;
+                    let start = state.len() - updated_chains.len();
+                    // markov.c draws one uniform even for absorbing states. All
+                    // chains see the same old vector, then Wiener draws follow.
+                    for (i, (next, chain)) in
+                        updated_chains.iter_mut().zip(&model.chains).enumerate()
+                    {
+                        *next =
+                            chain.next(state[start + i] as usize, dt, rng.uniform(), |code| {
+                                model.scalar(code, time, state, exp.bindings(), w)
+                            })?;
+                    }
+                    state[start..].copy_from_slice(updated_chains);
+                }
                 for slot in &mut w.external {
                     let z = if let Some(z) = spare.take() {
                         z

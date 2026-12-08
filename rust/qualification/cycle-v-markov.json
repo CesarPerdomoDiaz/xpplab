@@ -1,0 +1,317 @@
+{
+  "rust_sha256": "5b60b165b98cb2b20e825ded842543a979b41f42ee959f5f0314e0fe6c42ba01",
+  "engine_sha256": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d",
+  "originals": [
+    {
+      "path": "engine/xppaut/ode/kepler.ode",
+      "source_sha256": "602127160008e0a55b8cacf78fd9a0b362be94c62a57739b83b35fa4719e8b09",
+      "method": "rk4",
+      "dynamics": "markov",
+      "states": 3,
+      "auxiliaries": [
+        "dd"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 6.500117447332671e-12,
+        "endpoint_state_aux_abs": 2.526212488436659e-12
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 2.9685021996073147e-08,
+        "endpoint_state_aux_abs": 2.8871028567856172e-08
+      }
+    },
+    {
+      "path": "engine/xppaut/canonical/ratchet.ode",
+      "source_sha256": "6be2561cc08fe4928a58a864aec5ce5e336135a91ab4369a5121d3b56b27ffdc",
+      "method": "euler",
+      "dynamics": "markov",
+      "states": 2,
+      "auxiliaries": [
+        "xm"
+      ],
+      "settings": {
+        "dt": 0.1,
+        "total": 2000,
+        "t0": 0,
+        "nout": 10,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 32,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 2.7727448559389245e-08,
+        "endpoint_state_aux_abs": 4.938286802050329e-11
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          2001,
+          2001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          1999.9999999992765,
+          1999.9999999992765
+        ],
+        "rhs_evaluations": 20000,
+        "binary32_equal": true,
+        "max_time_abs": 7.235030352603644e-10,
+        "max_state_aux_abs": 2.3567678386626767e-07,
+        "endpoint_state_aux_abs": 1.6329871410647456e-07
+      }
+    },
+    {
+      "path": "engine/xppaut/help/odes/ratchet.ode",
+      "source_sha256": "abc9d20f77bd34f9c8a4b26dfd1719194df447be5b12c02cb2f0c7ed3c569842",
+      "method": "euler",
+      "dynamics": "markov",
+      "states": 2,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.1,
+        "total": 2000,
+        "t0": 0,
+        "nout": 10,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 32,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 2.261866718228367e-10,
+        "endpoint_state_aux_abs": 4.938286802050329e-11
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          2001,
+          2001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          1999.9999999992765,
+          1999.9999999992765
+        ],
+        "rhs_evaluations": 20000,
+        "binary32_equal": true,
+        "max_time_abs": 7.235030352603644e-10,
+        "max_state_aux_abs": 2.3567678386626767e-07,
+        "endpoint_state_aux_abs": 1.6329871410647456e-07
+      }
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 17,
+      "rows": 20001,
+      "source_sha256": "9d23ff82308e6e04aef65d267d295b3c27f6253ce7de237eab46c808625ac127",
+      "counts": [
+        [
+          6372,
+          894,
+          1822
+        ],
+        [
+          1541,
+          3014,
+          478
+        ],
+        [
+          1174,
+          1125,
+          3580
+        ]
+      ]
+    },
+    {
+      "seed": 1009,
+      "rows": 20001,
+      "source_sha256": "b2999b9a8136e41d9c42b85c69be4f1308e84820a97cd3c8abeba5fa962b9887",
+      "counts": [
+        [
+          6249,
+          866,
+          1801
+        ],
+        [
+          1537,
+          2979,
+          522
+        ],
+        [
+          1129,
+          1193,
+          3724
+        ]
+      ]
+    },
+    {
+      "seed": 75673,
+      "rows": 20001,
+      "source_sha256": "461aede41cde180a4c78631dc97de2a073614fc0b345a82d11a062e37745ff65",
+      "counts": [
+        [
+          6225,
+          902,
+          1846
+        ],
+        [
+          1523,
+          2973,
+          518
+        ],
+        [
+          1225,
+          1139,
+          3649
+        ]
+      ]
+    },
+    {
+      "seed": 12345678,
+      "rows": 20001,
+      "source_sha256": "618b5e8716c2d8451e82077d8e7650f3516fcb743aa368bae27190d788458d90",
+      "counts": [
+        [
+          6284,
+          910,
+          1805
+        ],
+        [
+          1555,
+          3163,
+          512
+        ],
+        [
+          1159,
+          1158,
+          3454
+        ]
+      ]
+    }
+  ],
+  "steps": 80000,
+  "analytical_transition": [
+    [
+      0.7,
+      0.1,
+      0.2
+    ],
+    [
+      0.3,
+      0.6,
+      0.1
+    ],
+    [
+      0.2,
+      0.2,
+      0.6
+    ]
+  ],
+  "empirical_transition": [
+    [
+      0.6985212363798088,
+      0.09928841449855459,
+      0.20219034912163664
+    ],
+    [
+      0.3030273197144967,
+      0.5970465173517105,
+      0.09992616293379276
+    ],
+    [
+      0.1976886414441773,
+      0.19465181998397232,
+      0.6076595385718504
+    ]
+  ],
+  "exact_stationary": [
+    0.4516129032258064,
+    0.25806451612903225,
+    0.29032258064516137
+  ],
+  "observed_occupancy": [
+    0.4497,
+    0.2539375,
+    0.2963625
+  ],
+  "max_conditional_standard_errors": 2.407429649930995
+}

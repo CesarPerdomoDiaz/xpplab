@@ -289,6 +289,19 @@ impl Experiment {
         out: &mut [f64],
         work: &mut RhsWorkspace,
     ) -> Result<(), Error> {
+        if !matches!(
+            self.model().dynamics(),
+            Dynamics::Ordinary | Dynamics::Hybrid
+        ) {
+            return Err(Error::new(
+                "pointwise RHS requires the run's random stream or historical state",
+            ));
+        }
+        if state.len() != self.initial_values().len() || out.len() != state.len() {
+            return Err(Error::new(
+                "RHS buffer length does not match model state count",
+            ));
+        }
         self.evaluate(time, state, out, &mut work.0)
     }
 }

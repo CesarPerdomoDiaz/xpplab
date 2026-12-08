@@ -1,4 +1,5 @@
 //! First-order phase response from the periodic adjoint boundary condition.
+pub mod locking;
 use super::{
     dot, integrate, magnitude, norm, shoot_with_work, solve, Error, Experiment, PeriodicOrbit,
     ShootingOptions, Work,
@@ -119,12 +120,24 @@ impl Response {
     /// Identical oscillators, G(x1,x2)=K*(x2-x1). The sign convention is
     /// psi'=detuning+H(-psi)-H(psi). Magnitudes of K use the model's time units.
     /// The periodic rectangle rule samples the entire orbit; all lags are exact
-    /// grid shifts. Root interpolation is linear between resolved samples.
+    /// grid shifts. Roots use a periodic Catmull–Rom interpolant.
     pub fn diffusive(
         &self,
         k: &[Vec<f64>],
         count: usize,
         detuning: f64,
+        cancel: &AtomicBool,
+    ) -> Result<Interaction, Error> {
+        self.diffusive_scaled(k, count, detuning, 1., cancel)
+    }
+
+    /// Apply a separate scalar coupling strength after averaging H.
+    pub fn diffusive_scaled(
+        &self,
+        k: &[Vec<f64>],
+        count: usize,
+        detuning: f64,
+        strength: f64,
         cancel: &AtomicBool,
     ) -> Result<Interaction, Error> {
         let n = self.orbit.state.len();
@@ -183,43 +196,40 @@ impl Response {
             }
             h.push(average);
         }
-        let drift: Vec<_> = (0..count)
-            .map(|i| detuning + h[(count - i) % count] - h[i])
+        // H and detuning here use time lag. Setting the drift period to one
+        // preserves those units while the classifier locates fractional lags.
+        let odd: Vec<_> = (0..count)
+            .map(|i| {
+                let other = h[(count - i) % count];
+                let diff = h[i] - other;
+                if diff.is_finite() {
+                    diff * 0.5
+                } else {
+                    h[i] * 0.5 - other * 0.5
+                }
+            })
             .collect();
-        if drift.iter().any(|x| !x.is_finite()) {
-            return Err(Error::new("unrepresentable relative phase drift"));
-        }
-        let threshold = 256. * f64::EPSILON * detuning.abs().max(norm(&h));
-        let dt = self.orbit.period / count as f64;
-        let lags: Vec<_> = (0..count).map(|i| dt * i as f64).collect();
-        let mut locks = Vec::new();
-        let status = if norm(&drift) <= threshold {
+        let model = locking::Drift::from_odd(&odd, 1., strength, detuning)?;
+        let result = model.locks(cancel)?;
+        let drift = model.samples();
+        let lags = (0..count)
+            .map(|i| (i as f64 / count as f64) * self.orbit.period)
+            .collect();
+        let locks = result
+            .roots
+            .into_iter()
+            .map(|root| Lock {
+                lag: root.phase * self.orbit.period,
+                stability: match root.stability {
+                    1 => "stable",
+                    -1 => "unstable",
+                    _ => "unresolved",
+                },
+            })
+            .collect();
+        let status = if result.regime == "continuum" {
             "continuum_or_below_resolution"
         } else {
-            for i in 0..count {
-                let left = drift[i];
-                let right = drift[(i + 1) % count];
-                let before = drift[(i + count - 1) % count];
-                if left.abs() <= threshold {
-                    let stability = if before > threshold && right < -threshold {
-                        "stable"
-                    } else if before < -threshold && right > threshold {
-                        "unstable"
-                    } else {
-                        "unresolved"
-                    };
-                    locks.push(Lock {
-                        lag: lags[i],
-                        stability,
-                    });
-                } else if right.abs() > threshold && left.signum() != right.signum() {
-                    let fraction = 1. / (1. + right.abs() / left.abs());
-                    locks.push(Lock {
-                        lag: (lags[i] + dt * fraction) % self.orbit.period,
-                        stability: if left > 0. { "stable" } else { "unstable" },
-                    });
-                }
-            }
             "sampled"
         };
         Ok(Interaction {

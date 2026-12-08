@@ -19,14 +19,13 @@ from language_inventory import FOLDERS, examine
 from original_sources import original_sources
 
 
-def paired(rust, engine, path, meta, full=False, steps=32, dt=None, capacity=None):
+def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False):
     """Run each family through its real entry point, including RNG/history initialization."""
     dt = dt or (1.0 if meta["method"] == "discrete" else min(1 / 128, 2.**math.floor(math.log2(abs(meta["dt"])))))
     options = {} if full else dict(dt=dt, total=steps * dt, nout=1, trans=0)
     arguments = [] if full else ["--dt", str(dt), "--steps", str(steps), "--nout", "1", "--trans", "0"]
-    if capacity:
-        options["maxstor"] = capacity
-        arguments.extend(["--maxstor", str(capacity)])
+    if grow:
+        arguments.extend(["--storage", "grow"])
     with xpplab.load(path, engine_library=engine) as model:
         names = [name.lower() for name in model.columns]
         if names != ["t", *meta["states"], *meta["auxiliaries"]]:
@@ -50,8 +49,8 @@ def paired(rust, engine, path, meta, full=False, steps=32, dt=None, capacity=Non
                   solver_times=[c_time, diagnostic["achieved_time"]], rhs_evaluations=diagnostic["rhs_evaluations"])
     if not full:
         result.update(steps=steps, dt=dt)
-    if capacity:
-        result["maxstor"] = capacity
+    if grow:
+        result["native_storage_policy"] = "grow"
     if diagnostic.get("message"):
         result["native_message"] = diagnostic["message"]
     if native.shape != reference.shape or not len(native):
@@ -90,9 +89,8 @@ def one(rust, engine, path):
             result[key] = dict(classification="execution-error", diagnostic=str(exc))
     default = result["source_defaults"]
     if default.get("statuses", [None, None])[1] == "storage_limit":
-        rows = default["rows"][0]
         try:
-            result["full_duration_with_capacity"] = paired(rust, engine, path, meta, full=True, capacity=rows+2)
+            result["full_duration_with_capacity"] = paired(rust, engine, path, meta, full=True, grow=True)
         except Exception as exc:
             result["full_duration_with_capacity"] = dict(classification="execution-error", diagnostic=str(exc))
     return result

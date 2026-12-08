@@ -47,10 +47,10 @@ impl Method {
     }
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
-            "discrete" | "disc" => Self::Discrete,
-            "euler" => Self::Euler,
-            "modeuler" => Self::ModifiedEuler,
-            "rk4" | "rungekutta" => Self::Rk4,
+            "d" | "discrete" | "disc" => Self::Discrete,
+            "e" | "euler" => Self::Euler,
+            "m" | "modeuler" => Self::ModifiedEuler,
+            "r" | "rk4" | "rungekutta" => Self::Rk4,
             _ => return None,
         })
     }
@@ -99,6 +99,8 @@ pub struct Model {
     pub(crate) delay_stage: bool,
     pub(crate) source_cost: usize,
     sets: BTreeMap<String, Vec<(String, f64)>>,
+    interactive_sets: BTreeMap<String, String>,
+    notes: Vec<String>,
     dependencies: BTreeMap<String, String>,
     tables: Vec<crate::resources::Table>,
     states: Vec<String>,
@@ -186,6 +188,8 @@ struct Builder {
     delay_stage: bool,
     derived: BTreeSet<String>,
     sets: BTreeMap<String, Vec<(String, f64)>>,
+    interactive_sets: BTreeMap<String, String>,
+    notes: Vec<String>,
     table_names: Vec<String>,
     tables: Vec<crate::resources::Table>,
     states: Vec<String>,
@@ -423,6 +427,24 @@ impl Builder {
                         .and_then(|v| v.split_once('{'))
                         .ok_or_else(|| Error::new("expected set name {assignments}"))?;
                     let label = name(label.trim())?;
+                    if self.sets.len() + self.interactive_sets.len() >= 128
+                        || self.sets.contains_key(&label)
+                        || self.interactive_sets.contains_key(&label)
+                    {
+                        return Err(Error::new("duplicate or excessive named set"));
+                    }
+                    // XPPAUT executes interactive menu sets only on request.
+                    // Preserve the entire action, including mixed parameter and plot changes.
+                    if values
+                        .split([',', ' '])
+                        .filter_map(|s| s.split_once('='))
+                        .any(|(key, _)| {
+                            matches!(key, "xplot" | "yplot" | "zplot" | "xp" | "yp" | "zp")
+                        })
+                    {
+                        self.interactive_sets.insert(label, values.to_owned());
+                        return Ok(());
+                    }
                     let mut pairs = Vec::new();
                     assignments(values, |k, v| {
                         let key = name(k)?;
@@ -432,9 +454,7 @@ impl Builder {
                         pairs.push((key, finite_literal(v)?));
                         Ok(())
                     })?;
-                    if self.sets.len() >= 128 || self.sets.insert(label, pairs).is_some() {
-                        return Err(Error::new("duplicate or excessive named set"));
-                    }
+                    self.sets.insert(label, pairs);
                     return Ok(());
                 }
                 "p" | "par" | "param" | "params" | "parameter" | "parameters" => {
@@ -467,7 +487,18 @@ impl Builder {
                     if self.aux.len() == MAX_FIXED {
                         return Err(Error::new("auxiliary limit exceeded"));
                     }
-                    self.aux_names.push(self.unique_name(key.trim())?);
+                    let key = key.trim();
+                    let alias = key == expr.trim() && self.fixed_names.iter().any(|k| k == key);
+                    let dotted = key.len() <= 10
+                        && key.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+                        && key.contains('.')
+                        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.');
+                    let key = if (alias || dotted) && !self.aux_names.iter().any(|k| k == key) {
+                        key.to_owned()
+                    } else {
+                        self.unique_name(key)?
+                    };
+                    self.aux_names.push(key);
                     self.aux.push((line, expr.trim().to_owned()));
                     return Ok(());
                 }
@@ -512,9 +543,10 @@ impl Builder {
                 let fname = self.unique_name(fname)?;
                 let args: Vec<_> = arglist
                     .split(',')
-                    .map(|s| {
-                        if s.trim() == "t" {
-                            Ok("t".to_owned())
+                    .enumerate()
+                    .map(|(index, s)| {
+                        if s.trim() == "t" || s.trim() == format!("arg{}", index + 1) {
+                            Ok(s.trim().to_owned())
                         } else {
                             name(s.trim())
                         }
@@ -618,6 +650,10 @@ impl Model {
                 return Err(Error::new("an option line must start in column one").at(line));
             }
             if text.is_empty() {
+                continue;
+            }
+            if !done && text.starts_with('"') {
+                builder.notes.push(text.to_owned());
                 continue;
             }
             if !text.starts_with('#') && text.contains("[J") {
@@ -944,6 +980,8 @@ impl Model {
             max_delay: builder.max_delay,
             delay_stage: builder.delay_stage,
             sets: builder.sets,
+            interactive_sets: builder.interactive_sets,
+            notes: builder.notes,
             dependencies,
             tables: builder.tables,
             source_cost,
@@ -973,6 +1011,13 @@ impl Model {
     }
     pub fn named_sets(&self) -> &BTreeMap<String, Vec<(String, f64)>> {
         &self.sets
+    }
+    /// Bodies of inactive menu sets with display commands, keyed by their source names.
+    pub fn interactive_sets(&self) -> &BTreeMap<String, String> {
+        &self.interactive_sets
+    }
+    pub fn interactive_notes(&self) -> &[String] {
+        &self.notes
     }
     pub(crate) fn fixed_at(
         &self,

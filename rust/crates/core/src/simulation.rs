@@ -136,6 +136,13 @@ impl Experiment {
         Ok(())
     }
     pub fn apply_set(&mut self, name: &str) -> Result<(), Error> {
+        if self
+            .model
+            .interactive_sets()
+            .contains_key(&name.to_ascii_lowercase())
+        {
+            return Err(Error::new("named set contains interactive display commands; applying it requires the C desktop"));
+        }
         let pairs = self
             .model
             .named_sets()

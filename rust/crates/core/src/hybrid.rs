@@ -1,6 +1,7 @@
 //! Programmatic events for forward RK4 ODEs. The crossing test brackets
 //! directional guard zeros at segment endpoints. Bisection re-integrates
 //! from the left state; this differs from XPPAUT's secant interpolation.
+mod historical;
 use crate::simulation::StepWorkspace;
 use crate::{Error, Experiment, Method, RunOutcome, Settings, Termination, Trajectory};
 use std::sync::atomic::{AtomicBool, Ordering};

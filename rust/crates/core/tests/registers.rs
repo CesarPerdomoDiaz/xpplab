@@ -91,3 +91,25 @@ fn refused_register_program_keeps_the_canonical_interpreter() {
         bits(&r.rhs(0., &[0.2, 0.5]).unwrap())
     );
 }
+
+#[test]
+fn expanded_call_limit_leaves_a_valid_model_executable() {
+    let mut source = String::from("f0(q)=q*.5\n");
+    for level in 1..=7 {
+        let previous = level - 1;
+        source.push_str(&format!("f{level}(q)=f{previous}(q)+f{previous}(q)\n"));
+    }
+    for i in 0..512 {
+        source.push_str(&format!("x{i}'=f7(x{i})\n"));
+    }
+    source.push_str("done\n");
+    let mut model = Model::parse(&source).unwrap();
+    assert!(model
+        .compile_rhs()
+        .unwrap_err()
+        .to_string()
+        .contains("expanded program limit"));
+    assert!(model.register_stats().is_none());
+    let experiment = Experiment::new(Arc::new(model));
+    assert_eq!(experiment.rhs(0., &[1.; 512]).unwrap(), vec![64.; 512]);
+}

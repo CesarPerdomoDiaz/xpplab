@@ -75,28 +75,41 @@ impl Builder<'_> {
                     "register lowering exceeds the expanded program limit",
                 ));
             }
-            let result=match op{
-                Op::Time=>0,
-                Op::State(i)=>(1+i) as Slot,
-                Op::Parameter(i)=>(1+self.state_count+i) as Slot,
-                Op::Literal(v)=>*self.literals.get(&v.to_bits()).ok_or_else(invalid)?,
-                Op::Fixed(i)=>*self.fixed.get(i).ok_or_else(invalid)?,
-                Op::Argument(i)=>*args.get(i).ok_or_else(invalid)?,
-                Op::Call(i,argc)=>{
-                    let first=stack.len().checked_sub(argc).ok_or_else(invalid)?;
-                    let value=self.expression(&self.functions[i],&stack[first..])?;
+            let result = match op {
+                Op::Time => 0,
+                Op::State(i) => (1 + i) as Slot,
+                Op::Parameter(i) => (1 + self.state_count + i) as Slot,
+                Op::Literal(v) => *self.literals.get(&v.to_bits()).ok_or_else(invalid)?,
+                Op::Fixed(i) => *self.fixed.get(i).ok_or_else(invalid)?,
+                Op::Argument(i) => *args.get(i).ok_or_else(invalid)?,
+                Op::Call(i, argc) => {
+                    let first = stack.len().checked_sub(argc).ok_or_else(invalid)?;
+                    let value = self.expression(&self.functions[i], &stack[first..])?;
                     stack.truncate(first);
                     value
                 }
-                Op::Smooth(f)=>self.instruction(Arithmetic::Smooth(f),stack.pop().ok_or_else(invalid)?,0)?,
-                Op::Add|Op::Subtract|Op::Multiply|Op::Divide|Op::Power=>{
-                    let y=stack.pop().ok_or_else(invalid)?;
-                    let x=stack.pop().ok_or_else(invalid)?;
-                    let operator=match op{Op::Add=>Arithmetic::Add,Op::Subtract=>Arithmetic::Subtract,Op::Multiply=>Arithmetic::Multiply,
-                        Op::Divide=>Arithmetic::Divide,Op::Power=>Arithmetic::Power,_=>unreachable!()};
-                    self.instruction(operator,x,y)?
+                Op::Smooth(f) => {
+                    let x = stack.pop().ok_or_else(invalid)?;
+                    self.instruction(Arithmetic::Smooth(f), x, 0)?
                 }
-                _=>return Err(Error::new("register evaluator requires straight-line arithmetic and supported smooth functions")),
+                Op::Add | Op::Subtract | Op::Multiply | Op::Divide | Op::Power => {
+                    let y = stack.pop().ok_or_else(invalid)?;
+                    let x = stack.pop().ok_or_else(invalid)?;
+                    let operator = match op {
+                        Op::Add => Arithmetic::Add,
+                        Op::Subtract => Arithmetic::Subtract,
+                        Op::Multiply => Arithmetic::Multiply,
+                        Op::Divide => Arithmetic::Divide,
+                        Op::Power => Arithmetic::Power,
+                        _ => unreachable!(),
+                    };
+                    self.instruction(operator, x, y)?
+                }
+                _ => {
+                    return Err(Error::new(
+                        "register evaluator requires straight-line arithmetic and supported smooth functions",
+                    ))
+                }
             };
             stack.push(result);
         }

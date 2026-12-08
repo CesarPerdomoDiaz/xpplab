@@ -91,6 +91,14 @@ fn metadata_rhs_and_trajectory_export_are_usable() {
         std::str::from_utf8(&rhs.stdout).unwrap().trim(),
         "{\"time\":3,\"rhs\":[-6]}"
     );
+    for evaluator in ["stack", "register"] {
+        let explicit = fixture.run("rhs", &["--time", "3", "--evaluator", evaluator]);
+        assert!(explicit.status.success());
+        assert_eq!(
+            std::str::from_utf8(&explicit.stdout).unwrap().trim(),
+            format!("{{\"time\":3,\"rhs\":[2],\"evaluator\":\"{evaluator}\"}}")
+        );
+    }
     let run = fixture.run("run", &["--dt", "0.01", "--steps", "2"]);
     assert!(run.status.success());
     let csv = std::str::from_utf8(&run.stdout).unwrap();

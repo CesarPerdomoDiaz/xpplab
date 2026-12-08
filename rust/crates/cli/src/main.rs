@@ -543,7 +543,10 @@ fn execute() -> CliResult<bool> {
         "rhs" => {
             let time=opt.time.unwrap_or(settings.t0);
             let rhs=exp.rhs(time,exp.initial_values()).map_err(|e|e.to_string())?;
-            writeln!(out,"{{\"time\":{time},\"rhs\":[{}],\"evaluator\":\"{evaluator}\"}}", numbers(&rhs)).map_err(io_err)?;
+            let backend = opt.evaluator.as_deref().map_or_else(String::new, |name| {
+                format!(",\"evaluator\":{}", json_string(name))
+            });
+            writeln!(out,"{{\"time\":{time},\"rhs\":[{}]{backend}}}", numbers(&rhs)).map_err(io_err)?;
         }
         "sweep" => {cancellable(opt.cancel_file.as_deref(), |cancel| sweep::run(&model,&opt,settings,cancel,&mut out))?;}
         "run"|"cobweb" => {

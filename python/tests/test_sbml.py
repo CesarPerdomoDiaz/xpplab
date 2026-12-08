@@ -198,7 +198,7 @@ def test_unsupported_initial_assignment_preserves_input(tmp_path, target, expres
     assert not path.with_suffix(".ode").exists()
 
 
-def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_path):
+def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_path, monkeypatch):
     xml = with_assignments(
         initial_assignment("SIN", "<apply><plus/><ci>k</ci><ci>timeRate</ci></apply>"),
         initial_assignment("k", "<apply><times/><cn>2</cn><ci>base</ci></apply>"),
@@ -210,7 +210,12 @@ def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_
                       '<parameter id="offset" value="99" constant="true"/></listOfParameters>')
     path = tmp_path / "chain.xml"
     path.write_text(xml, encoding="utf-8")
-    translated = _compile_sbml(path)
+    # Translation must work before either numerical library is loaded.
+    with monkeypatch.context() as patch:
+        def engine_loaded(*args, **kwargs):
+            pytest.fail("SBML polynomial initialization opened a numerical engine")
+        patch.setattr(xs.Model, "from_text", engine_loaded)
+        translated = _compile_sbml(path)
     with xs.Model.from_text(translated.source) as model:
         run = model.run(dt=.005, total=1)
     for key, value in (("offset", -1), ("base", 1), ("k", 2)):

@@ -93,7 +93,7 @@ pub(super) struct MeshSystem<'a> {
     pub options: ShootingOptions,
 }
 impl MeshSystem<'_> {
-    fn evaluate(
+    pub(super) fn evaluate(
         &self,
         method: &impl MeshEquations,
         nodes: &[Vec<f64>],
@@ -129,7 +129,7 @@ impl MeshSystem<'_> {
         }
         Ok((blocks, residual))
     }
-    fn matrix(&self, blocks: &[Interval]) -> Result<Factor, Error> {
+    pub(super) fn rows(&self, blocks: &[Interval]) -> Vec<Row> {
         let m = blocks.len();
         let n = self.scales.len();
         let last = m * n;
@@ -148,7 +148,10 @@ impl MeshSystem<'_> {
         for (j, (&normal, &scale)) in self.phase.normal.iter().zip(&self.scales).enumerate() {
             put(&mut rows[last], j, normal * scale);
         }
-        Factor::new(rows)
+        rows
+    }
+    fn matrix(&self, blocks: &[Interval]) -> Result<Factor, Error> {
+        Factor::new(self.rows(blocks))
     }
     pub(super) fn correct(
         &self,

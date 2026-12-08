@@ -7,7 +7,7 @@ use super::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
-struct Lobatto;
+pub(super) struct Lobatto;
 fn midpoint(x: &[f64], y: &[f64], a: &[f64], b: &[f64], h: f64) -> Vec<f64> {
     (0..x.len())
         .map(|i| 0.5 * x[i] + 0.5 * y[i] + h * (a[i] - b[i]) / 8.)

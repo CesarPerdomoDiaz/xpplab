@@ -7,6 +7,7 @@ mod amplitude;
 mod doubling;
 mod dynamics;
 mod linear;
+mod mesh_branch;
 mod session;
 mod statistics;
 mod studies;
@@ -133,6 +134,16 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--next-step",
         ],
         "spectrum" => &["--duration", "--interval", "--dt", "--transient"],
+        "mesh-branch" => &[
+            "--method",
+            "--vary",
+            "--period",
+            "--segments",
+            "--grid",
+            "--tol",
+            "--ds",
+            "--steps",
+        ],
         "phase-amplitude" => &[
             "--period", "--grid", "--tol", "--index", "--delta", "--times",
         ],
@@ -165,15 +176,16 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
         ],
         "hopf" => &["--vary"],
         "hopf-orbit" => &["--vary", "--period", "--grid", "--tol", "--amplitude"],
-        "section" => &["--axis", "--level", "--direction", "--dt", "--total"],
-        "study" => &["--kind", "--name", "--values", "--dt", "--steps"],
-        "convergence" => &["--levels", "--dt", "--steps"],
+        "section" => &["--axis", "--level", "--direction", "--dt", "--total","--method","--t0","--bound","--nout","--trans"],
+        "study" => &["--kind", "--name", "--values", "--dt", "--steps","--method","--t0","--bound"],
+        "convergence" => &["--levels", "--dt", "--steps","--method","--t0","--bound"],
         "statistics" => &[
             "--x",
             "--y",
             "--max-lag",
             "--bins",
             "--frequencies",
+            "--method","--t0","--bound",
             "--dt",
             "--steps",
         ],
@@ -207,7 +219,7 @@ pub fn compute(
     if matches!(op, "periodic-multiple" | "periodic-collocation") {
         return dynamics::mesh(exp, hash, op, &opts, cancel);
     }
-    if cancel.load(Ordering::Acquire) {
+    if cancel.load(Ordering::Acquire) && !matches!(op, "spectrum"|"study"|"statistics"|"convergence") {
         return Err(Error::new("scientific request cancelled"));
     }
     let model = exp.model();
@@ -241,6 +253,7 @@ pub fn compute(
         "phase-amplitude" | "isochrons" => {
             amplitude::compute(exp, &opts, op == "isochrons", cancel)?
         }
+        "mesh-branch" => mesh_branch::compute(exp, &opts, cancel)?,
         "spectrum" => dynamics::spectrum(exp, &opts, cancel)?,
         "phase-response" | "phase-interaction" => {
             dynamics::phase(exp, &opts, op == "phase-interaction", cancel)?

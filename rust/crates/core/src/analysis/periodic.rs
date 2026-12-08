@@ -10,6 +10,7 @@ pub mod doubling;
 use super::dual::jacobian as dual_jacobian;
 mod flow;
 pub mod hopf;
+pub mod mesh_branch;
 pub mod multiple;
 pub mod phase;
 mod sparse;
@@ -77,6 +78,7 @@ fn offset(x: &[f64], origin: &[f64], direction: &[f64]) -> f64 {
         .sum()
 }
 
+#[derive(Clone)]
 struct Phase {
     seed: Vec<f64>,
     normal: Vec<f64>,

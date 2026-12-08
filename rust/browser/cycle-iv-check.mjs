@@ -47,8 +47,21 @@ export async function checkCycleIV(page) {
     await page.locator("#parameters").fill("a=-1,b=-5");
     const coupled = await run();
     assert.ok(Math.abs(coupled.observations.values.at(-1)[1] - 1.2) < 1e-12);
+    await page.locator("#parameters").fill("");
+    await page.locator("#source").fill("x'=-x\ninit x=1\n@ meth=q,tol=1e-8,dtmin=1e-11,nout=3\ndone");
+    await page.locator("#dt").fill(".25");
+    await page.locator("#steps").fill("4");
+    for (const selection of ["source","qualrk"]) {
+        await page.locator("#method").selectOption(selection);
+        const q=await run();
+        assert.equal(q.effectiveMethod,"qualrk");
+        assert.equal(q.diagnostics.tol,1e-8);
+        assert.equal(q.diagnostics.nout,1);
+        assert.equal(q.observations.values.length,5);
+        assert.ok(Math.abs(q.observations.values.at(-1)[1]-Math.exp(-1))<2e-8);
+    }
     await page.locator("#example").selectOption("reset");
     await page.locator("#example").selectOption("logistic");
-    return {coupledTableEndpoint:coupled.observations.values.at(-1)[1],period:orbit.period,neutralError:orbit.neutral_error,branchPoints:branch.points.length,
+    return {qualrk:true,coupledTableEndpoint:coupled.observations.values.at(-1)[1],period:orbit.period,neutralError:orbit.neutral_error,branchPoints:branch.points.length,
             historicalResets:historical.diagnostics.event_count,terminalEventTime:hybrid.diagnostics.solver_time};
 }

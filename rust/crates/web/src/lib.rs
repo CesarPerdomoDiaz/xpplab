@@ -65,6 +65,7 @@ fn simulate(
         2 => Method::Euler,
         3 => Method::ModifiedEuler,
         4 => Method::Discrete,
+        7 => Method::Qualrk,
         _ => return Err("unknown browser method".into()),
     };
     if (chosen == Method::Discrete) != (settings.method == Method::Discrete) {
@@ -74,6 +75,9 @@ fn simulate(
         return Err("discrete maps require a unit step".into());
     }
     settings.method = chosen;
+    if chosen == Method::Qualrk {
+        settings.nout = 1;
+    }
     settings.dt = dt;
     let method_id = if method >= 5 {
         method
@@ -83,6 +87,7 @@ fn simulate(
             Method::Euler => 2,
             Method::ModifiedEuler => 3,
             Method::Discrete => 4,
+            Method::Qualrk => 7,
         }
     };
     let mut exp = Experiment::new(Arc::clone(&model));
@@ -247,7 +252,14 @@ fn simulate(
     let convention = xpplab_core::EventMode::select(model.dynamics(), integrator, requested)
         .map_err(|e| e.to_string())?;
     let event_mode = convention.map_or_else(|| "null".to_owned(), |v| format!("\"{}\"", v.name()));
-    let mut work = String::new();
+    let mut work = if chosen == Method::Qualrk {
+        format!(
+            ",\"tol\":{},\"dtmin\":{},\"nout\":1",
+            settings.tol, settings.dtmin
+        )
+    } else {
+        String::new()
+    };
     let run =
         if convention == Some(xpplab_core::EventMode::Xppaut8) {
             if !(steps as usize).is_multiple_of(settings.nout) {
@@ -258,7 +270,7 @@ fn simulate(
                 work = format!(",\"event_count\":{}", h.hits.len());
                 h.outcome
             })
-        } else if method >= 5 {
+        } else if matches!(method, 5 | 6) {
             settings.total = dt * f64::from(steps);
             let options = xpplab_core::AdaptiveOptions {
                 max_attempts: 8000,

@@ -252,7 +252,7 @@ form.addEventListener("submit", async e => {
                     " cells differ at C storage precision · worker round trips Rust " +
                     native.workerMs.toFixed(1) + " ms, C " + cref.workerMs.toFixed(1) + " ms.";
             } else if (input.analysis === "refinement") {
-                if (["bs32","dopri5","discrete"].includes(native.method) || input.steps > 4000)
+                if (["bs32","dopri5","qualrk","discrete"].includes(native.method) || input.steps > 4000)
                     throw Error("Refinement requires a fixed-step continuous method and at most 4000 coarse steps.");
                 const fine = await request(
                     session, "./worker.mjs", {...input, dt: input.dt / 2, steps: 2 * input.steps});

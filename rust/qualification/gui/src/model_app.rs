@@ -551,7 +551,7 @@ impl eframe::App for Lab {
                                 if self.model.settings().method == Method::Discrete {
                                     &["discrete"]
                                 } else {
-                                    &["rk4", "euler", "modeuler", "bs32", "dopri5"]
+                                    &["rk4", "euler", "modeuler", "bs32", "dopri5", "qualrk"]
                                 };
                             for &m in methods {
                                 changed |=

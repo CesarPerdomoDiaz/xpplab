@@ -14,7 +14,7 @@ export function simulate(wasm, source, dt, steps, options = {}) {
     for (const byte of new TextEncoder().encode(overrides)) {
         if (!wasm.xpplab_web_override_byte(byte)) throw Error("Parameter overrides must be short ASCII assignments.");
     }
-    const methods = ["source", "rk4", "euler", "modeuler", "discrete", "bs32", "dopri5"];
+    const methods = ["source", "rk4", "euler", "modeuler", "discrete", "bs32", "dopri5", "qualrk"];
     const method = methods.indexOf(options.method || "source");
     if (method < 0) throw Error("Unknown numerical method.");
     if (options.seed != null && (!Number.isInteger(options.seed) || options.seed < 1 || options.seed > 2147483646 || !wasm.xpplab_web_seed(options.seed)))

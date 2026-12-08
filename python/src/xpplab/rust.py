@@ -79,6 +79,7 @@ class RustModel:
     backend = "rust"
     _methods = {"rungekutta": "rk4", "rk4": "rk4", "runge-kutta": "rk4",
                 "euler": "euler", "modeuler": "modeuler", "modified-euler": "modeuler",
+                "q": "qualrk", "qualrk4": "qualrk", "qualrk": "qualrk",
                 "discrete": "discrete", "map": "discrete", "bs32": "bs32", "dopri5": "dopri5"}
     _fields = ("total", "dt", "t0", "nout", "trans", "bound", "maxstor")
 
@@ -141,7 +142,7 @@ class RustModel:
             self._parameters = dict(zip(info["parameters"], info["parameter_values"]))
             self._initial = dict(zip(self.variables, info["initial"]))
             self._settings = {key: info[key.lower()] for key in map(str.upper, self._fields)}
-            for name in ("atol", "rtol"):
+            for name in ("atol", "rtol", "tol", "dtmin"):
                 if name in info:
                     self._settings[name.upper()] = info[name]
             self._settings["METH"] = info["method"]
@@ -403,6 +404,8 @@ class RustModel:
             method = self._methods.get(str(options.get("METH", self._settings["METH"])).lower())
             if options.keys() & {"RTOL", "ATOL"} and method not in ("bs32", "dopri5"):
                 raise ValueError("Rust tolerance overrides require bs32 or dopri5")
+            if options.keys() & {"TOL", "DTMIN"} and method != "qualrk":
+                raise ValueError("Rust TOL and DTMIN overrides require qualrk")
             self.set(**values)
             args = self._args(self._initial)
             if event_mode is not None:
@@ -411,6 +414,8 @@ class RustModel:
                 args += ["--storage", storage]
             for key in sorted(self._overridden):
                 if key in ("ATOL", "RTOL") and self._settings["METH"] not in ("bs32", "dopri5"):
+                    continue
+                if key in ("TOL", "DTMIN") and self._settings["METH"] != "qualrk":
                     continue
                 args.extend(["--method" if key == "METH" else "--" + key.lower(), str(self._settings[key])])
             cancel = self._native.prepare() if self._native else Path(self._folder.name) / "cancel"

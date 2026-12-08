@@ -20,8 +20,8 @@ static struct {
   double view[4];
   Uint64 started;
   int npar, nic, method, xcol, ycol;
-  char names[MAX_VALUES][APP_NAME_LEN], methods[6][APP_NAME_LEN];
-  double values[MAX_VALUES], dt, total, t0, trans, bound, atol, rtol;
+  char names[MAX_VALUES][APP_NAME_LEN], methods[7][APP_NAME_LEN];
+  double values[MAX_VALUES], dt, total, t0, trans, bound, atol, rtol, qualrk_tol, dtmin;
   int nout, grid, points, vary;
   unsigned operation;
   double period, ds;
@@ -89,7 +89,12 @@ static bool open_model(App *a) {
   strcpy(r.methods[2], "modeuler"); strcpy(r.methods[3], "rk4");
   strcpy(r.methods[4], "bs32");
   strcpy(r.methods[5], "dopri5");
-  r.method = a->meth >= 0 && a->meth <= 3 ? a->meth : -1;
+  strcpy(r.methods[6], "qualrk");
+  r.method = a->meth >= 0 && a->meth <= 3 ? a->meth :
+      !strcmp(app_method_name(a->meth), "qualrk") ? 6 : -1;
+  r.qualrk_tol = a->tol;
+  r.dtmin = 1e-12;
+  if (a->eng) a->eng->api.xppe_get("DTMIN", &r.dtmin);
   r.dt = a->dt; r.total = a->total; r.bound = a->bound; r.t0 = a->t0;
   r.trans = a->trans; r.nout = a->nout;
   r.atol = 1e-9; r.rtol = 1e-6;
@@ -126,7 +131,8 @@ static void start_operation(App *a, unsigned operation) {
   if (operation != 2 && (r.cli || (operation==8 && !r.npar))) {
     report(a,"Periodic analysis requires native transport and continuation requires a model parameter."); return;
   }
-  if (operation == 2 && (r.method < 0 || r.method > 5)) { report(a, "Select a supported numerical method."); return; }
+  if (operation == 2 && (r.method < 0 || r.method > 6)) { report(a, "Select a supported numerical method."); return; }
+  if (operation==2 && r.method==6) r.nout=1;
   if (!source_hash()) { report(a, "Could not read the model or it exceeds 64 KiB."); return; }
   if (operation == 2 && (r.nout < 1 || r.dt == 0 || !isfinite(r.dt) || !isfinite(r.total) ||
       ceil(fabs(r.total / (r.method == 0 ? 1 : r.dt))) / r.nout > 100000)) {
@@ -153,8 +159,10 @@ static void start_operation(App *a, unsigned operation) {
     exe = fallback;
   }
   char number[8][64], values[MAX_VALUES][APP_NAME_LEN + 40];
-  const double settings[] = {r.dt, r.total, r.t0, r.trans, r.bound, r.nout, r.atol, r.rtol};
-  const char *flags[] = {"--dt","--total","--t0","--trans","--bound","--nout","--atol","--rtol"};
+  const double settings[] = {r.dt, r.total, r.t0, r.trans, r.bound, r.nout,
+      r.method==6 ? r.qualrk_tol : r.atol, r.method==6 ? r.dtmin : r.rtol};
+  const char *flags[] = {"--dt","--total","--t0","--trans","--bound","--nout",
+      r.method==6 ? "--tol" : "--atol", r.method==6 ? "--dtmin" : "--rtol"};
   const char *argv[2 * MAX_VALUES + 32];
   int n = 0;
   argv[n++] = exe; argv[n++] = "run"; argv[n++] = r.path;
@@ -273,10 +281,14 @@ static void replay(App *a) {
     } else echo_line(a, "rust_m = xs.load(%s, backend='rust', transport='%s')",
                     echo_str(r.path, path, sizeof path), r.cli ? "cli" : "native");
     echo_line(a, "assert rust_m.source_sha256 == '%s'", r.hash);
-    if (r.operation==2 && r.method >= 4) echo_line(a, "rust_m.set(atol=%.17g, rtol=%.17g)", r.atol, r.rtol);
-    for (int i = 0; i < r.npar + r.nic; i++)
-      echo_line(a, "rust_m.%s[%s] = %s", i < r.npar ? "parameters" : "ics",
-                echo_str(r.names[i], name, sizeof name), echo_num(r.values[i], num, sizeof num));
+    if (r.operation==2 && r.method==6) echo_line(a, "rust_m.set(tol=%.17g, dtmin=%.17g)", r.qualrk_tol, r.dtmin);
+    else if (r.operation==2 && r.method>=4) echo_line(a, "rust_m.set(atol=%.17g, rtol=%.17g)", r.atol, r.rtol);
+    if (r.npar+r.nic) {
+      echo_line(a,"rust_values = {}");
+      for (int i = 0; i < r.npar + r.nic; i++)
+        echo_line(a, "rust_values[%s] = %s", echo_str(r.names[i],name,sizeof name), echo_num(r.values[i],num,sizeof num));
+      echo_line(a,"rust_m.set(**rust_values)");
+    }
     if (r.operation==7) echo_line(a, "rust_report = rust_m.periodic_orbit(%.17g, grid=%d)",r.period,r.grid);
     else if (r.operation==8) echo_line(a,"rust_report = rust_m.periodic_branch(%s, %.17g, %.17g, %d, grid=%d)",echo_str(r.names[r.vary],name,sizeof name),r.period,r.ds,r.points,r.grid);
     else echo_line(a, "rust_sol = rust_m.run(%smeth='%s', dt=%.17g, total=%.17g, t0=%.17g, trans=%.17g, bound=%.17g, nout=%d)",
@@ -473,10 +485,13 @@ void rust_experiment_draw(App *a) {
       if (i == r.npar) igTextUnformatted("Initial conditions", NULL);
       edited |= InputDouble(r.names[i], &r.values[i], "%.10g");
     }
-    edited |= Combo("Method", &r.method, r.methods, 6);
+    edited |= Combo("Method", &r.method, r.methods, 7);
     edited |= InputDouble("Time step", &r.dt, "%.10g");
     edited |= InputDouble("Duration", &r.total, "%.10g");
-    if (r.method >= 4) {
+    if (r.method == 6) {
+      edited |= InputDouble("QUALRK tolerance", &r.qualrk_tol, "%.10g");
+      edited |= InputDouble("Minimum substep", &r.dtmin, "%.10g");
+    } else if (r.method >= 4) {
       edited |= InputDouble("Absolute tolerance", &r.atol, "%.10g");
       edited |= InputDouble("Relative tolerance", &r.rtol, "%.10g");
     }

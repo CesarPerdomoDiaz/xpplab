@@ -45,9 +45,25 @@ def check_tables(transport, frozen):
 
 
 def main():
+    qualrk_source = "x'=-x\ninit x=1\n@ meth=q,dt=.25,total=1,tol=1e-8,dtmin=1e-11,nout=3\ndone"
     reports = []
     summaries = []
     for transport in ("native", "cli"):
+        with xs.Model.from_text(qualrk_source, backend="rust", transport=transport) as model:
+            assert model.get("meth")=="qualrk" and model.get("nout")==1
+            for options, tol in (({}, 1e-8), ({"method":"qualrk4","tol":1e-9,"dtmin":1e-10,"nout":4}, 1e-9)):
+                sol = model.run(**options)
+                report = sol.diagnostics
+                assert report["method"]=="qualrk" and report["nout"]==1 and report["tol"]==tol
+                assert report["dtmin"]==(1e-10 if options else 1e-11)
+                assert np.max(np.abs(sol["X"]-np.exp(-sol.t))) < 2e-8 and len(sol)==5
+            for options in ({"rtol":1e-6}, {"method":"rk4","tol":1e-7}):
+                try:
+                    model.run(**options)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("method-incompatible tolerance accepted")
         for frozen in (False, True):
             check_tables(transport, frozen)
         with xs.Model.from_text(SOURCE, backend="rust", transport=transport) as model:
@@ -162,6 +178,8 @@ def main():
                     assert scope["report"]["source_sha256"]==obj["source_sha256"]
                 finally:
                     scope["m"].close()
+            q = session.simulate(qualrk_source, values={"meth":"qualrk4","tol":2e-8}, backend="rust")
+            assert q["diagnostics"]["method"]=="qualrk" and q["diagnostics"]["tol"]==2e-8
             coupled = session.simulate(TABLE, values={"a": -1, "b": -5}, backend="rust")
             baseline = session.simulate(TABLE, backend="rust")
             for run, endpoint in ((coupled, 1.2), (baseline, 1.6)):

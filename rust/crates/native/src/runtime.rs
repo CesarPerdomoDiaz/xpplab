@@ -155,7 +155,7 @@ impl Compiled {
                 "{{\"protocol_version\":2,\"abi_version\":1,\"source_fingerprint\":\"{}\",",
                 "\"states\":[{}],\"parameters\":[{}],\"auxiliaries\":[{}],\"initial\":[{}],",
                 "\"parameter_values\":[{}],\"method\":\"{}\",\"dt\":{},\"total\":{},\"t0\":{},",
-                "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},",
+                "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},\"tol\":{},\"dtmin\":{},",
                 "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"interactive_sets\":{{{}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"sets\":{{{}}}}}"
             ),
             fingerprint,
@@ -174,6 +174,7 @@ impl Compiled {
             s.maxstor,
             AdaptiveOptions::default().atol,
             AdaptiveOptions::default().rtol,
+            s.tol, s.dtmin,
             m.dynamics().name(),
             baseline.seed(),
             dependency_json,
@@ -251,6 +252,7 @@ pub fn execute(
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
     let mut supplied_tolerance = false;
+    let mut qualrk_tolerance = false;
     let mut storage = "bounded";
     let mut event_mode = None;
     let mut explicit_maxstor = false;
@@ -305,6 +307,14 @@ pub fn execute(
                 s.maxstor = v.parse().map_err(|_| "invalid maxstor")?;
             }
             "--nout" if op == 2 => s.nout = v.parse().map_err(|_| "invalid nout")?,
+            "--tol" | "--dtmin" if op == 2 => {
+                qualrk_tolerance = true;
+                if flag == "--tol" {
+                    s.tol = finite(v)?;
+                } else {
+                    s.dtmin = finite(v)?;
+                }
+            }
             "--atol" | "--rtol" if op == 2 => {
                 supplied_tolerance = true;
                 if flag == "--atol" {
@@ -321,6 +331,7 @@ pub fn execute(
                     if model.model.settings().method == Method::Discrete {
                         return Err("adaptive method requires an ODE".into());
                     }
+                    s.method = Method::Rk4;
                     method = if v == "bs32" { "bs32" } else { "dopri5" };
                 } else {
                     s.method = Method::parse(v).ok_or("unknown method")?;
@@ -404,6 +415,11 @@ pub fn execute(
             Ok(r)
         }
         2 => {
+            if method == "qualrk" {
+                s.nout = 1;
+            } else if qualrk_tolerance {
+                return Err("--tol and --dtmin on run require method qualrk".into());
+            }
             if supplied_tolerance && !matches!(method, "bs32" | "dopri5") {
                 return Err("tolerances require bs32 or dopri5".into());
             }
@@ -442,7 +458,11 @@ pub fn execute(
             } else {
                 (
                     exp.run(s, cancel).map_err(|e| e.to_string())?,
-                    String::new(),
+                    if method == "qualrk" {
+                        format!(",\"tol\":{},\"dtmin\":{}", s.tol, s.dtmin)
+                    } else {
+                        String::new()
+                    },
                 )
             };
             let completed = run.termination == Termination::Completed;

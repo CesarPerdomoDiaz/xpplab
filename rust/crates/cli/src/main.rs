@@ -3,8 +3,10 @@
 mod adaptive;
 mod editor;
 mod hopf;
+mod mimo;
 mod nonlinear;
 mod scientific;
+mod section;
 mod sweep;
 
 use std::env;
@@ -34,10 +36,12 @@ xpplab-rs branch MODEL --vary PARAMETER --ds DS --steps N
 xpplab-rs field|nullclines MODEL --x MIN,MAX [--y MIN,MAX] [--cells N]
 xpplab-rs branch-report MODEL --vary NAME --ds H --steps N [--tangent X,Y,...]
 xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--values LIST] [--r WEIGHT]
+xpplab-rs mimo MODEL --inputs P,Q --outputs X,Y [--omega W0,W1,...]
+xpplab-rs section MODEL --axis X [--level V --direction rising|falling --dt DT --total T]
 xpplab-rs periodic MODEL --period T [--grid N --tol R --initial X=V]
 xpplab-rs periodic-branch MODEL --period T --vary PARAM --ds H --steps N [--grid N --tol R]
 xpplab-rs cobweb MODEL --steps N
-xpplab-rs run MODEL [--evaluator stack|register] [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]
+xpplab-rs run MODEL [--evaluator stack|register] [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--tol QUALRK_TOL --dtmin MIN_STEP] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]
 xpplab-rs sweep MODEL --dt DT --steps N (--vary PARAMETER | --vary-initial STATE) --values V1,V2,... [--jobs N] [--param NAME=VALUE] [--initial NAME=VALUE] [--cancel-file PATH]
 
 run prints trajectory CSV on stdout and JSON diagnostics on stderr. sweep prints
@@ -60,6 +64,8 @@ struct Options {
     storage: Option<String>,
     event_mode: Option<String>,
     method: Option<String>,
+    qualrk_tol: Option<f64>,
+    dtmin: Option<f64>,
     atol: Option<f64>,
     rtol: Option<f64>,
     tolerance: Option<f64>,
@@ -154,6 +160,8 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
             {
                 unique(&mut opt.method, value, &flag)?
             }
+            "--tol" if cmd == "run" => unique(&mut opt.qualrk_tol, finite(&value)?, &flag)?,
+            "--dtmin" if cmd == "run" => unique(&mut opt.dtmin, finite(&value)?, &flag)?,
             "--atol" if cmd == "run" => unique(&mut opt.atol, finite(&value)?, &flag)?,
             "--rtol" if cmd == "run" => unique(&mut opt.rtol, finite(&value)?, &flag)?,
             "--total" if integrates => unique(&mut opt.total, finite(&value)?, &flag)?,
@@ -369,6 +377,9 @@ fn run_settings(mut settings: Settings, opt: &Options) -> CliResult<Settings> {
     {
         return Err("adaptive integration requires a continuous model".into());
     }
+    if matches!(opt.method.as_deref(), Some("bs32" | "dopri5")) {
+        settings.method = Method::Rk4;
+    }
     if let Some(method) = opt.method.as_deref().and_then(Method::parse) {
         if (settings.method == Method::Discrete) != (method == Method::Discrete) {
             return Err("cannot change between a map and a continuous ODE".into());
@@ -393,6 +404,19 @@ fn run_settings(mut settings: Settings, opt: &Options) -> CliResult<Settings> {
     if let Some(nout) = opt.nout {
         settings.nout = nout;
     }
+    let qualrk = settings.method == Method::Qualrk
+        && !matches!(opt.method.as_deref(), Some("bs32" | "dopri5"));
+    if qualrk {
+        settings.nout = 1;
+        if let Some(tol) = opt.qualrk_tol {
+            settings.tol = tol;
+        }
+        if let Some(dtmin) = opt.dtmin {
+            settings.dtmin = dtmin;
+        }
+    } else if opt.qualrk_tol.is_some() || opt.dtmin.is_some() {
+        return Err("--tol and --dtmin on run require method qualrk".into());
+    }
     if let Some(limit) = opt.maxstor {
         settings.maxstor = limit;
     }
@@ -414,6 +438,12 @@ fn execute() -> CliResult<bool> {
     }
     if matches!(cmd.as_str(), "hopf" | "hopf-orbit") {
         return hopf::execute(&cmd, raw);
+    }
+    if cmd == "mimo" {
+        return mimo::execute(raw);
+    }
+    if cmd == "section" {
+        return section::execute(raw);
     }
     if matches!(
         cmd.as_str(),
@@ -508,8 +538,8 @@ fn execute() -> CliResult<bool> {
         .map_or_else(|| "null".to_owned(), json_string);
     match cmd.as_str() {
         "configure" => writeln!(out,"{{\"source_sha256\":\"{fingerprint}\",\"backend\":\"rust\",\"parameter_values\":[{}],\"initial\":[{}]}}",numbers(exp.parameter_values()),numbers(exp.initial_values())).map_err(io_err)?,
-        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"sets\":{{{named_sets}}},\"interactive_sets\":{{{interactive}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
-            names(model.interactive_notes()),model.refreshes_parameter_tables(),names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
+        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"sets\":{{{named_sets}}},\"interactive_sets\":{{{interactive}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"tol\":{},\"dtmin\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
+            names(model.interactive_notes()),model.refreshes_parameter_tables(),names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.tol,settings.dtmin,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
         "rhs" => {
             let time=opt.time.unwrap_or(settings.t0);
             let rhs=exp.rhs(time,exp.initial_values()).map_err(|e|e.to_string())?;
@@ -540,7 +570,8 @@ fn execute() -> CliResult<bool> {
                     return Ok((adaptive.outcome,meta));
                 }
                 let run=match opt.steps {Some(n)=>exp.run_steps(settings,n,cancel),None=>exp.run(settings,cancel)}.map_err(|e|e.to_string())?;
-                Ok((run,String::new()))
+                let meta=if method=="qualrk" {format!(",\"tol\":{},\"dtmin\":{}",settings.tol,settings.dtmin)} else {String::new()};
+                Ok((run,meta))
             })?;
             let tr=&run.trajectory;
             if cmd=="cobweb" {

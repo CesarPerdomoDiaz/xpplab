@@ -118,6 +118,25 @@ def main():
     subprocess.run([sys.executable, work/"reset.py"],cwd=work,env=env,check=True,timeout=40)
     assert (work/"reset.csv").read_bytes()==reset_csv
 
+    for name, source, commands in [
+        ("qualrk", "x'=-x\ninit x=1\n@ meth=qualrk,dt=.25,total=1,tol=1e-8,dtmin=1e-11,nout=3\ndone", []),
+        ("table", "par a=2,b=1\ntable tab % 3 0 2 sqrt(a-b)+t\nx'=a+tab(0)\ninit x=1\n@ dt=.1,total=.2\ndone",
+         ["rust set a=-1", "rust set b=-5"]),
+    ]:
+        model = work / (name+".ode")
+        model.write_text(source, encoding="ascii")
+        log = desktop(model, ["rust open", *commands, "rust run", "rust wait", f"rust export {name}.csv",
+                              f"script {name}.py"], name)
+        if name=="qualrk":
+            assert '"method":"qualrk"' in log and '"nout":1' in log
+        path = work / (name+".csv")
+        expected_csv = path.read_bytes()
+        rows = np.loadtxt(path,delimiter=",",skiprows=1)
+        assert abs(rows[-1,1]-(np.exp(-1) if name=="qualrk" else 1.2))<2e-8
+        path.rename(work / ("desktop-"+name+".csv"))
+        subprocess.run([sys.executable, work/(name+".py")], cwd=work, env=env, check=True, timeout=40)
+        assert path.read_bytes() == expected_csv
+
     long = work / "long.ode"
     long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"
                     "@ meth=rungekutta,dt=.00001,total=.5,maxstor=50002\ndone\n", encoding="ascii")

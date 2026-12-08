@@ -22,7 +22,7 @@ init x=1
 x'=rate*x*(1-x/carrying)
 done</textarea>
       <div class="settings">
-        <label>Method <select id="method"><option value="source">Model setting</option><option value="rk4">Runge–Kutta 4</option><option value="euler">Euler</option><option value="modeuler">Modified Euler</option><option value="discrete">Discrete map</option><option value="bs32">Adaptive BS3(2)</option><option value="dopri5">Dormand–Prince 5(4)</option></select></label>
+        <label>Method <select id="method"><option value="source">Model setting</option><option value="rk4">Runge–Kutta 4</option><option value="euler">Euler</option><option value="modeuler">Modified Euler</option><option value="discrete">Discrete map</option><option value="bs32">Adaptive BS3(2)</option><option value="dopri5">Dormand–Prince 5(4)</option><option value="qualrk">XPPAUT QUALRK</option></select></label>
         <label><span id="dt-label">Time step</span> <input id="dt" required type="number" step="any" value="0.01"></label>
         <label><span id="steps-label">Number of steps</span> <input id="steps" required type="number" min="1" max="8000" value="200"></label>
       </div>

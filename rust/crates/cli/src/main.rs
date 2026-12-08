@@ -135,7 +135,9 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
             #[cfg(not(target_arch = "wasm32"))]
             "--research-work" if cmd == "run" => unique(
                 &mut opt.research_work,
-                value.parse().map_err(|_| "expected positive integer work budget")?,
+                value
+                    .parse()
+                    .map_err(|_| "expected positive integer work budget")?,
                 &flag,
             )?,
             "--evaluator"
@@ -449,14 +451,14 @@ fn execute() -> CliResult<bool> {
     if cmd == "delay-checkpoint" {
         return delay_checkpoint::execute(raw);
     }
-    if cmd=="bvp" {
+    if cmd == "bvp" {
         return bvp::execute(raw);
     }
     if xpplab_core::scientific_report::supports(&cmd) {
-        return reports::execute(&cmd,raw);
+        return reports::execute(&cmd, raw);
     }
     if matches!(cmd.as_str(), "periodic-multiple" | "periodic-collocation") {
-        return periodic_mesh::execute(&cmd,raw);
+        return periodic_mesh::execute(&cmd, raw);
     }
     if !matches!(
         cmd.as_str(),

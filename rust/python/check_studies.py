@@ -40,6 +40,10 @@ def verify(transport):
                 ref=math.cos(math.sqrt(v)) if kind=="parameter" else v*math.cos(1)
                 assert abs(trial["endpoint"][0]-ref)<3e-9 and trial["observations"]==129
         assert model.get("k")==1 and model.get("x")==1
+        with model.fork() as configured:
+            configured.set(dt=.125,t0=2,meth="euler",bound=7)
+            actual=configured.trajectory_statistics("x",steps=4)
+            assert actual["times"]==[2,2.125,2.25,2.375,2.5] and actual["method"]=="euler" and actual["bound"]==7
         const=model.trajectory_statistics("x",at={"x":0,"y":0},steps=4)
         assert const["autocorrelation"]==[None]*5 and const["histogram_counts"]==[5]
         try:

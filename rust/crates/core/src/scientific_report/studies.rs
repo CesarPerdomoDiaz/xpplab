@@ -1,13 +1,32 @@
 use super::*;
 use crate::{Dynamics, Method, RunOutcome, Settings, Termination, Trajectory};
 
+pub(super) fn configured_settings(exp: &Experiment, a: &Options) -> Result<Settings, Error> {
+    let mut s = exp.model().settings();
+    if let Some(method) = a.0.get("--method") {
+        let chosen =
+            Method::parse(method).ok_or_else(|| Error::new("unsupported observation method"))?;
+        if (s.method == Method::Discrete) != (chosen == Method::Discrete)
+            || (s.method == Method::Volterra) != (chosen == Method::Volterra)
+        {
+            return Err(Error::new(
+                "cannot change the model dynamics for an observation study",
+            ));
+        }
+        s.method = chosen;
+    }
+    s.t0 = a.value("--t0", s.t0)?;
+    s.bound = a.value("--bound", s.bound)?;
+    Ok(s)
+}
+
 /// All three reports sample the same regular observation grid, with its initial point.
 pub(super) fn grid(
     exp: &Experiment,
     a: &Options,
     trials: usize,
 ) -> Result<(Settings, usize), Error> {
-    let mut s = exp.model().settings();
+    let mut s = configured_settings(exp, a)?;
     let steps = a.count("--steps", 256)?;
     let dt = a.value("--dt", s.dt)?;
     let width = 1 + exp.model().states().len() + exp.model().auxiliaries().len();

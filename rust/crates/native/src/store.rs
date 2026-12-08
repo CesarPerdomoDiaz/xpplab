@@ -65,22 +65,6 @@ impl Drop for ResultBytes {
     }
 }
 
-#[cfg(test)]
-mod budget_test {
-    use super::*;
-    #[test]
-    fn retained_results_share_exact_capacity_and_return_it() {
-        static USED: AtomicUsize = AtomicUsize::new(0);
-        let a = ResultBytes::take(&USED, 7, 10).unwrap();
-        assert!(ResultBytes::take(&USED, 4, 10).is_none());
-        let b = ResultBytes::take(&USED, 3, 10).unwrap();
-        drop(a);
-        assert!(ResultBytes::take(&USED, 7, 10).is_some());
-        drop(b);
-        assert_eq!(USED.load(Ordering::Acquire), 0);
-    }
-}
-
 pub enum Object {
     Model(Arc<Compiled>),
     Request(Request),
@@ -146,4 +130,20 @@ pub fn remove(id: u64) -> bool {
         .objects
         .remove(&id);
     object.is_some()
+}
+
+#[cfg(test)]
+mod budget_test {
+    use super::*;
+    #[test]
+    fn retained_results_share_exact_capacity_and_return_it() {
+        static USED: AtomicUsize = AtomicUsize::new(0);
+        let a = ResultBytes::take(&USED, 7, 10).unwrap();
+        assert!(ResultBytes::take(&USED, 4, 10).is_none());
+        let b = ResultBytes::take(&USED, 3, 10).unwrap();
+        drop(a);
+        assert!(ResultBytes::take(&USED, 7, 10).is_some());
+        drop(b);
+        assert_eq!(USED.load(Ordering::Acquire), 0);
+    }
 }

@@ -16,7 +16,9 @@ pub(super) fn section(exp: &Experiment, a: &Options, cancel: &AtomicBool) -> Res
         "falling" => false,
         _ => return Err(Error::new("unknown crossing direction")),
     };
-    let mut s = exp.model().settings();
+    let mut s = studies::configured_settings(exp, a)?;
+    s.nout = a.count("--nout", s.nout)?;
+    s.trans = a.value("--trans", s.trans)?;
     s.dt = a.value("--dt", s.dt)?;
     s.total = a.value("--total", s.total)?;
     s = exp.growing_storage(s)?;
@@ -30,11 +32,14 @@ pub(super) fn section(exp: &Experiment, a: &Options, cancel: &AtomicBool) -> Res
         .mean_period
         .map_or_else(|| "null".to_owned(), |p| p.to_string());
     let json = format!(
-        r#""method":{},"localization":"stored_sample_linear_interpolation","termination":"completed","dt":{},"nout":{},"total":{},"axis":{},"level":{level},"direction":{},"observations":{},"times":{},"points":{},"return_intervals":{},"mean_period":{period}"#,
+        r#""method":{},"localization":"stored_sample_linear_interpolation","termination":"completed","dt":{},"nout":{},"total":{},"t0":{},"trans":{},"bound":{},"axis":{},"level":{level},"direction":{},"observations":{},"times":{},"points":{},"return_intervals":{},"mean_period":{period}"#,
         quote(s.method.name()),
         s.dt,
         s.nout,
         s.total,
+        s.t0,
+        s.trans,
+        s.bound,
         quote(&axis),
         quote(direction),
         r.observations,

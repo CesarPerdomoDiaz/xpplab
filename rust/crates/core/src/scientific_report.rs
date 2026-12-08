@@ -176,16 +176,31 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
         ],
         "hopf" => &["--vary"],
         "hopf-orbit" => &["--vary", "--period", "--grid", "--tol", "--amplitude"],
-        "section" => &["--axis", "--level", "--direction", "--dt", "--total","--method","--t0","--bound","--nout","--trans"],
-        "study" => &["--kind", "--name", "--values", "--dt", "--steps","--method","--t0","--bound"],
-        "convergence" => &["--levels", "--dt", "--steps","--method","--t0","--bound"],
+        "section" => &[
+            "--axis",
+            "--level",
+            "--direction",
+            "--dt",
+            "--total",
+            "--method",
+            "--t0",
+            "--bound",
+            "--nout",
+            "--trans",
+        ],
+        "study" => &[
+            "--kind", "--name", "--values", "--dt", "--steps", "--method", "--t0", "--bound",
+        ],
+        "convergence" => &["--levels", "--dt", "--steps", "--method", "--t0", "--bound"],
         "statistics" => &[
             "--x",
             "--y",
             "--max-lag",
             "--bins",
             "--frequencies",
-            "--method","--t0","--bound",
+            "--method",
+            "--t0",
+            "--bound",
             "--dt",
             "--steps",
         ],
@@ -219,7 +234,9 @@ pub fn compute(
     if matches!(op, "periodic-multiple" | "periodic-collocation") {
         return dynamics::mesh(exp, hash, op, &opts, cancel);
     }
-    if cancel.load(Ordering::Acquire) && !matches!(op, "spectrum"|"study"|"statistics"|"convergence") {
+    if cancel.load(Ordering::Acquire)
+        && !matches!(op, "spectrum" | "study" | "statistics" | "convergence")
+    {
         return Err(Error::new("scientific request cancelled"));
     }
     let model = exp.model();

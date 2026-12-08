@@ -376,6 +376,15 @@ class RustModel(RustPhaseMixin, RustSessionMixin, RustStudiesMixin):
                 if key not in initial:
                     raise KeyError(name)
                 initial[key] = _finite(value)
+            controls = {"DT": "--dt"} if command == "spectrum" else {}
+            if command in {"study", "statistics", "convergence", "section"}:
+                controls = {"METH": "--method", "BOUND": "--bound", "T0": "--t0", "DT": "--dt"}
+                if command == "section":
+                    controls.update(NOUT="--nout", TRANS="--trans", TOTAL="--total")
+            flags = set(options[::2])
+            for setting, flag in controls.items():
+                if setting in self._overridden and flag not in flags:
+                    options = [*options, flag, str(self._settings[setting])]
             report = self._json(command, [*options, *self._args(initial)], E.ERR_NUMERIC)
             if (report.get("source_sha256") != self.source_sha256 or report.get("backend") != "rust"
                     or report.get("dependencies") != self.dependencies):

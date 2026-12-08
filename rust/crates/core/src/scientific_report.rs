@@ -3,10 +3,13 @@ use crate::{Error, Experiment};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
-mod dynamics;
+mod amplitude;
 mod doubling;
-mod session;
+mod dynamics;
 mod linear;
+mod session;
+mod statistics;
+mod studies;
 
 pub struct Report {
     pub json: String,
@@ -114,9 +117,34 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--nodes",
             "--refinements",
         ],
-        "periodic-double" => &["--vary","--period","--amplitude","--grid","--tol"],
-        "periodic-restart" => &["--vary","--period","--ds","--steps","--grid","--tol","--entry","--value","--anchor","--normal","--tangent","--next-step"],
+        "periodic-double" => &["--vary", "--period", "--amplitude", "--grid", "--tol"],
+        "periodic-restart" => &[
+            "--vary",
+            "--period",
+            "--ds",
+            "--steps",
+            "--grid",
+            "--tol",
+            "--entry",
+            "--value",
+            "--anchor",
+            "--normal",
+            "--tangent",
+            "--next-step",
+        ],
         "spectrum" => &["--duration", "--interval", "--dt", "--transient"],
+        "phase-amplitude" => &[
+            "--period", "--grid", "--tol", "--index", "--delta", "--times",
+        ],
+        "isochrons" => &[
+            "--period",
+            "--grid",
+            "--tol",
+            "--phases",
+            "--steps",
+            "--reach",
+            "--periods",
+        ],
         "phase-response" => &["--period", "--grid", "--tol"],
         "phase-interaction" => &[
             "--period",
@@ -138,12 +166,24 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
         "hopf" => &["--vary"],
         "hopf-orbit" => &["--vary", "--period", "--grid", "--tol", "--amplitude"],
         "section" => &["--axis", "--level", "--direction", "--dt", "--total"],
+        "study" => &["--kind", "--name", "--values", "--dt", "--steps"],
+        "convergence" => &["--levels", "--dt", "--steps"],
+        "statistics" => &[
+            "--x",
+            "--y",
+            "--max-lag",
+            "--bins",
+            "--frequencies",
+            "--dt",
+            "--steps",
+        ],
         "mimo" => &["--inputs", "--outputs", "--omega"],
         _ => return None,
     })
 }
 pub fn supports(operation: &str) -> bool {
-    allowed(operation).is_some() && !matches!(operation,"periodic-multiple"|"periodic-collocation")
+    allowed(operation).is_some()
+        && !matches!(operation, "periodic-multiple" | "periodic-collocation")
 }
 pub fn compute(
     exp: &mut Experiment,
@@ -161,7 +201,9 @@ pub fn compute(
             )));
         }
     }
-    if op=="periodic-restart" {return session::compute(exp,hash,&opts,cancel);}
+    if op == "periodic-restart" {
+        return session::compute(exp, hash, &opts, cancel);
+    }
     if matches!(op, "periodic-multiple" | "periodic-collocation") {
         return dynamics::mesh(exp, hash, op, &opts, cancel);
     }
@@ -195,7 +237,10 @@ pub fn compute(
         numbers(exp.initial_values())
     );
     let mut report = match op {
-        "periodic-double" => doubling::compute(exp,&opts,cancel)?,
+        "periodic-double" => doubling::compute(exp, &opts, cancel)?,
+        "phase-amplitude" | "isochrons" => {
+            amplitude::compute(exp, &opts, op == "isochrons", cancel)?
+        }
         "spectrum" => dynamics::spectrum(exp, &opts, cancel)?,
         "phase-response" | "phase-interaction" => {
             dynamics::phase(exp, &opts, op == "phase-interaction", cancel)?
@@ -203,6 +248,9 @@ pub fn compute(
         "phase-drift" => dynamics::drift(&opts, cancel)?,
         "hopf" | "hopf-orbit" => dynamics::hopf(exp, &opts, op == "hopf-orbit", cancel)?,
         "section" => linear::section(exp, &opts, cancel)?,
+        "study" => studies::study(exp, &opts, cancel)?,
+        "convergence" => studies::convergence(exp, &opts, cancel)?,
+        "statistics" => statistics::analyze(exp, &opts, cancel)?,
         "mimo" => linear::mimo(exp, &opts, cancel)?,
         _ => unreachable!(),
     };

@@ -40,9 +40,12 @@ fn historical_events_reproduce_first_step_and_refuse_unqualified_guards() {
     let run = Experiment::new(m.clone())
         .source_hybrid_xppaut8(m.settings(), &AtomicBool::new(false))
         .unwrap();
-    // Fresh XPPAUT initializes previous guard values to zero, skipping the first bracket.
-    assert!(run.hits.is_empty());
-    assert_eq!(run.outcome.trajectory.values.last(), Some(&3.));
+    assert_eq!(run.hits.len(), 2);
+    assert!((run.hits[0].time - 0.50000000005).abs() < 1e-14);
+    let expected = [0., -0.5, 0.5, -1.00000036e-10];
+    for (value, reference) in run.outcome.trajectory.values.iter().zip(expected) {
+        assert_eq!(*value as f32, reference as f32);
+    }
     for term in [
         "g=x\nf(z)=g+z\nglobal 1 f(0)-.5 {x=0}",
         "global 0 x-.5 {x=0}",

@@ -8,7 +8,7 @@
   "library_hashes": {
     "engine": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d",
     "observer": "53b86aa46380c6d66b94a5a29600cc4ba0ff6c6d982244b380211ddd70602893",
-    "trace": "a9de3f61fd6d52e1782dab696eb36576ebf81d3944bee9dc8c66ed2354b4288e"
+    "trace": "ea64164fa6044edd8d30b8e91e192bfc22d57d63ee444c32a06dcda7934687f2"
   },
   "comparisons": {
     "examples/classics/bouncing_ball.ode": {

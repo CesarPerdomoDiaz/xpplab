@@ -104,6 +104,11 @@ impl Experiment {
             if cancel.load(Ordering::Acquire) {
                 return Err(Error::new("historical run cancelled"));
             }
+            // integrate.c calls one_flag_step at t0 with identical endpoint
+            // states before the first nonzero macro step, seeding every guard.
+            for (p, event) in previous.iter_mut().zip(events) {
+                *p = guard(event, t, &y)?;
+            }
             save(self, s, &mut run.outcome, t, &y)?;
             for step in 1..=steps {
                 if run.outcome.termination != Termination::Completed {

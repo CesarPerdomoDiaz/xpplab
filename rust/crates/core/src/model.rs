@@ -1,11 +1,32 @@
-use crate::expression::{compile, reserved, Op, Symbols, Workspace};
+use crate::expression::{compile, reserved, Lag, Op, Symbols, Workspace};
 use crate::{finite_literal, Error};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_SOURCE_BYTES: usize = 64 * 1024;
-const MAX_STATES: usize = 64;
+const MAX_STATES: usize = 1024;
 const MAX_PARAMETERS: usize = 128;
-pub(crate) const MAX_FIXED: usize = 64;
+pub(crate) const MAX_FIXED: usize = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dynamics {
+    Ordinary,
+    Hybrid,
+    Wiener,
+    Gillespie,
+    Delay,
+}
+
+impl Dynamics {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ordinary => "ordinary",
+            Self::Hybrid => "hybrid",
+            Self::Wiener => "wiener",
+            Self::Gillespie => "gillespie",
+            Self::Delay => "delay",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
@@ -67,6 +88,19 @@ impl Default for Settings {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    dynamics: Dynamics,
+    pub(crate) seed: u32,
+    pub(crate) noise_count: usize,
+    pub(crate) propensities: Vec<Vec<Op>>,
+    pub(crate) events: Vec<SourceEvent>,
+    pub(crate) lags: Vec<Lag>,
+    pub(crate) histories: Vec<Option<Vec<Op>>>,
+    pub(crate) max_delay: Option<f64>,
+    pub(crate) delay_stage: bool,
+    pub(crate) source_cost: usize,
+    sets: BTreeMap<String, Vec<(String, f64)>>,
+    dependencies: BTreeMap<String, String>,
+    tables: Vec<crate::resources::Table>,
     states: Vec<String>,
     parameters: Vec<String>,
     initial_values: Vec<f64>,
@@ -74,13 +108,28 @@ pub struct Model {
     settings: Settings,
     plot_options: BTreeMap<String, String>,
     pub(crate) equations: Vec<Vec<Op>>,
-    fixed: Vec<Vec<Op>>,
+    pub(crate) fixed: Vec<Vec<Op>>,
     aux_names: Vec<String>,
     aux: Vec<Vec<Op>>,
-    functions: Vec<Vec<Op>>,
+    pub(crate) functions: Vec<Vec<Op>>,
     uses_time: bool,
     pub(crate) instructions_per_rhs: usize,
     pub(crate) instructions_per_aux: usize,
+}
+
+#[derive(Debug)]
+pub(crate) struct SourceEvent {
+    pub direction: crate::hybrid::Direction,
+    pub guard: Vec<Op>,
+    pub reset: Vec<(usize, Vec<Op>)>,
+    pub terminal: bool,
+}
+
+struct EventText {
+    line: usize,
+    direction: crate::hybrid::Direction,
+    guard: String,
+    assignments: String,
 }
 
 fn identifier(text: &str) -> bool {
@@ -128,6 +177,17 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    seed: Option<u32>,
+    events: Vec<EventText>,
+    noise: Vec<String>,
+    reaction: Option<(String, usize, Vec<String>)>,
+    histories: BTreeMap<String, (usize, String)>,
+    max_delay: Option<f64>,
+    delay_stage: bool,
+    derived: BTreeSet<String>,
+    sets: BTreeMap<String, Vec<(String, f64)>>,
+    table_names: Vec<String>,
+    tables: Vec<crate::resources::Table>,
     states: Vec<String>,
     parameters: Vec<String>,
     parameter_values: Vec<f64>,
@@ -150,6 +210,9 @@ impl Builder {
     fn unique_name(&self, text: &str) -> Result<String, Error> {
         let key = name(text)?;
         if self.states.contains(&key)
+            || self.noise.contains(&key)
+            || self.reaction.as_ref().is_some_and(|(n, _, _)| n == &key)
+            || self.table_names.contains(&key)
             || self.parameters.contains(&key)
             || self.constants.contains_key(&key)
             || self.fixed_names.contains(&key)
@@ -185,6 +248,7 @@ impl Builder {
                 .ok_or_else(|| Error::new("expected an option key=value"))?;
             let canonical = match key {
                 "njmp" => "nout",
+                "bounds" => "bound",
                 "transient" => "trans",
                 other => other,
             };
@@ -192,10 +256,33 @@ impl Builder {
                 return Err(Error::new(format!("duplicate option '{key}'")));
             }
             match key {
+                "delay" => {
+                    let d = finite_literal(value)?;
+                    if d <= 0. {
+                        return Err(Error::new("maximum delay must be positive"));
+                    }
+                    self.max_delay = Some(d);
+                }
+                "ddehist" => {
+                    self.delay_stage = match value {
+                        "0" => false,
+                        "1" => true,
+                        _ => return Err(Error::new("ddehist must be 0 or 1")),
+                    }
+                }
+                "seed" => {
+                    self.seed = Some(
+                        value
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|n| (1..2147483647).contains(n))
+                            .ok_or_else(|| Error::new("unsupported random seed"))?,
+                    )
+                }
                 "dt" => self.settings.dt = finite_literal(value)?,
                 "total" => self.settings.total = finite_literal(value)?,
                 "t0" => self.settings.t0 = finite_literal(value)?,
-                "bound" => self.settings.bound = finite_literal(value)?,
+                "bound" | "bounds" => self.settings.bound = finite_literal(value)?,
                 "maxstor" => {
                     self.settings.maxstor = value
                         .parse()
@@ -216,13 +303,17 @@ impl Builder {
                 }
                 "trans" | "transient" => self.settings.trans = finite_literal(value)?,
                 "xp" | "yp" | "zp" | "xplot" | "yplot" | "zplot" | "xp2" | "yp2" | "xp3"
-                | "yp3"
+                | "yp3" | "zp2" | "zp3" | "xp4" | "yp4" | "zp4" | "xp5" | "yp5" | "zp5" | "xp6"
+                | "yp6" | "zp6" | "autovar"
                     if identifier(value) =>
                 {
                     self.plot_options.insert(key.to_owned(), value.to_owned());
                 }
                 "xlo" | "xhi" | "ylo" | "yhi" | "xmin" | "xmax" | "ymin" | "ymax" | "zmin"
-                | "zmax" | "theta" | "phi" | "nmesh" | "nplot" => {
+                | "zmax" | "theta" | "phi" | "nmesh" | "nplot" | "colormap" | "ncdraw"
+                | "dfdraw" | "dfgrid" | "runnow" | "autoxmin" | "autoxmax" | "autoymin"
+                | "autoymax" | "parmin" | "parmax" | "ds" | "dsmin" | "dsmax" | "npr" | "nmax"
+                | "ntst" | "autoeval" => {
                     finite_literal(value)?;
                     self.plot_options.insert(key.to_owned(), value.to_owned());
                 }
@@ -253,7 +344,100 @@ impl Builder {
         }
         if let Some((keyword, rest)) = text.split_once(' ') {
             match keyword {
-                "par" | "param" => {
+                "global" => {
+                    if self.events.len() == 32 {
+                        return Err(Error::new("event limit exceeded"));
+                    }
+                    let (direction, body) = rest
+                        .trim()
+                        .split_once(char::is_whitespace)
+                        .ok_or_else(|| Error::new("expected global direction guard {resets}"))?;
+                    let direction = match direction {
+                        "1" | "+1" => crate::hybrid::Direction::Rising,
+                        "-1" => crate::hybrid::Direction::Falling,
+                        "0" => crate::hybrid::Direction::Either,
+                        _ => return Err(Error::new("global direction must be -1, 0 or 1")),
+                    };
+                    let (guard, assignments) = body
+                        .trim_end()
+                        .strip_suffix('}')
+                        .and_then(|s| s.rsplit_once('{'))
+                        .ok_or_else(|| Error::new("expected event guard and braced resets"))?;
+                    let guard = guard.trim();
+                    let guard = guard
+                        .strip_prefix('{')
+                        .and_then(|s| s.strip_suffix('}'))
+                        .unwrap_or(guard);
+                    self.events.push(EventText {
+                        line,
+                        direction,
+                        guard: guard.trim().to_owned(),
+                        assignments: assignments.to_owned(),
+                    });
+                    return Ok(());
+                }
+                "w" | "wiener" => {
+                    if rest.trim().is_empty() {
+                        return Err(Error::new("Wiener declaration requires at least one name"));
+                    }
+                    for n in rest
+                        .split(|c: char| c == ',' || c.is_ascii_whitespace())
+                        .filter(|n| !n.is_empty())
+                    {
+                        if self.noise.len() >= 16 {
+                            return Err(Error::new("Wiener noise limit exceeded"));
+                        }
+                        self.noise.push(self.unique_name(n)?);
+                    }
+                    return Ok(());
+                }
+                "special" => {
+                    let (target, call) = rest
+                        .split_once('=')
+                        .ok_or_else(|| Error::new("expected special name=gill(0,rates)"))?;
+                    let target = self.unique_name(target.trim())?;
+                    let args = call
+                        .trim()
+                        .strip_prefix("gill(")
+                        .and_then(|s| s.strip_suffix(')'))
+                        .ok_or_else(|| Error::new("only direct Gillespie special is supported"))?;
+                    let (method, rates) = args
+                        .split_once(',')
+                        .ok_or_else(|| Error::new("expected direct method and propensities"))?;
+                    let rates: Vec<_> = rates
+                        .split(',')
+                        .map(|s| name(s.trim()))
+                        .collect::<Result<_, _>>()?;
+                    if method.trim() != "0" || rates.len() > 32 || self.reaction.is_some() {
+                        return Err(Error::new(
+                            "expected one direct Gillespie declaration with at most 32 named rates",
+                        ));
+                    }
+                    self.reaction = Some((target, line, rates));
+                    return Ok(());
+                }
+                "set" => {
+                    let (label, values) = rest
+                        .trim()
+                        .strip_suffix('}')
+                        .and_then(|v| v.split_once('{'))
+                        .ok_or_else(|| Error::new("expected set name {assignments}"))?;
+                    let label = name(label.trim())?;
+                    let mut pairs = Vec::new();
+                    assignments(values, |k, v| {
+                        let key = name(k)?;
+                        if pairs.iter().any(|(s, _)| s == &key) {
+                            return Err(Error::new("duplicate named set target"));
+                        }
+                        pairs.push((key, finite_literal(v)?));
+                        Ok(())
+                    })?;
+                    if self.sets.len() >= 128 || self.sets.insert(label, pairs).is_some() {
+                        return Err(Error::new("duplicate or excessive named set"));
+                    }
+                    return Ok(());
+                }
+                "p" | "par" | "param" | "params" | "parameter" | "parameters" => {
                     return assignments(rest, |key, value| {
                         if self.parameters.len() == MAX_PARAMETERS {
                             return Err(Error::new("parameter limit exceeded"));
@@ -263,8 +447,10 @@ impl Builder {
                         Ok(())
                     })
                 }
-                "init" => return assignments(rest, |key, value| self.initial(key, value, line)),
-                "number" => {
+                "i" | "init" => {
+                    return assignments(rest, |key, value| self.initial(key, value, line))
+                }
+                "num" | "number" => {
                     return assignments(rest, |key, value| {
                         if self.constants.len() == MAX_PARAMETERS {
                             return Err(Error::new("constant limit exceeded"));
@@ -294,7 +480,25 @@ impl Builder {
         let left = left.trim_end();
         let right = right.trim();
         if let Some(key) = left.strip_suffix("(0)") {
-            return self.initial(key, right, line);
+            let key = name(key.trim())?;
+            if self
+                .histories
+                .insert(key, (line, right.to_owned()))
+                .is_some()
+            {
+                return Err(Error::new("duplicate initial/history expression"));
+            }
+            return Ok(());
+        }
+        if let Some(key) = left.strip_prefix('!') {
+            let key = self.unique_name(key.trim())?;
+            if self.fixed.len() >= MAX_FIXED {
+                return Err(Error::new("fixed/derived expression limit exceeded"));
+            }
+            self.derived.insert(key.clone());
+            self.fixed_names.push(key);
+            self.fixed.push((line, right.to_owned()));
+            return Ok(());
         }
         let diff = left
             .strip_suffix('\'')
@@ -353,6 +557,32 @@ impl Builder {
 
 impl Model {
     pub fn parse(source: &str) -> Result<Self, Error> {
+        Self::parse_with_resources(source, &[])
+    }
+
+    pub fn parse_with_resources(
+        source: &str,
+        resources: &[(String, String)],
+    ) -> Result<Self, Error> {
+        crate::resources::parse_bundle(source, resources)
+    }
+
+    /// Fetch only explicit named includes or tables, through a caller-authorized resolver.
+    pub fn parse_with_resolver(
+        source: &str,
+        mut load: impl FnMut(&str) -> Result<String, String>,
+    ) -> Result<Self, Error> {
+        crate::resources::parse(source, &mut load)
+    }
+    pub fn dependencies(&self) -> &BTreeMap<String, String> {
+        &self.dependencies
+    }
+
+    pub(crate) fn parse_expanded(
+        source: &str,
+        mut supplied: BTreeMap<usize, crate::resources::Table>,
+        dependencies: BTreeMap<String, String>,
+    ) -> Result<Self, Error> {
         if source.len() > MAX_SOURCE_BYTES || source.contains('\0') {
             return Err(Error::new("source exceeds 64 KiB or contains a NUL"));
         }
@@ -361,6 +591,9 @@ impl Model {
         let mut lines = source.lines().enumerate();
         while let Some((index, first)) = lines.next() {
             let line = index + 1;
+            if first.trim_start().starts_with('#') && !first.trim_start().starts_with("#include") {
+                continue;
+            }
             let mut original = std::borrow::Cow::Borrowed(first);
             while let Some(prefix) = original.strip_suffix('\\') {
                 if prefix.contains('\\') {
@@ -404,6 +637,19 @@ impl Model {
                 done = true;
                 continue;
             }
+            if let Some(table) = supplied.remove(&line) {
+                let target = text
+                    .split_whitespace()
+                    .nth(1)
+                    .ok_or_else(|| Error::new("table requires a name").at(line))?;
+                let target = builder.unique_name(target).map_err(|e| e.at(line))?;
+                if builder.tables.len() >= 32 {
+                    return Err(Error::new("table count limit exceeded").at(line));
+                }
+                builder.table_names.push(target);
+                builder.tables.push(table);
+                continue;
+            }
             if !text.is_ascii() || text.bytes().any(|b| b.is_ascii_control() && b != b'\t') {
                 return Err(Error::new("unsupported character in model statement").at(line));
             }
@@ -416,15 +662,15 @@ impl Model {
             ));
         }
         let mut initial_values = vec![0.0; builder.states.len()];
-        for (key, (line, value)) in builder.initials {
+        for (key, (line, value)) in &builder.initials {
             let i = builder
                 .states
                 .iter()
-                .position(|v| v == &key)
+                .position(|v| v == key)
                 .ok_or_else(|| {
-                    Error::new(format!("initial condition for unknown state '{key}'")).at(line)
+                    Error::new(format!("initial condition for unknown state '{key}'")).at(*line)
                 })?;
-            initial_values[i] = value;
+            initial_values[i] = *value;
         }
         if builder.maps == Some(true) {
             if builder.seen_options.contains("meth") && builder.settings.method != Method::Discrete
@@ -438,53 +684,246 @@ impl Model {
         if builder.settings.method == Method::Discrete {
             builder.settings.dt = 1.;
         }
+        for targets in builder.sets.values() {
+            if targets
+                .iter()
+                .any(|(k, _)| !builder.states.contains(k) && !builder.parameters.contains(k))
+            {
+                return Err(Error::new(
+                    "named set contains unsupported option or unknown target",
+                ));
+            }
+        }
+        // XPPAUT evaluates derived constants before the ordinary fixed list.
+        let mut definitions: Vec<_> = builder.fixed_names.into_iter().zip(builder.fixed).collect();
+        definitions.sort_by_key(|(name, _)| !builder.derived.contains(name));
+        (builder.fixed_names, builder.fixed) = definitions.into_iter().unzip();
         let symbols = Symbols {
             states: &builder.states,
             parameters: &builder.parameters,
             fixed: &builder.fixed_names,
             constants: &builder.constants,
             functions: &builder.signatures,
+            wiener: &builder.noise,
+            reaction: builder
+                .reaction
+                .as_ref()
+                .map(|(n, _, rates)| (n.as_str(), rates.len())),
+            tables: &builder.table_names,
         };
         let compile_rows = |rows: &[(usize, String)]| {
             rows.iter()
                 .map(|(line, text)| compile(text, &symbols, &[]).map_err(|e| e.at(*line)))
                 .collect::<Result<Vec<_>, _>>()
         };
-        let equations = compile_rows(&builder.rhs)?;
-        let aux = compile_rows(&builder.aux)?;
-        let fixed = compile_rows(&builder.fixed)?;
-        let functions = builder
+        let mut equations = compile_rows(&builder.rhs)?;
+        let mut aux = compile_rows(&builder.aux)?;
+        let mut fixed = compile_rows(&builder.fixed)?;
+        let mut functions = builder
             .bodies
             .iter()
             .zip(&builder.signatures)
             .map(|((line, text), (_, args))| compile(text, &symbols, args).map_err(|e| e.at(*line)))
             .collect::<Result<Vec<_>, _>>()?;
+        let mut events = Vec::new();
+        for declaration in &builder.events {
+            let compile = |s: &str| compile(s, &symbols, &[]).map_err(|e| e.at(declaration.line));
+            let guard = compile(&declaration.guard)?;
+            let mut reset = Vec::new();
+            let mut terminal = false;
+            for assignment in declaration.assignments.split(';') {
+                let (target, expr) = assignment.split_once('=').ok_or_else(|| {
+                    Error::new("expected event target=expression").at(declaration.line)
+                })?;
+                let target = target.trim();
+                if target == "arret" && expr.trim() == "1" {
+                    terminal = true;
+                    continue;
+                }
+                let i = builder
+                    .states
+                    .iter()
+                    .position(|v| v == target)
+                    .ok_or_else(|| {
+                        Error::new("event reset requires a state target or arret=1")
+                            .at(declaration.line)
+                    })?;
+                if reset.iter().any(|(k, _)| *k == i) {
+                    return Err(Error::new("duplicate event reset target").at(declaration.line));
+                }
+                reset.push((i, compile(expr.trim())?));
+            }
+            events.push(SourceEvent {
+                direction: declaration.direction,
+                guard,
+                reset,
+                terminal,
+            });
+        }
+        let mut propensities = Vec::new();
+        if let Some((_, line, rates)) = &builder.reaction {
+            for name in rates {
+                propensities.push(compile(name, &symbols, &[]).map_err(|e| e.at(*line))?);
+            }
+        }
+        let mut lags = Vec::new();
+        for code in equations
+            .iter_mut()
+            .chain(&mut fixed)
+            .chain(&mut aux)
+            .chain(&mut functions)
+        {
+            for op in code {
+                if let Op::Delayed(state, l) = op {
+                    let slot = if let Some(i) = lags.iter().position(|v| v == l) {
+                        i
+                    } else {
+                        lags.push(*l);
+                        lags.len() - 1
+                    };
+                    if lags.len() > 16 {
+                        return Err(Error::new(
+                            "at most 16 distinct constant delays are supported",
+                        ));
+                    }
+                    *state += slot * builder.states.len();
+                }
+            }
+        }
+        let mut histories = vec![None; builder.states.len()];
+        for (n, (line, src)) in &builder.histories {
+            let i = builder
+                .states
+                .iter()
+                .position(|key| key == n)
+                .ok_or_else(|| {
+                    Error::new("initial/history expression for unknown state").at(*line)
+                })?;
+            let code = compile(src, &symbols, &[]).map_err(|e| e.at(*line))?;
+            if code.iter().any(|op| {
+                matches!(
+                    op,
+                    Op::State(_)
+                        | Op::Call(_, _)
+                        | Op::Fixed(_)
+                        | Op::Wiener(_)
+                        | Op::Delayed(_, _)
+                        | Op::Reaction(_)
+                )
+            }) {
+                return Err(Error::new(
+                    "history expressions may refer only to time, literals and parameters",
+                )
+                .at(*line));
+            }
+            if builder
+                .initials
+                .get(n)
+                .is_none_or(|(ic_line, _)| ic_line < line)
+            {
+                initial_values[i]=finite_literal(src).map_err(|_|Error::new("an initial formula requires a following explicit finite init for this state").at(*line))?;
+            }
+            histories[i] = Some(code);
+        }
+        let types = [
+            (!events.is_empty(), Dynamics::Hybrid),
+            (!builder.noise.is_empty(), Dynamics::Wiener),
+            (!propensities.is_empty(), Dynamics::Gillespie),
+            (!lags.is_empty(), Dynamics::Delay),
+        ];
+        if types.iter().filter(|(present, _)| *present).count() > 1 {
+            return Err(Error::new(
+                "combined hybrid, delay or stochastic dynamics are not qualified",
+            ));
+        }
+        let dynamics = types
+            .iter()
+            .find(|(present, _)| *present)
+            .map_or(Dynamics::Ordinary, |(_, ty)| *ty);
+        match dynamics {
+            Dynamics::Hybrid | Dynamics::Delay if builder.settings.method != Method::Rk4 => {
+                return Err(Error::new("source hybrid or delayed dynamics require RK4"))
+            }
+            Dynamics::Wiener if builder.settings.method != Method::Euler => {
+                return Err(Error::new("source Wiener equations require Euler"))
+            }
+            Dynamics::Gillespie if builder.settings.method != Method::Discrete => {
+                return Err(Error::new(
+                    "source Gillespie equations require discrete iteration",
+                ))
+            }
+            Dynamics::Delay if builder.max_delay.is_none() => {
+                return Err(Error::new(
+                    "source delay needs an explicit positive @ delay bound",
+                ))
+            }
+            _ => {}
+        }
+        if !propensities.is_empty()
+            && fixed
+                .iter()
+                .flatten()
+                .chain(functions.iter().flatten())
+                .any(|op| matches!(op, Op::Reaction(_)))
+        {
+            return Err(Error::new(
+                "Gillespie propensities may not read reaction outputs",
+            ));
+        }
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
         let mut fixed_cost = 0;
-        let mut time_dependent_fixed = 0_u64;
+        let mut time_dependent_fixed = crate::expression::FixedRefs::default();
         for (i, program) in fixed.iter().enumerate() {
+            if i < builder.derived.len()
+                && program.iter().any(|op| {
+                    matches!(
+                        op,
+                        Op::Time
+                            | Op::State(_)
+                            | Op::Call(_, _)
+                            | Op::Wiener(_)
+                            | Op::Delayed(_, _)
+                            | Op::Reaction(_)
+                    )
+                })
+            {
+                return Err(Error::new(
+                    "derived parameters may use parameters and earlier derived values only",
+                )
+                .at(builder.fixed[i].0));
+            }
             let s = cost(program);
-            if s.fixed_mask >> i != 0 {
+            if s.fixed_mask.from(i) {
                 return Err(Error::new(
                     "fixed expression depends on itself or a later fixed declaration",
                 )
                 .at(builder.fixed[i].0));
             }
-            if s.time || s.fixed_mask & time_dependent_fixed != 0 {
-                time_dependent_fixed |= 1_u64 << i;
+            if s.time || s.fixed_mask.intersects(time_dependent_fixed) {
+                time_dependent_fixed.insert(i);
             }
             fixed_cost += s.cost;
         }
         let instructions_per_rhs =
             fixed_cost + equations.iter().map(|p| cost(p).cost).sum::<usize>();
+        let source_cost = fixed_cost
+            + propensities.iter().map(|p| cost(p).cost).sum::<usize>()
+            + events
+                .iter()
+                .map(|e| {
+                    cost(&e.guard).cost + e.reset.iter().map(|(_, p)| cost(p).cost).sum::<usize>()
+                })
+                .sum::<usize>();
         let instructions_per_aux = if aux.is_empty() {
             0
         } else {
             fixed_cost + aux.iter().map(|p| cost(p).cost).sum::<usize>()
         };
-        if instructions_per_rhs.max(instructions_per_aux) as u64
+        if instructions_per_rhs
+            .max(instructions_per_aux)
+            .max(source_cost) as u64
             > crate::simulation::MAX_INSTRUCTIONS
         {
             return Err(Error::new(
@@ -493,9 +932,22 @@ impl Model {
         }
         let uses_time = equations.iter().any(|program| {
             let summary = cost(program);
-            summary.time || summary.fixed_mask & time_dependent_fixed != 0
+            summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
         });
         Ok(Self {
+            dynamics,
+            noise_count: builder.noise.len(),
+            propensities,
+            events,
+            lags,
+            histories,
+            max_delay: builder.max_delay,
+            delay_stage: builder.delay_stage,
+            sets: builder.sets,
+            dependencies,
+            tables: builder.tables,
+            source_cost,
+            seed: builder.seed.unwrap_or(12345678),
             states: builder.states,
             parameters: builder.parameters,
             initial_values,
@@ -515,6 +967,38 @@ impl Model {
 
     pub fn states(&self) -> &[String] {
         &self.states
+    }
+    pub fn dynamics(&self) -> Dynamics {
+        self.dynamics
+    }
+    pub fn named_sets(&self) -> &BTreeMap<String, Vec<(String, f64)>> {
+        &self.sets
+    }
+    pub(crate) fn fixed_at(
+        &self,
+        time: f64,
+        state: &[f64],
+        parameters: &[f64],
+        work: &mut Workspace,
+    ) -> Result<(), Error> {
+        for (i, code) in self.fixed.iter().enumerate() {
+            work.fixed[i] = self
+                .scalar(code, time, state, parameters, work)
+                .ok_or_else(|| {
+                    Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
+                })?;
+        }
+        Ok(())
+    }
+    pub(crate) fn scalar(
+        &self,
+        code: &[Op],
+        time: f64,
+        state: &[f64],
+        parameters: &[f64],
+        work: &mut Workspace,
+    ) -> Option<f64> {
+        work.evaluate_with_tables(code, time, state, parameters, &self.functions, &self.tables)
     }
     pub fn auxiliaries(&self) -> &[String] {
         &self.aux_names
@@ -550,16 +1034,10 @@ impl Model {
         if exprs.is_empty() {
             return Ok(());
         }
-        for (i, code) in self.fixed.iter().enumerate() {
-            work.fixed[i] = work
-                .evaluate(code, time, state, parameters, &self.functions)
-                .ok_or_else(|| {
-                    Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
-                })?;
-        }
+        self.fixed_at(time, state, parameters, work)?;
         for ((target, code), name) in out.iter_mut().zip(exprs).zip(names) {
-            *target = work
-                .evaluate(code, time, state, parameters, &self.functions)
+            *target = self
+                .scalar(code, time, state, parameters, work)
                 .ok_or_else(|| {
                     Error::new(format!("nonfinite expression in '{name}' at t={time}"))
                 })?;

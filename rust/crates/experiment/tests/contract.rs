@@ -177,7 +177,7 @@ fn real_runs_compare_sampling_termination_maps_and_auxiliary_values() {
 
 #[test]
 #[ignore = "requires XPPLAB_RUST_ENGINE and XPPLAB_RUST_WORKER"]
-fn legacy_only_events_and_retired_worker_leave_other_experiments_intact() {
+fn terminal_events_and_retired_worker_leave_other_experiments_intact() {
     use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
     use xpplab_experiment::Status;
@@ -189,7 +189,10 @@ fn legacy_only_events_and_retired_worker_leave_other_experiments_intact() {
     };
     let cancel = AtomicBool::new(false);
     let event = "x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone";
-    assert!(Experiment::from_source(Backend::Native, event).is_err());
+    let mut native = Experiment::from_source(Backend::Native, event).unwrap();
+    let refined = native.run(&cancel).unwrap();
+    assert_eq!(refined.status, Status::Event(1));
+    assert!((refined.solver_time.unwrap() - 0.37).abs() < 2e-15);
     let mut events = Experiment::from_source(c, event).unwrap();
     let first = events.run(&cancel).unwrap();
     assert_eq!(first.status, Status::Event(1));

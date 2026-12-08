@@ -71,6 +71,7 @@ impl RunOutcome {
 
 pub(crate) struct StepWorkspace {
     evaluator: Workspace,
+    history: Option<crate::source_dynamics::HistoryGrid>,
     accum: Vec<f64>,
     stage: Vec<f64>,
     derivative: Vec<f64>,
@@ -80,6 +81,7 @@ impl StepWorkspace {
     pub(crate) fn new(n: usize) -> Self {
         Self {
             evaluator: Workspace::default(),
+            history: None,
             accum: vec![0.0; n],
             stage: vec![0.0; n],
             derivative: vec![0.0; n],
@@ -91,6 +93,7 @@ impl StepWorkspace {
 /// parameters and initial conditions and has its own evaluator and RK4 workspace.
 #[derive(Debug)]
 pub struct Experiment {
+    seed: u32,
     model: Arc<Model>,
     parameters: Vec<f64>,
     initials: Vec<f64>,
@@ -111,6 +114,7 @@ fn set(names: &[String], target: &mut [f64], name: &str, value: f64) -> Result<(
 impl Experiment {
     pub fn new(model: Arc<Model>) -> Self {
         Self {
+            seed: model.seed,
             parameters: model.parameter_values().to_vec(),
             initials: model.initial_values().to_vec(),
             model,
@@ -119,6 +123,32 @@ impl Experiment {
 
     pub fn initial_values(&self) -> &[f64] {
         &self.initials
+    }
+    /// A fresh run replays this experiment's seed from its initial conditions.
+    pub fn seed(&self) -> u32 {
+        self.seed
+    }
+    pub fn set_seed(&mut self, seed: u32) -> Result<(), Error> {
+        if !(1..2147483647).contains(&seed) {
+            return Err(Error::new("seed must be between 1 and 2147483646"));
+        }
+        self.seed = seed;
+        Ok(())
+    }
+    pub fn apply_set(&mut self, name: &str) -> Result<(), Error> {
+        let pairs = self
+            .model
+            .named_sets()
+            .get(&name.to_ascii_lowercase())
+            .ok_or_else(|| Error::new("unknown named set"))?;
+        for (name, value) in pairs {
+            if self.model.parameters().contains(name) {
+                set(self.model.parameters(), &mut self.parameters, name, *value)?;
+            } else {
+                set(self.model.states(), &mut self.initials, name, *value)?;
+            }
+        }
+        Ok(())
     }
     pub fn parameter_values(&self) -> &[f64] {
         &self.parameters
@@ -174,6 +204,14 @@ impl Experiment {
     }
     /// Evaluate into caller-owned storage. On failure discard the output buffer.
     pub fn rhs_into(&self, time: f64, state: &[f64], out: &mut [f64]) -> Result<(), Error> {
+        if matches!(
+            self.model.dynamics(),
+            crate::Dynamics::Wiener | crate::Dynamics::Gillespie | crate::Dynamics::Delay
+        ) {
+            return Err(Error::new(
+                "pointwise RHS requires the run's random stream or historical state",
+            ));
+        }
         if state.len() != self.initials.len() || out.len() != state.len() {
             return Err(Error::new(
                 "RHS buffer length does not match model state count",
@@ -289,10 +327,27 @@ impl Experiment {
         if steps > MAX_STEPS || !requested_end.is_finite() {
             return Err(Error::new("integration exceeds step or time limit"));
         }
+        use crate::Dynamics;
+        if self.model.dynamics() == Dynamics::Hybrid {
+            let mut effective = settings;
+            effective.total = steps as f64 * settings.dt.abs();
+            let mut result = self.source_hybrid(effective, cancelled)?.outcome;
+            result.requested_end = requested_end;
+            return Ok(result);
+        }
+        let mut stochastic = crate::source_dynamics::Stochastic::new(self, settings)?;
         let grid_rows = steps / settings.nout + 1;
         let capacity = grid_rows.min(settings.maxstor);
-        let work = (steps as u64) * (stages as u64) * (self.model.instructions_per_rhs as u64)
-            + ((grid_rows + 1) as u64) * (self.model.instructions_per_aux as u64);
+        let history_cost = (self.model.lags.len() * n) as u64;
+        let work = (steps as u64)
+            * ((stages as u64) * (self.model.instructions_per_rhs as u64 + history_cost)
+                + if self.model.dynamics() == Dynamics::Gillespie {
+                    self.model.source_cost as u64
+                } else {
+                    0
+                })
+            + ((grid_rows + 1) as u64)
+                * (self.model.instructions_per_aux as u64 + if a > 0 { history_cost } else { 0 });
         if capacity > MAX_OUTPUT_VALUES / (n + a + 1) || work > MAX_INSTRUCTIONS {
             return Err(Error::new("integration exceeds output or work limit"));
         }
@@ -316,6 +371,8 @@ impl Experiment {
         };
         let mut state = self.initials.clone();
         let mut workspace = StepWorkspace::new(n);
+        workspace.history = crate::source_dynamics::HistoryGrid::new(self, settings)?;
+        stochastic.initialize(&mut workspace.evaluator);
         let mut aux = vec![0.0; a];
         for step in 0..=steps {
             if cancelled.load(Ordering::Relaxed) {
@@ -338,16 +395,24 @@ impl Experiment {
                     );
                     break;
                 }
-                if let Err(e) = self.advance(
-                    settings.method,
-                    time,
-                    dt,
-                    &mut state,
-                    &mut workspace,
-                    &mut result.trajectory.rhs_evaluations,
-                ) {
+                if let Err(e) = stochastic
+                    .prepare(self, time, dt, &state, &mut workspace.evaluator)
+                    .and_then(|_| {
+                        self.advance(
+                            settings.method,
+                            time,
+                            dt,
+                            &mut state,
+                            &mut workspace,
+                            &mut result.trajectory.rhs_evaluations,
+                        )
+                    })
+                {
                     result.stop(Termination::NumericalFailure, e.to_string());
                     break;
+                }
+                if let Some(history) = &mut workspace.history {
+                    history.push(next, &state);
                 }
                 result.trajectory.steps = step;
                 result.solver_time = next;
@@ -357,6 +422,9 @@ impl Experiment {
             }
             let time = result.solver_time;
             if a > 0 {
+                if let Some(history) = &workspace.history {
+                    history.sample(time, &mut workspace.evaluator.external);
+                }
                 if let Err(e) = self.model.evaluate_aux(
                     time,
                     &state,
@@ -418,6 +486,9 @@ impl Experiment {
     ) -> Result<(), Error> {
         let mut rhs = |t: f64, y: &[f64], d: &mut [f64]| {
             *evaluations += 1;
+            if let Some(history) = &w.history {
+                history.sample(t, &mut w.evaluator.external);
+            }
             self.evaluate(t, y, d, &mut w.evaluator)
         };
         rhs(time, state, &mut w.derivative)?;

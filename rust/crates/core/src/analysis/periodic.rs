@@ -5,11 +5,18 @@ use crate::{Dynamics, Error, Experiment, Method};
 use std::sync::atomic::AtomicBool;
 
 mod branch;
+pub mod collocation;
+pub mod doubling;
+use super::dual::jacobian as dual_jacobian;
 mod flow;
 pub mod hopf;
+pub mod multiple;
 pub mod phase;
+mod sparse;
 use super::tangent::Work;
-pub use branch::{continue_orbits, BranchOptions, PeriodicBranch, PeriodicPoint};
+pub use branch::{
+    continue_orbits, BranchOptions, Localized, PeriodicBranch, PeriodicPoint, SpecialPoint,
+};
 use flow::{integrate, Flow};
 
 #[derive(Debug, Copy, Clone)]
@@ -298,6 +305,19 @@ fn report(
     tol: f64,
     work: &mut Work<'_>,
 ) -> Result<PeriodicOrbit, Error> {
+    report_flow(exp, phase, z, flow, (iterations, tol), work, None)
+}
+
+fn report_flow(
+    exp: &Experiment,
+    phase: &Phase,
+    z: &[f64],
+    flow: Flow,
+    settings: (usize, f64),
+    work: &mut Work<'_>,
+    projected: Option<(Vec<(f64, f64)>, f64)>,
+) -> Result<PeriodicOrbit, Error> {
+    let (iterations, tol) = settings;
     let n = phase.seed.len();
     let state = z[..n].to_vec();
     let period = z[n];
@@ -327,19 +347,24 @@ fn report(
         .zip(&state)
         .map(|(a, b)| (a - b).abs())
         .fold(0., f64::max);
-    let multipliers = spectrum(&flow.matrix)?;
+    let segmented = projected.is_some();
+    let (multipliers, local_transport) = match projected {
+        Some((modes, defect)) => (modes, Some(defect)),
+        None => (spectrum(&flow.matrix)?, None),
+    };
     let error = |(r, i): (f64, f64)| (r - 1.).hypot(i);
     let neutral_index = (0..n)
         .min_by(|&i, &j| error(multipliers[i]).total_cmp(&error(multipliers[j])))
         .unwrap();
     let neutral_error = error(multipliers[neutral_index]);
     let direction: Vec<_> = f.iter().map(|x| x / speed).collect();
-    let neutral_flow_error = flow
-        .matrix
-        .iter()
-        .zip(&direction)
-        .map(|(row, d)| (dot(row, &direction) - d).abs())
-        .fold(0., f64::max);
+    let neutral_flow_error = local_transport.unwrap_or_else(|| {
+        flow.matrix
+            .iter()
+            .zip(&direction)
+            .map(|(row, d)| (dot(row, &direction) - d).abs())
+            .fold(0., f64::max)
+    });
     if !neutral_flow_error.is_finite() || !neutral_error.is_finite() {
         return Err(Error::new("unrepresentable Floquet diagnostic"));
     }
@@ -361,7 +386,11 @@ fn report(
     } else {
         "unresolved"
     };
-    let bordered_condition = condition(fixed_matrix(phase, &flow));
+    let bordered_condition = if segmented {
+        None
+    } else {
+        condition(fixed_matrix(phase, &flow))
+    };
     let steps = flow.samples.len() - 1;
     let times = (0..=steps)
         .map(|i| (i as f64 / steps as f64) * period)

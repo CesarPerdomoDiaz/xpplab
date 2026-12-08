@@ -2,6 +2,8 @@ use super::{
     dot, magnitude, report, solve, Error, Experiment, Field, Phase, ShootingOptions, System, Work,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
+mod special;
+pub use special::{Localized, SpecialPoint};
 
 #[derive(Debug, Copy, Clone)]
 pub struct BranchOptions {
@@ -29,6 +31,7 @@ pub struct PeriodicBranch {
     pub points: Vec<PeriodicPoint>,
     /// Indices of accepted points bracketing a sign change in dp/ds.
     pub fold_brackets: Vec<(usize, usize)>,
+    pub special_points: Vec<SpecialPoint>,
     pub termination: &'static str,
     pub message: Option<String>,
 }
@@ -98,6 +101,7 @@ fn trace(
     let mut branch = PeriodicBranch {
         points: Vec::new(),
         fold_brackets: Vec::new(),
+        special_points: Vec::new(),
         termination: "completed",
         message: None,
     };
@@ -221,7 +225,19 @@ pub fn continue_orbits(
         .position(|p| p.eq_ignore_ascii_case(parameter))
         .ok_or_else(|| Error::new("unknown periodic continuation parameter"))?;
     let original = exp.parameter_values()[i];
-    let result = trace(exp, parameter, seed, original, period, options, cancel);
+    let mut result = trace(exp, parameter, seed, original, period, options, cancel);
     exp.set_parameter(parameter, original)?;
+    if let Ok(branch) = &mut result {
+        special::analyze(
+            exp,
+            parameter,
+            seed,
+            period,
+            options.shooting,
+            branch,
+            cancel,
+        );
+        exp.set_parameter(parameter, original)?;
+    }
     result
 }

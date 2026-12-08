@@ -110,12 +110,23 @@ pub fn solve(
             )
         });
         let folds = array(&branch.fold_brackets, |(a, b)| format!("[{a},{b}]"));
+        let specials = array(&branch.special_points, mesh::special);
+        let localized_folds = format!(
+            "[{}]",
+            branch
+                .special_points
+                .iter()
+                .filter(|x| x.kind == "fold" && x.status == "localized")
+                .map(mesh::special)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         let message = branch
             .message
             .as_deref()
             .map_or_else(|| "null".into(), quote);
         let json = format!(
-            r#"{{{prefix},"analysis":"periodic_branch","method":"pseudo_arclength_single_shooting_rk4","parameter":{},"ds":{},"requested_points":{},"termination":{},"message":{message},"points":{points},"fold_brackets":{folds}}}"#,
+            r#"{{{prefix},"analysis":"periodic_branch","method":"pseudo_arclength_single_shooting_rk4","parameter":{},"ds":{},"requested_points":{},"termination":{},"message":{message},"points":{points},"fold_brackets":{folds},"localized_folds":{localized_folds},"special_points":{specials}}}"#,
             quote(b.parameter),
             b.ds,
             b.points,
@@ -127,30 +138,9 @@ pub fn solve(
         })
     } else {
         let orbit = shoot(exp, &seed, period, options, cancel)?;
-        let o = &orbit;
-        let condition = o
-            .bordered_condition
-            .map_or_else(|| "null".into(), |v| v.to_string());
         let json = format!(
-            r#"{{{},"analysis":"periodic_orbit","method":"phase_fixed_single_shooting_rk4","state":{},"period":{},"residual":{},"phase_residual":{},"iterations":{},"monodromy":{},"multipliers":{},"neutral_index":{},"neutral_error":{},"neutral_flow_error":{},"bordered_condition":{},"stability":{},"times":{},"samples":{},"divergence_integral":{},"evaluations":{},"phase_slope":{}}}"#,
-            prefix,
-            row(&o.state),
-            o.period,
-            o.residual,
-            o.phase_residual,
-            o.iterations,
-            array(&o.monodromy, |r| row(r)),
-            array(&o.multipliers, pair),
-            o.neutral_index,
-            o.neutral_error,
-            o.neutral_flow_error,
-            condition,
-            quote(o.stability),
-            row(&o.times),
-            array(&o.samples, |r| row(r)),
-            o.divergence_integral,
-            o.evaluations,
-            o.phase_slope
+            r#"{{{prefix},"analysis":"periodic_orbit","method":"phase_fixed_single_shooting_rk4",{}}}"#,
+            orbit_fields(&orbit)
         );
         Ok(Report {
             json,
@@ -158,3 +148,32 @@ pub fn solve(
         })
     }
 }
+
+fn orbit_fields(o: &PeriodicOrbit) -> String {
+    let condition = o
+        .bordered_condition
+        .map_or_else(|| "null".into(), |v| v.to_string());
+    format!(
+        r#""state":{},"period":{},"residual":{},"phase_residual":{},"iterations":{},"monodromy":{},"multipliers":{},"neutral_index":{},"neutral_error":{},"neutral_flow_error":{},"bordered_condition":{},"stability":{},"times":{},"samples":{},"divergence_integral":{},"evaluations":{},"phase_slope":{}"#,
+        row(&o.state),
+        o.period,
+        o.residual,
+        o.phase_residual,
+        o.iterations,
+        array(&o.monodromy, |r| row(r)),
+        array(&o.multipliers, pair),
+        o.neutral_index,
+        o.neutral_error,
+        o.neutral_flow_error,
+        condition,
+        quote(o.stability),
+        row(&o.times),
+        array(&o.samples, |r| row(r)),
+        o.divergence_integral,
+        o.evaluations,
+        o.phase_slope
+    )
+}
+
+mod mesh;
+pub use mesh::{collocation, collocation_result, multiple, multiple_result};

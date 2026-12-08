@@ -9,9 +9,12 @@ fn exp(src: &str) -> Experiment {
 fn finite_sigmoid_tails_preserve_ordinary_evaluation_and_domain_errors() {
     let m = exp("f(u)=1/(1+exp(u))\nx'=f(x)\ndone");
     for x in [-800., -40., -1., 0., 1., 40., 708.] {
+        // Compare runtime libm calls on the same platform in optimized builds.
+        let x = std::hint::black_box(x);
         assert_eq!(m.rhs(0., &[x]).unwrap()[0], 1. / (1. + x.exp()));
     }
     for x in [710_f64, 720., 740., 800.] {
+        let x = std::hint::black_box(x);
         assert_eq!(m.rhs(0., &[x]).unwrap()[0], (-x).exp());
         let j = xpplab_core::analysis::dual::jacobian(&m, 0., &[x]).unwrap();
         assert_eq!(j[0][0], -(-x).exp());

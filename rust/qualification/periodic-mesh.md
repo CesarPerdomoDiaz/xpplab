@@ -51,4 +51,3 @@ cmake -S . -B build/c -DCMAKE_BUILD_TYPE=Release -DXPPS_BUILD_APP=OFF
 cmake --build build/c --target xppe --parallel
 PYTHONPATH=python/src python rust/qualification/periodic_mesh.py --cli rust/target/release/xpplab-rs --engine build/c/engine/libxppe.so --out build/periodic-mesh.json
 ```
-

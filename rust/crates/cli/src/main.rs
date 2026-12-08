@@ -20,6 +20,7 @@ use xpplab_core::{Experiment, Method, Model, Settings, Termination, MAX_SOURCE_B
 
 const USAGE: &str = "\
 xpplab-rs inspect MODEL
+xpplab-rs configure MODEL [--param NAME=VALUE] [--initial NAME=VALUE]
 xpplab-rs source MODEL copy|items|refs NAME|set parameter/initial/setting NAME VALUE|expression NAME EXPR|rename OLD NEW|remove NAME
 xpplab-rs rhs MODEL [--time T] [--param NAME=VALUE] [--initial NAME=VALUE]
 xpplab-rs jacobian MODEL [--time T] [--initial NAME=VALUE]
@@ -36,7 +37,7 @@ xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--v
 xpplab-rs periodic MODEL --period T [--grid N --tol R --initial X=V]
 xpplab-rs periodic-branch MODEL --period T --vary PARAM --ds H --steps N [--grid N --tol R]
 xpplab-rs cobweb MODEL --steps N
-xpplab-rs run MODEL [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]
+xpplab-rs run MODEL [--evaluator stack|register] [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]
 xpplab-rs sweep MODEL --dt DT --steps N (--vary PARAMETER | --vary-initial STATE) --values V1,V2,... [--jobs N] [--param NAME=VALUE] [--initial NAME=VALUE] [--cancel-file PATH]
 
 run prints trajectory CSV on stdout and JSON diagnostics on stderr. sweep prints
@@ -48,6 +49,7 @@ type Overrides = Vec<(String, f64)>;
 
 #[derive(Default)]
 struct Options {
+    evaluator: Option<String>,
     dt: Option<f64>,
     total: Option<f64>,
     t0: Option<f64>,
@@ -120,6 +122,12 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
         let periodic = matches!(cmd, "periodic" | "periodic-branch");
         let control = matches!(cmd, "linearize" | "place-poles" | "lqr" | "root-locus");
         match flag.as_str() {
+            "--evaluator"
+                if matches!(cmd, "run" | "rhs")
+                    && matches!(value.as_str(), "stack" | "register") =>
+            {
+                unique(&mut opt.evaluator, value, &flag)?
+            }
             "--set" if cmd != "inspect" => unique(&mut opt.named_set, value, &flag)?,
             "--seed" if integrates => unique(
                 &mut opt.seed,
@@ -263,9 +271,8 @@ fn configured(model: &Arc<Model>, opt: &Options) -> CliResult<Experiment> {
     if let Some(seed) = opt.seed {
         exp.set_seed(seed).map_err(|e| e.to_string())?;
     }
-    for (name, value) in &opt.params {
-        exp.set_parameter(name, *value).map_err(|e| e.to_string())?;
-    }
+    exp.set_parameters(opt.params.iter().map(|(name, v)| (name.as_str(), *v)))
+        .map_err(|e| e.to_string())?;
     for (name, value) in &opt.initial {
         exp.set_initial(name, *value).map_err(|e| e.to_string())?;
     }
@@ -417,6 +424,7 @@ fn execute() -> CliResult<bool> {
     if !matches!(
         cmd.as_str(),
         "inspect"
+            | "configure"
             | "source"
             | "rhs"
             | "run"
@@ -445,7 +453,11 @@ fn execute() -> CliResult<bool> {
         return editor::execute(Path::new(&path), &args);
     }
     let opt = options(&cmd, args.into_iter())?;
-    let (definition, fingerprint) = load(Path::new(&path))?;
+    let (mut definition, fingerprint) = load(Path::new(&path))?;
+    let evaluator = opt.evaluator.as_deref().unwrap_or("stack");
+    if evaluator == "register" {
+        definition.compile_rhs().map_err(|e| e.to_string())?;
+    }
     let model = Arc::new(definition);
     let mut settings = run_settings(model.settings(), &opt)?;
     let is_adaptive = matches!(opt.method.as_deref(), Some("bs32" | "dopri5"));
@@ -477,17 +489,31 @@ fn execute() -> CliResult<bool> {
         .map(|(name, commands)| format!("{}:{}", json_string(name), json_string(commands)))
         .collect::<Vec<_>>()
         .join(",");
+    let named_sets = model
+        .named_sets()
+        .iter()
+        .map(|(name, values)| {
+            let fields = values
+                .iter()
+                .map(|(key, value)| format!("{}:{value}", json_string(key)))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("{}:{{{fields}}}", json_string(name))
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     let selected_set = opt
         .named_set
         .as_deref()
         .map_or_else(|| "null".to_owned(), json_string);
     match cmd.as_str() {
-        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"interactive_sets\":{{{interactive}}},\"interactive_notes\":[{}],\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
-            names(model.interactive_notes()),names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
+        "configure" => writeln!(out,"{{\"source_sha256\":\"{fingerprint}\",\"backend\":\"rust\",\"parameter_values\":[{}],\"initial\":[{}]}}",numbers(exp.parameter_values()),numbers(exp.initial_values())).map_err(io_err)?,
+        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"sets\":{{{named_sets}}},\"interactive_sets\":{{{interactive}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
+            names(model.interactive_notes()),model.refreshes_parameter_tables(),names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
         "rhs" => {
             let time=opt.time.unwrap_or(settings.t0);
             let rhs=exp.rhs(time,exp.initial_values()).map_err(|e|e.to_string())?;
-            writeln!(out,"{{\"time\":{time},\"rhs\":[{}]}}", numbers(&rhs)).map_err(io_err)?;
+            writeln!(out,"{{\"time\":{time},\"rhs\":[{}],\"evaluator\":\"{evaluator}\"}}", numbers(&rhs)).map_err(io_err)?;
         }
         "sweep" => {cancellable(opt.cancel_file.as_deref(), |cancel| sweep::run(&model,&opt,settings,cancel,&mut out))?;}
         "run"|"cobweb" => {
@@ -500,7 +526,7 @@ fn execute() -> CliResult<bool> {
                 if convention==Some(xpplab_core::EventMode::Xppaut8) {
                     let mut s=settings;
                     if let Some(steps)=opt.steps {
-                        if steps%s.nout!=0 {return Err("historical step count must be a multiple of NOUT".into());}
+                        if !steps.is_multiple_of(s.nout) {return Err("historical step count must be a multiple of NOUT".into());}
                         s.total=s.dt*steps as f64;
                     }
                     let h=exp.source_hybrid_xppaut8(s,cancel).map_err(|e|e.to_string())?;
@@ -543,7 +569,7 @@ fn execute() -> CliResult<bool> {
             let event=if let Termination::Event(index)=run.termination{index.to_string()}else{"null".to_owned()};
             let last=tr.times.last().map_or_else(||"null".to_owned(),f64::to_string);
             let message=run.message.as_deref().map_or_else(||"null".to_owned(),json_string);
-            eprintln!("{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"status\":\"{status}\",\"event\":{event},\"message\":{message},\"selected_backend\":\"rust\",\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{storage}\",\"event_mode\":{event_mode},\"method\":\"{method}\",\"dt\":{},\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},\"achieved_time\":{},\"last_stored_time\":{last},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{extra}}}",settings.dt,settings.t0,settings.trans,settings.nout,settings.bound,settings.maxstor,run.requested_end,run.solver_time,tr.steps,tr.rhs_evaluations,tr.times.len());
+            eprintln!("{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"status\":\"{status}\",\"event\":{event},\"message\":{message},\"selected_backend\":\"rust\",\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"evaluator\":\"{evaluator}\",\"storage\":\"{storage}\",\"event_mode\":{event_mode},\"method\":\"{method}\",\"dt\":{},\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},\"achieved_time\":{},\"last_stored_time\":{last},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{extra}}}",settings.dt,settings.t0,settings.trans,settings.nout,settings.bound,settings.maxstor,run.requested_end,run.solver_time,tr.steps,tr.rhs_evaluations,tr.times.len());
             return Ok(run.termination==Termination::Completed);
         }
         "periodic" | "periodic-branch" => {

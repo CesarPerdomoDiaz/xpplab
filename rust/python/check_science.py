@@ -21,6 +21,13 @@ def main():
             returned = [operation(m) for m in (native, cli)]
             assert [r.pop("transport") for r in returned] == ["native","cli"]
             assert returned[0] == returned[1]
+        for model in (native, cli):
+            try:
+                model.run(method="rk4", atol=-1)
+            except ValueError as e:
+                assert "tolerance" in str(e)
+            else:
+                raise AssertionError("ignored explicit fixed-method tolerance")
         system = native.linearization_report("u")
         np.testing.assert_allclose(system["a"], [[-2]], atol=1e-8)
         np.testing.assert_allclose(system["b"], [1], atol=1e-8)
@@ -57,6 +64,24 @@ def main():
         for child in children:
             child.close()
     with tempfile.TemporaryDirectory() as work, closing(Session(workdir=Path(work))) as session:
+        root = Path(work)
+        (root/"coeff.ode").write_text(inc, encoding="utf-8")
+        # The host reader accepts explicitly requested regular files in this stable directory.
+        with xs.Model.from_text("#include coeff.ode\nx'=k\ndone", backend="rust", resource_dir=root) as m:
+            np.testing.assert_array_equal(m.rhs(), [3.])
+            assert m.dependencies["coeff.ode"] == hashlib.sha256((root/"coeff.ode").read_bytes()).hexdigest()
+        (root/"nested").mkdir()
+        (root/"nested/coeff.ode").write_text(inc, encoding="utf-8")
+        for name in ("nested", "nested/coeff.ode", "missing.ode", "NUL.txt"):
+            try:
+                xs.Model.from_text(f"#include {name}\nx'=1\ndone", backend="rust", resource_dir=root)
+            except xs.EngineError:
+                pass
+            else:
+                raise AssertionError(f"directory reader accepted {name!r}")
+        with xs.Model.from_text("#include nested/coeff.ode\nx'=k\ndone",backend="rust",
+                                resources={"nested/coeff.ode": inc}) as m:
+            np.testing.assert_array_equal(m.rhs(),[3.])
         hybrid = "x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone"
         for transport in ("native", "cli"):
             with xs.Model.from_text(hybrid, backend="rust", transport=transport) as model:

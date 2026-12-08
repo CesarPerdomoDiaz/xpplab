@@ -11,3 +11,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 xpplab-core = { path = "../core" }
+xpplab-resources = { path = "../resources" }

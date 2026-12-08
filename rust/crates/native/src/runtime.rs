@@ -103,49 +103,28 @@ impl Compiled {
     }
 
     pub fn load(source: &str, mode: u32, resources: &str) -> Result<Self, String> {
-        let m = Arc::new(
-            match mode {
-                0 if resources.is_empty() => Model::parse(source),
-                1 => {
-                    let mut entries = Vec::new();
-                    let mut fields = resources.split_terminator('\0');
-                    while let Some(name) = fields.next() {
-                        if entries.len() >= 32 {
-                            return Err("at most 32 supplied resources".into());
-                        }
-                        entries.push((
-                            name.to_owned(),
-                            fields.next().ok_or("missing resource content")?.to_owned(),
-                        ));
-                    }
-                    Model::parse_with_resources(source, &entries)
+        let m = Arc::new(match mode {
+            0 if resources.is_empty() => Model::parse(source).map_err(|e| e.to_string()),
+            1 => {
+                if !resources.is_empty() && !resources.ends_with('\0') {
+                    return Err("resource bundle fields must be NUL terminated".into());
                 }
-                2 => {
-                    use std::io::Read;
-                    let root = std::path::Path::new(resources)
-                        .canonicalize()
-                        .map_err(|e| e.to_string())?;
-                    if !root.is_dir() {
-                        return Err("authorized resource root must be a directory".into());
+                let mut entries = Vec::new();
+                let mut fields = resources.split_terminator('\0');
+                while let Some(name) = fields.next() {
+                    if entries.len() >= 32 {
+                        return Err("at most 32 supplied resources".into());
                     }
-                    Model::parse_with_resolver(source, |name| {
-                        let path = root.join(name).canonicalize().map_err(|e| e.to_string())?;
-                        if !path.starts_with(&root) || !path.is_file() {
-                            return Err("resource outside authorized root or not a file".into());
-                        }
-                        let mut text = String::new();
-                        std::fs::File::open(path)
-                            .map_err(|e| e.to_string())?
-                            .take(65537)
-                            .read_to_string(&mut text)
-                            .map_err(|e| e.to_string())?;
-                        Ok(text)
-                    })
+                    entries.push((
+                        name.to_owned(),
+                        fields.next().ok_or("missing resource content")?.to_owned(),
+                    ));
                 }
-                _ => return Err("unknown resource policy".into()),
+                Model::parse_with_resources(source, &entries).map_err(|e| e.to_string())
             }
-            .map_err(|e| e.to_string())?,
-        );
+            2 => xpplab_resources::parse_from_directory(source, std::path::Path::new(resources)),
+            _ => return Err("unknown resource policy".into()),
+        }?);
         let fingerprint = source_fingerprint(source.as_bytes());
         let dependency_json = m
             .dependencies()
@@ -229,6 +208,7 @@ pub fn execute(
     let mut s = model.model.settings();
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
+    let mut supplied_tolerance = false;
     let mut time = if op == 6 { s.t0 } else { 0.0 };
     let mut tol = 1e-10;
     let mut input = None;
@@ -267,8 +247,14 @@ pub fn execute(
             "--bound" if op == 2 => s.bound = finite(v)?,
             "--maxstor" if op == 2 => s.maxstor = v.parse().map_err(|_| "invalid maxstor")?,
             "--nout" if op == 2 => s.nout = v.parse().map_err(|_| "invalid nout")?,
-            "--atol" if op == 2 => options.atol = finite(v)?,
-            "--rtol" if op == 2 => options.rtol = finite(v)?,
+            "--atol" | "--rtol" if op == 2 => {
+                supplied_tolerance = true;
+                if flag == "--atol" {
+                    options.atol = finite(v)?;
+                } else {
+                    options.rtol = finite(v)?;
+                }
+            }
             "--seed" if op == 2 => exp
                 .set_seed(v.parse().map_err(|_| "invalid seed")?)
                 .map_err(|e| e.to_string())?,
@@ -280,6 +266,11 @@ pub fn execute(
                     method = if v == "bs32" { "bs32" } else { "dopri5" };
                 } else {
                     s.method = Method::parse(v).ok_or("unknown method")?;
+                    if (model.model.settings().method == Method::Discrete)
+                        != (s.method == Method::Discrete)
+                    {
+                        return Err("cannot change between a map and a continuous ODE".into());
+                    }
                     method = s.method.name();
                 }
             }
@@ -295,6 +286,12 @@ pub fn execute(
             Ok(r)
         }
         2 => {
+            if supplied_tolerance && !matches!(method, "bs32" | "dopri5") {
+                return Err("tolerances require bs32 or dopri5".into());
+            }
+            if s.method == Method::Discrete && s.dt.abs() != 1.0 {
+                return Err("discrete maps require a unit step".into());
+            }
             let (run, extra) = if matches!(method, "bs32" | "dopri5") {
                 let a = if method == "bs32" {
                     exp.adaptive(s, options, cancel)

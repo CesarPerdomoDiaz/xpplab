@@ -12,3 +12,4 @@ path = "src/main.rs"
 
 [dependencies]
 xpplab-core = { path = "../core" }
+xpplab-resources = { path = "../resources" }

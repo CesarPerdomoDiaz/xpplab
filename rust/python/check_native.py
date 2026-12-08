@@ -34,6 +34,17 @@ def main():
     bad = lib.xpr_model(None, 1)
     assert lib.xpr_status(bad) == -1 and lib.xpr_prepare(bad) == 0
     assert lib.xpr_release(bad) == 1
+    for source, arg in [(b"x'=1\ndone", b"--atol\x00-1"),
+                        (b"x(t+1)=x+1\n@ meth=discrete\ndone", b"--dt\x002")]:
+        h = lib.xpr_model(source, len(source))
+        assert lib.xpr_status(h) == 0
+        ticket = lib.xpr_prepare(h)
+        assert lib.xpr_call(ticket, 2, arg, len(arg)) == -1
+        assert lib.xpr_release(ticket) and lib.xpr_release(h)
+    source = b"x'=1\ndone"
+    malformed = b"coeff.ode\x00par k=3"
+    bad = lib.xpr_model_resources(source, len(source), 1, malformed, len(malformed))
+    assert lib.xpr_status(bad) == -1 and lib.xpr_release(bad) == 1
 
     # Both legal orderings of a call racing with release must be safe.
     for _ in range(32):

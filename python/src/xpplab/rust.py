@@ -331,6 +331,15 @@ class RustModel:
 
     def run(self, **values):
         with self._lock:
+            self._require_open()
+            options = {}
+            for name, value in values.items():
+                collection, key = self._lookup(name)
+                if collection is self._settings:
+                    options[key] = value
+            method = self._methods.get(str(options.get("METH", self._settings["METH"])).lower())
+            if options.keys() & {"RTOL", "ATOL"} and method not in ("bs32", "dopri5"):
+                raise ValueError("Rust tolerance overrides require bs32 or dopri5")
             self.set(**values)
             args = self._args(self._initial)
             for key in sorted(self._overridden):

@@ -7,6 +7,9 @@ use std::sync::{
 const MAX_STEPS: usize = 1_000_000;
 const MAX_OUTPUT_VALUES: usize = 4_000_000; // Includes time, at most 32 MB of f64 samples.
 pub(crate) const MAX_INSTRUCTIONS: u64 = 128_000_000;
+/// Upper bound for explicitly budgeted native fixed-grid research runs.
+#[cfg(not(target_arch = "wasm32"))]
+pub const MAX_RESEARCH_WORK: u64 = 4_000_000_000;
 
 /// Number of intervals to cover a duration, shortening the last step. Decimal
 /// grid specifications can divide one ulp above an integer.
@@ -318,7 +321,43 @@ impl Experiment {
     /// Run for model TOTAL. XPPAUT floors TOTAL/abs(DT) with a 0.1-step
     /// allowance and advances whole NOUT groups. The achieved time may differ
     /// from the requested endpoint. Maps count iterations and use unit steps.
-    pub fn run(&self, mut settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
+    pub fn run(&self, settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
+        self.run_duration(settings, cancelled, MAX_INSTRUCTIONS)
+    }
+
+    /// Run an ordinary fixed-grid model with an explicit instruction budget.
+    /// Step, memory, output and cancellation limits remain independently enforced.
+    /// With `steps=None`, derive the exact historical output grid from TOTAL.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn run_with_work_limit(
+        &self,
+        settings: Settings,
+        steps: Option<usize>,
+        cancelled: &AtomicBool,
+        limit: u64,
+    ) -> Result<RunOutcome, Error> {
+        if !(1..=MAX_RESEARCH_WORK).contains(&limit) {
+            return Err(Error::new(format!(
+                "work limit must be 1..={MAX_RESEARCH_WORK}"
+            )));
+        }
+        if self.model.dynamics() != crate::Dynamics::Ordinary || settings.method == Method::Qualrk {
+            return Err(Error::new(
+                "an explicit work limit requires ordinary fixed-grid dynamics",
+            ));
+        }
+        match steps {
+            Some(n) => self.run_count(settings, n, cancelled, limit),
+            None => self.run_duration(settings, cancelled, limit),
+        }
+    }
+
+    fn run_duration(
+        &self,
+        mut settings: Settings,
+        cancelled: &AtomicBool,
+        limit: u64,
+    ) -> Result<RunOutcome, Error> {
         self.validate_settings(settings)?;
         if settings.method == Method::Qualrk {
             settings.nout = 1;
@@ -337,7 +376,7 @@ impl Experiment {
             .checked_mul(settings.nout)
             .ok_or_else(|| Error::new("output grid exceeds step limit"))?;
         let requested_end = settings.t0 + settings.total.copysign(settings.dt);
-        self.run_grid(settings, steps, requested_end, cancelled)
+        self.run_grid(settings, steps, requested_end, cancelled, limit)
     }
 
     /// Run exactly this many DT intervals. QUALRK may subdivide each interval.
@@ -345,9 +384,19 @@ impl Experiment {
     /// grid and absolute TRANS threshold, including when time runs backwards.
     pub fn run_steps(
         &self,
+        settings: Settings,
+        steps: usize,
+        cancelled: &AtomicBool,
+    ) -> Result<RunOutcome, Error> {
+        self.run_count(settings, steps, cancelled, MAX_INSTRUCTIONS)
+    }
+
+    fn run_count(
+        &self,
         mut settings: Settings,
         steps: usize,
         cancelled: &AtomicBool,
+        limit: u64,
     ) -> Result<RunOutcome, Error> {
         self.validate_settings(settings)?;
         if settings.method == Method::Qualrk {
@@ -358,7 +407,13 @@ impl Experiment {
         } else {
             settings.dt
         };
-        self.run_grid(settings, steps, settings.t0 + dt * steps as f64, cancelled)
+        self.run_grid(
+            settings,
+            steps,
+            settings.t0 + dt * steps as f64,
+            cancelled,
+            limit,
+        )
     }
 
     /// Let native hosts retain the requested grid up to the existing shared
@@ -406,6 +461,7 @@ impl Experiment {
         steps: usize,
         requested_end: f64,
         cancelled: &AtomicBool,
+        limit: u64,
     ) -> Result<RunOutcome, Error> {
         let n = self.initials.len();
         let a = self.model.auxiliaries().len();
@@ -439,8 +495,13 @@ impl Experiment {
                 })
             + ((grid_rows + 1) as u64)
                 * (self.model.instructions_per_aux as u64 + if a > 0 { history_cost } else { 0 });
-        if capacity > MAX_OUTPUT_VALUES / (n + a + 1) || work > MAX_INSTRUCTIONS {
-            return Err(Error::new("integration exceeds output or work limit"));
+        if capacity > MAX_OUTPUT_VALUES / (n + a + 1) {
+            return Err(Error::new(
+                "integration exceeds output or work limit (output values)",
+            ));
+        }
+        if work > limit {
+            return Err(Error::new(format!("integration exceeds output or work limit (estimated {work} work units, limit {limit})")));
         }
         let mut result = RunOutcome {
             trajectory: Trajectory {

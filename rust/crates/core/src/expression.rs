@@ -20,6 +20,7 @@ pub(crate) enum Op {
     Wiener(usize),
     Reaction(usize),
     Table(usize),
+    Network(usize, usize),
     Delayed(usize, Lag),
     Call(usize, usize),
     JumpIfZero(usize),
@@ -137,6 +138,7 @@ pub(crate) struct Symbols<'a> {
     pub wiener: &'a [String],
     pub reaction: Option<(&'a str, usize)>,
     pub tables: &'a [String],
+    pub networks: &'a [(String, usize, usize)],
 }
 
 fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
@@ -395,6 +397,13 @@ impl Compiler<'_> {
                         self.position += 1;
                         self.expect(b')')?;
                         Op::Delayed(i, lag)
+                    } else if let Some(&(_, offset, n)) =
+                        self.symbols.networks.iter().find(|(s, _, _)| s == name)
+                    {
+                        self.expect(b'(')?;
+                        self.expression(0, depth + 1, true)?;
+                        self.expect(b')')?;
+                        Op::Network(offset, n)
                     } else if let Some(i) = self.symbols.wiener.iter().position(|v| v == name) {
                         Op::Wiener(i)
                     } else if let Some((_, count)) =
@@ -586,6 +595,7 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
 pub(crate) struct Workspace {
     registers: Vec<f64>,
     pub external: Vec<f64>,
+    networks: Vec<f64>,
     pub fixed: [f64; crate::model::MAX_FIXED],
     stack: [f64; MAX_TOKENS],
 }
@@ -595,11 +605,15 @@ pub(crate) struct Summary {
     pub cost: usize,
     pub fixed_mask: FixedRefs,
     pub time: bool,
+    pub network: bool,
     depth: usize,
 }
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FixedRefs([u64; crate::model::MAX_FIXED / 64]);
 impl FixedRefs {
+    pub fn contains(self, i: usize) -> bool {
+        self.0[i / 64] & (1 << (i % 64)) != 0
+    }
     pub fn insert(&mut self, i: usize) {
         self.0[i / 64] |= 1 << (i % 64);
     }
@@ -628,10 +642,12 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
                 result.cost += child.cost;
                 result.fixed_mask.extend(child.fixed_mask);
                 result.time |= child.time;
+                result.network |= child.network;
                 result.depth = result.depth.max(child.depth + 1);
             }
             Op::Fixed(i) => result.fixed_mask.insert(i),
             Op::Time => result.time = true,
+            Op::Network(_, _) => result.network = true,
             _ => {}
         }
     }
@@ -682,6 +698,7 @@ impl Default for Workspace {
         Self {
             registers: Vec::new(),
             external: Vec::new(),
+            networks: Vec::new(),
             fixed: [0.; crate::model::MAX_FIXED],
             stack: [0.; MAX_TOKENS],
         }
@@ -715,13 +732,45 @@ impl Workspace {
             functions,
             fixed: &self.fixed,
             external: &self.external,
+            networks: &self.networks,
             tables,
         }
         .eval(program, &[], &mut self.stack)
     }
+    pub(crate) fn update_networks(
+        &mut self,
+        model: &crate::Model,
+        time: f64,
+        state: &[f64],
+        bindings: crate::model::Bindings<'_>,
+    ) -> Result<(), Error> {
+        self.networks.resize(model.network_values, 0.);
+        let context = Context {
+            time,
+            state,
+            parameters: bindings.parameters,
+            functions: &model.functions,
+            fixed: &self.fixed,
+            external: &self.external,
+            networks: &[],
+            tables: bindings.tables,
+        };
+        let mut output = self.networks.as_mut_slice();
+        for network in &model.networks {
+            let (rows, rest) = output.split_at_mut(network.n);
+            network
+                .evaluate(state, &self.fixed, bindings.tables, rows, |f, args| {
+                    context.eval(&model.functions[f], &args, &mut self.stack)
+                })
+                .ok_or_else(|| Error::new(format!("nonfinite direct convolution at t={time}")))?;
+            output = rest;
+        }
+        Ok(())
+    }
 }
 
 struct Context<'a> {
+    networks: &'a [f64],
     tables: &'a [crate::resources::Table],
     external: &'a [f64],
     time: f64,
@@ -744,6 +793,18 @@ impl Context<'_> {
                 Op::State(i) => self.state[i],
                 Op::Parameter(i) => self.parameters[i],
                 Op::Argument(i) => args[i],
+                Op::Network(offset, n) => {
+                    len -= 1;
+                    let index = stack[len].trunc();
+                    if index < i32::MIN as f64 || index > i32::MAX as f64 {
+                        return None;
+                    }
+                    if index < 0. || index >= n as f64 {
+                        0.
+                    } else {
+                        *self.networks.get(offset + index as usize)?
+                    }
+                }
                 Op::Table(i) => {
                     len -= 1;
                     self.tables.get(i)?.sample(stack[len])

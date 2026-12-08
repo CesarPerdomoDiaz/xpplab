@@ -19,7 +19,8 @@ from language_inventory import FOLDERS, examine
 from original_sources import cycle_iv_results, original_sources
 
 
-def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, historical=False):
+def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, historical=False,
+           research_work=None):
     """Run each family through its real entry point, including RNG/history initialization."""
     dt = dt or (1.0 if meta["method"] == "discrete" else min(1 / 128, 2.**math.floor(math.log2(abs(meta["dt"])))))
     options = {} if full else dict(dt=dt, total=steps * dt, nout=1, trans=0)
@@ -28,6 +29,8 @@ def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, 
         arguments.extend(["--storage", "grow"])
     if historical:
         arguments.extend(["--event-mode", "xppaut8"])
+    if research_work is not None:
+        arguments.extend(["--research-work", str(research_work)])
     with xpplab.load(path, engine_library=engine) as model:
         names = [name.lower() for name in model.columns]
         if names != ["t", *meta["states"], *meta["auxiliaries"]]:
@@ -55,6 +58,8 @@ def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, 
         result["native_storage_policy"] = "grow"
     if historical:
         result["event_mode"] = "xppaut8"
+    if research_work is not None:
+        result.update(native_work_limit=diagnostic["work_limit"], work_units_per_rhs=diagnostic["work_units_per_rhs"])
     if diagnostic.get("message"):
         result["native_message"] = diagnostic["message"]
     if native.shape != reference.shape or not len(native):
@@ -92,6 +97,11 @@ def one(rust, engine, path):
         except Exception as exc:
             result[key] = dict(classification="execution-error", diagnostic=str(exc))
     default = result["source_defaults"]
+    if default.get("classification") == "native-refusal" and "work units" in default.get("diagnostic", ""):
+        try:
+            result["full_duration_with_work_budget"] = paired(rust, engine, path, meta, full=True, research_work=2_000_000_000)
+        except Exception as exc:
+            result["full_duration_with_work_budget"] = dict(classification="execution-error", diagnostic=str(exc))
     if meta["dynamics"] == "hybrid" and default.get("classification") == "completed-different-samples":
         try:
             result["historical_crossings"] = paired(rust, engine, path, meta, full=True, historical=True)
@@ -158,7 +168,7 @@ def main():
             all_records = list(pool.map(independently, files))
     records = all_records[:len(original)]
     totals = {key:dict(Counter(r[key]["classification"] for r in records if key in r))
-              for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings")}
+              for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings", "full_duration_with_work_budget")}
     receipt = dict(platform=platform.platform(), binary_sha256=dict(rust=sha(args.rust), engine=sha(args.engine)),
                    order_of_pairs=["C engine", "native Rust"], counts=totals, sources=records,
                    contributed_sources=all_records[len(original):])

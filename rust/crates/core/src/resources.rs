@@ -30,6 +30,9 @@ struct Formula {
     parameters: BTreeSet<usize>,
 }
 impl Table {
+    pub(crate) fn samples(&self) -> &[f64] {
+        &self.y
+    }
     pub fn sample(&self, x: f64) -> f64 {
         let last = self.y.len() - 1;
         let slot = ((x - self.lo) / self.dx).trunc();
@@ -124,7 +127,7 @@ impl Table {
                     Op::Parameter(i) => {deps.insert(i);}
                     Op::Call(i,_) if visited.insert(i) => {pending.push(&functions[i]);}
                     Op::State(_) | Op::Fixed(_) | Op::Wiener(_) | Op::Reaction(_) |
-                    Op::Delayed(_,_) | Op::Table(_) => return Err(Error::new("table formulas require deterministic functions of the grid coordinate and parameters")),
+                    Op::Delayed(_,_) | Op::Table(_) | Op::Network(_,_) => return Err(Error::new("table formulas require deterministic functions of the grid coordinate and parameters")),
                     _ => {}
                 }
             }

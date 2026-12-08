@@ -1,3 +1,4 @@
+mod network;
 use crate::expression::{compile, reserved, Lag, Op, Symbols, Workspace};
 use crate::{finite_literal, Error};
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,6 +104,8 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) networks: Vec<network::Network>,
+    pub(crate) network_values: usize,
     pub(crate) register_plan: Option<crate::expression::compiled::RegisterPlan>,
     dynamics: Dynamics,
     pub(crate) seed: u32,
@@ -196,6 +199,7 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    networks: Vec<network::Declaration>,
     seed: Option<u32>,
     events: Vec<EventText>,
     noise: Vec<String>,
@@ -231,6 +235,7 @@ impl Builder {
     fn unique_name(&self, text: &str) -> Result<String, Error> {
         let key = name(text)?;
         if self.states.contains(&key)
+            || self.networks.iter().any(|d| d.name == key)
             || self.noise.contains(&key)
             || self.reaction.as_ref().is_some_and(|(n, _, _)| n == &key)
             || self.table_names.contains(&key)
@@ -425,11 +430,24 @@ impl Builder {
                         .split_once('=')
                         .ok_or_else(|| Error::new("expected special name=gill(0,rates)"))?;
                     let target = self.unique_name(target.trim())?;
+                    let call = call.trim();
+                    if call.starts_with("conv(") || call.starts_with("fconv(") {
+                        if self.networks.len() >= 16 {
+                            return Err(Error::new("direct convolution count limit exceeded"));
+                        }
+                        self.networks
+                            .push(network::Declaration::parse(target, call, line)?);
+                        return Ok(());
+                    }
                     let args = call
                         .trim()
                         .strip_prefix("gill(")
                         .and_then(|s| s.strip_suffix(')'))
-                        .ok_or_else(|| Error::new("only direct Gillespie special is supported"))?;
+                        .ok_or_else(|| {
+                            Error::new(
+                                "supported special operators are direct conv, fconv and Gillespie",
+                            )
+                        })?;
                     let (method, rates) = args
                         .split_once(',')
                         .ok_or_else(|| Error::new("expected direct method and propensities"))?;
@@ -759,7 +777,18 @@ impl Model {
         let mut definitions: Vec<_> = builder.fixed_names.into_iter().zip(builder.fixed).collect();
         definitions.sort_by_key(|(name, _)| !builder.derived.contains(name));
         (builder.fixed_names, builder.fixed) = definitions.into_iter().unzip();
+        let mut network_values = 0;
+        let network_names = builder
+            .networks
+            .iter()
+            .map(|d| {
+                let start = network_values;
+                network_values += d.n;
+                (d.name.clone(), start, d.n)
+            })
+            .collect::<Vec<_>>();
         let symbols = Symbols {
+            networks: &network_names,
             states: &builder.states,
             parameters: &builder.parameters,
             fixed: &builder.fixed_names,
@@ -870,6 +899,7 @@ impl Model {
                         | Op::Wiener(_)
                         | Op::Delayed(_, _)
                         | Op::Reaction(_)
+                        | Op::Network(_, _)
                 )
             }) {
                 return Err(Error::new(
@@ -934,6 +964,24 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        let networks = builder
+            .networks
+            .iter()
+            .map(|d| {
+                d.bind(&symbols, &builder.tables, &summary)
+                    .map_err(|e| e.at(d.line))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if !networks.is_empty() {
+            if dynamics != Dynamics::Ordinary {
+                return Err(Error::new(
+                    "direct convolution is qualified for ordinary dynamics",
+                ));
+            }
+            if fixed.iter().chain(&aux).any(|p| cost(p).network) {
+                return Err(Error::new("fixed and auxiliary network lookups depend on historical cached outputs and are unsupported"));
+            }
+        }
         for table in &mut builder.tables {
             table.bind(&symbols, &functions, &summary, &builder.parameter_values)?;
         }
@@ -975,8 +1023,12 @@ impl Model {
             }
             fixed_cost += s.cost;
         }
-        let instructions_per_rhs =
-            fixed_cost + equations.iter().map(|p| cost(p).cost).sum::<usize>();
+        let network_cost = networks
+            .iter()
+            .fold(0usize, |total, n| total.saturating_add(n.cost));
+        let instructions_per_rhs = (fixed_cost
+            + equations.iter().map(|p| cost(p).cost).sum::<usize>())
+        .saturating_add(network_cost);
         let source_cost = fixed_cost
             + propensities.iter().map(|p| cost(p).cost).sum::<usize>()
             + events
@@ -999,10 +1051,14 @@ impl Model {
                 "one compiled evaluation exceeds the expression work limit",
             ));
         }
-        let uses_time = equations.iter().any(|program| {
-            let summary = cost(program);
-            summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
-        });
+        let network_uses_time = networks
+            .iter()
+            .any(|n| n.uses_time(&summary, time_dependent_fixed));
+        let uses_time = network_uses_time
+            || equations.iter().any(|program| {
+                let summary = cost(program);
+                summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
+            });
         if builder.settings.method == Method::Qualrk {
             // XPPAUT numerics.c set_method forces NJMP=1 for QUALRK,
             // independently of the order of the source option assignments.
@@ -1013,6 +1069,8 @@ impl Model {
             ));
         }
         let model = Self {
+            networks,
+            network_values,
             dynamics,
             register_plan: None,
             noise_count: builder.noise.len(),
@@ -1192,6 +1250,9 @@ impl Model {
             }
         }
         self.fixed_at(time, state, bindings, work)?;
+        if !aux && !self.networks.is_empty() {
+            work.update_networks(self, time, state, bindings)?;
+        }
         for ((target, code), name) in out.iter_mut().zip(exprs).zip(names) {
             *target = self
                 .scalar(code, time, state, bindings, work)
@@ -1232,6 +1293,11 @@ impl Model {
     }
     pub fn settings(&self) -> Settings {
         self.settings
+    }
+    /// Conservative instruction cost for one RHS, including fixed quantities,
+    /// bounded reductions and user functions (both arms of conditionals).
+    pub fn rhs_work_units(&self) -> usize {
+        self.instructions_per_rhs
     }
     /// Recognized plot metadata, preserved separately from numerical options.
     pub fn plot_options(&self) -> &BTreeMap<String, String> {

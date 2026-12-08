@@ -138,6 +138,11 @@ impl Builder<'_> {
 
 impl RegisterPlan {
     pub(crate) fn build(model: &Model) -> Result<Self, Error> {
+        if !model.networks.is_empty() {
+            return Err(Error::new(
+                "direct convolution requires the stack evaluator",
+            ));
+        }
         if model.dynamics() != Dynamics::Ordinary {
             return Err(Error::new(
                 "register evaluator requires ordinary deterministic equations",

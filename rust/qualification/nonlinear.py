@@ -56,8 +56,8 @@ def spectra(cli, temp):
     return cases
 
 
-def phases(cli):
-    inputs = json.loads((ROOT/"rust/qualification/cycle-iv-periodic.json").read_text())
+def phases(cli, periodic):
+    inputs = json.loads(periodic.read_text())
     out = {}
     fixtures = [
         ("lambda_omega", ROOT/"tests/models/lambda_omega.ode", [1.,0.], 2*np.pi/1.5, ["x","y"], {"w":1.5}),
@@ -141,9 +141,10 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cli",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--periodic",type=Path,default=ROOT/"rust/qualification/cycle-iv-periodic.json")
     a=p.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         result=dict(schema=1,rust_cli_sha256=sha(a.cli),c_engine_sha256=sha(xs.find_engine_library()),
-                    numpy=np.__version__,scipy=scipy.__version__,spectra=spectra(a.cli.resolve(),Path(temp)),phase=phases(a.cli.resolve()))
+                    numpy=np.__version__,scipy=scipy.__version__,spectra=spectra(a.cli.resolve(),Path(temp)),phase=phases(a.cli.resolve(),a.periodic))
     a.out.write_text(json.dumps(result,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("Wrote",a.out)

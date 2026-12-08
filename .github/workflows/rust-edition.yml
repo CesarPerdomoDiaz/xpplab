@@ -100,6 +100,15 @@ jobs:
           python rust/qualification/adaptive.py "$cli"
           python rust/qualification/cycle3_analysis.py --cli "$cli" --engine "$engine" --report build/cycle3-analysis.json
           python rust/qualification/cycle3_studies.py --cli "$cli" --engine "$engine" --library "$PWD/rust/target/release/libxpplab_native.so" --report build/cycle3-studies.json
+      - if: runner.os == 'Linux'
+        name: Check shooting, Floquet modes, Hopf branches, finite-time spectra and phase response
+        shell: bash
+        run: |
+          export XPPLAB_ENGINE="$PWD/build/c/engine/libxppe.so"
+          export PYTHONPATH="$PWD/python/src"
+          cli="$PWD/rust/target/release/xpplab-rs"
+          python rust/qualification/periodic.py --cli "$cli" --out build/cycle4-periodic.json
+          python rust/qualification/nonlinear.py --periodic build/cycle4-periodic.json --cli "$cli" --out build/cycle4-nonlinear.json
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |
@@ -150,6 +159,8 @@ jobs:
             build/cycle3-source-scenarios.json
             build/cycle3-analysis.json
             build/cycle3-studies.json
+            build/cycle4-periodic.json
+            build/cycle4-nonlinear.json
           if-no-files-found: error
       - if: runner.os == 'Linux'
         name: Measure allocations on the qualified decay trajectory

@@ -95,6 +95,13 @@ pub struct Compiled {
 }
 
 impl Compiled {
+    fn provenance(&self) -> String {
+        format!(
+            r#""backend":"rust","source_sha256":"{}","dependencies":{{{}}}"#,
+            self.fingerprint, self.dependency_json
+        )
+    }
+
     pub fn load(source: &str, mode: u32, resources: &str) -> Result<Self, String> {
         let m = Arc::new(
             match mode {
@@ -356,8 +363,8 @@ pub fn execute(
                 .map(|row| format!("[{}]", numbers(row)))
                 .collect::<Vec<_>>()
                 .join(",");
-            Ok(Reply::json(format!("{{\"backend\":\"rust\",\"state\":[{}],\"iterations\":{},\"residual\":{},\"jacobian\":[{jac}],\"eigenvalues\":[{eig}],\"stability\":\"{}\"}}",
-                numbers(&eq.state),eq.iterations,eq.residual,eq.stability)))
+            Ok(Reply::json(format!("{{{},\"state\":[{}],\"iterations\":{},\"residual\":{},\"jacobian\":[{jac}],\"eigenvalues\":[{eig}],\"stability\":\"{}\"}}",
+                model.provenance(),numbers(&eq.state),eq.iterations,eq.residual,eq.stability)))
         }
         4 => {
             let sys = analysis::control::linearize(
@@ -386,8 +393,8 @@ pub fn execute(
                 .as_deref()
                 .map_or_else(|| "null".into(), |v| format!("[{}]", numbers(v)));
             Ok(Reply::json(format!(
-                r#"{{"backend":"rust","source_sha256":"{}","a":{},"b":[{}],"output_index":{},"controllability_rank":{},"observability_rank":{},"steady_sensitivity":{},"modes":[{}]}}"#,
-                model.fingerprint,
+                r#"{{{},"a":{},"b":[{}],"output_index":{},"controllability_rank":{},"observability_rank":{},"steady_sensitivity":{},"modes":[{}]}}"#,
+                model.provenance(),
                 matrix(&sys.a),
                 numbers(&sys.b),
                 sys.output,
@@ -429,8 +436,10 @@ pub fn execute(
                 .collect::<Vec<_>>()
                 .join(",");
             Ok(Reply::json(format!(
-                r#"{{"backend":"rust","source_sha256":"{}","points":[{}],"special":[{}]}}"#,
-                model.fingerprint, points, special
+                r#"{{{},"points":[{}],"special":[{}]}}"#,
+                model.provenance(),
+                points,
+                special
             )))
         }
         6 => {
@@ -439,8 +448,8 @@ pub fn execute(
             let dual = analysis::dual::jacobian(&exp, time, exp.initial_values())
                 .map_err(|e| e.to_string())?;
             Ok(Reply::json(format!(
-                r#"{{"source_sha256":"{}","automatic":{},"finite_difference":{}}}"#,
-                model.fingerprint,
+                r#"{{{},"automatic":{},"finite_difference":{}}}"#,
+                model.provenance(),
                 matrix(&dual),
                 matrix(&finite)
             )))

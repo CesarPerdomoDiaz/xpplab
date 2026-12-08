@@ -13,6 +13,8 @@ uint64_t xpr_model(const uint8_t *source, size_t length);
 /* Mode 0 has no resources. Mode 1 supplies UTF-8 name/content pairs, both NUL
    terminated. Mode 2 explicitly authorizes one UTF-8 model-resource directory. */
 uint64_t xpr_model_resources(const uint8_t *source,size_t length,uint32_t mode,const uint8_t *resources,size_t size);
+/* Independently releasable handle to the same compiled source and resource snapshot. */
+uint64_t xpr_retain_model(uint64_t model);
 /* Each request retains the compiled model independently, starts from its
    declared parameters and ICs, and may be run exactly once. */
 uint64_t xpr_prepare(uint64_t model);

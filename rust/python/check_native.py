@@ -13,7 +13,11 @@ def main():
     left, right = lib.xpr_prepare(model), lib.xpr_prepare(model)
     assert left and right and left != right
     assert lib.xpr_prepare(left) == 0
+    twin = lib.xpr_retain_model(model)
+    assert twin and twin != model and lib.xpr_retain_model(left) == 0
     assert lib.xpr_release(model) == 1 and lib.xpr_release(model) == 0
+    assert lib.xpr_status(twin) == 0 and lib.xpr_release(twin) == 1
+    assert lib.xpr_retain_model(twin) == 0
     assert lib.xpr_prepare(model) == 0 and lib.xpr_status(model) == -2
     assert lib.xpr_cancel(left) == 1 and lib.xpr_call(left, 2, None, 0) == 1
     n = lib.xpr_copy(left, 0, None, 0)

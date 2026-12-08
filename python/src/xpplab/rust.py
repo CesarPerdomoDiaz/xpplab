@@ -26,6 +26,10 @@ class RustEquilibrium(Equilibrium):
         self.residual = data["residual"]
         self.iterations = data["iterations"]
         self.stability = data["stability"]
+        self.backend = data["backend"]
+        self.transport = data["transport"]
+        self.source_sha256 = data["source_sha256"]
+        self.dependencies = dict(data["dependencies"])
 
     @property
     def stable(self):
@@ -100,7 +104,7 @@ class RustModel:
         self.path = self._source
         return self
 
-    def _start(self, source, transport, library, executable, resources, resource_dir):
+    def _start(self, source, transport, library, executable, resources, resource_dir, compiled=None):
         self.transport = transport if transport is not None else ("cli" if executable else "native")
         if self.transport not in ("native", "cli"):
             raise ValueError("Rust transport must be 'native' or 'cli'")
@@ -124,7 +128,7 @@ class RustModel:
             self._source.write_bytes(source)
             if self.transport == "native":
                 from ._rust_native import Native
-                self._native = Native(source, library, resources, resource_dir)
+                self._native = compiled.retain() if compiled is not None else Native(source, library, resources, resource_dir)
                 info = self._native.info
             else:
                 info = self._json("inspect", [], E.ERR_LOAD)
@@ -144,7 +148,7 @@ class RustModel:
             if "seed" in info:
                 self._settings["SEED"] = info["seed"]
             self.dynamics = info.get("dynamics", "ordinary")
-            self.dependencies = info.get("dependencies", {})
+            self.dependencies = dict(info.get("dependencies", {}))
             self._overridden = set()
             self._sets = info.get("sets", {})
             self.sets = list(self._sets)
@@ -154,6 +158,22 @@ class RustModel:
                 self._native.close()
             self._folder.cleanup()
             raise
+
+    def fork(self):
+        """Create an independent experiment with the same overrides and compiled native model."""
+        with self._lock:
+            self._require_open()
+            child = type(self).__new__(type(self))
+            child.path = self.path
+            child._start(self._source.read_bytes(), self.transport, None,
+                         getattr(self, "_exe", None), None, None, self._native)
+            if self.path == self._source:
+                child.path = child._source
+            child._parameters = self._parameters.copy()
+            child._initial = self._initial.copy()
+            child._settings = self._settings.copy()
+            child._overridden = self._overridden.copy()
+            return child
 
     @property
     def name(self):
@@ -267,14 +287,7 @@ class RustModel:
     def equilibrium(self, guess=None, *, set_initial=False, tol=1e-10):
         """Find one local equilibrium of a supported autonomous continuous model."""
         with self._lock:
-            self._require_open()
-            initial = self._initial.copy()
-            for name, value in (guess or {}).items():
-                key = name.strip().upper()
-                if key not in initial:
-                    raise KeyError(name)
-                initial[key] = _finite(value)
-            data = self._json("equilibrium", ["--tol", repr(_finite(tol)), *self._args(initial)], E.ERR_NUMERIC)
+            data = self._science("equilibrium", ["--tol", repr(_finite(tol))], guess)
             eq = RustEquilibrium(self.variables, data)
             if set_initial:
                 self._initial.update(eq.values)
@@ -290,9 +303,10 @@ class RustModel:
                     raise KeyError(name)
                 initial[key] = _finite(value)
             report = self._json(command, [*options, *self._args(initial)], E.ERR_NUMERIC)
-            if report.get("source_sha256") != self.source_sha256:
-                raise E.EngineError("Rust analysis source fingerprint mismatch", E.ERR_STATE)
-            report.update(backend="rust", transport=self.transport, dependencies=self.dependencies.copy())
+            if (report.get("source_sha256") != self.source_sha256 or report.get("backend") != "rust"
+                    or report.get("dependencies") != self.dependencies):
+                raise E.EngineError("Rust analysis has inconsistent backend, source or dependency provenance", E.ERR_STATE)
+            report["transport"] = self.transport
             return report
 
     def linearization_report(self, input, output=None, *, at=None):

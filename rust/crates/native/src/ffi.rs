@@ -58,6 +58,14 @@ pub unsafe extern "C" fn xpr_model_resources(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn xpr_retain_model(model: u64) -> u64 {
+    boundary(0, || match store::get(model).as_deref() {
+        Some(Object::Model(m)) => store::insert(Object::Model(m.clone())),
+        _ => 0,
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn xpr_prepare(model: u64) -> u64 {
     boundary(0, || match store::get(model).as_deref() {
         Some(Object::Model(m)) => store::insert(Object::Request(Request {

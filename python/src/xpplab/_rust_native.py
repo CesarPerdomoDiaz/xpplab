@@ -27,6 +27,7 @@ def load_library(path=None):
             "model": (C.c_uint64, (C.c_void_p, C.c_size_t)),
             "model_resources": (C.c_uint64, (C.c_void_p,C.c_size_t,C.c_uint32,C.c_void_p,C.c_size_t)),
             "prepare": (C.c_uint64, (C.c_uint64,)),
+            "retain_model": (C.c_uint64, (C.c_uint64,)),
             "call": (C.c_int32, (C.c_uint64, C.c_uint32, C.c_void_p, C.c_size_t)),
             "status": (C.c_int32, (C.c_uint64,)),
             "cancel": (C.c_int32, (C.c_uint64,)),
@@ -78,6 +79,16 @@ class Native:
         except BaseException:
             self.close()
             raise
+
+    def retain(self):
+        child = type(self).__new__(type(self))
+        child.lib = self.lib
+        child.handle = self.lib.xpr_retain_model(self.handle)
+        if not child.handle:
+            raise E.EngineError("Could not retain the compiled Rust model", E.ERR_STATE)
+        child.close = weakref.finalize(child, child.lib.xpr_release, child.handle)
+        child.info = self.info
+        return child
 
     def metadata(self, handle):
         length = self.lib.xpr_copy(handle, 0, None, 0)

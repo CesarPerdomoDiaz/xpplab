@@ -1,5 +1,6 @@
 """Compare persistent and process scientific reports and replay MCP results."""
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import tempfile
@@ -34,6 +35,27 @@ def main():
     with xs.Model.from_text("#include coeff.ode\nx'=k\ndone", backend="rust", resources={"coeff.ode": inc}) as m:
         assert m.dependencies == {"coeff.ode":hashlib.sha256(inc.encode()).hexdigest()}
         np.testing.assert_array_equal(m.rhs(), [3.])
+    with xs.Model.from_text("#include coeff.ode\nx'=k-x\n@ dt=.125,total=1\ndone", backend="rust",
+                            resources={"coeff.ode": inc}) as parent:
+        parent.set(k=4)
+        children = [parent.fork() for _ in range(4)]
+    try:
+        def experiment(pair):
+            i, child = pair
+            assert child.get("k") == 4.
+            child.set(k=i)
+            root = child.equilibrium()
+            assert root.dependencies == {"coeff.ode":hashlib.sha256(inc.encode()).hexdigest()}
+            assert root.transport == "native" and root.backend == "rust"
+            for report in [child.branch_report("k",.1,2), child.jacobian_report(), child.linearization_report("k")]:
+                assert report["dependencies"] == root.dependencies and report["source_sha256"] == root.source_sha256
+            return child.run()["x"][-1]
+        with ThreadPoolExecutor(4) as pool:
+            endpoints = list(pool.map(experiment, enumerate(children)))
+        np.testing.assert_allclose(endpoints, np.arange(4)*(1-np.exp(-1)), atol=3e-6)
+    finally:
+        for child in children:
+            child.close()
     with tempfile.TemporaryDirectory() as work, closing(Session(workdir=Path(work))) as session:
         hybrid = "x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone"
         for transport in ("native", "cli"):

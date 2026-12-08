@@ -15,6 +15,7 @@ pub mod delay;
 pub mod hybrid;
 mod model;
 pub mod periodic_report;
+pub mod scientific_report;
 mod qualrk;
 mod resources;
 mod simulation;

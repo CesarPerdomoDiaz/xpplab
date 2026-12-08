@@ -4,7 +4,7 @@ Cycle IV starts at `415926c6ec68436a40cfdd316ed201ece20193f6`. The C engine rema
 
 ## Reading the trajectory results
 
-On the measured Windows build, 115 of 206 sources match C on the short numerical grid. At full duration, 96 match every C observation using default settings. Ten more match when Rust uses `--storage grow`, and six match with the historical RK4 event convention. Two reproduce C’s bound-terminated prefixes. The 100-oscillator Kuramoto source matches on the short grid and exceeds the native work budget at its full horizon. Goodwin is a separate gallery case and matches all 10,001 C rows with growing storage. Each comparison includes time, state and auxiliary values at C’s binary32 storage precision. The other 91 original files have individual refusal records. [Full per-source results and settings](qualification/cycle-iv-source-corpus.json)
+On the measured Windows build, 115 of 206 sources match C on the short numerical grid. At full duration, 96 match every C observation using default settings. Ten more match when Rust uses `--storage grow`, and six match with the historical RK4 event convention. Two reproduce C’s bound-terminated prefixes. The 100-oscillator Kuramoto source matches on the short grid and exceeds the native work budget at its full horizon. Goodwin is a separate gallery case and matches all 10,001 C rows with growing storage. Each comparison includes time, state and auxiliary values at C’s binary32 storage precision. The other 91 original files have individual refusal records. The remaining distance to the 150-model research target is 35 models. [Full per-source results and settings](qualification/cycle-iv-source-corpus.json)
 
 The sigmoid in `bnn` and `wcbiwave` can have a representable value when its intermediate exponential exceeds binary64 range. The checked evaluator recognizes the inverse-logistic form. It preserves the ordinary evaluation order for finite exponentials and evaluates the tail using the reciprocal exponential beyond that range. The source `bnn` completes all 241 rows. The growing biological-wave solution in `wcbiwave` now reaches C’s bound, with 1,106 stored observations. Other invalid intermediate results retain their diagnostics. [Extreme-value tests](crates/core/tests/language.rs)
 
@@ -38,7 +38,7 @@ xpplab-rs run examples/classics/goodwin.ode --storage grow
 xpplab-rs section rust/fixtures/harmonic.ode --axis x --direction rising --total 25
 ```
 
-The standard interpreter and optional register evaluator preserve checked operations. Timing comparisons record model loading, warm scientific solves and observations for each implementation. Inspect the individual workload and compiler when interpreting a timing. [Four-engine timings and workloads](bench/cycle-iv.md)
+On the measured Windows workstation the optional checked register evaluator reduced median warm RK4 time by factors of 1.96–3.32 across five generated workloads, 2.39 for the physical prism and 1.47 for Goodwin. Generated C was fastest on the five generated systems. Compilation, process startup, memory and break-even measurements are reported separately. [Four-engine timings and workloads](bench/cycle-iv.md)
 
 ## Release and provenance
 

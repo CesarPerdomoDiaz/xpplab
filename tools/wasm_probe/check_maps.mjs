@@ -31,7 +31,7 @@ export async function checkMaps(page, panel, artifacts, browserName, setPalette)
     await total.fill("8");
     await dt.fill("0.25");
     await method.selectOption("cvode");
-    await model.selectOption({ label: "HÃ©non map" });
+    await model.selectOption({ label: "Hénon map" });
     assert.equal(await model.inputValue(), "henon");
     assert.equal(await iterations.inputValue(), "100");
     for (const control of [total, dt, method]) assert.equal(await control.isVisible(), false);
@@ -66,7 +66,7 @@ export async function checkMaps(page, panel, artifacts, browserName, setPalette)
         }
         return columns.reduce((count, filled, x) => count + (filled && !columns[x - 1] ? 1 : 0), 0);
     });
-    assert.ok(bands >= 4, `Expected separated HÃ©non points across the phase plot, found ${bands} blue bands`);
+    assert.ok(bands >= 4, `Expected separated Hénon points across the phase plot, found ${bands} blue bands`);
     const ode = await downloadText(page, exportOde);
     await fs.writeFile(path.join(artifacts, `${browserName}-henon-20.ode`), ode);
     for (const setting of ["total=20", "dt=1", "meth=discrete", "nout=1"]) {

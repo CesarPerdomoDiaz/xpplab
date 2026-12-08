@@ -50,9 +50,9 @@ sol = m.run()
 The command window answers "Integrated lecar.ode: 601 points to t = 30".
 
 How to read it. The model's file asks for a time of 30 in steps of 0.05,
-which is 600 steps and 601 stored points. From its start at `V` = âˆ’0.144
+which is 600 steps and 601 stored points. From its start at `V` = −0.144
 the membrane potential rises to 0.2283 at `t` = 4.7, one spike, and then
-falls to rest: `V` ends at âˆ’0.3825. With this little current (`iapp` =
+falls to rest: `V` ends at −0.3825. With this little current (`iapp` =
 0.05) the neuron fires once and stays quiet.
 
 ### More current, a longer time: repetitive firing
@@ -193,7 +193,7 @@ gives, bit for bit, for every example model that came with it.
 
 - Strogatz, S. H. (2015). *Nonlinear Dynamics and Chaos*, 2nd edition.
   Westview Press. Section 2.8 (solving equations on the computer).
-- Hairer, E., NÃ¸rsett, S. P. and Wanner, G. (1993). *Solving Ordinary
+- Hairer, E., Nørsett, S. P. and Wanner, G. (1993). *Solving Ordinary
   Differential Equations I: Nonstiff Problems*, 2nd edition. Springer.
 - Ermentrout, B. (2002). *Simulating, Analyzing, and Animating Dynamical
   Systems: A Guide to XPPAUT for Researchers and Students*. SIAM.

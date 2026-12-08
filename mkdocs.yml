@@ -154,6 +154,7 @@ nav:
       - Every command and action: reference/reference.md
       - Glossary: glossary.md
       - run: reference/run.md
+      - rust: reference/rust.md
       - continue: reference/continue.md
       - many: reference/many.md
       - bvp: reference/bvp.md

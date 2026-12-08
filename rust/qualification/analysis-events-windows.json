@@ -1,0 +1,64 @@
+{
+  "auto": {
+    "scalar": {
+      "rust_points": 86,
+      "auto_points": 205,
+      "max_branch_residual": 1.0845491171806998e-13,
+      "auto_lp_parameter": 1.6077723272731395e-11,
+      "max_parameter_difference_on_shared_x": 0.0006149106818105883,
+      "min_rust_parameter": 0.00046757748282114206,
+      "source_sha256": "618d5b5cff5208735fa620dddabedf318608f986ecc917b2fdc44b2e63c34d11"
+    },
+    "planar": {
+      "rust_points": 86,
+      "auto_points": 235,
+      "max_branch_residual": 4.537894365830297e-12,
+      "auto_lp_parameter": 2.630583773000853e-13,
+      "max_parameter_difference_on_shared_x": 0.00028591153041052607,
+      "min_rust_parameter": 2.905027238952996e-06,
+      "source_sha256": "56c9bd801accc68054964602d4e8d20c378956c0154cd3adb665aac7e3d285d7"
+    }
+  },
+  "gillespie": {
+    "constant/1": {
+      "rows": 33,
+      "columns": 4,
+      "binary32_sha256": "85b11ce95d15c675c4719a08c7ed9d8a4da689904dfe34c5d82e47152ef4918f"
+    },
+    "absorption/1": {
+      "rows": 5,
+      "columns": 5,
+      "binary32_sha256": "87c7236fd2897d3f76dbdb45420134b8ab4e8a0524d55b9e1109ef1c6f91251a"
+    },
+    "constant/17": {
+      "rows": 33,
+      "columns": 4,
+      "binary32_sha256": "b9bfdf31e31e9acbe2c5e2f38e1684ca97708f4cf583cdbb2f5760257833764f"
+    },
+    "absorption/17": {
+      "rows": 5,
+      "columns": 5,
+      "binary32_sha256": "9f543ba0990557fe0f0b534a473683ea764172f56043857985df495c18e88868"
+    },
+    "constant/37": {
+      "rows": 33,
+      "columns": 4,
+      "binary32_sha256": "2a38122152504ee2100af29a70b7803451e97c73d6fab85b11955073bee31b4c"
+    },
+    "absorption/37": {
+      "rows": 5,
+      "columns": 5,
+      "binary32_sha256": "e7190de74a56e5b2fb726cd2ee1b7ec0be9630d4cd452fea6cec156c48deca55"
+    },
+    "constant/91": {
+      "rows": 33,
+      "columns": 4,
+      "binary32_sha256": "1e9be076384ef1e6a32f824ff9d2c3cc299ef05c9adc7622f8632a6f43686376"
+    },
+    "absorption/91": {
+      "rows": 5,
+      "columns": 5,
+      "binary32_sha256": "1b521f60d929e689044b3490097b881bb422114ee5513b935fbe877c39a7f071"
+    }
+  }
+}

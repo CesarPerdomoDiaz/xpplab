@@ -1,0 +1,6 @@
+# Robertson kinetics. a+b+c is conserved.
+a'=-.04*a+1e4*b*c
+b'=.04*a-1e4*b*c-3e7*b*b
+c'=3e7*b*b
+init a=1,b=0,c=0
+done

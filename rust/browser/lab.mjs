@@ -1,92 +1,260 @@
 const byId = id => document.getElementById(id);
-let active = null, timer = null, rows = [], columns = [], downloadUrl = null;
+const examples = {
+    logistic: byId("source").value,
+    oscillator:
+        "par damp=0.2\nforce(q,p)=-q-damp*p\nx'=v\nv'=force(x,v)\naux energy=(x^2+v^2)/2\ninit x=1,v=0\ndone",
+    map: "par r=3.2\nx(t+1)=r*x*(1-x)\ninit x=0.2\n@ meth=discrete, dt=1, total=40\ndone",
+};
+let active = null, rows = [], columns = [], urls = [];
 
 function finish(message) {
-    active?.terminate();
-    active = null;
-    clearTimeout(timer);
+    if (active) {
+        clearTimeout(active.timer);
+        for (const w of active.workers) w.terminate();
+        active = null;
+    }
     byId("run").disabled = false;
     byId("cancel").disabled = true;
     byId("status").textContent = message;
 }
-
 function clearResult() {
     byId("result").hidden = true;
     rows = [];
     columns = [];
-    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-    downloadUrl = null;
-    byId("download").removeAttribute("href");
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls = [];
+    for (const id of ["download", "experiment"]) byId(id).removeAttribute("href");
+    byId("measurement").textContent = "";
 }
-
+function download(id, text, type) {
+    const url = URL.createObjectURL(new Blob([text], {type}));
+    urls.push(url);
+    byId(id).href = url;
+}
 function draw() {
     if (!rows.length) return;
-    const i = Number(byId("state").value);
+    const i = Number(byId("state").value), axis = byId("axis").value;
+    const cobweb = axis === "cobweb", j = cobweb ? i : Number(axis);
+    let points;
+    if (cobweb) {
+        points = [[rows[0][i], rows[0][i]]];
+        for (let k = 1; k < rows.length; k++)
+            points.push([rows[k - 1][i], rows[k][i]], [rows[k][i], rows[k][i]]);
+    } else
+        points = rows.map(r => [r[j], r[i]]);
     const canvas = byId("plot"), ratio = devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     canvas.width = Math.round(w * ratio);
     canvas.height = Math.round(h * ratio);
     const ctx = canvas.getContext("2d");
     ctx.scale(ratio, ratio);
-    const values = rows.map(row => row[i]), lo = Math.min(...values), hi = Math.max(...values);
-    const t0 = rows[0][0], t1 = rows.at(-1)[0], left = 58, right = w - 12, top = 16, bottom = h - 36;
-    ctx.strokeStyle = "#99afab";
-    ctx.beginPath(); ctx.moveTo(left, top); ctx.lineTo(left, bottom); ctx.lineTo(right, bottom); ctx.stroke();
-    ctx.font = "12px system-ui"; ctx.fillStyle = "#27443f"; ctx.textAlign = "right";
-    ctx.fillText(hi.toPrecision(4), left - 5, hi === lo ? (top + bottom) / 2 : top + 5);
-    if (lo !== hi) ctx.fillText(lo.toPrecision(4), left - 5, bottom);
-    ctx.fillText(t1.toPrecision(4), right, bottom + 16); ctx.textAlign = "left";
-    ctx.fillText(t0.toPrecision(4), left, bottom + 16); ctx.textAlign = "center"; ctx.fillText("Time", (left + right) / 2, h - 2);
-    ctx.strokeStyle = "#086f63"; ctx.lineWidth = 2; ctx.beginPath();
-    function fraction(value, low, high) {
-        if (low === high) return .5;
-        const width = high - low;
-        if (Number.isFinite(width)) return (value - low) / width;
-        return (value / 2 - low / 2) / (high / 2 - low / 2);
+    const extent = index => [Math.min(...points.map(p => p[index])), Math.max(...points.map(p => p[index]))];
+    const [xmin, xmax] = extent(0), [ymin, ymax] = extent(1);
+    const left = 65, right = w - 15, top = 16, bottom = h - 38;
+    function fraction(v, lo, hi) {
+        if (lo === hi) return .5;
+        return Number.isFinite(hi - lo) ? (v - lo) / (hi - lo) : (v / 2 - lo / 2) / (hi / 2 - lo / 2);
     }
-    rows.forEach(([t], j) => {
-        const x = left + fraction(t, t0, t1) * (right - left);
-        const y = bottom - fraction(values[j], lo, hi) * (bottom - top);
-        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
+    const px = x => left + fraction(x, xmin, xmax) * (right - left);
+    const py = y => bottom - fraction(y, ymin, ymax) * (bottom - top);
+    ctx.strokeStyle = "#99afab";
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left, bottom);
+    ctx.lineTo(right, bottom);
     ctx.stroke();
-    const summary = `${columns[i]} at time ${t1.toPrecision(6)} = ${values.at(-1).toPrecision(8)}.`;
+    ctx.fillStyle = "#27443f";
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "right";
+    ctx.fillText(ymax.toPrecision(4), left - 5, top + 6);
+    ctx.fillText(ymin.toPrecision(4), left - 5, bottom);
+    ctx.fillText(xmax.toPrecision(4), right, bottom + 16);
+    ctx.textAlign = "left";
+    ctx.fillText(xmin.toPrecision(4), left, bottom + 16);
+    ctx.textAlign = "center";
+    ctx.fillText(cobweb ? columns[i] + "(n)" : columns[j], (left + right) / 2, h - 2);
+    if (cobweb) {
+        ctx.beginPath();
+        ctx.moveTo(px(xmin), py(xmin));
+        ctx.lineTo(px(xmax), py(xmax));
+        ctx.stroke();
+    }
+    ctx.strokeStyle = "#086f63";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    points.forEach(([x, y], k) => k ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y)));
+    ctx.stroke();
+    const last = rows.at(-1),
+          summary = columns[i] + " at time " + last[0].toPrecision(6) + " = " + last[i].toPrecision(8) + ".";
     byId("endpoint").textContent = summary;
-    canvas.setAttribute("aria-label", `Time series of ${columns[i]}. ${summary}`);
+    canvas.setAttribute(
+        "aria-label", (cobweb ? "Cobweb" : columns[i] + " versus " + columns[j]) + ". " + summary);
 }
-
+function request(session, url, inputs) {
+    return new Promise((resolve, reject) => {
+        const start = performance.now(), w = new Worker(url, {type: "module"});
+        session.workers.add(w);
+        w.onerror = e => reject(Error(e.message || "Worker failed."));
+        w.onmessage = ({data}) => {
+            w.terminate();
+            session.workers.delete(w);
+            if (data.error)
+                reject(Error(data.error));
+            else
+                resolve({...data, workerMs: performance.now() - start});
+        };
+        w.postMessage(inputs);
+    });
+}
+function parseCSV(csv) {
+    const [header, ...data] = csv.trimEnd().split("\n");
+    return {names: header.split(","), values: data.map(line => line.split(",").map(Number))};
+}
+function compare(left, right, rounded = false) {
+    if (left.length !== right.length || !left.length) throw Error("The observation counts differ.");
+    let maxAbsolute = 0, storageMismatches = 0;
+    for (let i = 0; i < left.length; i++) {
+        if (left[i].length !== right[i].length) throw Error("The output widths differ.");
+        for (let j = 0; j < left[i].length; j++) {
+            const a = left[i][j], b = right[i][j];
+            if (!Number.isFinite(a) || !Number.isFinite(b)) throw Error("A comparison value is nonfinite.");
+            if (j === 0 &&
+                (rounded ? Math.fround(a) !== b : Math.abs(a - b) > 1e-10 * Math.max(1, Math.abs(a))))
+                throw Error("The sample times differ.");
+            maxAbsolute = Math.max(maxAbsolute, Math.abs(a - b));
+            if (rounded && Math.fround(a) !== b) storageMismatches++;
+        }
+    }
+    return {maxAbsolute, storageMismatches};
+}
 const form = document.querySelector("form");
 form.addEventListener("input", () => {
     clearResult();
     finish("Ready.");
 });
-form.addEventListener("submit", event => {
-    event.preventDefault();
+byId("example").onchange = () => {
+    const choice = byId("example").value;
+    byId("source").value = examples[choice];
+    byId("method").value = "source";
+    byId("dt").value = choice === "map" ? "1" : "0.01";
+    byId("steps").value = choice === "map" ? "40" : "200";
+    byId("parameters").value = "";
+};
+form.addEventListener("submit", async e => {
+    e.preventDefault();
     if (active) return;
     clearResult();
-    const source = byId("source").value, dt = byId("dt").valueAsNumber, steps = byId("steps").valueAsNumber;
-    if (new TextEncoder().encode(source).length > 16384) return finish("Source exceeds 16 KiB.");
-    const worker = new Worker("./worker.mjs", { type: "module" });
-    active = worker;
-    byId("run").disabled = true; byId("cancel").disabled = false;
-    byId("status").textContent = "Integrating…";
-    timer = setTimeout(() => finish("The simulation reached its 10-second time limit."), 10000);
-    worker.onerror = event => { if (active === worker) finish(event.message || "Worker failed."); };
-    worker.onmessage = ({ data }) => {
-        if (active !== worker) return;
-        if (data.error) return finish(data.error);
-        const [header, ...records] = data.csv.trimEnd().split("\n");
-        rows = records.map(line => line.split(",").map(Number));
-        columns = header.split(",");
-        byId("state").replaceChildren(...columns.slice(1).map((name, i) => new Option(name, String(i + 1))));
-        downloadUrl = URL.createObjectURL(new Blob([data.csv], { type: "text/csv" }));
-        byId("download").href = downloadUrl;
-        byId("result").hidden = false;
-        draw();
-        finish(`${rows.length} samples · ${data.rhsEvaluations} equation evaluations.`);
+    const input = {
+        source: byId("source").value,
+        dt: byId("dt").valueAsNumber,
+        steps: byId("steps").valueAsNumber,
+        method: byId("method").value,
+        parameters: byId("parameters").value.trim(),
+        analysis: byId("analysis").value
     };
-    worker.postMessage({ source, dt, steps });
+    if (new TextEncoder().encode(input.source).length > 16384) return finish("Source exceeds 16 KiB.");
+    const session = {
+        workers: new Set(),
+        timer: setTimeout(() => finish("The experiment reached its 10-second time limit."), 10000)
+    };
+    active = session;
+    byId("run").disabled = true;
+    byId("cancel").disabled = false;
+    byId("status").textContent = "Computing…";
+    try {
+        const native = await request(session, "./worker.mjs", input);
+        if (active !== session) return;
+        let measurement = "", observations = null, comparison = null;
+        if (native.equilibrium) {
+            const eq = native.equilibrium;
+            measurement = "State (" + eq.state.join(", ") + ") · " + eq.stability + " · residual " +
+                eq.residual.toExponential(3) + " · " + eq.iterations + " Newton iterations.";
+            byId("trajectory").textContent = "Local equilibrium";
+            byId("endpoint").textContent = "Eigenvalues (real, imaginary) " +
+                eq.eigenvalues.map(p => "(" + p.join(", ") + ")").join(", ") + ".";
+        } else {
+            observations = parseCSV(native.csv);
+            if (input.analysis === "compare") {
+                if (input.parameters || !["rk4", "discrete"].includes(native.method))
+                    throw Error(
+                        "The C comparison accepts RK4 or maps. Enter parameter values in the shared model source.");
+                const cref = await request(session, "../lab/assets/worker.mjs", {
+                    model: "custom",
+                    source: input.source,
+                    method: "rungekutta",
+                    iterations: String(input.steps),
+                    dt: String(input.dt),
+                    total: String(input.dt * input.steps)
+                });
+                if (active !== session) return;
+                const cNames = cref.names.map(n => n.toLowerCase());
+                if (cNames[0] === "t") cNames[0] = "time";
+                if (cNames.join(",") !== observations.names.join(","))
+                    throw Error("Output column names differ.");
+                comparison = {
+                    ...compare(
+                        observations.values,
+                        Array.from(cref.columns[0], (_, i) => cref.columns.map(c => c[i])), true),
+                    cWorkerMs: cref.workerMs,
+                    rustWorkerMs: native.workerMs
+                };
+                measurement = "Maximum absolute difference " + comparison.maxAbsolute.toExponential(3) +
+                    " · " + comparison.storageMismatches +
+                    " cells differ at C storage precision · worker round trips Rust " +
+                    native.workerMs.toFixed(1) + " ms, C " + cref.workerMs.toFixed(1) + " ms.";
+            } else if (input.analysis === "refinement") {
+                if (["bs32","discrete"].includes(native.method) || input.steps > 4000)
+                    throw Error("Refinement requires a fixed-step continuous method and at most 4000 coarse steps.");
+                const fine = await request(
+                    session, "./worker.mjs", {...input, dt: input.dt / 2, steps: 2 * input.steps});
+                if (active !== session) return;
+                const values = parseCSV(fine.csv).values;
+                comparison = compare(observations.values, values.filter((_, i) => i % 2 === 0));
+                measurement = "Maximum change after halving the time step " +
+                    comparison.maxAbsolute.toExponential(3) + ".";
+            }
+            rows = observations.values;
+            columns = observations.names;
+            if (!rows.length) throw Error("No observations were stored for these settings.");
+            byId("trajectory").textContent = "Trajectory";
+            byId("state").replaceChildren(...columns.slice(1).map((n, i) => new Option(n, String(i + 1))));
+            byId("axis").replaceChildren(...columns.map((n, i) => new Option(n, String(i))));
+            if (native.method === "discrete" && columns.length === 2 && rows.length === input.steps + 1) {
+                byId("axis").add(new Option("Cobweb", "cobweb"));
+                byId("axis").value = "cobweb";
+            }
+            download("download", native.csv, "text/csv");
+        }
+        for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium;
+        byId("measurement").textContent = measurement;
+        download(
+            "experiment",
+            JSON.stringify(
+                {
+                    schema: 2,
+                    backend: "rust",
+                    ...input,
+                    effectiveMethod: native.method,
+                    rhsEvaluations: native.rhsEvaluations,
+                    computationMs: native.computationMs,
+                    observations,
+                    equilibrium: native.equilibrium,
+                    comparison
+                },
+                null, 2),
+            "application/json");
+        byId("result").hidden = false;
+        if (observations) draw();
+        finish(
+            observations ? rows.length + " samples · " + native.rhsEvaluations + " equation evaluations." :
+                           "Equilibrium search completed.");
+    } catch (error) {
+        if (active === session) {
+            clearResult();
+            finish(error.message);
+        }
+    }
 });
 byId("cancel").onclick = () => finish("Cancelled.");
-byId("state").onchange = draw;
+byId("state").onchange = byId("axis").onchange = draw;
 window.addEventListener("resize", draw);

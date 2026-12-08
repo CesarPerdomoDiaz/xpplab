@@ -1,0 +1,7 @@
+# Quarter-turn map and auxiliary from tools/wasm_probe/check_maps.mjs.
+x(t+1)=y
+y(t+1)=-x
+init x=1,y=0
+aux weighted=x+2*y
+@ meth=discrete,total=8000,maxstor=8100
+done

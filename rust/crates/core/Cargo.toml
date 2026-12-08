@@ -12,3 +12,7 @@ path = "src/lib.rs"
 [[example]]
 name = "native-bench"
 path = "../../bench/native.rs"
+
+[[example]]
+name = "scientific-bench"
+path = "../../bench/scientific.rs"

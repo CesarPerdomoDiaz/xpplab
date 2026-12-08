@@ -1,4 +1,5 @@
 /* Main menu, toolbar and status bar. */
+#include "rust_experiment.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -85,6 +86,8 @@ void ui_menu_bar(App *a) {
   }
   if (igBeginMenu("Run", true)) {
     draw_menu(a, "Run");
+    if (igMenuItem_Bool("Rust experiment…", NULL, false, a->model_ok))
+      app_command(a, "rust open");
     igEndMenu();
   }
   if (igBeginMenu("View", true)) {

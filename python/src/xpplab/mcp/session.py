@@ -37,7 +37,7 @@ import numpy as np
 from .. import _engine as E
 from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
-from ..model import METHODS, Model, SweepError
+from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
 from .diagnose import diagnose, lint
 
@@ -269,7 +269,8 @@ class _Entry:
 
     @property
     def load_code(self) -> str:
-        return f"m = xs.load({self.path.as_posix()!r})"
+        selection = ", backend='rust'" if self.model.backend == "rust" else ""
+        return f"m = xs.load({self.path.as_posix()!r}{selection})"
 
 
 class Session:
@@ -279,7 +280,7 @@ class Session:
                  cwd: str | os.PathLike | None = None):
         self.cwd = Path(cwd or os.getcwd()).resolve()
         self._workdir = Path(workdir).resolve() if workdir else None
-        self._models: OrderedDict[str, _Entry] = OrderedDict()
+        self._models: OrderedDict[tuple, _Entry] = OrderedDict()
         self._lock = threading.RLock()
 
     # -- files ------------------------------------------------------------------
@@ -325,7 +326,7 @@ class Session:
 
     # -- models -----------------------------------------------------------------
 
-    def _resolve(self, model: str) -> tuple[Path, str]:
+    def _resolve(self, model: str, backend="c") -> tuple[Path, str]:
         if not isinstance(model, str) or not model.strip():
             raise ToolError("model is empty: pass a path to an .ode file, the "
                             "name of an example (see find_examples), or the "
@@ -333,10 +334,11 @@ class Session:
         if "\n" in model:
             text = model if model.endswith("\n") else model + "\n"
             digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
-            path = self.workdir / "models" / f"model-{digest}.ode"
+            prefix = "rust-model" if backend == "rust" else "model"
+            path = self.workdir / "models" / f"{prefix}-{digest}.ode"
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding="latin-1", errors="replace")
+                path.write_text(text, encoding="utf-8" if backend == "rust" else "latin-1", errors="replace")
             return path, "text"
         p = Path(model.strip()).expanduser()
         if not p.is_absolute():
@@ -366,22 +368,24 @@ class Session:
                    + ". Call check_model for the details.")
             raise _LoadError(msg, report, tail) from None
 
-    def _entry(self, model: str, *, fresh: bool = False) -> tuple[_Entry, list[str]]:
-        path, origin = self._resolve(model)
+    def _entry(self, model: str, *, fresh: bool = False, backend="c") -> tuple[_Entry, list[str]]:
+        if backend not in ("c", "rust"):
+            raise ToolError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
+        path, origin = self._resolve(model, backend)
         data = path.read_bytes()
         digest = hashlib.sha1(data).hexdigest()
-        key = os.path.normcase(str(path))
+        key = (backend, os.path.normcase(str(path)))
         notes = []
         old = self._models.get(key)
         if not fresh and old is not None and old.digest == digest:
             self._models.move_to_end(key)
             return old, notes
-        m = self._load(path)
+        m = self._load(path) if backend == "c" else load(path, backend="rust")
         entry = _Entry(
             model=m, path=path, digest=digest,
-            text=data.decode("latin-1"), origin=origin,
+            text=data.decode("utf-8" if backend == "rust" else "latin-1"), origin=origin,
             defaults={n: m.get(n) for n in list(m.parameters) + m.variables},
-            options=m.options, auto_defaults=m.auto.settings)
+            options=m.options, auto_defaults=m.auto.settings if backend == "c" else {})
         if fresh:  # caller owns this engine, including its random-number stream
             return entry, notes
         if old is not None:
@@ -454,7 +458,7 @@ class Session:
         names = list(entry.defaults)
         saved = {n: m.get(n) for n in names}
         saved_opts = m.options
-        saved_auto = m.auto.settings
+        saved_auto = m.auto.settings if m.backend == "c" else {}
         try:
             self._apply(entry, values, parameter_set)
             if settings:
@@ -472,7 +476,7 @@ class Session:
             back = {k: v for k, v in saved_opts.items() if now.get(k) != v}
             if back:
                 m.set(**back)
-            now = m.auto.settings
+            now = m.auto.settings if saved_auto else {}
             back = {k: v for k, v in saved_auto.items() if now.get(k) != v}
             if back:
                 m.auto.set(**back)
@@ -542,9 +546,9 @@ class Session:
         return out
 
     @_guarded
-    def describe_model(self, model: str) -> dict:
+    def describe_model(self, model: str, backend="c") -> dict:
         """Variables with initial values, parameters with defaults, options."""
-        entry, notes = self._entry(model)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
         var = {v: _r(entry.defaults[v]) for v in m.variables}
         par = {p: _r(entry.defaults[p]) for p in m.parameters}
@@ -557,7 +561,8 @@ class Session:
                "description": describe_file(entry.path),
                "initial_conditions": _cap(var), "parameters": _cap(par),
                "auxiliary": aux, "parameter_sets": m.sets, "options": opts,
-               "auto_settings": {k: _r(entry.auto_defaults[k]) for k in AUTO_MAIN},
+               "backend": backend,
+               "auto_settings": {k: _r(entry.auto_defaults[k]) for k in AUTO_MAIN if k in entry.auto_defaults},
                "python": self._snippet(entry, None, None,
                                        "m.parameters, m.initial_conditions, m.options")}
         if notes:
@@ -633,12 +638,20 @@ class Session:
     @_guarded
     def simulate(self, model: str, values: dict | None = None,
                  parameter_set: str | None = None,
-                 columns: list[str] | None = None, points: int = 0) -> dict:
+                 columns: list[str] | None = None, points: int = 0, backend="c") -> dict:
         """Integrate once; summary statistics, a CSV file, optional arrays."""
-        entry, notes = self._entry(model)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
         with self._using(entry, values, parameter_set):
-            sol = m.run()
+            try:
+                sol = m.run()
+            except E.EngineError as error:
+                partial = getattr(error, "trajectory", None)
+                if backend == "rust" and partial is not None:
+                    csv = self._write_csv(entry, "partial-run", {k: partial[k] for k in partial.columns})
+                    raise ToolError(f"{error}. Retained {len(partial)} samples in {csv}",
+                                    error.diagnostics) from error
+                raise
             discrete = m.get("METH") == "discrete"
         cols = [c for c in sol.columns if c != "T"]
         if columns:
@@ -647,7 +660,7 @@ class Session:
                 raise ToolError(f"no column {missing[0]!r}; the columns are "
                                 f"{', '.join(cols)}")
             cols = [next(k for k in sol.columns if _key(k) == _key(c)) for c in columns]
-        out = {"model": entry.name, **_run_summary(sol, cols)}
+        out = {"model": entry.name, "backend": backend, **_run_summary(sol, cols)}
         out["termination"] = (sol.diagnostics["status"] if sol.diagnostics else
                               "bound" if sol.failure else "event" if sol.event else "unavailable")
         if sol.failure:
@@ -740,9 +753,9 @@ class Session:
     @_guarded
     def equilibria(self, model: str, values: dict | None = None,
                    parameter_set: str | None = None,
-                   guesses: list[dict] | None = None) -> dict:
+                   guesses: list[dict] | None = None, backend="c") -> dict:
         """Newton's method from the initial conditions and from each guess."""
-        entry, notes = self._entry(model)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
         found, failures = [], []
         with self._using(entry, values, parameter_set):
@@ -769,7 +782,7 @@ class Session:
                     continue
                 found.append((vec, eq, origin))
         eqs = [_equilibrium_json(eq, origin) for _, eq, origin in found]
-        out = {"model": entry.name, "equilibria": eqs}
+        out = {"model": entry.name, "backend": backend, "equilibria": eqs}
         if failures:
             out["failed"] = failures
         if not eqs:
@@ -1956,12 +1969,15 @@ def _equilibrium_json(eq, origin) -> dict:
     order = np.argsort(-ev.real)
     shown = ev[order][:8]
     out = {"values": {k: _r(v, 8) for k, v in list(eq.values.items())[:60]},
-           "stable": bool(eq.stable), "kind": eq.kind,
+           "stable": None if eq.stable is None else bool(eq.stable), "kind": eq.kind,
            "eigenvalues": [[_r(z.real), _r(z.imag)] for z in shown],
            "from": origin}
     if len(ev) > len(shown):
         out["eigenvalues_note"] = (f"the {len(shown)} with the largest real parts "
                                    f"of {len(ev)}; {eq.unstable_count} unstable")
+    if hasattr(eq, "stability"):
+        out.update(stability=eq.stability, residual=eq.residual, iterations=eq.iterations,
+                   jacobian=eq.jacobian.tolist())
     if eq.discrete:
         out["note"] = "a map: stable when every |eigenvalue| < 1"
     return out

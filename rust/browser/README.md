@@ -1,6 +1,6 @@
 # Rust Edition browser experiment
 
-The worker loads the Rust `xpplab-core` parser, expression evaluator and fixed-step RK4 integrator into a fresh WebAssembly instance per run. Edit the logistic model or enter another model in the supported deterministic subset. The time step and step count come from the form. The CSV includes the initial point and every completed step, in binary64 round-trip decimal notation.
+The browser loads the Rust model compiler and numerical core into a fresh bounded WebAssembly worker. Source-defined fixed-step methods, explicit Euler, modified Euler, RK4, simultaneous discrete maps and adaptive BS3(2) have separate controls. Auxiliary columns, parameter overrides, phase plots, cobwebs, local equilibria, step refinement and experiment JSON share this execution path. Eligible RK4 models and maps can also run through the existing C worker for a measured comparison. The C worker must be available at `../lab/assets/worker.mjs`, as on the published development site. Standalone Rust workers run independently.
 
 From the `rust` workspace, install the pinned toolchain's WebAssembly standard library and build the module.
 
@@ -11,7 +11,7 @@ python -c "from shutil import copyfile; copyfile('target/wasm32-unknown-unknown/
 python -m http.server --bind 127.0.0.1 --directory browser 8765
 ```
 
-Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
+Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters, 16 columns including time and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
 
 ## Verification
 
@@ -24,7 +24,7 @@ The smoke check runs the compiled module in Node and verifies the analytic logis
 
 Pass the existing C lab's built `lab/assets` directory as the second argument to the browser check to compare both workers at every sample of two logistic runs. The test requires all C output cells to match the Rust output rounded to the C storage precision. Set `BROWSER_BENCH_TRIALS=15` to time each worker after the numerical comparisons. This measures a full worker request from creation to receipt of the trajectory, including module loading, parsing, integration and output preparation. Rust returns CSV and C returns typed arrays.
 
-## Windows browser measurements
+## Cycle I Windows browser measurements
 
 Chrome 158.0.8127.89 ran the first-model lesson at step 0.01 to time 2 on Windows build 26300, AMD Ryzen 7 8840HS, 16 logical processors and 15.3 GiB usable RAM. The C module was the retained first-model browser acceptance build (952,310 bytes, SHA-256 `b7ec09f34cf2653b762087c07eac6e7c72f7c1c5b40cc4405e8b0ec296c3d3c6`). The binary identifies the tested reference. These measurements cover the logistic lesson and the specified browser.
 

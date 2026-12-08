@@ -1,0 +1,77 @@
+"""Verify the experimental desktop window, cancellation, exports and Python replay."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+import xpplab as xs
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--adjacent-runner", action="store_true",
+                        help="exercise the portable Windows package with system-only PATH")
+    args = parser.parse_args()
+    app = args.app.resolve(strict=True)
+    args.out.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="rust-desktop-", dir=args.out.resolve()))
+    env = os.environ.copy()
+    if args.adjacent_runner:
+        if os.name != "nt" or not app.with_name("xpplab-rs.exe").is_file():
+            parser.error("--adjacent-runner requires a Windows app with the Rust executable beside it")
+        for key in ("XPPLAB_RUST_CLI", "XPPLAB_ENGINE", "PYTHONPATH"):
+            env.pop(key, None)
+        system = Path(os.environ["SystemRoot"])
+        env["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
+    elif not env.get("XPPLAB_RUST_CLI"):
+        env["XPPLAB_RUST_CLI"] = str(Path(xs.__file__).parent / "_bin" /
+                                     ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs"))
+    tic = work / "oscillator.ode"
+    tic.write_text("par k=1\nx'=v\nv'=-k*x\ninit x=1,v=0\n"
+                   "@ meth=rungekutta,dt=.03125,total=2,maxstor=1000\ndone\n", encoding="ascii")
+
+    def desktop(source, commands, label):
+        argv = [app, source, "--screenshot", work / (label + ".png"), "--frames", "10",
+                "--log", work / (label + ".log"), "--no-serve", "--reset-layout"]
+        for cmd in commands:
+            argv += ["--then", cmd]
+        subprocess.run(argv, cwd=work, env=env, check=True, timeout=90)
+        assert (work / (label + ".png")).stat().st_size > 1000
+        log = (work / (label + ".log")).read_text(encoding="utf-8", errors="replace")
+        print(log[-2400:])
+        return log
+
+    log = desktop(tic, ["rust open", "rust set k=4", "rust set x=0.5", "rust run", "rust wait",
+                        "rust export run.csv", "script replay.py"], "completed")
+    assert '"status":"completed"' in log and '"executed_backend":"rust"' in log
+    expected = (work / "run.csv").read_bytes()
+    result = np.loadtxt(work / "run.csv", skiprows=1, delimiter=",")
+    assert result.shape == (65, 3)
+    np.testing.assert_allclose(result[:, 1], .5*np.cos(2*result[:, 0]), atol=3e-7)
+    np.testing.assert_allclose(result[:, 2], -np.sin(2*result[:, 0]), atol=6e-7)
+    script = (work / "replay.py").read_text(encoding="utf-8")
+    assert "backend='rust'" in script and hashlib.sha256(tic.read_bytes()).hexdigest() in script
+    (work / "run.csv").rename(work / "desktop.csv")
+    subprocess.run([sys.executable, work / "replay.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work / "run.csv").read_bytes() == expected
+
+    long = work / "long.ode"
+    long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"
+                    "@ meth=rungekutta,dt=.00001,total=.5,maxstor=50002\ndone\n", encoding="ascii")
+    log = desktop(long, ["rust open", "rust run", "rust cancel", "rust wait",
+                         "rust export cancelled.csv"], "cancelled")
+    assert '"status":"cancelled"' in log and not (work / "cancelled.csv").exists()
+    print(json.dumps({"directory": str(work), "rows": len(result),
+                      "replay_csv_sha256": hashlib.sha256(expected).hexdigest(),
+                      "cancellation": "observed"}))
+
+
+if __name__ == "__main__":
+    main()

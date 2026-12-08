@@ -1,14 +1,23 @@
 //! Experimental XPPAUT model subset with owned, double-precision RK4 execution.
 #![forbid(unsafe_code)]
 
+pub mod analysis;
 mod expression;
+mod fingerprint;
+pub mod gillespie;
+mod indices;
+pub use fingerprint::source_fingerprint;
+mod adaptive;
+pub mod delay;
+pub mod hybrid;
 mod model;
 mod simulation;
+pub use adaptive::{AdaptiveOptions, AdaptiveRun};
 
 use std::fmt;
 
-pub use model::{Model, Settings, MAX_SOURCE_BYTES};
-pub use simulation::{Experiment, Trajectory};
+pub use model::{Method, Model, Settings, MAX_SOURCE_BYTES};
+pub use simulation::{Experiment, RunOutcome, Termination, Trajectory};
 
 /// Parse errors carry the source line. Runtime errors describe the failed operation.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,9 +5,12 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::marker::PhantomData;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 const ARG_LIMIT: usize = 1024 * 1024;
 const FRAME_LIMIT: usize = 64 * 1024 * 1024;
@@ -17,6 +20,7 @@ pub enum Error {
     Engine { code: i32, message: String },
     Transport(io::Error),
     Adapter(String),
+    Interrupted { deadline: bool, retired: bool },
     Invalid(&'static str),
 }
 
@@ -25,6 +29,15 @@ impl fmt::Display for Error {
         match self {
             Self::Engine { code, message } => write!(f, "C engine {code}: {message}"),
             Self::Transport(error) => write!(f, "C worker: {error}"),
+            Self::Interrupted { deadline, retired } => write!(
+                f,
+                "{} (worker retired: {retired})",
+                if *deadline {
+                    "C worker deadline reached"
+                } else {
+                    "C worker cancelled"
+                }
+            ),
             Self::Adapter(message) => write!(f, "C adapter: {message}"),
             Self::Invalid(message) => f.write_str(message),
         }
@@ -141,6 +154,48 @@ impl Reply {
     }
 }
 
+#[derive(Debug)]
+pub struct RunInfo {
+    pub requested_end: f64,
+    pub solver_time: f64,
+    pub last_sample_time: Option<f64>,
+    pub status: i32,
+    pub event: i32,
+}
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        for _ in 0..128 {
+            let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir =
+                std::env::temp_dir().join(format!("xpplab-worker-{}-{seq}", std::process::id()));
+            match builder.create(&dir) {
+                Ok(()) => return Ok(Self(dir)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::Error::other(
+            "could not reserve an exclusive worker scratch directory",
+        ))
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // Only this parent-created root is removed, also after abnormal worker exit.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A private loaded engine and its single-threaded worker. The worker and
 /// library are trusted executable paths supplied by the embedding application.
 pub struct LegacyModel {
@@ -149,6 +204,7 @@ pub struct LegacyModel {
     output: ChildStdout,
     // Keep engine calls on the owning thread. Scientific snapshots can travel.
     _owner: PhantomData<Rc<()>>,
+    _scratch: Scratch,
 }
 
 impl LegacyModel {
@@ -170,7 +226,11 @@ impl LegacyModel {
             .parent()
             .ok_or(Error::Invalid("expected a model file"))?;
         let (library, model) = (utf8(&library)?, utf8(&model)?);
+        let scratch = Scratch::new()?;
         let mut child = Command::new(cwd.join(worker))
+            .env("TMPDIR", &scratch.0)
+            .env("TEMP", &scratch.0)
+            .env("TMP", &scratch.0)
             .current_dir(model_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -183,6 +243,7 @@ impl LegacyModel {
             input,
             output,
             _owner: PhantomData,
+            _scratch: scratch,
         };
         obj.request(b'O', &[&library, &model], |r| {
             if r.u32()? != 30 {
@@ -193,11 +254,13 @@ impl LegacyModel {
         Ok(obj)
     }
 
-    fn exchange(&mut self, op: u8, args: &[&[u8]]) -> Result<(i32, Reply)> {
-        let input = self
-            .input
-            .as_mut()
-            .ok_or(Error::Invalid("worker is closed"))?;
+    fn exchange(
+        input: &mut Option<ChildStdin>,
+        output: &mut ChildStdout,
+        op: u8,
+        args: &[&[u8]],
+    ) -> Result<(i32, Reply)> {
+        let input = input.as_mut().ok_or(Error::Invalid("worker is closed"))?;
         input.write_all(&[op, args.len() as u8])?;
         for bytes in args {
             input.write_all(&(bytes.len() as u32).to_le_bytes())?;
@@ -205,14 +268,14 @@ impl LegacyModel {
         }
         input.flush()?;
         let mut header = [0; 8];
-        self.output.read_exact(&mut header)?;
+        output.read_exact(&mut header)?;
         let status = i32::from_le_bytes(header[..4].try_into().unwrap());
         let len = u32::from_le_bytes(header[4..].try_into().unwrap()) as usize;
         if len > FRAME_LIMIT {
             return Err(Error::Invalid("oversized worker response"));
         }
         let mut data = vec![0; len];
-        self.output.read_exact(&mut data)?;
+        output.read_exact(&mut data)?;
         Ok((status, Reply { data, offset: 0 }))
     }
     fn request<T>(
@@ -224,7 +287,15 @@ impl LegacyModel {
         if args.len() > 3 || args.iter().any(|a| a.len() > ARG_LIMIT) {
             return Err(Error::Invalid("argument exceeds the adapter limit"));
         }
-        let (status, mut reply) = match self.exchange(op, args) {
+        let frame = Self::exchange(&mut self.input, &mut self.output, op, args);
+        self.decode_frame(frame, decode)
+    }
+    fn decode_frame<T>(
+        &mut self,
+        frame: Result<(i32, Reply)>,
+        decode: impl FnOnce(&mut Reply) -> Result<T>,
+    ) -> Result<T> {
+        let (status, mut reply) = match frame {
             Ok(reply) => reply,
             Err(error) => {
                 self.input.take();
@@ -291,21 +362,109 @@ impl LegacyModel {
         })
     }
     pub fn run(&mut self) -> Result<Run> {
-        self.request(b'R', &[], |r| {
-            let code = r.i32()?;
-            let why = r.text()?;
-            let termination = match code {
-                0 => Termination::Success,
-                -6 => Termination::NumericalFailure(why),
-                -7 => Termination::Bound(why),
-                _ => return Err(Error::Invalid("unrecognized integration status")),
-            };
-            let json = r.text()?;
-            Ok(Run {
-                trajectory: r.table()?,
-                termination,
-                diagnostics_json: (!json.is_empty()).then_some(json),
-            })
+        self.request(b'R', &[], Self::decode_run)
+    }
+
+    /// A cancelled or timed-out in-flight C call is stopped by killing and
+    /// reaping its process. Other model workers and previously copied data survive.
+    pub fn run_controlled(
+        &mut self,
+        cancel: &AtomicBool,
+        deadline: Option<Instant>,
+    ) -> Result<Run> {
+        let interruption = || {
+            if cancel.load(Ordering::Acquire) {
+                Some(false)
+            } else if deadline.is_some_and(|d| Instant::now() >= d) {
+                Some(true)
+            } else {
+                None
+            }
+        };
+        if let Some(deadline) = interruption() {
+            return Err(Error::Interrupted {
+                deadline,
+                retired: false,
+            });
+        }
+        let child = &mut self.child;
+        let input = &mut self.input;
+        let output = &mut self.output;
+        let frame = std::thread::scope(|scope| -> Result<_> {
+            let (done, wait) = mpsc::channel::<()>();
+            let watcher = std::thread::Builder::new()
+                .name("xpplab-worker-deadline".into())
+                .spawn_scoped(scope, move || -> io::Result<Option<bool>> {
+                    loop {
+                        let quantum = Duration::from_millis(5);
+                        let timeout = deadline.map_or(quantum, |d| {
+                            d.saturating_duration_since(Instant::now()).min(quantum)
+                        });
+                        match wait.recv_timeout(timeout) {
+                            Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
+                            Err(mpsc::RecvTimeoutError::Timeout) => (),
+                        }
+                        if let Some(reason) = interruption() {
+                            if child.try_wait()?.is_none() {
+                                child.kill()?;
+                                child.wait()?;
+                            }
+                            return Ok(Some(reason));
+                        }
+                    }
+                })?;
+            let frame = Self::exchange(input, output, b'R', &[]);
+            let _ = done.send(());
+            if let Some(deadline) = watcher
+                .join()
+                .map_err(|_| Error::Invalid("worker supervisor failed"))??
+            {
+                input.take();
+                return Err(Error::Interrupted {
+                    deadline,
+                    retired: true,
+                });
+            }
+            frame
+        });
+        if let Err(error @ Error::Interrupted { .. }) = frame {
+            return Err(error);
+        }
+        self.decode_frame(frame, Self::decode_run)
+    }
+
+    pub fn run_info(&mut self) -> Result<Option<RunInfo>> {
+        self.request(b'Q', &[], |r| {
+            if r.u32()? == 0 {
+                return Ok(None);
+            }
+            let requested_end = r.f64()?;
+            let solver_time = r.f64()?;
+            let last = r.f64()?;
+            Ok(Some(RunInfo {
+                requested_end,
+                solver_time,
+                last_sample_time: last.is_finite().then_some(last),
+                status: r.i32()?,
+                event: r.i32()?,
+            }))
+        })
+    }
+
+    fn decode_run(r: &mut Reply) -> Result<Run> {
+        let code = r.i32()?;
+        let why = r.text()?;
+        let termination = match code {
+            0 => Termination::Success,
+            -6 => Termination::NumericalFailure(why),
+            -7 => Termination::Bound(why),
+            _ => return Err(Error::Invalid("unrecognized integration status")),
+        };
+        let json = r.text()?;
+        Ok(Run {
+            trajectory: r.table()?,
+            termination,
+            diagnostics_json: (!json.is_empty()).then_some(json),
         })
     }
     pub fn histogram(&mut self, column: &str, bins: u32, lo: f64, hi: f64) -> Result<Table> {

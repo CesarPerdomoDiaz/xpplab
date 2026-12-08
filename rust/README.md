@@ -2,6 +2,10 @@
 
 An opt-in Cargo workspace for native XPPAUT experiments and process-isolated access to the existing C engine. Start with the [examples and measured results](../docs/development/rust-edition.md), [architecture and feature-parity matrix](architecture.md), [legacy ABI audit](legacy-ffi.md), [native benchmark](bench/README.md) and [browser lab](browser/README.md).
 
+## Current development handover
+
+Cycle II covers 65 of 206 original models, a shared result contract, additional fixed and adaptive methods, scalar and planar scientific analysis and experimental application routes. The model-by-model inventory and measured limits accompany the [Cycle II handover](cycle-ii.md), [public guide](../docs/development/rust-edition.md) and [integration record](https://github.com/CesarPerdomoDiaz/xpplab/pull/340).
+
 ## Reproduce the first cycle
 
 For code that needs either implementation, `xpplab-experiment` accepts one source snapshot and an explicit backend. Both return ordered state and parameter declarations and binary64 derivatives. The legacy backend verifies its parsed names and defaults against that snapshot. Trajectory consumers choose the backend-specific API so they can handle C's retained prefixes and storage precision. [Rust API example](crates/experiment/README.md)
@@ -53,7 +57,7 @@ The rebuilt Windows C reference passed all 1,457 Python tests with zero skips an
 
 The initial Rust revision passed the native C and Rust jobs on Linux, Windows and macOS. Its hosted browser job stopped during Playwright installation on Ubuntu 26.04. With the browser runner pinned to 24.04, revision `ddd8c90` passed the two-worker comparison in Chromium 145 and Firefox 146. Each browser matched all 804 cells at C storage precision. The separate Linux worker ASan/UBSan job also passed. Experimental CLI packages and a browser bundle are Actions artifacts. [Initial run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47888538041) · [Browser and native checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47890055975) · [Worker memory check](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/47890055966) · [Final checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/339/checks)
 
-### Next handover
+### Priorities recorded at the end of Cycle I
 
 1. Extend fixed and auxiliary expressions with topological ordering, cycle rejection, name resolution and output-column comparisons. Keep a single source grammar and explicit capability checks at each client.
 2. Add discrete maps with simultaneous old-state updates, fixed-point and two-cycle controls, before adding hybrid events. Use pre/post-reset values and physical crossing times for the latter.

@@ -2898,12 +2898,16 @@ static bool write_mat_table(App *a, const char *path, const Trajectory *t) {
 
 /* A table as CSV: a header of names, then rows of exact numbers. */
 bool app_write_table(App *a, const char *path, const Trajectory *t) {
+  if (app_is_mat(path)) return write_mat_table(a, path, t);
+  return app_write_csv_table(a, path, t, false);
+}
+
+bool app_write_csv_table(App *a, const char *path, const Trajectory *t, bool python_floats) {
   FILE *f;
   char num[40];
   int i, j;
-  if (app_is_mat(path)) return write_mat_table(a, path, t);
-  /* The toolbox worker and its Python replay use LF on every platform. */
-  f = app_fopen_utf8(path, t == &a->an.res && a->an.res_tool == AN_TOOLBOX ? "wb" : "w");
+  bool lf = python_floats || (t == &a->an.res && a->an.res_tool == AN_TOOLBOX);
+  f = app_fopen_utf8(path, lf ? "wb" : "w");
   if (!f) {
     app_log(a, "error: cannot write %s", path);
     return false;
@@ -2912,7 +2916,8 @@ bool app_write_table(App *a, const char *path, const Trajectory *t) {
   fputc('\n', f);
   for (i = 0; i < t->nrows; i++) {
     for (j = 0; j < t->ncols; j++) {
-      app_format_double(num, sizeof num, t->cols[j][i]);
+      if (python_floats) echo_num(t->cols[j][i], num, sizeof num);
+      else app_format_double(num, sizeof num, t->cols[j][i]);
       fprintf(f, "%s%s", j ? "," : "", num);
     }
     fputc('\n', f);

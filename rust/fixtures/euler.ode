@@ -1,0 +1,5 @@
+# Fixed-step oracle x_n=(1-2*h)^n.
+x'=-2*x
+init x=1
+@ meth=euler,total=1,dt=.0078125
+done

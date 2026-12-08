@@ -67,12 +67,22 @@ def model_files(directory):
 
 
 def exact(name, t, initial):
+    if name in {"euler", "heun"}:
+        z = -2 * DT
+        factor = 1 + z + (z*z/2 if name == "heun" else 0)
+        return (factor**np.rint(t/DT))[:,None]
+    if name == "rotation":
+        quadrants = np.asarray([[1,0],[0,-1],[-1,0],[0,1]])[t.astype(int) % 4]
+        return np.column_stack((quadrants, quadrants[:,0]+2*quadrants[:,1]))
     if name == "decay":
         return np.exp(-0.5*t)[:, None]*2
     if name == "logistic":
         return (3 / (1 + 11*np.exp(-1.5*t)))[:, None]
     if name == "driven":
         return (t**3 - t**2 + t)[:, None]
+    if name == "functions":
+        x = 3*np.exp(t)-t-2
+        return np.column_stack((x, x+t+1, t))
     if name == "harmonic":
         return np.column_stack((np.cos(t), -np.sin(t)))
     if name == "oscillator":
@@ -99,11 +109,24 @@ def qualify(rust, engine, stocks, path, tmp, *, dt=DT, steps=STEPS, analytic=Tru
     with xpplab.load(path, engine_library=engine) as legacy:
         states = names(legacy.variables)
         require(names(meta["states"]) == states, "state order")
+        columns = names(legacy.columns)
+        auxiliary = names(meta["auxiliaries"])
+        require(columns == ["t", *states, *auxiliary], "state and auxiliary output order")
+        method = meta["method"]
+        c_method = "rungekutta" if method == "rk4" else method
+        require(legacy.get("meth") == c_method, "effective source method")
         require(names(meta["parameters"]) == names(legacy.parameters), "parameter order")
         np.testing.assert_array_equal(meta["initial"], list(legacy.ics.values()))
         np.testing.assert_array_equal(meta["parameter_values"], list(legacy.parameters.values()))
         np.testing.assert_array_equal([meta["dt"], meta["total"], meta["t0"]],
                                       [legacy.get("dt"), legacy.get("total"), legacy.get("t0")])
+        for key in ["nout", "trans", "maxstor", "bound"]:
+            require(meta[key] == legacy.get(key), f"effective source option {key}")
+        if method == "discrete":
+            dt = 1.
+        elif not analytic:
+            # Keep short explicit-stability probes within the author's step size.
+            dt = min(dt, 2.**math.floor(math.log2(abs(meta["dt"]))))
         for offset in [0, 0.25]:
             initial = [v + offset for v in meta["initial"]]
             overrides = [s for name, value in zip(states, initial)
@@ -117,24 +140,27 @@ def qualify(rust, engine, stocks, path, tmp, *, dt=DT, steps=STEPS, analytic=Tru
             np.testing.assert_allclose(rhs["rhs"], legacy.rhs(initial, t=offset), rtol=2e-15, atol=1e-15)
             for name in varied:
                 legacy.parameters[name] = meta["parameter_values"][0]
-        sol = legacy.run(dt=dt, total=steps*dt)
+        sol = legacy.run(dt=dt, total=steps*dt, nout=1, trans=0)
         end = meta["t0"] + steps*dt
         require(sol.diagnostics["status"] == "completed" and sol.diagnostics["solver_time"] == end
-                and sol.diagnostics["method"] == "rungekutta", "C termination/settings")
-        cref = np.column_stack([sol.t, *[sol[s] for s in states]])
-    run = command([rust, "run", path, "--dt", str(dt), "--steps", str(steps)])
+                and sol.diagnostics["method"] == c_method, "C termination/settings")
+        cref = np.column_stack([sol.t, *[sol[s] for s in [*states, *auxiliary]]])
+    run = command([rust, "run", path, "--dt", str(dt), "--steps", str(steps), "--nout", "1", "--trans", "0"])
     diag = json.loads(run.stderr)
-    require(diag["method"] == "rk4" and diag["rhs_evaluations"] == 4*steps and
+    expected_rhs = {"rk4": 4, "euler": 1, "modeuler": 2, "discrete": 1}[method]
+    require(diag["status"] == "completed" and diag["method"] == method and
+            diag["achieved_time"] == end and diag["rhs_evaluations"] == expected_rhs*steps and
             diag["steps"] == steps and diag["rows"] == steps+1, "Rust step accounting")
     data = csv.reader(io.StringIO(run.stdout))
-    require(names(next(data)) == ["time", *states], "trajectory columns")
+    require(names(next(data)) == ["time", *states, *auxiliary], "trajectory columns")
     arr = np.array(list(data), dtype=np.float64)
-    require(arr.shape == cref.shape == (steps+1, len(states)+1), "trajectory dimensions")
+    require(arr.shape == cref.shape == (steps+1, len(columns)), "trajectory dimensions")
     require(np.isfinite(arr).all() and np.isfinite(cref).all(), "nonfinite trajectory")
     np.testing.assert_array_equal(arr[:, 0], meta["t0"] + np.arange(steps+1)*dt)
     # The C storage array is float even though the RK4 state and RHS are doubles.
     require(arr.astype("<f4").tobytes() == cref.astype("<f4").tobytes(), "stored binary32 mismatch")
     result = {"source_sha256": sha(path), "rows": len(arr), "states": len(states),
+              "auxiliaries": auxiliary, "method": method, "dt": dt,
               "binary32_identical": True, "max_abs_vs_C_stored": float(np.max(np.abs(arr-cref)))}
     analytical = exact(path.stem, arr[:, 0], arr[0, 1:]) if analytic else None
     if analytical is not None:
@@ -154,9 +180,9 @@ def qualify(rust, engine, stocks, path, tmp, *, dt=DT, steps=STEPS, analytic=Tru
 def shipped(rust, engine, tmp):
     """Keep accepted files as regressions; exercise newly accepted files automatically."""
     roots = {
-        "examples/classics": "brusselator duffing fitzhugh_nagumo hindmarsh_rose lorenz lotka_volterra oscillator pendulum repressilator rossler selkov sir toggle_switch vanderpol",
-        "engine/xppaut/ode": "ai bob greg linc phs rossler simplecube triple",
-        "engine/xppaut/tstauto": "pen phs2 phssimp simplefold tsthom",
+        "examples/classics": "brusselator chua duffing fitzhugh_nagumo heat henon hindmarsh_rose hodgkin_huxley kepler logistic_map lorenz lotka_volterra oscillator pendulum repressilator rossler selkov sir toggle_switch vanderpol",
+        "engine/xppaut/ode": "6x6 ai bnn bob borcol cobweb2 crazy doubpend ecofilip ev1 evelyn fhn fhn3d forcpend greg idoubpend lamprey linc lo lor2 lorenz2 nochaos phs ross-orbit rossler simplecube triple vanderpol vlsi wcstim",
+        "engine/xppaut/tstauto": "ab bob brper frcp lamom lamom2 lo pen phs2 phsmod phssimp pp2 simplefold tsthom wcbiwave",
     }
     results = {}
     for folder, baseline in roots.items():
@@ -192,7 +218,8 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         for path in model_files(Path(work)):
             try:
-                report["cases"][path.stem] = qualify(binaries["rust"], binaries["engine"], stocks, path, work)
+                report["cases"][path.stem] = qualify(binaries["rust"], binaries["engine"], stocks, path, work,
+                                                       steps=8000 if path.stem == "rotation" else STEPS)
             except Exception as exc:
                 raise RuntimeError(f"qualification failed for {path.name}") from exc
         if args.shipped:

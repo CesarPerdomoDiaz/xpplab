@@ -67,12 +67,16 @@ def workload(executable, model, mode, count, processes=1, threads=1):
         if any(len(line) < 3 or line[0] != "DONE" for line in lines):
             raise RuntimeError(f"{executable.name} failed running {mode}: {lines}")
         memory = [psutil.Process(p.pid).memory_info() for p in workers]
+        detailed = [psutil.Process(p.pid).memory_full_info() for p in workers]
         for p in workers:
             signal(p)
         if any(p.wait(timeout=30) != 0 for p in workers):
             raise RuntimeError(f"{executable.name} did not exit cleanly")
     sample = dict(wall_ms=wall_ms, worker_ms=max(float(line[1])*1000 for line in lines),
                   resident_bytes=sum(m.rss for m in memory))
+    if all(hasattr(m, "uss") for m in detailed):
+        sample["private_resident_bytes"] = sum(m.uss for m in detailed)
+        sample["nonprivate_resident_bytes"] = sum(max(0, m.rss-m.uss) for m in detailed)
     if all(hasattr(m, "peak_wset") for m in memory):
         sample["peak_bytes"] = sum(m.peak_wset for m in memory)
     return sample, [result for line in lines for result in line[2:]]

@@ -178,6 +178,8 @@ class Model(AnalysisMixin):
         [ODE file format](../manual/odefile.md).
     """
 
+    backend = "c"
+
     def __init__(self, path: str | os.PathLike, *, options: list[str] = (),
                  engine_library: str | None = None):
         self.path = Path(path).resolve()
@@ -242,6 +244,12 @@ class Model(AnalysisMixin):
             [new](../reference/new.md) in the command window;
             [`xs.load`][xpplab.load].
         """
+        backend = kw.pop("backend", "c")
+        if backend == "rust":
+            from .rust import RustModel
+            return RustModel.from_text(text, name, **kw)
+        if backend != "c":
+            raise ValueError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
         return cls._from_source_bytes(text.encode("utf-8"), name, **kw)
 
     @classmethod
@@ -2005,13 +2013,15 @@ class Model(AnalysisMixin):
             H.table(["parameter", "value"], params[:H.MAX_ROWS], len(params)))
 
 
-def load(path: str | os.PathLike, **kw) -> Model:
+def load(path: str | os.PathLike, *, backend="c", **kw):
     """Load an XPPAUT .ode file.
 
     Args:
         path: the .ode file. [`example`][xpplab.example] gives the path of a
             shipped example.
-        **kw: passed on to [`Model`][xpplab.Model]: ``options``,
+        backend: ``"c"`` (the default) or the experimental ``"rust"`` engine.
+        **kw: passed on to the selected backend. Rust accepts ``rust_executable``;
+            C accepts ``options``,
             ``engine_library``.
 
     Returns:
@@ -2034,6 +2044,11 @@ def load(path: str | os.PathLike, **kw) -> Model:
         [open](../reference/open.md) in the command window;
         [`Model.from_text`][xpplab.Model.from_text].
     """
+    if backend == "rust":
+        from .rust import RustModel
+        return RustModel(path, **kw)
+    if backend != "c":
+        raise ValueError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
     return Model(path, **kw)
 
 
@@ -2789,7 +2804,7 @@ class Equilibrium:
 
     def _repr_html_(self) -> str:
         from . import _html as H
-        label = "stable" if self.stable else "unstable"
+        label = "unresolved" if self.stable is None else ("stable" if self.stable else "unstable")
         rows = [[k, H.fmt(v)] for k, v in self.values.items()]
         evs = [[H.fmt(e.real), H.fmt(e.imag)] for e in self.eigenvalues]
         return H.block(f"Equilibrium: {label} ({self.kind})",

@@ -1,0 +1,320 @@
+"""Experimental Rust backend. Each transaction executes the versioned native CLI."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+
+import numpy as np
+
+from . import _engine as E
+from .model import Equilibrium, Trajectory, _NamedValues
+
+
+class RustEquilibrium(Equilibrium):
+    """Local Newton result, including the Rust Jacobian and convergence evidence."""
+
+    def __init__(self, names, data):
+        ev = np.asarray(data["eigenvalues"], dtype=float)
+        super().__init__(dict(zip(names, data["state"])), ev[:, 0] + 1j * ev[:, 1])
+        self.jacobian = np.asarray(data["jacobian"], dtype=float)
+        self.residual = data["residual"]
+        self.iterations = data["iterations"]
+        self.stability = data["stability"]
+
+    @property
+    def stable(self):
+        return None if self.stability == "nonhyperbolic_or_unresolved" else self.stability == "stable"
+
+    @property
+    def kind(self):
+        return self.stability if self.stable is None else super().kind
+
+
+def _executable(explicit):
+    name = "xpplab-rs.exe" if os.name == "nt" else "xpplab-rs"
+    override = explicit if explicit is not None else os.environ.get("XPPLAB_RUST_CLI")
+    candidate = Path(override) if override else Path(__file__).with_name("_bin") / name
+    if not candidate.is_file():
+        raise E.EngineError(f"Rust executable missing at {candidate}. Install the experimental wheel "
+                            "or set XPPLAB_RUST_CLI to the built xpplab-rs executable.", E.ERR_LOAD)
+    return candidate.resolve()
+
+
+def _finite(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"expected a finite value, got {value!r}")
+    return number
+
+
+def _diagnostic(stderr):
+    for line in reversed(stderr.decode("utf-8", "replace").splitlines()):
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+class RustModel:
+    """Owned snapshot of a deterministic XPPAUT source for the Rust backend.
+
+    Set values through parameters, ics or set(). run() returns the package's
+    usual Trajectory with binary64 columns. A stopped run raises EngineError
+    with diagnostics and any complete observations in its trajectory attribute.
+    """
+
+    backend = "rust"
+    _methods = {"rungekutta": "rk4", "rk4": "rk4", "runge-kutta": "rk4",
+                "euler": "euler", "modeuler": "modeuler", "modified-euler": "modeuler",
+                "discrete": "discrete", "map": "discrete", "bs32": "bs32"}
+    _fields = ("total", "dt", "t0", "nout", "trans", "bound", "maxstor")
+
+    def __init__(self, path, *, rust_executable=None):
+        self.path = Path(path).resolve()
+        with self.path.open("rb") as stream:
+            source = stream.read(65537)
+        if len(source) > 65536:
+            raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
+        self._start(source, rust_executable)
+
+    @classmethod
+    def from_text(cls, text, name="model.ode", *, rust_executable=None):
+        if not name or Path(name).name != name or name in (".", ".."):
+            raise ValueError("the model name must be a file name")
+        raw = text.encode("utf-8")
+        if len(raw) > 65536:
+            raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
+        self = cls.__new__(cls)
+        self.path = Path(name)
+        self._start(raw, rust_executable)
+        self.path = self._source
+        return self
+
+    def _start(self, source, executable):
+        self._exe = _executable(executable)
+        self._lock = threading.RLock()
+        self._request_lock = threading.Lock()
+        self._cancel = None
+        self._closed = False
+        self._folder = tempfile.TemporaryDirectory(prefix="xpplab-rust-")
+        self._source = Path(self._folder.name) / "source" / self.path.name
+        self.source_sha256 = hashlib.sha256(source).hexdigest()
+        self._last = None
+        try:
+            self._source.parent.mkdir()
+            self._source.write_bytes(source)
+            info = self._json("inspect", [], E.ERR_LOAD)
+            if info.get("protocol_version") != 2:
+                raise E.EngineError("Rust backend requires xpplab-rs protocol version 2", E.ERR_LOAD)
+            if info.get("source_fingerprint") != self.source_sha256:
+                raise E.EngineError("Rust model fingerprint differs from its source", E.ERR_LOAD)
+            self.variables = [n.upper() for n in info["states"]]
+            self.columns = ["T", *self.variables, *(n.upper() for n in info["auxiliaries"])]
+            self._parameters = dict(zip(info["parameters"], info["parameter_values"]))
+            self._initial = dict(zip(self.variables, info["initial"]))
+            self._settings = {key: info[key.lower()] for key in map(str.upper, self._fields)}
+            for name in ("atol", "rtol"):
+                if name in info:
+                    self._settings[name.upper()] = info[name]
+            self._settings["METH"] = info["method"]
+            self._overridden = set()
+            self.sets = []
+            self.load_log = ""
+        except BaseException:
+            self._folder.cleanup()
+            raise
+
+    @property
+    def name(self):
+        return self.path.name
+
+    @property
+    def parameters(self):
+        return _NamedValues(self, list(self._parameters), "parameter")
+
+    @property
+    def initial_conditions(self):
+        return _NamedValues(self, self.variables, "variable")
+
+    ics = initial_conditions
+
+    @property
+    def options(self):
+        with self._lock:
+            self._require_open()
+            return self._settings.copy()
+
+    def _require_open(self):
+        if self._closed:
+            raise E.EngineError("Rust model is closed", E.ERR_STATE)
+
+    def _json(self, command, args, code):
+        result = subprocess.run([self._exe, command, self._source, *args], capture_output=True,
+                                timeout=30, check=False)
+        if result.returncode:
+            diagnostic = _diagnostic(result.stderr)
+            raise E.EngineError(diagnostic.get("error") or result.stderr.decode("utf-8", "replace"), code)
+        return json.loads(result.stdout)
+
+    def _lookup(self, name):
+        for collection in (self._parameters, self._initial, self._settings):
+            for key in collection:
+                if key.casefold() == name.strip().casefold():
+                    return collection, key
+        if name.strip().lower() == "method":
+            return self._settings, "METH"
+        raise E.EngineError(f"unknown Rust parameter, variable or option {name!r}", E.ERR_NAME)
+
+    def get(self, name):
+        with self._lock:
+            self._require_open()
+            collection, key = self._lookup(name)
+            return collection[key]
+
+    def set(self, **values):
+        with self._lock:
+            self._require_open()
+            for name, value in values.items():
+                collection, key = self._lookup(name)
+                if collection is self._settings and key == "METH":
+                    method = self._methods.get(str(value).lower())
+                    if method is None:
+                        raise E.EngineError(f"unsupported Rust method {value!r}", E.ERR_RANGE)
+                    value = method
+                else:
+                    value = _finite(value)
+                    if collection is self._settings and key in ("MAXSTOR", "NOUT"):
+                        if not value.is_integer() or value < 1:
+                            raise ValueError(f"{key} must be a positive integer")
+                        value = int(value)
+                collection[key] = value
+                if collection is self._settings:
+                    self._overridden.add(key)
+        return self
+
+    def _args(self, initial):
+        args = []
+        for flag, values in [("--param", self._parameters), ("--initial", initial)]:
+            for name, value in values.items():
+                args.extend([flag, f"{name}={value!r}"])
+        return args
+
+    def rhs(self, state=None, t=0.0):
+        with self._lock:
+            self._require_open()
+            initial = self._initial.copy()
+            if isinstance(state, dict):
+                for name, value in state.items():
+                    key = name.strip().upper()
+                    if key not in initial:
+                        raise KeyError(name)
+                    initial[key] = _finite(value)
+            elif state is not None:
+                array = np.asarray(state, dtype=float).ravel()
+                if len(array) != len(initial):
+                    raise ValueError(f"expected {len(initial)} state values")
+                initial.update(zip(self.variables, map(_finite, array)))
+            data = self._json("rhs", ["--time", repr(_finite(t)), *self._args(initial)], E.ERR_NUMERIC)
+            return np.asarray(data["rhs"], dtype=np.float64)
+
+    def equilibrium(self, guess=None, *, set_initial=False, tol=1e-10):
+        """Find one local equilibrium of a supported autonomous continuous model."""
+        with self._lock:
+            self._require_open()
+            initial = self._initial.copy()
+            for name, value in (guess or {}).items():
+                key = name.strip().upper()
+                if key not in initial:
+                    raise KeyError(name)
+                initial[key] = _finite(value)
+            data = self._json("equilibrium", ["--tol", repr(_finite(tol)), *self._args(initial)], E.ERR_NUMERIC)
+            eq = RustEquilibrium(self.variables, data)
+            if set_initial:
+                self._initial.update(eq.values)
+            return eq
+
+    def run(self, **values):
+        with self._lock:
+            self.set(**values)
+            args = self._args(self._initial)
+            for key in sorted(self._overridden):
+                if key in ("ATOL", "RTOL") and self._settings["METH"] != "bs32":
+                    continue
+                args.extend(["--method" if key == "METH" else "--" + key.lower(), str(self._settings[key])])
+            cancel = Path(self._folder.name) / "cancel"
+            with self._request_lock:
+                self._cancel = cancel
+            try:
+                with tempfile.TemporaryFile("w+b", dir=self._folder.name) as csv:
+                    result = subprocess.run([self._exe, "run", self._source, *args, "--cancel-file", cancel],
+                                            stdout=csv, stderr=subprocess.PIPE, check=False)
+                    diag = _diagnostic(result.stderr)
+                    if "status" not in diag:
+                        raise E.EngineError(diag.get("error") or result.stderr.decode("utf-8", "replace")
+                                            or "Rust CLI returned no numerical outcome", E.ERR_RANGE)
+                    if (diag.get("protocol_version"), diag.get("executed_backend"), diag.get("source_fingerprint")) != (
+                            2, "rust", self.source_sha256):
+                        raise E.EngineError("Unexpected Rust result protocol, backend or source", E.ERR_STATE)
+                    csv.seek(0)
+                    header = csv.readline().decode("utf-8").strip().upper().split(",")
+                    if header != ["TIME", *self.columns[1:]]:
+                        raise E.EngineError("Rust trajectory columns differ from the model", E.ERR_STATE)
+                    rows = int(diag["rows"])
+                    matrix = np.loadtxt(csv, delimiter=",", ndmin=2) if rows else np.empty((0, len(header)))
+                    if matrix.shape != (rows, len(header)):
+                        raise E.EngineError("Rust trajectory shape differs from its diagnostics", E.ERR_STATE)
+            finally:
+                with self._request_lock:
+                    self._cancel = None
+                    cancel.unlink(missing_ok=True)
+            diag.setdefault("event", 0)
+            diag.setdefault("message", None)
+            diag["source_sha256"] = self.source_sha256
+            sol = Trajectory(dict(zip(self.columns, matrix.T)), diagnostics=diag)
+            sol.params = self._parameters.copy()
+            self._last = sol
+            if result.returncode or diag["status"] != "completed":
+                err = E.EngineError(diag["message"] or f"Rust integration stopped: {diag['status']}",
+                                    E.ERR_BOUND if diag["status"] == "bound" else E.ERR_NUMERIC)
+                err.diagnostics = diag
+                err.trajectory = sol
+                raise err
+            return sol
+
+    def last_run(self):
+        with self._lock:
+            self._require_open()
+            if self._last is None:
+                raise E.EngineError("Rust model has no run yet", E.ERR_STATE)
+            return self._last
+
+    def cancel(self):
+        """Request cancellation of the current run. Returns whether a run was active."""
+        with self._request_lock:
+            if self._cancel is None:
+                return False
+            self._cancel.touch()
+            return True
+
+    def close(self):
+        self.cancel()
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                self._folder.cleanup()
+
+    def __enter__(self):
+        self._require_open()
+        return self
+
+    def __exit__(self, *exc):
+        self.close()

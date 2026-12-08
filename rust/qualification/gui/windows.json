@@ -1,0 +1,49 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "model_sha256": "5350b6b23d8ab8e70449dc0c0f2c31da6fdc439c6315e27b02d777ceff97997b",
+  "csv_sha256": "731be1e0c0da35afbe3608405a9345c9cc1125ff06d45d0d1e5ad5fab8a49dd6",
+  "runs": {
+    "sdl": [
+      {
+        "window_ms": 71.804,
+        "elapsed_ms": 5877.667,
+        "sampled_parent_peak_bytes": 73592832
+      },
+      {
+        "window_ms": 69.891,
+        "elapsed_ms": 5665.41,
+        "sampled_parent_peak_bytes": 64217088
+      },
+      {
+        "window_ms": 58.367,
+        "elapsed_ms": 5752.92,
+        "sampled_parent_peak_bytes": 73318400
+      }
+    ],
+    "egui": [
+      {
+        "window_ms": 38.903,
+        "elapsed_ms": 854.231,
+        "sampled_parent_peak_bytes": 98455552,
+        "first_update_ms": 210.31
+      },
+      {
+        "window_ms": 27.641,
+        "elapsed_ms": 894.981,
+        "sampled_parent_peak_bytes": 97296384,
+        "first_update_ms": 207.925
+      },
+      {
+        "window_ms": 28.152,
+        "elapsed_ms": 828.374,
+        "sampled_parent_peak_bytes": 97419264,
+        "first_update_ms": 205.761
+      }
+    ]
+  },
+  "executable_bytes": {
+    "sdl": 13156461,
+    "egui": 13700156,
+    "rust_numerical_worker": 1715546
+  }
+}

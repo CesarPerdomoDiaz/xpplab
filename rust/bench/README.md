@@ -1,5 +1,7 @@
 # Native C and Rust measurements
 
+The [Cycle II benchmark](cycle-ii.md) adds two 32-state problems, comparison with the compiled C evaluator, parameter identification, memory sampling and parallel scaling. The original small-model measurements follow below.
+
 The Windows experiment on 7 December 2026 measures the same decay and Lorenz equations through the API 30 C engine and the experimental Rust core. Both integrate with classical RK4 in binary64, step size 1/4096, duration 1, and retain every step. Before timing, the driver compared a digest of every timestamp and state after rounding the Rust output to the C engine's binary32 storage precision. All 128 runs agreed, each with 4,097 rows. The preflight covers rate = (i+1)/128 for decay and r = 20+(i+1)/8 for Lorenz, for i from 0 to 63. The timed sequential and parallel jobs also check result order and the binary32 endpoint of every run. Direct RHS checks compare the binary64 checksum.
 
 ## Windows results

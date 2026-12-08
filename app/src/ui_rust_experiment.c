@@ -1,0 +1,344 @@
+/* A separate Rust experiment in the existing desktop. The loaded C model
+   provides the starting controls. All plotted numerical values come from the
+   selected Rust process. SDL starts an argv vector without a shell. */
+#include "rust_experiment.h"
+#include "file_utf8.h"
+#include "sha256.h"
+#include "ui.h"
+#include <SDL3/SDL.h>
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { MAX_VALUES = 192, MAX_CELLS = 1000000 };
+static struct {
+  bool open, completed;
+  char path[1024], status[4096], output[1200], errors[1200], cancel[1200], csv[1024], hash[65];
+  int npar, nic, method, xcol, ycol;
+  char names[MAX_VALUES][APP_NAME_LEN], methods[5][APP_NAME_LEN];
+  double values[MAX_VALUES], dt, total, t0, trans, bound, atol, rtol;
+  int nout;
+  SDL_Process *worker;
+  Trajectory trajectory;
+} r;
+
+static void report(App *a, const char *message) {
+  snprintf(r.status, sizeof r.status, "%s", message);
+  app_log(a, "Rust experiment: %s", r.status);
+}
+
+static void cleanup(void) {
+  if (*r.output) SDL_RemovePath(r.output);
+  if (*r.errors) SDL_RemovePath(r.errors);
+  if (*r.cancel) SDL_RemovePath(r.cancel);
+  r.output[0] = r.errors[0] = r.cancel[0] = 0;
+}
+
+void rust_experiment_stop(void) {
+  if (r.worker) {
+    SDL_KillProcess(r.worker, true);
+    SDL_WaitProcess(r.worker, true, NULL);
+    SDL_DestroyProcess(r.worker);
+    r.worker = NULL;
+  }
+  cleanup();
+  app_free_trajectory(&r.trajectory);
+  r.completed = false;
+}
+
+static bool open_model(App *a) {
+  if (r.worker) { r.open = true; report(a, "Finish or cancel the active experiment first."); return false; }
+  if (!a->model_ok || a->editor_dirty || a->npars + a->nvars > MAX_VALUES) {
+    report(a, "Open a saved model with at most 192 states and parameters."); return false;
+  }
+  app_free_trajectory(&r.trajectory);
+  r.completed = false;
+  r.open = true;
+  snprintf(r.path, sizeof r.path, "%s", a->model_path);
+  r.npar = a->npars;
+  r.nic = a->nvars;
+  for (int i = 0; i < r.npar + r.nic; i++) {
+    const bool par = i < r.npar;
+    snprintf(r.names[i], APP_NAME_LEN, "%s", par ? a->pars[i] : a->vars[i - r.npar]);
+    r.values[i] = par ? a->par[i].value : a->ic[i - r.npar];
+  }
+  strcpy(r.methods[0], "discrete"); strcpy(r.methods[1], "euler");
+  strcpy(r.methods[2], "modeuler"); strcpy(r.methods[3], "rk4");
+  strcpy(r.methods[4], "bs32");
+  r.method = a->meth >= 0 && a->meth <= 3 ? a->meth : -1;
+  r.dt = a->dt; r.total = a->total; r.bound = a->bound; r.t0 = a->t0;
+  r.trans = a->trans; r.nout = a->nout;
+  r.atol = 1e-9; r.rtol = 1e-6;
+  snprintf(r.csv, sizeof r.csv, "rust-trajectory.csv");
+  report(a, "Ready. Edit the parameters or initial conditions, then run.");
+  return true;
+}
+
+static bool temp_file(char *path, size_t cap) {
+  char *dir = app_pref_dir();
+  if (!dir) return false;
+  int n = snprintf(path, cap, "%srust-%08x-%08x.tmp", dir, SDL_rand_bits(), SDL_rand_bits());
+  SDL_free(dir);
+  FILE *f = n >= 0 && (size_t)n < cap ? app_fopen_utf8(path, "wbx") : NULL;
+  if (!f) { *path = 0; return false; }
+  return fclose(f) == 0;
+}
+
+static bool source_hash(void) {
+  SDL_PathInfo info;
+  if (!SDL_GetPathInfo(r.path, &info) || info.size > 65536) return false;
+  size_t size;
+  void *data = SDL_LoadFile(r.path, &size);
+  if (!data) return false;
+  Sha256 sha;
+  sha256_init(&sha); sha256_update(&sha, data, size); sha256_hex(&sha, r.hash);
+  SDL_free(data);
+  return true;
+}
+
+static void start(App *a) {
+  if (r.worker || (!r.open && !open_model(a))) return;
+  if (r.method < 0 || r.method > 4) { report(a, "Select a supported numerical method."); return; }
+  if (!source_hash()) { report(a, "Could not read the model or it exceeds 64 KiB."); return; }
+  if (r.nout < 1 || r.dt == 0 || !isfinite(r.dt) || !isfinite(r.total) ||
+      ceil(fabs(r.total / (r.method == 0 ? 1 : r.dt))) / r.nout > 100000) {
+    report(a, "Use a finite step size and an output grid of at most 100001 rows."); return;
+  }
+  app_free_trajectory(&r.trajectory);
+  r.completed = false;
+  if (!temp_file(r.output, sizeof r.output) || !temp_file(r.errors, sizeof r.errors) ||
+      !temp_file(r.cancel, sizeof r.cancel) || !SDL_RemovePath(r.cancel)) {
+    report(a, "Could not reserve temporary experiment files."); cleanup(); return;
+  }
+  const char *exe = SDL_getenv("XPPLAB_RUST_CLI");
+  char fallback[1400];
+  if (!exe || !*exe) {
+    snprintf(fallback, sizeof fallback, "%sxpplab-rs%s", SDL_GetBasePath(),
+#ifdef _WIN32
+             ".exe"
+#else
+             ""
+#endif
+    );
+    exe = fallback;
+  }
+  char number[8][64], values[MAX_VALUES][APP_NAME_LEN + 40];
+  const double settings[] = {r.dt, r.total, r.t0, r.trans, r.bound, r.nout, r.atol, r.rtol};
+  const char *flags[] = {"--dt","--total","--t0","--trans","--bound","--nout","--atol","--rtol"};
+  const char *argv[2 * MAX_VALUES + 32];
+  int n = 0;
+  argv[n++] = exe; argv[n++] = "run"; argv[n++] = r.path;
+  argv[n++] = "--cancel-file"; argv[n++] = r.cancel;
+  argv[n++] = "--method"; argv[n++] = r.methods[r.method];
+  for (int i = 0; i < (r.method == 4 ? 8 : 6); i++) {
+    snprintf(number[i], sizeof number[i], "%.17g", settings[i]);
+    argv[n++] = flags[i]; argv[n++] = number[i];
+  }
+  for (int i = 0; i < r.npar + r.nic; i++) {
+    snprintf(values[i], sizeof values[i], "%s=%.17g", r.names[i], r.values[i]);
+    argv[n++] = i < r.npar ? "--param" : "--initial"; argv[n++] = values[i];
+  }
+  argv[n] = NULL;
+  SDL_IOStream *out = SDL_IOFromFile(r.output, "wb"), *err = SDL_IOFromFile(r.errors, "wb");
+  SDL_PropertiesID p = SDL_CreateProperties();
+  if (p && out && err &&
+      SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)argv) &&
+      SDL_SetNumberProperty(p, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_REDIRECT) &&
+      SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_STDOUT_POINTER, out) &&
+      SDL_SetNumberProperty(p, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_REDIRECT) &&
+      SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_STDERR_POINTER, err)) {
+    r.worker = SDL_CreateProcessWithProperties(p);
+  }
+  SDL_DestroyProperties(p);
+  if (out) SDL_CloseIO(out);
+  if (err) SDL_CloseIO(err);
+  if (!r.worker) {
+    report(a, "Could not start xpplab-rs. Place the executable beside XPP Lab or set XPPLAB_RUST_CLI.");
+    cleanup(); return;
+  }
+  report(a, "Running Rust integration…");
+}
+
+/* Numeric CSV produced by the versioned CLI uses ASCII identifiers, commas
+   and round-trip f64 values. Validate dimensions before allocating the plot. */
+static bool read_csv(Trajectory *t) {
+  SDL_PathInfo info;
+  if (!SDL_GetPathInfo(r.output, &info) || !info.size || info.size > 64 * 1024 * 1024) return false;
+  size_t size;
+  char *data = SDL_LoadFile(r.output, &size);
+  if (!data) return false;
+  bool ok = false;
+  char *eol = strchr(data, '\n');
+  if (!eol || !size || data[size - 1] != '\n') goto done;
+  *eol = 0;
+  int cols = 1, rows = 0;
+  for (char *p = data; *p; p++) if (*p == ',') cols++;
+  for (char *p = eol + 1; *p; p++) if (*p == '\n') rows++;
+  if (cols < 2 || cols > MAX_VALUES + 1 || rows > 100001 || rows > MAX_CELLS / cols) goto done;
+  t->nrows = rows; t->ncols = cols;
+  t->names = calloc(cols, sizeof *t->names);
+  t->cols = calloc(cols, sizeof *t->cols);
+  if (!t->names || !t->cols) goto done;
+  char *field = data;
+  for (int i = 0; i < cols; i++) {
+    char *end = strchr(field, ',');
+    if (end) *end = 0;
+    size_t len = strlen(field);
+    if (!len || len >= APP_NAME_LEN || (i == 0 && strcmp(field, "time"))) goto done;
+    for (size_t j = 0; j < len; j++) t->names[i][j] = (char)toupper((unsigned char)field[j]);
+    if (!i) strcpy(t->names[i], "T");
+    if (rows && !(t->cols[i] = calloc(rows, sizeof(double)))) goto done;
+    if (end) field = end + 1;
+  }
+  field = eol + 1;
+  for (int i = 0; i < rows; i++) for (int j = 0; j < cols; j++) {
+    char *end;
+    double v = strtod(field, &end);
+    if (field == end || !isfinite(v) || *end != (j + 1 == cols ? '\n' : ',')) goto done;
+    t->cols[j][i] = v;
+    field = end + 1;
+  }
+  ok = !*field;
+done:
+  SDL_free(data);
+  if (!ok) app_free_trajectory(t);
+  return ok;
+}
+
+static void replay(App *a) {
+  bool outer = echo_begin(a);
+  if (outer) {
+    char path[4400], name[APP_NAME_LEN * 4 + 8], num[64];
+    echo_line(a, "rust_m = xs.load(%s, backend='rust')", echo_str(r.path, path, sizeof path));
+    echo_line(a, "assert rust_m.source_sha256 == '%s'", r.hash);
+    if (r.method == 4) echo_line(a, "rust_m.set(atol=%.17g, rtol=%.17g)", r.atol, r.rtol);
+    for (int i = 0; i < r.npar + r.nic; i++)
+      echo_line(a, "rust_m.%s[%s] = %s", i < r.npar ? "parameters" : "ics",
+                echo_str(r.names[i], name, sizeof name), echo_num(r.values[i], num, sizeof num));
+    echo_line(a, "rust_sol = rust_m.run(meth='%s', dt=%.17g, total=%.17g, t0=%.17g, trans=%.17g, bound=%.17g, nout=%d)",
+              r.methods[r.method], r.dt, r.total, r.t0, r.trans, r.bound, r.nout);
+  }
+  echo_end(a);
+}
+
+void rust_experiment_poll(App *a, bool wait) {
+  int rc;
+  if (!r.worker || !SDL_WaitProcess(r.worker, wait, &rc)) return;
+  SDL_DestroyProcess(r.worker);
+  r.worker = NULL;
+  SDL_PathInfo info;
+  char *diag = SDL_GetPathInfo(r.errors, &info) && info.size < sizeof r.status
+               ? SDL_LoadFile(r.errors, NULL) : NULL;
+  report(a, diag && *diag ? diag : "Rust executable did not return valid diagnostics.");
+  if (diag && strstr(diag, r.hash) && strstr(diag, "\"executed_backend\":\"rust\"") &&
+      strstr(diag, "\"protocol_version\":2") && read_csv(&r.trajectory)) {
+    r.completed = rc == 0 && strstr(diag, "\"status\":\"completed\"");
+    r.xcol = r.trajectory.ncols >= 3 ? 1 : 0;
+    r.ycol = r.trajectory.ncols >= 3 ? 2 : 1;
+    if (r.completed) replay(a);
+  } else if (!rc) {
+    report(a, "Rust output exceeded the desktop limit, had an incompatible schema, or the source changed.");
+  }
+  SDL_free(diag);
+  cleanup();
+}
+
+static void cancel_run(App *a) {
+  if (!r.worker) return;
+  FILE *f = app_fopen_utf8(r.cancel, "wb");
+  if (f) { fclose(f); report(a, "Requested Rust cancellation."); }
+}
+
+static void export_csv(App *a, const char *path) {
+  if (!r.completed || !r.trajectory.nrows) { report(a, "Run a complete Rust trajectory before export."); return; }
+  if (app_write_csv_table(a, path, &r.trajectory, true)) {
+    char absolute[2100], escaped[4400];
+    echo_abs_path(path, absolute, sizeof absolute);
+    bool outer = echo_begin(a);
+    if (outer) echo_line(a, "rust_sol.to_csv(%s)", echo_str(absolute, escaped, sizeof escaped));
+    echo_end(a);
+    app_log(a, "Rust experiment exported %s", path);
+  }
+}
+
+void rust_experiment_command(App *a, char *rest) {
+  while (*rest == ' ') rest++;
+  if (!*rest || !strcmp(rest, "open")) { open_model(a); return; }
+  if (!strcmp(rest, "run")) { start(a); return; }
+  if (!strcmp(rest, "cancel")) { cancel_run(a); return; }
+  if (!strcmp(rest, "wait")) { rust_experiment_poll(a, true); return; }
+  if (!strncmp(rest, "export ", 7)) { export_csv(a, rest + 7); return; }
+  if (!strncmp(rest, "set ", 4) && r.open && !r.worker) {
+    char *name = rest + 4, *eq = strchr(name, '='), *end;
+    if (eq) {
+      *eq = 0;
+      double v = strtod(eq + 1, &end);
+      if (end != eq + 1 && !*end && isfinite(v)) {
+        for (int i = 0; i < r.nic + r.npar; i++) if (!SDL_strcasecmp(name, r.names[i])) {
+          r.values[i] = v;
+          app_free_trajectory(&r.trajectory); r.completed = false;
+          return;
+        }
+      }
+    }
+  }
+  report(a, "Rust commands: open, set NAME=VALUE, run, cancel, wait, export PATH.");
+}
+
+static void plot(const char *id, int x, int y) {
+  Trajectory *t = &r.trajectory;
+  if (ImPlot_BeginPlot(id, V2(-1, 150), ImPlotFlags_None)) {
+    ImPlot_SetupAxes(t->names[x], t->names[y], ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
+    ImPlot_PlotLine_doublePtrdoublePtr(t->names[y], t->cols[x], t->cols[y], t->nrows, Spec(HEX(0x29897a), 1.5f));
+    ImPlot_EndPlot();
+  }
+}
+
+void rust_experiment_draw(App *a) {
+  if (!r.open) return;
+  ImVec2_c viewport = igGetMainViewport()->WorkSize;
+  float font = igGetFontSize();
+  igSetNextWindowSize(V2(fminf(36 * font, 0.9f * viewport.x),
+                         fminf(47 * font, 0.9f * viewport.y)), ImGuiCond_FirstUseEver);
+  if (igBegin("Rust experiment", &r.open, 0)) {
+    igText("Rust native backend  |  %s", r.path);
+    igBeginDisabled(r.worker != NULL);
+    bool edited = false;
+    for (int i = 0; i < r.npar + r.nic; i++) {
+      if (!i && r.npar) igTextUnformatted("Parameters", NULL);
+      if (i == r.npar) igTextUnformatted("Initial conditions", NULL);
+      edited |= InputDouble(r.names[i], &r.values[i], "%.10g");
+    }
+    edited |= Combo("Method", &r.method, r.methods, 5);
+    edited |= InputDouble("Time step", &r.dt, "%.10g");
+    edited |= InputDouble("Duration", &r.total, "%.10g");
+    if (r.method == 4) {
+      edited |= InputDouble("Absolute tolerance", &r.atol, "%.10g");
+      edited |= InputDouble("Relative tolerance", &r.rtol, "%.10g");
+    }
+    if (edited) { app_free_trajectory(&r.trajectory); r.completed = false; }
+    if (Button("Run with Rust")) start(a);
+    igEndDisabled();
+    if (r.worker && Button("Cancel Rust run")) cancel_run(a);
+    if (r.trajectory.nrows && r.completed) {
+      igText("Completed: %d observations, final stored time %.10g",
+             r.trajectory.nrows, r.trajectory.cols[0][r.trajectory.nrows - 1]);
+      if (igCollapsingHeader_TreeNodeFlags("Run diagnostics", 0)) TextWrapped(r.status);
+    } else {
+      TextWrapped(r.status);
+    }
+    if (r.trajectory.nrows) {
+      Combo("Time-series column", &r.ycol, r.trajectory.names, r.trajectory.ncols);
+      plot("Time series", 0, r.ycol);
+      Combo("Horizontal phase axis", &r.xcol, r.trajectory.names, r.trajectory.ncols);
+      plot("Phase plane", r.xcol, r.ycol);
+      if (r.completed) {
+        igInputText("CSV path", r.csv, sizeof r.csv, 0, NULL, NULL);
+        if (Button("Export Rust CSV")) export_csv(a, r.csv);
+      }
+    }
+  }
+  igEnd();
+}

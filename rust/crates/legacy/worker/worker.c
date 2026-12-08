@@ -193,6 +193,22 @@ static int command(int op, unsigned count, Arg a[], Buffer *out,
     string(out, diagnostics ? diagnostics : "");
     return table(out, 0);
   }
+  case 'Q': {
+    if (count)
+      return BAD_INPUT;
+    XppeRunInfo info;
+    if (!API.xppe_run_diagnostics(&info)) {
+      integer(out, 0);
+      return 0;
+    }
+    integer(out, 1);
+    append(out, &info.requested_end_time, sizeof(double));
+    append(out, &info.solver_time, sizeof(double));
+    append(out, &info.last_sample_time, sizeof(double));
+    integer(out, info.status);
+    integer(out, info.event);
+    return 0;
+  }
   case 'H': {
     if (count != 3 || !is_text(a[0]) || a[1].len != 4 || a[2].len != 16)
       return BAD_INPUT;

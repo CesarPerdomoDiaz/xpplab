@@ -1,0 +1,4369 @@
+{
+  "previous_revision": "4c70add0335d9042521cd9f13c22791fa59a21b5",
+  "previous_cli_sha256": "ba31479f42bfcdb5488ead60e1be0346fb79dbf0e02de6cb66f7ad1109bd45b6",
+  "current_cli_sha256": "ae7f442cdca65aef17e5847a107e6c79738a3b44d035f69247eece2d540891c3",
+  "scope": "First diagnosed refusal per parser and file. observed_features lists coexisting lexical constructs and their first source line, not additional confirmed failures.",
+  "transitions": {
+    "refused": 141,
+    "retained": 27,
+    "newly-qualified": 38
+  },
+  "first_refusal_counts": {
+    "previous": {
+      "special-construct/global": 7,
+      "accepted": 27,
+      "declaration/user-function": 38,
+      "declaration/fixed-expression": 29,
+      "execution-semantics/discrete-map": 2,
+      "syntax/index-expansion": 8,
+      "special-construct/wiener": 2,
+      "declaration/aux": 5,
+      "syntax/other-statement": 23,
+      "declaration/derived-parameter-or-algebraic-constraint": 10,
+      "special-construct/table": 4,
+      "execution-semantics/option-nmesh": 2,
+      "numerical-method/solver-selection": 11,
+      "special-construct/delay": 4,
+      "syntax/physical-or-logical-line": 2,
+      "special-construct/boundary-condition": 5,
+      "execution-semantics/step-storage-or-sampling": 1,
+      "special-construct/volterra-integral": 8,
+      "execution-semantics/option-autoeval": 1,
+      "syntax/terminator-or-legacy-file-format": 1,
+      "special-construct/export": 3,
+      "declaration/number": 4,
+      "execution-semantics/option-xplot": 2,
+      "special-construct/tabular": 1,
+      "execution-semantics/option-parmin": 1,
+      "declaration/initial-or-parameter-assignment": 2,
+      "execution-semantics/option-jac_eps": 1,
+      "execution-semantics/option-nplot": 1,
+      "execution-semantics/option-dsmin": 1
+    },
+    "current": {
+      "special-construct/global": 10,
+      "accepted": 65,
+      "syntax/index-expansion": 11,
+      "mathematical-operator/expression-or-symbol": 2,
+      "declaration/user-function": 2,
+      "special-construct/wiener": 2,
+      "declaration/set": 4,
+      "special-construct/table": 10,
+      "special-construct/volterra-integral": 3,
+      "declaration/identifier": 25,
+      "declaration/derived-parameter-or-algebraic-constraint": 10,
+      "special-construct/delay": 5,
+      "execution-semantics/option-autoxmin": 1,
+      "special-construct/boundary-condition": 5,
+      "special-construct/export": 13,
+      "numerical-method/solver-selection": 10,
+      "execution-semantics/option-zp2": 1,
+      "execution-semantics/option-autoeval": 2,
+      "special-construct/special": 1,
+      "syntax/terminator-or-legacy-file-format": 7,
+      "syntax/physical-or-logical-line": 2,
+      "declaration/initial-or-parameter-assignment": 3,
+      "execution-semantics/option-runnow": 1,
+      "special-construct/poincare-section": 1,
+      "special-construct/tabular": 1,
+      "execution-semantics/option-parmin": 1,
+      "declaration/aux": 1,
+      "execution-semantics/step-storage-or-sampling": 1,
+      "syntax/other-statement": 3,
+      "execution-semantics/dependency-order-or-recursion": 1,
+      "execution-semantics/option-jac_eps": 1,
+      "execution-semantics/option-dsmin": 1
+    }
+  },
+  "models": [
+    {
+      "path": "examples/classics/bouncing_ball.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 7,
+        "statement": "global 1 -h {v=-e*v;h=0}",
+        "diagnostic": "line 7: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 7,
+        "statement": "global 1 -h {v=-e*v;h=0}",
+        "diagnostic": "line 7: unsupported or reserved identifier 'global 1 -h {v'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 7,
+        "method/rungekutta": 10
+      }
+    },
+    {
+      "path": "examples/classics/brusselator.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 8
+      }
+    },
+    {
+      "path": "examples/classics/chua.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "f(x)=m1*x+0.5*(m0-m1)*(abs(x+1)-abs(x-1))",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "method/rungekutta": 10
+      }
+    },
+    {
+      "path": "examples/classics/duffing.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 8
+      }
+    },
+    {
+      "path": "examples/classics/fisher_wave.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "u0=u1",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "u[1..100]'=(u[j+1]-2*u[j]+u[j-1])/h^2+u[j]*(1-u[j])",
+        "diagnostic": "line 8: state limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 6,
+        "syntax/index-or-bracket-expression": 8,
+        "method/rungekutta": 10,
+        "setting/nout": 10
+      }
+    },
+    {
+      "path": "examples/classics/fitzhugh_nagumo.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 9
+      }
+    },
+    {
+      "path": "examples/classics/heat.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "u0=0",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 6,
+        "syntax/index-or-bracket-expression": 8,
+        "method/rungekutta": 10,
+        "setting/nout": 10
+      }
+    },
+    {
+      "path": "examples/classics/henon.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "x(t+1)=1-a*x^2+y",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "execution-semantics/discrete-map"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/discrete-map": 4,
+        "method/discrete": 8
+      }
+    },
+    {
+      "path": "examples/classics/hindmarsh_rose.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 13
+      }
+    },
+    {
+      "path": "examples/classics/hodgkin_huxley.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "am(v)=0.1*(v+40)/(1-exp(-(v+40)/10))",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5,
+        "method/rungekutta": 17
+      }
+    },
+    {
+      "path": "examples/classics/kepler.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "r3=(x^2+y^2)^1.5",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 5,
+        "declaration/aux": 10,
+        "method/rungekutta": 13
+      }
+    },
+    {
+      "path": "examples/classics/kuramoto.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "w[1..10]=-1.125+0.225*[j]",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 7,
+        "statement": "cx=sum(0,9)of(cos(shift(th1,i')))/10",
+        "diagnostic": "line 7: unsupported character in expression",
+        "category": "mathematical-operator/expression-or-symbol"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 6,
+        "declaration/fixed-expression": 7,
+        "operator/sum": 7,
+        "operator/shift": 7,
+        "declaration/aux": 10,
+        "method/rungekutta": 12
+      }
+    },
+    {
+      "path": "examples/classics/logistic_map.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "x(t+1)=r*x*(1-x)",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "execution-semantics/discrete-map"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/discrete-map": 5,
+        "method/discrete": 8
+      }
+    },
+    {
+      "path": "examples/classics/lorenz.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 10
+      }
+    },
+    {
+      "path": "examples/classics/lotka_volterra.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 9
+      }
+    },
+    {
+      "path": "examples/classics/mackey_glass.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 8,
+        "statement": "x(0)=1.2",
+        "diagnostic": "line 8: duplicate or excessive initial condition 'x'",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "x(0)=1.2",
+        "diagnostic": "line 8: duplicate or excessive initial condition 'x'",
+        "category": "declaration/user-function"
+      },
+      "observed_features": {
+        "operator/delay": 5,
+        "method/rungekutta": 9,
+        "setting/delay": 9
+      }
+    },
+    {
+      "path": "examples/classics/ornstein_uhlenbeck.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "wiener w",
+        "diagnostic": "line 6: unsupported model statement",
+        "category": "special-construct/wiener"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "wiener w",
+        "diagnostic": "line 6: unsupported model statement",
+        "category": "special-construct/wiener"
+      },
+      "observed_features": {
+        "declaration/wiener": 6,
+        "method/euler": 10
+      }
+    },
+    {
+      "path": "examples/classics/oscillator.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 9
+      }
+    },
+    {
+      "path": "examples/classics/pendulum.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 10
+      }
+    },
+    {
+      "path": "examples/classics/repressilator.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 8
+      }
+    },
+    {
+      "path": "examples/classics/rossler.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 9
+      }
+    },
+    {
+      "path": "examples/classics/selkov.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 18
+      }
+    },
+    {
+      "path": "examples/classics/sir.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 10
+      }
+    },
+    {
+      "path": "examples/classics/toggle_switch.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 7
+      }
+    },
+    {
+      "path": "examples/classics/vanderpol.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "method/rungekutta": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/6x6.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "h(u)=sin(u)+a*(cos(u)-b)+c*sin(2*u)",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/fixed-expression": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/acoaster.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "xM(M) = sin(alpha*M)",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 33,
+        "statement": "set Sun     {g=274.13} \t",
+        "diagnostic": "line 33: unsupported or reserved identifier 'set sun     {g'",
+        "category": "declaration/set"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "declaration/set": 33,
+        "setting/nout": 47
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ai.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/amari.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "mh(x)=exp(-abs(x))-c*b*exp(-b*abs(x))",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "table w % 101 -50 50 mh(dx*t)*dx",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/table": 4,
+        "syntax/index-or-bracket-expression": 6,
+        "declaration/special": 7,
+        "method/euler": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/amari2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "f(upre,upost)=heav(upre)",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "table w % 101 -50 50 mh(dx*t)*dx",
+        "diagnostic": "line 5: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/table": 5,
+        "declaration/special": 7,
+        "syntax/index-or-bracket-expression": 8,
+        "method/euler": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/amarig.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "mh(x)=exp(-x^2)-c*b*exp(-(b*x)^2)",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "table w % 101 -50 50 mh(dx*t)*dx",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/table": 4,
+        "syntax/index-or-bracket-expression": 6,
+        "declaration/special": 7,
+        "method/euler": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/angela.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "k(t)=5*exp(-2*t)-4*exp(-t)",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "u'=f(u,int{k(t)#u})",
+        "diagnostic": "line 3: unsupported character in expression",
+        "category": "special-construct/volterra-integral"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 1,
+        "operator/int": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/atcoaster.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "xM(t) = (2+cos(3*t))*sin(2*t)",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 33,
+        "statement": "set Sun     {g=274.13} \t",
+        "diagnostic": "line 33: unsupported or reserved identifier 'set sun     {g'",
+        "category": "declaration/set"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "declaration/set": 33,
+        "method/cvode": 47
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/bnn.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "f(x)=1/(1+exp(-x))",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/bob.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/borcol.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 7,
+        "statement": "aux sx4=x4/200",
+        "diagnostic": "line 7: expected a differential equation; unsupported model statement",
+        "category": "declaration/aux"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/aux": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/cable.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p a=1,b=0,v0=1,lam2=1",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p a=1,b=0,v0=1,lam2=1",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p a'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/b": 15
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/candelator.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "!g=980",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "!g=980",
+        "diagnostic": "line 1: unsupported or reserved identifier '!g'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 1,
+        "declaration/fixed-expression": 4,
+        "declaration/user-function-or-integral-equation": 12,
+        "operator/if": 12,
+        "operator/comparison-or-logic": 12,
+        "method/cvode": 13,
+        "declaration/aux": 14
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/chemotax.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "flux0=0",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "flux[1..100]=D*(b[j]-b[j-1])-chi*b[j]*(1-a[j-1]/a[j])",
+        "diagnostic": "line 4: fixed-expression limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 3,
+        "syntax/index-or-bracket-expression": 4,
+        "declaration/aux": 10,
+        "operator/sum": 10,
+        "operator/shift": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/clustor.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "table je % 11 -5 5 exp(-.4*t^2)/2.80249",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "table je % 11 -5 5 exp(-.4*t^2)/2.80249",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/table": 3,
+        "declaration/special": 5,
+        "syntax/index-or-bracket-expression": 5,
+        "declaration/user-function-or-integral-equation": 8,
+        "syntax/continuation-or-backslash": 9,
+        "method/qualrk": 24
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/coaster2D.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "xM(M) = sin(M)",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 32,
+        "statement": "set Sun     {g=274.13} \t",
+        "diagnostic": "line 32: unsupported or reserved identifier 'set sun     {g'",
+        "category": "declaration/set"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "declaration/set": 32
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/cobweb2.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "g(x,y)=if(mod(t,2)<.5)then(f(x))else(y)",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 6,
+        "operator/if": 6,
+        "operator/mod": 6,
+        "operator/comparison-or-logic": 6,
+        "declaration/discrete-map": 9,
+        "declaration/aux": 19,
+        "method/discrete": 25
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/crazy.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "@ nmesh=101",
+        "diagnostic": "line 4: unsupported option 'nmesh=101'",
+        "category": "execution-semantics/option-nmesh"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/cuplamdif.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "!spi=1/sqrt(pi)  ",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "!spi=1/sqrt(pi)  ",
+        "diagnostic": "line 4: unsupported or reserved identifier '!spi'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 4,
+        "syntax/index-or-bracket-expression": 7,
+        "operator/int": 7,
+        "setting/continuation": 12,
+        "declaration/fixed-expression": 13,
+        "declaration/aux": 19,
+        "operator/mod": 19
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "0=x+y+y^3+y^5",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "0=x+y+y^3+y^5",
+        "diagnostic": "line 2: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 2,
+        "declaration/solve": 3,
+        "declaration/aux": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex1.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= x+y-1 ",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= x+y-1 ",
+        "diagnostic": "line 3: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 3,
+        "declaration/solv": 5,
+        "declaration/aux": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= xp+exp(xp)+x",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= xp+exp(xp)+x",
+        "diagnostic": "line 3: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 3,
+        "declaration/solv": 5,
+        "declaration/aux": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex3.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= v_*(1-v_*v_)-w",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "0= v_*(1-v_*v_)-w",
+        "diagnostic": "line 3: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 3,
+        "declaration/solv": 4,
+        "declaration/aux": 5,
+        "method/qualrk": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dde.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "f(x)=tanh(x)",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "@ delay=10",
+        "diagnostic": "line 5: unsupported option 'delay=10'",
+        "category": "special-construct/delay"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 1,
+        "operator/delay": 2,
+        "setting/delay": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/del_log.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ meth=discrete,total=100,njmp=7",
+        "diagnostic": "line 6: unsupported option 'meth=discrete'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 7,
+        "statement": "@ autoxmin=2.17,autoxmax=2.21,autoymin=0,autoymax=1",
+        "diagnostic": "line 7: unsupported option 'autoxmin=2.17'",
+        "category": "execution-semantics/option-autoxmin"
+      },
+      "observed_features": {
+        "method/discrete": 6,
+        "setting/njmp": 6,
+        "setting/continuation": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/delay.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p tau=3,b=4.8,a=4,p=-.8",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p tau=3,b=4.8,a=4,p=-.8",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p tau'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 6,
+        "operator/delay": 8,
+        "declaration/aux": 11,
+        "setting/delay": 13
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/delta.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "global 1 {x-2*pi} {x=0;y=b*r(y)+y}",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "global 1 {x-2*pi} {x=0;y=b*r(y)+y}",
+        "diagnostic": "line 4: unsupported or reserved identifier 'global 1 {x-2*pi} {x'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 4,
+        "declaration/user-function-or-integral-equation": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dlog.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "@ delay=5",
+        "diagnostic": "line 3: unsupported option 'delay=5'",
+        "category": "special-construct/delay"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "@ delay=5",
+        "diagnostic": "line 3: unsupported option 'delay=5'",
+        "category": "special-construct/delay"
+      },
+      "observed_features": {
+        "operator/delay": 1,
+        "setting/delay": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/doubpend.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "t2p' = -mu*t2p+1/(L2*(m1+m2*(sin(t2-t1))^2))*(-(m1+m2)*g*sin(t2)-(m1+m2)*\\",
+        "diagnostic": "line 3: overlong or continued line is unsupported",
+        "category": "syntax/physical-or-logical-line"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "syntax/continuation-or-backslash": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/duck.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 10,
+        "statement": "mudot=-eps*abs(xdot)*min(beta*mu,1)",
+        "diagnostic": "line 10: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 18,
+        "statement": "global 1 x-xdip {xdot=0;mu=mutot}",
+        "diagnostic": "line 18: unsupported or reserved identifier 'global 1 x-xdip {xdot'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 10,
+        "declaration/global": 18,
+        "declaration/user-function-or-integral-equation": 27,
+        "method/qualrk": 28
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/duckx.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 10,
+        "statement": "mudot=-eps*abs(xdot)*min(beta*mu,1)",
+        "diagnostic": "line 10: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 18,
+        "statement": "global 1 x-xdip {xdot=0;mu=mutot}",
+        "diagnostic": "line 18: unsupported or reserved identifier 'global 1 x-xdip {xdot'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 10,
+        "declaration/global": 18,
+        "declaration/user-function-or-integral-equation": 27,
+        "method/qualrk": 28
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dumbbvp.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "b x-y'",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "b x-y'",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "observed_features": {
+        "declaration/b": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ecofilip.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ nmesh=100,dt=.02",
+        "diagnostic": "line 6: unsupported option 'nmesh=100'",
+        "category": "execution-semantics/option-nmesh"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/efm.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "sp=0",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 7,
+        "statement": "export {s,ibar,isig,tau} {sp}",
+        "diagnostic": "line 7: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 5,
+        "declaration/aux": 6,
+        "declaration/export": 7,
+        "method/euler": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/efmplot.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "@ meth=discrete,total=50",
+        "diagnostic": "line 2: unsupported option 'meth=discrete'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "export {s,ibar,isig,tau} {sp}",
+        "diagnostic": "line 8: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "method/discrete": 2,
+        "declaration/aux": 5,
+        "declaration/fixed-expression": 7,
+        "declaration/export": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/efmx.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 7,
+        "statement": "sp=0",
+        "diagnostic": "line 7: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 9,
+        "statement": "export {s,ibar,isig,nsig,tau,nit,ntr,nn} {sp}",
+        "diagnostic": "line 9: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 7,
+        "declaration/aux": 8,
+        "declaration/export": 9,
+        "method/euler": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/efmxfb.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "@ meth=euler,total=50,dt=.2",
+        "diagnostic": "line 3: unsupported option 'meth=euler'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 11,
+        "statement": "export {s,ibar,isig,nsig,tau,nit,ntr,nn} {sp}",
+        "diagnostic": "line 11: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "method/euler": 3,
+        "declaration/fixed-expression": 7,
+        "declaration/export": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/efmxplot.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 13,
+        "statement": "@ meth=discrete,total=50",
+        "diagnostic": "line 13: unsupported option 'meth=discrete'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 21,
+        "statement": "export {s,ibar,isig,nsig,tau,nit,ntr,nn} {sp}",
+        "diagnostic": "line 21: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "method/discrete": 13,
+        "declaration/fixed-expression": 17,
+        "declaration/export": 21
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/efmxplott.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 13,
+        "statement": "@ meth=discrete,total=50",
+        "diagnostic": "line 13: unsupported option 'meth=discrete'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 25,
+        "statement": "export {s,ibar,isig,nsig,tau,nit,ntr,nn} {sp,tt}",
+        "diagnostic": "line 25: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "method/discrete": 13,
+        "declaration/fixed-expression": 19,
+        "declaration/export": 25
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/efmxrun.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "@ meth=euler,total=50,dt=.2",
+        "diagnostic": "line 3: unsupported option 'meth=euler'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 10,
+        "statement": "export {s,ibar,isig,nsig,tau,nit,ntr,nn} {sp}",
+        "diagnostic": "line 10: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "method/euler": 3,
+        "declaration/fixed-expression": 7,
+        "declaration/export": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/elaspen.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 15,
+        "statement": "xb=.5+.5*r*sin(th)/scale",
+        "diagnostic": "line 15: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 19,
+        "statement": "@ total=400,meth=qualrk,dt=.25",
+        "diagnostic": "line 19: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 15,
+        "declaration/aux": 18,
+        "method/qualrk": 19
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ev1.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 8,
+        "statement": "minf(v)=1/(1+exp(-(v-va)/vb))",
+        "diagnostic": "line 8: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/evelyn.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "sks=na^q/(na^q+nah^q)",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 3,
+        "declaration/user-function-or-integral-equation": 8,
+        "declaration/aux": 15
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/fancylorenz.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 9,
+        "statement": "aux x2=xplane",
+        "diagnostic": "line 9: expected a differential equation; unsupported model statement",
+        "category": "declaration/aux"
+      },
+      "current": {
+        "accepted": false,
+        "line": 20,
+        "statement": "@ xp2=x,yp2=y,zp2=z2",
+        "diagnostic": "line 20: unsupported option 'zp2=z2'",
+        "category": "execution-semantics/option-zp2"
+      },
+      "observed_features": {
+        "declaration/aux": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/fhn.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "f(v)=v*(1-v)*(v-a)",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/fhn3d.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "f(v)=v*(1-v)*(v-a)",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/fhn_noise.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "wiener n",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/wiener"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "wiener n",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/wiener"
+      },
+      "observed_features": {
+        "declaration/wiener": 2,
+        "declaration/user-function-or-integral-equation": 5,
+        "method/euler": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/fieldnoy.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p q=8.375e-6,s=77.27,f=1,w=.1610",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p q=8.375e-6,s=77.27,f=1,w=.1610",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p q'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/aux": 8,
+        "method/cvode": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/forcpend.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "@ total=6.28,transient=6.275,dt=.0628",
+        "diagnostic": "line 5: unsupported option 'transient=6.275'",
+        "category": "execution-semantics/step-storage-or-sampling"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "setting/transient": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/fr.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "junk=int{0#x}",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": 10,
+        "statement": "volt fr=1+cos(th)*(cos(delay(x,tau))*delay(fr,tau)-sin(delay(x,tau))*delay(fi,tau))",
+        "diagnostic": "line 10: unsupported or reserved identifier 'volt fr'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 4,
+        "operator/int": 4,
+        "operator/delay": 6,
+        "setting/trans": 13,
+        "setting/delay": 13,
+        "operator/comparison-or-logic": 19,
+        "declaration/user-function-or-integral-equation": 21
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/gausvolt.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "@ autoeval=1",
+        "diagnostic": "line 4: unsupported option 'autoeval=1'",
+        "category": "execution-semantics/option-autoeval"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "@ autoeval=1",
+        "diagnostic": "line 4: unsupported option 'autoeval=1'",
+        "category": "execution-semantics/option-autoeval"
+      },
+      "observed_features": {
+        "operator/int": 1,
+        "setting/continuation": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/geisel.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 8,
+        "statement": "@ total=8000,dt=.25,maxstor=100000,bound=100000,meth=qualrk",
+        "diagnostic": "line 8: unsupported option 'meth=qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "@ total=8000,dt=.25,maxstor=100000,bound=100000,meth=qualrk",
+        "diagnostic": "line 8: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "method/qualrk": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/getfrefm.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "@ meth=discrete,total=95",
+        "diagnostic": "line 4: unsupported option 'meth=discrete'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 14,
+        "statement": "export {s,ibar,isig,nsig,tau,nit,ntr,nn,gee} {sp,tt}",
+        "diagnostic": "line 14: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "method/discrete": 4,
+        "declaration/fixed-expression": 10,
+        "declaration/export": 14
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/gill_bruss.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 11,
+        "statement": "r1=c1x1",
+        "diagnostic": "line 11: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 15,
+        "statement": "special z=gill(0,r1,r2,r3,r4)",
+        "diagnostic": "line 15: unsupported or reserved identifier 'special z'",
+        "category": "special-construct/special"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 11,
+        "declaration/special": 15,
+        "method/discrete": 19,
+        "setting/njmp": 19
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/greg.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/hedge.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "current": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/henhei.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 9,
+        "statement": "aux e=.5*(px^2+py^2+x^2+y^2)+x^2*y-y^3/3",
+        "diagnostic": "line 9: expected a differential equation; unsupported model statement",
+        "category": "declaration/aux"
+      },
+      "current": {
+        "accepted": false,
+        "line": 11,
+        "statement": "@ total=200,dt=.166666,meth=y",
+        "diagnostic": "line 11: unsupported numerical method 'y'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/aux": 9,
+        "method/y": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/hhred.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 8,
+        "statement": "AM(arg1)=PHI*.1e0*(.25e+02-arg1)/(EXP(.1e0*(.25e02-arg1))-.1e+01)",
+        "diagnostic": "line 8: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "AM(arg1)=PHI*.1e0*(.25e+02-arg1)/(EXP(.1e0*(.25e02-arg1))-.1e+01)",
+        "diagnostic": "line 8: unsupported or reserved identifier 'arg1'",
+        "category": "declaration/user-function"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 8,
+        "declaration/fixed-expression": 21,
+        "declaration/aux": 25
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/iaf.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "global 1 v-1 {v=-.5}",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "global 1 v-1 {v=-.5}",
+        "diagnostic": "line 3: unsupported or reserved identifier 'global 1 v-1 {v'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/idoubpend.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "t2p' = -mu*t2p+1/(L2*(m1+m2*(sin(t2-t1))^2))*(-(m1+m2)*g*sin(t2)-(m1+m2)*\\",
+        "diagnostic": "line 3: overlong or continued line is unsupported",
+        "category": "syntax/physical-or-logical-line"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "syntax/continuation-or-backslash": 3,
+        "declaration/user-function-or-integral-equation": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ielaspen.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 15,
+        "statement": "xb=.5+.5*r*sin(th)/scale",
+        "diagnostic": "line 15: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 22,
+        "statement": "@ total=100,meth=qualrk,dt=.1",
+        "diagnostic": "line 22: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 15,
+        "declaration/user-function-or-integral-equation": 17,
+        "declaration/aux": 21,
+        "method/qualrk": 22
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/invpend.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 7,
+        "statement": "aux mth=mod(th,2*pi)",
+        "diagnostic": "line 7: expected a differential equation; unsupported model statement",
+        "category": "declaration/aux"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "@ meth=qualrk,total=30",
+        "diagnostic": "line 8: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/aux": 7,
+        "operator/mod": 7,
+        "method/qualrk": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/itoy.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "num q1=0,q2=2.19324542,q3=4.38649084",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "num q1=0,q2=2.19324542,q3=4.38649084",
+        "diagnostic": "line 1: unsupported or reserved identifier 'num q1'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 3,
+        "declaration/fixed-expression": 64,
+        "declaration/aux": 91,
+        "declaration/user-function-or-integral-equation": 95,
+        "method/cvode": 96
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/jcoaster.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 34,
+        "statement": "xM(M) = heav(-2-M)*(M) + (heav(M+2)-heav(M-2))*(xs0+xs1*M+xs2*(M^2)+xs3*(M^3)) + heav(M-2)*M",
+        "diagnostic": "line 34: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 23,
+        "statement": "#Xs_par = A\\XRHS",
+        "diagnostic": "line 23: overlong line or unsupported embedded continuation",
+        "category": "syntax/physical-or-logical-line"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 34,
+        "declaration/set": 64,
+        "method/r": 77,
+        "setting/nout": 78
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/jcoaster1.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 34,
+        "statement": "xM(M) = heav(-2-M)*(M) + (heav(M+2)-heav(M-2))*(xs0+xs1*M+xs2*(M^2)+xs3*(M^3)) + heav(M-2)*M",
+        "diagnostic": "line 34: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 23,
+        "statement": "#Xs_par = A\\XRHS",
+        "diagnostic": "line 23: overlong line or unsupported embedded continuation",
+        "category": "syntax/physical-or-logical-line"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 34,
+        "declaration/set": 64,
+        "method/r": 77,
+        "setting/nout": 78
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/julia.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "r=sqrt(sqrt((x-cx)^2+(y-cy)^2))",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "s=sign(ran(1)-.5)",
+        "diagnostic": "line 5: unknown or unsupported symbol 'ran'",
+        "category": "mathematical-operator/expression-or-symbol"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 3,
+        "operator/ran": 5,
+        "method/disc": 8,
+        "setting/transient": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/junk.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "table w % 11 -5 5 1/11",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "table w % 11 -5 5 1/11",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/table": 2,
+        "declaration/special": 4,
+        "syntax/index-or-bracket-expression": 5,
+        "operator/delay": 5,
+        "declaration/user-function-or-integral-equation": 7,
+        "setting/delay": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/junk2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "table w % 255 0 255 .4*ran(1)",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "table w % 255 0 255 .4*ran(1)",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/table": 2,
+        "operator/ran": 2,
+        "declaration/special": 4,
+        "syntax/index-or-bracket-expression": 6,
+        "operator/delay": 6,
+        "declaration/user-function-or-integral-equation": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/kepler.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p eps=.1,a=1",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p eps=.1,a=1",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p eps'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/markov": 8,
+        "declaration/aux": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/koho.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "export {z,ntot} {ihot}",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "export {z,ntot} {ihot}",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/export": 4,
+        "declaration/fixed-expression": 6,
+        "operator/ran": 6,
+        "declaration/user-function-or-integral-equation": 7,
+        "syntax/index-or-bracket-expression": 10,
+        "declaration/aux": 12,
+        "method/discrete": 13,
+        "declaration/#include": 31,
+        "operator/comparison-or-logic": 31,
+        "operator/if": 40
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/koho2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "number ntot=100",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/number"
+      },
+      "current": {
+        "accepted": false,
+        "line": 16,
+        "statement": "d[0..99]=sqrt((wa[j]-za)^2+((wb[j]-zb))^2)",
+        "diagnostic": "line 16: fixed-expression limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "declaration/number": 3,
+        "declaration/user-function-or-integral-equation": 5,
+        "declaration/fixed-expression": 12,
+        "operator/ran": 12,
+        "syntax/index-or-bracket-expression": 16,
+        "declaration/special": 18,
+        "declaration/aux": 25,
+        "declaration/global": 28,
+        "method/discrete": 31,
+        "setting/nout": 31,
+        "setting/trans": 31
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/koho3.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "number ntot=100",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/number"
+      },
+      "current": {
+        "accepted": false,
+        "line": 16,
+        "statement": "d[0..99]=sqrt((wa[j]-za)^2+((wb[j]-zb))^2+(wc[j]-zc)^2)",
+        "diagnostic": "line 16: fixed-expression limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "declaration/number": 3,
+        "declaration/user-function-or-integral-equation": 5,
+        "declaration/fixed-expression": 12,
+        "operator/ran": 12,
+        "syntax/index-or-bracket-expression": 16,
+        "declaration/special": 18,
+        "declaration/aux": 26,
+        "declaration/global": 30,
+        "method/discrete": 33,
+        "setting/nout": 33,
+        "setting/trans": 33
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/kohonen.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "number ntot=100",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/number"
+      },
+      "current": {
+        "accepted": false,
+        "line": 13,
+        "statement": "d[0..99]=abs(w[j]-z)",
+        "diagnostic": "line 13: fixed-expression limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "declaration/number": 3,
+        "declaration/user-function-or-integral-equation": 5,
+        "declaration/fixed-expression": 11,
+        "operator/ran": 11,
+        "syntax/index-or-bracket-expression": 13,
+        "declaration/special": 15,
+        "declaration/aux": 21,
+        "declaration/global": 23,
+        "method/discrete": 26,
+        "setting/nout": 26
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/kohox.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "z=2*ran(1)-1",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 7,
+        "statement": "w[0..99]'=w[j]+eps*(z-w[j])*h(ihot-[j])",
+        "diagnostic": "line 7: state limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 3,
+        "operator/ran": 3,
+        "declaration/user-function-or-integral-equation": 4,
+        "syntax/index-or-bracket-expression": 7,
+        "declaration/aux": 9,
+        "method/discrete": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/kuramot100.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "h(phi)=sin(phi+a)-sin(a)+b*sin(2*phi)",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "table w % 100 0 99 amp*t/100",
+        "diagnostic": "line 6: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/table": 6,
+        "syntax/index-or-bracket-expression": 7,
+        "operator/sum": 7,
+        "operator/shift": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/kuramot100m.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "h(x,y)=sin(x-y+a)-sin(a)+b*sin(2*(x-y))",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "table w % 100 0 99 amp*t/100",
+        "diagnostic": "line 6: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/table": 6,
+        "declaration/special": 8,
+        "syntax/index-or-bracket-expression": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/kuramot100w.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "h(phi)=sin(phi+a)-sin(a)+b*sin(2*phi)",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "table w % 100 0 99 amp*t/100",
+        "diagnostic": "line 6: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/table": 6,
+        "syntax/index-or-bracket-expression": 8,
+        "operator/sum": 8,
+        "operator/shift": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lamomeg.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 9,
+        "statement": "bndry x-x'",
+        "diagnostic": "line 9: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "current": {
+        "accepted": false,
+        "line": 9,
+        "statement": "bndry x-x'",
+        "diagnostic": "line 9: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "observed_features": {
+        "declaration/bndry": 9,
+        "declaration/aux": 12
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lamprey.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "h(u)=sin(u+phi)",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 3,
+        "syntax/index-or-bracket-expression": 7,
+        "declaration/fixed-expression": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lamvolt.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "number spi=0.56419  ",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/number"
+      },
+      "current": {
+        "accepted": false,
+        "line": 9,
+        "statement": "u(t)=u0*exp(-5*t)+spi*(int[.5]{exp(-t)#f}+int[.5]{exp(-t-d/(t+.0001))#f1})",
+        "diagnostic": "line 9: unsupported array index",
+        "category": "special-construct/volterra-integral"
+      },
+      "observed_features": {
+        "declaration/number": 6,
+        "declaration/user-function-or-integral-equation": 9,
+        "syntax/index-or-bracket-expression": 9,
+        "operator/int": 9,
+        "declaration/fixed-expression": 14
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lecar (Dan Dougherty's conflicted copy 2017-01-01).ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 4: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 7,
+        "declaration/fixed-expression": 10,
+        "declaration/aux": 13,
+        "setting/continuation": 24,
+        "declaration/set": 28
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lecar (Dan Dougherty's conflicted copy 2017-06-03).ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 4: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 7,
+        "declaration/fixed-expression": 10,
+        "declaration/aux": 13,
+        "setting/continuation": 24,
+        "declaration/set": 28
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lecar.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.05,phi=.333",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.05,phi=.333",
+        "diagnostic": "line 4: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 7,
+        "declaration/fixed-expression": 10,
+        "declaration/aux": 13,
+        "setting/continuation": 25,
+        "declaration/set": 29
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lecdiff200.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 5: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 8,
+        "declaration/fixed-expression": 14,
+        "syntax/index-or-bracket-expression": 16
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lecsimp2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 1: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "declaration/fixed-expression": 7,
+        "syntax/index-or-bracket-expression": 13,
+        "declaration/aux": 18
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lecwave.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "params iapp=0.08,phi=.1",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "params iapp=0.08,phi=.1",
+        "diagnostic": "line 5: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 8,
+        "declaration/fixed-expression": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lin.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p a=1,b=0,c=0,d=-1",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p a=1,b=0,c=0,d=-1",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p a'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 6,
+        "declaration/only": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/linc.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/lo.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "r=lam-x^2-y^2",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/logbif.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "f(x,a)=a*x*(1-x)",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "par ind",
+        "diagnostic": "line 8: expected a name=value assignment",
+        "category": "declaration/initial-or-parameter-assignment"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "declaration/derived-parameter-or-algebraic-constraint": 10,
+        "setting/trans": 15,
+        "method/discrete": 15
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lor2.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 12,
+        "statement": "@ dt=.025, total=40, xplot=x,yplot=y,zplot=z,axes=3d",
+        "diagnostic": "line 12: unsupported option 'xplot=x'",
+        "category": "execution-semantics/option-xplot"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/lorenz.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 7,
+        "statement": "@ dt=.025, total=40, xplot=x,yplot=y,zplot=z,axes=3d",
+        "diagnostic": "line 7: unsupported option 'xplot=x'",
+        "category": "execution-semantics/option-xplot"
+      },
+      "current": {
+        "accepted": false,
+        "line": 12,
+        "statement": "@ runnow=1",
+        "diagnostic": "line 12: unsupported option 'runnow=1'",
+        "category": "execution-semantics/option-runnow"
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/lorenz2.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 11,
+        "statement": "th[0..7]=theta+2*pi*[j]/8",
+        "diagnostic": "line 11: expected a differential equation; unsupported model statement",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 11,
+        "declaration/fixed-expression": 13
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lorknead.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 8,
+        "statement": "global 1 x-y {p=p+(x>0)*(q^count);count=count+(x>0);out_put=(count>cmax);arret=(count>cmax)}",
+        "diagnostic": "line 8: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "global 1 x-y {p=p+(x>0)*(q^count);count=count+(x>0);out_put=(count>cmax);arret=(count>cmax)}",
+        "diagnostic": "line 8: unsupported or reserved identifier 'global 1 x-y {p'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 8,
+        "operator/comparison-or-logic": 8,
+        "declaration/aux": 12,
+        "setting/nout": 18,
+        "setting/trans": 18
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lorliap.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 13,
+        "statement": "global 1 tt-dtout {tt=0;norm=sqrt(xl^2+yl^2+zl^2);acc=acc+log(norm);xl=xl/norm;yl=yl/norm;zl=zl/norm}",
+        "diagnostic": "line 13: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 13,
+        "statement": "global 1 tt-dtout {tt=0;norm=sqrt(xl^2+yl^2+zl^2);acc=acc+log(norm);xl=xl/norm;yl=yl/norm;zl=zl/norm}",
+        "diagnostic": "line 13: unsupported or reserved identifier 'global 1 tt-dtout {tt'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 13,
+        "declaration/aux": 17,
+        "setting/nout": 19
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/lorpecor.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 14,
+        "statement": "global 1 tt-dtout {tt=0;norm=sqrt(xl^2+yl^2+zl^2);acc=acc+log(norm);xl=xl/norm;yl=yl/norm;zl=zl/norm}",
+        "diagnostic": "line 14: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 14,
+        "statement": "global 1 tt-dtout {tt=0;norm=sqrt(xl^2+yl^2+zl^2);acc=acc+log(norm);xl=xl/norm;yl=yl/norm;zl=zl/norm}",
+        "diagnostic": "line 14: unsupported or reserved identifier 'global 1 tt-dtout {tt'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 14,
+        "declaration/aux": 18,
+        "setting/nout": 21,
+        "setting/transient": 21
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/minode.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "export {nlo,nhi} {mymin}",
+        "diagnostic": "line 1: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "export {nlo,nhi} {mymin}",
+        "diagnostic": "line 1: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/export": 1,
+        "declaration/fixed-expression": 3,
+        "declaration/table": 4,
+        "operator/ran": 4,
+        "syntax/index-or-bracket-expression": 5,
+        "declaration/aux": 6,
+        "declaration/#include": 9,
+        "operator/comparison-or-logic": 9,
+        "declaration/user-function-or-integral-equation": 10,
+        "operator/if": 17
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ml-range.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p gl=.5,gca=1,gk=2",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p gl=.5,gca=1,gk=2",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p gl'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 11,
+        "declaration/fixed-expression": 20,
+        "declaration/aux": 23,
+        "setting/trans": 28
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ml1.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p gl=.5,gca=1,gk=2",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p gl=.5,gca=1,gk=2",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p gl'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 10,
+        "declaration/fixed-expression": 19,
+        "declaration/aux": 22
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/mlvolt.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "f1=k*(v1^2-v1^3-w1) ",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 8,
+        "statement": "v1(t)=v10*exp(-kk*t) + int[.5]{exp(-a*t)#f1}+int[.5]{exp(-a*t-xhat/(t+.0001))#f2}",
+        "diagnostic": "line 8: unsupported array index",
+        "category": "special-construct/volterra-integral"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 6,
+        "declaration/user-function-or-integral-equation": 8,
+        "syntax/index-or-bracket-expression": 8,
+        "operator/int": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/myret.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ delay=20,total=50",
+        "diagnostic": "line 6: unsupported option 'delay=20'",
+        "category": "special-construct/delay"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ delay=20,total=50",
+        "diagnostic": "line 6: unsupported option 'delay=20'",
+        "category": "special-construct/delay"
+      },
+      "observed_features": {
+        "operator/delay": 2,
+        "setting/delay": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/nf3.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 12,
+        "statement": "@ total=1200,meth=euler,trans=1000",
+        "diagnostic": "line 12: unsupported option 'meth=euler'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 13,
+        "statement": "@ poimap=section,poivar=x,poisgn=1,poipln=0",
+        "diagnostic": "line 13: unsupported option 'poimap=section'",
+        "category": "special-construct/poincare-section"
+      },
+      "observed_features": {
+        "method/euler": 12,
+        "setting/trans": 12,
+        "setting/poimap": 13
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/nnet.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "p w11=8,w12=-6,w21=10,w22=-1,tau=3",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "p w11=8,w12=-6,w21=10,w22=-1,tau=3",
+        "diagnostic": "line 3: unsupported or reserved identifier 'p w11'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/nnet2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "tabular wgt % 25 -12 12 1/25",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/tabular"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "tabular wgt % 25 -12 12 1/25",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/tabular"
+      },
+      "observed_features": {
+        "declaration/tabular": 2,
+        "declaration/user-function-or-integral-equation": 3,
+        "declaration/special": 4,
+        "syntax/index-or-bracket-expression": 5,
+        "declaration/aux": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/nochaos.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "@ total=30000,meth=disc,maxstor=40000",
+        "diagnostic": "line 5: unsupported option 'meth=disc'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "operator/mod": 3,
+        "method/disc": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/nthet.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "c[0..99]=cos(x[j])",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "c[0..99]=cos(x[j])",
+        "diagnostic": "line 1: fixed-expression limit exceeded",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 1,
+        "declaration/fixed-expression": 3,
+        "declaration/wiener": 6,
+        "declaration/aux": 8,
+        "operator/sum": 8,
+        "operator/shift": 8,
+        "method/euler": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/osc.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "@ parmin=0,parmax=6, ds=-0.001, dsmax=.01",
+        "diagnostic": "line 3: unsupported option 'parmin=0'",
+        "category": "execution-semantics/option-parmin"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "@ parmin=0,parmax=6, ds=-0.001, dsmax=.01",
+        "diagnostic": "line 3: unsupported option 'parmin=0'",
+        "category": "execution-semantics/option-parmin"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5,
+        "declaration/wiener": 8,
+        "setting/nout": 13,
+        "method/euler": 15,
+        "setting/continuation": 16
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pend-cart1-kick.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 13,
+        "statement": "0=(mc+mp)*xdd+mp*l*cos(th1)*th1dd-mp*l*sin(th1)*th1p^2+muc*xp",
+        "diagnostic": "line 13: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 13,
+        "statement": "0=(mc+mp)*xdd+mp*l*cos(th1)*th1dd-mp*l*sin(th1)*th1p^2+muc*xp",
+        "diagnostic": "line 13: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 13,
+        "declaration/solv": 15,
+        "declaration/global": 26,
+        "declaration/aux": 29
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pend-cart1.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 13,
+        "statement": "0=(mc+mp)*xdd+mp*l*cos(th1)*th1dd-mp*l*sin(th1)*th1p^2+muc*xp",
+        "diagnostic": "line 13: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 13,
+        "statement": "0=(mc+mp)*xdd+mp*l*cos(th1)*th1dd-mp*l*sin(th1)*th1p^2+muc*xp",
+        "diagnostic": "line 13: unsupported or reserved identifier '0'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 13,
+        "declaration/solv": 15,
+        "declaration/aux": 24
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pend.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "pe=m*g*(1-cos(x))",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "aux P.E.=pe",
+        "diagnostic": "line 6: unsupported or reserved identifier 'p.e.'",
+        "category": "declaration/aux"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 4,
+        "declaration/aux": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pendx.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 7,
+        "statement": "th(x,y)=atan2(x-.5,.5-y)",
+        "diagnostic": "line 7: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 10,
+        "statement": "@ bounds=100000",
+        "diagnostic": "line 10: unsupported option 'bounds=100000'",
+        "category": "execution-semantics/step-storage-or-sampling"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/phs.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_ml.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "par alpha=0.32,beta=1.e-6,gamma=1.0,K=1.e9,mu=1.e-5,Ltot",
+        "diagnostic": "line 4: expected a name=value assignment",
+        "category": "declaration/initial-or-parameter-assignment"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "par alpha=0.32,beta=1.e-6,gamma=1.0,K=1.e9,mu=1.e-5,Ltot",
+        "diagnostic": "line 4: expected a name=value assignment",
+        "category": "declaration/initial-or-parameter-assignment"
+      },
+      "observed_features": {
+        "declaration/aux": 24,
+        "method/qualrk": 40
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_sillen.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 15,
+        "statement": "mksol mysol",
+        "diagnostic": "line 15: unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 15,
+        "statement": "mksol mysol",
+        "diagnostic": "line 15: unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "observed_features": {
+        "declaration/aux": 26,
+        "method/qualrk": 44
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_simple.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "mksol mysol",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "mksol mysol",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/pp.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p p0=0,p1=3,p2=5,p3=3",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p p0=0,p1=3,p2=5,p3=3",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p p0'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/r3b.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "d1=((x+m)^2+y^2)^1.5",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 11,
+        "statement": "set period {total=17.2,dt=.05,x=.994,y=0,u=0,v=-2.001583,meth=8,xlo=-2,ylo=-2,xhi=2,yhi=2}",
+        "diagnostic": "line 11: unsupported or reserved identifier 'set period {total'",
+        "category": "declaration/set"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 4,
+        "declaration/set": 11
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/ross-orbit.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "aux aa=a",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/aux"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/aux": 5,
+        "setting/trans": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/rosscmpliap.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "f(x,y,z)=-y-z",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 86,
+        "statement": "it will take a while",
+        "diagnostic": "line 86: unexpected statement after model terminator",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "declaration/fixed-expression": 18,
+        "declaration/aux": 66,
+        "method/discrete": 77,
+        "setting/nout": 77,
+        "setting/trans": 78
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/rossler-pecora.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 14,
+        "statement": "global 1 tt-dtout {tt=0;norm=sqrt(xl^2+yl^2+zl^2);acc=acc+log(norm);xl=xl/norm;yl=yl/norm;zl=zl/norm}",
+        "diagnostic": "line 14: expected a differential equation; unsupported model statement",
+        "category": "special-construct/global"
+      },
+      "current": {
+        "accepted": false,
+        "line": 14,
+        "statement": "global 1 tt-dtout {tt=0;norm=sqrt(xl^2+yl^2+zl^2);acc=acc+log(norm);xl=xl/norm;yl=yl/norm;zl=zl/norm}",
+        "diagnostic": "line 14: unsupported or reserved identifier 'global 1 tt-dtout {tt'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "declaration/global": 14,
+        "declaration/aux": 18,
+        "setting/nout": 21,
+        "setting/transient": 21
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/rossler.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/simplecube.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/sine-circel.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "table w % 21 -10 10 exp(-abs(t)/sig)",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "table w % 21 -10 10 exp(-abs(t)/sig)",
+        "diagnostic": "line 2: unsupported model statement",
+        "category": "special-construct/table"
+      },
+      "observed_features": {
+        "declaration/table": 2,
+        "syntax/index-or-bracket-expression": 4,
+        "operator/sum": 4,
+        "operator/mod": 4,
+        "setting/delay": 8,
+        "method/euler": 9,
+        "setting/trans": 9,
+        "operator/ran": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/test.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "fact(x)=if(x<=0)then(1)else(x*fact(x-1))",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "fact(x)=if(x<=0)then(1)else(x*fact(x-1))",
+        "diagnostic": "line 1: recursive user functions are unsupported",
+        "category": "execution-semantics/dependency-order-or-recursion"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 1,
+        "operator/if": 1,
+        "operator/comparison-or-logic": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/testdll.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "export {x} {xp}",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "export {x} {xp}",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/export": 3,
+        "declaration/fixed-expression": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/torus.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "init x=1.5,y",
+        "diagnostic": "line 3: expected a name=value assignment",
+        "category": "declaration/initial-or-parameter-assignment"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "init x=1.5,y",
+        "diagnostic": "line 3: expected a name=value assignment",
+        "category": "declaration/initial-or-parameter-assignment"
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/toy_ok.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "num q1=0,q2=2.19324542,q3=4.38649084",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "num q1=0,q2=2.19324542,q3=4.38649084",
+        "diagnostic": "line 1: unsupported or reserved identifier 'num q1'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 3,
+        "declaration/fixed-expression": 64,
+        "declaration/aux": 91,
+        "method/cvode": 97
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/transient.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ dt=.002,total=20,bound=1000,maxstor=12000,meth=qualrk",
+        "diagnostic": "line 6: unsupported option 'meth=qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ dt=.002,total=20,bound=1000,maxstor=12000,meth=qualrk",
+        "diagnostic": "line 6: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "method/qualrk": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/triple.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/tst.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "@ JAC_EPS=1e-10,NEWT_TOL=1e-8,NEWT_ITER=1000",
+        "diagnostic": "line 2: unsupported option 'jac_eps=1e-10'",
+        "category": "execution-semantics/option-jac_eps"
+      },
+      "current": {
+        "accepted": false,
+        "line": 2,
+        "statement": "@ JAC_EPS=1e-10,NEWT_TOL=1e-8,NEWT_ITER=1000",
+        "diagnostic": "line 2: unsupported option 'jac_eps=1e-10'",
+        "category": "execution-semantics/option-jac_eps"
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/tstar.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[0..20]'=-x[j]+[j",
+        "diagnostic": "line 1: unsupported or reserved identifier 'x[0..20]'",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[0..20]'=-x[j]+[j",
+        "diagnostic": "line 1: unclosed array subscript",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstdel.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "@ total=20,delay=6",
+        "diagnostic": "line 1: unsupported option 'delay=6'",
+        "category": "special-construct/delay"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "@ total=20,delay=6",
+        "diagnostic": "line 1: unsupported option 'delay=6'",
+        "category": "special-construct/delay"
+      },
+      "observed_features": {
+        "setting/delay": 1,
+        "setting/continuation": 2,
+        "declaration/table": 3,
+        "operator/ran": 3,
+        "declaration/special": 5,
+        "declaration/user-function-or-integral-equation": 7,
+        "syntax/index-or-bracket-expression": 8
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstdelsp.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "@ total=100,delay=6",
+        "diagnostic": "line 1: unsupported option 'delay=6'",
+        "category": "special-construct/delay"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "@ total=100,delay=6",
+        "diagnostic": "line 1: unsupported option 'delay=6'",
+        "category": "special-construct/delay"
+      },
+      "observed_features": {
+        "setting/delay": 1,
+        "setting/continuation": 2,
+        "declaration/table": 3,
+        "operator/ran": 3,
+        "declaration/special": 6,
+        "declaration/user-function-or-integral-equation": 8,
+        "syntax/index-or-bracket-expression": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstdll.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 15,
+        "statement": "xp=0",
+        "diagnostic": "line 15: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 17,
+        "statement": "export {x,y,a,b,c,d,t} {xp,yp}",
+        "diagnostic": "line 17: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 15,
+        "declaration/export": 17,
+        "declaration/#include": 24,
+        "operator/comparison-or-logic": 24,
+        "declaration/user-function-or-integral-equation": 29,
+        "syntax/index-or-bracket-expression": 31
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstdll2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "xp=0",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "export {x,y,a,b,c,d,t} {yp}",
+        "diagnostic": "line 6: unsupported model statement",
+        "category": "special-construct/export"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 4,
+        "declaration/export": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstset.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[0..2]'=0",
+        "diagnostic": "line 1: unsupported or reserved identifier 'x[0..2]'",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "global 1 t-3.589 {y=set(x0,1,17)}",
+        "diagnostic": "line 3: unsupported or reserved identifier 'global 1 t-3.589 {y'",
+        "category": "special-construct/global"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 1,
+        "declaration/global": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstvol2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "f1(t)=exp(-t)-t^2/2 + int{exp(-t)#f1*f1}+int{f2}",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4,
+        "operator/int": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/tstvol3.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "u(t)=int{(heav(tau-t)/tau)#x}",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "@ autoeval=1",
+        "diagnostic": "line 5: unsupported option 'autoeval=1'",
+        "category": "execution-semantics/option-autoeval"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 3,
+        "operator/int": 3,
+        "setting/continuation": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/vanderpol.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "@ nplot=2",
+        "diagnostic": "line 4: unsupported option 'nplot=2'",
+        "category": "execution-semantics/option-nplot"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/ode/vdp.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "p om=6.6",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "p om=6.6",
+        "diagnostic": "line 3: unsupported or reserved identifier 'p om'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/bndry": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/vlsi.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "alp=1-exp((v-vhigh)/ut)",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex1.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "u(t)=sin(t)+.5*cos(t)-.5*t*exp(-t)-.5*exp(-t)+int{(t-t')*exp(t'-t)*u} ",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "operator/int": 2,
+        "declaration/aux": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "u(t)=sin(t)+.5*cos(t)-.5*t*exp(-t)-.5*exp(-t)+int{t*exp(-t)#u}",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "operator/int": 2,
+        "declaration/aux": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex3.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "u(t)=sin(t)-int{cos(t)#u}",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "operator/int": 2,
+        "declaration/aux": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex4.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "u(t)=exp(4*t)+(exp(t*(t+4))+exp(-(t+4)))/(t+4)-int{exp(t*t')*u}",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": null,
+        "statement": "",
+        "diagnostic": "expected differential equations and a final 'done'",
+        "category": "syntax/terminator-or-legacy-file-format"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "operator/int": 2,
+        "declaration/aux": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/vtst.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "z=int{0#u}",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "special-construct/volterra-integral"
+      },
+      "current": {
+        "accepted": false,
+        "line": 7,
+        "statement": "volt u=1.5*sin(t)+.5*delay(u,pi)",
+        "diagnostic": "line 7: unsupported or reserved identifier 'volt u'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 5,
+        "operator/int": 5,
+        "operator/delay": 7,
+        "declaration/aux": 8,
+        "setting/delay": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/waterwheel.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 2,
+        "statement": "ff(u)=heav(cos(u)-cos(pi/n))",
+        "diagnostic": "line 2: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 17,
+        "statement": "@ total=200,dt=.05,meth=cvode,tol=1e-5,atol=1e-4",
+        "diagnostic": "line 17: unsupported numerical method 'cvode'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 2,
+        "syntax/index-or-bracket-expression": 3,
+        "declaration/fixed-expression": 7,
+        "operator/sum": 7,
+        "operator/shift": 7,
+        "method/cvode": 17
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wave (Dan Dougherty's conflicted copy 2017-01-01).ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "f(v)=-v+heav(v-a)",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 12,
+        "statement": "@ meth=qualrk,dt=.25,total=150,xhi=150",
+        "diagnostic": "line 12: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5,
+        "syntax/index-or-bracket-expression": 8,
+        "method/qualrk": 12
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wave (Dan Dougherty's conflicted copy 2017-06-03).ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "f(v)=-v+heav(v-a)",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 12,
+        "statement": "@ meth=qualrk,dt=.25,total=150,xhi=150",
+        "diagnostic": "line 12: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5,
+        "syntax/index-or-bracket-expression": 8,
+        "method/qualrk": 12
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wave.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "f(v)=-v+heav(v-a)",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 12,
+        "statement": "@ meth=qualrk,dt=.25,total=150,xhi=150",
+        "diagnostic": "line 12: unsupported numerical method 'qualrk'",
+        "category": "numerical-method/solver-selection"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5,
+        "syntax/index-or-bracket-expression": 8,
+        "method/qualrk": 12
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wcring.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "u[0..19]'=-u[j]+f(a*sum(0,19)of(cos(beta*([j]-i'))*shift(u0,i')))",
+        "diagnostic": "line 3: unsupported or reserved identifier 'u[0..19]'",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "u[0..19]'=-u[j]+f(a*sum(0,19)of(cos(beta*([j]-i'))*shift(u0,i')))",
+        "diagnostic": "line 3: unsupported character in expression",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 3,
+        "operator/sum": 3,
+        "operator/shift": 3,
+        "declaration/user-function-or-integral-equation": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wcstim.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "stim(t)=s0+s1*if(t<tdone)then(t/tdone)else(0)",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 6,
+        "operator/if": 6,
+        "operator/comparison-or-logic": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/wta.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "p tau=3,aee=14,aei=15,aie=15,c=2,te=1,ti=8",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "p tau=3,aee=14,aei=15,aie=15,c=2,te=1,ti=8",
+        "diagnostic": "line 3: unsupported or reserved identifier 'p tau'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/ab.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "e=exp(u2)",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/bigaut.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[1..350]'=-x[j]+p",
+        "diagnostic": "line 1: unsupported or reserved identifier 'x[1..350]'",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[1..350]'=-x[j]+p",
+        "diagnostic": "line 1: unsupported array range or expansion limit",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/bistable.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "f(v)=v*(1-v)*(v-a)+p",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 9,
+        "statement": "i v=.995,vp=-.0039366",
+        "diagnostic": "line 9: unsupported or reserved identifier 'i v'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/bob.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "F(X) = SQRT(MAX(X,0))/PI",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/brper.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "r=sqrt(x^2+y^2)",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/dumb.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[1..195]'=-x[j]+p",
+        "diagnostic": "line 1: unsupported or reserved identifier 'x[1..195]'",
+        "category": "syntax/index-expansion"
+      },
+      "current": {
+        "accepted": false,
+        "line": 1,
+        "statement": "x[1..195]'=-x[j]+p",
+        "diagnostic": "line 1: unsupported array range or expansion limit",
+        "category": "syntax/index-expansion"
+      },
+      "observed_features": {
+        "syntax/index-or-bracket-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/dumbvp.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "b y",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "b y",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "observed_features": {
+        "declaration/b": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/eiz-hom.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "f(u)=1/(1+exp(-u))",
+        "diagnostic": "line 6: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": false,
+        "line": 15,
+        "statement": "dobe",
+        "diagnostic": "line 15: unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/exp.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "b u0",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "b u0",
+        "diagnostic": "line 4: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "observed_features": {
+        "declaration/b": 4
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/frcp.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "ss=x*x+y*y",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/lamom.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "ss=x^2+y^2",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/lamom2.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "ss=x^2+y^2",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/lecar.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "params iapp=0.0,phi=.333",
+        "diagnostic": "line 4: unsupported or reserved identifier 'params iapp'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 7,
+        "declaration/fixed-expression": 10,
+        "declaration/aux": 13,
+        "setting/continuation": 24,
+        "declaration/set": 28
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/lo.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "r=x^2+y^2",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/pen.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/tstauto/pf.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p r=-1",
+        "diagnostic": "line 4: expected a differential equation; unsupported model statement",
+        "category": "syntax/other-statement"
+      },
+      "current": {
+        "accepted": false,
+        "line": 4,
+        "statement": "p r=-1",
+        "diagnostic": "line 4: unsupported or reserved identifier 'p r'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "setting/continuation": 7
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/phs2.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/tstauto/phsmod.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "p(u)=exp(-beta*(1-cos(u)))",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/phssimp.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/tstauto/pp2.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 1,
+        "statement": "e = exp(-par2 * u0)",
+        "diagnostic": "line 1: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 1
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/san.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "f0 = par0 * u0 + par1 * u1 - par0 * u0 * u0 + (par7 - par3 * u2) * u0 * (2. - u0 * 3.)",
+        "diagnostic": "line 3: expected a differential equation; unsupported model statement",
+        "category": "declaration/fixed-expression"
+      },
+      "current": {
+        "accepted": false,
+        "line": 9,
+        "statement": "i u0=.00018,u1=.00018,u2=0",
+        "diagnostic": "line 9: unsupported or reserved identifier 'i u0'",
+        "category": "declaration/identifier"
+      },
+      "observed_features": {
+        "declaration/fixed-expression": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/she.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "!pi2=pi^2",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "!pi2=pi^2",
+        "diagnostic": "line 5: unsupported or reserved identifier '!pi2'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 5,
+        "method/qualrk4": 6
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/simplefold.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/tstauto/torx.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ dsmin=1e-4,dsmax=.01,parmin=-.9,parmax=-.4",
+        "diagnostic": "line 6: unsupported option 'dsmin=1e-4'",
+        "category": "execution-semantics/option-dsmin"
+      },
+      "current": {
+        "accepted": false,
+        "line": 6,
+        "statement": "@ dsmin=1e-4,dsmax=.01,parmin=-.9,parmax=-.4",
+        "diagnostic": "line 6: unsupported option 'dsmin=1e-4'",
+        "category": "execution-semantics/option-dsmin"
+      },
+      "observed_features": {
+        "setting/continuation": 9
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/tsthom.ode",
+      "status": "retained",
+      "previous": {
+        "accepted": true
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {}
+    },
+    {
+      "path": "engine/xppaut/tstauto/tsthom2.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "!tr=-a",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "current": {
+        "accepted": false,
+        "line": 5,
+        "statement": "!tr=-a",
+        "diagnostic": "line 5: unsupported or reserved identifier '!tr'",
+        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      },
+      "observed_features": {
+        "declaration/derived-parameter-or-algebraic-constraint": 5,
+        "declaration/b": 10
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/tsthom3.ode",
+      "status": "refused",
+      "previous": {
+        "accepted": false,
+        "line": 3,
+        "statement": "b xl",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "current": {
+        "accepted": false,
+        "line": 3,
+        "statement": "b xl",
+        "diagnostic": "line 3: unsupported model statement",
+        "category": "special-construct/boundary-condition"
+      },
+      "observed_features": {
+        "declaration/b": 3
+      }
+    },
+    {
+      "path": "engine/xppaut/tstauto/wcbiwave.ode",
+      "status": "newly-qualified",
+      "previous": {
+        "accepted": false,
+        "line": 5,
+        "statement": "f(x)=1/(1+exp(-x))",
+        "diagnostic": "line 5: expected a differential equation; unsupported model statement",
+        "category": "declaration/user-function"
+      },
+      "current": {
+        "accepted": true
+      },
+      "observed_features": {
+        "declaration/user-function-or-integral-equation": 5
+      }
+    }
+  ]
+}

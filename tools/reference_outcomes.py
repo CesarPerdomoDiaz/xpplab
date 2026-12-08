@@ -134,6 +134,7 @@ INTERFACE = {
     "palette/1": "The palette lists the matching Nullclines action and commands in the order shown above.",
     "python/1": "The console reports its interpreter path, Python version and NumPy version. These values depend on the installation.",
     "quit/1": "The script completes the run and equilibrium search, then exits before the range command.",
+    "rust/1": "The native Rust window reports completion at time 2 with 65 samples. The saved Python session reproduces the trajectory CSV byte for byte.",
     "serve/1": "The connected desktop returns 4,001 samples and reports an unstable focus in its command window, as transcribed above.",
     "show/1": "Phase Plane comes to the front with its computed nullclines visible.",
     "theme/1": "Window backgrounds become light and curves and text use the light-theme colours.",

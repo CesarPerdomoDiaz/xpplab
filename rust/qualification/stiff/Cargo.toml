@@ -1,0 +1,15 @@
+[package]
+name = "xpplab-diffsol-probe"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+license = "GPL-2.0-or-later"
+
+# This optional candidate study has its own dependency graph and lock.
+[workspace]
+resolver = "2"
+
+[dependencies]
+diffsol = { version = "=0.20.3", default-features = false, features = ["nalgebra"] }
+xpplab-core = { path = "../../crates/core" }

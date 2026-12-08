@@ -224,6 +224,10 @@ def notebook(slug, examples):
         markdown("Create the saved diagram using the auto save example.")
         for source in python_sources((REFERENCE / "auto-save.md").read_text(encoding="utf-8")):
             code(source)
+    elif slug == "rust":
+        model = next(m[2] for m in FENCE.finditer(examples) if m[1] == "ode")
+        markdown("Install the experimental Rust package or set XPPLAB_RUST_CLI to a local build.")
+        code(f'from pathlib import Path\nPath("oscillator.ode").write_text({model!r}, encoding="utf-8")')
     elif slug == "auto-prepare":
         code('import xpplab as xs\nm = xs.load(xs.example("lecar.ode"))')
     elif slug in SETUP_MODELS:

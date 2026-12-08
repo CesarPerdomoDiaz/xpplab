@@ -8,8 +8,8 @@ self.onmessage = async ({ data }) => {
         if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw Error("The model is too large.");
         const wasm = await makeEngine({ print: () => {}, printErr: () => {} });
         wasm.FS.writeFile("/model.ode", source);
-        function checked(value) {
-            if (value < 0) throw Error(wasm.ccall("xppe_error", "string", [], []) || "The engine stopped.");
+        function checked(value, prefix = "") {
+            if (value < 0) throw Error(prefix + (wasm.ccall("xppe_error", "string", [], []) || "The engine stopped."));
             return value;
         }
         checked(wasm.ccall("xppe_load", "number", ["string", "number", "number"], ["/model.ode", 0, 0]));
@@ -32,12 +32,13 @@ self.onmessage = async ({ data }) => {
             tolerances = { mode: options["CVODE.MODE"] ? "historical" : "corrected",
                 relative: options["CVODE.RTOL"], absolute: options["CVODE.ATOL"] };
         }
-        checked(wasm._xppe_run());
-        if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
+        const runCode = wasm._xppe_run();
         const count = wasm._xppe_rows();
-        if (isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1) {
-            throw Error(`The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.`);
-        }
+        const incompleteMap = isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1
+            ? `The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.` : "";
+        checked(runCode, incompleteMap ? incompleteMap + " " : "");
+        if (incompleteMap) throw Error(incompleteMap);
+        if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
         if (count < 2 || count > MAX_STEPS + 1) throw Error("The engine returned an unexpected number of samples.");
         const dest = wasm._malloc(count * 8);
         if (!dest) throw Error("The browser engine ran out of memory.");

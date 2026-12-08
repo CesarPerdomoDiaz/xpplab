@@ -49,9 +49,11 @@ if(Python3_FOUND)
               $<TARGET_FILE:api_smoke> $<TARGET_FILE:xppaut-headless>
               ${PROJECT_SOURCE_DIR}/engine/xppaut/${model}.ode)
   endforeach()
+  add_executable(unicode_engine_files unicode_engine_files.c)
+  target_link_libraries(unicode_engine_files PRIVATE xppengine)
   add_test(NAME api_unicode_set_and_table
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/unicode_engine_files.py
-            $<TARGET_FILE:xppe> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
+            $<TARGET_FILE:unicode_engine_files> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
 endif()
 
 add_executable(auto_smoke auto_smoke.c)

@@ -4,6 +4,13 @@ use crate::{source_fingerprint, Error, Model, MAX_SOURCE_BYTES};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+impl Model {
+    /// Changing a parameter may require new numerical samples for a formula table.
+    pub fn refreshes_parameter_tables(&self) -> bool {
+        self.auto_evaluate_tables && self.tables.iter().any(|t| t.parameter_dependent())
+    }
+}
+
 const MAX_FILES: usize = 32;
 const MAX_BUNDLE: usize = 512 * 1024;
 const MAX_POINTS: usize = 4096;
@@ -127,6 +134,12 @@ impl Table {
             parameters: deps,
         }));
         self.resample(parameters, functions)
+    }
+
+    pub(crate) fn parameter_dependent(&self) -> bool {
+        self.formula
+            .as_ref()
+            .is_some_and(|f| !f.parameters.is_empty())
     }
 
     pub(crate) fn affected(&self, before: &[f64], after: &[f64]) -> bool {

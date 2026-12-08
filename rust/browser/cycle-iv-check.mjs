@@ -41,6 +41,14 @@ export async function checkCycleIV(page) {
     assert.equal(historical.diagnostics.event_count,2);
     await page.locator("details summary").click();
     await page.locator("#example").selectOption("logistic");
-    return {period:orbit.period,neutralError:orbit.neutral_error,branchPoints:branch.points.length,
+    await page.locator("#source").fill("par a=2,b=1\nf(z)=sqrt(a-b)+z\ntable tab % 3 0 2 f(t)\nx'=a+tab(0)\ninit x=1\n@ dt=.1,total=.2\ndone");
+    await page.locator("#dt").fill(".1");
+    await page.locator("#steps").fill("2");
+    await page.locator("#parameters").fill("a=-1,b=-5");
+    const coupled = await run();
+    assert.ok(Math.abs(coupled.observations.values.at(-1)[1] - 1.2) < 1e-12);
+    await page.locator("#example").selectOption("reset");
+    await page.locator("#example").selectOption("logistic");
+    return {coupledTableEndpoint:coupled.observations.values.at(-1)[1],period:orbit.period,neutralError:orbit.neutral_error,branchPoints:branch.points.length,
             historicalResets:historical.diagnostics.event_count,terminalEventTime:hybrid.diagnostics.solver_time};
 }

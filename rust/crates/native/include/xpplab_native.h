@@ -30,6 +30,10 @@ uint64_t xpr_document(const uint8_t *source, size_t length);
 uint64_t xpr_edit(uint64_t document, uint64_t revision, const uint8_t *options, size_t length);
 /* Independently releasable handle to the same compiled source and resource snapshot. */
 uint64_t xpr_retain_model(uint64_t model);
+/* Atomic --param/--initial overrides use the xpr_call option encoding. Returns
+   a new independently owned model or a diagnostic handle. A failed operation
+   preserves the input model and its parameter-dependent table samples. */
+uint64_t xpr_configure(uint64_t model, const uint8_t *options, size_t length);
 /* Each request retains the compiled model independently, starts from its
    declared parameters and ICs, and may be run exactly once. */
 uint64_t xpr_prepare(uint64_t model);

@@ -125,6 +125,25 @@ pub extern "C" fn xpr_retain_model(model: u64) -> u64 {
     })
 }
 
+/// Atomically derive a new configured handle retaining compiled code/resources.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xpr_configure(model: u64, p: *const u8, len: usize) -> u64 {
+    boundary(0, || {
+        let owner = store::get(model);
+        let Some(Object::Model(m)) = owner.as_deref() else {
+            return 0;
+        };
+        // SAFETY: options follow the same bounded call-scoped contract as xpr_call.
+        let result = unsafe { input(p, len, 32768) }
+            .map_err(str::to_owned)
+            .and_then(|args| m.configured(args));
+        store::insert(match result {
+            Ok(config) => Object::Model(Arc::new(config)),
+            Err(e) => Object::Error(Reply::error(&e)),
+        })
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn xpr_prepare(model: u64) -> u64 {
     boundary(0, || match store::get(model).as_deref() {

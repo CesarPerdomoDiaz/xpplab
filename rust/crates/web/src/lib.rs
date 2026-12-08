@@ -101,7 +101,7 @@ fn simulate(
         model.dynamics().name(),
         exp.seed()
     );
-    let mut seen = std::collections::BTreeSet::new();
+    let mut parameters = Vec::new();
     for token in std::str::from_utf8(&s.overrides)
         .map_err(|_| "override is not UTF-8")?
         .split(|c: char| c == ',' || c.is_whitespace())
@@ -110,12 +110,9 @@ fn simulate(
         let (key, value) = token
             .split_once('=')
             .ok_or("parameter overrides use name=value")?;
-        if !seen.insert(key.to_ascii_lowercase()) {
-            return Err(format!("duplicate override {key}"));
-        }
-        exp.set_parameter(key, value.parse().map_err(|_| "invalid parameter value")?)
-            .map_err(|e| e.to_string())?;
+        parameters.push((key, value.parse().map_err(|_| "invalid parameter value")?));
     }
+    exp.set_parameters(parameters).map_err(|e| e.to_string())?;
     if analysis != 0 && s.event_mode != 0 {
         return Err("select a trajectory to choose its event convention".into());
     }
@@ -253,7 +250,7 @@ fn simulate(
     let mut work = String::new();
     let run =
         if convention == Some(xpplab_core::EventMode::Xppaut8) {
-            if steps as usize % settings.nout != 0 {
+            if !(steps as usize).is_multiple_of(settings.nout) {
                 return Err("historical step count must be a multiple of NOUT".into());
             }
             settings.total = dt * f64::from(steps);

@@ -80,6 +80,26 @@ class Native:
             self.close()
             raise
 
+    def configured(self, args):
+        # Resolve this additive ABI 1 operation only for a model that advertises it.
+        fn = self.lib.xpr_configure
+        fn.argtypes, fn.restype = (C.c_uint64, C.c_void_p, C.c_size_t), C.c_uint64
+        data = b"\0".join(v.encode("utf-8") for v in args)
+        child = type(self).__new__(type(self))
+        child.lib = self.lib
+        child.handle = fn(self.handle, data, len(data))
+        if not child.handle:
+            raise E.EngineError("Could not allocate a configured Rust model", E.ERR_STATE)
+        child.close = weakref.finalize(child, child.lib.xpr_release, child.handle)
+        try:
+            child.info = child.metadata(child.handle)
+            if child.lib.xpr_status(child.handle):
+                raise E.EngineError(child.info["error"], E.ERR_RANGE)
+            return child
+        except BaseException:
+            child.close()
+            raise
+
     def retain(self):
         child = type(self).__new__(type(self))
         child.lib = self.lib

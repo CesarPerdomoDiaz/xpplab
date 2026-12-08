@@ -451,11 +451,12 @@ class Session:
                     raise ToolError(f"{name} is not a parameter, variable or option "
                                     f"of {entry.name}.{hint} "
                                     f"{self._names_hint(entry)}") from None
-            try:
-                m.set(**{name: value})
-            except ValueError as err:
-                raise ToolError(str(err)) from None
             applied[name] = value
+        try:
+            if applied:
+                m.set(**applied)
+        except ValueError as err:
+            raise ToolError(str(err)) from None
         return applied
 
     @contextmanager

@@ -136,9 +136,14 @@ impl Lab {
         }
         let started = Instant::now();
         let mut exp = Experiment::new(self.model.clone());
-        for (n, v) in self.model.parameters().iter().zip(&self.pars) {
-            exp.set_parameter(n, *v).map_err(|e| e.to_string())?;
-        }
+        exp.set_parameters(
+            self.model
+                .parameters()
+                .iter()
+                .zip(&self.pars)
+                .map(|(name, value)| (name.as_str(), *value)),
+        )
+        .map_err(|e| e.to_string())?;
         for (n, v) in self.model.states().iter().zip(&self.initial) {
             exp.set_initial(n, *v).map_err(|e| e.to_string())?;
         }

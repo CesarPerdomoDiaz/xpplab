@@ -91,7 +91,7 @@ impl StepWorkspace {
 
 /// Only the immutable model is shared. Each integration starts from these owned
 /// parameters and initial conditions and has its own evaluator and RK4 workspace.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Experiment {
     seed: u32,
     model: Arc<Model>,
@@ -174,6 +174,27 @@ impl Experiment {
         let mut parameters = self.parameters.clone();
         set(self.model.parameters(), &mut parameters, name, value)?;
         self.update_parameters(parameters)
+    }
+
+    /// Apply a group as one candidate, regenerating tables from its final values.
+    /// Failed validation preserves the entire previous parameter and table snapshot.
+    pub fn set_parameters<'a>(
+        &mut self,
+        values: impl IntoIterator<Item = (&'a str, f64)>,
+    ) -> Result<(), Error> {
+        let mut values = values.into_iter().peekable();
+        if values.peek().is_none() {
+            return Ok(());
+        }
+        let mut next = self.parameters.clone();
+        let mut seen = std::collections::BTreeSet::new();
+        for (name, value) in values {
+            if !seen.insert(name.to_ascii_lowercase()) {
+                return Err(Error::new("duplicate parameter override"));
+            }
+            set(self.model.parameters(), &mut next, name, value)?;
+        }
+        self.update_parameters(next)
     }
 
     fn update_parameters(&mut self, parameters: Vec<f64>) -> Result<(), Error> {

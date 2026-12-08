@@ -15,10 +15,41 @@ SOURCE = "par mu=1\nx'=mu*x-y-(x*x+y*y)*x\ny'=x+mu*y-(x*x+y*y)*y\ninit x=1,y=0\n
 EVENT = "x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone\n"
 
 
+TABLE = "par a=2,b=1\nf(z)=sqrt(a-b)+z\ntable tab % 3 0 2 f(t)\nx'=a+tab(0)\ninit x=1\nset move {a=-1,b=-5}\n@ dt=.1,total=.2\ndone"
+
+
+def check_tables(transport, frozen):
+    source = TABLE.replace("@ dt=", "@ autoeval=0,dt=") if frozen else TABLE
+    with xs.Model.from_text(source, backend="rust", transport=transport) as model, model.fork() as original:
+        assert model.rhs()[0] == 3
+        # Changing a alone is outside sqrt's domain, but the complete set is valid.
+        model.apply_set("move")
+        expected = 0 if frozen else 1
+        assert model.get("a") == -1 and model.get("b") == -5 and model.rhs()[0] == expected
+        with model.fork() as snapshot:
+            if frozen:
+                model.set(a=-10, b=1)
+                assert model.rhs()[0] == -9
+            else:
+                try:
+                    model.set(x=33, a=-10, b=1, total=55)
+                except xs.EngineError:
+                    pass
+                else:
+                    raise AssertionError("invalid active table update succeeded")
+                assert [model.get(k) for k in ("x", "a", "b", "total")] == [1, -1, -5, .2]
+                assert model.rhs()[0] == expected
+            assert snapshot.rhs()[0] == expected
+            assert abs(snapshot.run()["X"][-1] - (1 + .2 * expected)) < 1e-12
+            assert original.rhs()[0] == 3 and snapshot.source_sha256 == original.source_sha256
+
+
 def main():
     reports = []
     summaries = []
     for transport in ("native", "cli"):
+        for frozen in (False, True):
+            check_tables(transport, frozen)
         with xs.Model.from_text(SOURCE, backend="rust", transport=transport) as model:
             orbit = model.periodic_orbit(6.28)
             assert orbit["backend"] == "rust" and orbit["source_sha256"] == hashlib.sha256(SOURCE.encode()).hexdigest()
@@ -131,10 +162,15 @@ def main():
                     assert scope["report"]["source_sha256"]==obj["source_sha256"]
                 finally:
                     scope["m"].close()
+            coupled = session.simulate(TABLE, values={"a": -1, "b": -5}, backend="rust")
+            baseline = session.simulate(TABLE, backend="rust")
+            for run, endpoint in ((coupled, 1.2), (baseline, 1.6)):
+                with open(run["csv"], newline="") as stream:
+                    assert abs(float(list(csv.reader(stream))[-1][1]) - endpoint) < 1e-12
             event=session.simulate(EVENT,values={"meth":"dopri5"},backend="rust",storage="grow")
             assert event["diagnostics"]["event_count"] == 1 and event["termination"]=="event"
     print(json.dumps({"period":reports[0][0]["period"],"branch_points":len(reports[0][1]["points"]),
-                      "event_time":summaries[0][2],"source_editor":"revision, history and independent model verified"}))
+                      "event_time":summaries[0][2],"dynamic_tables":"native, CLI and MCP coupled updates and frozen samples","source_editor":"revision, history and independent model verified"}))
 
 
 if __name__ == "__main__":

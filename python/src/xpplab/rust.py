@@ -149,6 +149,7 @@ class RustModel:
                 self._settings["SEED"] = info["seed"]
             self.dynamics = info.get("dynamics", "ordinary")
             self.dependencies = dict(info.get("dependencies", {}))
+            self._refreshes_tables = bool(info.get("refreshes_parameter_tables"))
             self._overridden = set()
             self.interactive_sets = dict(info.get("interactive_sets", {}))
             self.interactive_notes = tuple(info.get("interactive_notes", ()))
@@ -256,6 +257,8 @@ class RustModel:
     def set(self, **values):
         with self._lock:
             self._require_open()
+            updates = []
+            parameters = self._parameters.copy()
             for name, value in values.items():
                 collection, key = self._lookup(name)
                 if collection is self._settings and key == "METH":
@@ -269,6 +272,18 @@ class RustModel:
                         if not value.is_integer() or value < 1:
                             raise ValueError(f"{key} must be a positive integer")
                         value = int(value)
+                updates.append((collection, key, value))
+                if collection is self._parameters:
+                    parameters[key] = value
+            if self._refreshes_tables and any(collection is self._parameters for collection, _, _ in updates):
+                args = [v for k, val in parameters.items() for v in ("--param", f"{k}={val!r}")]
+                if self._native:
+                    configured = self._native.configured(args)
+                    previous, self._native = self._native, configured
+                    previous.close()
+                else:
+                    self._json("configure", args, E.ERR_RANGE)
+            for collection, key, value in updates:
                 collection[key] = value
                 if collection is self._settings:
                     self._overridden.add(key)
@@ -282,7 +297,9 @@ class RustModel:
 
     def _args(self, initial):
         args = []
-        for flag, values in [("--param", self._parameters), ("--initial", initial)]:
+        # Active parameter tables are already sampled on this immutable native handle.
+        parameters = {} if self._native and self._refreshes_tables else self._parameters
+        for flag, values in [("--param", parameters), ("--initial", initial)]:
             for name, value in values.items():
                 args.extend([flag, f"{name}={value!r}"])
         return args

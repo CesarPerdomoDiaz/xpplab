@@ -46,6 +46,26 @@ def main():
     bad = lib.xpr_model_resources(source, len(source), 1, malformed, len(malformed))
     assert lib.xpr_status(bad) == -1 and lib.xpr_release(bad) == 1
 
+    # Immutable configuration retains its own table samples and only publishes valid changes.
+    source = b"par a=2,b=1\ntable tab % 3 0 2 sqrt(a-b)+t\nx'=a+tab(0)\ndone"
+    model = lib.xpr_model(source, len(source))
+    configure = lib.xpr_configure
+    configure.argtypes = [ctypes.c_uint64, ctypes.c_void_p, ctypes.c_size_t]
+    configure.restype = ctypes.c_uint64
+    changed = b"--param\0a=-1\0--param\0b=-5"
+    updated = configure(model, changed, len(changed))
+    invalid = b"--initial\0x=99\0--param\0a=-10"
+    bad = configure(updated, invalid, len(invalid))
+    assert lib.xpr_status(bad) == -1 and lib.xpr_prepare(bad) == 0 and lib.xpr_release(bad)
+    for handle, value in [(model, 3.), (updated, 1.)]:
+        ticket = lib.xpr_prepare(handle)
+        assert ticket and configure(ticket, None, 0) == 0 and lib.xpr_release(handle)
+        assert configure(handle, changed, len(changed)) == 0
+        assert lib.xpr_call(ticket, 1, None, 0) == 0
+        observed = ctypes.c_double()
+        assert lib.xpr_copy(ticket, 1, ctypes.byref(observed), 8) == 8 and observed.value == value
+        assert lib.xpr_release(ticket)
+
     # A refused allocation cannot commit an editor action without an owned result.
     from xpplab import SourceDocument
     with SourceDocument("x'=0\ndone") as doc:

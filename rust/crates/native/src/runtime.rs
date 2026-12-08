@@ -93,6 +93,7 @@ pub struct Compiled {
     pub model: Arc<Model>,
     pub fingerprint: String,
     dependency_json: String,
+    baseline: Experiment,
     pub info: Reply,
 }
 
@@ -128,6 +129,14 @@ impl Compiled {
             _ => return Err("unknown resource policy".into()),
         }?);
         let fingerprint = source_fingerprint(source.as_bytes());
+        Ok(Self::from_experiment(
+            m.clone(),
+            Experiment::new(m),
+            fingerprint,
+        ))
+    }
+
+    fn from_experiment(m: Arc<Model>, baseline: Experiment, fingerprint: String) -> Self {
         let dependency_json = m
             .dependencies()
             .iter()
@@ -147,14 +156,14 @@ impl Compiled {
                 "\"states\":[{}],\"parameters\":[{}],\"auxiliaries\":[{}],\"initial\":[{}],",
                 "\"parameter_values\":[{}],\"method\":\"{}\",\"dt\":{},\"total\":{},\"t0\":{},",
                 "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},",
-                "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"interactive_sets\":{{{}}},\"interactive_notes\":[{}],\"sets\":{{{}}}}}"
+                "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"interactive_sets\":{{{}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"sets\":{{{}}}}}"
             ),
             fingerprint,
             names(m.states()),
             names(m.parameters()),
             names(m.auxiliaries()),
-            numbers(m.initial_values()),
-            numbers(m.parameter_values()),
+            numbers(baseline.initial_values()),
+            numbers(baseline.parameter_values()),
             s.method.name(),
             s.dt,
             s.total,
@@ -166,9 +175,9 @@ impl Compiled {
             AdaptiveOptions::default().atol,
             AdaptiveOptions::default().rtol,
             m.dynamics().name(),
-            Experiment::new(m.clone()).seed(),
+            baseline.seed(),
             dependency_json,
-            interactive,names(m.interactive_notes()),
+            interactive,names(m.interactive_notes()),m.refreshes_parameter_tables(),
             m.named_sets()
                 .iter()
                 .map(|(name, values)| format!(
@@ -191,12 +200,35 @@ impl Compiled {
                 .extend(name.bytes().map(|b| b.to_ascii_uppercase()));
             info.columns.push(0);
         }
-        Ok(Self {
+        Self {
+            baseline,
             model: m,
             fingerprint,
             dependency_json,
             info,
-        })
+        }
+    }
+
+    pub fn configured(&self, args: &str) -> Result<Self, String> {
+        let mut exp = self.baseline.clone();
+        let mut parameters = Vec::new();
+        let mut tokens = args.split_terminator('\0');
+        while let Some(flag) = tokens.next() {
+            let v = tokens.next().ok_or("missing configuration value")?;
+            let (name, v) = v.split_once('=').ok_or("expected NAME=VALUE")?;
+            let value = finite(v)?;
+            match flag {
+                "--param" => parameters.push((name, value)),
+                "--initial" => exp.set_initial(name, value).map_err(|e| e.to_string())?,
+                _ => return Err("configured snapshot accepts --param and --initial".into()),
+            }
+        }
+        exp.set_parameters(parameters).map_err(|e| e.to_string())?;
+        Ok(Self::from_experiment(
+            self.model.clone(),
+            exp,
+            self.fingerprint.clone(),
+        ))
     }
 }
 
@@ -213,7 +245,8 @@ pub fn execute(
     args: &str,
     cancel: &AtomicBool,
 ) -> Result<Reply, String> {
-    let mut exp = Experiment::new(model.model.clone());
+    let mut exp = model.baseline.clone();
+    let mut parameters = Vec::new();
     let mut s = model.model.settings();
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
@@ -238,11 +271,10 @@ pub fn execute(
                 let (name, value) = v.split_once('=').ok_or("expected NAME=VALUE")?;
                 let value = finite(value)?;
                 if flag == "--initial" {
-                    exp.set_initial(name, value)
+                    exp.set_initial(name, value).map_err(|e| e.to_string())?;
                 } else {
-                    exp.set_parameter(name, value)
+                    parameters.push((name, value));
                 }
-                .map_err(|e| e.to_string())?;
             }
             "--time" if matches!(op, 1 | 6) => time = finite(v)?,
             "--tol" if matches!(op, 3 | 5) => tol = finite(v)?,
@@ -303,6 +335,7 @@ pub fn execute(
             _ => return Err(format!("unknown option {flag} for operation {op}")),
         }
     }
+    exp.set_parameters(parameters).map_err(|e| e.to_string())?;
     match op {
         7 | 8 => {
             use xpplab_core::periodic_report::{self, Branch};

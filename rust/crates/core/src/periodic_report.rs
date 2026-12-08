@@ -64,6 +64,18 @@ pub fn solve(
     branch: Option<Branch<'_>>,
     cancel: &AtomicBool,
 ) -> Result<Report, Error> {
+    solve_from(exp, hash, period, options, branch, None, cancel)
+}
+
+pub(crate) fn solve_from(
+    exp: &mut Experiment,
+    hash: &str,
+    period: f64,
+    options: ShootingOptions,
+    branch: Option<Branch<'_>>,
+    restart: Option<&crate::analysis::periodic::Restart>,
+    cancel: &AtomicBool,
+) -> Result<Report, Error> {
     let model = exp.model();
     let states = array(model.states(), |s| quote(s));
     let parameters = array(model.parameters(), |s| quote(s));
@@ -84,21 +96,19 @@ pub fn solve(
         options.max_iterations
     );
     if let Some(b) = branch {
-        let branch = continue_orbits(
-            exp,
-            &seed,
-            period,
-            b.parameter,
-            BranchOptions {
-                shooting: options,
-                ds: b.ds,
-                points: b.points,
-            },
-            cancel,
-        )?;
+        let settings = BranchOptions {
+            shooting: options,
+            ds: b.ds,
+            points: b.points,
+        };
+        let branch = if let Some(r) = restart {
+            crate::analysis::periodic::resume_orbits(exp, b.parameter, r, settings, cancel)?
+        } else {
+            continue_orbits(exp, &seed, period, b.parameter, settings, cancel)?
+        };
         let points = array(&branch.points, |p| {
             format!(
-                r#"{{"parameter":{},"state":{},"period":{},"minima":{},"maxima":{},"multipliers":{},"stability":{},"residual":{}}}"#,
+                r#"{{"parameter":{},"state":{},"period":{},"minima":{},"maxima":{},"multipliers":{},"stability":{},"residual":{},"tangent":{},"next_step":{}}}"#,
                 p.parameter,
                 row(&p.state),
                 p.period,
@@ -106,7 +116,9 @@ pub fn solve(
                 row(&p.maxima),
                 array(&p.multipliers, pair),
                 quote(p.stability),
-                p.residual
+                p.residual,
+                p.tangent.as_ref().map_or_else(|| "null".into(), |v| row(v)),
+                p.next_step.map_or_else(|| "null".into(), |v| v.to_string())
             )
         });
         let folds = array(&branch.fold_brackets, |(a, b)| format!("[{a},{b}]"));
@@ -126,10 +138,12 @@ pub fn solve(
             .as_deref()
             .map_or_else(|| "null".into(), quote);
         let json = format!(
-            r#"{{{prefix},"analysis":"periodic_branch","method":"pseudo_arclength_single_shooting_rk4","parameter":{},"ds":{},"requested_points":{},"termination":{},"message":{message},"points":{points},"fold_brackets":{folds},"localized_folds":{localized_folds},"special_points":{specials}}}"#,
+            r#"{{{prefix},"analysis":"periodic_branch","method":"pseudo_arclength_single_shooting_rk4","parameter":{},"ds":{},"requested_points":{},"phase_anchor":{},"phase_normal":{},"termination":{},"message":{message},"points":{points},"fold_brackets":{folds},"localized_folds":{localized_folds},"special_points":{specials}}}"#,
             quote(b.parameter),
             b.ds,
             b.points,
+            row(&branch.phase_anchor),
+            row(&branch.phase_normal),
             quote(branch.termination)
         );
         Ok(Report {

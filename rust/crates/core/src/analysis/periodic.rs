@@ -15,7 +15,8 @@ pub mod phase;
 mod sparse;
 use super::tangent::Work;
 pub use branch::{
-    continue_orbits, BranchOptions, Localized, PeriodicBranch, PeriodicPoint, SpecialPoint,
+    continue_orbits, resume_orbits, BranchOptions, Localized, PeriodicBranch, PeriodicPoint,
+    Restart, SpecialPoint,
 };
 use flow::{integrate, Flow};
 

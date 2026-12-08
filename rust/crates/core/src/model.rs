@@ -94,6 +94,7 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) register_plan: Option<crate::expression::compiled::RegisterPlan>,
     dynamics: Dynamics,
     pub(crate) seed: u32,
     pub(crate) noise_count: usize,
@@ -987,6 +988,7 @@ impl Model {
         });
         Ok(Self {
             dynamics,
+            register_plan: None,
             noise_count: builder.noise.len(),
             propensities,
             events,
@@ -1101,6 +1103,22 @@ impl Model {
         }
         if exprs.is_empty() {
             return Ok(());
+        }
+        if !aux {
+            if let Some(plan) = &self.register_plan {
+                return plan
+                    .evaluate(time, state, bindings.parameters, out, work)
+                    .map_err(|i| {
+                        if i < self.fixed.len() {
+                            Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
+                        } else {
+                            Error::new(format!(
+                                "nonfinite expression in '{}' at t={time}",
+                                names[i - self.fixed.len()]
+                            ))
+                        }
+                    });
+            }
         }
         self.fixed_at(time, state, bindings, work)?;
         for ((target, code), name) in out.iter_mut().zip(exprs).zip(names) {

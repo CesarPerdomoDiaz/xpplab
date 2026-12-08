@@ -1,5 +1,5 @@
 //! Smooth intrinsic identity is retained in bytecode for derivative evaluation.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Smooth {
     Neg,
     Sin,

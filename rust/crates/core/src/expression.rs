@@ -1,6 +1,7 @@
 //! Compile into postfix instructions once. Names resolve to indices in the model schema.
 //! Precedence and division by zero follow XPPAUT's parserslow2.c.
 
+pub(crate) mod compiled;
 mod smooth;
 use crate::{finite_literal, Error};
 use smooth::Smooth;
@@ -583,6 +584,7 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
 }
 
 pub(crate) struct Workspace {
+    registers: Vec<f64>,
     pub external: Vec<f64>,
     pub fixed: [f64; crate::model::MAX_FIXED],
     stack: [f64; MAX_TOKENS],
@@ -678,6 +680,7 @@ pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, E
 impl Default for Workspace {
     fn default() -> Self {
         Self {
+            registers: Vec::new(),
             external: Vec::new(),
             fixed: [0.; crate::model::MAX_FIXED],
             stack: [0.; MAX_TOKENS],

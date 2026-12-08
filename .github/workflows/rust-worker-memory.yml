@@ -79,5 +79,7 @@ jobs:
             fixed_dependencies_and_auxiliary_observations_follow_the_current_stage -- --exact
           cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test integrators \
             partial_bounds_storage_cancellation_and_retry_keep_valid_rows -- --exact
-          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test gillespie \
-            absorption_initial_conditions_and_retry_do_not_consume_draws -- --exact
+          # Miri can perturb transcendental results. Check every shuffled RNG
+          # word directly; the native suite separately compares event times.
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --lib \
+            gillespie::tests::refused_and_absorbing_steps_preserve_the_exact_shuffle_state -- --exact

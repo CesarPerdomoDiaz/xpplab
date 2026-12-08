@@ -54,6 +54,12 @@ fn batches(
     })
 }
 
+fn timed(run: impl FnOnce() -> Result<u64, Box<dyn Error>>) -> Result<(u64, f64), Box<dyn Error>> {
+    let start = Instant::now();
+    let digest = run()?;
+    Ok((digest, start.elapsed().as_secs_f64() * 1000.0))
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let model = Arc::new(Model::parse("x'=x-x^3\ninit x=.5\ndone\n")?);
     let jobs = 4;
@@ -69,15 +75,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Ok(sum)
             };
             let persistent = || batches(&model, jobs, steps, count);
-            let time=|action:&dyn Fn()->Result<u64,Box<dyn Error>>|->Result<(u64,f64),Box<dyn Error>>{
-                let start=Instant::now();
-                Ok((action()?,1000.*start.elapsed().as_secs_f64()))
-            };
             let (f, p) = if repeat % 2 == 0 {
-                (time(&fresh)?, time(&persistent)?)
+                (timed(fresh)?, timed(persistent)?)
             } else {
-                let p = time(&persistent)?;
-                (time(&fresh)?, p)
+                let p = timed(persistent)?;
+                (timed(fresh)?, p)
             };
             if f.0 != p.0 {
                 return Err("pool results differ".into());

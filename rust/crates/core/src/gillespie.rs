@@ -130,3 +130,31 @@ impl DirectEvents {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refused_and_absorbing_steps_preserve_the_exact_shuffle_state() {
+        let mut events = DirectEvents::new(17, 2).unwrap();
+        let mut expected = events.rng.clone();
+        let snapshot = |s: &RandomStream| (s.state, s.previous, s.table);
+        assert!(events.next_event(&[-1.0, 0.0]).is_err());
+        // A valid but very small rate overflows the waiting time after the
+        // staged draw. A retry must still begin with the original stream.
+        assert!(events.next_event(&[f64::from_bits(1), 0.0]).is_err());
+        assert_eq!(
+            events.next_event(&[0.0, 0.0]).unwrap(),
+            events.initial_observation()
+        );
+        assert_eq!(snapshot(&events.rng), snapshot(&expected));
+        assert_eq!(events.counts(), [0, 0]);
+
+        assert_eq!(events.next_event(&[2.0, 0.0]).unwrap().channel, Some(0));
+        expected.uniform();
+        expected.uniform();
+        assert_eq!(snapshot(&events.rng), snapshot(&expected));
+        assert_eq!(events.counts(), [1, 0]);
+    }
+}

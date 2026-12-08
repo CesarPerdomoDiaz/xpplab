@@ -1,7 +1,7 @@
 {
   "previous_revision": "4c70add0335d9042521cd9f13c22791fa59a21b5",
   "previous_cli_sha256": "ba31479f42bfcdb5488ead60e1be0346fb79dbf0e02de6cb66f7ad1109bd45b6",
-  "current_cli_sha256": "bbe030dd48368dcc62185e191b09cebad37f24aea28725b1e1111b3e1469d506",
+  "current_cli_sha256": "ae7f442cdca65aef17e5847a107e6c79738a3b44d035f69247eece2d540891c3",
   "scope": "First diagnosed refusal per parser and file. observed_features lists coexisting lexical constructs and their first source line, not additional confirmed failures.",
   "transitions": {
     "refused": 141,

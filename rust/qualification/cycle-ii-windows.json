@@ -1,7 +1,7 @@
 {
   "platform": "Windows-11-10.0.26300-SP0",
   "binary_sha256": {
-    "rust": "bbe030dd48368dcc62185e191b09cebad37f24aea28725b1e1111b3e1469d506",
+    "rust": "ae7f442cdca65aef17e5847a107e6c79738a3b44d035f69247eece2d540891c3",
     "engine": "17f633bbbd360257049aefb73e5cf8f26da234b408145f01c81fd14a0faa409b",
     "stock80": "79860613fc30f993c004f6d9c9296f320f601531e1ea8d8ed2171c0d3f292035",
     "stock842": "6abe8c613390af6dba28cbdf2c97050bfa3d6eb73c71173da939bcaace75b83b"

@@ -28,6 +28,13 @@ use std::fmt;
 pub use model::{Dynamics, Method, Model, Settings, MAX_SOURCE_BYTES};
 pub use simulation::{Experiment, RunOutcome, Termination, Trajectory};
 
+impl Experiment {
+    /// Conservative compiled expression work needed for one complete auxiliary row.
+    pub fn auxiliary_work_per_observation(&self) -> usize {
+        self.model().instructions_per_aux
+    }
+}
+
 /// Parse errors carry the source line. Runtime errors describe the failed operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {

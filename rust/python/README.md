@@ -8,7 +8,7 @@ Download and unpack the wheel artifact for your OS and architecture from the **E
 
 ```powershell
 python -m venv .venv-rust
-.venv-rust/Scripts/python -m pip install .\xpplab-0.3.0+rust.4-py3-none-win_amd64.whl pandas "mcp>=1.25,<2"
+.venv-rust/Scripts/python -m pip install .\xpplab-0.3.0+rust.5-py3-none-win_amd64.whl pandas "mcp>=1.25,<2"
 ```
 
 To build a local wheel from the checkout, install the ordinary project C build prerequisites, Python's `build` module, Ninja and a native Rust toolchain, then run:
@@ -35,7 +35,7 @@ with xs.Model.from_text("par k=2\\nx'=-k*x\\ninit x=1\\ndone", backend="rust") a
     print(report["status"], report["time"], report["states"])
 ```
 
-The explicit grid has 2–256 increasing times from zero through at most 10,000. It sets the output schedule independently of the model's simulation options. The program accepts smooth, self-contained continuous equations with at most 64 states for dense LU or 512 for sparse LU. The returned state columns retain declaration order. The report records the executed backend, matrix solver, source SHA-256, parameter and initial values, accepted internal steps, and the actual observation prefix. Check `status` before using its endpoint. The statuses `step_limit`, `deadline`, `cancelled`, `model_failure` and `solver_failure` preserve completed rows. A deadline or another thread's `model.cancel()` is observed between internal solver steps. Startup and unsupported-model errors raise `EngineError`.
+The explicit grid accepts 2–65,536 increasing finite physical times over a span of at most 10,000. Initial values apply at the first time, which may be negative or positive. Each request may return up to one million time, state and auxiliary values. The program accepts smooth, self-contained continuous equations with at most 64 states for dense LU or 512 for sparse LU. The state and auxiliary columns retain declaration order in `states` and `auxiliary_values`. The report records the executed backend, matrix solver, source SHA-256, parameter and initial values, accepted internal steps, and the actual observation prefix. Check `status` before using its endpoint. The statuses `step_limit`, `deadline`, `cancelled`, `model_failure` and `solver_failure` preserve fully evaluated rows. A deadline or another thread's `model.cancel()` is observed between internal solver steps and during long observation copies. Startup and unsupported-model errors raise `EngineError`.
 
 ## Periodic orbits, continuation and source editing
 

@@ -1,0 +1,77 @@
+{
+  "diffsol-la@0.3.1": {
+    "file": "diffsol-40390c5ea4.txt",
+    "sha256": "40390c5ea4d694cf154e97d9357613c61628a7d4b1cdb663130e1e7e30a3f5ed",
+    "source": "https://github.com/martinjrobins/diffsol/blob/e854d796c316cc84eb5fd0d846774290378b5d17/LICENSE.txt"
+  },
+  "diffsol-nl@0.4.0": {
+    "file": "diffsol-40390c5ea4.txt",
+    "sha256": "40390c5ea4d694cf154e97d9357613c61628a7d4b1cdb663130e1e7e30a3f5ed",
+    "source": "https://github.com/martinjrobins/diffsol/blob/e854d796c316cc84eb5fd0d846774290378b5d17/LICENSE.txt"
+  },
+  "diffsol@0.20.3": {
+    "file": "diffsol-40390c5ea4.txt",
+    "sha256": "40390c5ea4d694cf154e97d9357613c61628a7d4b1cdb663130e1e7e30a3f5ed",
+    "source": "https://github.com/martinjrobins/diffsol/blob/bd68ce5b42a1178307425849548ec17704f7d524/LICENSE.txt"
+  },
+  "equator-macro@0.2.1": {
+    "file": "equator-97d3424e34.txt",
+    "sha256": "97d3424e347e8fa236806725ce9837bb453d4dfc9ce1d4733fd6023a8038000a",
+    "source": "https://github.com/sarah-ek/equator/blob/c9061f3da9a7cc53b0d388f26ab6bb95422823c3/LICENSE"
+  },
+  "equator@0.2.2": {
+    "file": "equator-97d3424e34.txt",
+    "sha256": "97d3424e347e8fa236806725ce9837bb453d4dfc9ce1d4733fd6023a8038000a",
+    "source": "https://github.com/sarah-ek/equator/blob/9d4107bdd6a75598aed4a60fe46200c9e9f4e653/LICENSE"
+  },
+  "faer-traits@0.24.0": {
+    "file": "faer-1f6b7e2a30.txt",
+    "sha256": "1f6b7e2a30afc2f5f253cb3535e041f91de1e1f9815b38714dfd94e53e61d972",
+    "source": "https://github.com/sarah-quinones/faer-rs/blob/8dfcceee8eb3d81231366acc9d3f157ac5e7057a/LICENSE"
+  },
+  "nano-gemm-c32@0.2.1": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/d5f1cd77f0af31fb90aa0d128a76e2366c5dabc7/LICENSE"
+  },
+  "nano-gemm-c64@0.2.1": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/d5f1cd77f0af31fb90aa0d128a76e2366c5dabc7/LICENSE"
+  },
+  "nano-gemm-codegen@0.2.1": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/d5f1cd77f0af31fb90aa0d128a76e2366c5dabc7/LICENSE"
+  },
+  "nano-gemm-core@0.2.1": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/d5f1cd77f0af31fb90aa0d128a76e2366c5dabc7/LICENSE"
+  },
+  "nano-gemm-f32@0.2.1": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/d5f1cd77f0af31fb90aa0d128a76e2366c5dabc7/LICENSE"
+  },
+  "nano-gemm-f64@0.2.1": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/d5f1cd77f0af31fb90aa0d128a76e2366c5dabc7/LICENSE"
+  },
+  "nano-gemm@0.2.2": {
+    "file": "nano-gemm-310b7323ad.txt",
+    "sha256": "310b7323adcc27fc94c45d1155b6c89c17986576d790f766a04c855662428a7c",
+    "source": "https://github.com/sarah-ek/nano-gemm/blob/806b012a6f5ee0615042bf64675180fb97ff2ccc/LICENSE"
+  },
+  "pulp-wasm-simd-flag@0.1.1": {
+    "file": "pulp-d64f878c89.txt",
+    "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9",
+    "source": "https://github.com/sarah-quinones/pulp/blob/5eb07fd7b68edf0a5e19f71737d315f72a510295/LICENSE"
+  },
+  "valuable@0.1.1": {
+    "file": "valuable-ed60d479b8.txt",
+    "sha256": "ed60d479b8fd1f64e9cbc3de449a16a53ac1b3d1b6aeb9bf9d190a8e93061b44",
+    "source": "https://github.com/tokio-rs/valuable/blob/9efc29b6e58cef28f6566a47aa7e142a55fead77/LICENSE"
+  }
+}

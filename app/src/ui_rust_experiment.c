@@ -261,7 +261,8 @@ void rust_experiment_poll(App *a, bool wait) {
     char msg[16384];
     if (!rust_native_poll(wait,&r.trajectory,msg,sizeof msg,&rc)) return;
     report(a,msg);
-    r.completed = rc==0;
+    r.completed = rc==0 || (rc==1 && strstr(msg,"\"status\":\"event\""));
+    if (rc>=0) r.trajectory.diagnostics=SDL_strdup(msg);
     r.xcol = r.trajectory.ncols >= 3 ? 1 : 0;
     r.ycol = r.trajectory.ncols >= 3 ? 2 : 1;
     if (r.completed) {
@@ -289,7 +290,9 @@ void rust_experiment_poll(App *a, bool wait) {
   report(a, diag && *diag ? diag : "Rust executable did not return valid diagnostics.");
   if (diag && strstr(diag, r.hash) && strstr(diag, "\"executed_backend\":\"rust\"") &&
       strstr(diag, "\"protocol_version\":2") && read_csv(&r.trajectory)) {
-    r.completed = rc == 0 && strstr(diag, "\"status\":\"completed\"");
+    r.completed = (rc == 0 && strstr(diag, "\"status\":\"completed\"")) ||
+                  (rc != 0 && strstr(diag, "\"status\":\"event\""));
+    r.trajectory.diagnostics=SDL_strdup(diag);
     r.xcol = r.trajectory.ncols >= 3 ? 1 : 0;
     r.ycol = r.trajectory.ncols >= 3 ? 2 : 1;
     if (r.completed) {

@@ -65,6 +65,16 @@ def main():
     subprocess.run([sys.executable, work / "replay.py"], cwd=work, env=env, check=True, timeout=40)
     assert (work / "run.csv").read_bytes() == expected
 
+    event = work / "event.ode"
+    event.write_text("x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone\n", encoding="ascii")
+    log = desktop(event, ["rust open", "rust run", "rust wait", "rust export event.csv",
+                          "script event_replay.py"], "event")
+    assert '"status":"event"' in log and '"event":1' in log
+    expected_event = (work / "event.csv").read_bytes()
+    (work / "event.csv").rename(work / "desktop-event.csv")
+    subprocess.run([sys.executable, work / "event_replay.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work / "event.csv").read_bytes() == expected_event
+
     long = work / "long.ode"
     long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"
                     "@ meth=rungekutta,dt=.00001,total=.5,maxstor=50002\ndone\n", encoding="ascii")

@@ -201,8 +201,8 @@ impl Lab {
 
     fn export(&self) -> Result<(), String> {
         let r = self.result.as_ref().ok_or("Run the model first")?;
-        if r.termination != Termination::Completed {
-            return Err("Export requires a completed trajectory".into());
+        if !matches!(r.termination, Termination::Completed | Termination::Event(_)) {
+            return Err("Export requires completion or a declared terminal event".into());
         }
         let mut out = BufWriter::new(File::create(&self.output).map_err(|e| e.to_string())?);
         writeln!(out, "{}", self.names.join(",")).map_err(|e| e.to_string())?;

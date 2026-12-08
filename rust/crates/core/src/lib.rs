@@ -11,12 +11,15 @@ mod adaptive;
 pub mod delay;
 pub mod hybrid;
 mod model;
+mod resources;
 mod simulation;
+pub mod source;
+mod source_dynamics;
 pub use adaptive::{AdaptiveOptions, AdaptiveRun};
 
 use std::fmt;
 
-pub use model::{Method, Model, Settings, MAX_SOURCE_BYTES};
+pub use model::{Dynamics, Method, Model, Settings, MAX_SOURCE_BYTES};
 pub use simulation::{Experiment, RunOutcome, Termination, Trajectory};
 
 /// Parse errors carry the source line. Runtime errors describe the failed operation.

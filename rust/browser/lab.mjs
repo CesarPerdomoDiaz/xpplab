@@ -3,6 +3,8 @@ const examples = {
     logistic: byId("source").value,
     oscillator:
         "par damp=0.2\nforce(q,p)=-q-damp*p\nx'=v\nv'=force(x,v)\naux energy=(x^2+v^2)/2\ninit x=1,v=0\ndone",
+    fold: "par mu=1\nx'=mu-x*x\ny'=x-y\nz'=y-z\ninit x=1,y=1,z=1\ndone",
+    reset: "x'=1\nglobal 1 x-1 {x=0}\ninit x=0\ndone",
     map: "par r=3.2\nx(t+1)=r*x*(1-x)\ninit x=0.2\n@ meth=discrete, dt=1, total=40\ndone",
 };
 let active = null, rows = [], columns = [], urls = [];
@@ -85,7 +87,7 @@ function draw() {
     points.forEach(([x, y], k) => k ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y)));
     ctx.stroke();
     const last = rows.at(-1),
-          summary = columns[i] + " at time " + last[0].toPrecision(6) + " = " + last[i].toPrecision(8) + ".";
+          summary = columns[i] + " at " + columns[0] + " " + last[0].toPrecision(6) + " = " + last[i].toPrecision(8) + ".";
     byId("endpoint").textContent = summary;
     canvas.setAttribute(
         "aria-label", (cobweb ? "Cobweb" : columns[i] + " versus " + columns[j]) + ". " + summary);
@@ -132,6 +134,10 @@ form.addEventListener("input", () => {
     clearResult();
     finish("Ready.");
 });
+function showAnalysis() {
+    byId("branch-control").hidden = byId("analysis").value !== "branch";
+}
+byId("analysis").onchange = showAnalysis;
 byId("example").onchange = () => {
     const choice = byId("example").value;
     byId("source").value = examples[choice];
@@ -139,6 +145,9 @@ byId("example").onchange = () => {
     byId("dt").value = choice === "map" ? "1" : "0.01";
     byId("steps").value = choice === "map" ? "40" : "200";
     byId("parameters").value = "";
+    if (choice==="fold") {byId("analysis").value="branch";byId("dt").value="-0.05";byId("steps").value="40";}
+    else if (byId("analysis").value==="branch") byId("analysis").value="trajectory";
+    showAnalysis();
 };
 form.addEventListener("submit", async e => {
     e.preventDefault();
@@ -150,7 +159,9 @@ form.addEventListener("submit", async e => {
         steps: byId("steps").valueAsNumber,
         method: byId("method").value,
         parameters: byId("parameters").value.trim(),
-        analysis: byId("analysis").value
+        analysis: byId("analysis").value,
+        vary: byId("vary").value.trim(),
+        seed: byId("seed").value ? byId("seed").valueAsNumber : null
     };
     if (new TextEncoder().encode(input.source).length > 16384) return finish("Source exceeds 16 KiB.");
     const session = {
@@ -162,6 +173,10 @@ form.addEventListener("submit", async e => {
     byId("cancel").disabled = false;
     byId("status").textContent = "Computing…";
     try {
+        const files = Array.from(byId("resources").files);
+        if (files.length>8 || files.some(f=>f.size>16384)) throw Error("Select up to eight local files, each at most 16 KiB.");
+        input.resources=await Promise.all(files.map(async f=>({name:f.name, content:new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer())})));
+        if (active !== session) return;
         const native = await request(session, "./worker.mjs", input);
         if (active !== session) return;
         let measurement = "", observations = null, comparison = null;
@@ -173,9 +188,13 @@ form.addEventListener("submit", async e => {
             byId("endpoint").textContent = "Eigenvalues (real, imaginary) " +
                 eq.eigenvalues.map(p => "(" + p.join(", ") + ")").join(", ") + ".";
         } else {
-            observations = parseCSV(native.csv);
+            if (native.branch) {
+                const b=native.branch;
+                observations = {names:[b.parameter,...b.states], values:b.points.map(p=>[p.parameter,...p.state])};
+                measurement = b.special.length ? b.special.map(p=>p.kind.replaceAll("_"," ")+" at "+b.parameter+" = "+p.point.parameter.toPrecision(8)).join(" · ") : "No localized crossing on this interval.";
+            } else observations = parseCSV(native.csv);
             if (input.analysis === "compare") {
-                if (input.parameters || !["rk4", "discrete"].includes(native.method))
+                if (input.parameters || input.seed!==null || input.resources.length || native.diagnostics.dynamics!=="ordinary" || !["rk4", "discrete"].includes(native.method))
                     throw Error(
                         "The C comparison accepts RK4 or maps. Enter parameter values in the shared model source.");
                 const cref = await request(session, "../lab/assets/worker.mjs", {
@@ -191,7 +210,12 @@ form.addEventListener("submit", async e => {
                 if (cNames[0] === "t") cNames[0] = "time";
                 if (cNames.join(",") !== observations.names.join(","))
                     throw Error("Output column names differ.");
+                const c = cref.diagnostics, r = native.diagnostics;
+                const sameTime=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<=1e-9*Math.max(1,Math.abs(x),Math.abs(y));
+                if (!c || c.status!==r.status || !sameTime(c.requested_end_time,r.requested_end_time) || !sameTime(c.solver_time,r.solver_time))
+                    throw Error("Termination or endpoints differ. C "+JSON.stringify(c)+" · Rust "+JSON.stringify(r));
                 comparison = {
+                    diagnostics: {c, rust:r},
                     ...compare(
                         observations.values,
                         Array.from(cref.columns[0], (_, i) => cref.columns.map(c => c[i])), true),
@@ -203,7 +227,7 @@ form.addEventListener("submit", async e => {
                     " cells differ at C storage precision · worker round trips Rust " +
                     native.workerMs.toFixed(1) + " ms, C " + cref.workerMs.toFixed(1) + " ms.";
             } else if (input.analysis === "refinement") {
-                if (["bs32","discrete"].includes(native.method) || input.steps > 4000)
+                if (["bs32","dopri5","discrete"].includes(native.method) || input.steps > 4000)
                     throw Error("Refinement requires a fixed-step continuous method and at most 4000 coarse steps.");
                 const fine = await request(
                     session, "./worker.mjs", {...input, dt: input.dt / 2, steps: 2 * input.steps});
@@ -223,7 +247,8 @@ form.addEventListener("submit", async e => {
                 byId("axis").add(new Option("Cobweb", "cobweb"));
                 byId("axis").value = "cobweb";
             }
-            download("download", native.csv, "text/csv");
+            if (native.branch) byId("trajectory").textContent="Equilibrium branch";
+            download("download",native.csv ?? [columns,...rows].map(r=>r.join(",")).join("\n")+"\n","text/csv");
         }
         for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium;
         byId("measurement").textContent = measurement;
@@ -239,6 +264,8 @@ form.addEventListener("submit", async e => {
                     computationMs: native.computationMs,
                     observations,
                     equilibrium: native.equilibrium,
+                    branch: native.branch,
+                    diagnostics: native.diagnostics,
                     comparison
                 },
                 null, 2),
@@ -246,7 +273,7 @@ form.addEventListener("submit", async e => {
         byId("result").hidden = false;
         if (observations) draw();
         finish(
-            observations ? rows.length + " samples · " + native.rhsEvaluations + " equation evaluations." :
+            native.branch ? rows.length + " equilibrium points." : observations ? rows.length + " samples · " + native.rhsEvaluations + " equation evaluations." :
                            "Equilibrium search completed.");
     } catch (error) {
         if (active === session) {

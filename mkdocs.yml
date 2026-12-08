@@ -251,6 +251,7 @@ nav:
       - Planar Floquet multipliers: development/planar-floquet.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md
       - Stock engine numerical qualification: development/upstream-qualification.md
+      - CVODE tolerance correction: development/cvode-tolerances.md
       - Gillespie event observations: development/gillespie-events.md
       - Full Lyapunov spectrum: development/lyapunov-spectrum.md
       - AUTO scientific qualification: development/auto-qualification.md

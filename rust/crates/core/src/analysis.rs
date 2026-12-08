@@ -1,9 +1,12 @@
-//! Bounded scalar and planar analysis in the model's physical coordinates.
+//! Bounded small-system analysis in the model's physical coordinates.
 //! The caller supplies the evaluation time for vector fields and Jacobians.
 use crate::{Error, Experiment};
 
 pub mod branch;
+pub mod control;
+pub mod dual;
 pub mod field;
+pub mod schur;
 
 // Cap work across the whole operation, including Jacobian perturbations,
 // Newton line searches and every point of a continuation.
@@ -45,7 +48,11 @@ fn norm(v: &[f64]) -> f64 {
 /// Centered differences with a coordinate-scaled step. Divide by the actual
 /// representable displacement; reject points outside the expression domain.
 pub fn jacobian(exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<Vec<f64>>, Error> {
-    if state.len() != exp.initial_values().len() || state.is_empty() || !time.is_finite() {
+    if exp.model().dynamics() != crate::Dynamics::Ordinary
+        || state.len() != exp.initial_values().len()
+        || state.is_empty()
+        || !time.is_finite()
+    {
         return Err(Error::new(
             "Jacobian needs one finite time and a complete state",
         ));
@@ -82,7 +89,7 @@ fn differences(
 }
 
 // Row equilibration followed by Gaussian elimination with partial pivoting.
-// The matrices here have at most three rows (two states and one parameter).
+// The augmented Newton matrix includes one continuation coordinate.
 fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Result<Vec<f64>, Error> {
     let n = b.len();
     let singular = || Error::new("singular or ill-conditioned Newton matrix");
@@ -171,6 +178,9 @@ fn newton(
 }
 
 fn spectrum(j: &[Vec<f64>]) -> Result<Vec<(f64, f64)>, Error> {
+    if j.len() > 2 {
+        return Ok(schur::modes(j)?.into_iter().map(|v| v.value).collect());
+    }
     if j.len() == 1 {
         return Ok(vec![(j[0][0], 0.0)]);
     }
@@ -274,10 +284,13 @@ fn equilibrium_with_budget(
     tol: f64,
     budget: &mut RhsBudget,
 ) -> Result<Equilibrium, Error> {
-    if !(1..=2).contains(&seed.len()) || seed.len() != exp.initial_values().len() {
-        return Err(Error::new("equilibrium supports one or two states"));
+    if !(1..=8).contains(&seed.len()) || seed.len() != exp.initial_values().len() {
+        return Err(Error::new("equilibrium supports one to eight states"));
     }
-    if exp.model().uses_time() || exp.model().settings().method == crate::Method::Discrete {
+    if exp.model().dynamics() != crate::Dynamics::Ordinary
+        || exp.model().uses_time()
+        || exp.model().settings().method == crate::Method::Discrete
+    {
         return Err(Error::new(
             "equilibrium requires an autonomous continuous vector field",
         ));

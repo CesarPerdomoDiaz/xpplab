@@ -14,6 +14,12 @@ const MAX_PARAMETERS: usize = 32;
 #[derive(Default)]
 struct Session {
     source: Vec<u8>,
+    resources: Vec<(String, String)>,
+    resource_name: Vec<u8>,
+    resource_content: Vec<u8>,
+    seed: Option<u32>,
+    branch_name: Vec<u8>,
+    diagnostics: String,
     overrides: Vec<u8>,
     method: u32,
     output: String,
@@ -30,13 +36,18 @@ fn simulate(
     dt: f64,
     steps: u32,
     method: u32,
-    analysis: bool,
-) -> Result<(String, usize, u32), String> {
-    if !dt.is_finite() || dt <= 0.0 || !(1..=MAX_STEPS).contains(&steps) {
+    analysis: u32,
+) -> Result<(String, usize, u32, String), String> {
+    if !dt.is_finite()
+        || (dt <= 0.0 && analysis != 2)
+        || dt == 0.0
+        || !(1..=MAX_STEPS).contains(&steps)
+    {
         return Err("use a positive finite step size and 1 to 8000 steps".into());
     }
     let source = std::str::from_utf8(&s.source).map_err(|_| "source is not UTF-8")?;
-    let model = Arc::new(Model::parse(source).map_err(|e| e.to_string())?);
+    let model =
+        Arc::new(Model::parse_with_resources(source, &s.resources).map_err(|e| e.to_string())?);
     let n = model.states().len();
     let a = model.auxiliaries().len();
     if n > MAX_STATES || model.parameters().len() > MAX_PARAMETERS || n + a > 15 {
@@ -48,7 +59,7 @@ fn simulate(
     let mut settings = model.settings();
     let chosen = match method {
         0 => settings.method,
-        1 | 5 => Method::Rk4,
+        1 | 5 | 6 => Method::Rk4,
         2 => Method::Euler,
         3 => Method::ModifiedEuler,
         4 => Method::Discrete,
@@ -57,13 +68,13 @@ fn simulate(
     if (chosen == Method::Discrete) != (settings.method == Method::Discrete) {
         return Err("cannot change between a map and a continuous ODE".into());
     }
-    if chosen == Method::Discrete && dt != 1.0 {
+    if analysis != 2 && chosen == Method::Discrete && dt != 1.0 {
         return Err("discrete maps require a unit step".into());
     }
     settings.method = chosen;
     settings.dt = dt;
-    let method_id = if method == 5 {
-        5
+    let method_id = if method >= 5 {
+        method
     } else {
         match chosen {
             Method::Rk4 => 1,
@@ -73,6 +84,21 @@ fn simulate(
         }
     };
     let mut exp = Experiment::new(Arc::clone(&model));
+    if let Some(seed) = s.seed {
+        exp.set_seed(seed).map_err(|e| e.to_string())?;
+    }
+    let hashes = model
+        .dependencies()
+        .iter()
+        .map(|(name, hash)| format!(r#""{name}":"{hash}""#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let base = format!(
+        r#""source_sha256":"{}","dynamics":"{}","seed":{},"dependencies":{{{hashes}}}"#,
+        xpplab_core::source_fingerprint(source.as_bytes()),
+        model.dynamics().name(),
+        exp.seed()
+    );
     let mut seen = std::collections::BTreeSet::new();
     for token in std::str::from_utf8(&s.overrides)
         .map_err(|_| "override is not UTF-8")?
@@ -88,7 +114,68 @@ fn simulate(
         exp.set_parameter(key, value.parse().map_err(|_| "invalid parameter value")?)
             .map_err(|e| e.to_string())?;
     }
-    if analysis {
+    if analysis == 2 {
+        if steps > 128 {
+            return Err("browser continuation accepts 1 to 128 steps".into());
+        }
+        let parameter =
+            std::str::from_utf8(&s.branch_name).map_err(|_| "invalid parameter name")?;
+        let branch = xpplab_core::analysis::branch::trace_branch(
+            &mut exp,
+            parameter,
+            dt,
+            steps as usize,
+            1e-10,
+            true,
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+        let nums = |v: &[f64]| v.iter().map(f64::to_string).collect::<Vec<_>>().join(",");
+        let point = |p: &xpplab_core::analysis::branch::BranchPoint| {
+            format!(
+                r#"{{"parameter":{},"state":[{}],"tangent":[{}],"residual":{},"stability":"{}"}}"#,
+                p.parameter,
+                nums(&p.equilibrium.state),
+                nums(&p.tangent),
+                p.equilibrium.residual,
+                p.equilibrium.stability
+            )
+        };
+        let points = branch
+            .points
+            .iter()
+            .map(point)
+            .collect::<Vec<_>>()
+            .join(",");
+        let special = branch
+            .special
+            .iter()
+            .map(|p| {
+                format!(
+                    r#"{{"kind":"{}","width":{},"point":{}}}"#,
+                    p.kind,
+                    p.bracket_width,
+                    point(&p.point)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let states = model
+            .states()
+            .iter()
+            .map(|s| format!(r#""{s}""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        return Ok((
+            format!(
+                r#"{{"parameter":"{parameter}","states":[{states}],"points":[{points}],"special":[{special}]}}"#
+            ),
+            0,
+            method_id,
+            format!("{{{base}}}"),
+        ));
+    }
+    if analysis == 1 {
         let eq = equilibrium(&exp, exp.initial_values(), 1e-10).map_err(|e| e.to_string())?;
         let state = eq
             .state
@@ -102,26 +189,48 @@ fn simulate(
             .map(|(r, i)| format!("[{r},{i}]"))
             .collect::<Vec<_>>()
             .join(",");
-        return Ok((format!("{{\"state\":[{state}],\"residual\":{},\"iterations\":{},\"eigenvalues\":[{eigen}],\"stability\":\"{}\"}}",eq.residual,eq.iterations,eq.stability),0,method_id));
+        return Ok((format!("{{\"state\":[{state}],\"residual\":{},\"iterations\":{},\"eigenvalues\":[{eigen}],\"stability\":\"{}\"}}",eq.residual,eq.iterations,eq.stability),0,method_id,format!("{{{base}}}")));
     }
     let cancelled = AtomicBool::new(false);
-    let run = if method == 5 {
+    let mut work = String::new();
+    let run = if method >= 5 {
         settings.total = dt * f64::from(steps);
         let options = xpplab_core::AdaptiveOptions {
             max_attempts: 8000,
             ..Default::default()
         };
-        exp.adaptive(settings, options, &cancelled)
-            .map(|r| r.outcome)
+        let adaptive = if method == 6 {
+            exp.dopri5(settings, options, &cancelled)
+        } else {
+            exp.adaptive(settings, options, &cancelled)
+        };
+        adaptive.map(|r| {
+            work = format!(
+                r#","atol":{},"rtol":{},"accepted_steps":{},"rejected_steps":{}"#,
+                options.atol, options.rtol, r.accepted, r.rejected
+            );
+            r.outcome
+        })
     } else {
         exp.run_steps(settings, steps as usize, &cancelled)
     }
     .map_err(|e| e.to_string())?;
-    if run.termination != Termination::Completed {
+    if !matches!(
+        run.termination,
+        Termination::Completed | Termination::Event(_)
+    ) {
         return Err(run
             .message
             .unwrap_or_else(|| format!("{:?}", run.termination)));
     }
+    let (status, event) = match run.termination {
+        Termination::Event(i) => ("event", i.to_string()),
+        _ => ("completed", "null".to_owned()),
+    };
+    let diagnostics = format!(
+        r#"{{{base},"backend":"rust","status":"{status}","event":{event},"requested_end_time":{},"solver_time":{}{work}}}"#,
+        run.requested_end, run.solver_time
+    );
     let tr = run.trajectory;
     let mut csv = String::from("time");
     for name in model.states().iter().chain(model.auxiliaries()) {
@@ -139,7 +248,7 @@ fn simulate(
         }
         csv.push('\n');
     }
-    Ok((csv, tr.rhs_evaluations, method_id))
+    Ok((csv, tr.rhs_evaluations, method_id, diagnostics))
 }
 
 // SAFETY for these exported names: this standalone module exclusively owns
@@ -191,8 +300,13 @@ pub extern "C" fn xpplab_web_execute(dt: f64, steps: u32, method: u32, analysis:
             s.output = "invalid source byte or source exceeds 16 KiB".into();
             return 0;
         }
-        match simulate(s, dt, steps, method, analysis != 0) {
-            Ok((output, rhs, method)) => {
+        if analysis > 2 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
+            s.output = "incomplete resource or unknown analysis".into();
+            return 0;
+        }
+        match simulate(s, dt, steps, method, analysis) {
+            Ok((output, rhs, method, diagnostics)) => {
+                s.diagnostics = diagnostics;
                 s.method = method;
                 s.output = output;
                 s.rhs_evaluations = rhs;
@@ -219,6 +333,65 @@ pub extern "C" fn xpplab_web_output_len() -> usize {
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
 pub extern "C" fn xpplab_web_rhs_evaluations() -> usize {
     SESSION.with_borrow(|s| s.rhs_evaluations)
+}
+
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_seed(seed: u32) -> u32 {
+    SESSION.with_borrow_mut(|s| {
+        if !(1..2147483647).contains(&seed) {
+            s.over_limit = true;
+            return 0;
+        }
+        s.seed = Some(seed);
+        1
+    })
+}
+
+/// One detached worker owns each session. Caller supplies UTF-8 bytes for at most
+/// eight local resource files (16 KiB each); the module performs no file I/O.
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_input(field: u32, byte: u32) -> u32 {
+    SESSION.with_borrow_mut(|s| {
+        if s.over_limit {
+            return 0;
+        }
+        let ok = match field {
+            0 if byte < 128 && s.branch_name.len() < 10 => {
+                s.branch_name.push(byte as u8);
+                true
+            }
+            1 if byte < 128 && s.resource_name.len() < 192 => {
+                s.resource_name.push(byte as u8);
+                true
+            }
+            2 if byte < 256 && s.resource_content.len() < MAX_SOURCE => {
+                s.resource_content.push(byte as u8);
+                true
+            }
+            3 if s.resources.len() < 8 && !s.resource_name.is_empty() => {
+                if let (Ok(name), Ok(content)) = (
+                    String::from_utf8(std::mem::take(&mut s.resource_name)),
+                    String::from_utf8(std::mem::take(&mut s.resource_content)),
+                ) {
+                    s.resources.push((name, content));
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        };
+        s.over_limit = !ok;
+        u32::from(ok)
+    })
+}
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_diagnostics_ptr() -> *const u8 {
+    SESSION.with_borrow(|s| s.diagnostics.as_ptr())
+}
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_diagnostics_len() -> usize {
+    SESSION.with_borrow(|s| s.diagnostics.len())
 }
 
 #[cfg(test)]

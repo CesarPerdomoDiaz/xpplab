@@ -45,12 +45,36 @@ static int check_table(const char *model) {
   return 1;
 }
 
+static int check_diagram(const char *model) {
+  char path[4096];
+  xppe_auto_point_info saved[16], loaded;
+  int i, n;
+  if (!read_path(path, sizeof path) || xppe_load(model, 0, NULL) != XPPE_OK ||
+      xppe_auto_set_workdir(".") != XPPE_OK || xppe_auto_parameters("a", NULL) != XPPE_OK ||
+      xppe_auto_set("nmax", 12) != XPPE_OK || xppe_auto_run("s") != XPPE_OK)
+    return 0;
+  n = xppe_auto_count();
+  if (n < 2 || n > 16) return 0;
+  for (i = 0; i < n; ++i)
+    if (xppe_auto_point(i, &saved[i]) != XPPE_OK) return 0;
+  if (xppe_auto_save(path) != XPPE_OK || xppe_auto_reset() != XPPE_OK ||
+      xppe_auto_count() != 0 || xppe_auto_load(path) != XPPE_OK || xppe_auto_count() != n)
+    return 0;
+  for (i = 0; i < n; ++i)
+    if (xppe_auto_point(i, &loaded) != XPPE_OK || saved[i].par1 != loaded.par1 ||
+        saved[i].norm != loaded.norm || saved[i].label != loaded.label ||
+        saved[i].point != loaded.point || saved[i].branch != loaded.branch)
+      return 0;
+  return 1;
+}
+
 int main(int argc, char **argv) {
   char model[4096];
   int ok;
   if (argc != 2 || !read_path(model, sizeof model)) return 2;
   if (strcmp(argv[1], "set") == 0) ok = check_set(model);
   else if (strcmp(argv[1], "table") == 0) ok = check_table(model);
+  else if (strcmp(argv[1], "diagram") == 0) ok = check_diagram(model);
   else return 2;
   if (!ok) fprintf(stderr, "%s check failed: %s\n", argv[1], xppe_error());
   return ok ? 0 : 1;

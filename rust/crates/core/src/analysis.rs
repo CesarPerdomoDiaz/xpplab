@@ -6,6 +6,7 @@ pub mod branch;
 pub mod control;
 pub mod dual;
 pub mod field;
+pub mod periodic;
 pub mod schur;
 
 // Cap work across the whole operation, including Jacobian perturbations,

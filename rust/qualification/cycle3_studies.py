@@ -32,7 +32,7 @@ def spring(a):
         measured=np.asarray(ref["x"])
     starts=[[.8,.4],[1.,2.8],[3.1,.8],[2.5,2.4]]
     def fit(start):
-        with xpplab.load(path,backend="rust",rust_library=a.library) as m:
+        with owner.fork() as m:
             def trajectory(p):
                 return m.run(**settings, meth="dopri5", rtol=2e-10, atol=1e-12, alpha=p[0], beta=p[1])
             def residual(p):
@@ -43,7 +43,7 @@ def spring(a):
             np.testing.assert_array_equal(run.t,times)
             return dict(start=start,estimate=result.x.tolist(),rms=float(np.linalg.norm(result.fun)/np.sqrt(len(times))),
                         evaluations=result.nfev,diagnostics=portable(run))
-    with ThreadPoolExecutor(4) as pool:
+    with xpplab.load(path,backend="rust",rust_library=a.library) as owner, ThreadPoolExecutor(4) as pool:
         fits=list(pool.map(fit,starts))
     return dict(model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),measurements="C RK4 binary32, noise-free",
                 times=[float(times[0]),float(times[-1])],observations=len(times),fits=fits)
@@ -57,6 +57,7 @@ def prism(a):
     assert len(crossing)==1 and abs(crossing[0]-threshold)<2e-6
     runs=[]
     with xpplab.load(path,backend="rust",rust_library=a.library) as m, xpplab.load(path,engine_library=a.engine) as c:
+        assert m.branch_report("wind",.25,24)=={**branch,"transport":"native"}
         for wind,q0 in [(25.,1.),(45.,1.),(45.,4.)]:
             def rhs(_,state):
                 q,v=state
@@ -83,7 +84,8 @@ def basins(a,path):
     seeds=np.random.default_rng(93121).uniform(-1.6,1.6,(24,3))
     with ExitStack() as context:
         c=context.enter_context(xpplab.load(path,engine_library=a.engine))
-        models=[context.enter_context(xpplab.load(path,backend="rust",rust_library=a.library)) for _ in range(4)]
+        owner=context.enter_context(xpplab.load(path,backend="rust",rust_library=a.library))
+        models=[context.enter_context(owner.fork()) for _ in range(4)]
         def batch(i):
             output=[]
             for j in range(i,len(seeds),4):
@@ -114,5 +116,5 @@ if __name__=="__main__":
         p.add_argument("--"+key,type=Path,required=True)
     a=p.parse_args()
     with tempfile.TemporaryDirectory() as work:
-        result=dict(spring=spring(a),galloping=prism(a),basins=basins(a,Path(work)/"basin.ode"))
+        result=dict(binaries_sha256={k:hashlib.sha256(v.read_bytes()).hexdigest() for k,v in vars(a).items() if k!="report"},spring=spring(a),galloping=prism(a),basins=basins(a,Path(work)/"basin.ode"))
     a.report.write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")

@@ -264,6 +264,15 @@ fn names(values: &[String]) -> String {
         .join(",")
 }
 
+fn dependency_json(model: &Model) -> String {
+    model
+        .dependencies()
+        .iter()
+        .map(|(name, hash)| format!("{}:{}", json_string(name), json_string(hash)))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn numbers(values: &[f64]) -> String {
     values
         .iter()
@@ -408,12 +417,7 @@ fn execute() -> CliResult<bool> {
     let exp = configured(&model, &opt)?;
     let dynamics = model.dynamics().name();
     let seed = exp.seed();
-    let dependencies = model
-        .dependencies()
-        .iter()
-        .map(|(name, hash)| format!("{}:{}", json_string(name), json_string(hash)))
-        .collect::<Vec<_>>()
-        .join(",");
+    let dependencies = dependency_json(&model);
     let selected_set = opt
         .named_set
         .as_deref()

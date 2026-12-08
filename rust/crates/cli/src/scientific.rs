@@ -15,6 +15,10 @@ pub(super) fn execute(
     let tol = opt.tolerance.unwrap_or(1e-10);
     let io = |e: std::io::Error| e.to_string();
     let err = |e: xpplab_core::Error| e.to_string();
+    let dependencies = super::dependency_json(exp.model());
+    let provenance = format!(
+        r#""backend":"rust","source_sha256":"{fingerprint}","dependencies":{{{dependencies}}}"#
+    );
     match cmd {
         "branch-report" => {
             let b = branch::trace_branch(
@@ -47,7 +51,11 @@ pub(super) fn execute(
                 })
                 .collect::<Vec<_>>()
                 .join(",");
-            writeln!(out,r#"{{"backend":"rust","source_sha256":"{fingerprint}","points":[{records}],"special":[{special}]}}"#).map_err(io)?;
+            writeln!(
+                out,
+                r#"{{{provenance},"points":[{records}],"special":[{special}]}}"#
+            )
+            .map_err(io)?;
         }
         "linearize" | "place-poles" | "lqr" | "root-locus" => {
             let output = opt
@@ -126,7 +134,7 @@ pub(super) fn execute(
                 .steady_sensitivity
                 .as_ref()
                 .map_or_else(|| "null".into(), |v| format!("[{}]", numbers(v)));
-            writeln!(out,r#"{{"backend":"rust","source_sha256":"{fingerprint}","a":{},"b":[{}],"output_index":{},"controllability_rank":{},"observability_rank":{},"steady_sensitivity":{sensitivity},"modes":{}{extra}}}"#,
+            writeln!(out,r#"{{{provenance},"a":{},"b":[{}],"output_index":{},"controllability_rank":{},"observability_rank":{},"steady_sensitivity":{sensitivity},"modes":{}{extra}}}"#,
                 matrix(&sys.a),numbers(&sys.b),sys.output,sys.controllability_rank,sys.observability_rank,modes_json(&sys.a)?).map_err(io)?;
         }
         "jacobian" => {
@@ -137,7 +145,7 @@ pub(super) fn execute(
                 .map_err(err)?;
             writeln!(
                 out,
-                r#"{{"source_sha256":"{fingerprint}","automatic":{},"finite_difference":{}}}"#,
+                r#"{{{provenance},"automatic":{},"finite_difference":{}}}"#,
                 matrix(&automatic),
                 matrix(&finite)
             )
@@ -157,7 +165,7 @@ pub(super) fn execute(
                 .map(|(r, i)| format!("[{r},{i}]"))
                 .collect::<Vec<_>>()
                 .join(",");
-            writeln!(out,"{{\"backend\":\"rust\",\"state\":[{}],\"iterations\":{},\"residual\":{},\"jacobian\":[{matrix}],\"eigenvalues\":[{eigen}],\"stability\":\"{}\"}}",numbers(&eq.state),eq.iterations,eq.residual,eq.stability).map_err(io)?;
+            writeln!(out,"{{{provenance},\"state\":[{}],\"iterations\":{},\"residual\":{},\"jacobian\":[{matrix}],\"eigenvalues\":[{eigen}],\"stability\":\"{}\"}}",numbers(&eq.state),eq.iterations,eq.residual,eq.stability).map_err(io)?;
         }
         "branch" => {
             let parameter = opt.vary.as_deref().ok_or("--vary PARAMETER required")?;

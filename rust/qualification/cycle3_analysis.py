@@ -128,6 +128,14 @@ def branches(cli, engine, work):
         out[name] = dict(source_sha256=branch["source_sha256"], points=len(branch["points"]),
                          rust_parameter=point["parameter"], analytic_parameter=expected, auto_parameter=ref.value,
                          auto_label=label, rust_label=kind, bracket_width=points[0]["bracket_width"])
+    path=work/"transcritical.ode"
+    path.write_text("par mu=-.47\nx'=mu*x-x*x\ny'=-y\ndone\n", encoding="ascii")
+    branch=command(cli,"branch-report",path,"--vary","mu","--ds",.041,"--steps",16)
+    assert [p["kind"] for p in branch["special"]]==["real_zero_candidate"]
+    candidate=branch["special"][0]["point"]["parameter"]
+    assert abs(candidate)<1e-7
+    out["transcritical"]=dict(source_sha256=branch["source_sha256"],analytic_parameter=0.,
+                              rust_label="real_zero_candidate",rust_parameter=candidate)
     return out
 
 

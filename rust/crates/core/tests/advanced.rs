@@ -81,3 +81,30 @@ fn repeated_modes_and_malformed_matrices_are_explicit() {
     assert!(schur::modes(&[vec![1., 2.]]).is_err());
     assert!(schur::modes(&[vec![f64::NAN]]).is_err());
 }
+#[test]
+fn large_finite_slopes_have_representable_dopri_increments() {
+    let exp = model("x'=1e308\ndone\n");
+    let settings = xpplab_core::Settings {
+        dt: 0.0001,
+        total: 0.001,
+        bound: 1e307,
+        ..exp.model().settings()
+    };
+    let run = exp
+        .dopri5(
+            settings,
+            AdaptiveOptions::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(run.outcome.termination, Termination::Completed);
+    for (t, x) in run
+        .outcome
+        .trajectory
+        .times
+        .iter()
+        .zip(run.outcome.trajectory.values)
+    {
+        assert!((x / 1e305 - t * 1000.).abs() < 1e-14);
+    }
+}

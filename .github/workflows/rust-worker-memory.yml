@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'rust/crates/legacy/**'
+      - 'rust/crates/native/**'
       - 'rust/Cargo.*'
       - 'rust/rust-toolchain.toml'
       - 'engine/**'
@@ -11,6 +12,7 @@ on:
   push:
     paths:
       - 'rust/crates/legacy/**'
+      - 'rust/crates/native/**'
       - 'rust/Cargo.*'
       - 'rust/rust-toolchain.toml'
       - 'engine/**'

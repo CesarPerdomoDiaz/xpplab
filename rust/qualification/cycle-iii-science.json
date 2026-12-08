@@ -1,0 +1,154 @@
+{
+  "numpy": "2.4.4",
+  "scipy": "1.17.1",
+  "cli_sha256": "cb4cac8a2b61760a8d06f19c1c84a70aacc604a5eb5635dd5803ee0611f4871f",
+  "spectra": {
+    "seed": 7639,
+    "matrices": 32,
+    "resolved_vectors": 109,
+    "max_eigenvalue_error": 1.0658141036401503e-14,
+    "max_vector_residual": 3.552713678800501e-15
+  },
+  "control": {
+    "care_max_absolute": 8.739675649849232e-12,
+    "residual": 6.638689598048586e-12,
+    "placed_gain": [
+      22,
+      23,
+      8
+    ],
+    "root_locus_gains": 4
+  },
+  "branches": {
+    "fold3": {
+      "source_sha256": "c831d2ef6cb96795a935d04cadc9d8937d130668cf4e35e038790c5299071ff1",
+      "points": 54,
+      "rust_parameter": 5.768515119055635e-11,
+      "analytic_parameter": 0.0,
+      "auto_parameter": 1.138200522872966e-21,
+      "auto_label": "LP",
+      "rust_label": "fold",
+      "bracket_width": 6.678144062004667e-08
+    },
+    "oscillator": {
+      "source_sha256": "6cef2734ab8450f97cc208257029e50022c5db0153f303956dfd5bcf152fed5d",
+      "points": 21,
+      "rust_parameter": 9.536743156400804e-09,
+      "analytic_parameter": 0.0,
+      "auto_parameter": -9.999951023492715e-10,
+      "auto_label": "HB",
+      "rust_label": "oscillatory_spectral_crossing",
+      "bracket_width": 5.7220458984375e-08
+    },
+    "goodwin": {
+      "source_sha256": "d37ccbf304da010d0172a8edac0a35c1a0480afe93025256d2bc731495461cc3",
+      "points": 71,
+      "rust_parameter": 5.743491665545819,
+      "analytic_parameter": 5.743491774985175,
+      "auto_parameter": 5.743491774839113,
+      "auto_label": "HB",
+      "rust_label": "oscillatory_spectral_crossing",
+      "bracket_width": 4.577637300100396e-07
+    },
+    "transcritical": {
+      "source_sha256": "1fb557e7418f0bc40c2ef1612c3e4120d33bf605a2d106756cc77633034a4f68",
+      "analytic_parameter": 0.0,
+      "rust_label": "real_zero_candidate",
+      "rust_parameter": -1.81198119405184e-08
+    }
+  },
+  "morris_lecar": {
+    "original_sha256": "ca9a425155798d3fdfec70a2f2f6d8dfccb3de0a49c0f962eff506abdc599a12",
+    "numerical_projection_sha256": "1ed4f57b5524ae001bf97673913a150e04cc86fb40c978628a9e3cb1a42462af",
+    "auto_hopf": 0.2624638433,
+    "analytic_crossing": 0.2624534452082197,
+    "spectral_crossing": 0.2624534677077831,
+    "ad_finite_difference_max": 4.5810161219961287e-10
+  },
+  "adaptive": {
+    "dopri5/0.073/0.0001": {
+      "max_dense_error": 6.347901566357284e-05,
+      "accepted": 32,
+      "rejected": 8,
+      "rhs": 241,
+      "endpoint": 12.629
+    },
+    "dopri5/0.073/1e-06": {
+      "max_dense_error": 7.650948487779308e-07,
+      "accepted": 75,
+      "rejected": 11,
+      "rhs": 517,
+      "endpoint": 12.629
+    },
+    "dopri5/0.073/1e-08": {
+      "max_dense_error": 7.455119039462277e-09,
+      "accepted": 185,
+      "rejected": 7,
+      "rhs": 1153,
+      "endpoint": 12.629
+    },
+    "bs32/0.073/0.0001": {
+      "max_dense_error": 0.000586526495811833,
+      "accepted": 121,
+      "rejected": 29,
+      "rhs": 600,
+      "endpoint": 12.629
+    },
+    "bs32/0.073/1e-06": {
+      "max_dense_error": 6.1900975801415514e-06,
+      "accepted": 559,
+      "rejected": 14,
+      "rhs": 2292,
+      "endpoint": 12.629
+    },
+    "bs32/0.073/1e-08": {
+      "max_dense_error": 6.097353462755639e-08,
+      "accepted": 2623,
+      "rejected": 1,
+      "rhs": 10496,
+      "endpoint": 12.629
+    },
+    "dopri5/-0.073/0.0001": {
+      "max_dense_error": 0.003925820611259789,
+      "accepted": 44,
+      "rejected": 18,
+      "rhs": 373,
+      "endpoint": -12.629
+    },
+    "dopri5/-0.073/1e-06": {
+      "max_dense_error": 3.013299890053389e-06,
+      "accepted": 111,
+      "rejected": 37,
+      "rhs": 889,
+      "endpoint": -12.629
+    },
+    "dopri5/-0.073/1e-08": {
+      "max_dense_error": 1.5274988030000713e-07,
+      "accepted": 279,
+      "rejected": 19,
+      "rhs": 1789,
+      "endpoint": -12.629
+    },
+    "bs32/-0.073/0.0001": {
+      "max_dense_error": 0.03392287100693725,
+      "accepted": 189,
+      "rejected": 47,
+      "rhs": 944,
+      "endpoint": -12.629
+    },
+    "bs32/-0.073/1e-06": {
+      "max_dense_error": 0.0003994222290628624,
+      "accepted": 880,
+      "rejected": 30,
+      "rhs": 3640,
+      "endpoint": -12.629
+    },
+    "bs32/-0.073/1e-08": {
+      "max_dense_error": 4.012664390096177e-06,
+      "accepted": 4125,
+      "rejected": 1,
+      "rhs": 16504,
+      "endpoint": -12.629
+    }
+  }
+}

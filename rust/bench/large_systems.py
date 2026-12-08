@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -79,6 +80,17 @@ def study(a, work):
                 record["samples"].append(batch)
             else:
                 record["first"]=batch
+        def summary(key, metric):
+            values=[sample[key]["result"][metric] for sample in record["samples"]]
+            median=statistics.median(values)
+            return dict(median=median,mad=statistics.median(abs(v-median) for v in values))
+        stats={"c":summary("c","interpreter_run_s"),"compiled_c":summary("c","compiled_run_s"),
+               "rust":summary("rust","run_s"), "rust_parse":summary("rust","parse_s"),
+               "rust_fit":summary("rust","fit_s")}
+        saved=stats["c"]["median"]-stats["compiled_c"]["median"]
+        setup=kernel.emit_s+kernel.compiler_s+summary("c","kernel_load_s")["median"]
+        record["break_even_runs"]=math.ceil(setup/saved) if saved>0 else None
+        record["seconds"]=stats
         out[path.stem]=record
     return out
 

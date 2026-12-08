@@ -50,6 +50,25 @@ const D: [f64; 7] = [
 ];
 
 impl Stages {
+    // Scale only when a weighted sum overflows before multiplication by the
+    // step size. Keep the usual rounding path for ordinary-scale problems.
+    fn increment(&self, weights: &[f64], i: usize, h: f64) -> f64 {
+        let slopes = weights.iter().zip(&self.k);
+        let value = h * slopes.clone().map(|(w, k)| w * k[i]).sum::<f64>();
+        if value.is_finite() {
+            return value;
+        }
+        let scale = slopes.clone().map(|(_, k)| k[i].abs()).fold(0., f64::max);
+        if scale == 0. {
+            return 0.;
+        }
+        let sum = slopes.map(|(w, k)| w * (k[i] / scale)).sum::<f64>();
+        if h.abs() <= 1. {
+            (h * scale) * sum
+        } else {
+            h * (scale * sum)
+        }
+    }
     pub(super) fn dopri_trial(
         &mut self,
         exp: &Experiment,
@@ -66,8 +85,7 @@ impl Stages {
         }
         for stage in 1..7 {
             for (i, &yi) in y.iter().enumerate() {
-                let slope: f64 = A[stage].iter().zip(&self.k).map(|(a, k)| a * k[i]).sum();
-                self.temp[i] = yi + h * slope;
+                self.temp[i] = yi + self.increment(A[stage], i, h);
             }
             *evaluations += 1;
             exp.evaluate(
@@ -80,7 +98,7 @@ impl Stages {
         self.next.copy_from_slice(&self.temp);
         let mut norm = 0.0_f64;
         for (i, &yi) in y.iter().enumerate() {
-            let error = h * E.iter().zip(&self.k).map(|(e, k)| e * k[i]).sum::<f64>();
+            let error = self.increment(&E, i, h);
             let scale = control.atol + control.rtol * yi.abs().max(self.next[i].abs());
             if !error.is_finite() || !scale.is_finite() {
                 return Err(Error::new("nonfinite Dormand-Prince error estimate"));
@@ -94,7 +112,7 @@ impl Stages {
             let delta = self.next[i] - yi;
             let left = h * self.k[0][i] - delta;
             let right = delta - h * self.k[6][i] - left;
-            let quartic = h * D.iter().zip(&self.k).map(|(d, k)| d * k[i]).sum::<f64>();
+            let quartic = self.increment(&D, i, h);
             let rem = 1. - theta;
             self.temp[i] = yi + theta * (delta + rem * (left + theta * (right + rem * quartic)));
         }

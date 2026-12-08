@@ -4,6 +4,8 @@ Use patch releases for bug fixes and minor releases for compatible
 features. Keep experimental prereleases separate from stable downloads.
 Record the features included, test runs and package hashes in the handover.
 
+The corrected C-based 0.3.0 candidate is ready for maintainer review. Its release sheet explains the CVODE tolerance change and historical compatibility setting, and lists the installed-package tests and exact checksums. [Corrected 0.3.0 candidate](release-0.3.0-cvode.md)
+
 1. Set the same version in CMake, `pyproject.toml` and `CITATION.cff`.
    Give that version a section in [What's new](../whats-new.md). CMake uses
    the project version in the app and in Windows and macOS metadata.

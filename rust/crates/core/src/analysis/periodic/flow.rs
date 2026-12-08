@@ -1,44 +1,11 @@
 use super::{Error, Experiment};
-use crate::{analysis::dual, expression::Workspace, simulation::MAX_INSTRUCTIONS};
-use std::sync::atomic::{AtomicBool, Ordering};
-
-pub(super) struct Work<'a> {
-    pub cancel: &'a AtomicBool,
-    remaining: u64,
-    pub evaluations: usize,
-}
-
-impl<'a> Work<'a> {
-    pub fn new(cancel: &'a AtomicBool) -> Self {
-        Self {
-            cancel,
-            remaining: MAX_INSTRUCTIONS,
-            evaluations: 0,
-        }
-    }
-
-    pub fn check(&self) -> Result<(), Error> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(Error::new("periodic analysis cancelled"));
-        }
-        if self.remaining == 0 {
-            return Err(Error::new("periodic analysis work budget exceeded"));
-        }
-        Ok(())
-    }
-
-    pub fn charge(&mut self, exp: &Experiment, cost: usize) -> Result<(), Error> {
-        self.check()?;
-        let count = exp.model().instructions_per_rhs.max(1) as u64 * cost as u64;
-        if count > self.remaining {
-            self.remaining = 0;
-            return Err(Error::new("periodic analysis work budget exceeded"));
-        }
-        self.remaining -= count;
-        self.evaluations += 1;
-        Ok(())
-    }
-}
+use crate::{
+    analysis::{
+        dual,
+        tangent::{Rk4, Work},
+    },
+    expression::Workspace,
+};
 
 pub(super) struct Flow {
     pub end: Vec<f64>,
@@ -123,9 +90,7 @@ pub(super) fn integrate(
         budget,
         evaluator: Workspace::default(),
     };
-    let mut k = vec![0.; y.len()];
-    let mut accum = k.clone();
-    let mut temp = y.clone();
+    let mut rk = Rk4::new(y.len());
     let mut samples = Vec::new();
     if variational {
         samples.reserve(steps + 1);
@@ -133,28 +98,7 @@ pub(super) fn integrate(
     }
     let h = 1. / steps as f64;
     for _ in 0..steps {
-        for (stage, weight) in [(0, 1.), (1, 2.), (2, 2.), (3, 1.)] {
-            field.stage(if stage == 0 { &y } else { &temp }, &mut k)?;
-            let shift = if stage == 2 { h } else { 0.5 * h };
-            for j in 0..y.len() {
-                // Scale before summation to avoid overflowing a representable RK update.
-                let increment = (weight / 6.) * (h * k[j]);
-                if stage == 0 {
-                    accum[j] = increment;
-                } else {
-                    accum[j] += increment;
-                }
-                if stage < 3 {
-                    temp[j] = y[j] + shift * k[j];
-                }
-            }
-        }
-        for (v, d) in y.iter_mut().zip(&accum) {
-            *v += d;
-        }
-        if !y.iter().all(|v| v.is_finite()) {
-            return Err(Error::new("nonfinite periodic RK4 endpoint"));
-        }
+        rk.step(0., h, &mut y, |_, y, out| field.stage(y, out))?;
         if variational {
             samples.push(y[..n].to_vec());
         }

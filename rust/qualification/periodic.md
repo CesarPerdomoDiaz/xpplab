@@ -59,7 +59,7 @@ An independent SciPy DOP853 calculation located oriented section crossings and i
 | FitzHugh–Nagumo, ε = 0.2 | 21.1872197023 | 7.22 × 10⁻⁸ |
 | Morris–Lecar, applied current 0.1 | 16.4744998129 | 2.50 × 10⁻⁷ |
 
-The Morris–Lecar qualification extracts the original parameter, function and RHS bytes preceding the auxiliary declarations. The receipt includes both digests. Eight periodic points carry applied current from 0.100000 to 0.101971. The original source includes an auxiliary with the name of a fixed expression and historical desktop directives. The study distinguishes this equation-block exercise from corpus acceptance.
+The Morris–Lecar qualification loads the complete original `engine/xppaut/ode/lecar.ode`, including its auxiliary declarations, named sets and historical tutorial. Eight periodic points carry applied current from 0.100000 to 0.101971.
 
 ## Hopf classification and periodic initialization
 

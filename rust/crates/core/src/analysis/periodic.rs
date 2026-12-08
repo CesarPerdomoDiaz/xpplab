@@ -7,8 +7,10 @@ use std::sync::atomic::AtomicBool;
 mod branch;
 mod flow;
 pub mod hopf;
+pub mod phase;
+use super::tangent::Work;
 pub use branch::{continue_orbits, BranchOptions, PeriodicBranch, PeriodicPoint};
-use flow::{integrate, Flow, Work};
+use flow::{integrate, Flow};
 
 #[derive(Debug, Copy, Clone)]
 pub struct ShootingOptions {
@@ -394,8 +396,17 @@ pub fn shoot(
     options: ShootingOptions,
     cancel: &AtomicBool,
 ) -> Result<PeriodicOrbit, Error> {
-    let mut work = Work::new(cancel);
-    let phase = Phase::new(exp, seed, period, options, &mut work)?;
+    shoot_with_work(exp, seed, period, options, &mut Work::new(cancel))
+}
+
+fn shoot_with_work(
+    exp: &Experiment,
+    seed: &[f64],
+    period: f64,
+    options: ShootingOptions,
+    work: &mut Work<'_>,
+) -> Result<PeriodicOrbit, Error> {
+    let phase = Phase::new(exp, seed, period, options, work)?;
     let sys = System {
         phase: &phase,
         options,
@@ -404,6 +415,6 @@ pub fn shoot(
     };
     let mut z = seed.to_vec();
     z.push(period);
-    let (z, flow, iter) = sys.correct(&mut Field::Fixed(exp), z, &mut work)?;
-    report(exp, &phase, &z, flow, iter, options.tolerance, &mut work)
+    let (z, flow, iter) = sys.correct(&mut Field::Fixed(exp), z, work)?;
+    report(exp, &phase, &z, flow, iter, options.tolerance, work)
 }

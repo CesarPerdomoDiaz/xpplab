@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import platform
 import subprocess
-import tempfile
 
 import numpy as np
 import scipy
@@ -111,20 +110,11 @@ def oscillators(cli):
         return np.array([[-0.5-2*w-m-(v-1)/(0.3*np.cosh(u)**2), 2*(-0.7-v)],
                          [0.333*np.sinh(z/2)*(n-w)/0.29+rate/(0.29*np.cosh(z)**2), -rate]])
     seed, period = crossing(lecar, 380, [-0.144, 0.03], 0, 1)
-    original = ROOT/"engine/xppaut/ode/lecar.ode"
-    # Preserve the original RHS, parameters and function definitions exactly.
-    # The full source also exposes a fixed expression as an identically named
-    # auxiliary and contains historical interactive commands.
-    block, rest = original.read_bytes().split(b"aux cur=", 1)
-    assert b"aux ica=ica" in rest
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp)/"morris-lecar-field.ode"
-        path.write_bytes(block+b"done\n")
-        cases["morris_lecar"] = verify_mesh(cli, path, ["v", "w"], seed, period, {"iapp": 0.1}, lecar, lecar_jac)
-        b = run(cli, "periodic-branch", path, "--period", period, "--initial", f"v={seed[0]}",
-                "--initial", f"w={seed[1]}", "--param", "iapp=0.1", "--vary", "iapp", "--ds", 0.1,
-                "--steps", 8, "--grid", 256)
-    cases["morris_lecar"]["original_sha256"] = sha(original)
+    path = ROOT/"engine/xppaut/ode/lecar.ode"
+    cases["morris_lecar"] = verify_mesh(cli, path, ["v", "w"], seed, period, {"iapp": 0.1}, lecar, lecar_jac)
+    b = run(cli, "periodic-branch", path, "--period", period, "--initial", f"v={seed[0]}",
+            "--initial", f"w={seed[1]}", "--param", "iapp=0.1", "--vary", "iapp", "--ds", 0.1,
+            "--steps", 8, "--grid", 256)
     assert b["termination"] == "completed"
     cases["morris_lecar"]["branch"] = [[p["parameter"], p["period"]] for p in b["points"]]
     return cases

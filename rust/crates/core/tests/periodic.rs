@@ -169,7 +169,7 @@ fn prism_shooting_qualifies_three_coexisting_physical_cycles() {
         let orbit = shoot(
             &exp,
             &[seed, 0.],
-            6.28,
+            6.25,
             ShootingOptions {
                 steps: 512,
                 ..Default::default()

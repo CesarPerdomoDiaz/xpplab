@@ -3,6 +3,7 @@
 mod adaptive;
 mod editor;
 mod hopf;
+mod nonlinear;
 mod scientific;
 mod sweep;
 
@@ -25,6 +26,9 @@ xpplab-rs jacobian MODEL [--time T] [--initial NAME=VALUE]
 xpplab-rs equilibrium MODEL [--initial NAME=SEED] [--tol TOL]
 xpplab-rs hopf MODEL --vary PARAM [--initial NAME=EQUILIBRIUM --param NAME=VALUE]
 xpplab-rs hopf-orbit MODEL --vary PARAM --amplitude A [--grid N --tol R]
+xpplab-rs spectrum MODEL --duration T --interval Q [--transient T --dt H]
+xpplab-rs phase-response MODEL --period T [--grid N --tol R]
+xpplab-rs phase-interaction MODEL --period T --matrix 'A,B;C,D' [--lags N --detuning V]
 xpplab-rs branch MODEL --vary PARAMETER --ds DS --steps N
 xpplab-rs field|nullclines MODEL --x MIN,MAX [--y MIN,MAX] [--cells N]
 xpplab-rs branch-report MODEL --vary NAME --ds H --steps N [--tangent X,Y,...]
@@ -32,7 +36,7 @@ xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--v
 xpplab-rs periodic MODEL --period T [--grid N --tol R --initial X=V]
 xpplab-rs periodic-branch MODEL --period T --vary PARAM --ds H --steps N [--grid N --tol R]
 xpplab-rs cobweb MODEL --steps N
-xpplab-rs run MODEL [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--cancel-file PATH]
+xpplab-rs run MODEL [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]
 xpplab-rs sweep MODEL --dt DT --steps N (--vary PARAMETER | --vary-initial STATE) --values V1,V2,... [--jobs N] [--param NAME=VALUE] [--initial NAME=VALUE] [--cancel-file PATH]
 
 run prints trajectory CSV on stdout and JSON diagnostics on stderr. sweep prints
@@ -52,6 +56,7 @@ struct Options {
     bound: Option<f64>,
     maxstor: Option<usize>,
     storage: Option<String>,
+    event_mode: Option<String>,
     method: Option<String>,
     atol: Option<f64>,
     rtol: Option<f64>,
@@ -152,6 +157,7 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
                 value.parse().map_err(|_| "invalid sampling interval")?,
                 &flag,
             )?,
+            "--event-mode" if cmd=="run" => unique(&mut opt.event_mode,value,&flag)?,
             "--storage" if cmd == "run" && matches!(value.as_str(), "grow" | "bounded") => {
                 unique(&mut opt.storage, value, &flag)?
             }
@@ -402,6 +408,12 @@ fn execute() -> CliResult<bool> {
     if matches!(cmd.as_str(), "hopf" | "hopf-orbit") {
         return hopf::execute(&cmd, raw);
     }
+    if matches!(
+        cmd.as_str(),
+        "spectrum" | "phase-response" | "phase-interaction"
+    ) {
+        return nonlinear::execute(&cmd, raw);
+    }
     if !matches!(
         cmd.as_str(),
         "inspect"
@@ -459,13 +471,19 @@ fn execute() -> CliResult<bool> {
     let dynamics = model.dynamics().name();
     let seed = exp.seed();
     let dependencies = dependency_json(&model);
+    let interactive = model
+        .interactive_sets()
+        .iter()
+        .map(|(name, commands)| format!("{}:{}", json_string(name), json_string(commands)))
+        .collect::<Vec<_>>()
+        .join(",");
     let selected_set = opt
         .named_set
         .as_deref()
         .map_or_else(|| "null".to_owned(), json_string);
     match cmd.as_str() {
-        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
-            names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
+        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"interactive_sets\":{{{interactive}}},\"interactive_notes\":[{}],\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
+            names(model.interactive_notes()),names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
         "rhs" => {
             let time=opt.time.unwrap_or(settings.t0);
             let rhs=exp.rhs(time,exp.initial_values()).map_err(|e|e.to_string())?;
@@ -476,7 +494,18 @@ fn execute() -> CliResult<bool> {
             if cmd=="cobweb" && (model.states().len()!=1 || settings.method!=Method::Discrete || settings.nout!=1 || settings.trans!=0.0) {
                 return Err("cobweb requires a scalar discrete map with every iteration stored".into());
             }
+            let convention=xpplab_core::EventMode::select(model.dynamics(),method,opt.event_mode.as_deref()).map_err(|e|e.to_string())?;
+            let event_mode=convention.map_or_else(||"null".to_owned(),|v|json_string(v.name()));
             let (run,extra)=cancellable(opt.cancel_file.as_deref(),|cancel|{
+                if convention==Some(xpplab_core::EventMode::Xppaut8) {
+                    let mut s=settings;
+                    if let Some(steps)=opt.steps {
+                        if steps%s.nout!=0 {return Err("historical step count must be a multiple of NOUT".into());}
+                        s.total=s.dt*steps as f64;
+                    }
+                    let h=exp.source_hybrid_xppaut8(s,cancel).map_err(|e|e.to_string())?;
+                    return Ok((h.outcome,format!(",\"event_count\":{}",h.hits.len())));
+                }
                 if is_adaptive {
                     let defaults=xpplab_core::AdaptiveOptions::default();
                     let options=xpplab_core::AdaptiveOptions {atol:opt.atol.unwrap_or(defaults.atol),rtol:opt.rtol.unwrap_or(defaults.rtol),..defaults};
@@ -514,7 +543,7 @@ fn execute() -> CliResult<bool> {
             let event=if let Termination::Event(index)=run.termination{index.to_string()}else{"null".to_owned()};
             let last=tr.times.last().map_or_else(||"null".to_owned(),f64::to_string);
             let message=run.message.as_deref().map_or_else(||"null".to_owned(),json_string);
-            eprintln!("{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"status\":\"{status}\",\"event\":{event},\"message\":{message},\"selected_backend\":\"rust\",\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{storage}\",\"method\":\"{method}\",\"dt\":{},\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},\"achieved_time\":{},\"last_stored_time\":{last},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{extra}}}",settings.dt,settings.t0,settings.trans,settings.nout,settings.bound,settings.maxstor,run.requested_end,run.solver_time,tr.steps,tr.rhs_evaluations,tr.times.len());
+            eprintln!("{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"status\":\"{status}\",\"event\":{event},\"message\":{message},\"selected_backend\":\"rust\",\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{storage}\",\"event_mode\":{event_mode},\"method\":\"{method}\",\"dt\":{},\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},\"achieved_time\":{},\"last_stored_time\":{last},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{extra}}}",settings.dt,settings.t0,settings.trans,settings.nout,settings.bound,settings.maxstor,run.requested_end,run.solver_time,tr.steps,tr.rhs_evaluations,tr.times.len());
             return Ok(run.termination==Termination::Completed);
         }
         "periodic" | "periodic-branch" => {

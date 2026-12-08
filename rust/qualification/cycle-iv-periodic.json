@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "rust_cli_sha256": "a3b8cd9533173cd160fc75994590abe8680d75257e9e6216c90b7090a7b3c678",
+  "rust_cli_sha256": "dd420e691c3399eeccbd78ab438ef8418d6d501e59c8923a2b5e3f5d11af3671",
   "c_engine_sha256": "d68cd05e3a4ff4acf6a6af6b831d3fbbfe18327945045d2b6832b667b0135abb",
   "python": "3.12.10",
   "scipy": "1.17.1",
@@ -307,7 +307,7 @@
       ]
     },
     "morris_lecar": {
-      "model_sha256": "37310f718268404481e4cd6c68508303176c29051f29aa2587e21c215d67dfab",
+      "model_sha256": "90a0ee9ac6412cc2f61be5fa9346da0f3b32e3f111699f56a17bdde4ebbc8f85",
       "section_seed": [
         -5.8278035175440834e-15,
         0.035992974128280876
@@ -405,7 +405,6 @@
           "log_determinant_error": 4.192745510778195e-07
         }
       ],
-      "original_sha256": "90a0ee9ac6412cc2f61be5fa9346da0f3b32e3f111699f56a17bdde4ebbc8f85",
       "branch": [
         [
           0.1,

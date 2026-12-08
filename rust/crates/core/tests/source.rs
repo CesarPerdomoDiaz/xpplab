@@ -101,3 +101,55 @@ fn grouped_and_ambiguous_edits_do_not_commit() {
         assert_eq!(d.items()[0].kind, Kind::Opaque);
     }
 }
+
+#[test]
+fn numerical_edits_keep_histories_active_settings_and_finite_literals_intact() {
+    let text=b"p k=1\r\ndx/dt=k\r\nx(0)=exp(t)\r\ni x=1\r\n@ dt=.1,nout=1,seed=17,yp2=x\r\nd\r\ntrailer x";
+    let mut doc = SourceDocument::read(text).unwrap();
+    doc.set_number(0, Kind::Initial, "x", 3.).unwrap();
+    assert!(doc
+        .bytes()
+        .windows(b"x(0)=exp(t)".len())
+        .any(|s| s == b"x(0)=exp(t)"));
+    doc.rename(1, "x", "pos").unwrap();
+    let actual = std::str::from_utf8(doc.bytes()).unwrap();
+    assert!(actual.contains("dpos/dt=k"));
+    assert!(actual.contains("yp2=pos"));
+    assert!(actual.ends_with("trailer x"));
+    let before = doc.bytes().to_vec();
+    for (name, value) in [("dt", 0.), ("nout", 0.5), ("seed", 2147483647.)] {
+        assert!(doc.set_number(2, Kind::Setting, name, value).is_err());
+        assert_eq!(doc.revision(), 2);
+        assert_eq!(doc.bytes(), &before);
+    }
+    doc.set_number(2, Kind::Parameter, "k", 1e-300).unwrap();
+    assert!(std::str::from_utf8(doc.bytes())
+        .unwrap()
+        .contains("p k=1e-300"));
+    for s in [" @ dt=.1", "@dt=.1", "@ dt = .1"] {
+        let mut d = SourceDocument::read(format!("x'=0\n{s}\ndone").as_bytes()).unwrap();
+        assert!(d.set_number(0, Kind::Setting, "dt", 2.).is_err(), "{s:?}");
+    }
+    let mut d = SourceDocument::read(b"x(0)=exp(t)\nx'=0\ndone").unwrap();
+    assert!(d.set_number(0, Kind::Initial, "x", 0.).is_err());
+    assert_eq!(d.revision(), 0);
+    let mut aliases = SourceDocument::read(b"x'=0\n@ njmp=2,ddehist=1\ndone").unwrap();
+    aliases.set_number(0, Kind::Setting, "nout", 5.).unwrap();
+    aliases
+        .set_number(1, Kind::Setting, "ddehist", -0.)
+        .unwrap();
+    assert_eq!(aliases.bytes(), b"x'=0\n@ njmp=5,ddehist=0\ndone");
+    let mut ambiguous = SourceDocument::read(b"x'=0\n@ njmp=1,nout=2\ndone").unwrap();
+    assert!(ambiguous.set_number(0, Kind::Setting, "njmp", 3.).is_err());
+    let crowded = format!("@{}dt=1\ndone", " ".repeat(244));
+    let mut crowded = SourceDocument::read(crowded.as_bytes()).unwrap();
+    assert!(crowded.set_number(0, Kind::Setting, "dt", 1e-300).is_err());
+}
+
+#[test]
+fn dense_source_fields_and_trailing_content_obey_metadata_budgets() {
+    let many = "par ".to_owned() + &["a=1"; 128].join(",") + "\n";
+    assert!(SourceDocument::read(many.repeat(257).as_bytes()).is_err());
+    let bytes = "\n".repeat(32767) + "done\ntrailer";
+    assert!(SourceDocument::read(bytes.as_bytes()).is_err());
+}

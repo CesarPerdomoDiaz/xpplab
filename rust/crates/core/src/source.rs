@@ -6,6 +6,7 @@ use std::ops::Range;
 
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_ITEMS: usize = 32_768;
+const MAX_FIELDS: usize = 32_768;
 const MAX_HISTORY: usize = 32;
 const MAX_HISTORY_BYTES: usize = 8 * 1024 * 1024;
 
@@ -54,6 +55,17 @@ fn word(b: u8) -> bool {
 }
 fn identifier(b: &[u8]) -> bool {
     !b.is_empty() && b.len() <= 10 && letter(b[0]) && b.iter().copied().all(word)
+}
+fn setting_key(name: &[u8]) -> &[u8] {
+    if name.eq_ignore_ascii_case(b"njmp") {
+        b"nout"
+    } else if name.eq_ignore_ascii_case(b"bounds") {
+        b"bound"
+    } else if name.eq_ignore_ascii_case(b"transient") {
+        b"trans"
+    } else {
+        name
+    }
 }
 
 fn assignments(b: &[u8], mut at: usize, end: usize) -> Option<Vec<Field>> {
@@ -104,7 +116,7 @@ fn assignments(b: &[u8], mut at: usize, end: usize) -> Option<Vec<Field>> {
     (!fields.is_empty()).then_some(fields)
 }
 
-fn classify(b: &[u8], r: Range<usize>) -> (Kind, Vec<Field>) {
+fn classify(b: &[u8], start: usize, r: Range<usize>) -> (Kind, Vec<Field>) {
     let empty = |k| (k, Vec::new());
     let line = &b[r.clone()];
     if line.is_empty() {
@@ -120,10 +132,11 @@ fn classify(b: &[u8], r: Range<usize>) -> (Kind, Vec<Field>) {
         }
         return empty(Kind::Comment);
     }
-    if line.eq_ignore_ascii_case(b"done") {
+    if line.eq_ignore_ascii_case(b"done") || line.eq_ignore_ascii_case(b"d") {
         return empty(Kind::Done);
     }
-    if !line.is_ascii()
+    if line.len() >= 1024
+        || !line.is_ascii()
         || line
             .iter()
             .any(|v| matches!(v, b'\\' | b'#' | b'"' | b';' | 0))
@@ -132,13 +145,33 @@ fn classify(b: &[u8], r: Range<usize>) -> (Kind, Vec<Field>) {
     }
     let prefix = line.iter().take_while(|v| letter(**v)).count();
     let lead = &line[..prefix];
-    let sep = line.get(prefix).is_some_and(u8::is_ascii_whitespace);
+    let sep = line.get(prefix) == Some(&b' ');
     let is = |names: &[&[u8]]| sep && names.iter().any(|v| lead.eq_ignore_ascii_case(v));
-    let kind = if is(&[b"par", b"param", b"params", b"parameter", b"parameters"]) {
+    let kind = if is(&[
+        b"p",
+        b"par",
+        b"param",
+        b"params",
+        b"parameter",
+        b"parameters",
+    ]) {
         Some(Kind::Parameter)
-    } else if is(&[b"init", b"initial"]) {
+    } else if is(&[b"i", b"init", b"initial"]) {
         Some(Kind::Initial)
     } else if line[0] == b'@' {
+        // The reference reader recognizes @ in column one and splits options at
+        // spaces and commas before looking for '='. Editing an ignored option
+        // would falsely report that a numerical control had changed.
+        if r.start != start
+            || !line.starts_with(b"@ ")
+            || line.len() >= 250
+            || line[2..]
+                .split(|c| matches!(c, b' ' | b','))
+                .filter(|part| !part.is_empty())
+                .any(|part| part.contains(&b'\t') || !part.contains(&b'='))
+        {
+            return empty(Kind::Opaque);
+        }
         Some(Kind::Setting)
     } else {
         None
@@ -161,6 +194,11 @@ fn classify(b: &[u8], r: Range<usize>) -> (Kind, Vec<Field>) {
     }
     let (kind, name) = if b[lhs.clone()].ends_with(b"'") {
         (Kind::State, trim(b, lhs.start..lhs.end - 1))
+    } else if b[lhs.clone()].len() > 4
+        && b[lhs.start].eq_ignore_ascii_case(&b'd')
+        && b[lhs.end - 3..lhs.end].eq_ignore_ascii_case(b"/dt")
+    {
+        (Kind::State, lhs.start + 1..lhs.end - 3)
     } else if b[lhs.clone()].ends_with(b"(0)") {
         (Kind::Initial, trim(b, lhs.start..lhs.end - 3))
     } else if is(&[b"aux"]) {
@@ -179,6 +217,7 @@ fn parse(bytes: &[u8]) -> Result<Vec<Item>, Error> {
         return Err(Error::new("source editor byte limit exceeded"));
     }
     let mut items = Vec::new();
+    let mut field_count = 0;
     let mut start = 0;
     while start < bytes.len() {
         if items.len() >= MAX_ITEMS {
@@ -188,7 +227,11 @@ fn parse(bytes: &[u8]) -> Result<Vec<Item>, Error> {
             .iter()
             .position(|v| *v == b'\n')
             .map_or(bytes.len(), |i| start + i + 1);
-        let (kind, fields) = classify(bytes, trim(bytes, start..end));
+        let (kind, fields) = classify(bytes, start, trim(bytes, start..end));
+        field_count += fields.len();
+        if field_count > MAX_FIELDS {
+            return Err(Error::new("source editor field limit exceeded"));
+        }
         if kind == Kind::Opaque {
             items.push(Item {
                 span: start..bytes.len(),
@@ -204,6 +247,9 @@ fn parse(bytes: &[u8]) -> Result<Vec<Item>, Error> {
         });
         if kind == Kind::Done {
             if end < bytes.len() {
+                if items.len() >= MAX_ITEMS {
+                    return Err(Error::new("source editor item limit exceeded"));
+                }
                 items.push(Item {
                     span: end..bytes.len(),
                     kind: Kind::Trailer,
@@ -328,37 +374,72 @@ impl SourceDocument {
         name: &str,
         value: f64,
     ) -> Result<(), Error> {
+        self.check(revision)?;
         if !matches!(kind, Kind::Parameter | Kind::Initial | Kind::Setting) || !value.is_finite() {
             return Err(Error::new(
                 "expected a scalar parameter, initial value or numerical setting",
             ));
         }
-        if kind == Kind::Setting
-            && ![
-                "dt", "total", "t0", "trans", "njmp", "nout", "bound", "maxstor", "tol", "atol",
-                "dtmin", "dtmax", "delay", "seed",
-            ]
-            .contains(&name.to_ascii_lowercase().as_str())
-        {
-            return Err(Error::new("unknown numerical setting"));
+        if kind == Kind::Setting {
+            let valid = match name.to_ascii_lowercase().as_str() {
+                "dt" => value != 0.,
+                "total" | "trans" | "transient" => value >= 0.,
+                "t0" => true,
+                "nout" | "njmp" | "maxstor" => {
+                    value.fract() == 0. && (1.0..=i32::MAX as f64).contains(&value)
+                }
+                "seed" => value.fract() == 0. && (1.0..i32::MAX as f64).contains(&value),
+                "ddehist" => value == 0. || value == 1.,
+                "bound" | "bounds" | "tol" | "atol" | "toler" | "atoler" | "dtmin" | "dtmax"
+                | "delay" => value > 0.,
+                _ => return Err(Error::new("unknown numerical setting")),
+            };
+            if !valid {
+                return Err(Error::new("value outside numerical setting domain"));
+            }
         }
         let mut fields = self
             .items
             .iter()
             .filter(|i| i.kind == kind)
-            .flat_map(|i| &i.fields)
-            .filter(|f| self.bytes[f.name.clone()].eq_ignore_ascii_case(name.as_bytes()));
-        let span = fields
+            .flat_map(|i| i.fields.iter().map(move |f| (i, f)))
+            .filter(|(_, f)| {
+                let key = &self.bytes[f.name.clone()];
+                let matches = if kind == Kind::Setting {
+                    setting_key(key).eq_ignore_ascii_case(setting_key(name.as_bytes()))
+                } else {
+                    key.eq_ignore_ascii_case(name.as_bytes())
+                };
+                matches
+                    && std::str::from_utf8(&self.bytes[f.value.clone()])
+                        .ok()
+                        .is_some_and(|s| crate::finite_literal(s).is_ok())
+            });
+        let (item, field) = fields
             .next()
-            .ok_or_else(|| Error::new("field unavailable in recognized declarations"))?
-            .value
-            .clone();
+            .ok_or_else(|| Error::new("numeric field unavailable in recognized declarations"))?;
         if fields.next().is_some() {
             return Err(Error::new("ambiguous repeated field"));
         }
+        let mut literal =
+            if kind == Kind::Setting && name.eq_ignore_ascii_case("ddehist") && value == 0. {
+                "0".into()
+            } else {
+                value.to_string()
+            };
+        if literal.len() > 38 {
+            literal = format!("{value:e}");
+        }
+        let line = &self.bytes[item.span.clone()];
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let max_length = if kind == Kind::Setting { 250 } else { 1024 };
+        if line.len() - field.value.len() + literal.len() >= max_length {
+            return Err(Error::new("edit would exceed the source line length limit"));
+        }
         self.replace(
             revision,
-            vec![(span, value.to_string().into_bytes())],
+            vec![(field.value.clone(), literal.into_bytes())],
             false,
         )
     }
@@ -418,11 +499,15 @@ impl SourceDocument {
                         .unwrap()
                         .to_ascii_lowercase();
                     let value = &self.bytes[f.value.clone()];
-                    if ["xp", "yp", "zp", "xplot", "yplot", "zplot"].contains(&key.as_str()) {
+                    let axis = matches!(key.as_bytes(), [b'x' | b'y' | b'z', b'p', b'2'..=b'6']);
+                    if axis
+                        || ["xp", "yp", "zp", "xplot", "yplot", "zplot", "autovar"]
+                            .contains(&key.as_str())
+                    {
                         if value.eq_ignore_ascii_case(name.as_bytes()) {
                             refs.push(f.value.clone());
                         }
-                    } else if key != "meth"
+                    } else if !matches!(key.as_str(), "meth" | "axes")
                         && std::str::from_utf8(value)
                             .ok()
                             .and_then(|s| s.parse::<f64>().ok())
@@ -469,6 +554,7 @@ impl SourceDocument {
         Ok(refs)
     }
     pub fn rename(&mut self, revision: u64, old: &str, new: &str) -> Result<(), Error> {
+        self.check(revision)?;
         if !identifier(new.as_bytes()) || crate::expression::reserved(&new.to_ascii_lowercase()) {
             return Err(Error::new("invalid new symbol name"));
         }
@@ -486,6 +572,7 @@ impl SourceDocument {
     }
     /// Single-declaration removal refuses referenced symbols and grouped declarations.
     pub fn remove(&mut self, revision: u64, name: &str) -> Result<(), Error> {
+        self.check(revision)?;
         let (index, _) = self.symbol(name)?;
         let item = &self.items[index];
         if item.fields.len() != 1 || !self.references(name)?.is_empty() {

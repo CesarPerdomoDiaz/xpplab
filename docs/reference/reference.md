@@ -29,6 +29,7 @@ short summary of a command instead.
 | Page | What it does |
 |---|---|
 | [run](run.md) | Integrate the model from its initial values and show the result. |
+| [rust](rust.md) | Run an explicitly selected native Rust experiment on a saved model. |
 | [continue](continue.md) | Integrate further from the end of the last run and add the new part to it. |
 | [ic last](ic-last.md) | Start the next run where the last one ended. |
 | [ic shift](ic-shift.md) | Start the next run where the last one ended, and let the time go on. |

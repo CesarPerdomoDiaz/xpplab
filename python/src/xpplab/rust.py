@@ -348,6 +348,76 @@ class RustModel:
             report["transport"] = self.transport
             return report
 
+    def bdf_report(self, times, *, linear_solver="dense", rtol=1e-6, atol=1e-9,
+                   max_steps=100_000, deadline_ms=None, executable=None):
+        """Run the optional Diffsol BDF program on an explicit grid starting at zero.
+
+        The state-only report retains every completed observation on a deadline,
+        cancellation, step limit, or numerical failure. A deadline is checked
+        between solver steps. Calling cancel() from another thread requests the
+        same cooperative stop and returns a report with status 'cancelled'.
+        Select the separate executable by path or with XPPLAB_BDF.
+        """
+        from itertools import islice
+
+        with self._lock:
+            self._require_open()
+            if self.dependencies:
+                raise E.EngineError("The optional BDF program requires self-contained source", E.ERR_LOAD)
+            if linear_solver not in ("dense", "sparse"):
+                raise ValueError("linear_solver must be dense or sparse")
+            grid = [_finite(t) for t in islice(iter(times), 257)]
+            if (not 2 <= len(grid) <= 256 or grid[0] != 0 or grid[-1] > 10000
+                    or any(b <= a for a, b in zip(grid, grid[1:]))):
+                raise ValueError("use 2 to 256 strictly increasing times from zero through at most 10000")
+            rtol, atol = _finite(rtol), _finite(atol)
+            if (min(rtol, atol) <= 0 or type(max_steps) is not int or not 1 <= max_steps <= 100_000
+                    or (deadline_ms is not None and (type(deadline_ms) is not int or not 0 <= deadline_ms < 2**64))):
+                raise ValueError("BDF requires positive tolerances, a 1..100000 step budget and unsigned deadline_ms")
+            exe = executable if executable is not None else os.environ.get("XPPLAB_BDF")
+            if not exe or not Path(exe).is_file():
+                raise E.EngineError("Set executable= or XPPLAB_BDF to the extracted xpplab-bdf binary", E.ERR_LOAD)
+            cancel = Path(self._folder.name) / "bdf.cancel"
+            command = [Path(exe).resolve(), linear_solver, self._source, repr(rtol), repr(atol),
+                       ",".join(map(repr, grid)), str(max_steps)]
+            if deadline_ms is not None:
+                command.append(str(deadline_ms))
+            command.extend(["--cancel-file", cancel, "--overrides-stdin"])
+            data = json.dumps({group: [(name, repr(value)) for name, value in values.items()]
+                               for group, values in (("parameters", self._parameters), ("initial", self._initial))}).encode("utf-8")
+            with self._request_lock:
+                self._cancel = cancel
+            try:
+                proc = subprocess.run(command, input=data, capture_output=True, check=False)
+            except OSError as exc:
+                raise E.EngineError(f"Could not start the BDF executable: {exc}", E.ERR_LOAD) from exc
+            finally:
+                with self._request_lock:
+                    self._cancel = None
+                    cancel.unlink(missing_ok=True)
+            if proc.returncode not in (0, 3):
+                raise E.EngineError(proc.stderr.decode("utf-8", "replace").strip() or "BDF startup failed", E.ERR_RANGE)
+            report = json.loads(proc.stdout)
+            completed = report.get("status") == "completed"
+            rows = report["states"]
+            if (report.get("protocol_version") != 1 or report.get("backend") != "rust-diffsol-bdf"
+                    or report.get("method") != "bdf" or report.get("model_sha256") != self.source_sha256
+                    or report.get("linear_solver") != {"sparse":"faer-sparse-lu", "dense":"nalgebra-dense-lu"}[linear_solver]
+                    or report.get("requested_times") != grid or report["time"] != grid[:len(rows)]
+                    or report.get("relative_tolerance") != rtol or report.get("absolute_tolerance") != atol
+                    or report.get("max_steps") != max_steps or report.get("deadline_ms") != deadline_ms
+                    or report.get("status") not in {"completed","deadline","cancelled","step_limit","model_failure","solver_failure"}
+                    or not 1 <= len(rows) <= len(grid) or completed != (proc.returncode == 0)
+                    or (completed and len(rows) != len(grid))
+                    or [n.upper() for n in report["columns"]] != self.variables
+                    or report["initial_values"] != list(self._initial.values())
+                    or report["parameter_names"] != list(self._parameters)
+                    or report["parameter_values"] != list(self._parameters.values())
+                    or any(len(row) != len(self.variables) for row in rows) or not np.isfinite(rows).all()):
+                raise E.EngineError("Inconsistent BDF source, configuration, status or observation prefix", E.ERR_STATE)
+            report.update(transport="subprocess", source_sha256=self.source_sha256, dependencies={})
+            return report
+
     def linearization_report(self, input, output=None, *, at=None):
         """Return the native single-input control matrices and resolved modal diagnostics."""
         options = ["--input", input]
@@ -488,10 +558,10 @@ class RustModel:
         with self._request_lock:
             if self._cancel is None:
                 return False
-            if self._native is not None:
-                return bool(self._native.lib.xpr_cancel(self._cancel))
-            self._cancel.touch()
-            return True
+            if isinstance(self._cancel, Path):
+                self._cancel.touch()
+                return True
+            return bool(self._native.lib.xpr_cancel(self._cancel))
 
     def close(self):
         self.cancel()

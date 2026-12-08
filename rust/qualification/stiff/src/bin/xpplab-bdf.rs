@@ -1,17 +1,52 @@
 //! Noninteractive, optional source-model BDF program.
 #![forbid(unsafe_code)]
 use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use xpplab_core::{source_fingerprint, Experiment, Model, MAX_SOURCE_BYTES};
 use xpplab_diffsol_probe::source::{solve_source, LinearSolver, Stop};
 
+/// Apply one bounded configuration before this process publishes any experiment.
+fn configure(exp: &mut Experiment) -> Result<(), Box<dyn std::error::Error>> {
+    const MAX_PAYLOAD: usize = 1024 * 1024;
+    let mut data = Vec::new();
+    std::io::stdin()
+        .lock()
+        .take((MAX_PAYLOAD + 1) as u64)
+        .read_to_end(&mut data)?;
+    if data.len() > MAX_PAYLOAD {
+        return Err("BDF overrides exceed 1 MiB".into());
+    }
+    let mut data: BTreeMap<String, Vec<(String, String)>> = serde_json::from_slice(&data)?;
+    let params = data.remove("parameters").unwrap_or_default();
+    let initials = data.remove("initial").unwrap_or_default();
+    if !data.is_empty() {
+        return Err("unknown BDF override group".into());
+    }
+    // Decimal strings take the same correctly rounded parser as the historical CLI operands.
+    let params = params
+        .iter()
+        .map(|(name, value)| value.parse::<f64>().map(|v| (name.as_str(), v)))
+        .collect::<Result<Vec<_>, _>>()?;
+    exp.set_parameters(params)?;
+    let mut seen = BTreeSet::new();
+    for (name, value) in initials {
+        if !seen.insert(name.to_ascii_lowercase()) {
+            return Err("duplicate BDF initial override".into());
+        }
+        exp.set_initial(&name, value.parse()?)?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if !(5..=7).contains(&args.len()) {
+    if !(5..=10).contains(&args.len()) {
         return Err(
-            "usage: xpplab-bdf dense|sparse MODEL RTOL ATOL TIMES_CSV [MAX_STEPS [DEADLINE_MS]]"
+            "usage: xpplab-bdf dense|sparse MODEL RTOL ATOL TIMES_CSV [MAX_STEPS [DEADLINE_MS]] [--overrides-stdin] [--cancel-file FILE]"
                 .into(),
         );
     }
@@ -37,19 +72,43 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         .split(',')
         .map(str::parse)
         .collect::<Result<Vec<f64>, _>>()?;
-    let limit = args
-        .get(5)
+    let mut tail = args[5..].iter().peekable();
+    let limit = tail
+        .next_if(|s| !s.starts_with("--"))
         .map(|s| s.parse())
         .transpose()?
         .unwrap_or(100_000);
-    let exp = Experiment::new(model.clone());
-    let deadline_ms = args.get(6).map(|s| s.parse::<u64>()).transpose()?;
+    let deadline_ms = tail
+        .next_if(|s| !s.starts_with("--"))
+        .map(|s| s.parse::<u64>())
+        .transpose()?;
+    let mut overrides = false;
+    let mut cancel_file = None;
+    while let Some(flag) = tail.next() {
+        match flag.as_str() {
+            "--overrides-stdin" if !overrides => overrides = true,
+            "--cancel-file" if cancel_file.is_none() => {
+                cancel_file = Some(PathBuf::from(
+                    tail.next().ok_or("missing cancellation path")?,
+                ))
+            }
+            _ => return Err("unknown or repeated BDF option".into()),
+        }
+    }
+    let mut exp = Experiment::new(model.clone());
+    if overrides {
+        configure(&mut exp)?;
+    }
+    let mut cancelled_by_client = false;
     let start = Instant::now();
     let run = solve_source(&exp, linear, rtol, atol, &times, limit, || {
-        deadline_ms.is_some_and(|ms| start.elapsed() >= Duration::from_millis(ms))
+        cancelled_by_client = cancel_file.as_ref().is_some_and(|p| p.exists());
+        cancelled_by_client
+            || deadline_ms.is_some_and(|ms| start.elapsed() >= Duration::from_millis(ms))
     })?;
     let (status, message) = match &run.status {
         Stop::Completed => ("completed", None),
+        Stop::Cancelled if cancelled_by_client => ("cancelled", None),
         Stop::Cancelled => ("deadline", None),
         Stop::StepLimit => ("step_limit", None),
         Stop::ModelFailure(e) => ("model_failure", Some(e)),
@@ -58,7 +117,7 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string(&json!({
-            "backend":"rust-diffsol-bdf", "diffsol_version":"0.20.3",
+            "protocol_version":1, "backend":"rust-diffsol-bdf", "method":"bdf", "diffsol_version":"0.20.3",
             "linear_solver":if linear == LinearSolver::Dense {"nalgebra-dense-lu"}else{"faer-sparse-lu"},
             "jacobian":"forward-mode-ad", "model_sha256":source_fingerprint(&bytes),
             "status":status, "message":message, "relative_tolerance":rtol, "absolute_tolerance":atol,

@@ -21,6 +21,22 @@ The script builds the locked local Rust workspace offline, then builds the C eng
 
 For development, point `XPPLAB_RUST_LIBRARY` at a trusted ABI 1 library or pass `rust_library=...`. To select the subprocess use `transport="cli"` and optionally `XPPLAB_RUST_CLI` or `rust_executable=...`. An explicit path takes precedence over its environment variable and packaged component.
 
+## Optional Diffsol BDF reports
+
+The separate experimental `xpplab-bdf` package runs Diffsol 0.20.3 with dense or sparse linear solves. Extract its executable and set `XPPLAB_BDF` to the absolute path, or pass `executable=` on the call. A Rust model using either client transport sends its current parameter and initial values together with its original source snapshot.
+
+```python
+import xpplab as xs
+
+with xs.Model.from_text("par k=2\\nx'=-k*x\\ninit x=1\\ndone", backend="rust") as model:
+    model.set(k=4, x=.75)
+    report = model.bdf_report([0., .02, .2, 1.], linear_solver="sparse",
+                              rtol=1e-8, atol=1e-11, deadline_ms=10000)
+    print(report["status"], report["time"], report["states"])
+```
+
+The explicit grid has 2–256 increasing times from zero through at most 10,000. It sets the output schedule independently of the model's simulation options. The program accepts smooth, self-contained continuous equations with at most 64 states for dense LU or 512 for sparse LU. The returned state columns retain declaration order. The report records the executed backend, matrix solver, source SHA-256, parameter and initial values, accepted internal steps, and the actual observation prefix. Check `status` before using its endpoint. The statuses `step_limit`, `deadline`, `cancelled`, `model_failure` and `solver_failure` preserve completed rows. A deadline or another thread's `model.cancel()` is observed between internal solver steps. Startup and unsupported-model errors raise `EngineError`.
+
 ## Periodic orbits, continuation and source editing
 
 The native ABI, CLI, Python, MCP, browser and SDL desktop call the same phase-fixed single-shooting and pseudo-arclength continuation routines. A smooth autonomous ODE with two to eight states requires a nonstationary initial guess and a positive period guess. The solution may cover multiple traversals if the guess is close to a multiple of the fundamental period. The mesh contains 32 to 8192 RK4 intervals on native hosts. Each report identifies the source and dependencies, initial state, parameters, mesh and residual tolerance.

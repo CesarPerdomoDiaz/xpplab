@@ -88,6 +88,8 @@ jobs:
           sh tests/build_reference.sh build/upstream
           python3 tests/golden.py compare --exe build/web/xppaut-node \
             --reference build/upstream/xppaut-reference --only ode/lecar
+      - name: Check both CVODE tolerance modes through the WebAssembly CLI
+        run: python3 tools/wasm_probe/check_cvode_tolerances.py build/web/xppaut-node
       - name: Inventory numerical differences across the complete corpus
         if: inputs.full_corpus || github.ref_name == 'codex/cycle-v-wasm-corpus'
         run: |

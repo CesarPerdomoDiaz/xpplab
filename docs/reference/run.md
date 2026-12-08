@@ -12,6 +12,16 @@ run
 - **In Python:** `sol = m.run()`. Values can be given for the run:
   `m.run(total=200, iapp=0.1)`.
 
+## CVODE tolerances
+
+CVODE uses the component scale `TOL * abs(y[i]) + ATOL`. Older versions
+interchanged these settings. Use `@ cvodeold=1` in the source or
+`m.run(cvodeold=1)` in Python to reproduce an older run with unequal
+tolerances. The Numerics panel shows the applied pair. The read-only
+names `CVODE.MODE`, `CVODE.RTOL` and `CVODE.ATOL` report the current
+routing in the C API, Python and the desktop console. The engine's log
+records the applied values when they differ.
+
 ## Description
 
 `run` solves the model's equations from time `T0`, starting at the initial

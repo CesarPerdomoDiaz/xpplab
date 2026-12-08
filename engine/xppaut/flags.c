@@ -706,7 +706,8 @@ int one_flag_step_dp(istart,y,t,n,tout,tol,atol,flag,kflag)
 }
 
 #ifdef CVODE_YES
-int one_flag_step_cvode(command,y,t,n,tout,kflag,atol,rtol) 
+/* XPP Lab fix: preserve the selected relative/absolute pair across restarts. */
+int one_flag_step_cvode(command,y,t,n,tout,kflag,rtol,atol)
 /* command =0 continue, 1 is start 2 finish */
      int *command,*kflag;
      double *y,*atol,*rtol;
@@ -722,7 +723,7 @@ int one_flag_step_cvode(command,y,t,n,tout,kflag,atol,rtol)
     for(i=0;i<neq;i++)
       yold[i]=y[i];
     told=*t;
-    ccvode(command,y,t,n,tout,kflag,atol,rtol);
+    ccvode(command,y,t,n,tout,kflag,rtol,atol);
     if(*kflag<0) break;
     if((hit=one_flag_step(yold,y,command,told,t,neq,&s ))==0)
       break;

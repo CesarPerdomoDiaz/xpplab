@@ -8,6 +8,16 @@ since the public 0.2.0 release.
 
 ## 0.3.0
 
+**Corrected CVODE tolerances.** CVODE now applies `TOL` as relative and
+`ATOL` as absolute, including after a model event. For results from an
+older release with unequal tolerances, add `@ cvodeold=1` to the source
+or use `set cvodeold=1` with the original values. Equal tolerances give
+the same weighting in both modes. The Numerics panel displays the
+effective pair. In a Robertson kinetics control to time 100, the former
+binding produced a concentration below −6.6 while the corrected result
+remained nonnegative and agreed with an independent Radau solution to
+4.6 × 10⁻⁵ across 129 observations.
+
 **Solver completion.** A failed integration reports its cause, even when it
 retains a finite trajectory prefix. For a state-bound stop, Python exposes
 the retained samples and the cause through `Trajectory.failure`. An

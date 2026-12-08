@@ -40,7 +40,7 @@ _METHOD_BY_INDEX = ["discrete", "euler", "modeuler", "rungekutta", "adams",
 
 # Numerical options readable through the engine (see xppe_get).
 OPTIONS = ["TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",
-           "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "NEWT_TOL",
+           "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "CVODEOLD", "NEWT_TOL",
            "NEWT_ITER", "JAC_EPS", "POIMAP", "POIVAR", "POISGN", "POIPLN",
            "POISTOP", "NMESH"]
 

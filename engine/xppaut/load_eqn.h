@@ -47,6 +47,7 @@ typedef struct {
    int TRANS;
    int BOUND;
    int TOLER;
+   int CVODEOLD; /* XPP Lab: option precedence for historical CVODE routing. */
    int DELAY;
    int XLO;
    int XHI;

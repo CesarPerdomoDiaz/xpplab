@@ -199,10 +199,25 @@ static void numerics_tab(App *a) {
              "stiff / cvode / 2rb: for stiff systems.\n"
              "discrete: the equations are a map x(n+1) = f(x(n)).\n"
              "See Help > Numerical methods.");
-  option_double(a, "Rel. tolerance", "TOL", a->tol,
-                "Relative error tolerance of adaptive methods (TOL).");
-  option_double(a, "Abs. tolerance", "ATOL", a->atol,
-                "Absolute error tolerance of adaptive methods (ATOL).");
+  if (a->meth == 10) {
+    double mode, rtol, atol;
+    option_double(a, "TOL", "TOL", a->tol, NULL);
+    option_double(a, "ATOL", "ATOL", a->atol, NULL);
+    if (a->eng->api.xppe_get("CVODE.MODE", &mode) == 0 &&
+        a->eng->api.xppe_get("CVODE.RTOL", &rtol) == 0 &&
+        a->eng->api.xppe_get("CVODE.ATOL", &atol) == 0) {
+      bool historical = mode == 1;
+      if (igCheckbox("Historical CVODE tolerances", &historical))
+        app_set_option(a, "CVODEOLD", historical ? "1" : "0");
+      else
+        igText("Effective relative %.9g, absolute %.9g", rtol, atol);
+    }
+  } else {
+    option_double(a, "Rel. tolerance", "TOL", a->tol,
+                  "Relative error tolerance of adaptive methods (TOL).");
+    option_double(a, "Abs. tolerance", "ATOL", a->atol,
+                  "Absolute error tolerance of adaptive methods (ATOL).");
+  }
   option_double(a, "Bound", "BOUND", a->bound,
                 "Stop if any variable grows beyond this (BOUND).");
 

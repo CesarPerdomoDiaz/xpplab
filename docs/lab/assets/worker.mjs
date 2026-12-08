@@ -2,6 +2,7 @@ import makeEngine from "./lab_engine.mjs";
 import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
+    let tolerances;
     try {
         const source = sourceFor(data);
         if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw Error("The model is too large.");
@@ -25,6 +26,12 @@ self.onmessage = async ({ data }) => {
             self.postMessage({ values });
             return;
         }
+        if (data.method === "cvode" && !isMapModel(data.model, data.source)) {
+            const options = Object.fromEntries(readValues(wasm, checked,
+                ["CVODE.MODE", "CVODE.RTOL", "CVODE.ATOL"], []).initial);
+            tolerances = { mode: options["CVODE.MODE"] ? "historical" : "corrected",
+                relative: options["CVODE.RTOL"], absolute: options["CVODE.ATOL"] };
+        }
         checked(wasm._xppe_run());
         if (wasm._xppe_halt_flag()) throw Error("XPPAUT stopped before completing the run.");
         const count = wasm._xppe_rows();
@@ -41,12 +48,12 @@ self.onmessage = async ({ data }) => {
                 if (!values.every(Number.isFinite)) throw Error("The trajectory has non-finite values.");
                 return values;
             });
-            self.postMessage({ columns, names, states, values }, columns.map(column => column.buffer));
+            self.postMessage({ columns, names, states, values, tolerances }, columns.map(column => column.buffer));
         } finally {
             wasm._free(dest);
         }
     } catch (error) {
-        self.postMessage({ error: error.message || String(error) });
+        self.postMessage({ error: error.message || String(error), tolerances });
     }
 };
 

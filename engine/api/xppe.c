@@ -17,6 +17,7 @@
 #include "xppe_internal.h"
 
 #include "browse.h"
+#include "cv2.h"
 #include "integrate.h"
 #include "xpplim.h"
 
@@ -283,6 +284,8 @@ static const option_ref option_table[] = {
     {"TOTAL", &TEND, NULL},     {"DT", &DELTA_T, NULL},
     {"T0", &T0, NULL},          {"TRANS", &TRANS, NULL},
     {"BOUND", &BOUND, NULL},    {"TOL", &TOLER, NULL},
+    {"CVODEOLD", NULL, &CvodeLegacyTolerances},
+    {"TOLER", &TOLER, NULL},    {"ATOLER", &ATOLER, NULL},
     {"ATOL", &ATOLER, NULL},    {"DTMIN", &HMIN, NULL},
     {"DTMAX", &HMAX, NULL},     {"DELAY", &DELAY, NULL},
     {"NEWT_TOL", &EVEC_ERR, NULL}, {"JAC_EPS", &NEWT_ERR, NULL},
@@ -312,6 +315,16 @@ int xppe_get(const char *name, double *value) {
   int i, rc;
   char buf[64], upper[64];
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  /* Dotted diagnostic names cannot collide with XPPAUT identifiers. */
+  if (xppe_same_name(name, "CVODE.MODE")) {
+    *value = CvodeLegacyTolerances;
+    return XPPE_OK;
+  }
+  if (xppe_same_name(name, "CVODE.RTOL") || xppe_same_name(name, "CVODE.ATOL")) {
+    int relative = xppe_same_name(name, "CVODE.RTOL");
+    *value = (relative != CvodeLegacyTolerances) ? TOLER : ATOLER;
+    return XPPE_OK;
+  }
   for (i = 0; i < NODE + NMarkov; i++)
     if (xppe_same_name(name, uvar_names[i])) {
       *value = last_ic[i];
@@ -337,7 +350,7 @@ int xppe_get(const char *name, double *value) {
    atof(), so a word set them to 0 ("total=abc") without a word. */
 static int numeric_option(const char *n) {
   static const char *const names[] = {
-      "TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN", "DTMAX",
+      "TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "TOLER", "ATOLER", "DTMIN", "DTMAX",
       "NOUT", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS",
       "POISGN", "POISTOP", "NMESH"};
   size_t i;
@@ -346,10 +359,17 @@ static int numeric_option(const char *n) {
   return 0;
 }
 
+static int check_cvode_mode(int previous) {
+  if (CvodeLegacyTolerances >= 0) return XPPE_OK;
+  CvodeLegacyTolerances = previous;
+  xppe_set_error("CVODEOLD must be 0 (corrected) or 1 (historical)", NULL);
+  return XPPE_ERR_RANGE;
+}
+
 int xppe_set(const char *name, const char *value) {
   extern int METHOD;
   char n[256], v[256], *end;
-  int rc, method = METHOD, is_meth;
+  int rc, method = METHOD, is_meth, previous_cvode_mode = CvodeLegacyTolerances;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (strlen(name) >= sizeof n || strlen(value) >= sizeof v) {
     xppe_set_error("name or value too long", NULL);
@@ -414,7 +434,7 @@ int xppe_set(const char *name, const char *value) {
     xppe_set_error("%s", msg);
     return XPPE_ERR_NAME;
   }
-  return XPPE_OK;
+  return check_cvode_mode(previous_cvode_mode);
 }
 
 int xppe_set_number(const char *name, double value) {
@@ -428,6 +448,7 @@ int xppe_apply_set(const char *set_name) {
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   for (i = 0; i < Nintern_set; i++)
     if (xppe_same_name(set_name, intern_set[i].name)) {
+      int previous_cvode_mode = CvodeLegacyTolerances;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
       extract_internset(i);
@@ -435,7 +456,7 @@ int xppe_apply_set(const char *set_name) {
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
-      return XPPE_OK;
+      return check_cvode_mode(previous_cvode_mode);
     }
   xppe_set_error("no set named %s", set_name);
   return XPPE_ERR_NAME;

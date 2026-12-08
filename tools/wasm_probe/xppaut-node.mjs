@@ -3,11 +3,15 @@ import path from "node:path";
 import makeEngine from "./xppaut_node.mjs";
 
 const args = process.argv.slice(2);
-const [model, silent, outfile, output] = args;
+const [model, silent, outfile, output, withFlag, setting] = args;
+// The historical corpus supplies this one engine option with the original
+// public TOL/ATOL pair. Pass it to XPPAUT inside the virtual filesystem.
+const supportedOptions = args.length === 4 ||
+    (args.length === 6 && withFlag === "-with" && /^CVODEOLD=[01]$/i.test(setting));
 const localName = value => value && value === path.basename(value) && value !== "." && value !== "..";
-if (args.length !== 4 || !localName(model) || silent !== "-silent" ||
+if (!supportedOptions || !localName(model) || silent !== "-silent" ||
     outfile !== "-outfile" || !localName(output) || model === output) {
-    console.error("Usage: xppaut-node MODEL -silent -outfile OUTPUT (local names)");
+    console.error("Usage: xppaut-node MODEL -silent -outfile OUTPUT [-with CVODEOLD=0|1] (local names)");
     process.exit(2);
 }
 

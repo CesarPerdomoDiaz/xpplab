@@ -54,3 +54,18 @@ class RustPhaseMixin:
         if radii:
             data.update(amplitude_1=radii[0].copy(), amplitude_2=radii[1].copy())
         return Table(data, title="Phase comparison")
+
+    def phase_amplitude(self, period, delta, times, *, index=0, grid=256, tol=1e-9, at=None):
+        """Predict unforced recovery after a planar perturbation in phase and Floquet coordinates."""
+        from .rust import _finite, _numbers
+        return self._science("phase-amplitude", [
+            "--period", repr(_finite(period)), "--delta", _numbers(delta), "--times", _numbers(times),
+            "--index", str(index), "--grid", str(grid), "--tol", repr(_finite(tol))], at)
+
+    def isochrons(self, count=4, *, period, reach=0.1, steps=4, periods=3, grid=256, tol=1e-9, at=None):
+        """Trace two arms per target phase using a bounded forward-return corrector."""
+        from .rust import _finite
+        return self._science("isochrons", [
+            "--period", repr(_finite(period)), "--phases", str(count), "--reach", repr(_finite(reach)),
+            "--steps", str(steps), "--periods", str(periods), "--grid", str(grid),
+            "--tol", repr(_finite(tol))], at)

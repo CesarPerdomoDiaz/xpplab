@@ -1,4 +1,5 @@
 //! First-order phase response from the periodic adjoint boundary condition.
+pub mod amplitude;
 pub mod locking;
 use super::{
     dot, integrate, magnitude, norm, shoot_with_work, solve, Error, Experiment, PeriodicOrbit,

@@ -50,7 +50,8 @@ class RustSessionMixin:
             self._require_open()
             if (self.source_sha256 != b["source_sha256"] or self.dependencies != b["dependencies"]
                     or list(self._parameters.values()) != b["parameter_values"]
-                    or list(self._parameters) != b["parameters"] or list(self._initial) != b["states"]
+                    or [k.casefold() for k in self._parameters] != [k.casefold() for k in b["parameters"]]
+                    or [k.casefold() for k in self._initial] != [k.casefold() for k in b["states"]]
                     or b.get("method") != "pseudo_arclength_single_shooting_rk4"):
                 raise ValueError("periodic restart source, parameters, resources or state order changed")
             last = b["points"][-1]

@@ -1,6 +1,7 @@
 //! Finite-time full spectra by tangent evolution and two-pass modified Gram–Schmidt.
 //! Frame construction and QR follow XPPAUT 8.4.2 (Bard Ermentrout, GPLv2),
 //! preserved in engine/upstream842/lyapunov.c. Jacobians use native forward AD.
+mod householder;
 use super::{
     dual,
     tangent::{Rk4, Work},
@@ -29,6 +30,9 @@ pub struct Spectrum {
     pub rows: Vec<Record>,
     pub is_map: bool,
     pub steps: usize,
+    pub max_orthogonality_error: f64,
+    pub second_half_rates: Option<Vec<f64>>,
+    pub second_half_start: Option<f64>,
     pub evaluations: usize,
     pub termination: &'static str,
     pub message: Option<String>,
@@ -38,6 +42,9 @@ fn norm(v: &[f64]) -> f64 {
     v.iter().fold(0.0_f64, |acc, &x| acc.hypot(x))
 }
 fn qr(frame: &mut [f64], n: usize) -> Result<Vec<f64>, Error> {
+    if n > 8 {
+        return householder::factor(frame, n);
+    }
     let mut logs = Vec::with_capacity(n);
     for j in 0..n {
         let (previous, rest) = frame.split_at_mut(j * n);
@@ -88,10 +95,15 @@ struct Field<'a, 'b> {
 impl Field<'_, '_> {
     fn evaluate(&mut self, t: f64, y: &[f64], out: &mut [f64]) -> Result<(), Error> {
         let n = self.n;
-        self.work.charge(self.exp, n + 1)?;
+        let extra = if n > 8 {
+            (n * n * n).div_ceil(self.exp.model().instructions_per_rhs.max(1))
+        } else {
+            0
+        };
+        self.work.charge(self.exp, n + 1 + extra)?;
         self.exp
             .evaluate(t, &y[..n], &mut out[..n], &mut self.workspace)?;
-        let jac = dual::jacobian(self.exp, t, &y[..n])?;
+        let jac = dual::bounded_jacobian(self.exp, t, &y[..n], 32)?;
         for (src, dst) in y[n..n + n * n]
             .chunks_exact(n)
             .zip(out[n..n + n * n].chunks_exact_mut(n))
@@ -125,9 +137,9 @@ pub fn measure(exp: &Experiment, options: Options, cancel: &AtomicBool) -> Resul
         interval,
         step,
     } = options;
-    if !(1..=8).contains(&n) || exp.model().dynamics() != Dynamics::Ordinary {
+    if !(1..=32).contains(&n) || exp.model().dynamics() != Dynamics::Ordinary {
         return Err(Error::new(
-            "full spectra require one through eight smooth deterministic ODE or map states",
+            "full spectra require one through 32 smooth deterministic ODE or map states",
         ));
     }
     if ![
@@ -187,11 +199,15 @@ pub fn measure(exp: &Experiment, options: Options, cancel: &AtomicBool) -> Resul
         is_map,
         steps: 0,
         evaluations: 0,
+        max_orthogonality_error: 0.,
+        second_half_rates: None,
+        second_half_start: None,
         termination: "completed",
         message: None,
     };
     let stride = blocks[1].div_ceil(1000);
     let mut pending = None;
+    let mut mid = Vec::new();
     let run = (|| -> Result<(), Error> {
         for (phase, (span, origin)) in [
             (transient, settings.t0),
@@ -242,9 +258,32 @@ pub fn measure(exp: &Experiment, options: Options, cancel: &AtomicBool) -> Resul
                     time = end;
                 }
                 let logs = qr(&mut y[n..n + n * n], n)?;
+                let frame = &y[n..n + n * n];
+                for (j, a) in frame.chunks_exact(n).enumerate() {
+                    for (k, b) in frame.chunks_exact(n).take(j + 1).enumerate() {
+                        let dot = a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+                        let error = (dot - if j == k { 1. } else { 0. }).abs();
+                        result.max_orthogonality_error = result.max_orthogonality_error.max(error);
+                        if !error.is_finite() || error > 1e-8 {
+                            return Err(Error::new("QR orthogonality unresolved"));
+                        }
+                    }
+                }
                 if phase == 1 {
                     for (s, r) in sums.iter_mut().zip(logs) {
                         *s += r;
+                    }
+                    if block == blocks[phase] / 2 {
+                        mid.clone_from(&sums);
+                        result.second_half_start = Some(elapsed);
+                    } else if let Some(t) = result.second_half_start {
+                        let mut rates: Vec<_> = sums
+                            .iter()
+                            .zip(&mid)
+                            .map(|(s, m)| (s - m) / (elapsed - t))
+                            .collect();
+                        rates.sort_by(|x, y| y.total_cmp(x));
+                        result.second_half_rates = Some(rates);
                     }
                     let mut rates: Vec<_> = sums.iter().map(|s| s / elapsed).collect();
                     let divergence = (!is_map).then(|| y[n + n * n] / elapsed);

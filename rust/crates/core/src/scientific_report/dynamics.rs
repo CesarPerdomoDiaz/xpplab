@@ -108,7 +108,18 @@ pub(super) fn spectrum(
     });
     let unit = if r.is_map { "iteration" } else { "model_time" };
     let json = format!(
-        r#""method":"tangent_qr","time_unit":"{unit}","t0":{},"duration":{},"transient":{},"interval":{},"step":{},"steps":{},"evaluations":{},"termination":{},"message":{},"rows":{records}"#,
+        r#""method":"tangent_qr","factorization":"{}","max_orthogonality_error":{},"second_half_start":{},"second_half_rates":{},"time_unit":"{unit}","t0":{},"duration":{},"transient":{},"interval":{},"step":{},"steps":{},"evaluations":{},"termination":{},"message":{},"rows":{records}"#,
+        if exp.initial_values().len() > 8 {
+            "householder"
+        } else {
+            "two_pass_mgs"
+        },
+        r.max_orthogonality_error,
+        r.second_half_start
+            .map_or_else(|| "null".into(), |v| v.to_string()),
+        r.second_half_rates
+            .as_ref()
+            .map_or_else(|| "null".into(), |v| numbers(v)),
         s.t0,
         o.duration,
         o.transient,

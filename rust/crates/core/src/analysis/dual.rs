@@ -127,17 +127,26 @@ impl Context<'_> {
 /// Compute a local state Jacobian for up to eight smooth states. Each column
 /// receives a unit perturbation in derivative space, with no numerical step size.
 pub fn jacobian(exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<Vec<f64>>, Error> {
+    bounded_jacobian(exp, time, state, 8)
+}
+
+pub(super) fn bounded_jacobian(
+    exp: &Experiment,
+    time: f64,
+    state: &[f64],
+    limit: usize,
+) -> Result<Vec<Vec<f64>>, Error> {
     let model = exp.model();
     let n = state.len();
-    if !(1..=8).contains(&n)
+    if !(1..=limit).contains(&n)
         || n != model.states().len()
         || model.dynamics() != Dynamics::Ordinary
         || !time.is_finite()
         || state.iter().any(|v| !v.is_finite())
     {
-        return Err(Error::new(
-            "AD requires a finite ordinary model state of dimension 1 through 8",
-        ));
+        return Err(Error::new(format!(
+            "AD requires a finite ordinary model state of dimension 1 through {limit}"
+        )));
     }
     let mut jac = vec![vec![0.; n]; n];
     let mut direction = vec![0.; n];

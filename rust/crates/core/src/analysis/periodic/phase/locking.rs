@@ -348,7 +348,8 @@ impl Drift {
                 let k = u.floor();
                 let i = (k as isize).rem_euclid(self.nodes.len() as isize) as usize;
                 let v = Segment::new(&self.nodes, i)?.eval(u - k).0;
-                let speed = scale(v.0 * dt, v.1 + e);
+                let mantissa = Binary::new(v.0);
+                let speed = scale(mantissa.0 * dt, mantissa.1 + v.1 + e);
                 if !speed.is_finite() || (speed == 0. && v.0 != 0.) {
                     return Err(Error::new(
                         "interpolated phase velocity is outside the integrator's numerical range",

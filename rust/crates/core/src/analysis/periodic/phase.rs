@@ -153,6 +153,7 @@ impl Response {
             || !(32..=8192).contains(&grid)
             || grid % count != 0
             || !detuning.is_finite()
+            || !strength.is_finite()
             || k.len() != n
             || k.iter()
                 .any(|r| r.len() != n || r.iter().any(|x| !x.is_finite()))
@@ -168,10 +169,24 @@ impl Response {
             return Err(Error::new("phase interaction needs a finite square coupling matrix and 8..512 lags dividing a complete orbit grid"));
         }
         let samples = &self.orbit.samples;
+        // A subnormal K can lose every quadrature term when divided by the
+        // mesh size, even if the separately supplied strength is large.
+        // Lift by an exact power of two, leaving headroom for both dot products.
+        let largest = |rows: &[Vec<f64>]| rows.iter().flatten().map(|v| v.abs()).fold(0., f64::max);
+        let kmax = largest(k);
+        let lift = if kmax > 0. && kmax < f64::MIN_POSITIVE * grid as f64 {
+            let log_bound = kmax.log2()
+                + largest(samples).max(1.).log2()
+                + largest(&self.adjoint).max(1.).log2()
+                + ((2 * n * n) as f64).log2();
+            2f64.powi((1022. - log_bound).floor().clamp(0., 1022.) as i32)
+        } else {
+            1.
+        };
         let mut projection = vec![vec![0.; n]; grid];
         for (z, p) in self.adjoint.iter().zip(&mut projection) {
             for j in 0..n {
-                p[j] = k.iter().zip(z).map(|(row, zi)| row[j] * zi).sum();
+                p[j] = k.iter().zip(z).map(|(row, zi)| (lift * row[j]) * zi).sum();
             }
         }
         let mut h = Vec::with_capacity(count);
@@ -197,8 +212,8 @@ impl Response {
             }
             h.push(average);
         }
-        // H and detuning here use time lag. Setting the drift period to one
-        // preserves those units while the classifier locates fractional lags.
+        // The divisor restores the physical time-lag units of H in the
+        // exponent-aligned classifier, before rounding the output table.
         let odd: Vec<_> = (0..count)
             .map(|i| {
                 let other = h[(count - i) % count];
@@ -210,7 +225,12 @@ impl Response {
                 }
             })
             .collect();
-        let model = locking::Drift::from_odd(&odd, 1., strength, detuning)?;
+        let model = locking::Drift::from_odd(&odd, lift, strength, detuning)?;
+        if lift != 1. {
+            for value in &mut h {
+                *value /= lift;
+            }
+        }
         let result = model.locks(cancel)?;
         let drift = model.samples();
         let lags = (0..count)

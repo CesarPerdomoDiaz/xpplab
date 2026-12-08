@@ -233,8 +233,18 @@ impl<M: MeshEquations> Family<'_, M> {
                         .zip(&direction)
                         .map(|(a, b)| a + length * b)
                         .collect::<Vec<_>>();
+                    if self.delta(&pred, &z, &direction) <= 0. {
+                        return Err(Error::new(
+                            "mesh predictor cannot advance at coordinate precision",
+                        ));
+                    }
                     match self.correct(e, &pred, &direction, length, work) {
                         Ok((trial, it)) => {
+                            if self.delta(&trial, &z, &direction) <= 0. {
+                                return Err(Error::new(
+                                    "corrected mesh point did not advance along the tangent",
+                                ));
+                            }
                             if it <= 4 {
                                 length = (length * 1.25).min(self.settings.ds.abs());
                             }

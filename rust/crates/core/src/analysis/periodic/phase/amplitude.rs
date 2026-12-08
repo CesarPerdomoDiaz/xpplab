@@ -140,7 +140,11 @@ impl Chart {
         let mut phase_only = Vec::new();
         let mut phase_amplitude = Vec::new();
         for &t in elapsed {
-            let phase = (o.times[index] + phase_shift + t) / o.period;
+            // Reduce elapsed time before adding the mesh phase. A large whole
+            // number of periods can otherwise round away the initial phase.
+            let phase = o.times[index] / o.period
+                + (phase_shift % o.period) / o.period
+                + (t % o.period) / o.period;
             if !phase.is_finite() {
                 return Err(Error::new("unrepresentable recovery phase"));
             }

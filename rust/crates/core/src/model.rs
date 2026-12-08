@@ -85,6 +85,12 @@ impl Default for Settings {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Bindings<'a> {
+    pub(crate) parameters: &'a [f64],
+    pub(crate) tables: &'a [crate::resources::Table],
+}
+
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
@@ -102,7 +108,8 @@ pub struct Model {
     interactive_sets: BTreeMap<String, String>,
     notes: Vec<String>,
     dependencies: BTreeMap<String, String>,
-    tables: Vec<crate::resources::Table>,
+    pub(crate) tables: std::sync::Arc<[crate::resources::Table]>,
+    pub(crate) auto_evaluate_tables: bool,
     states: Vec<String>,
     parameters: Vec<String>,
     initial_values: Vec<f64>,
@@ -909,6 +916,14 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        for table in &mut builder.tables {
+            table.bind(&symbols, &functions, &summary, &builder.parameter_values)?;
+        }
+        let auto_evaluate_tables = match builder.plot_options.get("autoeval").map(String::as_str) {
+            None | Some("1") => true,
+            Some("0") => false,
+            _ => return Err(Error::new("autoeval must be 0 or 1")),
+        };
         let mut fixed_cost = 0;
         let mut time_dependent_fixed = crate::expression::FixedRefs::default();
         for (i, program) in fixed.iter().enumerate() {
@@ -983,7 +998,8 @@ impl Model {
             interactive_sets: builder.interactive_sets,
             notes: builder.notes,
             dependencies,
-            tables: builder.tables,
+            tables: builder.tables.into(),
+            auto_evaluate_tables,
             source_cost,
             seed: builder.seed.unwrap_or(12345678),
             states: builder.states,
@@ -1023,12 +1039,12 @@ impl Model {
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         work: &mut Workspace,
     ) -> Result<(), Error> {
         for (i, code) in self.fixed.iter().enumerate() {
             work.fixed[i] = self
-                .scalar(code, time, state, parameters, work)
+                .scalar(code, time, state, bindings, work)
                 .ok_or_else(|| {
                     Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
                 })?;
@@ -1040,10 +1056,17 @@ impl Model {
         code: &[Op],
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         work: &mut Workspace,
     ) -> Option<f64> {
-        work.evaluate_with_tables(code, time, state, parameters, &self.functions, &self.tables)
+        work.evaluate_with_tables(
+            code,
+            time,
+            state,
+            bindings.parameters,
+            &self.functions,
+            bindings.tables,
+        )
     }
     pub fn auxiliaries(&self) -> &[String] {
         &self.aux_names
@@ -1056,7 +1079,7 @@ impl Model {
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
         aux: bool,
@@ -1067,7 +1090,7 @@ impl Model {
             (&self.equations, &self.states)
         };
         if state.len() != self.states.len()
-            || parameters.len() != self.parameters.len()
+            || bindings.parameters.len() != self.parameters.len()
             || out.len() != exprs.len()
             || !time.is_finite()
             || state.iter().any(|v| !v.is_finite())
@@ -1079,10 +1102,10 @@ impl Model {
         if exprs.is_empty() {
             return Ok(());
         }
-        self.fixed_at(time, state, parameters, work)?;
+        self.fixed_at(time, state, bindings, work)?;
         for ((target, code), name) in out.iter_mut().zip(exprs).zip(names) {
             *target = self
-                .scalar(code, time, state, parameters, work)
+                .scalar(code, time, state, bindings, work)
                 .ok_or_else(|| {
                     Error::new(format!("nonfinite expression in '{name}' at t={time}"))
                 })?;
@@ -1093,21 +1116,21 @@ impl Model {
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
     ) -> Result<(), Error> {
-        self.evaluate(time, state, parameters, out, work, false)
+        self.evaluate(time, state, bindings, out, work, false)
     }
     pub(crate) fn evaluate_aux(
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
     ) -> Result<(), Error> {
-        self.evaluate(time, state, parameters, out, work, true)
+        self.evaluate(time, state, bindings, out, work, true)
     }
     pub fn parameters(&self) -> &[String] {
         &self.parameters

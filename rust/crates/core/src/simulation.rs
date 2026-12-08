@@ -95,6 +95,7 @@ impl StepWorkspace {
 pub struct Experiment {
     seed: u32,
     model: Arc<Model>,
+    tables: Arc<[crate::resources::Table]>,
     parameters: Vec<f64>,
     initials: Vec<f64>,
 }
@@ -115,6 +116,7 @@ impl Experiment {
     pub fn new(model: Arc<Model>) -> Self {
         Self {
             seed: model.seed,
+            tables: model.tables.clone(),
             parameters: model.parameter_values().to_vec(),
             initials: model.initial_values().to_vec(),
             model,
@@ -148,13 +150,17 @@ impl Experiment {
             .named_sets()
             .get(&name.to_ascii_lowercase())
             .ok_or_else(|| Error::new("unknown named set"))?;
+        let mut parameters = self.parameters.clone();
+        let mut initials = self.initials.clone();
         for (name, value) in pairs {
             if self.model.parameters().contains(name) {
-                set(self.model.parameters(), &mut self.parameters, name, *value)?;
+                set(self.model.parameters(), &mut parameters, name, *value)?;
             } else {
-                set(self.model.states(), &mut self.initials, name, *value)?;
+                set(self.model.states(), &mut initials, name, *value)?;
             }
         }
+        self.update_parameters(parameters)?;
+        self.initials = initials;
         Ok(())
     }
     pub fn parameter_values(&self) -> &[f64] {
@@ -162,7 +168,38 @@ impl Experiment {
     }
 
     pub fn set_parameter(&mut self, name: &str, value: f64) -> Result<(), Error> {
-        set(self.model.parameters(), &mut self.parameters, name, value)
+        if self.tables.is_empty() || !self.model.auto_evaluate_tables {
+            return set(self.model.parameters(), &mut self.parameters, name, value);
+        }
+        let mut parameters = self.parameters.clone();
+        set(self.model.parameters(), &mut parameters, name, value)?;
+        self.update_parameters(parameters)
+    }
+
+    fn update_parameters(&mut self, parameters: Vec<f64>) -> Result<(), Error> {
+        if self.model.auto_evaluate_tables
+            && self
+                .tables
+                .iter()
+                .any(|t| t.affected(&self.parameters, &parameters))
+        {
+            let mut next = self.tables.to_vec();
+            for table in &mut next {
+                if table.affected(&self.parameters, &parameters) {
+                    table.resample(&parameters, &self.model.functions)?;
+                }
+            }
+            self.tables = next.into();
+        }
+        self.parameters = parameters;
+        Ok(())
+    }
+
+    pub(crate) fn bindings(&self) -> crate::model::Bindings<'_> {
+        crate::model::Bindings {
+            parameters: &self.parameters,
+            tables: &self.tables,
+        }
     }
 
     pub fn set_initial(&mut self, name: &str, value: f64) -> Result<(), Error> {
@@ -182,7 +219,7 @@ impl Experiment {
             )));
         }
         self.model
-            .evaluate_rhs(time, state, &self.parameters, out, work)
+            .evaluate_rhs(time, state, self.bindings(), out, work)
     }
 
     pub fn model(&self) -> &Model {
@@ -203,7 +240,7 @@ impl Experiment {
         self.model.evaluate_aux(
             time,
             state,
-            &self.parameters,
+            self.bindings(),
             &mut values,
             &mut Workspace::default(),
         )?;
@@ -445,7 +482,7 @@ impl Experiment {
                 if let Err(e) = self.model.evaluate_aux(
                     time,
                     &state,
-                    &self.parameters,
+                    self.bindings(),
                     &mut aux,
                     &mut workspace.evaluator,
                 ) {

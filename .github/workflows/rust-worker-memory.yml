@@ -5,6 +5,7 @@ on:
     paths:
       - 'rust/crates/legacy/**'
       - 'rust/crates/native/**'
+      - 'rust/crates/resources/**'
       - 'rust/Cargo.*'
       - 'rust/rust-toolchain.toml'
       - 'engine/**'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'rust/crates/legacy/**'
       - 'rust/crates/native/**'
+      - 'rust/crates/resources/**'
       - 'rust/Cargo.*'
       - 'rust/rust-toolchain.toml'
       - 'engine/**'

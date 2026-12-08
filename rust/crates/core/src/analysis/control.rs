@@ -1,4 +1,4 @@
-//! Local continuous-time, single-input/single-output control in physical coordinates.
+//! Local continuous-time linearization, frequency response and controller synthesis in physical coordinates.
 use super::{equilibrium_jacobian, schur, solve, Error, Experiment, RhsBudget};
 
 type Matrix = Vec<Vec<f64>>;

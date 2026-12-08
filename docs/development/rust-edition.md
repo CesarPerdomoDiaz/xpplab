@@ -1,8 +1,8 @@
 # Experimental Rust Edition
 
-XPP Lab offers an experimental Rust backend for selected XPPAUT models. You can run it in the browser without installing anything, use it from the CLI or Python, or select a Rust experiment in the existing desktop. C remains the default. [Open the Rust laboratory](https://cesarperdomodiaz.github.io/xpplab/dev/rust-lab/) · [Scientific coverage and handover](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-iii.md)
+XPP Lab offers an experimental Rust backend for selected XPPAUT models. You can run it in the browser without installing anything, use it from the CLI or Python, or select a Rust experiment in the existing desktop. C remains the default. [Open the Rust laboratory](https://cesarperdomodiaz.github.io/xpplab/dev/rust-lab/) · [Scientific coverage and handover](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-iv.md)
 
-Cycle III adds persistent Rust model handles, source-level hybrid/stochastic/delay execution, higher-dimensional equilibria and local control. The original C engine remains available. [Current results, scientific limits and parity matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-iii.md)
+Cycle IV adds periodic shooting and continuation, full finite-time Lyapunov spectra, phase response, historical and adaptive source events, and experiment-local formula tables. The ordinary desktop Run button can select a Rust workspace curve. [Current results, scientific limits and parity matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-iv.md)
 
 ## Why model ownership matters
 
@@ -27,7 +27,7 @@ The example starts at `x=2` and obeys `x'=-rate*x`. At the default rate of 0.5 i
 
 ### Python, MCP and desktop
 
-Download the experimental wheel for your platform from the **Experimental Rust Python wheels** workflow. Install it in a separate Python environment with `python -m pip install path/to/wheel.whl`. A source checkout can select its compiled shared library via `rust_library=...` or `XPPLAB_RUST_LIBRARY`. Select `transport="cli"` for the process-isolated reference route. [Experimental builds and test results](https://github.com/CesarPerdomoDiaz/xpplab/pull/341/checks)
+Download the experimental wheel for your platform from the **Experimental Rust Python wheels** workflow. Install it in a separate Python environment with `python -m pip install path/to/wheel.whl`. A source checkout can select its compiled shared library via `rust_library=...` or `XPPLAB_RUST_LIBRARY`. Select `transport="cli"` for the process-isolated reference route. [Experimental builds and test results](https://github.com/CesarPerdomoDiaz/xpplab/pull/344/checks)
 
 ```python
 import xpplab as xs
@@ -40,13 +40,13 @@ with xs.load(xs.example("classics/kepler.ode"), backend="rust") as model:
 
 The Python model supports parameters, initial conditions, RHS evaluation, qualified simulations, local equilibria and CSV export. A stopped simulation raises an engine exception carrying diagnostics and any valid prefix. The MCP tools for describing a model, simulating it and finding local equilibria accept an explicit Rust backend and return replayable Python. The default Rust transport keeps the compiled model in a shared library and transfers trajectory columns as binary64 arrays. The C/Python default continues to support its full scientific API.
 
-On Windows, download the **experimental-xpplab-rust-portable-windows-x86_64** artifact from the wheel workflow, extract its portable ZIP in a separate folder and open `xpplab.exe`. The archive includes the native Rust library, optional CLI and desktop runtime. In the desktop, open a saved model and choose **Run → Rust experiment**. Edit parameters and initial conditions, choose a method, run or cancel, inspect the time series, phase plane and diagnostics, and export CSV. Save the session as Python to reproduce it with the matching wheel. A source build can load the native library beside the desktop executable. The optional CLI path uses `XPPLAB_RUST_CLI`. [Desktop command reference](../reference/rust.md) · [Experimental packages and replay](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust/python)
+The experimental workflow builds Windows, Linux and macOS wheels and desktop artifacts. In SDL, choose **Run → Run button backend → Rust workspace curve** to run with the ordinary parameter and initial-condition panels. F5 uses the selected backend. Choose **Run → Rust experiment** for the separate experiment view. The model builder offers a Rust source editor with undo, redo and compile diagnostics. C-only analyses use the retained C data. [Desktop commands](../reference/rust.md) · [Experimental packages and replay](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust/python)
 
 A matched Windows test exercised the production SDL renderer with each Rust transport and the experimental egui model application. All nine recorded sessions produced identical 65-row CSV exports and replayed independently in Python. [Matched workload, timing and limitations](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/gui/README.md#cycle-iii-native-model-application)
 
 ## Scientific coverage
 
-The native executor matches bounded C trajectories on 101 of 206 original sources, including all 25 classic gallery files. Across the 101 default-duration attempts, 83 completed exactly at C storage precision with source settings and nine more did so with a larger output buffer. [Qualification by source and numerical convention](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/source-dynamics.md)
+The original 206-file corpus is verified by hash. Each entry records source acceptance, short-grid comparison, source-default completion, any retained prefix and applicable growth or historical-event comparisons. New gallery contributions have their own results. [Per-source scientific receipt](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/cycle-iv-source-corpus.json)
 
 All 65 passed short-run C comparisons. Eleven fixtures produced 9,291 rows against Rust, the API 30 C engine and stock XPPAUT 8.0 and 8.4.2, including 8,001 map observations. Rust matched C at its binary32 storage precision. The stock output was checked at its printed precision. Euler, modified Euler, RK4 and discrete maps have reference and analytic controls. The separately named adaptive BS3(2) solver was checked against SciPy DOP853. The native scalar and planar Newton workflow reports residuals, Jacobian estimates, eigenvalues and local stability. C AUTO provides the production continuation workflows. [Numerical methods](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/integrators.md) · [Four-engine receipt](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/qualification/cycle-ii-windows.json)
 
@@ -78,4 +78,4 @@ On a Windows Ryzen 7 8840HS with eight physical cores, each Lorenz sweep ran 64 
 
 The eight-instance figures are peak working sets. Rust shares the compiled model and C loads eight independent libraries. The sweep measurements include the interpreter, integrator and trajectory storage. Across the two programs these differ in representation and entry costs. Compiler choice, storage precision and the breadth of the engines also differ. These results support shared immutable models for repeated small simulations. They give no speed estimate for stiff solvers or AUTO. [Full methodology and raw samples](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/rust/bench)
 
-The [Cycle III parity matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-iii.md) gives the qualified scope and remaining C dependencies for each scientific and application workflow.
+The [Cycle IV parity matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/cycle-iv.md) gives the qualified scope and remaining C dependencies for each scientific and application workflow.

@@ -1,7 +1,7 @@
 {
   "platform": "Windows-11-10.0.26300-SP0",
   "binary_sha256": {
-    "rust": "219b10ff9aa610810c2f112ff51fb0ec0a36f24b8828e7a360703fc8c23c6815",
+    "rust": "ccd1caa40c783367b2aa8ab86bf5ce1a40c68011e022a893e89345e611f1e4aa",
     "engine": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d"
   },
   "order_of_pairs": [
@@ -10,17 +10,17 @@
   ],
   "counts": {
     "short_grid": {
-      "completed-binary32-equal": 109
+      "completed-binary32-equal": 115
     },
     "source_defaults": {
       "completed-different-samples": 6,
-      "different-output-grid": 9,
-      "completed-binary32-equal": 91,
+      "different-output-grid": 10,
+      "completed-binary32-equal": 96,
       "native-refusal": 1,
       "partial-trajectory": 2
     },
     "full_duration_with_capacity": {
-      "completed-binary32-equal": 9
+      "completed-binary32-equal": 10
     },
     "historical_crossings": {
       "completed-binary32-equal": 6
@@ -2694,10 +2694,10 @@
       "source_sha256": "23687d6759b20fe6697a5890cb711053dd822005386887889ca9aea7e371d514",
       "refusal": {
         "accepted": false,
-        "line": 28,
-        "statement": "@ meth=qualrk,dt=1,total=1000",
-        "diagnostic": "line 28: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+        "line": null,
+        "statement": "",
+        "diagnostic": "source hybrid or delayed dynamics require RK4",
+        "category": "syntax/other-statement"
       }
     },
     {
@@ -2705,10 +2705,10 @@
       "source_sha256": "3355f93160cb5a63c996dc795fbff0130d303dc40ac666a0427c2bcffadb52c3",
       "refusal": {
         "accepted": false,
-        "line": 28,
-        "statement": "@ meth=qualrk,dt=1,total=1000",
-        "diagnostic": "line 28: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+        "line": null,
+        "statement": "",
+        "diagnostic": "source hybrid or delayed dynamics require RK4",
+        "category": "syntax/other-statement"
       }
     },
     {
@@ -2859,12 +2859,60 @@
     {
       "path": "engine/xppaut/ode/elaspen.ode",
       "source_sha256": "5ea06a2d56fd6ed87fdffd22a17c88fe95c780fe048b7ee8a5f33e73e613e9b0",
-      "refusal": {
-        "accepted": false,
-        "line": 19,
-        "statement": "@ total=400,meth=qualrk,dt=.25",
-        "diagnostic": "line 19: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 4,
+      "auxiliaries": [
+        "e"
+      ],
+      "settings": {
+        "dt": 0.25,
+        "total": 400,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 5.922864998453292e-08,
+        "endpoint_state_aux_abs": 5.037970129961877e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          1601,
+          1601
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          400,
+          400
+        ],
+        "rhs_evaluations": 9600,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.1912079811438048e-07,
+        "endpoint_state_aux_abs": 2.7794557877491854e-08
       }
     },
     {
@@ -3326,12 +3374,58 @@
     {
       "path": "engine/xppaut/ode/geisel.ode",
       "source_sha256": "a493e2cf1fc0bad4b7bb11b7d11dcd10edb50a136a192409f6c6951269469a33",
-      "refusal": {
-        "accepted": false,
-        "line": 8,
-        "statement": "@ total=8000,dt=.25,maxstor=100000,bound=100000,meth=qualrk",
-        "diagnostic": "line 8: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 4,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.25,
+        "total": 8000,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.8852564522831017e-06,
+        "endpoint_state_aux_abs": 8.672365154893669e-07
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          32001,
+          32001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          8000,
+          8000
+        ],
+        "rhs_evaluations": 192000,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 0.00012206617975607514,
+        "endpoint_state_aux_abs": 9.464533286518417e-05
       }
     },
     {
@@ -3630,23 +3724,119 @@
     {
       "path": "engine/xppaut/ode/ielaspen.ode",
       "source_sha256": "acb642678f6d3211d51cb13a6addd8e0269ff3e55e5faff24737065e0850105c",
-      "refusal": {
-        "accepted": false,
-        "line": 22,
-        "statement": "@ total=100,meth=qualrk,dt=.1",
-        "diagnostic": "line 22: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 4,
+      "auxiliaries": [
+        "e"
+      ],
+      "settings": {
+        "dt": 0.1,
+        "total": 100,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 5.828086813153277e-08,
+        "endpoint_state_aux_abs": 1.2899346368833164e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          1001,
+          1001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          100,
+          100
+        ],
+        "rhs_evaluations": 6000,
+        "binary32_equal": true,
+        "max_time_abs": 3.051757815342171e-06,
+        "max_state_aux_abs": 5.9572791366591105e-08,
+        "endpoint_state_aux_abs": 1.3625674255557385e-08
       }
     },
     {
       "path": "engine/xppaut/ode/invpend.ode",
       "source_sha256": "35cda01533a25d0f996756eb0d7cb55efffe0d7e8f854a2361ba93373b9da977",
-      "refusal": {
-        "accepted": false,
-        "line": 8,
-        "statement": "@ meth=qualrk,total=30",
-        "diagnostic": "line 8: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 2,
+      "auxiliaries": [
+        "mth"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 30,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.181169566599749e-07,
+        "endpoint_state_aux_abs": 7.452416017628138e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          601,
+          601
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          30,
+          30
+        ],
+        "rhs_evaluations": 3600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629394538355427e-07,
+        "max_state_aux_abs": 9.47714188015425e-07,
+        "endpoint_state_aux_abs": 2.5195233277486295e-07
       }
     },
     {
@@ -5803,12 +5993,58 @@
     {
       "path": "engine/xppaut/ode/transient.ode",
       "source_sha256": "0a28b6502d4951216235a93d3cb0220f7829b08f1382747d347ad963f8cbd66f",
-      "refusal": {
-        "accepted": false,
-        "line": 6,
-        "statement": "@ dt=.002,total=20,bound=1000,maxstor=12000,meth=qualrk",
-        "diagnostic": "line 6: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 3,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.002,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.0625,
+          0.0625
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.001953125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.6656744890042319e-06,
+        "endpoint_state_aux_abs": 4.2624696128257256e-07
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          10001,
+          10001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20,
+          20
+        ],
+        "rhs_evaluations": 60000,
+        "binary32_equal": true,
+        "max_time_abs": 9.460449206244448e-07,
+        "max_state_aux_abs": 3.8146660585880454e-06,
+        "endpoint_state_aux_abs": 1.7793079081229735e-06
       }
     },
     {
@@ -6163,10 +6399,10 @@
       "source_sha256": "ed4fcd69f73c55a341c109198a35fc4f73f3332f5af09bc8df7b780e872eb63a",
       "refusal": {
         "accepted": false,
-        "line": 12,
-        "statement": "@ meth=qualrk,dt=.25,total=150,xhi=150",
-        "diagnostic": "line 12: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+        "line": null,
+        "statement": "",
+        "diagnostic": "QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators",
+        "category": "syntax/other-statement"
       }
     },
     {
@@ -6174,10 +6410,10 @@
       "source_sha256": "ed4fcd69f73c55a341c109198a35fc4f73f3332f5af09bc8df7b780e872eb63a",
       "refusal": {
         "accepted": false,
-        "line": 12,
-        "statement": "@ meth=qualrk,dt=.25,total=150,xhi=150",
-        "diagnostic": "line 12: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+        "line": null,
+        "statement": "",
+        "diagnostic": "QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators",
+        "category": "syntax/other-statement"
       }
     },
     {
@@ -6185,10 +6421,10 @@
       "source_sha256": "e3b294aebc7cd4c8fd5aca076dd50bf498a428b40cbff15d68616eb2b7332be3",
       "refusal": {
         "accepted": false,
-        "line": 12,
-        "statement": "@ meth=qualrk,dt=.25,total=150,xhi=150",
-        "diagnostic": "line 12: unsupported numerical method 'qualrk'",
-        "category": "numerical-method/solver-selection"
+        "line": null,
+        "statement": "",
+        "diagnostic": "QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators",
+        "category": "syntax/other-statement"
       }
     },
     {
@@ -7429,12 +7665,76 @@
     {
       "path": "engine/xppaut/tstauto/she.ode",
       "source_sha256": "0f7328832e15540eb320c21122d8fafc6f69bd5eb70acfe35e9600f06b953b78",
-      "refusal": {
-        "accepted": false,
-        "line": 6,
-        "statement": "@ meth=qualrk4,dt=.01,total=85.07",
-        "diagnostic": "line 6: unsupported numerical method 'qualrk4'",
-        "category": "numerical-method/solver-selection"
+      "method": "qualrk",
+      "dynamics": "ordinary",
+      "states": 5,
+      "auxiliaries": [],
+      "settings": {
+        "dt": 0.01,
+        "total": 85.07,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 192,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.4566858164144492e-08,
+        "endpoint_state_aux_abs": 4.876779757800875e-09
+      },
+      "source_defaults": {
+        "classification": "different-output-grid",
+        "rows": [
+          8508,
+          5000
+        ],
+        "statuses": [
+          "completed",
+          "storage_limit"
+        ],
+        "solver_times": [
+          85.07000000000001,
+          50
+        ],
+        "rhs_evaluations": 30000,
+        "native_message": "maxstor reached at t=50"
+      },
+      "full_duration_with_capacity": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          8508,
+          8508
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          85.07000000000001,
+          85.07000000000001
+        ],
+        "rhs_evaluations": 51042,
+        "native_storage_policy": "grow",
+        "binary32_equal": true,
+        "max_time_abs": 3.662109378410605e-06,
+        "max_state_aux_abs": 1.48959580781316e-08,
+        "endpoint_state_aux_abs": 2.7325913233566812e-11
       }
     },
     {

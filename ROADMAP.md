@@ -12,6 +12,8 @@ The [project vision](docs/vision.md) describes the longer-term goals.
 
 The experimental Rust route has its own [measured feature-parity matrix and migration priorities](rust/cycle-ii.md). C remains the reference and the default for the maintained application.
 
+The [Rust Edition Cycle IV handover](rust/cycle-iv.md) records native scientific comparisons, retained C dependencies and experimental distribution.
+
 ## Release boundary and development milestones
 
 The original 0.3.0 candidate `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`
@@ -22,7 +24,7 @@ The frozen source `ca04491235882df3b8ed9de4fdb9583750264531`
 also corrects a desktop command-window failure found while running the
 reference notebooks. Its targeted Gillespie backport is
 `f55bd0807698e9caa9a1a6c567a1c6fb4ea38b95`. All earlier archives remain
-available. The maintainer decides whether to publish. Routine work on main targets
+available. The subsequent [CVODE-corrected C-only candidate](https://github.com/CesarPerdomoDiaz/xpplab/pull/343) is under separate release qualification. The maintainer decides whether to publish. Routine work on main targets
 0.4.0 or later and includes development API 30. See the
 [candidate record](docs/development/release-0.3.0-candidate.md).
 

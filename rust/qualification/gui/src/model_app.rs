@@ -265,14 +265,16 @@ impl Lab {
             "import xpplab as xs\nwith {opened} as m:\n    assert m.source_sha256 == '{}'\n",
             self.fingerprint
         );
-        for (field, names, vals) in [
-            ("parameters", self.model.parameters(), &self.pars),
-            ("ics", self.model.states(), &self.initial),
-        ] {
-            for (name, v) in names.iter().zip(vals) {
-                s.push_str(&format!("    m.{field}[{}] = {}\n", py_str(name), cell(*v)));
-            }
-        }
+        let values = self
+            .model
+            .parameters()
+            .iter()
+            .zip(&self.pars)
+            .chain(self.model.states().iter().zip(&self.initial))
+            .map(|(name, value)| format!("{}: {}", py_str(name), cell(*value)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        s.push_str(&format!("    m.set(**{{{values}}})\n"));
         s.push_str(&format!(
             "    sol=m.run(method={}, dt={}, total={})\n    sol.to_csv({})\n",
             py_str(&self.method),

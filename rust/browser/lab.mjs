@@ -135,14 +135,46 @@ form.addEventListener("input", () => {
     clearResult();
     finish("Ready.");
 });
+const descriptors = {
+    duration:["Measurement duration","10"], interval:["QR interval","1"], transient:["Transient duration","0"],
+    dt:["Integration step","0.01"], period:["Period","6.28"], grid:["Mesh intervals","256"], tol:["Tolerance","1e-9"],
+    matrix:["Coupling matrix (rows separated by ;)","1,0;0,1"], lags:["Lag samples","64"],
+    strength:["Coupling strength","1"], detuning:["Detuning","0"], phase:["Initial phase (cycles)","0.125"],
+    odd:["Odd interaction samples","0,1,0,-1"], times:["Observation times","0,1,2,3,4"],
+    vary:["Bifurcation parameter","mu"], amplitude:["Orbit amplitude","0.05"],
+    axis:["Crossing variable","x"], level:["Crossing level","0"], direction:["Crossing direction","rising"],
+    total:["Observation duration","20"], inputs:["Input parameters","mu"], outputs:["Output states","x,y"],
+    omega:["Angular frequencies","0.1,1,10"], segments:["Mesh segments","4"], refinements:["Refinements","1"],
+    nodes:["Seed nodes (optional)",""]
+};
+const fields = {
+    spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
+    "phase-interaction":["period","grid","tol","matrix","lags","strength","detuning"],
+    "phase-drift":["odd","period","strength","detuning","phase","times"], hopf:["vary"],
+    "hopf-orbit":["vary","amplitude","grid","tol"], section:["axis","level","direction","total","dt"],
+    mimo:["inputs","outputs","omega"], "periodic-multiple":["period","grid","segments","tol","nodes"],
+    "periodic-collocation":["period","grid","segments","refinements","tol","nodes"]
+};
 function showAnalysis() {
     const kind = byId("analysis").value;
     const branch = ["branch","periodic-branch"].includes(kind);
     const shooting = ["periodic","periodic-branch"].includes(kind);
     byId("branch-control").hidden = !branch;
     byId("shooting-controls").hidden = !shooting;
-    byId("method").disabled = shooting;
-    byId("dt").disabled = byId("steps").disabled = kind === "periodic";
+    const group=byId("scientific-controls");
+    const advanced=Object.hasOwn(fields,kind);
+    group.hidden=!advanced;
+    group.replaceChildren(...(fields[kind] ?? []).map(key=>{
+        const label=document.createElement("label"), input=document.createElement("input");
+        label.textContent=descriptors[key][0];
+        input.id="science-"+key;
+        input.value=kind==="periodic-collocation" && key==="segments" ? "16" : descriptors[key][1];
+        input.maxLength=key==="nodes"||key==="odd"||key==="times" ? 3500 : 256;
+        label.append(input);
+        return label;
+    }));
+    byId("method").disabled = shooting || advanced;
+    byId("dt").disabled = byId("steps").disabled = kind === "periodic" || advanced;
     byId("dt-label").textContent = branch ? "Arclength step" : "Time step";
     byId("steps-label").textContent = branch ? "Branch points" : "Number of steps";
 }
@@ -173,6 +205,7 @@ form.addEventListener("submit", async e => {
         method: byId("method").value,
         parameters: byId("parameters").value.trim(),
         analysis: byId("analysis").value,
+        scienceOptions:Object.fromEntries(Array.from(byId("scientific-controls").querySelectorAll("input")).filter(e=>e.value.trim()).map(e=>["--"+e.id.slice(8),e.value.trim()])),
         vary: byId("vary").value.trim(),
         eventMode:byId("event-mode").value || null,
         seed: byId("seed").value ? byId("seed").valueAsNumber : null
@@ -202,7 +235,10 @@ form.addEventListener("submit", async e => {
             byId("endpoint").textContent = "Eigenvalues (real, imaginary) " +
                 eq.eigenvalues.map(p => "(" + p.join(", ") + ")").join(", ") + ".";
         } else {
-            if (native.periodic) {
+            if (native.science) {
+                observations=native.table;
+                measurement=native.summary;
+            } else if (native.periodic) {
                 const p=native.periodic;
                 if (p.analysis === "periodic_orbit") {
                     observations={names:["time",...p.states],values:p.times.map((t,i)=>[t,...p.samples[i]])};
@@ -264,7 +300,7 @@ form.addEventListener("submit", async e => {
             }
             rows = observations.values;
             columns = observations.names;
-            if (!rows.length) throw Error("No observations were stored for these settings.");
+            if (!rows.length && !native.science) throw Error("No observations were stored for these settings.");
             byId("trajectory").textContent = "Trajectory";
             byId("state").replaceChildren(...columns.slice(1).map((n, i) => new Option(n, String(i + 1))));
             byId("axis").replaceChildren(...columns.map((n, i) => new Option(n, String(i))));
@@ -277,10 +313,11 @@ form.addEventListener("submit", async e => {
                 byId("trajectory").textContent=orbit ? "Periodic orbit" : "Periodic orbit branch";
                 if (orbit) {byId("axis").value="1";byId("state").value="2";}
             }
+            if (native.science) byId("trajectory").textContent=byId("analysis").selectedOptions[0].textContent;
             if (native.branch) byId("trajectory").textContent="Equilibrium branch";
             download("download",native.csv ?? [columns,...rows].map(r=>r.join(",")).join("\n")+"\n","text/csv");
         }
-        for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium;
+        for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium || (id!=="download" && !!native.science && !rows.length);
         byId("measurement").textContent = measurement;
         download(
             "experiment",
@@ -296,6 +333,7 @@ form.addEventListener("submit", async e => {
                     equilibrium: native.equilibrium,
                     branch: native.branch,
                     periodic: native.periodic,
+                    science: native.science,
                     diagnostics: native.diagnostics,
                     comparison
                 },
@@ -304,6 +342,7 @@ form.addEventListener("submit", async e => {
         byId("result").hidden = false;
         if (observations) draw();
         finish(
+            native.science ? rows.length+" numerical rows · "+native.science.termination+"." :
             native.periodic ? rows.length + (native.periodic.analysis==="periodic_orbit" ? " orbit samples." : " periodic solutions.") :
             native.branch ? rows.length + " equilibrium points." : observations ? rows.length + " samples · " + native.rhsEvaluations + " equation evaluations." :
                            "Equilibrium search completed.");

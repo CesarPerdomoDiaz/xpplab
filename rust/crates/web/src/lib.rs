@@ -20,6 +20,7 @@ struct Session {
     seed: Option<u32>,
     event_mode: u32,
     branch_name: Vec<u8>,
+    science: Vec<u8>,
     shooting: Option<(f64, u32, f64)>,
     diagnostics: String,
     overrides: Vec<u8>,
@@ -71,7 +72,7 @@ fn simulate(
     if (chosen == Method::Discrete) != (settings.method == Method::Discrete) {
         return Err("cannot change between a map and a continuous ODE".into());
     }
-    if analysis != 2 && chosen == Method::Discrete && dt != 1.0 {
+    if analysis != 2 && analysis != 5 && chosen == Method::Discrete && dt != 1.0 {
         return Err("discrete maps require a unit step".into());
     }
     settings.method = chosen;
@@ -120,6 +121,67 @@ fn simulate(
     exp.set_parameters(parameters).map_err(|e| e.to_string())?;
     if analysis != 0 && s.event_mode != 0 {
         return Err("select a trajectory to choose its event convention".into());
+    }
+    if analysis == 5 {
+        let options = std::str::from_utf8(&s.science).map_err(|_| "invalid scientific options")?;
+        let mut tokens = options.split_terminator('\0');
+        let operation = tokens.next().ok_or("missing scientific operation")?;
+        let mut args = Vec::new();
+        while let Some(key) = tokens.next() {
+            args.push((key, tokens.next().ok_or("missing scientific option value")?));
+        }
+        let value = |key: &str, default: f64| -> Result<f64, String> {
+            args.iter()
+                .find(|(k, _)| *k == key)
+                .map_or(Ok(default), |(_, v)| {
+                    v.parse::<f64>()
+                        .ok()
+                        .filter(|x| x.is_finite())
+                        .ok_or_else(|| format!("invalid {key}"))
+                })
+        };
+        for (key, max) in [
+            ("--grid", 1024.),
+            ("--segments", 64.),
+            ("--iterations", 16.),
+            ("--refinements", 2.),
+            ("--lags", 256.),
+        ] {
+            if value(key, 0.)? > max {
+                return Err(format!("{key} exceeds the browser limit {max}"));
+            }
+        }
+        let settings = model.settings();
+        if matches!(operation, "spectrum" | "section") {
+            let duration = value(
+                if operation == "spectrum" {
+                    "--duration"
+                } else {
+                    "--total"
+                },
+                settings.total,
+            )? + value("--transient", 0.)?;
+            let step = value("--dt", settings.dt)?.abs();
+            if !step.is_finite() || step == 0. || (duration / step).abs() > MAX_STEPS as f64 {
+                return Err("scientific integration exceeds 8000 browser steps".into());
+            }
+            if operation == "spectrum" && duration / value("--interval", 1.)? > 2048. {
+                return Err("browser limit is 2048 QR observations".into());
+            }
+        }
+        let hash = xpplab_core::source_fingerprint(source.as_bytes());
+        let report = xpplab_core::scientific_report::compute(
+            &mut exp,
+            &hash,
+            operation,
+            &args,
+            &AtomicBool::new(false),
+        )
+        .map_err(|e| e.to_string())?;
+        if report.rows.len() > 8192 || report.json.len() > 2 * 1024 * 1024 {
+            return Err("scientific result exceeds browser display limits".into());
+        }
+        return Ok((report.to_browser_json(), 0, 1, format!("{{{base}}}")));
     }
     if matches!(analysis, 3 | 4) {
         use xpplab_core::{
@@ -391,7 +453,7 @@ pub extern "C" fn xpplab_web_execute(dt: f64, steps: u32, method: u32, analysis:
             s.output = "invalid source byte or source exceeds 16 KiB".into();
             return 0;
         }
-        if analysis > 4 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
+        if analysis > 5 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
             s.output = "incomplete resource or unknown analysis".into();
             return 0;
         }
@@ -456,6 +518,10 @@ pub extern "C" fn xpplab_web_input(field: u32, byte: u32) -> u32 {
             return 0;
         }
         let ok = match field {
+            4 if byte < 128 && s.science.len() < 8192 => {
+                s.science.push(byte as u8);
+                true
+            }
             0 if byte < 128 && s.branch_name.len() < 10 => {
                 s.branch_name.push(byte as u8);
                 true

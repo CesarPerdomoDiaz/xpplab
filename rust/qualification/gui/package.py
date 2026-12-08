@@ -38,12 +38,15 @@ def main():
         info.compress_type = ZIP_DEFLATED
         z.writestr(info,args.binary.read_bytes())
         z.write(HERE/"oscillator.ode","oscillator.ode")
+        z.write(HERE/"limit-cycle.ode","limit-cycle.ode")
         z.write(HERE/"Cargo.lock","Cargo.lock")
         z.write(ROOT/"LICENSE","LICENSE")
         z.writestr("README.txt",f"Experimental XPP Lab Rust desktop for {host}.\n"
                    f"Run ./{args.binary.name} --model oscillator.ode\n"
                    "Edit k or initial x, run the integration, inspect the time series and phase plane, "
                    "then export CSV or a Python replay. Replay needs the experimental xpplab wheel from the same build.\n"
+                   f"Run ./{args.binary.name} --model limit-cycle.ode and select Scientific analysis for shooting, phase response, spectra, sections and frequency response.\n"
+                   "The standalone application executes xpplab-core directly. It requires the platform graphics runtime.\n"
                    "On Ubuntu with X11, install libxkbcommon-x11-0 and a working OpenGL driver.\n"
                    f"Source revision: {git}\n")
         for pkg in meta["packages"]:
@@ -78,7 +81,7 @@ def main():
                             "repository":pkg["repository"],"authors":pkg["authors"],"notices":names,
                             "supplemental_sources":[entry["upstream"] for entry in references]})
         z.writestr("dependencies.json",json.dumps(records,indent=2))
-        z.writestr("build.json",json.dumps({"target":host,"revision":git,
+        z.writestr("build.json",json.dumps({"target":host,"revision":git,"numerical_engine":"xpplab-core","engine_linkage":"static","c_engine_required":False,
                    "executable_sha256":hashlib.sha256(args.binary.read_bytes()).hexdigest()},indent=2))
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     (args.out/(archive.name+".sha256")).write_text(f"{digest}  {archive.name}\n",encoding="ascii")

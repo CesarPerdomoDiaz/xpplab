@@ -38,6 +38,10 @@ struct Lab {
     total: f64,
     job: Option<Job>,
     result: Option<RunOutcome>,
+    science: crate::science::Science,
+    analysis_view: bool,
+    check_analysis: bool,
+    registers: bool,
     status: String,
     output: String,
     script: String,
@@ -92,6 +96,10 @@ fn load(path: &Path, started: Instant) -> Result<Lab, String> {
         model,
         job: None,
         result: None,
+        science: Default::default(),
+        analysis_view: false,
+        check_analysis: false,
+        registers: false,
         status: "Ready".into(),
         output: "rust-trajectory.csv".into(),
         script: "rust-session.py".into(),
@@ -104,7 +112,7 @@ fn load(path: &Path, started: Instant) -> Result<Lab, String> {
     })
 }
 
-fn py_str(text: &str) -> String {
+pub(super) fn py_str(text: &str) -> String {
     let mut result = String::from("'");
     for ch in text.chars() {
         match ch {
@@ -127,14 +135,7 @@ fn cell(v: f64) -> String {
 }
 
 impl Lab {
-    fn run(&mut self) -> Result<(), String> {
-        if self.compiled_revision != self.document.revision() {
-            return Err("Compile the current source successfully before running".into());
-        }
-        if self.job.is_some() {
-            return Err("Integration already running".into());
-        }
-        let started = Instant::now();
+    fn configured_experiment(&self) -> Result<Experiment, String> {
         let mut exp = Experiment::new(self.model.clone());
         exp.set_parameters(
             self.model
@@ -147,6 +148,38 @@ impl Lab {
         for (n, v) in self.model.states().iter().zip(&self.initial) {
             exp.set_initial(n, *v).map_err(|e| e.to_string())?;
         }
+        Ok(exp)
+    }
+
+    fn start_analysis(&mut self) -> Result<(), String> {
+        if self.compiled_revision != self.document.revision() {
+            return Err("Compile the current source first".into());
+        }
+        let exp = self.configured_experiment()?;
+        self.science
+            .run(exp, self.fingerprint.clone(), self.document.bytes())
+    }
+    fn select_evaluator(&mut self, register: bool) -> Result<(), String> {
+        let source = std::str::from_utf8(self.document.bytes()).map_err(|e| e.to_string())?;
+        let mut model = Model::parse(source).map_err(|e| e.to_string())?;
+        if register {
+            model.compile_rhs().map_err(|e| e.to_string())?;
+        }
+        self.model = Arc::new(model);
+        self.registers = register;
+        self.science.result = None;
+        self.result = None;
+        Ok(())
+    }
+    fn run(&mut self) -> Result<(), String> {
+        if self.compiled_revision != self.document.revision() {
+            return Err("Compile the current source successfully before running".into());
+        }
+        if self.job.is_some() {
+            return Err("Integration already running".into());
+        }
+        let started = Instant::now();
+        let exp = self.configured_experiment()?;
         let mut settings = self.model.settings();
         settings.dt = self.dt;
         settings.total = self.total;
@@ -197,7 +230,7 @@ impl Lab {
         {
             Ok(r) => {
                 self.status = format!(
-                    "{:?} · {} rows · {} RHS evaluations · solver time {:.9}",
+                    "{:?} Â· {} rows Â· {} RHS evaluations Â· solver time {:.9}",
                     r.termination,
                     r.trajectory.times.len(),
                     r.trajectory.rhs_evaluations,
@@ -247,9 +280,14 @@ impl Lab {
 
     fn session(&self) -> Result<(), String> {
         let out = std::path::absolute(&self.output).map_err(|e| e.to_string())?;
+        let evaluator = if self.registers {
+            ", evaluator='register'"
+        } else {
+            ""
+        };
         let opened = if self.document.revision() == 0 {
             format!(
-                "xs.load({}, backend='rust', transport='native')",
+                "xs.load({}, backend='rust', transport='native'{evaluator})",
                 py_str(&self.path)
             )
         } else {
@@ -259,7 +297,7 @@ impl Lab {
                 .iter()
                 .map(|b| format!("{b:02x}"))
                 .collect();
-            format!("xs.Model.from_text(bytes.fromhex('{hex}').decode('utf-8'), backend='rust')")
+            format!("xs.Model.from_text(bytes.fromhex('{hex}').decode('utf-8'), backend='rust'{evaluator})")
         };
         let mut s = format!(
             "import xpplab as xs\nwith {opened} as m:\n    assert m.source_sha256 == '{}'\n",
@@ -311,10 +349,15 @@ impl Lab {
         };
         change.map_err(|e| e.to_string())?;
         self.result = None;
+        self.science.result = None;
         // Draft and executable are distinct. Publish a new executable only
         // after compiling all declarations; reject runs if the draft diverges.
         let source = std::str::from_utf8(self.document.bytes()).map_err(|e| e.to_string())?;
-        let model = Arc::new(Model::parse(source).map_err(|e| e.to_string())?);
+        let mut model = Model::parse(source).map_err(|e| e.to_string())?;
+        if self.registers {
+            model.compile_rhs().map_err(|e| e.to_string())?;
+        }
+        let model = Arc::new(model);
         self.pars = model.parameter_values().to_vec();
         self.initial = model.initial_values().to_vec();
         self.names = std::iter::once("T".into())
@@ -352,6 +395,15 @@ impl Lab {
         if self.job.is_some() {
             return;
         }
+        if self.check_analysis && self.trials == 0 {
+            self.analysis_view = true;
+            self.start_analysis().expect("start scientific analysis");
+            self.science.poll(true);
+            self.science.file = dir.join("analysis.json").to_string_lossy().into();
+            self.science.script = dir.join("analysis.py").to_string_lossy().into();
+            self.science.save().expect("save analysis and replay");
+            self.trials = 7;
+        }
         if self.trials == 0 {
             if self.check_editor {
                 self.edit_name = "x".into();
@@ -383,7 +435,7 @@ impl Lab {
             self.output = dir.join("run.csv").to_string_lossy().into();
             self.script = dir.join("replay.py").to_string_lossy().into();
         }
-        if self.trials > 0 {
+        if self.trials > 0 && !self.check_analysis {
             assert!(
                 self.result
                     .as_ref()
@@ -451,15 +503,20 @@ impl Drop for Lab {
 impl eframe::App for Lab {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll(false);
+        self.science.poll(false);
         if let Some(dir) = self.check.clone() {
             self.check(ctx, &dir);
         }
-        let busy = self.job.is_some();
+        let busy = self.job.is_some() || self.science.busy();
         egui::SidePanel::left("controls")
             .default_width(260.)
             .show(ctx, |ui| {
                 ui.heading("Rust experiment");
                 ui.add_enabled_ui(!busy, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.analysis_view, false, "Simulation");
+                        ui.selectable_value(&mut self.analysis_view, true, "Scientific analysis");
+                    });
                     ui.label("Model file");
                     ui.text_edit_singleline(&mut self.input_path);
                     if ui.button("Open model").clicked() {
@@ -531,6 +588,12 @@ impl eframe::App for Lab {
                                 self.action(r, "Saved source copy");
                             }
                         });
+                    let mut register = self.registers;
+                    if ui.checkbox(&mut register, "Checked register RHS").changed() {
+                        if let Err(e) = self.select_evaluator(register) {
+                            self.status = e;
+                        }
+                    }
                     let mut changed = false;
                     for (title, names, values) in [
                         ("Parameters", self.model.parameters(), &mut self.pars),
@@ -545,6 +608,18 @@ impl eframe::App for Lab {
                                 changed |= ui.add(egui::DragValue::new(v).speed(0.01)).changed();
                             });
                         }
+                    }
+                    if self.analysis_view {
+                        if changed {
+                            self.science.result = None;
+                            self.result = None;
+                        }
+                        if self.science.controls(ui) {
+                            if let Err(e) = self.start_analysis() {
+                                self.science.status = e;
+                            }
+                        }
+                        return;
                     }
                     egui::ComboBox::from_label("Method")
                         .selected_text(&self.method)
@@ -572,6 +647,7 @@ impl eframe::App for Lab {
                     });
                     if changed {
                         self.result = None;
+                        self.science.result = None;
                         self.status = "Parameters changed".into();
                     }
                     if ui.button("Run").clicked() {
@@ -581,11 +657,16 @@ impl eframe::App for Lab {
                     }
                 });
                 if busy && ui.button("Cancel").clicked() {
+                    self.science.cancel();
                     if let Some(job) = &self.job {
                         job.cancel.store(true, Ordering::Release);
                     }
                 }
                 ui.label(&self.status);
+                if self.analysis_view {
+                    ui.label(&self.science.status);
+                    return;
+                }
                 if self.result.is_some() {
                     ui.label("CSV file");
                     ui.text_edit_singleline(&mut self.output);
@@ -602,6 +683,10 @@ impl eframe::App for Lab {
                 }
             });
         egui::CentralPanel::default().show(ctx, |ui| {
+            if self.analysis_view {
+                self.science.inspect(ui);
+                return;
+            }
             if let Some(r) = &self.result {
                 for (tag, axis) in [
                     ("Time-series column", &mut self.y),
@@ -637,7 +722,7 @@ impl eframe::App for Lab {
                 self.zoom = false;
             }
         });
-        if self.job.is_some() || self.check.is_some() {
+        if self.job.is_some() || self.science.busy() || self.check.is_some() {
             ctx.request_repaint();
         }
     }
@@ -655,12 +740,23 @@ pub fn launch(
         if flag != "--check-model"
             && flag != "--check-science"
             && flag != "--check-editor"
+            && flag != "--check-analysis-ui"
+            && flag != "--check-analysis"
             && flag != "--check-editor-ui"
         {
             return Err("unknown model window option".into());
         }
         let dir = PathBuf::from(args.next().ok_or("missing output directory")?);
         fs::create_dir_all(&dir)?;
+        if flag == "--check-analysis" {
+            lab.start_analysis()?;
+            lab.science.poll(true);
+            lab.science.file = dir.join("analysis.json").to_string_lossy().into();
+            lab.science.script = dir.join("analysis.py").to_string_lossy().into();
+            lab.science.save()?;
+            return Ok(());
+        }
+        lab.check_analysis = flag == "--check-analysis-ui";
         if flag == "--check-editor" {
             lab.edit_kind = 0;
             lab.edit_name = "x".into();
@@ -698,7 +794,7 @@ pub fn launch(
         ..Default::default()
     };
     eframe::run_native(
-        "XPP Lab · Rust native model experiment",
+        "XPP Lab Â· Rust native model experiment",
         options,
         Box::new(move |_| Ok(Box::new(lab))),
     )?;

@@ -1,4 +1,5 @@
 mod model_app;
+mod science;
 use eframe::egui;
 use egui_plot::{Line, Plot, PlotPoints};
 use std::io::{BufRead, BufReader, Write};

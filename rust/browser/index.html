@@ -28,8 +28,9 @@ done</textarea>
       </div>
       <label>Parameter overrides <input id="parameters" placeholder="rate=0.75" maxlength="1024"></label>
       <div class="settings">
-        <label>Analysis <select id="analysis"><option value="trajectory">Trajectory</option><option value="equilibrium">Local equilibrium</option><option value="branch">Equilibrium continuation</option><option value="periodic">Periodic orbit and Floquet multipliers</option><option value="periodic-branch">Periodic orbit continuation</option><option value="refinement">Halve time step</option><option value="compare">Compare with C</option></select></label>
+        <label>Analysis <select id="analysis"><option value="trajectory">Trajectory</option><option value="equilibrium">Local equilibrium</option><option value="branch">Equilibrium continuation</option><option value="periodic">Periodic orbit and Floquet multipliers</option><option value="periodic-branch">Periodic orbit continuation</option><optgroup label="Scientific analysis"><option value="spectrum">Lyapunov spectrum</option><option value="phase-response">Adjoint phase response</option><option value="phase-interaction">Diffusive phase interaction</option><option value="phase-drift">Sampled phase locks and drift</option><option value="hopf">Hopf criticality</option><option value="hopf-orbit">Initialize orbit at Hopf</option><option value="section">Poincaré section</option><option value="mimo">MIMO frequency response</option><option value="periodic-multiple">Multiple shooting</option><option value="periodic-collocation">Periodic collocation</option></optgroup><option value="refinement">Halve time step</option><option value="compare">Compare with C</option></select></label>
       </div>
+      <div class="settings" id="scientific-controls" hidden></div>
       <div class="settings" id="shooting-controls" hidden>
         <label>Period guess <input id="period" type="number" step="any" value="6.28"></label>
         <label>Shooting grid <input id="grid" type="number" min="32" max="1024" value="256"></label>

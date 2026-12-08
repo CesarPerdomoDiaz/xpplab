@@ -65,6 +65,24 @@ def main():
     subprocess.run([sys.executable, work / "replay.py"], cwd=work, env=env, check=True, timeout=40)
     assert (work / "run.csv").read_bytes() == expected
 
+    log = desktop(tic, ["set k=4 x=.5", "run backend rust", "run", "rust wait",
+                        "export selected.csv rust", "run backend c", "script selected.py"], "selected-backend")
+    assert "Added Rust trajectory to workspace plots (65 rows)." in log
+    assert (work / "selected.csv").read_bytes() == expected
+    (work / "selected.csv").rename(work / "desktop-selected.csv")
+    subprocess.run([sys.executable, work / "selected.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work / "selected.csv").read_bytes()==expected
+
+    log = desktop(tic, ["builder backend rust","builder par k 3","builder expression 3 -2*k*x",
+                        "builder undo","builder redo","builder check rust","builder write edited.ode",
+                        "script edits.py"], "source-editor")
+    assert "Rust compiled the current editor text." in log
+    edited=(work/"edited.ode").read_bytes()
+    assert b"par k=3" in edited and b"v'=-2*k*x" in edited
+    (work/"edited.ode").rename(work/"desktop-edited.ode")
+    subprocess.run([sys.executable, work/"edits.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work/"edited.ode").read_bytes()==edited
+
     event = work / "event.ode"
     event.write_text("x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone\n", encoding="ascii")
     log = desktop(event, ["rust open", "rust run", "rust wait", "rust export event.csv",
@@ -89,6 +107,16 @@ def main():
     for f, original in zip(("orbit.json","branch.json"),results):
         replay = json.loads((work / f).read_text())
         assert replay.pop("transport")=="native" and replay==original
+
+    reset = work / "reset.ode"
+    reset.write_text("x'=1\nglobal 1 x-.37 {x=0}\n@ dt=.1,total=1\ndone\n",encoding="ascii")
+    log=desktop(reset, ["rust open","rust events xppaut8","rust run","rust wait",
+                        "rust export reset.csv","script reset.py"],"historical")
+    assert '"event_mode":"xppaut8_secant"' in log and '"event_count":2' in log
+    reset_csv=(work/"reset.csv").read_bytes()
+    (work/"reset.csv").rename(work/"desktop-reset.csv")
+    subprocess.run([sys.executable, work/"reset.py"],cwd=work,env=env,check=True,timeout=40)
+    assert (work/"reset.csv").read_bytes()==reset_csv
 
     long = work / "long.ode"
     long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"

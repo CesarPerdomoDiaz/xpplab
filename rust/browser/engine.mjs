@@ -38,6 +38,10 @@ export function simulate(wasm, source, dt, steps, options = {}) {
         if (!Number.isInteger(grid) || !wasm.xpplab_web_shooting(options.period, grid, tol))
             throw Error("Use a positive period, a grid of 32 to 1024, and tolerance between 1e-14 and 1e-3.");
     }
+    if (options.eventMode) {
+        const mode=["", "refined", "xppaut8"].indexOf(options.eventMode);
+        if (mode<1 || !wasm.xpplab_web_event_mode(mode)) throw Error("Unknown event convention.");
+    }
     const ok = wasm.xpplab_web_execute(dt, steps, method, analysis);
     const view = new Uint8Array(wasm.memory.buffer, wasm.xpplab_web_output_ptr(), wasm.xpplab_web_output_len());
     const text = new TextDecoder("utf-8", { fatal: true }).decode(view);

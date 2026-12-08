@@ -65,15 +65,19 @@ pub unsafe extern "C" fn xpr_model_resources(
 pub unsafe extern "C" fn xpr_document(p: *const u8, len: usize) -> u64 {
     use xpplab_core::source::{SourceDocument, MAX_BYTES};
     boundary(0, || {
+        let Some(permit) = store::Permit::document() else {
+            return 0;
+        };
         // SAFETY: call-scoped, bounded caller input, copied by SourceDocument.
         let doc = unsafe { bytes(p, len, MAX_BYTES) }
             .map_err(str::to_owned)
             .and_then(|b| SourceDocument::read(b).map_err(|e| e.to_string()));
         store::insert(match doc {
-            Ok(d) => Object::Document(
-                std::sync::Mutex::new(d),
-                Reply::json(r#"{"revision":0,"backend":"rust"}"#.into()),
-            ),
+            Ok(d) => Object::Document {
+                lock: std::sync::Mutex::new(d),
+                info: Reply::json(r#"{"revision":0,"backend":"rust"}"#.into()),
+                _permit: permit,
+            },
             Err(e) => Object::Error(Reply::error(&e)),
         })
     })
@@ -83,13 +87,19 @@ pub unsafe extern "C" fn xpr_document(p: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn xpr_edit(document: u64, revision: u64, p: *const u8, len: usize) -> u64 {
     boundary(0, || {
         let owner = store::get(document);
-        let Some(Object::Document(mutex, _)) = owner.as_deref() else {
+        let Some(Object::Document { lock: mutex, .. }) = owner.as_deref() else {
             return 0;
         };
         // Reserve the reply slot before a mutation can commit.
-        let id = store::insert(Object::Snapshot(OnceLock::new()));
+        let Some(permit) = store::Permit::snapshot() else {
+            return 0;
+        };
+        let id = store::insert(Object::Snapshot {
+            cell: OnceLock::new(),
+            _permit: permit,
+        });
         let snapshot = store::get(id);
-        let Some(Object::Snapshot(cell)) = snapshot.as_deref() else {
+        let Some(Object::Snapshot { cell, .. }) = snapshot.as_deref() else {
             return 0;
         };
         let reply = boundary(Reply::error("panic in source operation"), || {

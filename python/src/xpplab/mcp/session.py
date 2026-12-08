@@ -570,6 +570,7 @@ class Session:
                 if k in ("TOTAL", "DT", "T0", "TRANS", "METH", "TOL", "ATOL",
                          "BOUND", "NOUT", "MAXSTOR", "DELAY")}
         out = {"model": entry.name, "path": str(entry.path),
+               **({"interactive_sets":m.interactive_sets,"interactive_notes":list(m.interactive_notes)} if backend=="rust" else {}),
                "description": describe_file(entry.path),
                "initial_conditions": _cap(var), "parameters": _cap(par),
                "auxiliary": aux, "parameter_sets": m.sets, "options": opts,
@@ -650,15 +651,18 @@ class Session:
     @_guarded
     def simulate(self, model: str, values: dict | None = None,
                  parameter_set: str | None = None,
-                 columns: list[str] | None = None, points: int = 0, backend="c", storage=None) -> dict:
+                 columns: list[str] | None = None, points: int = 0, backend="c", storage=None, event_mode=None) -> dict:
         """Integrate once; summary statistics, a CSV file, optional arrays."""
+        if event_mode is not None and (backend != "rust" or event_mode not in ("refined", "xppaut8")):
+            raise ToolError("event mode requires backend=rust and refined or xppaut8")
         if storage is not None and (backend != "rust" or storage not in ("grow", "bounded")):
             raise ToolError("storage policies grow and bounded require backend=rust")
         entry, notes = self._entry(model, backend=backend)
         m = entry.model
+        run_options = {k:v for k,v in (("storage",storage),("event_mode",event_mode)) if v is not None}
         with self._using(entry, values, parameter_set):
             try:
-                sol = m.run(storage=storage) if storage else m.run()
+                sol = m.run(**run_options)
             except E.EngineError as error:
                 partial = getattr(error, "trajectory", None)
                 if backend == "rust" and partial is not None:
@@ -690,7 +694,7 @@ class Session:
         if points:
             out["arrays"] = _downsample(sol, ["T"] + cols, points)
         out["python"] = self._snippet(entry, values, parameter_set,
-                                      f"sol = m.run(storage={storage!r})" if storage else "sol = m.run()",
+                                      f"sol = m.run({_kwargs(run_options)})",
                                       "sol.t, sol[" + repr(cols[0] if cols else "T") + "]")
         if notes:
             out["notes"] = notes

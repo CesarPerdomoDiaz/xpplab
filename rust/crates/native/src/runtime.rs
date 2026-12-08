@@ -134,6 +134,12 @@ impl Compiled {
             .map(|(k, v)| format!("{}:{}", quoted(k), quoted(v)))
             .collect::<Vec<_>>()
             .join(",");
+        let interactive = m
+            .interactive_sets()
+            .iter()
+            .map(|(name, commands)| format!("{}:{}", quoted(name), quoted(commands)))
+            .collect::<Vec<_>>()
+            .join(",");
         let s = m.settings();
         let metadata = format!(
             concat!(
@@ -141,7 +147,7 @@ impl Compiled {
                 "\"states\":[{}],\"parameters\":[{}],\"auxiliaries\":[{}],\"initial\":[{}],",
                 "\"parameter_values\":[{}],\"method\":\"{}\",\"dt\":{},\"total\":{},\"t0\":{},",
                 "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},",
-                "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"sets\":{{{}}}}}"
+                "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"interactive_sets\":{{{}}},\"interactive_notes\":[{}],\"sets\":{{{}}}}}"
             ),
             fingerprint,
             names(m.states()),
@@ -162,6 +168,7 @@ impl Compiled {
             m.dynamics().name(),
             Experiment::new(m.clone()).seed(),
             dependency_json,
+            interactive,names(m.interactive_notes()),
             m.named_sets()
                 .iter()
                 .map(|(name, values)| format!(
@@ -212,6 +219,7 @@ pub fn execute(
     let mut options = AdaptiveOptions::default();
     let mut supplied_tolerance = false;
     let mut storage = "bounded";
+    let mut event_mode = None;
     let mut explicit_maxstor = false;
     let mut time = if op == 6 { s.t0 } else { 0.0 };
     let mut tol = 1e-10;
@@ -258,6 +266,7 @@ pub fn execute(
             "--t0" if op == 2 => s.t0 = finite(v)?,
             "--trans" if op == 2 => s.trans = finite(v)?,
             "--bound" if op == 2 => s.bound = finite(v)?,
+            "--event-mode" if op == 2 => event_mode = Some(v),
             "--storage" if op == 2 && matches!(v, "bounded" | "grow") => storage = v,
             "--maxstor" if op == 2 => {
                 explicit_maxstor = true;
@@ -374,7 +383,16 @@ pub fn execute(
                 }
                 s = exp.growing_storage(s).map_err(|e| e.to_string())?;
             }
-            let (run, extra) = if matches!(method, "bs32" | "dopri5") {
+            let convention =
+                xpplab_core::EventMode::select(model.model.dynamics(), method, event_mode)
+                    .map_err(|e| e.to_string())?;
+            let event_mode = convention.map_or_else(|| "null".to_owned(), |v| quoted(v.name()));
+            let (run, extra) = if convention == Some(xpplab_core::EventMode::Xppaut8) {
+                let h = exp
+                    .source_hybrid_xppaut8(s, cancel)
+                    .map_err(|e| e.to_string())?;
+                (h.outcome, format!(",\"event_count\":{}", h.hits.len()))
+            } else if matches!(method, "bs32" | "dopri5") {
                 let a = if method == "bs32" {
                     exp.adaptive(s, options, cancel)
                 } else {
@@ -415,10 +433,10 @@ pub fn execute(
             let message = run.message.as_deref().map_or_else(|| "null".into(), quoted);
             let metadata=format!(concat!("{{\"protocol_version\":2,\"abi_version\":1,\"transport\":\"native\",",
                 "\"source_fingerprint\":\"{}\",\"dependencies\":{{{}}},\"dynamics\":\"{}\",\"seed\":{},\"status\":\"{}\",\"message\":{},\"selected_backend\":\"rust\",",
-                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{}\",\"method\":\"{}\",\"dt\":{},",
+                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{}\",\"event_mode\":{},\"method\":\"{}\",\"dt\":{},",
                 "\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},",
                 "\"achieved_time\":{},\"last_stored_time\":{},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{},\"event\":{}{} }}"),
-                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,storage,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
+                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,storage,event_mode,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
                 run.solver_time,last,tr.steps,tr.rhs_evaluations,tr.times.len(),event,extra);
             Ok(Reply {
                 status: i32::from(!completed),

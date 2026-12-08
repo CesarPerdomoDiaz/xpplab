@@ -443,6 +443,55 @@ impl SourceDocument {
             false,
         )
     }
+    /// Insert one recognized scalar declaration immediately before the terminator.
+    /// The new model must compile; a rejected candidate leaves the old bytes intact.
+    pub fn insert(&mut self, revision: u64, declaration: &str) -> Result<(), Error> {
+        self.check(revision)?;
+        if declaration.len() >= 1024
+            || declaration.bytes().any(|b| b == b'\n' || b == b'\r')
+            || self.items.iter().any(|i| i.kind == Kind::Opaque)
+        {
+            return Err(Error::new(
+                "insertion requires one recognized line and an unambiguous source",
+            ));
+        }
+        let line = declaration.as_bytes();
+        let kind = classify(line, 0, trim(line, 0..line.len())).0;
+        if !matches!(
+            kind,
+            Kind::State
+                | Kind::Fixed
+                | Kind::Parameter
+                | Kind::Initial
+                | Kind::Setting
+                | Kind::Auxiliary
+        ) {
+            return Err(Error::new("unsupported declaration for insertion"));
+        }
+        let at = self
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Done)
+            .map_or(self.bytes.len(), |i| i.span.start);
+        let newline = if self
+            .bytes
+            .split_inclusive(|x| *x == b'\n')
+            .find(|s| s.ends_with(b"\n"))
+            .is_some_and(|s| s.ends_with(b"\r\n"))
+        {
+            &b"\r\n"[..]
+        } else {
+            &b"\n"[..]
+        };
+        let mut added = Vec::new();
+        if at > 0 && self.bytes[at - 1] != b'\n' {
+            added.extend_from_slice(newline);
+        }
+        added.extend_from_slice(line);
+        added.extend_from_slice(newline);
+        self.replace(revision, vec![(at..at, added)], true)
+    }
+
     /// Replace the expression of one state, fixed variable or auxiliary. The
     /// compiler validates the candidate before history or source are changed.
     pub fn set_expression(

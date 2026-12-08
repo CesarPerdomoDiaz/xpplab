@@ -15,7 +15,7 @@
 
 enum { MAX_VALUES = 192, MAX_CELLS = 1000000 };
 static struct {
-  bool open, completed, cli, use_workspace, allow_resources, zoom;
+  bool open, completed, cli, use_workspace, allow_resources, zoom, historical;
   char path[1024], status[16384], output[1200], errors[1200], cancel[1200], csv[1024], hash[65], resource_dir[1024];
   double view[4];
   Uint64 started;
@@ -67,6 +67,7 @@ static bool open_model(App *a) {
     report(a, "Open a saved model with at most 192 states and parameters."); return false;
   }
   clear_result();
+  r.historical=false;
   r.operation=2; r.period=6.28; r.grid=256; r.points=12; r.ds=.05; r.vary=0;
   r.use_workspace = false;
   r.allow_resources = false;
@@ -158,7 +159,10 @@ static void start_operation(App *a, unsigned operation) {
   int n = 0;
   argv[n++] = exe; argv[n++] = "run"; argv[n++] = r.path;
   argv[n++] = "--cancel-file"; argv[n++] = r.cancel;
-  if (operation == 2) {argv[n++] = "--method"; argv[n++] = r.methods[r.method];}
+  if (operation == 2) {
+    argv[n++] = "--method"; argv[n++] = r.methods[r.method];
+    if (r.historical) { argv[n++]="--event-mode"; argv[n++]="xppaut8"; }
+  }
   if (operation != 2) {
     snprintf(number[0],sizeof number[0],"%.17g",r.period);
     snprintf(number[1],sizeof number[1],"%d",r.grid);
@@ -275,8 +279,8 @@ static void replay(App *a) {
                 echo_str(r.names[i], name, sizeof name), echo_num(r.values[i], num, sizeof num));
     if (r.operation==7) echo_line(a, "rust_report = rust_m.periodic_orbit(%.17g, grid=%d)",r.period,r.grid);
     else if (r.operation==8) echo_line(a,"rust_report = rust_m.periodic_branch(%s, %.17g, %.17g, %d, grid=%d)",echo_str(r.names[r.vary],name,sizeof name),r.period,r.ds,r.points,r.grid);
-    else echo_line(a, "rust_sol = rust_m.run(meth='%s', dt=%.17g, total=%.17g, t0=%.17g, trans=%.17g, bound=%.17g, nout=%d)",
-              r.methods[r.method], r.dt, r.total, r.t0, r.trans, r.bound, r.nout);
+    else echo_line(a, "rust_sol = rust_m.run(%smeth='%s', dt=%.17g, total=%.17g, t0=%.17g, trans=%.17g, bound=%.17g, nout=%d)",
+              r.historical ? "event_mode='xppaut8', " : "", r.methods[r.method], r.dt, r.total, r.t0, r.trans, r.bound, r.nout);
   }
   echo_end(a);
 }
@@ -356,6 +360,15 @@ static void export_csv(App *a, const char *path) {
 void rust_experiment_command(App *a, char *rest) {
   while (*rest == ' ') rest++;
   if (!*rest || !strcmp(rest, "open")) { open_model(a); return; }
+  if (!strcmp(rest, "workspace-current")) {
+    if (busy() || !open_model(a))
+      return;
+    r.cli = false;
+    r.use_workspace = true;
+    start(a);
+    r.open = false;
+    return;
+  }
   if (!strcmp(rest,"workspace")) {
     if (busy()) { report(a,"Finish or cancel the active experiment first."); return; }
     if ((r.open && !strcmp(r.path,a->model_path)) || open_model(a)) {
@@ -404,6 +417,10 @@ void rust_experiment_command(App *a, char *rest) {
     bool outer=echo_begin(a);
     if (outer) { echo_line(a,"import json, pathlib"); echo_line(a,"pathlib.Path(%s).write_text(json.dumps(rust_report), encoding='utf-8')",echo_str(absolute,escaped,sizeof escaped)); }
     echo_end(a); app_log(a,"Exported periodic report %s",rest+7); return;
+  }
+  if (!strcmp(rest,"events xppaut8") || !strcmp(rest,"events refined")) {
+    if (busy() || (!r.open && !open_model(a))) return;
+    r.historical=!strcmp(rest,"events xppaut8");clear_result();return;
   }
   if (!strcmp(rest, "run")) { start(a); return; }
   if (!strcmp(rest, "cancel")) { cancel_run(a); return; }
@@ -463,7 +480,8 @@ void rust_experiment_draw(App *a) {
       edited |= InputDouble("Absolute tolerance", &r.atol, "%.10g");
       edited |= InputDouble("Relative tolerance", &r.rtol, "%.10g");
     }
-    if (edited) { app_free_trajectory(&r.trajectory); r.completed = false; }
+    edited |= igCheckbox("Historical directed RK4 events",&r.historical);
+    if (edited) { clear_result(); }
     if (Button("Run with Rust")) start(a);
     if (!r.cli && igCollapsingHeader_TreeNodeFlags("Periodic orbit and Floquet multipliers",0)) {
       edited=InputDouble("Period guess",&r.period,"%.10g");

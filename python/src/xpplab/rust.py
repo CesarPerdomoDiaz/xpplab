@@ -150,6 +150,8 @@ class RustModel:
             self.dynamics = info.get("dynamics", "ordinary")
             self.dependencies = dict(info.get("dependencies", {}))
             self._overridden = set()
+            self.interactive_sets = dict(info.get("interactive_sets", {}))
+            self.interactive_notes = tuple(info.get("interactive_notes", ()))
             self._sets = info.get("sets", {})
             self.sets = list(self._sets)
             self.load_log = ""
@@ -367,7 +369,9 @@ class RustModel:
         options = [] if time is None else ["--time", repr(_finite(time))]
         return self._science("jacobian", options, at)
 
-    def run(self, *, storage=None, **values):
+    def run(self, *, storage=None, event_mode=None, **values):
+        if event_mode is not None and event_mode not in ("refined", "xppaut8"):
+            raise ValueError("event_mode must be refined or xppaut8")
         if storage is not None and storage not in ("bounded", "grow"):
             raise ValueError("storage must be bounded or grow")
         with self._lock:
@@ -384,6 +388,8 @@ class RustModel:
                 raise ValueError("Rust tolerance overrides require bs32 or dopri5")
             self.set(**values)
             args = self._args(self._initial)
+            if event_mode is not None:
+                args += ["--event-mode", event_mode]
             if storage is not None:
                 args += ["--storage", storage]
             for key in sorted(self._overridden):

@@ -2,7 +2,9 @@
 #![forbid(unsafe_code)]
 
 pub mod analysis;
+mod event_mode;
 mod expression;
+pub use event_mode::EventMode;
 mod fingerprint;
 pub mod gillespie;
 mod indices;

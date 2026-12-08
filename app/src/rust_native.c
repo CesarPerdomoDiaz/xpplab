@@ -15,7 +15,9 @@ static struct {
   int32_t (*call)(uint64_t,uint32_t,const void *,size_t);
   int32_t (*cancel)(uint64_t), (*status)(uint64_t), (*release)(uint64_t);
   ptrdiff_t (*copy)(uint64_t,uint32_t,void *,size_t);
-  uint64_t compiled, request;
+  uint64_t (*document)(const void *, size_t), (*edit)(uint64_t, uint64_t, const void *, size_t);
+  uint64_t compiled, request, document_id, revision;
+  char editor_path[1024], *editor_source;
   char hash[65], resource_dir[1024], options[32768];
   size_t used;
   unsigned operation;
@@ -170,12 +172,108 @@ bool rust_native_poll(bool wait, Trajectory *out, char *message, size_t cap, int
   abi.release(abi.request); abi.request=0; return true;
 }
 
+void rust_native_close_editor(void) {
+  if (abi.document_id)
+    abi.release(abi.document_id);
+  abi.document_id = 0;
+  abi.revision = 0;
+  SDL_free(abi.editor_source);
+  abi.editor_source = NULL;
+}
+
+bool rust_native_compile_text(const char *source, char *message, size_t cap) {
+  if (!load_api(message, cap))
+    return false;
+  uint64_t h = abi.model(source, strlen(source));
+  bool ok = h && abi.status(h) == 0;
+  if (ok)
+    snprintf(message, cap, "Rust compiled the current editor text.");
+  else if (!metadata(h, message, cap))
+    snprintf(message, cap, "Rust could not compile the editor text.");
+  abi.release(h);
+  return ok;
+}
+
+bool rust_native_edit(const char *path, const char *source, const char **args, char **updated, char *message,
+                      size_t cap) {
+  *updated = NULL;
+  if (!load_api(message, cap))
+    return false;
+  if (!abi.document || !abi.edit) {
+    SDL_FunctionPointer open_editor = SDL_LoadFunction(abi.library, "xpr_document");
+    SDL_FunctionPointer apply = SDL_LoadFunction(abi.library, "xpr_edit");
+    if (!open_editor || !apply || sizeof open_editor != sizeof abi.document ||
+        sizeof apply != sizeof abi.edit) {
+      snprintf(message, cap, "This Rust library lacks the source editor interface.");
+      return false;
+    }
+    memcpy(&abi.document, &open_editor, sizeof open_editor);
+    memcpy(&abi.edit, &apply, sizeof apply);
+  }
+  if (!abi.document_id || strcmp(path, abi.editor_path) || !abi.editor_source ||
+      strcmp(source, abi.editor_source)) {
+    rust_native_close_editor();
+    abi.document_id = abi.document(source, strlen(source));
+    if (!abi.document_id || abi.status(abi.document_id) != 0) {
+      if (!metadata(abi.document_id, message, cap))
+        snprintf(message, cap, "Could not open Rust document.");
+      rust_native_close_editor();
+      return false;
+    }
+    snprintf(abi.editor_path, sizeof abi.editor_path, "%s", path);
+  }
+  char tokens[4096];
+  size_t used = 0;
+  for (; *args; args++) {
+    size_t n = strlen(*args);
+    if (n >= sizeof tokens - used) {
+      snprintf(message, cap, "Source edit exceeds 4096 bytes.");
+      return false;
+    }
+    memcpy(tokens + used, *args, n + 1);
+    used += n + 1;
+  }
+  uint64_t h = abi.edit(abi.document_id, abi.revision, tokens, used ? used - 1 : 0);
+  bool ok = false;
+  if (!h || abi.status(h) != 0) {
+    if (!metadata(h, message, cap))
+      snprintf(message, cap, "Rust rejected this source edit.");
+  } else {
+    char info[256];
+    unsigned long long rev;
+    ptrdiff_t n = abi.copy(h, 4, NULL, 0);
+    if (n >= 0 && n <= 2 * 1024 * 1024 && metadata(h, info, sizeof info) &&
+        sscanf(info, "{\"backend\":\"rust\",\"revision\":%llu", &rev) == 1) {
+      char *text = malloc((size_t)n + 1);
+      if (text && abi.copy(h, 4, text, (size_t)n) == n) {
+        text[n] = 0;
+        SDL_free(abi.editor_source);
+        abi.editor_source = SDL_strdup(text);
+        if (abi.editor_source) {
+          *updated = text;
+          abi.revision = (uint64_t)rev;
+          ok = true;
+        } else
+          free(text);
+      } else
+        free(text);
+    }
+    if (!ok) {
+      snprintf(message, cap, "Could not copy the edited source.");
+      rust_native_close_editor();
+    }
+  }
+  abi.release(h);
+  return ok;
+}
+
 void rust_native_cancel(void) { if (abi.request) abi.cancel(abi.request); }
 void rust_native_stop(void) {
   if (abi.thread) {
     rust_native_cancel(); SDL_WaitThread(abi.thread,NULL); abi.release(abi.request);
   }
   if (abi.library) {
+    rust_native_close_editor();
     abi.release(abi.compiled); SDL_UnloadObject(abi.library);
   }
   memset(&abi,0,sizeof abi);

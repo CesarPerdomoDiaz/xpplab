@@ -1,11 +1,14 @@
 #include "app.h"
 #include "file_utf8.h"
+#include "rust_native.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <SDL3/SDL.h>
 
 void app_builder_close(App *a) {
+  rust_native_close_editor();
   if (!a->builder_engine) return;
   a->builder_engine->api.xppe_model_free(a->builder);
   xpp_instance_close(a->builder_engine);
@@ -50,7 +53,7 @@ static void echo_source(App *a) {
   const unsigned char *source = (const unsigned char *)a->editor;
   bool console = a->echo.console;
   a->echo.console = false;
-  echo_line(a, "b = xs.ModelBuilder(bytes.fromhex(");
+  echo_line(a, "b = xs.%s(bytes.fromhex(", a->rust_builder ? "SourceDocument" : "ModelBuilder");
   while (*source) {
     char line[2049];
     size_t offset = 0;
@@ -122,6 +125,93 @@ static bool reserve_editor(App *a, size_t extra) {
   return true;
 }
 
+void app_builder_backend(App *a, bool use_rust) {
+  if (a->rust_builder != use_rust) {
+    a->rust_builder = use_rust;
+    a->builder_echo = false;
+    rust_native_close_editor();
+    if (a->builder_engine) {
+      a->builder_engine->api.xppe_model_free(a->builder);
+      a->builder = NULL;
+    }
+  }
+  app_status(a, "Structured source edits use %s.", use_rust ? "Rust" : "C");
+}
+
+void app_builder_compile_rust(App *a) {
+  char message[1024];
+  if (!a->editor || a->editor_has_nul) {
+    app_log(a, "Open a text draft without embedded NUL before compiling.");
+    return;
+  }
+  bool ok = rust_native_compile_text(a->editor, message, sizeof message);
+  app_log(a, "%s%s", ok ? "" : "error: ", message);
+  app_status(a, "%s", message);
+}
+
+static bool rust_edit(App *a, const char **args) {
+  if (!app_builder_sync(a))
+    return false;
+  char message[1024], *text = NULL;
+  if (!rust_native_edit(a->model_path, a->editor, args, &text, message, sizeof message)) {
+    app_log(a, "error: %s", message);
+    app_status(a, "%s", message);
+    return false;
+  }
+  bool outer = echo_begin(a);
+  if (outer) {
+    char quoted[3][4200];
+    echo_source(a);
+    const char *method = args[0];
+    if (!strcmp(method, "set"))
+      method = "set_number";
+    if (!args[1])
+      echo_line(a, "b.%s()", method);
+    else if (!args[2])
+      echo_line(a, "b.%s(%s)", method, echo_str(args[1], quoted[0], sizeof quoted[0]));
+    else if (!args[3])
+      echo_line(a, "b.%s(%s, %s)", method, echo_str(args[1], quoted[0], sizeof quoted[0]),
+                echo_str(args[2], quoted[1], sizeof quoted[1]));
+    else
+      echo_line(a, "b.%s(%s, %s, %s)", method, echo_str(args[1], quoted[0], sizeof quoted[0]),
+                echo_str(args[2], quoted[1], sizeof quoted[1]),
+                echo_str(args[3], quoted[2], sizeof quoted[2]));
+  }
+  free(a->editor);
+  a->editor = text;
+  a->editor_cap = strlen(text) + 1;
+  a->editor_dirty = true;
+  bool replay = a->builder_echo;
+  app_builder_sync(a);
+  a->builder_echo = replay;
+  app_status(a, "Rust source edit applied. Save to reload the model.");
+  echo_end(a);
+  return true;
+}
+
+static bool rust_expression(App *a, size_t line, const char *value) {
+  if (!app_builder_sync(a))
+    return false;
+  xpp_engine_api *x = &a->builder_engine->api;
+  for (size_t i = 0; i < x->xppe_model_items(a->builder); i++) {
+    XppeSourceItem item;
+    XppeSourceField field;
+    if (x->xppe_model_item(a->builder, i, &item) != XPPE_OK || item.first_line != line ||
+        item.field_count != 1 || x->xppe_model_field(a->builder, i, 0, &field) != XPPE_OK)
+      continue;
+    size_t n = field.name.end - field.name.start;
+    if (n >= APP_NAME_LEN)
+      break;
+    char name[APP_NAME_LEN];
+    memcpy(name, a->editor + field.name.start, n);
+    name[n] = 0;
+    const char *args[] = {"expression", name, value, NULL};
+    return rust_edit(a, args);
+  }
+  app_status(a, "No expression at that source line.");
+  return false;
+}
+
 static bool edit_source(App *a, int kind, const char *name, size_t line, const char *value,
                         bool inserting) {
   if (!app_builder_sync(a) || !reserve_editor(a, strlen(value) + (inserting ? 4 : 0))) return false;
@@ -136,10 +226,26 @@ static bool edit_source(App *a, int kind, const char *name, size_t line, const c
 }
 
 bool app_builder_edit(App *a, int kind, const char *name, const char *value) {
+  if (a->rust_builder) {
+    const char *group = kind == XPPE_SOURCE_PARAMETER ? "parameter"
+                        : kind == XPPE_SOURCE_INITIAL ? "initial"
+                        : kind == XPPE_SOURCE_OPTION  ? "setting"
+                                                      : NULL;
+    if (!group) {
+      app_status(a, "Rust edits numerical parameters, initial conditions and settings.");
+      return false;
+    }
+    const char *args[] = {"set", group, name, value, NULL};
+    return rust_edit(a, args);
+  }
   return edit_source(a, kind, name, 0, value, false);
 }
 
 bool app_builder_insert(App *a, const char *declaration) {
+  if (a->rust_builder) {
+    const char *args[] = {"insert", declaration, NULL};
+    return rust_edit(a, args);
+  }
   return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, 0, declaration, true);
 }
 
@@ -160,6 +266,34 @@ bool app_builder_manage(App *a, const char *kind, const char *name, const char *
     return false;
   }
   if (!app_builder_sync(a)) return false;
+  if (a->rust_builder) {
+    if (inline_value) {
+      app_status(a, "Parameter inlining requires the C builder.");
+      return false;
+    }
+    xpp_engine_api *x = &a->builder_engine->api;
+    bool found = false;
+    for (size_t i = 0; i < x->xppe_model_items(a->builder) && !found; i++) {
+      XppeSourceItem item;
+      if (x->xppe_model_item(a->builder, i, &item) != XPPE_OK || item.kind != index)
+        continue;
+      for (size_t j = 0; j < item.field_count; j++) {
+        XppeSourceField field;
+        if (x->xppe_model_field(a->builder, i, j, &field) == XPPE_OK &&
+            strlen(name) == field.name.end - field.name.start &&
+            SDL_strncasecmp(a->editor + field.name.start, name, strlen(name)) == 0) {
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) {
+      app_status(a, "No matching declaration of that kind.");
+      return false;
+    }
+    const char *args[] = {replacement ? "rename" : "remove", name, replacement, NULL};
+    return rust_edit(a, args);
+  }
   if ((replacement || inline_value) && *name) {
     /* XPPAUT accepts up to 39 bytes of numeric literal, surrounded by parentheses. */
     size_t old = strlen(name), next = inline_value ? 41 : strlen(replacement);
@@ -195,10 +329,16 @@ bool app_builder_manage(App *a, const char *kind, const char *name, const char *
 }
 
 bool app_builder_expression(App *a, size_t line, const char *expression) {
+  if (a->rust_builder)
+    return rust_expression(a, line, expression);
   return edit_source(a, XPPE_SOURCE_OPAQUE, NULL, line, expression, false);
 }
 
 bool app_builder_history(App *a, bool redo) {
+  if (a->rust_builder) {
+    const char *args[] = {redo ? "redo" : "undo", NULL};
+    return rust_edit(a, args);
+  }
   if (!app_builder_sync(a)) return false;
   xpp_engine_api *x = &a->builder_engine->api;
   uint64_t revision = x->xppe_model_revision(a->builder);
@@ -228,8 +368,8 @@ bool app_builder_write(App *a, const char *path) {
     echo_source(a);
     echo_abs_path(path, absolute, sizeof absolute);
     echo_line(a, "from pathlib import Path");
-    echo_line(a, "_ = Path(%s).write_bytes(b.source_bytes)",
-              echo_str(absolute, quoted, sizeof quoted));
+    echo_line(a, "_ = Path(%s).write_bytes(%s)", echo_str(absolute, quoted, sizeof quoted),
+              a->rust_builder ? "b.snapshot()" : "b.source_bytes");
   }
   echo_end(a);
   app_log(a, "Wrote model draft to %s", path);

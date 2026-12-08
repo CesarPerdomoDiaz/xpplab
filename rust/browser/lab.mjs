@@ -154,6 +154,7 @@ byId("example").onchange = () => {
     byId("dt").value = choice === "map" ? "1" : "0.01";
     byId("steps").value = choice === "map" ? "40" : "200";
     byId("parameters").value = "";
+    byId("event-mode").value = "";
     if (choice==="fold") {byId("analysis").value="branch";byId("dt").value="-0.05";byId("steps").value="40";}
     else if (choice==="cycle") {byId("analysis").value="periodic";byId("dt").value=".05";byId("steps").value="12";byId("vary").value="mu";}
     else if (["branch","periodic","periodic-branch"].includes(byId("analysis").value)) byId("analysis").value="trajectory";
@@ -173,6 +174,7 @@ form.addEventListener("submit", async e => {
         parameters: byId("parameters").value.trim(),
         analysis: byId("analysis").value,
         vary: byId("vary").value.trim(),
+        eventMode:byId("event-mode").value || null,
         seed: byId("seed").value ? byId("seed").valueAsNumber : null
     };
     if (new TextEncoder().encode(input.source).length > 16384) return finish("Source exceeds 16 KiB.");

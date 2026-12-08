@@ -18,6 +18,7 @@ struct Session {
     resource_name: Vec<u8>,
     resource_content: Vec<u8>,
     seed: Option<u32>,
+    event_mode: u32,
     branch_name: Vec<u8>,
     shooting: Option<(f64, u32, f64)>,
     diagnostics: String,
@@ -114,6 +115,9 @@ fn simulate(
         }
         exp.set_parameter(key, value.parse().map_err(|_| "invalid parameter value")?)
             .map_err(|e| e.to_string())?;
+    }
+    if analysis != 0 && s.event_mode != 0 {
+        return Err("select a trajectory to choose its event convention".into());
     }
     if matches!(analysis, 3 | 4) {
         use xpplab_core::{
@@ -233,9 +237,31 @@ fn simulate(
         return Ok((format!("{{\"state\":[{state}],\"residual\":{},\"iterations\":{},\"eigenvalues\":[{eigen}],\"stability\":\"{}\"}}",eq.residual,eq.iterations,eq.stability),0,method_id,format!("{{{base}}}")));
     }
     let cancelled = AtomicBool::new(false);
+    let requested = match s.event_mode {
+        1 => Some("refined"),
+        2 => Some("xppaut8"),
+        _ => None,
+    };
+    let integrator = match method {
+        5 => "bs32",
+        6 => "dopri5",
+        _ => chosen.name(),
+    };
+    let convention = xpplab_core::EventMode::select(model.dynamics(), integrator, requested)
+        .map_err(|e| e.to_string())?;
+    let event_mode = convention.map_or_else(|| "null".to_owned(), |v| format!("\"{}\"", v.name()));
     let mut work = String::new();
     let run =
-        if method >= 5 {
+        if convention == Some(xpplab_core::EventMode::Xppaut8) {
+            if steps as usize % settings.nout != 0 {
+                return Err("historical step count must be a multiple of NOUT".into());
+            }
+            settings.total = dt * f64::from(steps);
+            exp.source_hybrid_xppaut8(settings, &cancelled).map(|h| {
+                work = format!(",\"event_count\":{}", h.hits.len());
+                h.outcome
+            })
+        } else if method >= 5 {
             settings.total = dt * f64::from(steps);
             let options = xpplab_core::AdaptiveOptions {
                 max_attempts: 8000,
@@ -270,7 +296,7 @@ fn simulate(
         _ => ("completed", "null".to_owned()),
     };
     let diagnostics = format!(
-        r#"{{{base},"backend":"rust","status":"{status}","event":{event},"requested_end_time":{},"solver_time":{}{work}}}"#,
+        r#"{{{base},"backend":"rust","status":"{status}","event":{event},"event_mode":{event_mode},"requested_end_time":{},"solver_time":{}{work}}}"#,
         run.requested_end, run.solver_time
     );
     let tr = run.trajectory;
@@ -389,6 +415,15 @@ pub extern "C" fn xpplab_web_output_len() -> usize {
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
 pub extern "C" fn xpplab_web_rhs_evaluations() -> usize {
     SESSION.with_borrow(|s| s.rhs_evaluations)
+}
+
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_event_mode(mode: u32) -> u32 {
+    if mode > 2 {
+        return 0;
+    }
+    SESSION.with_borrow_mut(|s| s.event_mode = mode);
+    1
 }
 
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]

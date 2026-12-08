@@ -25,7 +25,7 @@ static void act_export(App *a, int arg) { (void)arg, ui_dialog_export_csv(a); }
 static void act_script(App *a, int arg) { (void)arg, ui_dialog_save_script(a); }
 static void act_quit(App *a, int arg) { (void)arg, a->quit = true; }
 
-static void act_run(App *a, int arg) { (void)arg, app_run(a); }
+static void act_run(App *a, int arg) { (void)arg, app_run_selected(a); }
 static void act_command(App *a, int arg);
 static void act_equilibria_range(App *a, int arg) {
   (void)arg;

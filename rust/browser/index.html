@@ -36,7 +36,8 @@ done</textarea>
         <label>Residual tolerance <input id="tol" type="number" step="any" value="1e-9"></label>
       </div>
       <label id="branch-control" hidden>Continuation parameter <input id="vary" value="mu" maxlength="10"></label>
-      <details><summary>Random seed and local resources</summary>
+      <details><summary>Events, random seed and local resources</summary>
+        <label>Event convention <select id="event-mode"><option value="">Method default</option><option value="refined">Refined guard location</option><option value="xppaut8">Historical XPPAUT 8.0 RK4</option></select></label>
         <label>Seed override <input id="seed" type="number" step="1" min="1" max="2147483646" placeholder="Model setting"></label>
         <label>Local include or table files <input id="resources" type="file" multiple></label>
       </details>

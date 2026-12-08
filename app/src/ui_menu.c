@@ -85,6 +85,13 @@ void ui_menu_bar(App *a) {
     igEndMenu();
   }
   if (igBeginMenu("Run", true)) {
+    if (igBeginMenu("Run button backend", true)) {
+      if (igMenuItem_Bool("C reference", NULL, !a->rust_workspace_runs, true))
+        app_command(a, "run backend c");
+      if (igMenuItem_Bool("Rust workspace curve", NULL, a->rust_workspace_runs, true))
+        app_command(a, "run backend rust");
+      igEndMenu();
+    }
     draw_menu(a, "Run");
     if (igMenuItem_Bool("Rust experiment…", NULL, false, a->model_ok))
       app_command(a, "rust open");
@@ -174,7 +181,7 @@ float ui_toolbar(App *a, float width, bool draw) {
   }
   if (tool(&bar, "  Run  ", "Integrate from the current initial values (" MOD "R, F5, or I G).",
            ok, "run"))
-    app_run(a);
+    app_run_selected(a);
   if (draw) igPopStyleColor(3);
   if (tool(&bar, "Equilibrium",
            "Find a steady state near the current initial values with "

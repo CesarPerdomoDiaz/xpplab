@@ -16,12 +16,14 @@ uint64_t xpr_model(const uint8_t *source, size_t length);
    stable during the synchronous parse. Supply nested logical paths in mode 1. */
 uint64_t xpr_model_resources(const uint8_t *source,size_t length,uint32_t mode,const uint8_t *resources,size_t size);
 /* Lossless editor, including opaque and post-done bytes. A document owns up to
-   2 MiB of source plus bounded undo history. Its creation metadata never changes.
+   2 MiB of source plus bounded undo history. Up to 16 live documents and 32
+   live edit snapshots share the process. In-flight calls/copies retain these
+   reservations after release. Creation metadata never changes.
    xpr_edit returns an independently releasable snapshot or diagnostic. UTF-8
    options are NUL-separated tokens <=4096 bytes, without a trailing NUL.
    snapshot reads the current revision. All other operations require the exact
    revision: items, refs NAME, set parameter|initial|setting NAME VALUE,
-   expression NAME EXPR, rename OLD NEW, remove NAME, undo, redo. Success
+   insert DECLARATION, expression NAME EXPR, rename OLD NEW, remove NAME, undo, redo. Success
    block 0 gives the revision/hash and block 4 holds a byte-exact source copy.
    Zero means invalid document handle or no free result handle. */
 uint64_t xpr_document(const uint8_t *source, size_t length);

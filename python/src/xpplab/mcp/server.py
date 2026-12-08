@@ -194,7 +194,7 @@ def create_server(session: Optional[Session] = None):
             points: Annotated[int, Field(description=(
                 "Also return this many evenly spaced samples of each column "
                 "inline (0 = none, at most 2000). The CSV always has every point."))] = 0,
-            backend: Backend = "c", storage: Optional[str] = None,
+            backend: Backend = "c", storage: Optional[str] = None, event_mode: Optional[str] = None,
     ) -> str:
         """Integrate with the selected C or experimental Rust backend. Returns min, max,
         mean and final value of each column, what the run does in the end
@@ -202,7 +202,7 @@ def create_server(session: Optional[Session] = None):
         settled), warnings (blow-up, early stop), and the CSV file of the
         whole run."""
         return call("simulate", model=model, values=values,
-                    parameter_set=parameter_set, columns=columns, points=points, backend=backend, storage=storage)
+                    parameter_set=parameter_set, columns=columns, points=points, backend=backend, storage=storage, event_mode=event_mode)
 
     @tool
     def ensemble(

@@ -572,7 +572,7 @@ static void shortcuts(App *a) {
   }
   if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_N)) app_new_model(a);
   if (ui_shortcut(ImGuiMod_Ctrl | ImGuiKey_Q)) a->quit = true;
-  if (ui_run_shortcut()) app_run(a);
+  if (ui_run_shortcut()) app_run_selected(a);
   if (ui_shortcut(ImGuiKey_F1)) {
     if (doc_last[0]) {
       /* over a control that has a reference page: open it */

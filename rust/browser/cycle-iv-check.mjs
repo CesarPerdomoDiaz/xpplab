@@ -31,7 +31,16 @@ export async function checkCycleIV(page) {
     assert.equal(hybrid.diagnostics.status,"event");
     assert.equal(hybrid.diagnostics.event_count,1);
     assert.ok(Math.abs(hybrid.diagnostics.solver_time-.37)<1e-7);
+    assert.equal(hybrid.diagnostics.event_mode,"dopri5_dense");
+    await page.locator("#source").fill("x'=1\nglobal 1 x-.37 {x=0}\n@ dt=.1,total=1\ndone");
+    await page.locator("#method").selectOption("rk4");
+    await page.locator("details summary").click();
+    await page.locator("#event-mode").selectOption("xppaut8");
+    const historical=await run();
+    assert.equal(historical.diagnostics.event_mode,"xppaut8_secant");
+    assert.equal(historical.diagnostics.event_count,2);
+    await page.locator("details summary").click();
     await page.locator("#example").selectOption("logistic");
     return {period:orbit.period,neutralError:orbit.neutral_error,branchPoints:branch.points.length,
-            terminalEventTime:hybrid.diagnostics.solver_time};
+            historicalResets:historical.diagnostics.event_count,terminalEventTime:hybrid.diagnostics.solver_time};
 }

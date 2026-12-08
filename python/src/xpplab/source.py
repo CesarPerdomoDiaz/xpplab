@@ -96,6 +96,9 @@ class SourceDocument:
     def set_number(self, kind, name, value, *, expected_revision=None):
         return self._call("set", kind, name, str(value), expected_revision=expected_revision)
 
+    def insert(self, declaration, *, expected_revision=None):
+        return self._call("insert", declaration, expected_revision=expected_revision)
+
     def expression(self, name, expression, *, expected_revision=None):
         return self._call("expression", name, expression, expected_revision=expected_revision)
 
@@ -119,13 +122,15 @@ class SourceDocument:
     def save(self, path):
         target = Path(path)
         data = self.snapshot()
-        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
-            temp = Path(f.name)
+        temp = None
         try:
-            temp.write_bytes(data)
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
+                temp = Path(f.name)
+                f.write(data)
             os.replace(temp, target)
         finally:
-            temp.unlink(missing_ok=True)
+            if temp is not None:
+                temp.unlink(missing_ok=True)
 
     def __enter__(self):
         return self

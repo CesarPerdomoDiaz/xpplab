@@ -157,7 +157,7 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
                 value.parse().map_err(|_| "invalid sampling interval")?,
                 &flag,
             )?,
-            "--event-mode" if cmd=="run" => unique(&mut opt.event_mode,value,&flag)?,
+            "--event-mode" if cmd == "run" => unique(&mut opt.event_mode, value, &flag)?,
             "--storage" if cmd == "run" && matches!(value.as_str(), "grow" | "bounded") => {
                 unique(&mut opt.storage, value, &flag)?
             }

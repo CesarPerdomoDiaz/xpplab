@@ -100,10 +100,14 @@ jobs:
           with open("build/gui-check/run.csv") as f:
               cols = list(csv.DictReader(f))
           assert len(cols)==65 and abs(float(cols[-1]["X"])-math.cos(2)) < 1e-6
+          subprocess.run([binary, "--model", "rust/qualification/gui/oscillator.ode", "--check-editor", "build/gui-edit"], check=True)
+          with open("build/gui-edit/edited.csv") as f:
+              edited = list(csv.DictReader(f))
+          assert len(edited)==65 and abs(float(edited[-1]["X"])-math.exp(-4))<1e-6
           subprocess.run([sys.executable, "rust/qualification/gui/package.py", "--binary", binary, "--out", "build/gui-artifacts"], check=True)
       - if: runner.os == 'Linux'
         name: Render model edits, time series, phase plane and zoom on the virtual display
-        run: xvfb-run -a build/gui-prototype-target/release/xpplab-plot-prototype --model rust/qualification/gui/oscillator.ode --check-model build/gui-render
+        run: xvfb-run -a build/gui-prototype-target/release/xpplab-plot-prototype --model rust/qualification/gui/oscillator.ode --check-editor-ui build/gui-render
         timeout-minutes: 3
       - uses: actions/upload-artifact@v7
         with:

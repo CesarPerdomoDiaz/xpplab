@@ -46,6 +46,21 @@ def main():
     bad = lib.xpr_model_resources(source, len(source), 1, malformed, len(malformed))
     assert lib.xpr_status(bad) == -1 and lib.xpr_release(bad) == 1
 
+    # A refused allocation cannot commit an editor action without an owned result.
+    from xpplab import SourceDocument
+    with SourceDocument("x'=0\ndone") as doc:
+        edit=doc._lib.xpr_edit
+        handles=[edit(doc._id,0,b"snapshot",8) for _ in range(32)]
+        assert all(handles)
+        command=b"expression\0x\x001"
+        assert edit(doc._id,0,command,len(command))==0
+        assert doc._lib.xpr_release(handles.pop())
+        assert doc.snapshot()==b"x'=0\ndone"
+        for h in handles:
+            assert doc._lib.xpr_release(h)
+        doc.expression("x","1")
+        assert doc.revision==1
+
     # Both legal orderings of a call racing with release must be safe.
     for _ in range(32):
         model = lib.xpr_model(source, len(source))

@@ -56,6 +56,7 @@ pub fn edit(doc: &mut SourceDocument, revision: u64, args: &str) -> Result<Reply
                 num.parse().map_err(|_| "invalid value")?,
             )
         }
+        ["insert", line] => doc.insert(revision, line),
         ["expression", name, expr] => doc.set_expression(revision, name, expr),
         ["rename", old, new] => doc.rename(revision, old, new),
         ["remove", name] => doc.remove(revision, name),

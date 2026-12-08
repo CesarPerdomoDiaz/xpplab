@@ -33,9 +33,15 @@ def main():
             for point in branch["points"]:
                 assert abs(point["maxima"][0]**2-point["parameter"]) < 1e-6
             reports.append([{k:v for k,v in obj.items() if k != "transport"} for obj in [orbit, branch]])
+        ui_source='"Note with original Case\npar mu=1\nset view {mu=4,xplot=x}\nx\'=mu\ndone'
+        with xs.Model.from_text(ui_source,backend="rust",transport=transport) as model:
+            assert model.interactive_sets == {"view": "mu=4,xplot=x"}
+            assert model.interactive_notes == ('"Note with original Case',)
+            assert model.rhs()[0] == 1
         with xs.Model.from_text(EVENT, backend="rust", transport=transport) as model:
             result = model.run(method="dopri5")
             d = result.diagnostics
+            assert d["event_mode"] == "dopri5_dense"
             assert d["status"] == "event" and d["event_count"] == 1 and d["accepted_steps"] > 0
             assert abs(d["achieved_time"]-.37) < 1e-7 and result.t[-1] <= d["achieved_time"]
             summaries.append((d["event"], d["event_count"], d["achieved_time"], list(result.t)))
@@ -45,6 +51,12 @@ def main():
                 pass
             else:
                 raise AssertionError("unqualified hybrid method accepted")
+        with xs.Model.from_text(EVENT.replace("arret=1","x=0"),backend="rust",transport=transport) as model:
+            hist=model.run(event_mode="xppaut8")
+            assert hist.diagnostics["event_mode"]=="xppaut8_secant" and hist.diagnostics["event_count"]==2
+            assert len(hist)==11 and abs(hist["X"][-1]-.26)<1e-7
+            refined=model.run(event_mode="refined")
+            assert refined.diagnostics["event_mode"]=="rk4_refined"
         with xs.Model.from_text("x'=1\n@ dt=.1,total=1,maxstor=3\ndone",backend="rust",transport=transport) as model:
             try:
                 model.run()
@@ -90,6 +102,14 @@ def main():
                     assert doc.snapshot() == path.read_bytes()
                 else:
                     raise AssertionError("uncompilable expression committed")
+        with xs.SourceDocument(b"done\r\n") as new:
+            new.insert("x'=0")
+            new.insert("par k=2")
+            new.insert("aux rate=k*x")
+            new.expression("x","k")
+            assert new.snapshot().count(b"\r\n") == 4
+            with new.compile() as model:
+                assert model.rhs()[0] == 2 and model.columns[-1] == "RATE"
         opaque=original.replace(b"done", b"special unsupported stuff\r\ndone") + b"\xff\x00"
         with xs.SourceDocument(opaque) as doc:
             doc.set_number("parameter","k",3)

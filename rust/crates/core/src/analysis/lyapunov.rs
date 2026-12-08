@@ -317,7 +317,7 @@ pub fn measure(exp: &Experiment, options: Options, cancel: &AtomicBool) -> Resul
         if let Some(row) = pending {
             result.rows.push(row);
         }
-        if result.rows.is_empty() {
+        if result.rows.is_empty() && !cancel.load(Ordering::Acquire) {
             return Err(e);
         }
         result.termination = if cancel.load(Ordering::Relaxed) {

@@ -183,7 +183,8 @@ class RustModel:
         if self._native is not None:
             handle = self._native.prepare()
             try:
-                info = self._native.call(handle, {"rhs": 1, "equilibrium": 3}[command], args, code)
+                operations = {"rhs": 1, "equilibrium": 3, "linearize": 4, "branch-report": 5, "jacobian": 6}
+                info = self._native.call(handle, operations[command], args, code)
                 if command == "rhs":
                     info["rhs"] = self._native.array(handle, 1, (len(self.variables),))
                 return info
@@ -279,6 +280,41 @@ class RustModel:
                 self._initial.update(eq.values)
             return eq
 
+    def _science(self, command, options, at=None):
+        with self._lock:
+            self._require_open()
+            initial = self._initial.copy()
+            for name, value in (at or {}).items():
+                key = name.strip().upper()
+                if key not in initial:
+                    raise KeyError(name)
+                initial[key] = _finite(value)
+            report = self._json(command, [*options, *self._args(initial)], E.ERR_NUMERIC)
+            if report.get("source_sha256") != self.source_sha256:
+                raise E.EngineError("Rust analysis source fingerprint mismatch", E.ERR_STATE)
+            report.update(backend="rust", transport=self.transport, dependencies=self.dependencies.copy())
+            return report
+
+    def linearization_report(self, input, output=None, *, at=None):
+        """Return the native single-input control matrices and resolved modal diagnostics."""
+        options = ["--input", input]
+        if output is not None:
+            options += ["--output", output]
+        return self._science("linearize", options, at)
+
+    def branch_report(self, parameter, ds, steps, *, tangent=None, tol=1e-10):
+        """Trace a bounded equilibrium branch from the current state and parameters."""
+        options = ["--vary", parameter, "--ds", repr(_finite(ds)), "--steps", str(steps),
+                   "--tol", repr(_finite(tol))]
+        if tangent is not None:
+            options += ["--tangent", ",".join(repr(_finite(v)) for v in tangent)]
+        return self._science("branch-report", options)
+
+    def jacobian_report(self, at=None, *, time=None):
+        """Evaluate automatic and independently differenced derivatives in physical coordinates."""
+        options = [] if time is None else ["--time", repr(_finite(time))]
+        return self._science("jacobian", options, at)
+
     def run(self, **values):
         with self._lock:
             self.set(**values)
@@ -311,13 +347,13 @@ class RustModel:
                         self._native.lib.xpr_release(cancel)
                     else:
                         cancel.unlink(missing_ok=True)
-            diag.setdefault("event", 0)
+            diag["event"] = diag.get("event") or 0
             diag.setdefault("message", None)
             diag.update(source_sha256=self.source_sha256, transport=self.transport)
             sol = Trajectory(data, diagnostics=diag)
             sol.params = self._parameters.copy()
             self._last = sol
-            if diag["status"] != "completed":
+            if diag["status"] not in ("completed", "event"):
                 err = E.EngineError(diag["message"] or f"Rust integration stopped: {diag['status']}",
                                     E.ERR_BOUND if diag["status"] == "bound" else E.ERR_NUMERIC)
                 err.diagnostics = diag

@@ -42,6 +42,7 @@ def main():
                    f"Run ./{args.binary.name} --model oscillator.ode\n"
                    "Edit k or initial x, run the integration, inspect the time series and phase plane, "
                    "then export CSV or a Python replay. Replay needs the matching +rust.3 xpplab wheel.\n"
+                   "On Ubuntu with X11, install libxkbcommon-x11-0 and a working OpenGL driver.\n"
                    f"Source revision: {git}\n")
         for pkg in meta["packages"]:
             name, version = pkg["name"], pkg["version"]

@@ -52,6 +52,41 @@ fn numbers(v: &[f64]) -> String {
     v.iter().map(f64::to_string).collect::<Vec<_>>().join(",")
 }
 
+fn matrix(rows: &[Vec<f64>]) -> String {
+    format!(
+        "[{}]",
+        rows.iter()
+            .map(|r| format!("[{}]", numbers(r)))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+fn pairs(values: &[(f64, f64)]) -> String {
+    format!(
+        "[{}]",
+        values
+            .iter()
+            .map(|(r, i)| format!("[{r},{i}]"))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+fn branch_point(p: &analysis::branch::BranchPoint) -> String {
+    format!(
+        r#"{{"parameter":{},"state":[{}],"tangent":[{}],"ds":{},"residual":{},"corrector_iterations":{},"eigenvalues":{},"stability":"{}"}}"#,
+        p.parameter,
+        numbers(&p.equilibrium.state),
+        numbers(&p.tangent),
+        p.step_size,
+        p.equilibrium.residual,
+        p.corrector_iterations,
+        pairs(&p.equilibrium.eigenvalues),
+        p.equilibrium.stability
+    )
+}
+
 pub struct Compiled {
     pub model: Arc<Model>,
     pub fingerprint: String,
@@ -187,8 +222,13 @@ pub fn execute(
     let mut s = model.model.settings();
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
-    let mut time = 0.0;
+    let mut time = if op == 6 { s.t0 } else { 0.0 };
     let mut tol = 1e-10;
+    let mut input = None;
+    let mut output = None;
+    let mut ds = None;
+    let mut steps = None;
+    let mut tangent = None;
     let mut tokens = args.split_terminator('\0');
     while let Some(flag) = tokens.next() {
         let v = tokens.next().ok_or("missing argument value")?;
@@ -203,8 +243,16 @@ pub fn execute(
                 }
                 .map_err(|e| e.to_string())?;
             }
-            "--time" if op == 1 => time = finite(v)?,
-            "--tol" if op == 3 => tol = finite(v)?,
+            "--time" if matches!(op, 1 | 6) => time = finite(v)?,
+            "--tol" if matches!(op, 3 | 5) => tol = finite(v)?,
+            "--input" if op == 4 => input = Some(v),
+            "--output" if op == 4 => output = Some(v),
+            "--vary" if op == 5 => input = Some(v),
+            "--ds" if op == 5 => ds = Some(finite(v)?),
+            "--steps" if op == 5 => steps = Some(v.parse().map_err(|_| "invalid branch length")?),
+            "--tangent" if op == 5 => {
+                tangent = Some(v.split(',').map(finite).collect::<Result<Vec<_>, _>>()?)
+            }
             "--dt" if op == 2 => s.dt = finite(v)?,
             "--total" if op == 2 => s.total = finite(v)?,
             "--t0" if op == 2 => s.t0 = finite(v)?,
@@ -270,6 +318,10 @@ pub fn execute(
                 Termination::StorageLimit => "storage_limit",
             };
             let tr = run.trajectory;
+            let event = match run.termination {
+                Termination::Event(index) => index.to_string(),
+                _ => "null".to_owned(),
+            };
             let last = tr
                 .times
                 .last()
@@ -279,9 +331,9 @@ pub fn execute(
                 "\"source_fingerprint\":\"{}\",\"dependencies\":{{{}}},\"dynamics\":\"{}\",\"seed\":{},\"status\":\"{}\",\"message\":{},\"selected_backend\":\"rust\",",
                 "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"method\":\"{}\",\"dt\":{},",
                 "\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},",
-                "\"achieved_time\":{},\"last_stored_time\":{},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{} }}"),
+                "\"achieved_time\":{},\"last_stored_time\":{},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{},\"event\":{}{} }}"),
                 model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
-                run.solver_time,last,tr.steps,tr.rhs_evaluations,tr.times.len(),extra);
+                run.solver_time,last,tr.steps,tr.rhs_evaluations,tr.times.len(),event,extra);
             Ok(Reply {
                 status: i32::from(!completed),
                 metadata,
@@ -306,6 +358,92 @@ pub fn execute(
                 .join(",");
             Ok(Reply::json(format!("{{\"backend\":\"rust\",\"state\":[{}],\"iterations\":{},\"residual\":{},\"jacobian\":[{jac}],\"eigenvalues\":[{eig}],\"stability\":\"{}\"}}",
                 numbers(&eq.state),eq.iterations,eq.residual,eq.stability)))
+        }
+        4 => {
+            let sys = analysis::control::linearize(
+                &mut exp,
+                input.ok_or("input parameter required")?,
+                output.unwrap_or(&model.model.states()[0]),
+            )
+            .map_err(|e| e.to_string())?;
+            let modes = analysis::schur::modes(&sys.a)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .map(|m| {
+                    let vector = m.vector.as_deref().map_or_else(|| "null".into(), pairs);
+                    let residual = m
+                        .relative_residual
+                        .map_or_else(|| "null".into(), |x| x.to_string());
+                    format!(
+                        r#"{{"value":[{},{}],"vector":{},"relative_residual":{}}}"#,
+                        m.value.0, m.value.1, vector, residual
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            let sensitivity = sys
+                .steady_sensitivity
+                .as_deref()
+                .map_or_else(|| "null".into(), |v| format!("[{}]", numbers(v)));
+            Ok(Reply::json(format!(
+                r#"{{"backend":"rust","source_sha256":"{}","a":{},"b":[{}],"output_index":{},"controllability_rank":{},"observability_rank":{},"steady_sensitivity":{},"modes":[{}]}}"#,
+                model.fingerprint,
+                matrix(&sys.a),
+                numbers(&sys.b),
+                sys.output,
+                sys.controllability_rank,
+                sys.observability_rank,
+                sensitivity,
+                modes
+            )))
+        }
+        5 => {
+            let b = analysis::branch::trace_branch(
+                &mut exp,
+                input.ok_or("continuation parameter required")?,
+                ds.ok_or("ds required")?,
+                steps.ok_or("steps required")?,
+                tol,
+                true,
+                tangent.as_deref(),
+            )
+            .map_err(|e| e.to_string())?;
+            let points = b
+                .points
+                .iter()
+                .map(branch_point)
+                .collect::<Vec<_>>()
+                .join(",");
+            let special = b
+                .special
+                .iter()
+                .map(|p| {
+                    format!(
+                        r#"{{"kind":"{}","after_step":{},"bracket_width":{},"point":{}}}"#,
+                        p.kind,
+                        p.after_step,
+                        p.bracket_width,
+                        branch_point(&p.point)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            Ok(Reply::json(format!(
+                r#"{{"backend":"rust","source_sha256":"{}","points":[{}],"special":[{}]}}"#,
+                model.fingerprint, points, special
+            )))
+        }
+        6 => {
+            let finite =
+                analysis::jacobian(&exp, time, exp.initial_values()).map_err(|e| e.to_string())?;
+            let dual = analysis::dual::jacobian(&exp, time, exp.initial_values())
+                .map_err(|e| e.to_string())?;
+            Ok(Reply::json(format!(
+                r#"{{"source_sha256":"{}","automatic":{},"finite_difference":{}}}"#,
+                model.fingerprint,
+                matrix(&dual),
+                matrix(&finite)
+            )))
         }
         _ => Err("unknown native operation".into()),
     }

@@ -37,6 +37,7 @@ jobs:
           subprocess.run([sys.executable, "-m", "pip", "install", wheel, "pandas", "mcp>=1.25,<2"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_wheel.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_native.py"], check=True)
+          subprocess.run([sys.executable, "-I", "rust/python/check_science.py"], check=True)
       - if: runner.os == 'Windows'
         name: Build the native desktop and batch programs
         shell: msys2 {0}
@@ -80,7 +81,7 @@ jobs:
         with:
           python-version: '3.12'
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dev libxkbcommon-x11-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - uses: actions/cache@v4
         with:
           path: |

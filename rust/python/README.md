@@ -58,6 +58,10 @@ Seven alternating Windows x86-64 trials measured public Python calls in one impo
 
 ## MCP
 
+The persistent Python model also exposes `linearization_report(input, output=None, at=None)`, `branch_report(parameter, ds, steps, tangent=None, tol=1e-10)` and `jacobian_report(at=None, time=None)`. The first reports the physical A and B matrices, modal residuals, controllability/observability ranks and equilibrium sensitivity. Continuation reports include branch tangents and qualified special-point classifications. Jacobian reports contain both forward automatic derivatives and centered differences. The same calls support the explicit CLI transport. Model-file terminal events return the stored trajectory with its one-based flag in `sol.event`.
+
+The existing MCP `linearize` and `continuation` tools accept `backend="rust"`. Rust linearization accepts a single parameter input. Rust continuation accepts one equilibrium-branch parameter and numeric settings `ds`, `nmax` and `tol`. Both record the selected transport, source hash, CSV and replayable Python. The default C tools continue to expose full AUTO workflows. [Cross-transport and MCP replay check](check_science.py)
+
 Use the optional JSON argument `"backend": "rust"` with `describe_model`, `simulate` and `equilibria`. The existing default is `"c"`. The server keys cached models by source and backend, restores overrides between calls, and includes the backend selection in generated Python. Simulation produces a CSV plus the numerical diagnostics. Selection errors and unsupported source are reported directly.
 
 ## Desktop experiment

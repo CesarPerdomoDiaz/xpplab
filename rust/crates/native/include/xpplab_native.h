@@ -17,7 +17,8 @@ uint64_t xpr_model_resources(const uint8_t *source,size_t length,uint32_t mode,c
    declared parameters and ICs, and may be run exactly once. */
 uint64_t xpr_prepare(uint64_t model);
 /* Options are UTF-8 NUL-separated flag/value tokens, <=32 KiB. Operation
-   IDs: 1 RHS, 2 integrate, 3 equilibrium. No foreign buffer is retained. */
+   IDs: 1 RHS, 2 integrate, 3 equilibrium, 4 linearization, 5 equilibrium
+   branch report, 6 automatic and finite-difference Jacobians. */
 int32_t xpr_call(uint64_t request, uint32_t operation, const uint8_t *options, size_t length);
 int32_t xpr_cancel(uint64_t request);
 /* 0 success, 1 valid partial trajectory, -1 diagnostic, -2 stale/wrong/pending. */

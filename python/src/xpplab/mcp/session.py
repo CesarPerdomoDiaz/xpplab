@@ -926,12 +926,32 @@ class Session:
                      from_label: int | None = None, action: str | None = None,
                      second_parameter: str | None = None,
                      values: dict | None = None, parameter_set: str | None = None,
-                     settings: dict | None = None, reset: bool = False) -> dict:
+                     settings: dict | None = None, reset: bool = False, backend="c") -> dict:
         """AUTO: follow steady states in a parameter, or continue from a
         labelled point of the diagram (periodic orbits from a Hopf point,
         two-parameter curves, branch switching)."""
-        entry, notes = self._entry(model)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
+        if backend == "rust":
+            opts = {k.lower(): v for k, v in (settings or {}).items()}
+            if not parameter or from_label is not None or action or second_parameter or reset:
+                raise ToolError("Rust continuation accepts an equilibrium branch from a model parameter")
+            if opts.keys() - {"ds", "nmax", "tol"}:
+                raise ToolError("Rust continuation settings are ds, nmax and tol")
+            ds, count, tol = opts.get("ds", .05), opts.get("nmax", 40), opts.get("tol", 1e-10)
+            if count != int(count) or not 1 <= count <= 512:
+                raise ToolError("Rust nmax must be an integer from 1 to 512")
+            with self._using(entry, values, parameter_set):
+                result = m.branch_report(parameter, ds, int(count), tol=tol)
+            columns = {"parameter": [p["parameter"] for p in result["points"]]}
+            for i, name in enumerate(m.variables):
+                columns["state_"+name] = [p["state"][i] for p in result["points"]]
+            result.update(model=entry.name, csv=self._write_csv(entry, "rust-branch", columns),
+                          python=self._snippet(entry, values, parameter_set,
+                              f"report = m.branch_report({parameter!r}, {ds!r}, {int(count)}, tol={tol!r})"))
+            if notes:
+                result["notes"] = notes
+            return result
         auto = m.auto
         if reset:
             auto.reset()
@@ -1470,10 +1490,29 @@ class Session:
     @_guarded
     def linearize(self, model: str, inputs: list[str] | None = None,
                   at: dict | None = None, values: dict | None = None,
-                  parameter_set: str | None = None) -> dict:
+                  parameter_set: str | None = None, backend="c") -> dict:
         """The linear system dx = A dx + B du at an equilibrium (or at ``at``),
         its eigenvalues and its controllability."""
-        entry, notes = self._entry(model)
+        entry, notes = self._entry(model, backend=backend)
+        if backend == "rust":
+            if not inputs or len(inputs) != 1:
+                raise ToolError("Rust linearization requires one parameter in inputs")
+            m = entry.model
+            with self._using(entry, values, parameter_set):
+                point = dict(m.equilibrium().values) if at is None else dict(at)
+                report = m.linearization_report(inputs[0], at=point)
+            report.update(model=entry.name, inputs=inputs, point=point, A=report["a"],
+                          B=[[v] for v in report["b"]], rank=report["controllability_rank"],
+                          controllable=report["controllability_rank"] == len(m.variables),
+                          eigenvalues=[mode["value"] for mode in report["modes"]],
+                          python=self._snippet(entry, values, parameter_set,
+                              f"report = m.linearization_report({inputs[0]!r}, at={point!r})"))
+            cols = {"A_"+name: [row[j] for row in report["a"]] for j,name in enumerate(m.variables)}
+            cols["B_"+inputs[0]] = report["b"]
+            report["csv"] = self._write_csv(entry, "rust-linearize", cols)
+            if notes:
+                report["notes"] = notes
+            return report
         with self._using(entry, values, parameter_set):
             lin, code, warns = self._lin(entry, inputs, at, need_inputs=False)
         out = self._lin_head(entry, lin)

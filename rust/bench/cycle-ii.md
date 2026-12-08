@@ -26,6 +26,24 @@ Each sweep evaluated 16 reaction–diffusion parameter values with 4,096 steps a
 
 At eight workers the sum of private resident bytes, sampled **after** the timed work, was 22.26 MiB for C and 0.57 MiB for Rust. These are post-run observations of still-live workers. The raw report also records total RSS, nonprivate resident bytes and individual process peak estimates. Shared pages may appear in multiple C processes' RSS. No simultaneous private peak was measured. Thread creation is included in the Rust sweep timing. The production-style CLI assigns the next available case to an idle worker and returns results in input order. The scaling harness uses equal-size chunks on a uniform grid. Forty repeated submissions of four small experiments each took 10.18 ms median with freshly created threads and 0.91 ms with threads kept alive. With 2,048 integration steps per experiment the medians were 38.02 and 27.80 ms. Both paths used identical work queues and returned identical ordered digests. These observations justify evaluating a persistent client for interactive studies. The measured CLI currently uses scoped workers per submission. [Seven-run worker-pool observations](windows-pool.json) · [Benchmark](../crates/core/examples/study_pool.rs) [Raw scaling series](windows-cycle-ii.json)
 
+## Repeat with an archived revision
+
+The second series rebuilt the Rust CLI and both benchmark programs from a Git archive of `29a336f48430e81380dfdc721246eea5b18aee74`. The C binaries were the same as in the first series. The 301-row controls and all 16 full sweep digests reproduced. Each reported value below is a median ± median absolute deviation across five new timings. [Raw repeat with source revisions and executable hashes](windows-cycle-ii-repeat.json)
+
+| 32-state integration, ms | Interpreted C | Compiled C evaluator | Rust |
+| --- | ---: | ---: | ---: |
+| Reaction–diffusion | 2.432 ± 0.172 | 0.361 ± 0.012 | 1.264 ± 0.039 |
+| Forced user-function chain | 4.065 ± 0.247 | 0.659 ± 0.063 | 2.683 ± 0.019 |
+
+| Sweep workers | Interpreted C, ms | Rust, ms |
+| ---: | ---: | ---: |
+| 1 | 421.00 ± 5.43 | 383.76 ± 10.58 |
+| 2 | 218.65 ± 4.17 | 204.65 ± 1.13 |
+| 4 | 124.67 ± 1.88 | 137.21 ± 5.85 |
+| 8 | 88.69 ± 2.92 | 88.60 ± 5.03 |
+
+Both series placed compiled C first on each standalone integration. The parallel comparison varied between series. In the repeat C finished sooner at four workers, and at eight workers the difference between medians was smaller than either sample's dispersion.
+
 ## Reproduction
 
 From the repository root, build the existing C reference, the compiled-evaluator probe and the Rust examples. On Windows, use UCRT64 GCC, add the executable suffix and select the DLL. Python needs NumPy and psutil. Use Rust 1.90.0.

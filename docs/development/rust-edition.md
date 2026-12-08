@@ -61,7 +61,7 @@ Median time per 32-state simulation on the same eight-core Ryzen 7 8840HS was me
 | Reaction–diffusion, 300 RK4 steps | 2.79 ms | 0.48 ms | 1.88 ms |
 | Forced chain with a user function, 300 RK4 steps | 5.13 ms | 1.40 ms | 3.88 ms |
 
-The compiled evaluator was fastest on both eligible models. For a 16-case reaction–diffusion sweep, eight prepared C processes took 112 ms and eight Rust threads took 95 ms. Each trajectory had 4,097 observations. The serial medians were 502 and 380 ms. These timings include the particular solver, evaluator and data representations. [Hardware, dispersion, private memory and raw measurements](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/bench/cycle-ii.md)
+The compiled evaluator was fastest on both eligible models in two separately built series. On a 16-case reaction–diffusion sweep with 4,097 observations per trajectory, the first series took 112 ms for eight prepared C processes and 95 ms for eight Rust threads. A repeat from an archived Git revision took 88.7 ms and 88.6 ms respectively. The repeat's four-worker medians favored C. The serial medians favored Rust in both series. These timings include the particular solver, evaluator and data representations. [Hardware, dispersion, private memory and raw measurements](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/bench/cycle-ii.md)
 
 ## What the first benchmarks measured
 

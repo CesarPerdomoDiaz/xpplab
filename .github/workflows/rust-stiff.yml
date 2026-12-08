@@ -1,0 +1,43 @@
+name: Optional Diffsol BDF qualification
+on:
+  pull_request:
+    paths: ["rust/qualification/stiff/**", "rust/crates/core/**", ".github/workflows/rust-stiff.yml"]
+  push:
+    paths: ["rust/qualification/stiff/**", "rust/crates/core/**", ".github/workflows/rust-stiff.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.90.0 --profile minimal
+      - run: cargo +1.90.0 test --release --locked --manifest-path rust/qualification/stiff/Cargo.toml -- --nocapture
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.90.0 --profile minimal --target wasm32-unknown-unknown
+      - run: cargo +1.90.0 build --lib --release --locked --target wasm32-unknown-unknown --manifest-path rust/qualification/stiff/Cargo.toml
+      - run: npm install --prefix "$RUNNER_TEMP/stiff-browser" playwright@1.58.0
+      - run: '"$RUNNER_TEMP/stiff-browser/node_modules/.bin/playwright" install --with-deps chromium firefox'
+      - name: Run numerical controls in Chromium and Firefox
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/stiff-browser/node_modules/playwright"
+          for browser in chromium firefox; do
+            BROWSER_ENGINE="$browser" node rust/qualification/stiff/browser.mjs \
+              rust/qualification/stiff/target/wasm32-unknown-unknown/release/xpplab_diffsol_probe.wasm \
+              > "stiff-$browser.json"
+            cat "stiff-$browser.json"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stiff-browser-qualification
+          path: stiff-*.json

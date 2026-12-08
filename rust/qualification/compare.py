@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from original_sources import original_sources
+from original_sources import cycle_iv_results, original_sources
 
 import numpy as np
 
@@ -189,6 +189,7 @@ def shipped(rust, engine, tmp):
     }
     results = {}
     original = original_sources()
+    qualified = {ROOT / r["path"] for r in cycle_iv_results()["sources"] if "short_grid" in r}
     for folder, baseline in roots.items():
         cases = {}
         files = sorted(p for p in original if p.parent == ROOT / folder)
@@ -213,7 +214,7 @@ def shipped(rust, engine, tmp):
                                             binary32_identical=True, max_abs_vs_C_stored=max(replay["max_time_abs"],replay["max_state_aux_abs"]))
             except Exception as exc:
                 raise RuntimeError(f"short-run qualification failed for {folder}/{path.name}") from exc
-        missing = set(baseline.split()) - cases.keys()
+        missing = {p.stem for p in qualified if p.parent == ROOT / folder} - cases.keys()
         require(not missing, f"{folder} lost qualified models: {sorted(missing)}")
         results[folder] = dict(total=len(files), refused=len(files)-len(cases), qualified=cases)
     return results

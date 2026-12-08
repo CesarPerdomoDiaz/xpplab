@@ -85,6 +85,41 @@ jobs:
           env = dict(os.environ, XPPLAB_RUST_ENGINE=str(engine), XPPLAB_RUST_WORKER=str(root/"build/worker"/("xpplab-rust-worker"+ext)))
           subprocess.run(["cargo", "test", "--workspace", "--locked", "--offline", "--", "--include-ignored"], cwd=root/"rust", env=env, check=True)
           subprocess.run([sys.executable, "rust/qualification/compare.py", "--engine", engine, "--rust", root/"rust/target/release"/("xpplab-rs"+ext), "--shipped"], check=True)
+      - if: runner.os == 'Windows'
+        uses: actions/checkout@v7
+        with:
+          path: build/flag-observer-source
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        name: Instrument a separate copy of the historical C flag evaluator
+        run: python rust/qualification/instrument_flags.py build/flag-observer-source
+      - if: runner.os == 'Windows'
+        name: Build the passive C observer with the reference compiler
+        shell: msys2 {0}
+        run: |
+          cmake -S build/flag-observer-source -B build/flag-observer -G Ninja -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
+          cmake --build build/flag-observer --target xppe --parallel 3
+      - if: runner.os == 'Windows'
+        name: Replay full original trajectories and compare every historical reset
+        working-directory: rust
+        run: |
+          rustup toolchain install 1.90.0-x86_64-pc-windows-gnu --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.90.0-x86_64-pc-windows-gnu build --release --locked --offline --bin xpplab-rs --example event_trace --target-dir ../build/historical-rust
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $engine = (Resolve-Path ../build/c/engine/libxppe.dll).Path
+          $observer = (Resolve-Path ../build/flag-observer/engine/libxppe.dll).Path
+          python qualification/source_corpus.py --rust ../build/historical-rust/release/xpplab-rs.exe --engine $engine --output ../build/cycle4-corpus.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python qualification/cycle4_events.py --trace ../build/historical-rust/release/examples/event_trace.exe --engine $engine --observer $observer --output ../build/cycle4-events.json
+      - if: runner.os == 'Windows' && !cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: experimental-rust-full-trajectories-and-events
+          path: |
+            build/cycle4-corpus.json
+            build/cycle4-events.json
+          if-no-files-found: warn
       - if: runner.os == 'Linux'
         name: Reproduce long trajectories, continuation, stochastic events and adaptive convergence
         shell: bash

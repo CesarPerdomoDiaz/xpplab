@@ -16,7 +16,7 @@ import numpy as np
 
 from compare import ROOT, sha, xpplab
 from language_inventory import FOLDERS, examine
-from original_sources import original_sources
+from original_sources import cycle_iv_results, original_sources
 
 
 def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, historical=False):
@@ -105,11 +105,35 @@ def one(rust, engine, path):
     return result
 
 
+def verify_qualified_runs(previous, current):
+    """Preserve each qualified trajectory, including the two bound-stopped prefixes."""
+    actual = {r["path"]: r for r in current}
+    for baseline in previous:
+        if "short_grid" not in baseline:
+            continue
+        path = baseline["path"]
+        record = actual.get(path, {})
+        if record.get("source_sha256") != baseline["source_sha256"]:
+            raise RuntimeError(f"{path}: missing or changed qualified source")
+        for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings"):
+            expected = baseline.get(key, {})
+            if not expected.get("binary32_equal"):
+                continue
+            result = record.get(key, {})
+            if (not result.get("binary32_equal") or result.get("statuses") != expected["statuses"]
+                    or result.get("rows") != expected["rows"]):
+                raise RuntimeError(f"{path}: {key} no longer reproduces the qualified trajectory")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ["rust", "engine", "output", "one"]:
         parser.add_argument("--"+key, type=Path, required=key in ("rust", "engine"))
     args = parser.parse_args()
+    archives = {Path(__file__).with_name(f"cycle-{cycle}-source-corpus.json").resolve()
+                for cycle in ("iii", "iv")}
+    if args.output and args.output.resolve() in archives:
+        parser.error("choose a new output file to preserve the archived corpus receipts")
     if args.one:
         args.output.write_text(json.dumps(one(args.rust, args.engine, args.one), allow_nan=False), encoding="utf-8")
         return
@@ -146,18 +170,9 @@ def main():
     if any("worker_error" in rec or rec.get("short_grid",{}).get("classification","completed-binary32-equal")
            != "completed-binary32-equal" for rec in all_records):
         raise RuntimeError("a corpus worker or short-grid reference check failed; see report")
-    retained = {r["path"] for r in original.values() if "short_grid" in r}
-    accepted = {r["path"] for r in records if "short_grid" in r}
-    if retained-accepted:
-        raise RuntimeError(f"lost original short-grid regressions: {sorted(retained-accepted)}")
-    for rec in records:
-        keys = ("source_defaults", "full_duration_with_capacity", "historical_crossings")
-        previous = original[ROOT / rec["path"]]
-        for key in keys:
-            prior = previous.get(key, {}).get("classification")
-            if (prior == "completed-binary32-equal" or key in rec and key != "source_defaults") and (
-                    rec.get(key, {}).get("classification") != "completed-binary32-equal"):
-                raise RuntimeError(f'{rec["path"]}: {key} regression')
+    baseline = cycle_iv_results()
+    verify_qualified_runs(baseline["sources"], records)
+    verify_qualified_runs(baseline["contributed_sources"], receipt["contributed_sources"])
 
 
 if __name__ == "__main__":

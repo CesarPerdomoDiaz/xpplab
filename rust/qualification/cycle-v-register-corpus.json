@@ -1,5 +1,5 @@
 {
-  "cli_sha256": "619ea58fc67907ed73ace384d79f76f0ec5a6b68664b5ff3a702cac599f4ea6d",
+  "cli_sha256": "49476cf24f50d28e034fa4384729335f1f7144836fb5fe3baceb80b86aca7113",
   "previous_cli_sha256": "158d4103c434fff0e52bdcf6ab69cdf2822334ff8e4e09ed27faeb2be3169f72",
   "equal_originals": 106,
   "previous_register_equal": 92,
@@ -328,17 +328,20 @@
     {
       "path": "engine/xppaut/ode/dae.ode",
       "source_sha256": "a285d9186d8c7c1d67211efadcd6b82e720c10036b402b1a3ac924b8de0a0be3",
-      "status": "source refused"
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
     },
     {
       "path": "engine/xppaut/ode/dae_ex1.ode",
       "source_sha256": "d5d29f9f74f2c421a0781d12a50fd98d6756f4ace0ab3374efafc5b3678c6f4d",
-      "status": "source refused"
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
     },
     {
       "path": "engine/xppaut/ode/dae_ex2.ode",
       "source_sha256": "f7917f932252cdf8f47840d22496bf881f252ada5c1a7219db780f5360aed64a",
-      "status": "source refused"
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
     },
     {
       "path": "engine/xppaut/ode/dae_ex3.ode",
@@ -881,7 +884,8 @@
     {
       "path": "engine/xppaut/ode/pend-cart1.ode",
       "source_sha256": "103ba049db1584b14c3bafd344e603e2b20df22ff6e2e385252099dd4e043f4a",
-      "status": "source refused"
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
     },
     {
       "path": "engine/xppaut/ode/pend.ode",

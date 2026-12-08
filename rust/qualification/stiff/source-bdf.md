@@ -41,6 +41,8 @@ A parsed 512-state diffusion model with two known eigenmodes produced exactly 1,
 
 The isolated lock contains 150 packages. Cargo-audit 0.23.0 checked all targets against 1,629 advisories with no ignores and found zero known vulnerabilities and one maintenance warning. The sparse numerical stack still depends on the archived build-time macro `paste` 1.0.15. RustSec lists no patched version. Keep this backend explicitly selectable while dependency replacement and qualification on additional production models remain open. The primary Rust workspace retains its existing dependency graph. [Database revision](https://github.com/RustSec/advisory-db/commit/35cac1c5054654c38bccc4e77818412dd03f1f3d) · [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2024-0436.html)
 
+Cycle V also checked the resolved dependency path with `cargo tree --locked --offline --manifest-path rust/qualification/stiff/Cargo.toml -i paste`. The workspace already disables Diffsol’s default features and selects `nalgebra`. The locked native sparse backend still pulls in Faer, GEMM and its `paste` procedural macro. Dense integration uses Nalgebra LU and the qualified sparse path uses Faer sparse LU. The advisory lists a maintained macro fork among possible alternatives. Switching the transitive dependency would require compatible dependency changes and requalification of the sparse controls. The published advisory classifies this as unmaintained and lists no patched version. [RustSec record](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) · [Component manifest](Cargo.toml)
+
 ```sh
 python rust/qualification/stiff/qualify_source.py \
   --bdf rust/qualification/stiff/target/release/xpplab-bdf \

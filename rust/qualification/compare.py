@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from original_sources import original_sources
 
 import numpy as np
 
@@ -187,9 +188,10 @@ def shipped(rust, engine, tmp):
         "engine/xppaut/tstauto": "ab bob brper frcp lamom lamom2 lo pen phs2 phsmod phssimp pp2 simplefold tsthom wcbiwave",
     }
     results = {}
+    original = original_sources()
     for folder, baseline in roots.items():
         cases = {}
-        files = sorted((ROOT / folder).glob("*.ode"))
+        files = sorted(p for p in original if p.parent == ROOT / folder)
         for path in files:
             proc = subprocess.run([rust, "inspect", path], capture_output=True, text=True, timeout=60)
             if proc.returncode:

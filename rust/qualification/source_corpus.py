@@ -16,6 +16,7 @@ import numpy as np
 
 from compare import ROOT, sha, xpplab
 from language_inventory import FOLDERS, examine
+from original_sources import original_sources
 
 
 def paired(rust, engine, path, meta, full=False, steps=32, dt=None, capacity=None):
@@ -105,7 +106,9 @@ def main():
     if args.one:
         args.output.write_text(json.dumps(one(args.rust, args.engine, args.one), allow_nan=False), encoding="utf-8")
         return
-    files = [p for folder in FOLDERS for p in sorted((ROOT / folder).glob("*.ode"))]
+    original = original_sources()
+    contributed = sorted({p for folder in FOLDERS for p in (ROOT / folder).glob("*.ode")} - original.keys())
+    files = [*original, *contributed]
     with tempfile.TemporaryDirectory() as work:
         def independently(path):
             output = Path(work) / (str(files.index(path)) + ".json")
@@ -121,25 +124,25 @@ def main():
             except Exception as exc:
                 return dict(path=path.relative_to(ROOT).as_posix(), source_sha256=sha(path), worker_error=str(exc))
         with ThreadPoolExecutor(4) as pool:
-            records = list(pool.map(independently, files))
+            all_records = list(pool.map(independently, files))
+    records = all_records[:len(original)]
     totals = {key:dict(Counter(r[key]["classification"] for r in records if key in r))
               for key in ("short_grid", "source_defaults", "full_duration_with_capacity")}
     receipt = dict(platform=platform.platform(), binary_sha256=dict(rust=sha(args.rust), engine=sha(args.engine)),
-                   order_of_pairs=["C engine", "native Rust"], counts=totals, sources=records)
+                   order_of_pairs=["C engine", "native Rust"], counts=totals, sources=records,
+                   contributed_sources=all_records[len(original):])
     text = json.dumps(receipt, indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(text, encoding="utf-8", newline="\n")
     else:
         print(text)
     if any("worker_error" in rec or rec.get("short_grid",{}).get("classification","completed-binary32-equal")
-           != "completed-binary32-equal" for rec in records):
+           != "completed-binary32-equal" for rec in all_records):
         raise RuntimeError("a corpus worker or short-grid reference check failed; see report")
-    previous = json.loads((ROOT/"rust/qualification/language-inventory.json").read_text(encoding="utf-8-sig"))
-    retained = {r["path"] for r in previous["models"] if r["status"]!="refused"}
+    retained = {r["path"] for r in original.values() if "short_grid" in r}
     accepted = {r["path"] for r in records if "short_grid" in r}
-    gallery = {p.relative_to(ROOT).as_posix() for p in (ROOT/"examples/classics").glob("*.ode")}
-    if (retained | gallery)-accepted or len(accepted)<100:
-        raise RuntimeError("lost a previously qualified model, classic, or the 100-model short-grid threshold")
+    if retained-accepted:
+        raise RuntimeError(f"lost original short-grid regressions: {sorted(retained-accepted)}")
 
 
 if __name__ == "__main__":

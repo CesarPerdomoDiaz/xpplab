@@ -506,19 +506,46 @@ pub(crate) fn compile(
     arguments: &[String],
 ) -> Result<Vec<Op>, Error> {
     let tokens = tokenize(text)?;
+    // Both historical neural-wave models declare 1/(1+exp(u)) as a
+    // function. Recognize the complete expression, leaving all other
+    // intermediate overflow and domain checks in place.
+    let logistic = inverse_logistic_argument(&tokens);
+    let body = logistic.unwrap_or(&tokens);
     let mut compiler = Compiler {
         symbols,
         arguments,
-        tokens: &tokens,
+        tokens: body,
         position: 0,
         program: Vec::new(),
         index: None,
     };
-    compiler.expression(0, 0, true)?;
-    if compiler.position != tokens.len() {
+    compiler.expression(0, if logistic.is_some() { 2 } else { 0 }, true)?;
+    if compiler.position != body.len() {
         return Err(Error::new("unexpected trailing tokens in expression"));
     }
+    if logistic.is_some() {
+        compiler.program.push(Op::Smooth(Smooth::InverseLogistic));
+    }
     Ok(fold_literals(compiler.program))
+}
+
+fn inverse_logistic_argument<'a, 's>(tokens: &'a [Token<'s>]) -> Option<&'a [Token<'s>]> {
+    use Token::{Name, Number, Symbol};
+    let [Number(1.0), Symbol(b'/'), Symbol(b'('), Number(1.0), Symbol(b'+'), Name("exp"), Symbol(b'('), body @ .., Symbol(b')'), Symbol(b')')] =
+        tokens
+    else {
+        return None;
+    };
+    // An earlier close belongs to exp, e.g. 1/(1+exp(x)+sin(y)).
+    let mut depth = 0usize;
+    for token in body {
+        match token {
+            Symbol(b'(') => depth += 1,
+            Symbol(b')') => depth = depth.checked_sub(1)?,
+            _ => (),
+        }
+    }
+    (depth == 0 && !body.is_empty()).then_some(body)
 }
 
 fn fold_literals(program: Vec<Op>) -> Vec<Op> {

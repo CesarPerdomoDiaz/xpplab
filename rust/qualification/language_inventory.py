@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from original_sources import original_sources
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,9 +136,10 @@ def main():
     rows = []
     counts = {key: Counter() for key in ["previous", "current"]}
     transitions = Counter()
+    original = original_sources()
     for folder in FOLDERS:
         qualified = evidence["shipped_short_runs"][folder]["qualified"]
-        for path in sorted((ROOT/folder).glob("*.ode")):
+        for path in sorted(p for p in original if p.parent == ROOT/folder):
             source = path.read_bytes()
             lines = source.decode("utf-8", errors="replace").splitlines()
             before, after = [examine(cli,path,lines) for cli in (previous,current)]

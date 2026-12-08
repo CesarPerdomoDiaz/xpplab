@@ -6,6 +6,28 @@ fn exp(src: &str) -> Experiment {
 }
 
 #[test]
+fn finite_sigmoid_tails_preserve_ordinary_evaluation_and_domain_errors() {
+    let m = exp("f(u)=1/(1+exp(u))\nx'=f(x)\ndone");
+    for x in [-800., -40., -1., 0., 1., 40., 708.] {
+        assert_eq!(m.rhs(0., &[x]).unwrap()[0], 1. / (1. + x.exp()));
+    }
+    for x in [710_f64, 720., 740., 800.] {
+        assert_eq!(m.rhs(0., &[x]).unwrap()[0], (-x).exp());
+        let j = xpplab_core::analysis::dual::jacobian(&m, 0., &[x]).unwrap();
+        assert_eq!(j[0][0], -(-x).exp());
+    }
+    let j = xpplab_core::analysis::dual::jacobian(&m, 0., &[-40.]).unwrap();
+    assert!(j[0][0] < 0.);
+    for source in [
+        "x'=exp(x)",
+        "x'=1/(1+exp(x)+sin(x))",
+        "x'=1/(1+exp(sqrt(-1)))",
+    ] {
+        assert!(exp(&format!("{source}\ndone")).rhs(0., &[800.]).is_err());
+    }
+}
+
+#[test]
 fn fixed_dependencies_and_auxiliary_observations_follow_the_current_stage() {
     let m = Model::parse(
         "par gain=2\nq=gain*x+t\nr=q+1\nx'=r\naux second=2*r\naux first=q\ninit x=1\ndone",

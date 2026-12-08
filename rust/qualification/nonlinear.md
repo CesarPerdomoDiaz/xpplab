@@ -1,6 +1,8 @@
 # Full finite-time spectra and first-order phase reduction
 
-The native Rust analysis API and CLI compute full finite-time Lyapunov spectra for smooth flows and discrete maps with one through eight states. A separate adjoint calculation finds the infinitesimal phase response on a resolved attracting periodic orbit. Both use the same forward-mode state Jacobians as native shooting.
+The native Rust API, CLI and application compute full finite-time Lyapunov spectra for smooth flows and discrete maps with one through 32 states. The one-to-eight-state comparisons below document the Cycle IV baseline. The larger frame uses signed Householder reflectors and reports the maximum orthogonality error and second-half rates. A triangular twelve-state map with a known neutral exponent checks the larger path. [Tangent-frame controls](../crates/core/tests/large_spectrum.rs)
+
+For planar attracting cycles the shared report interface also computes phase response, first-order isostable covectors, right Floquet functions, finite-return isochron arms, and post-impulse recovery. The interpolated phase drift supplies both its classified zeros and the reduced integration field. Tests cover tangent and closely spaced zeros in one interpolation interval, the periodic seam, exact locking continua, detuning and coupling down to subnormal magnitudes. [Implementation](../crates/core/src/analysis/periodic/phase) · [Independent full-system recovery comparisons](cycle-v-phase-amplitude.json)
 
 ## Reproduce
 

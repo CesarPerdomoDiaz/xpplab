@@ -144,6 +144,7 @@ jobs:
           cli="$PWD/rust/target/release/xpplab-rs"
           python rust/qualification/periodic.py --cli "$cli" --out build/cycle4-periodic.json
           python rust/qualification/nonlinear.py --periodic build/cycle4-periodic.json --cli "$cli" --out build/cycle4-nonlinear.json
+          python rust/qualification/periodic_mesh.py --cli "$cli" --engine "$XPPLAB_ENGINE" --out build/cycle5-periodic-mesh.json
           python rust/qualification/goodwin_study.py --rust "$cli" --output build/cycle4-goodwin.json
           python rust/qualification/control_sections.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle4-control-sections.json
           python rust/qualification/formula_tables.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle4-tables.json
@@ -201,6 +202,7 @@ jobs:
             build/cycle3-studies.json
             build/cycle4-periodic.json
             build/cycle4-nonlinear.json
+            build/cycle5-periodic-mesh.json
             build/cycle4-goodwin.json
             build/cycle4-control-sections.json
             build/cycle4-tables.json

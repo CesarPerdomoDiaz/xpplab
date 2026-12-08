@@ -39,6 +39,12 @@ jobs:
           subprocess.run([sys.executable, "-I", "rust/python/check_native.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_science.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_cycle_iv.py"], check=True)
+          import tempfile
+          with tempfile.TemporaryDirectory() as directory:
+              subprocess.run([sys.executable, "-I", "-c",
+                  "import doctest, xpplab as xs, xpplab.source as source; "
+                  "assert doctest.testmod(source, extraglobs={'xs':xs}).failed == 0"],
+                  cwd=directory, check=True)
       - if: runner.os == 'Windows'
         name: Build the native desktop and batch programs
         shell: msys2 {0}

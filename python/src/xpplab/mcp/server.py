@@ -194,7 +194,13 @@ def create_server(session: Optional[Session] = None):
             points: Annotated[int, Field(description=(
                 "Also return this many evenly spaced samples of each column "
                 "inline (0 = none, at most 2000). The CSV always has every point."))] = 0,
-            backend: Backend = "c", storage: Optional[str] = None, event_mode: Optional[str] = None,
+            backend: Backend = "c",
+            storage: Annotated[Optional[Literal["bounded", "grow"]], Field(description=(
+                "Rust observation storage. Bounded uses MAXSTOR. Grow reserves the output grid up to the "
+                "experiment's memory limit and conflicts with an explicit MAXSTOR."))] = None,
+            event_mode: Annotated[Optional[Literal["refined", "xppaut8"]], Field(description=(
+                "Rust hybrid event location. Refined uses RK4 bracketing or DOPRI5 dense output. "
+                "Xppaut8 reproduces historical forward RK4 endpoint-secant resets."))] = None,
     ) -> str:
         """Integrate with the selected C or experimental Rust backend. Returns min, max,
         mean and final value of each column, what the run does in the end
@@ -387,7 +393,9 @@ def create_server(session: Optional[Session] = None):
                 "Variable whose crossings measure the period (default: the first)."))] = None,
             period: Annotated[Optional[float], Field(description=(
                 "The C period or an initial period guess for Rust shooting."))] = None,
-            backend: Backend = "c", grid: int = 256, tol: float = 1e-9,
+            backend: Backend = "c",
+            grid: Annotated[int, Field(description="Number of RK4 intervals per orbit for Rust shooting.")] = 256,
+            tol: Annotated[float, Field(gt=0, description="Convergence tolerance for the Rust periodic shooting residual.")] = 1e-9,
     ) -> str:
         """Find one period of a stable limit cycle by simulation: the period,
         the range of each variable on the cycle, and the CSV of one period. Rust

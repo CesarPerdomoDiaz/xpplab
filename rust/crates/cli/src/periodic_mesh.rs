@@ -88,9 +88,9 @@ pub(super) fn execute(cmd: &str, mut raw: impl Iterator<Item = OsString>) -> Cli
         tolerance: opt.tolerance.unwrap_or(base.tolerance),
         max_iterations: iterations.unwrap_or(base.max_iterations),
     };
-    let json = cancellable(opt.cancel_file.as_deref(), |token| {
+    let (json, solution) = cancellable(opt.cancel_file.as_deref(), |token| {
         if cmd == "periodic-collocation" {
-            periodic_report::collocation(
+            periodic_report::collocation_result(
                 &exp,
                 &hash,
                 period,
@@ -100,7 +100,7 @@ pub(super) fn execute(cmd: &str, mut raw: impl Iterator<Item = OsString>) -> Cli
                 token,
             )
         } else {
-            periodic_report::multiple(
+            periodic_report::multiple_result(
                 &exp,
                 &hash,
                 period,
@@ -112,7 +112,6 @@ pub(super) fn execute(cmd: &str, mut raw: impl Iterator<Item = OsString>) -> Cli
         }
         .map_err(|e| e.to_string())
     })?;
-    let complete = json.contains(r#""termination":"completed""#);
     println!("{json}");
-    Ok(complete)
+    Ok(solution.termination == "completed")
 }

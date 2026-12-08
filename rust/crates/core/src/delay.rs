@@ -1,7 +1,7 @@
 //! Experimental method of steps for a single constant retarded delay.
 //! All callbacks receive physical stage time. The lag must cover a full step.
-pub use crate::source_dynamics::checkpoint::{DelayProgress, DelaySession, MAX_CHECKPOINT_BYTES};
 use crate::simulation::grid_intervals;
+pub use crate::source_dynamics::checkpoint::{DelayProgress, DelaySession, MAX_CHECKPOINT_BYTES};
 use crate::{Error, Method, RunOutcome, Settings, Termination, Trajectory};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

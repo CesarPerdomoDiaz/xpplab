@@ -85,7 +85,11 @@ pub(super) fn prefix(
         .join(",");
     format!(
         r#""schema_version":1,"backend":"rust","output_precision":"binary64","rhs_evaluator":"{}","source_sha256":{},"dependencies":{{{dependencies}}},"states":{},"parameters":{},"parameter_values":{},"initial":{},"period_guess":{period},"grid":{},"segments":{segments},"tolerance":{},"max_iterations":{},"node_seed":{}"#,
-        if m.register_stats().is_some() {"register"} else {"stack"},
+        if m.register_stats().is_some() {
+            "register"
+        } else {
+            "stack"
+        },
         quote(hash),
         array(m.states(), |s| quote(s)),
         array(m.parameters(), |s| quote(s)),

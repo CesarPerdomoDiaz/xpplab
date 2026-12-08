@@ -335,15 +335,19 @@ pub(crate) fn parse(
     }
     let mut expansion = Expansion::default();
     expansion.add(source, "", load)?;
-    Model::parse_expanded(&expansion.text, source, expansion.tables, expansion.dependencies).map_err(
-        |mut error| {
-            if let Some((origin, line)) = error.line.and_then(|n| expansion.origins.get(n - 1)) {
-                error.line = Some(*line);
-                if !origin.is_empty() {
-                    error.message = format!("in {origin}: {}", error.message);
-                }
-            }
-            error
-        },
+    Model::parse_expanded(
+        &expansion.text,
+        source,
+        expansion.tables,
+        expansion.dependencies,
     )
+    .map_err(|mut error| {
+        if let Some((origin, line)) = error.line.and_then(|n| expansion.origins.get(n - 1)) {
+            error.line = Some(*line);
+            if !origin.is_empty() {
+                error.message = format!("in {origin}: {}", error.message);
+            }
+        }
+        error
+    })
 }

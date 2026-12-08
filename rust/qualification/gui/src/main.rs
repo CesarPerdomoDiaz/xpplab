@@ -150,7 +150,28 @@ impl eframe::App for Plotter {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let mut args = env::args().skip(1);
-    if std::env::args().nth(1).as_deref() == Some("--model") {
+    let first = std::env::args().nth(1);
+    if first.is_none() || first.as_deref() == Some("--check-startup") {
+        let path = std::env::current_exe()?.with_file_name("limit-cycle.ode");
+        let mut launch = vec![path.to_string_lossy().into_owned()];
+        if first.is_some() {
+            args.next();
+            launch.push("--check-analysis".into());
+            launch.push(
+                args.next()
+                    .ok_or("provide an output directory for the startup check")?,
+            );
+        }
+        return model_app::launch(launch.into_iter(), started);
+    }
+    if first.as_deref().is_some_and(|p| {
+        std::path::Path::new(p)
+            .extension()
+            .is_some_and(|v| v.eq_ignore_ascii_case("ode"))
+    }) {
+        return model_app::launch(args, started);
+    }
+    if first.as_deref() == Some("--model") {
         args.next();
         return model_app::launch(args, started);
     }

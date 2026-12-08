@@ -136,6 +136,10 @@ form.addEventListener("input", () => {
     finish("Ready.");
 });
 const descriptors = {
+    method:["Mesh method","collocation"],ds:["Arclength step","0.05"],
+    kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
+    x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
+    delta:["State perturbation","0.01,0"], index:["Cycle sample","0"], phases:["Phase curves","4"], reach:["Maximum section distance","0.1"],periods:["Return periods","3"],
     duration:["Measurement duration","10"], interval:["QR interval","1"], transient:["Transient duration","0"],
     dt:["Integration step","0.01"], period:["Period","6.28"], grid:["Mesh intervals","256"], tol:["Tolerance","1e-9"],
     matrix:["Coupling matrix (rows separated by ;)","1,0;0,1"], lags:["Lag samples","64"],
@@ -148,6 +152,9 @@ const descriptors = {
     nodes:["Seed nodes (optional)",""]
 };
 const fields = {
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol"],
+    study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
+    "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
     "phase-interaction":["period","grid","tol","matrix","lags","strength","detuning"],
     "phase-drift":["odd","period","strength","detuning","phase","times"], hopf:["vary"],
@@ -168,7 +175,8 @@ function showAnalysis() {
         const label=document.createElement("label"), input=document.createElement("input");
         label.textContent=descriptors[key][0];
         input.id="science-"+key;
-        input.value=kind==="periodic-collocation" && key==="segments" ? "16" : descriptors[key][1];
+        if(kind==="mesh-branch" && key==="steps") label.textContent="Branch points";
+        input.value=["isochrons","mesh-branch"].includes(kind) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
         input.maxLength=key==="nodes"||key==="odd"||key==="times" ? 3500 : 256;
         label.append(input);
         return label;
@@ -203,6 +211,7 @@ form.addEventListener("submit", async e => {
         ...(byId("shooting-controls").hidden ? {} : {period:byId("period").valueAsNumber,
             grid:byId("grid").valueAsNumber, tol:byId("tol").valueAsNumber}),
         method: byId("method").value,
+        evaluator:byId("rhs-evaluator").value,
         parameters: byId("parameters").value.trim(),
         analysis: byId("analysis").value,
         scienceOptions:Object.fromEntries(Array.from(byId("scientific-controls").querySelectorAll("input")).filter(e=>e.value.trim()).map(e=>["--"+e.id.slice(8),e.value.trim()])),
@@ -288,7 +297,7 @@ form.addEventListener("submit", async e => {
                     " cells differ at C storage precision · worker round trips Rust " +
                     native.workerMs.toFixed(1) + " ms, C " + cref.workerMs.toFixed(1) + " ms.";
             } else if (input.analysis === "refinement") {
-                if (["bs32","dopri5","qualrk","discrete"].includes(native.method) || input.steps > 4000)
+                if (["bs32","dopri5","qualrk","discrete","volterra"].includes(native.method) || input.steps > 4000)
                     throw Error("Refinement requires a fixed-step continuous method and at most 4000 coarse steps.");
                 const fine = await request(
                     session, "./worker.mjs", {...input, dt: input.dt / 2, steps: 2 * input.steps});
@@ -301,6 +310,7 @@ form.addEventListener("submit", async e => {
             rows = observations.values;
             columns = observations.names;
             if (!rows.length && !native.science) throw Error("No observations were stored for these settings.");
+            if (!rows.length) byId("endpoint").textContent="No numerical rows for these settings.";
             byId("trajectory").textContent = "Trajectory";
             byId("state").replaceChildren(...columns.slice(1).map((n, i) => new Option(n, String(i + 1))));
             byId("axis").replaceChildren(...columns.map((n, i) => new Option(n, String(i))));

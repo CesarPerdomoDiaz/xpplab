@@ -19,10 +19,10 @@ from xpplab.mcp import create_server
 
 
 def main():
-    assert importlib.metadata.version("xpplab").endswith("+rust.4")
+    assert importlib.metadata.version("xpplab").endswith("+rust.5")
     assert not any(os.environ.get(k) for k in ("XPPLAB_RUST_CLI","XPPLAB_RUST_LIBRARY","XPPLAB_ENGINE"))
     with tempfile.TemporaryDirectory() as work:
-        path = Path(work) / "décay.ode"
+        path = Path(work) / "dÃ©cay.ode"
         path.write_text("par k=.5\ninit x=2\nx'=-k*x\n@ dt=.125,total=1\ndone\n", encoding="utf-8")
         with xs.load(path) as c, xs.load(path, backend="rust") as r:
             assert c.backend == "c" and r.backend == "rust"

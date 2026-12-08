@@ -2,6 +2,38 @@
 
 The experimental wheel contains the existing C reference engine, the Rust shared library and the reference Rust CLI. C remains the default. Python, MCP and the SDL desktop can run independent experiments on a compiled Rust model through native ABI 1.
 
+## Scientific analyses in the installed application
+
+The `+rust.5` wheel runs these analyses on a persistent native model. Pass `transport="cli"` to replay the same report through the reference executable. The native library retains the model and any parameter-dependent tables across requests. Explicit `evaluator="register"` prepares the checked RHS evaluator when the model is opened. Its forks share that plan. Automatic differentiation evaluates the model derivatives independently.
+
+```python
+import xpplab as xs
+
+with xs.load("limit-cycle.ode", backend="rust", evaluator="register") as m:
+    rates = m.lyapunov_spectrum(duration=20, interval=1, dt=0.01)
+    orbit = m.periodic_multiple(6.28, segments=4)
+    defects = m.periodic_collocation(6.28, segments=16, refinements=1)
+    response = m.phase_response(6.28)
+    locks = m.phase_interaction(6.28, [[1, 0], [0, 1]], strength=0.2)
+    recovery = m.phase_amplitude(6.28, [0.01, 0], [0, 0.1, 1])
+    crossings = m.poincare_section("x", total=20)
+    gains = m.mimo_response(["mu"], ["x", "y"], omega=[0.1, 1, 10])
+    trials = m.trajectory_study("mu", [0.5, 1, 1.5], steps=256, dt=0.01)
+    refinement = m.convergence_study(steps=32, dt=0.1, levels=4)
+    samples = m.trajectory_statistics("x", "y", steps=512, dt=0.02,
+                                      max_lag=16, bins=12, frequencies=[0.1, 0.2])
+```
+
+All reports carry the source SHA-256, named-resource hashes, backend and configuration. Mesh methods return the correction history, partial status and final nodes. For an explicit mesh seed, supply a list of state vectors in source order. The compiled ABI provides a full JSON result, numerical coordinate and row-major value buffers, column names and a short summary. Request handles remain independent when another thread releases their model. A client can cancel a prepared request or an in-progress scientific operation. A worker can finish its current bounded kernel before observing the cancellation flag.
+
+Trajectory studies restart each trial from the same configuration. Set `kind="initial"` to vary an initial condition. Each trial records its termination, last observed state and work. A failed trial leaves later independent trials available. Refinement compares the maximum absolute difference for each state at *all* shared sample times. The observed-order estimate uses three nested grids. Its interpretation depends on resolution and smoothness.
+
+Statistics use the returned regular-grid samples. The covariance and variance divide by the sample count. Correlation uses full-series centering, with positive lag pairing an earlier x with a later y. Constant signals have null correlation. Extrema are strict interior sample extrema. The return map pairs consecutive sampled maxima. Histograms include the rightmost endpoint. The direct Fourier measurement returns the centered complex coefficient at each requested frequency, divided by the sample count. Frequencies use cycles per time unit. MIMO angular frequencies use radians per time unit.
+
+The MCP tool `scientific_report` accepts the ordinary typed Python method name and a JSON object of its keyword arguments. It returns the structured values, a saved JSON path and executable Python replay. For example, choose `trajectory_statistics` with `{"x":"x","steps":128,"dt":0.02}`.
+
+The SDL **Run → Scientific analysis with Rust** menu uses the active workspace's parameters and initial state. Its analysis window plots the primary table and exports a report or Python session. The standalone Rust desktop archive includes `limit-cycle.ode`. Open it, choose **Scientific analysis**, compute a result, select the plot axes, and save the complete JSON plus executable replay. The packaged application embeds the Rust model runtime, runs offline and uses the platform graphics runtime. Replaying a Python script requires the matching experimental wheel.
+
 ## Install an experimental wheel
 
 Download and unpack the wheel artifact for your OS and architecture from the **Experimental Rust Python wheels** workflow. Install the wheel in a separate virtual environment. For example, on Windows x86-64:
@@ -17,7 +49,7 @@ To build a local wheel from the checkout, install the ordinary project C build p
 python rust/python/build_wheel.py --out wheelhouse
 ```
 
-The script builds the locked local Rust workspace offline, then builds the C engine with the project's wheel configuration. It adds the platform executable and the `+rust.4` version in a temporary build tree. These artifacts are specific to their build platform. The workflow retains them as nonpublishing CI artifacts. Ordinary release packaging continues to use the base version.
+The script builds the locked local Rust workspace offline, then builds the C engine with the project's wheel configuration. It adds the platform executable and the `+rust.5` version in a temporary build tree. These artifacts are specific to their build platform. The workflow retains them as nonpublishing CI artifacts. Ordinary release packaging continues to use the base version.
 
 For development, point `XPPLAB_RUST_LIBRARY` at a trusted ABI 1 library or pass `rust_library=...`. To select the subprocess use `transport="cli"` and optionally `XPPLAB_RUST_CLI` or `rust_executable=...`. An explicit path takes precedence over its environment variable and packaged component.
 
@@ -35,7 +67,7 @@ with xs.Model.from_text("par k=2\\nx'=-k*x\\ninit x=1\\ndone", backend="rust") a
     print(report["status"], report["time"], report["states"])
 ```
 
-The explicit grid accepts 2–65,536 increasing finite physical times over a span of at most 10,000. Initial values apply at the first time, which may be negative or positive. Each request may return up to one million time, state and auxiliary values. The program accepts smooth, self-contained continuous equations with at most 64 states for dense LU or 512 for sparse LU. The state and auxiliary columns retain declaration order in `states` and `auxiliary_values`. The report records the executed backend, matrix solver, source SHA-256, parameter and initial values, accepted internal steps, and the actual observation prefix. Check `status` before using its endpoint. The statuses `step_limit`, `deadline`, `cancelled`, `model_failure` and `solver_failure` preserve fully evaluated rows. A deadline or another thread's `model.cancel()` is observed between internal solver steps and during long observation copies. Startup and unsupported-model errors raise `EngineError`.
+The explicit grid accepts 2â€“65,536 increasing finite physical times over a span of at most 10,000. Initial values apply at the first time, which may be negative or positive. Each request may return up to one million time, state and auxiliary values. The program accepts smooth, self-contained continuous equations with at most 64 states for dense LU or 512 for sparse LU. The state and auxiliary columns retain declaration order in `states` and `auxiliary_values`. The report records the executed backend, matrix solver, source SHA-256, parameter and initial values, accepted internal steps, and the actual observation prefix. Check `status` before using its endpoint. The statuses `step_limit`, `deadline`, `cancelled`, `model_failure` and `solver_failure` preserve fully evaluated rows. A deadline or another thread's `model.cancel()` is observed between internal solver steps and during long observation copies. Startup and unsupported-model errors raise `EngineError`.
 
 ## Periodic orbits, continuation and source editing
 
@@ -133,12 +165,12 @@ On Windows x86-64, download the **experimental-xpplab-rust-portable-windows-x86_
 
 Build the usual desktop with SDL3 and its data target. Put the native library and `xpplab-rs` beside the application executable, or set `XPPLAB_RUST_LIBRARY` and `XPPLAB_RUST_CLI`. The portable Windows archive includes both from its matching wheel. Python session replay needs the matching experimental package.
 
-1. Open a saved supported model in XPP Lab and choose **Run → Rust experiment…**. The window identifies the active native backend and source file. Initial values come from the current desktop controls.
+1. Open a saved supported model in XPP Lab and choose **Run â†’ Rust experimentâ€¦**. The window identifies the active native backend and source file. Initial values come from the current desktop controls.
 2. Edit the parameters, initial conditions, method, step size and duration. For BS32, the window also accepts absolute and relative tolerances. Choose **Run with Rust**. The interface remains available during the worker calculation and **Cancel Rust run** requests cancellation.
 3. Use the time-series and phase-plane selectors to inspect the returned columns. Open **Run diagnostics** for the selected and executed backend, source SHA-256, attained and stored endpoints, output precision, method and work counts.
 4. Enter a CSV path and choose **Export Rust CSV** after a complete run. The ordinary session-script command saves the model path, source fingerprint, Rust selection, overrides and export path for replay. A partial termination exposes its diagnostic and available prefix in the window.
 
-The **Run → Add Rust run to workspace plots** action adds an owned, labeled Rust trajectory to the ordinary time-series and phase-plane views. Its column names and source must match the open model. The same action is available as `rust workspace`. Use `rust resources on` to authorize the model folder for explicit includes and tables. This choice and the files' hashes enter the Python replay. Select `rust native` or `rust cli`. Other commands include `rust open`, `rust set k=4`, `rust run`, `rust wait`, `rust cancel`, `rust zoom .5 1.5 -1 1`, `rust export run.csv` and `script replay.py`. The stable desktop's ordinary model controls drive C. The Rust panel accepts at most 192 parameter and state controls, 100,001 rows and one million displayed values.
+The **Run â†’ Add Rust run to workspace plots** action adds an owned, labeled Rust trajectory to the ordinary time-series and phase-plane views. Its column names and source must match the open model. The same action is available as `rust workspace`. Use `rust resources on` to authorize the model folder for explicit includes and tables. This choice and the files' hashes enter the Python replay. Select `rust native` or `rust cli`. Other commands include `rust open`, `rust set k=4`, `rust run`, `rust wait`, `rust cancel`, `rust zoom .5 1.5 -1 1`, `rust export run.csv` and `script replay.py`. The stable desktop's ordinary model controls drive C. The Rust panel accepts at most 192 parameter and state controls, 100,001 rows and one million displayed values.
 
 ## Reproduce the acceptance checks
 
@@ -155,5 +187,5 @@ To reproduce the Windows portable package, build the existing desktop and batch 
 
 ```powershell
 cmake --build build/gui --target xpplab-batch --parallel 4
-python -I rust/python/portable_desktop.py --build build/gui --wheel wheelhouse/xpplab-0.3.0+rust.4-py3-none-win_amd64.whl --out build/portable-rust
+python -I rust/python/portable_desktop.py --build build/gui --wheel wheelhouse/xpplab-0.3.0+rust.5-py3-none-win_amd64.whl --out build/portable-rust
 ```

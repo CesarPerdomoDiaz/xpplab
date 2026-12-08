@@ -3,6 +3,7 @@
 use crate::{Error, Experiment};
 
 pub mod branch;
+pub mod bvp;
 pub mod control;
 pub mod dual;
 pub mod field;

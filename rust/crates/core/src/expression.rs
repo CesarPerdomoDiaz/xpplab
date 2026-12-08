@@ -21,6 +21,7 @@ pub(crate) enum Op {
     Reaction(usize),
     Table(usize),
     Network(usize, usize),
+    Endpoint(usize),
     Delayed(usize, Lag),
     Call(usize, usize),
     JumpIfZero(usize),
@@ -118,7 +119,7 @@ pub(crate) fn reserved(name: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Token<'a> {
-    Index,
+    Primed(&'a str),
     Number(f64),
     Name(&'a str),
     Symbol(u8),
@@ -158,9 +159,10 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
                 {
                     i += 1;
                 }
-                if &text[start..i] == "i" && bytes.get(i) == Some(&b'\'') {
+                if bytes.get(i) == Some(&b'\'') {
+                    let name = &text[start..i];
                     i += 1;
-                    Token::Index
+                    Token::Primed(name)
                 } else {
                     Token::Name(&text[start..i])
                 }
@@ -210,6 +212,7 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
 }
 
 struct Compiler<'a> {
+    endpoints: bool,
     symbols: &'a Symbols<'a>,
     arguments: &'a [String],
     tokens: &'a [Token<'a>],
@@ -305,11 +308,23 @@ impl Compiler<'_> {
                 self.expect(b')')?;
             }
             Some(Token::Number(value)) => self.program.push(Op::Literal(value)),
-            Some(Token::Index) => self.program.push(Op::Literal(
-                self.index
-                    .ok_or_else(|| Error::new("i' requires an enclosing sum"))?
-                    as f64,
-            )),
+            Some(Token::Primed("i")) if self.index.is_some() => {
+                self.program.push(Op::Literal(self.index.unwrap() as f64))
+            }
+            Some(Token::Primed(name)) if self.endpoints => {
+                let i = if name == "t" {
+                    self.symbols.states.len()
+                } else {
+                    self.symbols.states.iter().position(|v|v==name)
+                        .ok_or_else(||Error::new("only a differential state or time may be primed in a boundary condition"))?
+                };
+                self.program.push(Op::Endpoint(i));
+            }
+            Some(Token::Primed(_)) => {
+                return Err(Error::new(
+                    "primed variables require a boundary condition, or i' in a sum",
+                ))
+            }
             Some(Token::Name(name)) => {
                 if name == "sum" {
                     self.sum(depth)?;
@@ -515,6 +530,17 @@ pub(crate) fn compile(
     symbols: &Symbols<'_>,
     arguments: &[String],
 ) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, arguments, false)
+}
+pub(crate) fn compile_boundary(text: &str, symbols: &Symbols<'_>) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, &[], true)
+}
+fn compile_program(
+    text: &str,
+    symbols: &Symbols<'_>,
+    arguments: &[String],
+    endpoints: bool,
+) -> Result<Vec<Op>, Error> {
     let tokens = tokenize(text)?;
     // Both historical neural-wave models declare 1/(1+exp(u)) as a
     // function. Recognize the complete expression, leaving all other
@@ -522,6 +548,7 @@ pub(crate) fn compile(
     let logistic = inverse_logistic_argument(&tokens);
     let body = logistic.unwrap_or(&tokens);
     let mut compiler = Compiler {
+        endpoints,
         symbols,
         arguments,
         tokens: body,
@@ -809,7 +836,9 @@ impl Context<'_> {
                     len -= 1;
                     self.tables.get(i)?.sample(stack[len])
                 }
-                Op::Wiener(i) | Op::Reaction(i) | Op::Delayed(i, _) => *self.external.get(i)?,
+                Op::Wiener(i) | Op::Reaction(i) | Op::Delayed(i, _) | Op::Endpoint(i) => {
+                    *self.external.get(i)?
+                }
                 Op::Fixed(i) => self.fixed[i],
                 Op::Jump(i) => {
                     pc = i;

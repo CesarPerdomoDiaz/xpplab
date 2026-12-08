@@ -107,6 +107,8 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) boundaries: Vec<Vec<Op>>,
+    pub(crate) boundary_work: usize,
     pub(crate) chains: Vec<markov::Chain>,
     pub(crate) networks: Vec<network::Network>,
     pub(crate) network_values: usize,
@@ -203,6 +205,7 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    boundaries: Vec<(usize, String)>,
     chains: Vec<markov::Declaration>,
     networks: Vec<network::Declaration>,
     seed: Option<u32>,
@@ -337,6 +340,9 @@ impl Builder {
                 }
                 "trans" | "transient" => self.settings.trans = finite_literal(value)?,
                 // XPPAUT load_eqn.c uses LT only to set the plotted line type.
+                "bell" if matches!(value, "0" | "1") => {
+                    self.plot_options.insert(key.to_owned(), value.to_owned());
+                }
                 "lt" if value.parse::<i32>().is_ok_and(|i| (-5..=1).contains(&i)) => {
                     self.plot_options.insert(key.to_owned(), value.to_owned());
                 }
@@ -384,6 +390,15 @@ impl Builder {
         }
         if let Some((keyword, rest)) = text.split_once(' ') {
             match keyword {
+                "b" | "bdry" | "bndry" => {
+                    if self.boundaries.len() >= 16 {
+                        return Err(Error::new(
+                            "at most 16 two-point boundary conditions are supported",
+                        ));
+                    }
+                    self.boundaries.push((line, rest.trim().to_owned()));
+                    return Ok(());
+                }
                 "global" => {
                     if self.events.len() == 32 {
                         return Err(Error::new("event limit exceeded"));
@@ -1028,6 +1043,21 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        let boundaries = builder
+            .boundaries
+            .iter()
+            .map(|(line, text)| {
+                crate::expression::compile_boundary(text, &symbols).map_err(|e| e.at(*line))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if !boundaries.is_empty()
+            && (boundaries.len() != builder.states.len()
+                || dynamics != Dynamics::Ordinary
+                || builder.settings.method == Method::Discrete
+                || !builder.networks.is_empty())
+        {
+            return Err(Error::new("two-point boundary conditions require one condition per ordinary differential state"));
+        }
         // A draw uses rates based on the old joint state. Historical references
         // to an earlier stochastic draw, or to a delay inside a rate, are outside
         // this contract. Reject those through user functions and fixed bindings too.
@@ -1108,6 +1138,7 @@ impl Model {
         let network_cost = networks
             .iter()
             .fold(0usize, |total, n| total.saturating_add(n.cost));
+        let boundary_work = fixed_cost + boundaries.iter().map(|p| cost(p).cost).sum::<usize>();
         let instructions_per_rhs = (fixed_cost
             + equations.iter().map(|p| cost(p).cost).sum::<usize>())
         .saturating_add(network_cost);
@@ -1170,6 +1201,8 @@ impl Model {
             ));
         }
         let model = Self {
+            boundaries,
+            boundary_work,
             chains,
             networks,
             network_values,
@@ -1257,6 +1290,10 @@ impl Model {
     }
     pub fn dynamics(&self) -> Dynamics {
         self.dynamics
+    }
+    /// Boundary equations apply to a two-point solve; an ordinary run uses the initial values.
+    pub fn boundary_count(&self) -> usize {
+        self.boundaries.len()
     }
     pub fn named_sets(&self) -> &BTreeMap<String, Vec<(String, f64)>> {
         &self.sets

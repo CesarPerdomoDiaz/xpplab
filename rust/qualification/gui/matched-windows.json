@@ -1,0 +1,148 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "architecture": "AMD64",
+  "source_sha256": "d0fbcb56624c843a1109dd741a39d088217baed362f192d2df31ec34dde82cce",
+  "csv_sha256": "731be1e0c0da35afbe3608405a9345c9cc1125ff06d45d0d1e5ad5fab8a49dd6",
+  "observations": 65,
+  "executables_bytes": {
+    "sdl_native": 13171424,
+    "sdl_cli": 13171424,
+    "egui": 14525539
+  },
+  "medians": {
+    "sdl_native": {
+      "first_submit_ms": 2.2765,
+      "warm_submit_ms": 0.3904,
+      "launch_through_capture_s": 0.5202242999803275,
+      "sampled_parent_peak_mib": 73.7734375
+    },
+    "sdl_cli": {
+      "first_submit_ms": 414.0157,
+      "warm_submit_ms": 186.3169,
+      "launch_through_capture_s": 2.2681198000209406,
+      "sampled_parent_peak_mib": 73.40234375
+    },
+    "egui": {
+      "first_submit_ms": 0.43970000000000004,
+      "warm_submit_ms": 0.3665,
+      "launch_through_capture_s": 0.6643087000120431,
+      "sampled_parent_peak_mib": 96.1484375
+    }
+  },
+  "trials": {
+    "sdl_native": [
+      {
+        "submit_to_collection_ms": [
+          2.2437,
+          0.3671,
+          0.4617,
+          0.4511,
+          0.4015,
+          0.3779
+        ],
+        "launch_through_capture_s": 0.49852560000726953,
+        "sampled_parent_peak_mib": 73.51171875
+      },
+      {
+        "submit_to_collection_ms": [
+          2.2765,
+          0.411,
+          0.4119,
+          0.3798,
+          0.368,
+          0.3904
+        ],
+        "launch_through_capture_s": 0.5202242999803275,
+        "sampled_parent_peak_mib": 74.06640625
+      },
+      {
+        "submit_to_collection_ms": [
+          2.444,
+          0.432,
+          0.525,
+          0.3726,
+          0.3337,
+          0.2922
+        ],
+        "launch_through_capture_s": 0.551996499998495,
+        "sampled_parent_peak_mib": 73.7734375
+      }
+    ],
+    "sdl_cli": [
+      {
+        "submit_to_collection_ms": [
+          400.5479,
+          170.9115,
+          381.2903,
+          174.6315,
+          389.3483,
+          186.3169
+        ],
+        "launch_through_capture_s": 2.155671300017275,
+        "sampled_parent_peak_mib": 73.29296875
+      },
+      {
+        "submit_to_collection_ms": [
+          414.0157,
+          190.5817,
+          392.5071,
+          166.2183,
+          412.2031,
+          171.5457
+        ],
+        "launch_through_capture_s": 2.2836822000099346,
+        "sampled_parent_peak_mib": 73.40234375
+      },
+      {
+        "submit_to_collection_ms": [
+          446.5642,
+          178.5061,
+          412.2028,
+          170.4813,
+          395.4999,
+          185.1195
+        ],
+        "launch_through_capture_s": 2.2681198000209406,
+        "sampled_parent_peak_mib": 73.5
+      }
+    ],
+    "egui": [
+      {
+        "submit_to_collection_ms": [
+          0.5598,
+          0.3665,
+          0.3341,
+          0.477,
+          0.3522,
+          0.3685
+        ],
+        "launch_through_capture_s": 0.6818009999697097,
+        "sampled_parent_peak_mib": 96.1484375
+      },
+      {
+        "submit_to_collection_ms": [
+          0.4375,
+          0.3806,
+          0.4296,
+          0.39130000000000004,
+          0.3626,
+          0.3795
+        ],
+        "launch_through_capture_s": 0.6643087000120431,
+        "sampled_parent_peak_mib": 96.4765625
+      },
+      {
+        "submit_to_collection_ms": [
+          0.43970000000000004,
+          0.32870000000000005,
+          0.2223,
+          0.332,
+          0.4348,
+          0.3499
+        ],
+        "launch_through_capture_s": 0.6007272999850102,
+        "sampled_parent_peak_mib": 96.09765625
+      }
+    ]
+  }
+}

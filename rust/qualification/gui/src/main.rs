@@ -1,3 +1,4 @@
+mod model_app;
 use eframe::egui;
 use egui_plot::{Line, Plot, PlotPoints};
 use std::io::{BufRead, BufReader, Write};
@@ -148,6 +149,10 @@ impl eframe::App for Plotter {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let mut args = env::args().skip(1);
+    if std::env::args().nth(1).as_deref() == Some("--model") {
+        args.next();
+        return model_app::launch(args, started);
+    }
     let path = args
         .next()
         .ok_or("usage: xpplab-plot-prototype CSV [--check [capture.ppm]]")?;

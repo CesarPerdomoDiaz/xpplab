@@ -19,8 +19,8 @@ from xpplab.mcp import create_server
 
 
 def main():
-    assert importlib.metadata.version("xpplab").endswith("+rust.2")
-    assert not os.environ.get("XPPLAB_RUST_CLI") and not os.environ.get("XPPLAB_ENGINE")
+    assert importlib.metadata.version("xpplab").endswith("+rust.3")
+    assert not any(os.environ.get(k) for k in ("XPPLAB_RUST_CLI","XPPLAB_RUST_LIBRARY","XPPLAB_ENGINE"))
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "décay.ode"
         path.write_text("par k=.5\ninit x=2\nx'=-k*x\n@ dt=.125,total=1\ndone\n", encoding="utf-8")
@@ -28,6 +28,9 @@ def main():
             assert c.backend == "c" and r.backend == "rust"
             np.testing.assert_array_equal(c.rhs(), r.rhs())
             sol = r.run()
+            assert r.transport == "native" and sol.diagnostics["abi_version"] == 1
+            with xs.load(path,backend="rust",transport="cli") as reference:
+                np.testing.assert_array_equal(reference.run().to_numpy(),sol.to_numpy())
             np.testing.assert_array_equal(c.run().to_numpy(), sol.to_numpy().astype("f4"))
             assert sol.diagnostics["executed_backend"] == "rust"
             np.testing.assert_allclose(sol.to_pandas()["X"], 2*np.exp(-.5*sol.t), atol=1e-6)
@@ -109,7 +112,7 @@ def main():
                     raise AssertionError("cancellation did not reach the Rust worker")
             assert len(m.run(total=.00002, nout=1)) == 3
         try:
-            xs.Model.from_text("wiener w\nx'=w\ndone", backend="rust")
+            xs.Model.from_text("kernel convolution\nx'=z\ndone", backend="rust")
         except xs.EngineError as error:
             assert str(error)
         else:

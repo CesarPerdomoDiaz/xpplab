@@ -1,0 +1,499 @@
+use eframe::egui;
+use egui_plot::{Line, Plot, PlotBounds, PlotPoints};
+use std::fs::{self, File};
+use std::io::{BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+use std::thread::JoinHandle;
+use std::time::Instant;
+use xpplab_core::{
+    source_fingerprint, AdaptiveOptions, Experiment, Method, Model, RunOutcome, Termination,
+};
+
+struct Job {
+    thread: JoinHandle<Result<RunOutcome, String>>,
+    cancel: Arc<AtomicBool>,
+    started: Instant,
+}
+
+struct Lab {
+    path: String,
+    input_path: String,
+    fingerprint: String,
+    model: Arc<Model>,
+    pars: Vec<f64>,
+    initial: Vec<f64>,
+    names: Vec<String>,
+    method: String,
+    dt: f64,
+    total: f64,
+    job: Option<Job>,
+    result: Option<RunOutcome>,
+    status: String,
+    output: String,
+    script: String,
+    y: usize,
+    phase_x: usize,
+    zoom: bool,
+    check: Option<PathBuf>,
+    trials: usize,
+    durations: Vec<f64>,
+    started: Instant,
+}
+
+fn load(path: &Path, started: Instant) -> Result<Lab, String> {
+    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    let mut source = String::new();
+    File::open(&path)
+        .map_err(|e| e.to_string())?
+        .take(65537)
+        .read_to_string(&mut source)
+        .map_err(|e| e.to_string())?;
+    let model = Arc::new(Model::parse(&source).map_err(|e| e.to_string())?);
+    let s = model.settings();
+    let names = std::iter::once("T".to_owned())
+        .chain(
+            model
+                .states()
+                .iter()
+                .chain(model.auxiliaries())
+                .map(|n| n.to_uppercase()),
+        )
+        .collect::<Vec<_>>();
+    Ok(Lab {
+        path: path.to_string_lossy().into(),
+        input_path: path.to_string_lossy().into(),
+        fingerprint: source_fingerprint(source.as_bytes()),
+        pars: model.parameter_values().to_vec(),
+        initial: model.initial_values().to_vec(),
+        method: s.method.name().into(),
+        dt: s.dt,
+        total: s.total,
+        y: if names.len() > 2 { 2 } else { 1 },
+        phase_x: if names.len() > 2 { 1 } else { 0 },
+        names,
+        model,
+        job: None,
+        result: None,
+        status: "Ready".into(),
+        output: "rust-trajectory.csv".into(),
+        script: "rust-session.py".into(),
+        zoom: false,
+        check: None,
+        trials: 0,
+        durations: Vec::new(),
+        started,
+    })
+}
+
+fn py_str(text: &str) -> String {
+    let mut result = String::from("'");
+    for ch in text.chars() {
+        match ch {
+            '\\' => result.push_str("\\\\"),
+            '\'' => result.push_str("\\'"),
+            c if c.is_control() => result.push_str(&format!("\\u{:04x}", c as u32)),
+            c => result.push(c),
+        }
+    }
+    result.push('\'');
+    result
+}
+
+fn cell(v: f64) -> String {
+    let s = format!("{v:?}");
+    match s.split_once('e') {
+        Some((m, e)) => format!("{m}e{:+03}", e.parse::<i32>().expect("floating exponent")),
+        None => s,
+    }
+}
+
+impl Lab {
+    fn run(&mut self) -> Result<(), String> {
+        if self.job.is_some() {
+            return Err("Integration already running".into());
+        }
+        let started = Instant::now();
+        let mut exp = Experiment::new(self.model.clone());
+        for (n, v) in self.model.parameters().iter().zip(&self.pars) {
+            exp.set_parameter(n, *v).map_err(|e| e.to_string())?;
+        }
+        for (n, v) in self.model.states().iter().zip(&self.initial) {
+            exp.set_initial(n, *v).map_err(|e| e.to_string())?;
+        }
+        let mut settings = self.model.settings();
+        settings.dt = self.dt;
+        settings.total = self.total;
+        let method = self.method.clone();
+        if let Some(m) = Method::parse(&method) {
+            settings.method = m;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let token = cancel.clone();
+        let thread = std::thread::Builder::new()
+            .name("Rust desktop integration".into())
+            .spawn(move || {
+                match method.as_str() {
+                    "bs32" => exp
+                        .adaptive(settings, AdaptiveOptions::default(), &token)
+                        .map(|a| a.outcome),
+                    "dopri5" => exp
+                        .dopri5(settings, AdaptiveOptions::default(), &token)
+                        .map(|a| a.outcome),
+                    _ => exp.run(settings, &token),
+                }
+                .map_err(|e| e.to_string())
+            })
+            .map_err(|e| e.to_string())?;
+        self.result = None;
+        self.status = "Running Rust integration".into();
+        self.job = Some(Job {
+            thread,
+            cancel,
+            started,
+        });
+        Ok(())
+    }
+
+    fn poll(&mut self, wait: bool) {
+        if !self
+            .job
+            .as_ref()
+            .is_some_and(|j| wait || j.thread.is_finished())
+        {
+            return;
+        }
+        let job = self.job.take().unwrap();
+        match job
+            .thread
+            .join()
+            .unwrap_or_else(|_| Err("Rust integration thread panicked".into()))
+        {
+            Ok(r) => {
+                self.status = format!(
+                    "{:?} · {} rows · {} RHS evaluations · solver time {:.9}",
+                    r.termination,
+                    r.trajectory.times.len(),
+                    r.trajectory.rhs_evaluations,
+                    r.solver_time
+                );
+                self.durations
+                    .push(job.started.elapsed().as_secs_f64() * 1000.);
+                self.result = Some(r);
+            }
+            Err(message) => self.status = message,
+        }
+    }
+
+    fn value(&self, out: &RunOutcome, row: usize, col: usize) -> f64 {
+        let n = self.model.states().len();
+        if col == 0 {
+            out.trajectory.times[row]
+        } else if col <= n {
+            out.trajectory.values[row * n + col - 1]
+        } else {
+            out.trajectory.auxiliary_values[row * self.model.auxiliaries().len() + col - 1 - n]
+        }
+    }
+
+    fn export(&self) -> Result<(), String> {
+        let r = self.result.as_ref().ok_or("Run the model first")?;
+        if r.termination != Termination::Completed {
+            return Err("Export requires a completed trajectory".into());
+        }
+        let mut out = BufWriter::new(File::create(&self.output).map_err(|e| e.to_string())?);
+        writeln!(out, "{}", self.names.join(",")).map_err(|e| e.to_string())?;
+        for i in 0..r.trajectory.times.len() {
+            for j in 0..self.names.len() {
+                if j > 0 {
+                    out.write_all(b",").map_err(|e| e.to_string())?;
+                }
+                out.write_all(cell(self.value(r, i, j)).as_bytes())
+                    .map_err(|e| e.to_string())?;
+            }
+            out.write_all(b"\n").map_err(|e| e.to_string())?;
+        }
+        out.flush().map_err(|e| e.to_string())
+    }
+
+    fn session(&self) -> Result<(), String> {
+        let out = std::path::absolute(&self.output).map_err(|e| e.to_string())?;
+        let mut s=format!("import xpplab as xs\nwith xs.load({}, backend='rust', transport='native') as m:\n    assert m.source_sha256 == '{}'\n",py_str(&self.path),self.fingerprint);
+        for (field, names, vals) in [
+            ("parameters", self.model.parameters(), &self.pars),
+            ("ics", self.model.states(), &self.initial),
+        ] {
+            for (name, v) in names.iter().zip(vals) {
+                s.push_str(&format!("    m.{field}[{}] = {}\n", py_str(name), cell(*v)));
+            }
+        }
+        s.push_str(&format!(
+            "    sol=m.run(method={}, dt={}, total={})\n    sol.to_csv({})\n",
+            py_str(&self.method),
+            cell(self.dt),
+            cell(self.total),
+            py_str(&out.to_string_lossy())
+        ));
+        fs::write(&self.script, s).map_err(|e| e.to_string())
+    }
+
+    fn action(&mut self, result: Result<(), String>, success: &str) {
+        self.status = result.err().unwrap_or_else(|| success.into())
+    }
+
+    fn check(&mut self, ctx: &egui::Context, dir: &Path) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.trials == 0 {
+            let k = self
+                .model
+                .parameters()
+                .iter()
+                .position(|k| k == "k")
+                .expect("oscillator k");
+            let x = self
+                .model
+                .states()
+                .iter()
+                .position(|k| k == "x")
+                .expect("oscillator x");
+            self.pars[k] = 4.;
+            self.initial[x] = 0.5;
+            self.output = dir.join("run.csv").to_string_lossy().into();
+            self.script = dir.join("replay.py").to_string_lossy().into();
+        }
+        if self.trials > 0 {
+            assert!(
+                self.result
+                    .as_ref()
+                    .is_some_and(|r| r.termination == Termination::Completed),
+                "{}",
+                self.status
+            );
+        }
+        if self.trials < 6 {
+            self.trials += 1;
+            self.run().expect("check run");
+            self.poll(true);
+        } else if self.trials == 6 {
+            self.zoom = true;
+            self.export().expect("check CSV");
+            self.session().expect("check session");
+            println!(
+                "rows={} calls={} submit_to_collection_ms={:?}",
+                self.result.as_ref().unwrap().trajectory.times.len(),
+                self.trials,
+                self.durations
+            );
+            self.trials += 1;
+        } else if self.trials < 10 {
+            self.trials += 1;
+        } else if self.trials == 10 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            self.trials += 1;
+        } else if let Some(image) = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        }) {
+            assert!(
+                image
+                    .pixels
+                    .iter()
+                    .filter(|p| **p != image.pixels[0])
+                    .count()
+                    > 5_000
+            );
+            let mut out =
+                BufWriter::new(File::create(dir.join("frame.ppm")).expect("create capture"));
+            writeln!(out, "P6\n{} {}\n255", image.size[0], image.size[1])
+                .expect("write capture header");
+            for pixel in &image.pixels {
+                out.write_all(&pixel.to_array()[..3]).expect("write pixel");
+            }
+            out.flush().expect("finish capture");
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+impl Drop for Lab {
+    fn drop(&mut self) {
+        if let Some(j) = self.job.take() {
+            j.cancel.store(true, Ordering::Release);
+            let _ = j.thread.join();
+        }
+    }
+}
+
+impl eframe::App for Lab {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.poll(false);
+        if let Some(dir) = self.check.clone() {
+            self.check(ctx, &dir);
+        }
+        let busy = self.job.is_some();
+        egui::SidePanel::left("controls")
+            .default_width(260.)
+            .show(ctx, |ui| {
+                ui.heading("Rust experiment");
+                ui.add_enabled_ui(!busy, |ui| {
+                    ui.label("Model file");
+                    ui.text_edit_singleline(&mut self.input_path);
+                    if ui.button("Open model").clicked() {
+                        match load(Path::new(&self.input_path), self.started) {
+                            Ok(new) => *self = new,
+                            Err(e) => self.status = e,
+                        }
+                    }
+                    let mut changed = false;
+                    for (title, names, values) in [
+                        ("Parameters", self.model.parameters(), &mut self.pars),
+                        ("Initial conditions", self.model.states(), &mut self.initial),
+                    ] {
+                        if !names.is_empty() {
+                            ui.heading(title);
+                        }
+                        for (n, v) in names.iter().zip(values.iter_mut()) {
+                            ui.horizontal(|ui| {
+                                ui.label(n);
+                                changed |= ui.add(egui::DragValue::new(v).speed(0.01)).changed();
+                            });
+                        }
+                    }
+                    egui::ComboBox::from_label("Method")
+                        .selected_text(&self.method)
+                        .show_ui(ui, |ui| {
+                            let methods: &[&str] =
+                                if self.model.settings().method == Method::Discrete {
+                                    &["discrete"]
+                                } else {
+                                    &["rk4", "euler", "modeuler", "bs32", "dopri5"]
+                                };
+                            for &m in methods {
+                                changed |=
+                                    ui.selectable_value(&mut self.method, m.into(), m).changed();
+                            }
+                        });
+                    ui.horizontal(|ui| {
+                        ui.label("Step");
+                        changed |= ui
+                            .add(egui::DragValue::new(&mut self.dt).speed(0.001))
+                            .changed();
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Duration");
+                        changed |= ui.add(egui::DragValue::new(&mut self.total)).changed();
+                    });
+                    if changed {
+                        self.result = None;
+                        self.status = "Parameters changed".into();
+                    }
+                    if ui.button("Run").clicked() {
+                        if let Err(e) = self.run() {
+                            self.status = e;
+                        }
+                    }
+                });
+                if busy && ui.button("Cancel").clicked() {
+                    if let Some(job) = &self.job {
+                        job.cancel.store(true, Ordering::Release);
+                    }
+                }
+                ui.label(&self.status);
+                if self.result.is_some() {
+                    ui.label("CSV file");
+                    ui.text_edit_singleline(&mut self.output);
+                    if ui.button("Export CSV").clicked() {
+                        let r = self.export();
+                        self.action(r, "CSV exported");
+                    }
+                    ui.label("Python session");
+                    ui.text_edit_singleline(&mut self.script);
+                    if ui.button("Save session").clicked() {
+                        let r = self.session();
+                        self.action(r, "Python session saved");
+                    }
+                }
+            });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            if let Some(r) = &self.result {
+                for (tag, axis) in [
+                    ("Time-series column", &mut self.y),
+                    ("Phase-plane horizontal axis", &mut self.phase_x),
+                ] {
+                    egui::ComboBox::from_label(tag)
+                        .selected_text(&self.names[*axis])
+                        .show_ui(ui, |ui| {
+                            for (i, n) in self.names.iter().enumerate() {
+                                ui.selectable_value(axis, i, n);
+                            }
+                        });
+                }
+                for (id, x) in [("Time series", 0), ("Phase plane", self.phase_x)] {
+                    ui.heading(id);
+                    Plot::new(id)
+                        .height(205.)
+                        .x_axis_label(&self.names[x])
+                        .y_axis_label(&self.names[self.y])
+                        .show(ui, |plot| {
+                            if self.zoom && id == "Time series" {
+                                plot.set_plot_bounds(PlotBounds::from_min_max(
+                                    [0.5, -1.],
+                                    [1.5, 1.],
+                                ));
+                            }
+                            let points: PlotPoints = (0..r.trajectory.times.len())
+                                .map(|i| [self.value(r, i, x), self.value(r, i, self.y)])
+                                .collect();
+                            plot.line(Line::new(&self.names[self.y], points));
+                        });
+                }
+                self.zoom = false;
+            }
+        });
+        if self.job.is_some() || self.check.is_some() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+pub fn launch(
+    mut args: impl Iterator<Item = String>,
+    started: Instant,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = args
+        .next()
+        .ok_or("provide --model FILE.ode [--check-model OUTPUT_DIRECTORY]")?;
+    let mut lab = load(Path::new(&path), started)?;
+    if let Some(flag) = args.next() {
+        if flag != "--check-model" && flag != "--check-science" {
+            return Err("unknown model window option".into());
+        }
+        let dir = PathBuf::from(args.next().ok_or("missing output directory")?);
+        fs::create_dir_all(&dir)?;
+        if flag == "--check-science" {
+            lab.run()?;
+            lab.poll(true);
+            lab.output = dir.join("run.csv").to_string_lossy().into();
+            lab.export()?;
+            return Ok(());
+        }
+        lab.check = Some(dir);
+    }
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([900., 650.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "XPP Lab · Rust native model experiment",
+        options,
+        Box::new(move |_| Ok(Box::new(lab))),
+    )?;
+    Ok(())
+}

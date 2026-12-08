@@ -1,0 +1,6 @@
+par k=1
+x'=v
+v'=-k*x
+init x=1,v=0
+@ meth=rungekutta,dt=.03125,total=2,maxstor=1000
+done

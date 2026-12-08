@@ -41,3 +41,20 @@ python rust/qualification/gui/measure.py --app C:/build/app/xpplab.exe --prototy
 ```
 
 Each pair reruns the real desktop actions and checks the exported bytes against the original. It then opens those same bytes in the egui viewer and verifies the keyboard and rendered-frame report. The output directory contains three screenshots and trajectories from the desktop, three egui render captures and the measurements.
+## Cycle III native model application
+
+The optional egui executable opens a saved model, compiles its equations, edits parameters, initial conditions, method, step and duration, and runs an independently cancellable Rust experiment. Its plots accept ordinary egui pan/zoom and column selection. The CSV and Python session both come from the edited experiment. The packaged oscillator works directly with `xpplab-plot-prototype --model oscillator.ode`. A CSV argument still opens the original viewer.
+
+Three rotated Windows x86-64 trials exercised the same model and RK4 settings in the existing SDL app and egui. Each process edited the same two values, integrated six times, displayed V against T and V against X, zoomed the time-series to the same bounds, captured a rendered frame, exported all 65 observations and wrote a Python session. All nine independent replays produced the same CSV bytes. Both tools used their real worker execution paths, with a blocking wait in automation. [Collector](matched.py) · [Raw timings and digests](matched-windows.json)
+
+| Median | SDL persistent ABI | SDL CLI | Rust egui |
+|---|---:|---:|---:|
+| First submit through result collection | 2.277 ms | 414.016 ms | 0.440 ms |
+| Warm submit through result collection | 0.390 ms | 186.317 ms | 0.367 ms |
+| Process launch through capture and exit | 0.520 s | 2.268 s | 0.664 s |
+| Sampled peak parent working set | 73.8 MiB | 73.4 MiB | 96.1 MiB |
+
+Model parsing occurs before the first timed submission in egui and on the first Rust submission in SDL. SDL also loads its C engine and auto-runs the open model. The two apps capture PNG and PPM respectively. The 10 ms parent-memory sampler excludes child processes and GPU allocations. Warm timings include submission, execution and numerical-result collection. The passing CSV comparison establishes equivalence of the scientific work. These results support retaining SDL/ImPlot for the installed application while developing egui as an optional Rust-native interface. Its keyboard interactions, accessibility and plotting feature coverage still need broader user testing. Both use bundled fonts. The maintenance advisory below continues to apply to the pinned egui font stack.
+
+The experimental wheel workflow builds an independent executable for each reported Rust target, exercises its actual model engine, and records the executable hash and selected dependency license notices in the archive. The Linux job also captures the graphical workflow using Xvfb. Local Windows qualification used the real display driver. Run `python rust/qualification/gui/matched.py --app APP --prototype PROTOTYPE --out NEW_DIRECTORY` with the experimental wheel and psutil installed to repeat the matched comparison.
+

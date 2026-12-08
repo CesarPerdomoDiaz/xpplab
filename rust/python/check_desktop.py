@@ -26,13 +26,15 @@ def main():
     if args.adjacent_runner:
         if os.name != "nt" or not app.with_name("xpplab-rs.exe").is_file():
             parser.error("--adjacent-runner requires a Windows app with the Rust executable beside it")
-        for key in ("XPPLAB_RUST_CLI", "XPPLAB_ENGINE", "PYTHONPATH"):
+        for key in ("XPPLAB_RUST_LIBRARY", "XPPLAB_RUST_CLI", "XPPLAB_ENGINE", "PYTHONPATH"):
             env.pop(key, None)
         system = Path(os.environ["SystemRoot"])
         env["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
-    elif not env.get("XPPLAB_RUST_CLI"):
-        env["XPPLAB_RUST_CLI"] = str(Path(xs.__file__).parent / "_bin" /
-                                     ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs"))
+    else:
+        from xpplab._rust_native import library_name
+        env.setdefault("XPPLAB_RUST_LIBRARY", str(Path(xs.__file__).parent / "_lib" / library_name()))
+        env.setdefault("XPPLAB_RUST_CLI", str(Path(xs.__file__).parent / "_bin" /
+                                              ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs")))
     tic = work / "oscillator.ode"
     tic.write_text("par k=1\nx'=v\nv'=-k*x\ninit x=1,v=0\n"
                    "@ meth=rungekutta,dt=.03125,total=2,maxstor=1000\ndone\n", encoding="ascii")
@@ -48,9 +50,10 @@ def main():
         print(log[-2400:])
         return log
 
-    log = desktop(tic, ["rust open", "rust set k=4", "rust set x=0.5", "rust run", "rust wait",
+    log = desktop(tic, ["rust open", "rust set k=4", "rust set x=0.5", "rust workspace", "rust wait",
                         "rust export run.csv", "script replay.py"], "completed")
     assert '"status":"completed"' in log and '"executed_backend":"rust"' in log
+    assert "Added Rust trajectory to workspace plots (65 rows)." in log
     expected = (work / "run.csv").read_bytes()
     result = np.loadtxt(work / "run.csv", skiprows=1, delimiter=",")
     assert result.shape == (65, 3)

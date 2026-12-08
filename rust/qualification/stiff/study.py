@@ -76,12 +76,12 @@ def worker(command, times, jacobian_counter):
     return table[:, 1:], stats
 
 
-def c_trial(engine, counter, model, times, public_tol, public_atol):
+def c_trial(engine, counter, model, times, public_tol, public_atol, mode):
     end = times[-1]
-    command = [counter, model, str(public_tol), str(public_atol), str(end)]
+    command = [counter, model, str(public_tol), str(public_atol), str(end), str(mode)]
     data, stats = worker(command, times, "dense_jacobians")
     with xpplab.load(model, engine_library=engine) as m:
-        sol = m.run(meth="cvode", total=end, dt=end/128, tol=public_tol, atol=public_atol)
+        sol = m.run(meth="cvode", total=end, dt=end/128, tol=public_tol, atol=public_atol, cvodeold=mode)
         if sol.diagnostics["status"] != "completed":
             raise ValueError(sol.diagnostics)
         np.testing.assert_array_equal(sol.t, times)
@@ -158,8 +158,8 @@ def main():
             probe_cmd = [exe, model, str(rtol), str(atol), ",".join(map(str, times))]
             modes = {
                 "diffsol": worker(probe_cmd, times, "jacobian_vector_calls"),
-                "cvode_same_public_options": c_trial(engine, counter, model, times, rtol, atol),
-                "cvode_same_internal_tolerances": c_trial(engine, counter, model, times, atol, rtol),
+                "cvode_historical": c_trial(engine, counter, model, times, rtol, atol, 1),
+                "cvode_corrected": c_trial(engine, counter, model, times, rtol, atol, 0),
             }
             trial = dict(rtol=rtol, atol=atol)
             for mode, (data, stats) in modes.items():

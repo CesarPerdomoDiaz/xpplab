@@ -47,7 +47,7 @@ def sha(path):
     return digest.hexdigest()
 
 
-def capture(exe, model, evidence, expected_stop=None, *, option=None):
+def capture(exe, model, evidence, expected_stop=None, *, option=None, historical_cvode=False):
     evidence.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         # Includes, tables and any files written by batch commands are private to this run.
@@ -63,7 +63,8 @@ def capture(exe, model, evidence, expected_stop=None, *, option=None):
         out = work / "qualification.dat"
         env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, LC_ALL="C")
         try:
-            p = subprocess.run([exe, model.name, "-silent", "-outfile", out.name],
+            p = subprocess.run([exe, model.name, "-silent", "-outfile", out.name]
+                               + (["-with", "CVODEOLD=1"] if historical_cvode else []),
                                cwd=work, env=env, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=golden.TIMEOUT)
@@ -166,6 +167,7 @@ def main():
     tol = 1e-6
     report = {"schema": 1, "platform": platform.platform(), "machine": platform.machine(),
               "python": sys.version, "rtol": tol, "timeout_seconds": golden.TIMEOUT,
+              "embedded_compatibility": ["-with", "CVODEOLD=1"],
               "command": ["<exe>", "<model>", "-silent", "-outfile", "qualification.dat"],
               "binary_sha256": {e: sha(p) for e, p in executables.items()}, "models": {}}
     counts = {}
@@ -174,7 +176,8 @@ def main():
         if args.only and key != args.only:
             continue
         data = {e: capture(exe, model, args.out / "raw" / key / e,
-                           EMBEDDED_STOPS.get(key) if e == "embedded" else None)
+                           EMBEDDED_STOPS.get(key) if e == "embedded" else None,
+                           historical_cvode=e == "embedded")
                 for e, exe in executables.items()}
         if key == "canonical/gb_wnet":
             record, rows = data["embedded"]

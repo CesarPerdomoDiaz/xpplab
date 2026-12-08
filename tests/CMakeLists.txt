@@ -27,6 +27,11 @@ endif()
 add_executable(api_smoke api_smoke.c)
 target_link_libraries(api_smoke PRIVATE xppengine)
 
+add_executable(cvode_tolerance_forms cvode_tolerance_forms.c)
+target_include_directories(cvode_tolerance_forms PRIVATE ${PROJECT_SOURCE_DIR}/engine/xppaut)
+target_link_libraries(cvode_tolerance_forms PRIVATE xppengine)
+add_test(NAME cvode_tolerance_forms COMMAND cvode_tolerance_forms)
+
 add_executable(delay_workspace delay_workspace.c)
 target_link_libraries(delay_workspace PRIVATE xppengine)
 add_test(NAME delay_workspace COMMAND delay_workspace)

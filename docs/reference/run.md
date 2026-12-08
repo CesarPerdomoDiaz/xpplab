@@ -44,6 +44,15 @@ iteration or return interval. Its `error_control` reports which of
 `TOLER` and `ATOLER` the solver uses to control the step error. Implicit
 solvers may also use separate tolerances for their nonlinear iterations.
 
+For CVODE, `TOL` (or `TOLER`) controls relative error and `ATOL`
+(or `ATOLER`) sets the absolute error scale for every state. Use
+`@ cvodeold=1` in a model or `set cvodeold=1` in a session to reproduce
+the reversed binding in stock XPPAUT 8.0, 8.4.2 and the frozen XPP Lab
+0.3.0 candidate. `CVODEOLD=0` selects the corrected default. A run with
+unequal tolerances can produce a different trajectory after this correction.
+The snapshot records `cvode_tolerance_mode`, `effective_rtol` and
+`effective_atol`. [Measured changes and reproduction](../development/cvode-tolerances.md)
+
 `run` solves the model's equations from time `T0`, starting at the initial
 values, for a time `TOTAL`, with the method and the step that are set. The
 result replaces the previous run. The Time Series and Phase Plane windows

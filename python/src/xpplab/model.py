@@ -78,7 +78,7 @@ class SweepError(E.EngineError):
 
 # Numerical options readable through the engine (see xppe_get).
 OPTIONS = ["TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",
-           "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "DDEHIST", "NEWT_TOL",
+           "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "DDEHIST", "CVODEOLD", "NEWT_TOL",
            "NEWT_ITER", "JAC_EPS", "POIMAP", "POIVAR", "POISGN", "POIPLN",
            "POISTOP", "NMESH"]
 

@@ -1,0 +1,79 @@
+{
+  "counts": {
+    "ok": 187,
+    "identical_numeric": 183,
+    "nooutput": 10
+  },
+  "changed": {
+    "ode/fieldnoy.ode": {
+      "rows": 2001,
+      "rows_changed": 2000,
+      "max_abs_difference_by_column": [
+        0.0,
+        10.593999999997322,
+        0.018820000000005166,
+        0.9272999999998319,
+        0.00023170000000005686,
+        0.00033019999999961414,
+        0.0003204000000005536
+      ],
+      "corrected_sha256": "7d9b3bfa0c6f00031ce000acdc167607bc2e438208574bf19e85c100bc6ad8f0",
+      "historical_sha256": "8e9039d781a37bc310b341e6f090c87d3b6d637be51bb0ca77c1f2414838fa51"
+    },
+    "ode/itoy.ode": {
+      "rows": 2001,
+      "rows_changed": 2000,
+      "max_abs_difference_by_column": [
+        0.0,
+        0.74263071,
+        2.9617005,
+        0.75084258,
+        2.8956065,
+        0.16106235999999996,
+        0.52575251,
+        0.71519114,
+        0.52355146
+      ],
+      "corrected_sha256": "a8f1f4f67f9c8a78589f3eb4bd8ee7cfda4719b9a8a65ffc14077fb9004fedb3",
+      "historical_sha256": "2730e6ba0ae2576df94ca335a5dca871f255cd290ff0fd2aff1d3a4da33f0f4d"
+    },
+    "ode/toy_ok.ode": {
+      "rows": 1201,
+      "rows_changed": 1200,
+      "max_abs_difference_by_column": [
+        0.0,
+        81.4314138,
+        5.3636772,
+        72.242649,
+        5.372547900000001,
+        1.98597538,
+        1.99497699,
+        1.9969393,
+        1.99412989
+      ],
+      "corrected_sha256": "74d4b544048f342c0dee4555fe828dac5300ec5cd0c6395e846b5b70aad0e4aa",
+      "historical_sha256": "b8dafd7861b658e977cfd4a2515275360c794fac2d73602a04710e0cdd3a7df0"
+    },
+    "ode/waterwheel.ode": {
+      "rows": 4001,
+      "rows_changed": 4000,
+      "max_abs_difference_by_column": [
+        0.0,
+        1.56596603,
+        1.6799947000000002,
+        1.29900921,
+        0.8572319700000001,
+        0.62826717,
+        1.4566437999999997,
+        1.18277767,
+        0.83044158,
+        1.0115622800000001,
+        1.22430084,
+        19.3418762,
+        2.75130654
+      ],
+      "corrected_sha256": "b749e17280a89382a8cb1fc0df732347ba89ca3c197388c08befb9e125a432dc",
+      "historical_sha256": "11b0597e3ed8014504cd412a0efb4c738b8f74d375ecc9c04a486e9438e4e41b"
+    }
+  }
+}

@@ -77,6 +77,8 @@ compares a population curve with its exact solution. See the
 [learning path](../learn/index.md) for other exercises and the
 [browser design](../design/browser.md) for numerical qualification.
 
+For a local CVODE model, an option line such as `@ tol=1e-6,atol=1e-9` sets the scalar relative and absolute tolerances. Add `cvodeold=1` to reproduce the historical reversed binding. The status shows the effective pair for the run.
+
 After a run, select any state or auxiliary output for the time series.
 Choose **None** for the second time series to plot a single curve. With
 two or more outputs, you can also choose both axes of the phase portrait.

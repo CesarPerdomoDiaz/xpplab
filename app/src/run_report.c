@@ -86,7 +86,17 @@ void app_run_report(const Trajectory *t, char *out, size_t size) {
   field(out, size, snap, "dt", "Configured step (DT)");
   field(out, size, snap, "nout", "Store every N steps (NOUT)");
   field(out, size, snap, "trans", "Transient (TRANS)");
-  if (!strcmp(control, "toler_atoler")) {
+  if (!strcmp(method, "cvode") && strstr(snap, "\"cvode_tolerance_mode\":")) {
+    field(out, size, snap, "cvode_tolerance_mode", "CVODE tolerance routing");
+    field(out, size, snap, "toler", "Configured TOL");
+    field(out, size, snap, "atoler", "Configured ATOL");
+    field(out, size, snap, "effective_rtol", "Effective relative tolerance");
+    field(out, size, snap, "effective_atol", "Effective absolute tolerance");
+  } else if (!strcmp(method, "cvode")) {
+    field(out, size, snap, "toler", "Configured TOL");
+    field(out, size, snap, "atoler", "Configured ATOL");
+    append(out, size, "CVODE tolerance routing: unreported by this engine.\n");
+  } else if (!strcmp(control, "toler_atoler")) {
     field(out, size, snap, "toler", "Relative tolerance (TOLER)");
     field(out, size, snap, "atoler", "Absolute tolerance (ATOLER)");
   } else if (!strcmp(control, "toler")) {

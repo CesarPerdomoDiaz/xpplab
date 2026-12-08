@@ -205,8 +205,10 @@ function evaluateModel(inspect) {
             if (worker !== current) return;
             const info = data.diagnostics;
             const coverage = info ? ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}` : "";
+            const tolerances = info?.cvode_tolerance_mode ?
+                ` � ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})` : "";
             if (data.error) {
-                finish(data.error + coverage);
+                finish(data.error + coverage + tolerances);
                 return;
             }
             showValues(data.values);
@@ -223,7 +225,7 @@ function evaluateModel(inspect) {
             render();
             const stop = info?.status === "event" ? ` · global event ${info.event}` :
                 info?.status === "section" ? " · section reached" : "";
-            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}${stop}${coverage}`);
+            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}${stop}${coverage}${tolerances}`);
         };
         current.postMessage(settings);
     } catch (error) {

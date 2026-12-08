@@ -18,6 +18,7 @@
 #include "xppe_internal.h"
 
 #include "browse.h"
+#include "cv2.h"
 #include "delay_handle.h"
 #include "integrate.h"
 #include "xpplim.h"
@@ -293,8 +294,9 @@ static const option_ref option_table[] = {
     {"T0", &T0, NULL},          {"TRANS", &TRANS, NULL},
     {"BOUND", &BOUND, NULL},    {"TOL", &TOLER, NULL},
     {"ATOL", &ATOLER, NULL},    {"DTMIN", &HMIN, NULL},
+    {"TOLER", &TOLER, NULL},    {"ATOLER", &ATOLER, NULL},
     {"DTMAX", &HMAX, NULL},     {"DELAY", &DELAY, NULL},
-    {"DDEHIST", NULL, &StageDelayHistory},
+    {"DDEHIST", NULL, &StageDelayHistory}, {"CVODEOLD", NULL, &CvodeLegacyTolerances},
     {"NEWT_TOL", &EVEC_ERR, NULL}, {"JAC_EPS", &NEWT_ERR, NULL},
     {"POIPLN", &POIPLN, NULL},  {"NOUT", NULL, &NJMP},
     {"NJMP", NULL, &NJMP},      {"NMESH", NULL, &NMESH},
@@ -347,7 +349,7 @@ int xppe_get(const char *name, double *value) {
    atof(), so a word set them to 0 ("total=abc") without a word. */
 static int numeric_option(const char *n) {
   static const char *const names[] = {
-      "TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN", "DTMAX",
+      "TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "TOLER", "ATOLER", "DTMIN", "DTMAX",
       "NOUT", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS",
       "POISGN", "POISTOP", "NMESH"};
   size_t i;
@@ -380,7 +382,7 @@ int xppe_set(const char *name, const char *value) {
   char n[256], v[256], *end;
   int rc, method = METHOD, is_meth;
   double old_dt = DELTA_T, old_delay = DELAY;
-  int old_history = StageDelayHistory;
+  int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (strlen(name) >= sizeof n || strlen(value) >= sizeof v) {
     xppe_set_error("name or value too long", NULL);
@@ -428,6 +430,11 @@ int xppe_set(const char *name, const char *value) {
   if (StageDelayHistory < 0 || DELAY != old_delay || (DELAY > 0 &&
       (fabs(DELTA_T) != fabs(old_dt) || StageDelayHistory != old_history)))
     rc = resize_delay_history(old_dt, old_delay, old_history);
+  if (CvodeLegacyTolerances < 0) {
+    CvodeLegacyTolerances = old_cvode_mode;
+    xppe_set_error("CVODEOLD must be 0 (corrected) or 1 (historical)", NULL);
+    rc = XPPE_ERR_RANGE;
+  }
   redo_stuff();
   XPPE_GUARD_END;
   xppe_end_call();
@@ -464,13 +471,18 @@ int xppe_apply_set(const char *set_name) {
   for (i = 0; i < Nintern_set; i++)
     if (xppe_same_name(set_name, intern_set[i].name)) {
       double old_dt = DELTA_T, old_delay = DELAY;
-      int old_history = StageDelayHistory;
+      int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
       extract_internset(i);
       /* XPPAUT resets the history when a preset is applied to a delay model. */
       if (StageDelayHistory < 0 || DELAY > 0 || DELAY != old_delay)
         rc = resize_delay_history(old_dt, old_delay, old_history);
+      if (CvodeLegacyTolerances < 0) {
+        CvodeLegacyTolerances = old_cvode_mode;
+        xppe_set_error("CVODEOLD must be 0 (corrected) or 1 (historical)", NULL);
+        rc = XPPE_ERR_RANGE;
+      }
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
@@ -486,7 +498,7 @@ extern unsigned long xpplab_browser_revision;
 extern int xpplab_section_stopped, batch_range, STOCH_FLAG;
 extern double MyTime;
 extern float **storage;
-static char run_diagnostics[6 * sizeof xpplab_batch_error + 768];
+static char run_diagnostics[6 * sizeof xpplab_batch_error + 1024];
 static unsigned long run_revision;
 static XppeRunInfo run_info;
 enum RunValue {
@@ -518,7 +530,7 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, int poimap, int history,
+static void make_run_diagnostics(int status, int method, int nout, int poimap, int history, int cvode_mode,
                                  int section_variable, int section_sign, double section_plane,
                                  const double settings[SOLVER_TIME]) {
   /* Match the error tolerances passed by integrate.c. Newton iteration
@@ -562,20 +574,24 @@ static void make_run_diagnostics(int status, int method, int nout, int poimap, i
 #endif
   int known_method = method >= 0 && method < (int)(sizeof methods / sizeof *methods);
   const char *coordinate = poimap == 3 ? "return_interval" : method == 0 ? "iteration" : "time";
-  char plane[48];
+  char cvode[216] = "", plane[48];
+  if (method == 10)
+    snprintf(cvode, sizeof cvode, "\"cvode_tolerance_mode\":\"%s\",\"effective_rtol\":%s,\"effective_atol\":%s,",
+             cvode_mode ? "historical" : "corrected",
+             values[cvode_mode ? ABS_TOL : REL_TOL], values[cvode_mode ? REL_TOL : ABS_TOL]);
   json_number(plane, section_plane);
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
-           "\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
+           "%s\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
            "\"output_coordinate\":\"%s\",\"error_control\":\"%s\",\"poincare_mode\":%d,"
            "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s}",
            labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
            values[SOLVER_TIME], values[LAST_SAMPLE],
            known_method ? methods[method].name : "unknown",
            values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
-           values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
+           cvode, values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
            coordinate, known_method ? methods[method].error_control : "unknown", poimap,
            section_variable, section_sign, plane, history ? "true" : "false");
   run_revision = xpplab_browser_revision;
@@ -593,6 +609,7 @@ int xppe_run(void) {
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
+  const int cvode_mode = CvodeLegacyTolerances;
   const int history = DELAY > 0 || NKernel > 0 || method == 6;
   const int section_variable = POIVAR, section_sign = POISGN;
   const double section_plane = POIPLN;
@@ -609,7 +626,7 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, history,
+  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, history, cvode_mode,
                                     section_variable, section_sign, section_plane, settings);
   return xppe_integration_result(rc);
 }

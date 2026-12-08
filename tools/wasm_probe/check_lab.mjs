@@ -210,6 +210,15 @@ for (const [name, engine, options, viewport] of [
         assert.match(exported, /total=2,dt=0\.05/);
         assert.doesNotMatch(exported, /total=60/);
         const text = panel.getByLabel("ODE source", { exact: true });
+        await panel.getByLabel("Method").selectOption("cvode");
+        for (const [mode, label, relative, absolute] of [
+            [0, "corrected", "0.0001", "1e-9"], [1, "historical", "1e-9", "0.0001"],
+        ]) {
+            await text.fill(`x'=-x\ninit x=1\n@ toler=1e-4,atoler=1e-9,cvodeold=${mode}\ndone\n`);
+            await run.click();
+            await status.filter({ hasText: `${label} CVODE tolerances (relative ${relative}, absolute ${absolute})` }).waitFor();
+        }
+        await panel.getByLabel("Method").selectOption("rungekutta");
         await text.fill("q'=-q\ninit q=1\ndone\n");
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();

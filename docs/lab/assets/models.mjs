@@ -47,6 +47,7 @@ const values = new RegExp(`^(par|param|params|parameter|init|initial)\\s+${scala
 const initial = new RegExp(`^${identifier}\\(0\\)\\s*=\\s*${decimal}$`, "i");
 const formula = new RegExp(`^(?:aux\\s+)?${identifier}\\s*=\\s*${expression}$`, "i");
 const localOption = new RegExp(`^(?:(?:total|dt)=${decimal}|meth=(?:rungekutta|cvode)|nout=1|maxstor=${MAX_STEPS + 2})$`, "i");
+const toleranceOption = new RegExp(`^(?:a?tol(?:er)?=${decimal}|cvodeold=[01])$`, "i");
 const mapOption = new RegExp(`^(?:(?:total|dt|xlo|xhi|ylo|yhi)=${decimal}|(?:xp|yp)=${identifier}|meth=discrete|nout=1|maxstor=[1-9][0-9]*)$`, "i");
 
 export function isMapModel(name, source) {
@@ -82,9 +83,17 @@ function localSource(raw, integration, map) {
             output.push(integration, line);
         } else if (trimmed.startsWith("@")) {
             const settings = trimmed.slice(1).trim().split(/[\s,]+/);
-            if (!settings.every(setting => option.test(setting))) {
+            const tolerances = map ? [] : settings.filter(setting => toleranceOption.test(setting));
+            if (!settings.every(setting => option.test(setting) || tolerances.includes(setting))) {
                 if (map) throw error("Use discrete map settings or axis limits and names. The Iterations control sets the run length.");
                 throw error("Only browser integration settings may appear in an option line. Use the controls below the source.");
+            }
+            if (tolerances.length) {
+                for (const setting of tolerances) {
+                    const value = Number(setting.split("=")[1]);
+                    if (!Number.isFinite(value) || value < 0) throw error("Tolerances must be finite and nonnegative.");
+                }
+                output.push("@ " + tolerances.join(","));
             }
         } else if (stateEquation.test(trimmed)) {
             states++;

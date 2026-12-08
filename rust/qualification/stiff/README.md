@@ -15,11 +15,13 @@ Each solver returns 129 observations including both endpoints. The forced equati
 
 At relative tolerance 1e−4 and absolute tolerance 1e−9 the candidate's voltage error reached 1.179 mV and the corresponding C error reached 1.096 mV. Each candidate state improved on tightening. Both tight solutions located the highest sampled voltage at 2.1875 ms. Across both grids and tolerances, Rust's Robertson concentrations stayed nonnegative and total mass drift stayed below 3.34e−15. The driver enforces per-state regression budgets, improvement on tightening, mass conservation, non-negativity and finite outputs. [All states, rejection counts and bounds](windows.json)
 
-### C tolerance routing
+### Historical C tolerance routing (Cycle II)
 
-The public C API assigns `TOL` to `TOLER` and `ATOL` to `ATOLER`. The ordinary integrator passes their addresses in that order to a function whose final arguments are named `atol, rtol`. The wrapper passes `rtol, atol` to `CVodeMalloc`. Thus public `TOL` becomes low-level absolute tolerance and public `ATOL` becomes relative tolerance on this CVODE path. The table uses public options reversed to match the low-level pair. [Integrator](../../../engine/xppaut/integrate.c) · [CVODE wrapper](../../../engine/xppaut/cv2.c)
+The Cycle II public C API assigned `TOL` to `TOLER` and `ATOL` to `ATOLER`. The ordinary integrator passes their addresses in that order to a function whose final arguments are named `atol, rtol`. The wrapper passes `rtol, atol` to `CVodeMalloc`. Thus public `TOL` becomes low-level absolute tolerance and public `ATOL` becomes relative tolerance on this CVODE path. The table uses public options reversed to match the low-level pair. [Integrator](../../../engine/xppaut/integrate.c) · [CVODE wrapper](../../../engine/xppaut/cv2.c)
 
 The driver also exercises identical *public* settings. On the long Robertson grid, setting public `TOL=1e−4, ATOL=1e−9` returned a completed C run with minimum concentration −6.624 and maximum error 7.496. With matched internal tolerances the minimum was zero and maximum error was 4.58e−5. All C trajectories in the report matched the shared-library results exactly, including the negative case. [Both settings per trial](windows.json)
+
+The corrected engine now implements the documented routing by default. The current driver explicitly selects corrected and historical modes with identical public settings on each trial. The original measurements above record the Cycle II binary. [Correction, upstream patch and reproduction](../../../tests/upstream/cvode/README.md)
 
 ## Implementation and limits
 

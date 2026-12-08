@@ -12,11 +12,11 @@ int main(int argc, char **argv) {
     enum { rows = 129, max_columns = 9 };
     double columns[max_columns][rows];
     XppeRunInfo info;
-    if (argc != 5)
+    if (argc != 6)
         return 2;
     double end = strtod(argv[4], NULL);
     if (xppe_load(argv[1], 0, NULL) || xppe_set("meth", "cvode") ||
-        xppe_set("tol", argv[2]) || xppe_set("atol", argv[3]) ||
+        xppe_set("cvodeold", argv[5]) || xppe_set("tol", argv[2]) || xppe_set("atol", argv[3]) ||
         xppe_set_number("total", end) || xppe_set_number("dt", end / (rows - 1)) ||
         xppe_run() || !xppe_run_diagnostics(&info) || info.status != XPPE_RUN_COMPLETED ||
         xppe_rows() != rows) {

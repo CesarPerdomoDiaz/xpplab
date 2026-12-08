@@ -122,7 +122,7 @@ XPPE_API int xppe_count(int list);
 XPPE_API const char *xppe_name(int list, int index);
 
 /* Read a variable's initial condition, a parameter, or a numerical option
-   (TOTAL, DT, T0, TRANS, BOUND, TOL, ATOL, DTMIN, DTMAX, NOUT, MAXSTOR,
+   (TOTAL, DT, T0, TRANS, BOUND, TOL, ATOL, CVODEOLD, DTMIN, DTMAX, NOUT, MAXSTOR,
    METH, DELAY, NEWT_TOL, NEWT_ITER, JAC_EPS, ...) or plot setting from the
    ODE file (XLO, XHI, YLO, YHI, XP, YP; for 3D also ZP, AXES (5 = 3D),
    VIEW_THETA, VIEW_PHI, XMIN ... ZMAX). Names ignore case. */

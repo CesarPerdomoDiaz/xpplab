@@ -65,6 +65,24 @@ def main():
     subprocess.run([sys.executable, work / "replay.py"], cwd=work, env=env, check=True, timeout=40)
     assert (work / "run.csv").read_bytes() == expected
 
+    log = desktop(tic, ["set k=4 x=.5", "run backend rust", "run", "rust wait",
+                        "export selected.csv rust", "run backend c", "script selected.py"], "selected-backend")
+    assert "Added Rust trajectory to workspace plots (65 rows)." in log
+    assert (work / "selected.csv").read_bytes() == expected
+    (work / "selected.csv").rename(work / "desktop-selected.csv")
+    subprocess.run([sys.executable, work / "selected.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work / "selected.csv").read_bytes()==expected
+
+    log = desktop(tic, ["builder backend rust","builder par k 3","builder expression 3 -2*k*x",
+                        "builder undo","builder redo","builder check rust","builder write edited.ode",
+                        "script edits.py"], "source-editor")
+    assert "Rust compiled the current editor text." in log
+    edited=(work/"edited.ode").read_bytes()
+    assert b"par k=3" in edited and b"v'=-2*k*x" in edited
+    (work/"edited.ode").rename(work/"desktop-edited.ode")
+    subprocess.run([sys.executable, work/"edits.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work/"edited.ode").read_bytes()==edited
+
     event = work / "event.ode"
     event.write_text("x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone\n", encoding="ascii")
     log = desktop(event, ["rust open", "rust run", "rust wait", "rust export event.csv",
@@ -74,6 +92,50 @@ def main():
     (work / "event.csv").rename(work / "desktop-event.csv")
     subprocess.run([sys.executable, work / "event_replay.py"], cwd=work, env=env, check=True, timeout=40)
     assert (work / "event.csv").read_bytes() == expected_event
+
+    cycle = work / "hopf.ode"
+    cycle.write_text("par mu=1\nx'=mu*x-y-(x*x+y*y)*x\ny'=x+mu*y-(x*x+y*y)*y\ninit x=1,y=0\ndone\n", encoding="ascii")
+    log = desktop(cycle, ["rust open", "rust periodic 6.28 256", "rust wait", "rust report orbit.json",
+                          "rust periodic-branch mu 6.28 .05 5 256", "rust wait", "rust report branch.json",
+                          "script cycle-replay.py"], "periodic")
+    assert "Floquet multipliers" in log
+    results = [json.loads((work / f).read_text()) for f in ("orbit.json","branch.json")]
+    assert abs(results[0]["period"]-2*np.pi)<1e-6 and len(results[1]["points"])==5
+    for f in ("orbit.json","branch.json"):
+        (work / f).rename(work / ("desktop-"+f))
+    subprocess.run([sys.executable, work / "cycle-replay.py"], cwd=work, env=env, check=True, timeout=40)
+    for f, original in zip(("orbit.json","branch.json"),results):
+        replay = json.loads((work / f).read_text())
+        assert replay.pop("transport")=="native" and replay==original
+
+    reset = work / "reset.ode"
+    reset.write_text("x'=1\nglobal 1 x-.37 {x=0}\n@ dt=.1,total=1\ndone\n",encoding="ascii")
+    log=desktop(reset, ["rust open","rust events xppaut8","rust run","rust wait",
+                        "rust export reset.csv","script reset.py"],"historical")
+    assert '"event_mode":"xppaut8_secant"' in log and '"event_count":2' in log
+    reset_csv=(work/"reset.csv").read_bytes()
+    (work/"reset.csv").rename(work/"desktop-reset.csv")
+    subprocess.run([sys.executable, work/"reset.py"],cwd=work,env=env,check=True,timeout=40)
+    assert (work/"reset.csv").read_bytes()==reset_csv
+
+    for name, source, commands in [
+        ("qualrk", "x'=-x\ninit x=1\n@ meth=qualrk,dt=.25,total=1,tol=1e-8,dtmin=1e-11,nout=3\ndone", []),
+        ("table", "par a=2,b=1\ntable tab % 3 0 2 sqrt(a-b)+t\nx'=a+tab(0)\ninit x=1\n@ dt=.1,total=.2\ndone",
+         ["rust set a=-1", "rust set b=-5"]),
+    ]:
+        model = work / (name+".ode")
+        model.write_text(source, encoding="ascii")
+        log = desktop(model, ["rust open", *commands, "rust run", "rust wait", f"rust export {name}.csv",
+                              f"script {name}.py"], name)
+        if name=="qualrk":
+            assert '"method":"qualrk"' in log and '"nout":1' in log
+        path = work / (name+".csv")
+        expected_csv = path.read_bytes()
+        rows = np.loadtxt(path,delimiter=",",skiprows=1)
+        assert abs(rows[-1,1]-(np.exp(-1) if name=="qualrk" else 1.2))<2e-8
+        path.rename(work / ("desktop-"+name+".csv"))
+        subprocess.run([sys.executable, work/(name+".py")], cwd=work, env=env, check=True, timeout=40)
+        assert path.read_bytes() == expected_csv
 
     long = work / "long.ode"
     long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"

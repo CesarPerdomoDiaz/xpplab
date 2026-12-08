@@ -85,6 +85,41 @@ jobs:
           env = dict(os.environ, XPPLAB_RUST_ENGINE=str(engine), XPPLAB_RUST_WORKER=str(root/"build/worker"/("xpplab-rust-worker"+ext)))
           subprocess.run(["cargo", "test", "--workspace", "--locked", "--offline", "--", "--include-ignored"], cwd=root/"rust", env=env, check=True)
           subprocess.run([sys.executable, "rust/qualification/compare.py", "--engine", engine, "--rust", root/"rust/target/release"/("xpplab-rs"+ext), "--shipped"], check=True)
+      - if: runner.os == 'Windows'
+        uses: actions/checkout@v7
+        with:
+          path: build/flag-observer-source
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        name: Instrument a separate copy of the historical C flag evaluator
+        run: python rust/qualification/instrument_flags.py build/flag-observer-source
+      - if: runner.os == 'Windows'
+        name: Build the passive C observer with the reference compiler
+        shell: msys2 {0}
+        run: |
+          cmake -S build/flag-observer-source -B build/flag-observer -G Ninja -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF
+          cmake --build build/flag-observer --target xppe --parallel 3
+      - if: runner.os == 'Windows'
+        name: Replay full original trajectories and compare every historical reset
+        working-directory: rust
+        run: |
+          rustup toolchain install 1.90.0-x86_64-pc-windows-gnu --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.90.0-x86_64-pc-windows-gnu build --release --locked --offline --bin xpplab-rs --example event_trace --target-dir ../build/historical-rust
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $engine = (Resolve-Path ../build/c/engine/libxppe.dll).Path
+          $observer = (Resolve-Path ../build/flag-observer/engine/libxppe.dll).Path
+          python qualification/source_corpus.py --rust ../build/historical-rust/release/xpplab-rs.exe --engine $engine --output ../build/cycle4-corpus.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python qualification/cycle4_events.py --trace ../build/historical-rust/release/examples/event_trace.exe --engine $engine --observer $observer --output ../build/cycle4-events.json
+      - if: runner.os == 'Windows' && !cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: experimental-rust-full-trajectories-and-events
+          path: |
+            build/cycle4-corpus.json
+            build/cycle4-events.json
+          if-no-files-found: warn
       - if: runner.os == 'Linux'
         name: Reproduce long trajectories, continuation, stochastic events and adaptive convergence
         shell: bash
@@ -100,6 +135,18 @@ jobs:
           python rust/qualification/adaptive.py "$cli"
           python rust/qualification/cycle3_analysis.py --cli "$cli" --engine "$engine" --report build/cycle3-analysis.json
           python rust/qualification/cycle3_studies.py --cli "$cli" --engine "$engine" --library "$PWD/rust/target/release/libxpplab_native.so" --report build/cycle3-studies.json
+      - if: runner.os == 'Linux'
+        name: Check shooting, Floquet modes, Hopf branches, finite-time spectra and phase response
+        shell: bash
+        run: |
+          export XPPLAB_ENGINE="$PWD/build/c/engine/libxppe.so"
+          export PYTHONPATH="$PWD/python/src"
+          cli="$PWD/rust/target/release/xpplab-rs"
+          python rust/qualification/periodic.py --cli "$cli" --out build/cycle4-periodic.json
+          python rust/qualification/nonlinear.py --periodic build/cycle4-periodic.json --cli "$cli" --out build/cycle4-nonlinear.json
+          python rust/qualification/goodwin_study.py --rust "$cli" --output build/cycle4-goodwin.json
+          python rust/qualification/control_sections.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle4-control-sections.json
+          python rust/qualification/formula_tables.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle4-tables.json
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |
@@ -150,6 +197,11 @@ jobs:
             build/cycle3-source-scenarios.json
             build/cycle3-analysis.json
             build/cycle3-studies.json
+            build/cycle4-periodic.json
+            build/cycle4-nonlinear.json
+            build/cycle4-goodwin.json
+            build/cycle4-control-sections.json
+            build/cycle4-tables.json
           if-no-files-found: error
       - if: runner.os == 'Linux'
         name: Measure allocations on the qualified decay trajectory

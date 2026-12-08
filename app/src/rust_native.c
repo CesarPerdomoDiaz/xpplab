@@ -15,9 +15,12 @@ static struct {
   int32_t (*call)(uint64_t,uint32_t,const void *,size_t);
   int32_t (*cancel)(uint64_t), (*status)(uint64_t), (*release)(uint64_t);
   ptrdiff_t (*copy)(uint64_t,uint32_t,void *,size_t);
-  uint64_t compiled, request;
+  uint64_t (*document)(const void *, size_t), (*edit)(uint64_t, uint64_t, const void *, size_t);
+  uint64_t compiled, request, document_id, revision;
+  char editor_path[1024], *editor_source;
   char hash[65], resource_dir[1024], options[32768];
   size_t used;
+  unsigned operation;
   SDL_Thread *thread;
 } abi;
 
@@ -62,12 +65,12 @@ static bool metadata(uint64_t h, char *out, size_t cap) {
 
 static int SDLCALL calculate(void *unused) {
   (void)unused;
-  return abi.call(abi.request, 2, abi.options, abi.used);
+  return abi.call(abi.request, abi.operation, abi.options, abi.used);
 }
 
 bool rust_native_busy(void) { return abi.thread != NULL; }
 
-bool rust_native_start(const char *path, const char *hash, const char *root, const char **args, char *message, size_t cap) {
+bool rust_native_start(const char *path, const char *hash, const char *root, unsigned operation, const char **args, char *message, size_t cap) {
   if (abi.thread || !load_api(message,cap)) return false;
   if (!abi.compiled || strcmp(abi.hash,hash) || strcmp(abi.resource_dir,root)) {
     size_t size=0;
@@ -90,6 +93,7 @@ bool rust_native_start(const char *path, const char *hash, const char *root, con
     snprintf(abi.hash,sizeof abi.hash,"%s",hash);
     snprintf(abi.resource_dir,sizeof abi.resource_dir,"%s",root);
   }
+  abi.operation=operation;
   abi.used=0;
   for (; *args; ++args) {
     size_t len=strlen(*args)+1;
@@ -107,7 +111,7 @@ bool rust_native_start(const char *path, const char *hash, const char *root, con
 
 static bool trajectory(Trajectory *t) {
   char header[16384];
-  ptrdiff_t length=abi.copy(abi.compiled,4,header,sizeof header);
+  ptrdiff_t length=abi.copy(abi.operation == 2 ? abi.compiled : abi.request,4,header,sizeof header);
   if (length<3 || (size_t)length>sizeof header || header[length-1]) return false;
   int cols=0;
   for (ptrdiff_t i=0;i<length;i++) if (!header[i]) cols++;
@@ -146,15 +150,121 @@ failure:
   app_free_trajectory(t); return false;
 }
 
-bool rust_native_poll(bool wait, Trajectory *out, char *message, size_t cap, int *code) {
+bool rust_native_poll(bool wait, Trajectory *out, char *message, size_t cap, int *code, char **analysis_json) {
   if (!abi.thread || (!wait && SDL_GetThreadState(abi.thread)!=SDL_THREAD_COMPLETE)) return false;
   SDL_WaitThread(abi.thread,code); abi.thread=NULL;
-  if (!metadata(abi.request,message,cap)) {
+  if (abi.operation != 2 && *code == 0) {
+    ptrdiff_t n=abi.copy(abi.request,0,NULL,0);
+    char *data=n>0 && n<=8*1024*1024 ? SDL_malloc((size_t)n+1) : NULL;
+    if (!data || abi.copy(abi.request,0,data,(size_t)n)!=n || !trajectory(out)) {
+      SDL_free(data); *code=-1; snprintf(message,cap,"Periodic result exceeds desktop limits or has inconsistent dimensions.");
+    } else {
+      data[n]=0; *analysis_json=data;
+      ptrdiff_t length=abi.copy(abi.request,5,message,cap-1);
+      if(length>0 && (size_t)length<cap) message[length]=0;
+      else snprintf(message,cap,"Periodic result: %d rows.",out->nrows);
+    }
+  } else if (!metadata(abi.request,message,cap)) {
     snprintf(message,cap,"Native Rust result has no readable diagnostic."); *code=-1;
   } else if (*code>=0 && !trajectory(out)) {
     snprintf(message,cap,"Rust output exceeded the desktop limits or had inconsistent dimensions."); *code=-1;
   }
   abi.release(abi.request); abi.request=0; return true;
+}
+
+void rust_native_close_editor(void) {
+  if (abi.document_id)
+    abi.release(abi.document_id);
+  abi.document_id = 0;
+  abi.revision = 0;
+  SDL_free(abi.editor_source);
+  abi.editor_source = NULL;
+}
+
+bool rust_native_compile_text(const char *source, char *message, size_t cap) {
+  if (!load_api(message, cap))
+    return false;
+  uint64_t h = abi.model(source, strlen(source));
+  bool ok = h && abi.status(h) == 0;
+  if (ok)
+    snprintf(message, cap, "Rust compiled the current editor text.");
+  else if (!metadata(h, message, cap))
+    snprintf(message, cap, "Rust could not compile the editor text.");
+  abi.release(h);
+  return ok;
+}
+
+bool rust_native_edit(const char *path, const char *source, const char **args, char **updated, char *message,
+                      size_t cap) {
+  *updated = NULL;
+  if (!load_api(message, cap))
+    return false;
+  if (!abi.document || !abi.edit) {
+    SDL_FunctionPointer open_editor = SDL_LoadFunction(abi.library, "xpr_document");
+    SDL_FunctionPointer apply = SDL_LoadFunction(abi.library, "xpr_edit");
+    if (!open_editor || !apply || sizeof open_editor != sizeof abi.document ||
+        sizeof apply != sizeof abi.edit) {
+      snprintf(message, cap, "This Rust library lacks the source editor interface.");
+      return false;
+    }
+    memcpy(&abi.document, &open_editor, sizeof open_editor);
+    memcpy(&abi.edit, &apply, sizeof apply);
+  }
+  if (!abi.document_id || strcmp(path, abi.editor_path) || !abi.editor_source ||
+      strcmp(source, abi.editor_source)) {
+    rust_native_close_editor();
+    abi.document_id = abi.document(source, strlen(source));
+    if (!abi.document_id || abi.status(abi.document_id) != 0) {
+      if (!metadata(abi.document_id, message, cap))
+        snprintf(message, cap, "Could not open Rust document.");
+      rust_native_close_editor();
+      return false;
+    }
+    snprintf(abi.editor_path, sizeof abi.editor_path, "%s", path);
+  }
+  char tokens[4096];
+  size_t used = 0;
+  for (; *args; args++) {
+    size_t n = strlen(*args);
+    if (n >= sizeof tokens - used) {
+      snprintf(message, cap, "Source edit exceeds 4096 bytes.");
+      return false;
+    }
+    memcpy(tokens + used, *args, n + 1);
+    used += n + 1;
+  }
+  uint64_t h = abi.edit(abi.document_id, abi.revision, tokens, used ? used - 1 : 0);
+  bool ok = false;
+  if (!h || abi.status(h) != 0) {
+    if (!metadata(h, message, cap))
+      snprintf(message, cap, "Rust rejected this source edit.");
+  } else {
+    char info[256];
+    unsigned long long rev;
+    ptrdiff_t n = abi.copy(h, 4, NULL, 0);
+    if (n >= 0 && n <= 2 * 1024 * 1024 && metadata(h, info, sizeof info) &&
+        sscanf(info, "{\"backend\":\"rust\",\"revision\":%llu", &rev) == 1) {
+      char *text = malloc((size_t)n + 1);
+      if (text && abi.copy(h, 4, text, (size_t)n) == n) {
+        text[n] = 0;
+        SDL_free(abi.editor_source);
+        abi.editor_source = SDL_strdup(text);
+        if (abi.editor_source) {
+          *updated = text;
+          abi.revision = (uint64_t)rev;
+          ok = true;
+        } else
+          free(text);
+      } else
+        free(text);
+    }
+    if (!ok) {
+      snprintf(message, cap, "Could not copy the edited source.");
+      rust_native_close_editor();
+    }
+  }
+  abi.release(h);
+  return ok;
 }
 
 void rust_native_cancel(void) { if (abi.request) abi.cancel(abi.request); }
@@ -163,6 +273,7 @@ void rust_native_stop(void) {
     rust_native_cancel(); SDL_WaitThread(abi.thread,NULL); abi.release(abi.request);
   }
   if (abi.library) {
+    rust_native_close_editor();
     abi.release(abi.compiled); SDL_UnloadObject(abi.library);
   }
   memset(&abi,0,sizeof abi);

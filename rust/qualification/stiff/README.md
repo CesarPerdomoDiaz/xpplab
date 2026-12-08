@@ -2,6 +2,8 @@
 
 Diffsol 0.20.3 BDF solved a forced analytical system, Robertson kinetics and the shipped Hodgkin–Huxley model using XPP Lab's native model evaluator. This package has its own Cargo workspace and lockfile. Its results support further qualification as a separately named solver. Callers select the legacy engine explicitly for XPPAUT CVODE, Gear and stiff-method requests. [Measured results](windows.json) · [Study driver](study.py) · [Diffsol](https://github.com/martinjrobins/diffsol)
 
+[Run a source model with dense or sparse BDF, inspect retained output and reproduce the Cycle IV comparisons](source-bdf.md)
+
 [Cycle III portable BDF results, sparse LU, problems and dependency review](cycle-iii.md)
 
 ## Cycle II accuracy and work

@@ -16,7 +16,7 @@ try {
             const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
             const { instance } = await WebAssembly.instantiate(bytes, {});
             const run = instance.exports.xpplab_diffsol_control;
-            const cases = ["forced", "Robertson", "cancelled prefix", "invalid RHS", "64-state diffusion", "512-state sparse diffusion"];
+            const cases = ["forced", "Robertson", "cancelled prefix", "invalid RHS", "64-state diffusion", "512-state sparse diffusion", "512-state sparse source with AD"];
             return cases.map((name, i) => {
                 const start = performance.now();
                 const error = run(i);
@@ -25,7 +25,7 @@ try {
         }, bytes.toString("base64")),
         new Promise((_, reject) => {timer = setTimeout(() => reject(Error("stiff controls exceeded 60 s")), 60000);}),
     ]);
-    const limits = [1e-6, 1e-6, 0, 0, 2e-6, 2e-6];
+    const limits = [1e-6, 1e-6, 0, 0, 2e-6, 2e-6, 2e-6];
     for (const [i, trial] of results.entries()) {
         assert.ok(Number.isFinite(trial.error) && trial.error >= 0 && trial.error <= limits[i], JSON.stringify(trial));
     }

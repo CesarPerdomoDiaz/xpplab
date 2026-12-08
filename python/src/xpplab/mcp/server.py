@@ -195,6 +195,12 @@ def create_server(session: Optional[Session] = None):
                 "Also return this many evenly spaced samples of each column "
                 "inline (0 = none, at most 2000). The CSV always has every point."))] = 0,
             backend: Backend = "c",
+            storage: Annotated[Optional[Literal["bounded", "grow"]], Field(description=(
+                "Rust observation storage. Bounded uses MAXSTOR. Grow reserves the output grid up to the "
+                "experiment's memory limit and conflicts with an explicit MAXSTOR."))] = None,
+            event_mode: Annotated[Optional[Literal["refined", "xppaut8"]], Field(description=(
+                "Rust hybrid event location. Refined uses RK4 bracketing or DOPRI5 dense output. "
+                "Xppaut8 reproduces historical forward RK4 endpoint-secant resets."))] = None,
     ) -> str:
         """Integrate with the selected C or experimental Rust backend. Returns min, max,
         mean and final value of each column, what the run does in the end
@@ -202,7 +208,7 @@ def create_server(session: Optional[Session] = None):
         settled), warnings (blow-up, early stop), and the CSV file of the
         whole run."""
         return call("simulate", model=model, values=values,
-                    parameter_set=parameter_set, columns=columns, points=points, backend=backend)
+                    parameter_set=parameter_set, columns=columns, points=points, backend=backend, storage=storage, event_mode=event_mode)
 
     @tool
     def ensemble(
@@ -322,7 +328,9 @@ def create_server(session: Optional[Session] = None):
         doubling, TR torus) with their labels, parameter values, stability
         and the actions possible from each; where the branch is stable; why
         it ended; advice for the next step; and a CSV of every point. Labels
-        stay valid until the model file changes or reset=true."""
+        stay valid until the model file changes or reset=true. With backend=rust,
+        action=periodic follows a shooting branch from the initial state using
+        settings period (required), ds, nmax, grid and tol."""
         return call("continuation", model=model, parameter=parameter,
                     from_label=from_label, action=action,
                     second_parameter=second_parameter, values=values,
@@ -384,13 +392,18 @@ def create_server(session: Optional[Session] = None):
             variable: Annotated[Optional[str], Field(description=(
                 "Variable whose crossings measure the period (default: the first)."))] = None,
             period: Annotated[Optional[float], Field(description=(
-                "The period, if known."))] = None,
+                "The C period or an initial period guess for Rust shooting."))] = None,
+            backend: Backend = "c",
+            grid: Annotated[int, Field(description="Number of RK4 intervals per orbit for Rust shooting.")] = 256,
+            tol: Annotated[float, Field(gt=0, description="Convergence tolerance for the Rust periodic shooting residual.")] = 1e-9,
     ) -> str:
         """Find one period of a stable limit cycle by simulation: the period,
-        the range of each variable on the cycle, and the CSV of one period."""
+        the range of each variable on the cycle, and the CSV of one period. Rust
+        computes a phase-fixed periodic orbit and Floquet multipliers from
+        model initial conditions, period guess, mesh size and tolerance."""
         return call("limit_cycle", model=model, values=values,
                     parameter_set=parameter_set, transient=transient,
-                    variable=variable, period=period)
+                    variable=variable, period=period, backend=backend, grid=grid, tol=tol)
 
     @tool
     def phase_response(

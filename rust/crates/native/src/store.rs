@@ -1,6 +1,6 @@
 use crate::runtime::{Compiled, Reply};
 use std::collections::BTreeMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 pub struct Request {
@@ -10,10 +10,46 @@ pub struct Request {
     pub reply: OnceLock<Reply>,
 }
 
+/// Held until the last in-flight Arc releases the object, including during
+/// a concurrent copy/release. Reserve before parsing or producing a snapshot.
+pub struct Permit(&'static AtomicUsize);
+impl Permit {
+    fn take(counter: &'static AtomicUsize, limit: usize) -> Option<Self> {
+        counter
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < limit).then_some(n + 1)
+            })
+            .ok()?;
+        Some(Self(counter))
+    }
+    pub fn document() -> Option<Self> {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        Self::take(&COUNT, 16)
+    }
+    pub fn snapshot() -> Option<Self> {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        Self::take(&COUNT, 32)
+    }
+}
+impl Drop for Permit {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 pub enum Object {
     Model(Arc<Compiled>),
     Request(Request),
     Error(Reply),
+    Document {
+        lock: Mutex<xpplab_core::source::SourceDocument>,
+        info: Reply,
+        _permit: Permit,
+    },
+    Snapshot {
+        cell: OnceLock<Reply>,
+        _permit: Permit,
+    },
 }
 
 impl Object {
@@ -21,7 +57,8 @@ impl Object {
         match self {
             Self::Model(model) => Some(&model.info),
             Self::Request(req) => req.reply.get(),
-            Self::Error(error) => Some(error),
+            Self::Error(error) | Self::Document { info: error, .. } => Some(error),
+            Self::Snapshot { cell, .. } => cell.get(),
         }
     }
 }

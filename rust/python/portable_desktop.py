@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,7 +25,7 @@ def main():
         parser.error("build the portable Windows desktop on Windows")
     build = args.build.resolve(strict=True)
     wheel = args.wheel.resolve(strict=True)
-    if not wheel.match("xpplab-*+rust.3-py3-none-win_amd64.whl"):
+    if not re.fullmatch(r"xpplab-\d+(?:\.\d+)*\+rust\.\d+-py3-none-win_amd64\.whl", wheel.name):
         parser.error("expected a win_amd64 experimental xpplab wheel")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)

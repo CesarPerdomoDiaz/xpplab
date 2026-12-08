@@ -1,4 +1,4 @@
-//! Local continuous-time, single-input/single-output control in physical coordinates.
+//! Local continuous-time linearization, frequency response and controller synthesis in physical coordinates.
 use super::{equilibrium_jacobian, schur, solve, Error, Experiment, RhsBudget};
 
 type Matrix = Vec<Vec<f64>>;
@@ -37,9 +37,19 @@ fn krylov(a: &[Vec<f64>], start: &[f64]) -> Result<Matrix, Error> {
 // Twice-reorthogonalized column-pivoted Gram–Schmidt. The threshold is
 // relative to the largest column of the entire matrix, before any elimination.
 fn rank(mut cols: Matrix) -> usize {
+    // Scale all columns together before computing norms. Finite coordinates
+    // can otherwise have a Euclidean norm above the largest finite f64.
+    let largest = cols.iter().flatten().map(|x| x.abs()).fold(0., f64::max);
+    if largest == 0. {
+        return 0;
+    }
+    for x in cols.iter_mut().flatten() {
+        *x /= largest;
+    }
     let norm = |x: &[f64]| x.iter().fold(0.0_f64, |acc, &v| acc.hypot(v));
     let scale = cols.iter().map(|v| norm(v)).fold(0., f64::max);
-    for k in 0..cols.len() {
+    let limit = cols.len().min(cols[0].len());
+    for k in 0..limit {
         let j = (k..cols.len())
             .max_by(|&p, &q| norm(&cols[p]).total_cmp(&norm(&cols[q])))
             .unwrap();
@@ -62,52 +72,43 @@ fn rank(mut cols: Matrix) -> usize {
             }
         }
     }
-    cols.len()
+    limit
 }
 
-/// Construct A, B and one measured-state output at the current initial state.
-/// A steady sensitivity is returned only at a resolved isolated equilibrium.
-pub fn linearize(exp: &mut Experiment, input: &str, output: &str) -> Result<LinearSystem, Error> {
-    let state = exp.initial_values().to_vec();
-    let n = state.len();
-    if !(1..=8).contains(&n)
-        || exp.model().uses_time()
-        || exp.model().dynamics() != crate::Dynamics::Ordinary
-        || exp.model().settings().method == crate::Method::Discrete
-    {
-        return Err(Error::new(
-            "control requires an autonomous continuous ODE with one to eight states",
-        ));
-    }
-    let parameter = exp
-        .model()
-        .parameters()
-        .iter()
-        .position(|v| v.eq_ignore_ascii_case(input))
-        .ok_or_else(|| Error::new("unknown input parameter"))?;
-    let output = exp
-        .model()
-        .states()
-        .iter()
-        .position(|v| v.eq_ignore_ascii_case(output))
-        .ok_or_else(|| Error::new("unknown measured state"))?;
+/// Local MIMO model for additive perturbations of source parameters and measured states.
+/// B has one column per input. The output rows select physical state coordinates; D is zero.
+#[derive(Debug)]
+pub struct MimoSystem {
+    pub a: Matrix,
+    pub b: Matrix,
+    pub outputs: Vec<usize>,
+    pub controllability_rank: usize,
+    pub observability_rank: usize,
+    pub operating_residual: f64,
+}
+
+fn input_column(
+    exp: &mut Experiment,
+    input: &str,
+    parameter: usize,
+    state: &[f64],
+    center: &[f64],
+    budget: &mut RhsBudget,
+) -> Result<Vec<f64>, Error> {
     let time = exp.model().settings().t0;
-    let mut budget = RhsBudget::new(exp);
-    let a = equilibrium_jacobian(exp, time, &state, &mut budget)?;
-    let center = budget.eval(exp, time, &state)?;
     let val = exp.parameter_values()[parameter];
     let h = f64::EPSILON.cbrt() * val.abs().max(1.);
     let side = (|| {
         let mut sample = |p: f64| -> Result<Vec<f64>, Error> {
             exp.set_parameter(input, p)?;
-            budget.eval(exp, time, &state)
+            budget.eval(exp, time, state)
         };
         let plus = sample(val + h)?;
         let minus = sample(val - h)?;
         let hi = sample(val + 0.5 * h)?;
         let lo = sample(val - 0.5 * h)?;
-        let mut b = Vec::with_capacity(n);
-        for i in 0..n {
+        let mut b = Vec::with_capacity(state.len());
+        for i in 0..state.len() {
             let l = (center[i] - minus[i]) / (val - (val - h));
             let r = (plus[i] - center[i]) / (val + h - val);
             let ll = (center[i] - lo[i]) / (val - (val - 0.5 * h));
@@ -124,22 +125,133 @@ pub fn linearize(exp: &mut Experiment, input: &str, output: &str) -> Result<Line
         Ok(b)
     })();
     exp.set_parameter(input, val)?;
-    let b = side?;
-    let mut c = vec![0.; n];
-    c[output] = 1.;
-    let controllability_rank = rank(krylov(&a, &b)?);
-    let observability_rank = rank(krylov(&transpose(&a), &c)?);
-    let steady_sensitivity = if super::norm(&center) <= 1e-10 {
-        solve(a.clone(), b.iter().map(|x| -x).collect()).ok()
+    side
+}
+
+fn channels(names: &[String], requested: &[&str], kind: &str) -> Result<Vec<usize>, Error> {
+    if requested.is_empty() || requested.len() > 8 {
+        return Err(Error::new(format!("expected one to eight {kind} channels")));
+    }
+    let mut indices = Vec::new();
+    for &name in requested {
+        let i = names
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(name))
+            .ok_or_else(|| Error::new(format!("unknown {kind} '{name}'")))?;
+        if indices.contains(&i) {
+            return Err(Error::new(format!("duplicate {kind} '{name}'")));
+        }
+        indices.push(i);
+    }
+    Ok(indices)
+}
+
+pub fn linearize_mimo(
+    exp: &mut Experiment,
+    inputs: &[&str],
+    outputs: &[&str],
+) -> Result<MimoSystem, Error> {
+    let state = exp.initial_values().to_vec();
+    let n = state.len();
+    if !(1..=8).contains(&n)
+        || exp.model().uses_time()
+        || exp.model().dynamics() != crate::Dynamics::Ordinary
+        || exp.model().settings().method == crate::Method::Discrete
+    {
+        return Err(Error::new(
+            "control requires an autonomous continuous ODE with one to eight states",
+        ));
+    }
+    let indices = channels(exp.model().parameters(), inputs, "input parameter")?;
+    let outputs = channels(exp.model().states(), outputs, "measured state")?;
+    let time = exp.model().settings().t0;
+    let mut budget = RhsBudget::new(exp);
+    let a = equilibrium_jacobian(exp, time, &state, &mut budget)?;
+    let center = budget.eval(exp, time, &state)?;
+    let mut b = Vec::new();
+    let mut reachable = Vec::new();
+    for (&name, i) in inputs.iter().zip(indices) {
+        let column = input_column(exp, name, i, &state, &center, &mut budget)?;
+        reachable.extend(krylov(&a, &column)?);
+        b.push(column);
+    }
+    let at = transpose(&a);
+    let mut visible = Vec::new();
+    for &i in &outputs {
+        let mut c = vec![0.; n];
+        c[i] = 1.;
+        visible.extend(krylov(&at, &c)?);
+    }
+    Ok(MimoSystem {
+        a,
+        b: transpose(&b),
+        outputs,
+        controllability_rank: rank(reachable),
+        observability_rank: rank(visible),
+        operating_residual: super::norm(&center),
+    })
+}
+
+impl MimoSystem {
+    /// Real and imaginary gains of C(iωI−A)⁻¹B, shaped output by input.
+    pub fn frequency_response(&self, omega: f64) -> Result<(Matrix, Matrix), Error> {
+        let n = self.a.len();
+        if !omega.is_finite()
+            || omega < 0.
+            || !(1..=8).contains(&n)
+            || self.a.iter().any(|r| r.len() != n)
+            || self.b.len() != n
+            || self.b[0].is_empty()
+            || self.b[0].len() > 8
+            || self.b.iter().any(|r| r.len() != self.b[0].len())
+            || self.outputs.is_empty()
+            || self.outputs.len() > 8
+            || self.outputs.iter().any(|&i| i >= n)
+        {
+            return Err(Error::new(
+                "invalid dimensions or frequency in MIMO response",
+            ));
+        }
+        let mut block = vec![vec![0.; 2 * n]; 2 * n];
+        for i in 0..n {
+            for j in 0..n {
+                block[i][j] = -self.a[i][j];
+                block[n + i][n + j] = -self.a[i][j];
+            }
+            block[i][n + i] = -omega;
+            block[n + i][i] = omega;
+        }
+        let mut real = vec![Vec::new(); self.outputs.len()];
+        let mut imaginary = real.clone();
+        for mut rhs in transpose(&self.b) {
+            rhs.resize(2 * n, 0.);
+            let sol = solve(block.clone(), rhs).map_err(|_| {
+                Error::new("unresolved or singular frequency response at the requested frequency")
+            })?;
+            for (j, &i) in self.outputs.iter().enumerate() {
+                real[j].push(sol[i]);
+                imaginary[j].push(sol[i + n]);
+            }
+        }
+        Ok((real, imaginary))
+    }
+}
+
+/// Construct A, B and one measured-state output at the current initial state.
+pub fn linearize(exp: &mut Experiment, input: &str, output: &str) -> Result<LinearSystem, Error> {
+    let system = linearize_mimo(exp, &[input], &[output])?;
+    let b: Vec<_> = system.b.iter().map(|r| r[0]).collect();
+    let steady_sensitivity = if system.operating_residual <= 1e-10 {
+        solve(system.a.clone(), b.iter().map(|x| -x).collect()).ok()
     } else {
         None
     };
     Ok(LinearSystem {
-        a,
+        a: system.a,
         b,
-        output,
-        controllability_rank,
-        observability_rank,
+        output: system.outputs[0],
+        controllability_rank: system.controllability_rank,
+        observability_rank: system.observability_rank,
         steady_sensitivity,
     })
 }

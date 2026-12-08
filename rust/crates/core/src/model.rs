@@ -34,6 +34,7 @@ pub enum Method {
     Euler,
     ModifiedEuler,
     Rk4,
+    Qualrk,
 }
 
 impl Method {
@@ -43,14 +44,16 @@ impl Method {
             Self::Euler => "euler",
             Self::ModifiedEuler => "modeuler",
             Self::Rk4 => "rk4",
+            Self::Qualrk => "qualrk",
         }
     }
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
-            "discrete" | "disc" => Self::Discrete,
-            "euler" => Self::Euler,
-            "modeuler" => Self::ModifiedEuler,
-            "rk4" | "rungekutta" => Self::Rk4,
+            "d" | "discrete" | "disc" => Self::Discrete,
+            "e" | "euler" => Self::Euler,
+            "m" | "modeuler" => Self::ModifiedEuler,
+            "r" | "rk4" | "rungekutta" => Self::Rk4,
+            "q" | "qualrk" | "qualrk4" => Self::Qualrk,
             _ => return None,
         })
     }
@@ -67,6 +70,10 @@ pub struct Settings {
     pub method: Method,
     pub nout: usize,
     pub trans: f64,
+    /// XPPAUT QUALRK weighted local error tolerance.
+    pub tol: f64,
+    /// XPPAUT QUALRK minimum proposed internal step.
+    pub dtmin: f64,
 }
 
 impl Default for Settings {
@@ -81,13 +88,22 @@ impl Default for Settings {
             method: Method::Rk4,
             nout: 1,
             trans: 0.,
+            tol: 0.001,
+            dtmin: 1e-12,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Bindings<'a> {
+    pub(crate) parameters: &'a [f64],
+    pub(crate) tables: &'a [crate::resources::Table],
 }
 
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) register_plan: Option<crate::expression::compiled::RegisterPlan>,
     dynamics: Dynamics,
     pub(crate) seed: u32,
     pub(crate) noise_count: usize,
@@ -99,8 +115,11 @@ pub struct Model {
     pub(crate) delay_stage: bool,
     pub(crate) source_cost: usize,
     sets: BTreeMap<String, Vec<(String, f64)>>,
+    interactive_sets: BTreeMap<String, String>,
+    notes: Vec<String>,
     dependencies: BTreeMap<String, String>,
-    tables: Vec<crate::resources::Table>,
+    pub(crate) tables: std::sync::Arc<[crate::resources::Table]>,
+    pub(crate) auto_evaluate_tables: bool,
     states: Vec<String>,
     parameters: Vec<String>,
     initial_values: Vec<f64>,
@@ -186,6 +205,8 @@ struct Builder {
     delay_stage: bool,
     derived: BTreeSet<String>,
     sets: BTreeMap<String, Vec<(String, f64)>>,
+    interactive_sets: BTreeMap<String, String>,
+    notes: Vec<String>,
     table_names: Vec<String>,
     tables: Vec<crate::resources::Table>,
     states: Vec<String>,
@@ -280,6 +301,8 @@ impl Builder {
                     )
                 }
                 "dt" => self.settings.dt = finite_literal(value)?,
+                "tol" => self.settings.tol = finite_literal(value)?,
+                "dtmin" => self.settings.dtmin = finite_literal(value)?,
                 "total" => self.settings.total = finite_literal(value)?,
                 "t0" => self.settings.t0 = finite_literal(value)?,
                 "bound" | "bounds" => self.settings.bound = finite_literal(value)?,
@@ -302,6 +325,10 @@ impl Builder {
                         as usize
                 }
                 "trans" | "transient" => self.settings.trans = finite_literal(value)?,
+                // XPPAUT load_eqn.c uses LT only to set the plotted line type.
+                "lt" if value.parse::<i32>().is_ok_and(|i| (-5..=1).contains(&i)) => {
+                    self.plot_options.insert(key.to_owned(), value.to_owned());
+                }
                 "xp" | "yp" | "zp" | "xplot" | "yplot" | "zplot" | "xp2" | "yp2" | "xp3"
                 | "yp3" | "zp2" | "zp3" | "xp4" | "yp4" | "zp4" | "xp5" | "yp5" | "zp5" | "xp6"
                 | "yp6" | "zp6" | "autovar"
@@ -328,6 +355,8 @@ impl Builder {
             || self.settings.trans < 0.
             || self.settings.total < 0.0
             || self.settings.bound <= 0.0
+            || self.settings.tol <= 0.0
+            || self.settings.dtmin < 0.0
             || self.settings.maxstor == 0
             || self.settings.maxstor > i32::MAX as usize
         {
@@ -423,6 +452,24 @@ impl Builder {
                         .and_then(|v| v.split_once('{'))
                         .ok_or_else(|| Error::new("expected set name {assignments}"))?;
                     let label = name(label.trim())?;
+                    if self.sets.len() + self.interactive_sets.len() >= 128
+                        || self.sets.contains_key(&label)
+                        || self.interactive_sets.contains_key(&label)
+                    {
+                        return Err(Error::new("duplicate or excessive named set"));
+                    }
+                    // XPPAUT executes interactive menu sets only on request.
+                    // Preserve the entire action, including mixed parameter and plot changes.
+                    if values
+                        .split([',', ' '])
+                        .filter_map(|s| s.split_once('='))
+                        .any(|(key, _)| {
+                            matches!(key, "xplot" | "yplot" | "zplot" | "xp" | "yp" | "zp")
+                        })
+                    {
+                        self.interactive_sets.insert(label, values.to_owned());
+                        return Ok(());
+                    }
                     let mut pairs = Vec::new();
                     assignments(values, |k, v| {
                         let key = name(k)?;
@@ -432,9 +479,7 @@ impl Builder {
                         pairs.push((key, finite_literal(v)?));
                         Ok(())
                     })?;
-                    if self.sets.len() >= 128 || self.sets.insert(label, pairs).is_some() {
-                        return Err(Error::new("duplicate or excessive named set"));
-                    }
+                    self.sets.insert(label, pairs);
                     return Ok(());
                 }
                 "p" | "par" | "param" | "params" | "parameter" | "parameters" => {
@@ -467,7 +512,18 @@ impl Builder {
                     if self.aux.len() == MAX_FIXED {
                         return Err(Error::new("auxiliary limit exceeded"));
                     }
-                    self.aux_names.push(self.unique_name(key.trim())?);
+                    let key = key.trim();
+                    let alias = key == expr.trim() && self.fixed_names.iter().any(|k| k == key);
+                    let dotted = key.len() <= 10
+                        && key.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+                        && key.contains('.')
+                        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.');
+                    let key = if (alias || dotted) && !self.aux_names.iter().any(|k| k == key) {
+                        key.to_owned()
+                    } else {
+                        self.unique_name(key)?
+                    };
+                    self.aux_names.push(key);
                     self.aux.push((line, expr.trim().to_owned()));
                     return Ok(());
                 }
@@ -512,9 +568,10 @@ impl Builder {
                 let fname = self.unique_name(fname)?;
                 let args: Vec<_> = arglist
                     .split(',')
-                    .map(|s| {
-                        if s.trim() == "t" {
-                            Ok("t".to_owned())
+                    .enumerate()
+                    .map(|(index, s)| {
+                        if s.trim() == "t" || s.trim() == format!("arg{}", index + 1) {
+                            Ok(s.trim().to_owned())
                         } else {
                             name(s.trim())
                         }
@@ -618,6 +675,10 @@ impl Model {
                 return Err(Error::new("an option line must start in column one").at(line));
             }
             if text.is_empty() {
+                continue;
+            }
+            if !done && text.starts_with('"') {
+                builder.notes.push(text.to_owned());
                 continue;
             }
             if !text.starts_with('#') && text.contains("[J") {
@@ -873,6 +934,14 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        for table in &mut builder.tables {
+            table.bind(&symbols, &functions, &summary, &builder.parameter_values)?;
+        }
+        let auto_evaluate_tables = match builder.plot_options.get("autoeval").map(String::as_str) {
+            None | Some("1") => true,
+            Some("0") => false,
+            _ => return Err(Error::new("autoeval must be 0 or 1")),
+        };
         let mut fixed_cost = 0;
         let mut time_dependent_fixed = crate::expression::FixedRefs::default();
         for (i, program) in fixed.iter().enumerate() {
@@ -934,8 +1003,18 @@ impl Model {
             let summary = cost(program);
             summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
         });
-        Ok(Self {
+        if builder.settings.method == Method::Qualrk {
+            // XPPAUT numerics.c set_method forces NJMP=1 for QUALRK,
+            // independently of the order of the source option assignments.
+            builder.settings.nout = 1;
+        } else if builder.seen_options.contains("tol") || builder.seen_options.contains("dtmin") {
+            return Err(Error::new(
+                "source TOL and DTMIN are qualified only for QUALRK",
+            ));
+        }
+        let model = Self {
             dynamics,
+            register_plan: None,
             noise_count: builder.noise.len(),
             propensities,
             events,
@@ -944,8 +1023,11 @@ impl Model {
             max_delay: builder.max_delay,
             delay_stage: builder.delay_stage,
             sets: builder.sets,
+            interactive_sets: builder.interactive_sets,
+            notes: builder.notes,
             dependencies,
-            tables: builder.tables,
+            tables: builder.tables.into(),
+            auto_evaluate_tables,
             source_cost,
             seed: builder.seed.unwrap_or(12345678),
             states: builder.states,
@@ -962,7 +1044,52 @@ impl Model {
             aux,
             functions,
             uses_time,
-        })
+        };
+        if model.settings.method == Method::Qualrk {
+            model.validate_qualrk()?;
+        }
+        Ok(model)
+    }
+
+    pub(crate) fn validate_qualrk(&self) -> Result<(), Error> {
+        let smooth = |op: &Op| {
+            matches!(
+                op,
+                Op::Literal(_)
+                    | Op::Time
+                    | Op::State(_)
+                    | Op::Parameter(_)
+                    | Op::Fixed(_)
+                    | Op::Argument(_)
+                    | Op::Call(_, _)
+                    | Op::Smooth(_)
+                    | Op::Add
+                    | Op::Subtract
+                    | Op::Multiply
+                    | Op::Divide
+                    | Op::Power
+            )
+        };
+        let mut pending = self.fixed.iter().chain(&self.equations).collect::<Vec<_>>();
+        let mut visited = vec![false; self.functions.len()];
+        let mut eligible = self.dynamics == Dynamics::Ordinary;
+        // A plotting function may contain a piecewise expression without
+        // changing the dynamics. Only called functions can affect the RHS.
+        while let Some(program) = pending.pop() {
+            for op in program {
+                if let Op::Call(i, _) = *op {
+                    if !visited[i] {
+                        visited[i] = true;
+                        pending.push(&self.functions[i]);
+                    }
+                }
+                eligible &= smooth(op);
+            }
+        }
+        if !eligible {
+            return Err(Error::new("QUALRK requires smooth ordinary source equations without events, sampled tables or discontinuous operators"));
+        }
+        Ok(())
     }
 
     pub fn states(&self) -> &[String] {
@@ -974,16 +1101,23 @@ impl Model {
     pub fn named_sets(&self) -> &BTreeMap<String, Vec<(String, f64)>> {
         &self.sets
     }
+    /// Bodies of inactive menu sets with display commands, keyed by their source names.
+    pub fn interactive_sets(&self) -> &BTreeMap<String, String> {
+        &self.interactive_sets
+    }
+    pub fn interactive_notes(&self) -> &[String] {
+        &self.notes
+    }
     pub(crate) fn fixed_at(
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         work: &mut Workspace,
     ) -> Result<(), Error> {
         for (i, code) in self.fixed.iter().enumerate() {
             work.fixed[i] = self
-                .scalar(code, time, state, parameters, work)
+                .scalar(code, time, state, bindings, work)
                 .ok_or_else(|| {
                     Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
                 })?;
@@ -995,10 +1129,17 @@ impl Model {
         code: &[Op],
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         work: &mut Workspace,
     ) -> Option<f64> {
-        work.evaluate_with_tables(code, time, state, parameters, &self.functions, &self.tables)
+        work.evaluate_with_tables(
+            code,
+            time,
+            state,
+            bindings.parameters,
+            &self.functions,
+            bindings.tables,
+        )
     }
     pub fn auxiliaries(&self) -> &[String] {
         &self.aux_names
@@ -1011,7 +1152,7 @@ impl Model {
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
         aux: bool,
@@ -1022,7 +1163,7 @@ impl Model {
             (&self.equations, &self.states)
         };
         if state.len() != self.states.len()
-            || parameters.len() != self.parameters.len()
+            || bindings.parameters.len() != self.parameters.len()
             || out.len() != exprs.len()
             || !time.is_finite()
             || state.iter().any(|v| !v.is_finite())
@@ -1034,10 +1175,26 @@ impl Model {
         if exprs.is_empty() {
             return Ok(());
         }
-        self.fixed_at(time, state, parameters, work)?;
+        if !aux {
+            if let Some(plan) = &self.register_plan {
+                return plan
+                    .evaluate(time, state, bindings.parameters, out, work)
+                    .map_err(|i| {
+                        if i < self.fixed.len() {
+                            Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
+                        } else {
+                            Error::new(format!(
+                                "nonfinite expression in '{}' at t={time}",
+                                names[i - self.fixed.len()]
+                            ))
+                        }
+                    });
+            }
+        }
+        self.fixed_at(time, state, bindings, work)?;
         for ((target, code), name) in out.iter_mut().zip(exprs).zip(names) {
             *target = self
-                .scalar(code, time, state, parameters, work)
+                .scalar(code, time, state, bindings, work)
                 .ok_or_else(|| {
                     Error::new(format!("nonfinite expression in '{name}' at t={time}"))
                 })?;
@@ -1048,21 +1205,21 @@ impl Model {
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
     ) -> Result<(), Error> {
-        self.evaluate(time, state, parameters, out, work, false)
+        self.evaluate(time, state, bindings, out, work, false)
     }
     pub(crate) fn evaluate_aux(
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
     ) -> Result<(), Error> {
-        self.evaluate(time, state, parameters, out, work, true)
+        self.evaluate(time, state, bindings, out, work, true)
     }
     pub fn parameters(&self) -> &[String] {
         &self.parameters

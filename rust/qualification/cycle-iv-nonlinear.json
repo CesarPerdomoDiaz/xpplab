@@ -1,0 +1,318 @@
+{
+  "schema": 1,
+  "rust_cli_sha256": "dd420e691c3399eeccbd78ab438ef8418d6d501e59c8923a2b5e3f5d11af3671",
+  "c_engine_sha256": "d68cd05e3a4ff4acf6a6af6b831d3fbbfe18327945045d2b6832b667b0135abb",
+  "numpy": "2.4.4",
+  "scipy": "1.17.1",
+  "spectra": [
+    {
+      "name": "linear",
+      "model_sha256": "75679944d9e6d5f9efb9596c1ef5cd1b346b341231bcc03aa94473e595a56bf4",
+      "duration": 40,
+      "transient": 20,
+      "interval": 0.25,
+      "rust_step": 0.0125,
+      "rust_rates": [
+        0.24999897355330125,
+        1.0264356861818975e-06,
+        -0.5000000001081794,
+        -0.9999999996690357,
+        -1.999999993352486
+      ],
+      "c_rates": [
+        0.24999897355349954,
+        1.026435686165244e-06,
+        -0.5000000001145499,
+        -0.9999999998732028,
+        -1.9999999999064357
+      ],
+      "rust_mean_divergence": -3.24999999999996,
+      "c_mean_divergence": -3.25
+    },
+    {
+      "name": "linear",
+      "model_sha256": "75679944d9e6d5f9efb9596c1ef5cd1b346b341231bcc03aa94473e595a56bf4",
+      "duration": 160,
+      "transient": 20,
+      "interval": 0.25,
+      "rust_step": 0.0125,
+      "rust_rates": [
+        0.24999974338817568,
+        2.566089220728303e-07,
+        -0.5000000000222544,
+        -0.9999999997630725,
+        -1.9999999933524986
+      ],
+      "c_rates": [
+        0.24999974338837436,
+        2.566089220686669e-07,
+        -0.5000000000286221,
+        -0.9999999999672463,
+        -1.9999999999064197
+      ],
+      "rust_mean_divergence": -3.250000000000339,
+      "c_mean_divergence": -3.25
+    },
+    {
+      "name": "linear",
+      "model_sha256": "75679944d9e6d5f9efb9596c1ef5cd1b346b341231bcc03aa94473e595a56bf4",
+      "duration": 40,
+      "transient": 20,
+      "interval": 1.0,
+      "rust_step": 0.0125,
+      "rust_rates": [
+        0.2499989735533011,
+        1.0264356861960169e-06,
+        -0.5000000001081811,
+        -0.9999999996690319,
+        -1.9999999933524872
+      ],
+      "c_rates": [
+        0.24999897355349993,
+        1.0264356861904658e-06,
+        -0.5000000001145339,
+        -0.9999999998721192,
+        -1.999999999833533
+      ],
+      "rust_mean_divergence": -3.24999999999996,
+      "c_mean_divergence": -3.25
+    },
+    {
+      "name": "linear",
+      "model_sha256": "75679944d9e6d5f9efb9596c1ef5cd1b346b341231bcc03aa94473e595a56bf4",
+      "duration": 160,
+      "transient": 20,
+      "interval": 1.0,
+      "rust_step": 0.0125,
+      "rust_rates": [
+        0.24999974338817563,
+        2.5660892207636015e-07,
+        -0.5000000000222525,
+        -0.9999999997630743,
+        -1.999999993352486
+      ],
+      "c_rates": [
+        0.2499997433883745,
+        2.566089220749724e-07,
+        -0.5000000000286049,
+        -0.9999999999661581,
+        -1.999999999833528
+      ],
+      "rust_mean_divergence": -3.250000000000339,
+      "c_mean_divergence": -3.25
+    },
+    {
+      "name": "coupled_phases",
+      "model_sha256": "a711e1b5e21d7f19dcaef680be1db5fa43cc8cfe8dd59f09f151614a8dd46696",
+      "duration": 40,
+      "transient": 35,
+      "interval": 0.5,
+      "rust_step": 0.0125,
+      "rust_rates": [
+        0,
+        -0.7999999999327764
+      ],
+      "c_rates": [
+        8.715250743307368e-16,
+        -0.7999999982235935
+      ],
+      "rust_mean_divergence": -0.7999999999999791,
+      "c_mean_divergence": -0.7999999991338539
+    },
+    {
+      "name": "map",
+      "model_sha256": "a5999e262df722ed878a689864c87e59e96dad00e1deff6653c931c02d6ce449",
+      "duration": 63,
+      "transient": 53,
+      "interval": 4,
+      "rust_step": 1,
+      "rust_rates": [
+        0.18232155679395462,
+        -0.22314355131420965
+      ],
+      "c_rates": [
+        0.1823215567939545,
+        -0.22314355131420976
+      ],
+      "rust_mean_divergence": null,
+      "c_mean_divergence": null
+    },
+    {
+      "name": "lorenz",
+      "model_sha256": "810d941e2635b4dff81a9069add369252ca8036e9766d9abca2b1b5e988f3494",
+      "duration": 60,
+      "transient": 20,
+      "interval": 0.25,
+      "rust_step": 0.005,
+      "rust_rates": [
+        0.9212737385051964,
+        -0.03375659636578709,
+        -14.554177756923062
+      ],
+      "c_rates": [
+        0.8942665238242541,
+        -0.016391966353135175,
+        -14.544541221518152
+      ],
+      "rust_mean_divergence": -13.666666666667936,
+      "c_mean_divergence": -13.66666666665945
+    },
+    {
+      "name": "lorenz",
+      "model_sha256": "810d941e2635b4dff81a9069add369252ca8036e9766d9abca2b1b5e988f3494",
+      "duration": 150,
+      "transient": 20,
+      "interval": 0.25,
+      "rust_step": 0.005,
+      "rust_rates": [
+        0.9149406421282517,
+        -0.013390078177155606,
+        -14.568211043567047
+      ],
+      "c_rates": [
+        0.9238436416194236,
+        -0.008210923223036468,
+        -14.582299382430962
+      ],
+      "rust_mean_divergence": -13.666666666660277,
+      "c_mean_divergence": -13.66666666666036
+    },
+    {
+      "name": "lorenz",
+      "model_sha256": "810d941e2635b4dff81a9069add369252ca8036e9766d9abca2b1b5e988f3494",
+      "duration": 150,
+      "transient": 20,
+      "interval": 0.5,
+      "rust_step": 0.005,
+      "rust_rates": [
+        0.8948658688186472,
+        -0.007378839492382643,
+        -14.554147585793977
+      ],
+      "c_rates": [
+        0.8966000181352867,
+        -0.006317133941203023,
+        -14.55694963390315
+      ],
+      "rust_mean_divergence": -13.666666666660277,
+      "c_mean_divergence": -13.666666666650512
+    }
+  ],
+  "phase": {
+    "lambda_omega": {
+      "source_sha256": "273949f16b037e2069182430a94b8675aefed646bfa765c719fc706247e3c70f",
+      "seed": [
+        1.0,
+        0.0
+      ],
+      "period_guess": 4.1887902047863905,
+      "parameters": {
+        "w": 1.5
+      },
+      "meshes": [
+        {
+          "grid": 256,
+          "boundary_error": 2.886579864025407e-15,
+          "normalization_error": 2.9976021664879227e-15,
+          "rust_vs_scipy_max": 1.4055061114959244e-07,
+          "rust_vs_c_max": 1.9709937868706007e-05,
+          "rust_vs_c_relative": 1.6399668769091446e-05,
+          "rust_vs_analytic_max": 2.532657844556141e-08
+        },
+        {
+          "grid": 512,
+          "boundary_error": 3.4416913763379853e-15,
+          "normalization_error": 6.661338147750939e-15,
+          "rust_vs_scipy_max": 8.72670735674319e-09,
+          "rust_vs_c_max": 5.125591982846345e-06,
+          "rust_vs_c_relative": 4.264752654316952e-06,
+          "rust_vs_analytic_max": 1.579977537691235e-09
+        }
+      ],
+      "phase_interaction": {
+        "matrix": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "grid": 512,
+        "lags": 128,
+        "analytic_error": 5.135448954973754e-09,
+        "c_error": 6.569809855694331e-06,
+        "locks": [
+          {
+            "lag": 0,
+            "stability": "stable"
+          },
+          {
+            "lag": 2.0943951027963137,
+            "stability": "unstable"
+          }
+        ]
+      }
+    },
+    "vdp_mu_1.0": {
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "seed": [
+        2.0086198608746475,
+        -1.027164464595387e-13
+      ],
+      "period_guess": 6.663286859322852,
+      "parameters": {
+        "mu": 1.0
+      },
+      "meshes": [
+        {
+          "grid": 256,
+          "boundary_error": 2.831068712794149e-15,
+          "normalization_error": 6.365499056748547e-07,
+          "rust_vs_scipy_max": 6.947608144902695e-07,
+          "rust_vs_c_max": 8.252889342474923e-05,
+          "rust_vs_c_relative": 5.881062927990267e-05
+        },
+        {
+          "grid": 512,
+          "boundary_error": 1.0436096431476471e-14,
+          "normalization_error": 3.8580468597615436e-08,
+          "rust_vs_scipy_max": 4.350860812601942e-08,
+          "rust_vs_c_max": 2.0476599161600717e-05,
+          "rust_vs_c_relative": 1.4591755665068246e-05
+        }
+      ]
+    },
+    "fhn_moderate": {
+      "source_sha256": "8a9c71a1e2e300dd8872eb6686a74002cccb6fee6f7dff5e6c6fb9a3e1109587",
+      "seed": [
+        -1.588052606082968e-14,
+        -0.08090434345285642
+      ],
+      "period_guess": 21.18721970234759,
+      "parameters": {
+        "eps": 0.2
+      },
+      "meshes": [
+        {
+          "grid": 256,
+          "boundary_error": 1.1091128016005314e-12,
+          "normalization_error": 1.1636309329432493e-06,
+          "rust_vs_scipy_max": 2.912601826210448e-05,
+          "rust_vs_c_max": 0.00022249152366526914,
+          "rust_vs_c_relative": 1.1807118961441537e-05
+        },
+        {
+          "grid": 512,
+          "boundary_error": 1.0658141036401503e-14,
+          "normalization_error": 7.18213564177006e-08,
+          "rust_vs_scipy_max": 1.8026788239922098e-06,
+          "rust_vs_c_max": 5.931811912418539e-05,
+          "rust_vs_c_relative": 3.1478418446027058e-06
+        }
+      ]
+    }
+  }
+}

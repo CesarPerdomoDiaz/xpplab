@@ -23,12 +23,13 @@ from .examples import example
 from .figure import Annotations, Figure
 from .model import (METHODS, Ensemble, Equilibrium, EquilibriumList, Model, RunList,
                     SweepError, Trajectory, Values, load)
+from .source import SourceDocument
 from .sbml import import_model
 from . import app  # xs.app.connect(): drive the running desktop app
 
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium", "EquilibriumList", "Linearization",
            "LQR", "RootLocus", "DelaySpectrum", "delay_spectrum",
-           "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder",
+           "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder", "SourceDocument",
            "EngineError", "SweepError", "sweep_observables", "METHODS", "load", "import_model", "example", "doc", "find_engine_library", "app",
            "__version__"]
 

@@ -5,6 +5,9 @@ Open the experimental Rust backend for a saved model in the desktop app.
 ## Syntax
 
 ```text
+run backend rust
+run
+run backend c
 rust open
 rust set NAME=VALUE
 rust run
@@ -13,12 +16,12 @@ rust cancel
 rust export FILE.csv
 ```
 
-- **In the app:** choose **Run > Rust experiment**.
+- **In the app:** choose **Run → Run button backend → Rust workspace curve** for ordinary runs and F5. **Run → Rust experiment** opens the dedicated panel.
 - **In Python:** select `xs.load(path, backend="rust")` with the experimental package or a local Rust CLI build.
 
 ## Description
 
-The experiment window reads the saved model, accepts parameter and initial-condition edits and starts the Rust CLI in a separate process. The diagnostics identify the backend, source fingerprint and stopping condition.
+The ordinary Rust run uses the saved model and the current parameter and initial-condition panels. The dedicated experiment view has its own settings. Both can use a persistent native model handle. Diagnostics identify the backend, source fingerprint and stopping condition. Use `run backend c` to return the ordinary Run button to the C engine.
 
 ## Examples
 
@@ -63,7 +66,7 @@ The window displays the time series, phase plane and run diagnostics. CSV export
 
 ## More about
 
-The model and experiment settings belong to the Rust window. Reopen the experiment after saving edits to the source file.
+Reopen the dedicated experiment after saving changes outside the model builder. Use the structured editor’s compile operation to check edits and its undo and redo controls to revisit source revisions.
 
 ## Tips
 
@@ -75,7 +78,7 @@ The example uses classical fourth-order Runge–Kutta. Its analytic solution is 
 
 ## When it fails
 
-Read the diagnostics if the grammar, method or model is unsupported or integration stops early. For a local build, place `xpplab-rs` beside the desktop executable or set `XPPLAB_RUST_CLI` to its absolute path.
+Read the diagnostics when a model uses an unsupported method or a run stops early. For a local build, place the native Rust library beside the desktop executable. The optional CLI transport accepts an absolute executable path through `XPPLAB_RUST_CLI`.
 
 ## References
 

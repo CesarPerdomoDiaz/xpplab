@@ -9,6 +9,7 @@ on:
       - "python/tests/test_sbml.py"
       - "pyproject.toml"
       - "tools/sbml_*.py"
+      - "rust/qualification/imported_models.py"
       - "engine/**"
 
 permissions:
@@ -43,8 +44,18 @@ jobs:
           xpplab-import build/sbml-test-suite/cases/semantic/00001/00001-sbml-l3v2.xml --out build/imported.ode
           python tools/sbml_conformance.py build/sbml-test-suite/cases/semantic build/sbml-conformance.json
           python -m pytest -q python/tests/test_sbml.py
+      - name: Qualify the same translated sources through the Rust ABI
+        shell: bash
+        run: |
+          cd rust
+          cargo build --locked --release -p xpplab-native
+          cd ..
+          engine=$(python -c 'from xpplab._engine import find_engine_library; print(find_engine_library())')
+          python rust/qualification/imported_models.py --suite build/sbml-test-suite/cases/semantic --library rust/target/release/libxpplab_native.so --engine "$engine" --output build/rust-imports.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: sbml-conformance
-          path: build/sbml-conformance.json
+          path: |
+            build/sbml-conformance.json
+            build/rust-imports.json

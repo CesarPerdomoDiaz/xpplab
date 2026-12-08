@@ -10,15 +10,17 @@ pub struct Reply {
     pub metadata: String,
     pub blocks: [Vec<f64>; 3],
     pub columns: Vec<u8>,
+    pub summary: String,
 }
 
 impl Reply {
-    fn json(metadata: String) -> Self {
+    pub(crate) fn json(metadata: String) -> Self {
         Self {
             status: 0,
             metadata,
             blocks: Default::default(),
             columns: Vec::new(),
+            summary: String::new(),
         }
     }
 
@@ -91,6 +93,7 @@ pub struct Compiled {
     pub model: Arc<Model>,
     pub fingerprint: String,
     dependency_json: String,
+    baseline: Experiment,
     pub info: Reply,
 }
 
@@ -126,10 +129,24 @@ impl Compiled {
             _ => return Err("unknown resource policy".into()),
         }?);
         let fingerprint = source_fingerprint(source.as_bytes());
+        Ok(Self::from_experiment(
+            m.clone(),
+            Experiment::new(m),
+            fingerprint,
+        ))
+    }
+
+    fn from_experiment(m: Arc<Model>, baseline: Experiment, fingerprint: String) -> Self {
         let dependency_json = m
             .dependencies()
             .iter()
             .map(|(k, v)| format!("{}:{}", quoted(k), quoted(v)))
+            .collect::<Vec<_>>()
+            .join(",");
+        let interactive = m
+            .interactive_sets()
+            .iter()
+            .map(|(name, commands)| format!("{}:{}", quoted(name), quoted(commands)))
             .collect::<Vec<_>>()
             .join(",");
         let s = m.settings();
@@ -138,15 +155,15 @@ impl Compiled {
                 "{{\"protocol_version\":2,\"abi_version\":1,\"source_fingerprint\":\"{}\",",
                 "\"states\":[{}],\"parameters\":[{}],\"auxiliaries\":[{}],\"initial\":[{}],",
                 "\"parameter_values\":[{}],\"method\":\"{}\",\"dt\":{},\"total\":{},\"t0\":{},",
-                "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},",
-                "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"sets\":{{{}}}}}"
+                "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},\"tol\":{},\"dtmin\":{},",
+                "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"interactive_sets\":{{{}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"sets\":{{{}}}}}"
             ),
             fingerprint,
             names(m.states()),
             names(m.parameters()),
             names(m.auxiliaries()),
-            numbers(m.initial_values()),
-            numbers(m.parameter_values()),
+            numbers(baseline.initial_values()),
+            numbers(baseline.parameter_values()),
             s.method.name(),
             s.dt,
             s.total,
@@ -157,9 +174,11 @@ impl Compiled {
             s.maxstor,
             AdaptiveOptions::default().atol,
             AdaptiveOptions::default().rtol,
+            s.tol, s.dtmin,
             m.dynamics().name(),
-            Experiment::new(m.clone()).seed(),
+            baseline.seed(),
             dependency_json,
+            interactive,names(m.interactive_notes()),m.refreshes_parameter_tables(),
             m.named_sets()
                 .iter()
                 .map(|(name, values)| format!(
@@ -182,12 +201,35 @@ impl Compiled {
                 .extend(name.bytes().map(|b| b.to_ascii_uppercase()));
             info.columns.push(0);
         }
-        Ok(Self {
+        Self {
+            baseline,
             model: m,
             fingerprint,
             dependency_json,
             info,
-        })
+        }
+    }
+
+    pub fn configured(&self, args: &str) -> Result<Self, String> {
+        let mut exp = self.baseline.clone();
+        let mut parameters = Vec::new();
+        let mut tokens = args.split_terminator('\0');
+        while let Some(flag) = tokens.next() {
+            let v = tokens.next().ok_or("missing configuration value")?;
+            let (name, v) = v.split_once('=').ok_or("expected NAME=VALUE")?;
+            let value = finite(v)?;
+            match flag {
+                "--param" => parameters.push((name, value)),
+                "--initial" => exp.set_initial(name, value).map_err(|e| e.to_string())?,
+                _ => return Err("configured snapshot accepts --param and --initial".into()),
+            }
+        }
+        exp.set_parameters(parameters).map_err(|e| e.to_string())?;
+        Ok(Self::from_experiment(
+            self.model.clone(),
+            exp,
+            self.fingerprint.clone(),
+        ))
     }
 }
 
@@ -204,13 +246,20 @@ pub fn execute(
     args: &str,
     cancel: &AtomicBool,
 ) -> Result<Reply, String> {
-    let mut exp = Experiment::new(model.model.clone());
+    let mut exp = model.baseline.clone();
+    let mut parameters = Vec::new();
     let mut s = model.model.settings();
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
     let mut supplied_tolerance = false;
+    let mut qualrk_tolerance = false;
+    let mut storage = "bounded";
+    let mut event_mode = None;
+    let mut explicit_maxstor = false;
     let mut time = if op == 6 { s.t0 } else { 0.0 };
     let mut tol = 1e-10;
+    let mut shooting = analysis::periodic::ShootingOptions::default();
+    let mut period = None;
     let mut input = None;
     let mut output = None;
     let mut ds = None;
@@ -224,19 +273,25 @@ pub fn execute(
                 let (name, value) = v.split_once('=').ok_or("expected NAME=VALUE")?;
                 let value = finite(value)?;
                 if flag == "--initial" {
-                    exp.set_initial(name, value)
+                    exp.set_initial(name, value).map_err(|e| e.to_string())?;
                 } else {
-                    exp.set_parameter(name, value)
+                    parameters.push((name, value));
                 }
-                .map_err(|e| e.to_string())?;
             }
             "--time" if matches!(op, 1 | 6) => time = finite(v)?,
             "--tol" if matches!(op, 3 | 5) => tol = finite(v)?,
+            "--period" if matches!(op, 7 | 8) => period = Some(finite(v)?),
+            "--grid" if matches!(op, 7 | 8) => {
+                shooting.steps = v.parse().map_err(|_| "invalid shooting grid")?
+            }
+            "--tol" if matches!(op, 7 | 8) => shooting.tolerance = finite(v)?,
             "--input" if op == 4 => input = Some(v),
             "--output" if op == 4 => output = Some(v),
-            "--vary" if op == 5 => input = Some(v),
-            "--ds" if op == 5 => ds = Some(finite(v)?),
-            "--steps" if op == 5 => steps = Some(v.parse().map_err(|_| "invalid branch length")?),
+            "--vary" if matches!(op, 5 | 8) => input = Some(v),
+            "--ds" if matches!(op, 5 | 8) => ds = Some(finite(v)?),
+            "--steps" if matches!(op, 5 | 8) => {
+                steps = Some(v.parse().map_err(|_| "invalid branch length")?)
+            }
             "--tangent" if op == 5 => {
                 tangent = Some(v.split(',').map(finite).collect::<Result<Vec<_>, _>>()?)
             }
@@ -245,8 +300,21 @@ pub fn execute(
             "--t0" if op == 2 => s.t0 = finite(v)?,
             "--trans" if op == 2 => s.trans = finite(v)?,
             "--bound" if op == 2 => s.bound = finite(v)?,
-            "--maxstor" if op == 2 => s.maxstor = v.parse().map_err(|_| "invalid maxstor")?,
+            "--event-mode" if op == 2 => event_mode = Some(v),
+            "--storage" if op == 2 && matches!(v, "bounded" | "grow") => storage = v,
+            "--maxstor" if op == 2 => {
+                explicit_maxstor = true;
+                s.maxstor = v.parse().map_err(|_| "invalid maxstor")?;
+            }
             "--nout" if op == 2 => s.nout = v.parse().map_err(|_| "invalid nout")?,
+            "--tol" | "--dtmin" if op == 2 => {
+                qualrk_tolerance = true;
+                if flag == "--tol" {
+                    s.tol = finite(v)?;
+                } else {
+                    s.dtmin = finite(v)?;
+                }
+            }
             "--atol" | "--rtol" if op == 2 => {
                 supplied_tolerance = true;
                 if flag == "--atol" {
@@ -263,6 +331,7 @@ pub fn execute(
                     if model.model.settings().method == Method::Discrete {
                         return Err("adaptive method requires an ODE".into());
                     }
+                    s.method = Method::Rk4;
                     method = if v == "bs32" { "bs32" } else { "dopri5" };
                 } else {
                     s.method = Method::parse(v).ok_or("unknown method")?;
@@ -277,7 +346,67 @@ pub fn execute(
             _ => return Err(format!("unknown option {flag} for operation {op}")),
         }
     }
+    exp.set_parameters(parameters).map_err(|e| e.to_string())?;
     match op {
+        7 | 8 => {
+            use xpplab_core::periodic_report::{self, Branch};
+            let branch = if op == 8 {
+                Some(Branch {
+                    parameter: input.ok_or("--vary required")?,
+                    ds: ds.ok_or("--ds required")?,
+                    points: steps.ok_or("--steps required")?,
+                })
+            } else {
+                None
+            };
+            let report = periodic_report::solve(
+                &mut exp,
+                &model.fingerprint,
+                period.ok_or("--period required")?,
+                shooting,
+                branch,
+                cancel,
+            )
+            .map_err(|e| e.to_string())?;
+            // The desktop consumes the same result as a numeric table without parsing
+            // floating-point arrays from JSON. All blocks belong to this request.
+            let mut r = Reply::json(report.json);
+            let mut columns = Vec::new();
+            match report.solution {
+                periodic_report::Solution::Orbit(o) => {
+                    r.summary=format!("Period {:.10} · {} · closure {:.3e} · Floquet multipliers {:?} · neutral index {}",o.period,o.stability,o.residual,o.multipliers,o.neutral_index);
+                    columns.push("T".to_owned());
+                    columns.extend(model.model.states().iter().cloned());
+                    r.blocks[0] = o.times;
+                    r.blocks[1] = o.samples.into_iter().flatten().collect();
+                }
+                periodic_report::Solution::Branch(b) => {
+                    r.summary = format!(
+                        "{} periodic solutions · {} · fold brackets {:?} · {}",
+                        b.points.len(),
+                        b.termination,
+                        b.fold_brackets,
+                        b.message.as_deref().unwrap_or("")
+                    );
+                    columns.push(input.unwrap().to_owned());
+                    columns.push("period".to_owned());
+                    for prefix in ["min_", "max_"] {
+                        columns.extend(model.model.states().iter().map(|n| format!("{prefix}{n}")));
+                    }
+                    for p in b.points {
+                        r.blocks[0].push(p.parameter);
+                        r.blocks[1].push(p.period);
+                        r.blocks[1].extend(p.minima);
+                        r.blocks[1].extend(p.maxima);
+                    }
+                }
+            }
+            for n in columns {
+                r.columns.extend(n.bytes());
+                r.columns.push(0);
+            }
+            Ok(r)
+        }
         1 => {
             let mut r = Reply::json("{}".into());
             r.blocks[0] = exp
@@ -286,13 +415,33 @@ pub fn execute(
             Ok(r)
         }
         2 => {
+            if method == "qualrk" {
+                s.nout = 1;
+            } else if qualrk_tolerance {
+                return Err("--tol and --dtmin on run require method qualrk".into());
+            }
             if supplied_tolerance && !matches!(method, "bs32" | "dopri5") {
                 return Err("tolerances require bs32 or dopri5".into());
             }
             if s.method == Method::Discrete && s.dt.abs() != 1.0 {
                 return Err("discrete maps require a unit step".into());
             }
-            let (run, extra) = if matches!(method, "bs32" | "dopri5") {
+            if storage == "grow" {
+                if explicit_maxstor {
+                    return Err("--maxstor and growing storage cannot be combined".into());
+                }
+                s = exp.growing_storage(s).map_err(|e| e.to_string())?;
+            }
+            let convention =
+                xpplab_core::EventMode::select(model.model.dynamics(), method, event_mode)
+                    .map_err(|e| e.to_string())?;
+            let event_mode = convention.map_or_else(|| "null".to_owned(), |v| quoted(v.name()));
+            let (run, extra) = if convention == Some(xpplab_core::EventMode::Xppaut8) {
+                let h = exp
+                    .source_hybrid_xppaut8(s, cancel)
+                    .map_err(|e| e.to_string())?;
+                (h.outcome, format!(",\"event_count\":{}", h.hits.len()))
+            } else if matches!(method, "bs32" | "dopri5") {
                 let a = if method == "bs32" {
                     exp.adaptive(s, options, cancel)
                 } else {
@@ -302,14 +451,18 @@ pub fn execute(
                 (
                     a.outcome,
                     format!(
-                        ",\"atol\":{},\"rtol\":{},\"accepted_steps\":{},\"rejected_steps\":{}",
-                        options.atol, options.rtol, a.accepted, a.rejected
+                        ",\"atol\":{},\"rtol\":{},\"accepted_steps\":{},\"rejected_steps\":{},\"event_count\":{}",
+                        options.atol, options.rtol, a.accepted, a.rejected,a.hits.len()
                     ),
                 )
             } else {
                 (
                     exp.run(s, cancel).map_err(|e| e.to_string())?,
-                    String::new(),
+                    if method == "qualrk" {
+                        format!(",\"tol\":{},\"dtmin\":{}", s.tol, s.dtmin)
+                    } else {
+                        String::new()
+                    },
                 )
             };
             let completed = run.termination == Termination::Completed;
@@ -333,15 +486,16 @@ pub fn execute(
             let message = run.message.as_deref().map_or_else(|| "null".into(), quoted);
             let metadata=format!(concat!("{{\"protocol_version\":2,\"abi_version\":1,\"transport\":\"native\",",
                 "\"source_fingerprint\":\"{}\",\"dependencies\":{{{}}},\"dynamics\":\"{}\",\"seed\":{},\"status\":\"{}\",\"message\":{},\"selected_backend\":\"rust\",",
-                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"method\":\"{}\",\"dt\":{},",
+                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{}\",\"event_mode\":{},\"method\":\"{}\",\"dt\":{},",
                 "\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},",
                 "\"achieved_time\":{},\"last_stored_time\":{},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{},\"event\":{}{} }}"),
-                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
+                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,storage,event_mode,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
                 run.solver_time,last,tr.steps,tr.rhs_evaluations,tr.times.len(),event,extra);
             Ok(Reply {
                 status: i32::from(!completed),
                 metadata,
                 blocks: [tr.times, tr.values, tr.auxiliary_values],
+                summary: String::new(),
                 columns: Vec::new(),
             })
         }

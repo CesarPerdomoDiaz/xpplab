@@ -1,18 +1,33 @@
 //! Logical resource names are supplied by the embedding caller. No ambient I/O in core.
-use crate::expression::{compile, Symbols, Workspace};
+use crate::expression::{compile, program_summary, Op, Summary, Symbols, Workspace};
 use crate::{source_fingerprint, Error, Model, MAX_SOURCE_BYTES};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+impl Model {
+    /// Changing a parameter may require new numerical samples for a formula table.
+    pub fn refreshes_parameter_tables(&self) -> bool {
+        self.auto_evaluate_tables && self.tables.iter().any(|t| t.parameter_dependent())
+    }
+}
 
 const MAX_FILES: usize = 32;
 const MAX_BUNDLE: usize = 512 * 1024;
 const MAX_POINTS: usize = 4096;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Table {
     lo: f64,
     hi: f64,
     dx: f64,
-    y: Vec<f64>,
+    y: Arc<[f64]>,
+    formula_text: Option<String>,
+    formula: Option<Arc<Formula>>,
+}
+#[derive(Debug)]
+struct Formula {
+    code: Vec<Op>,
+    parameters: BTreeSet<usize>,
 }
 impl Table {
     pub fn sample(&self, x: f64) -> f64 {
@@ -53,7 +68,14 @@ impl Table {
             .iter()
             .map(|s| crate::finite_literal(s))
             .collect::<Result<_, _>>()?;
-        Ok(Self { lo, hi, dx, y })
+        Ok(Self {
+            lo,
+            hi,
+            dx,
+            y,
+            formula_text: None,
+            formula: None,
+        })
     }
     fn formula(spec: &str) -> Result<Self, Error> {
         let mut tokens = spec.split_whitespace();
@@ -64,28 +86,93 @@ impl Table {
             tokens.next().ok_or_else(err)?,
         )?;
         let text = tokens.collect::<Vec<_>>().join(" ").to_ascii_lowercase();
-        let symbols = Symbols {
-            states: &[],
-            parameters: &[],
-            fixed: &[],
-            constants: &BTreeMap::new(),
-            functions: &[],
-            wiener: &[],
-            reaction: None,
-            tables: &[],
+        Ok(Self {
+            lo,
+            hi,
+            dx,
+            y: vec![0.; n].into(),
+            formula_text: Some(text),
+            formula: None,
+        })
+    }
+
+    pub(crate) fn bind(
+        &mut self,
+        symbols: &Symbols,
+        functions: &[Vec<Op>],
+        summary: &[Summary],
+        parameters: &[f64],
+    ) -> Result<(), Error> {
+        let Some(text) = self.formula_text.take() else {
+            return Ok(());
         };
-        let code = compile(&text, &symbols, &[])?;
-        if n.saturating_mul(code.len()) > 1_000_000 {
+        let code = compile(&text, symbols, &[])?;
+        if self
+            .y
+            .len()
+            .saturating_mul(program_summary(&code, summary).cost)
+            > 1_000_000
+        {
             return Err(Error::new("formula table exceeds evaluation budget"));
         }
+        let mut deps = BTreeSet::new();
+        let mut visited = BTreeSet::new();
+        let mut pending = vec![code.as_slice()];
+        while let Some(program) = pending.pop() {
+            for op in program {
+                match *op {
+                    Op::Parameter(i) => {deps.insert(i);}
+                    Op::Call(i,_) if visited.insert(i) => {pending.push(&functions[i]);}
+                    Op::State(_) | Op::Fixed(_) | Op::Wiener(_) | Op::Reaction(_) |
+                    Op::Delayed(_,_) | Op::Table(_) => return Err(Error::new("table formulas require deterministic functions of the grid coordinate and parameters")),
+                    _ => {}
+                }
+            }
+        }
+        self.formula = Some(Arc::new(Formula {
+            code,
+            parameters: deps,
+        }));
+        self.resample(parameters, functions)
+    }
+
+    pub(crate) fn parameter_dependent(&self) -> bool {
+        self.formula
+            .as_ref()
+            .is_some_and(|f| !f.parameters.is_empty())
+    }
+
+    pub(crate) fn affected(&self, before: &[f64], after: &[f64]) -> bool {
+        self.formula.as_ref().is_some_and(|f| {
+            f.parameters
+                .iter()
+                .any(|&i| before[i].to_bits() != after[i].to_bits())
+        })
+    }
+
+    pub(crate) fn resample(
+        &mut self,
+        parameters: &[f64],
+        functions: &[Vec<Op>],
+    ) -> Result<(), Error> {
+        let f = self
+            .formula
+            .as_ref()
+            .expect("only bound formulas are resampled");
         let mut work = Workspace::default();
-        let y = (0..n)
+        self.y = (0..self.y.len())
             .map(|i| {
-                work.evaluate(&code, lo + i as f64 * dx, &[], &[], &[])
-                    .ok_or_else(|| Error::new("nonfinite formula table sample"))
+                work.evaluate(
+                    &f.code,
+                    self.lo + i as f64 * self.dx,
+                    &[],
+                    parameters,
+                    functions,
+                )
+                .ok_or_else(|| Error::new("nonfinite formula table sample"))
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self { lo, hi, dx, y })
+        Ok(())
     }
 }
 fn valid_name(s: &str) -> bool {

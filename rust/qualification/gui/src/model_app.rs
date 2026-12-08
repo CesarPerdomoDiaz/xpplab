@@ -23,6 +23,12 @@ struct Lab {
     path: String,
     input_path: String,
     fingerprint: String,
+    document: xpplab_core::source::SourceDocument,
+    compiled_revision: u64,
+    draft_path: String,
+    edit_name: String,
+    edit_value: String,
+    edit_kind: usize,
     model: Arc<Model>,
     pars: Vec<f64>,
     initial: Vec<f64>,
@@ -39,6 +45,7 @@ struct Lab {
     phase_x: usize,
     zoom: bool,
     check: Option<PathBuf>,
+    check_editor: bool,
     trials: usize,
     durations: Vec<f64>,
     started: Instant,
@@ -67,6 +74,13 @@ fn load(path: &Path, started: Instant) -> Result<Lab, String> {
         path: path.to_string_lossy().into(),
         input_path: path.to_string_lossy().into(),
         fingerprint: source_fingerprint(source.as_bytes()),
+        compiled_revision: 0,
+        document: xpplab_core::source::SourceDocument::read(source.as_bytes())
+            .map_err(|e| e.to_string())?,
+        draft_path: path.with_extension("edited.ode").to_string_lossy().into(),
+        edit_name: model.states()[0].clone(),
+        edit_value: String::new(),
+        edit_kind: 0,
         pars: model.parameter_values().to_vec(),
         initial: model.initial_values().to_vec(),
         method: s.method.name().into(),
@@ -83,6 +97,7 @@ fn load(path: &Path, started: Instant) -> Result<Lab, String> {
         script: "rust-session.py".into(),
         zoom: false,
         check: None,
+        check_editor: false,
         trials: 0,
         durations: Vec::new(),
         started,
@@ -113,14 +128,22 @@ fn cell(v: f64) -> String {
 
 impl Lab {
     fn run(&mut self) -> Result<(), String> {
+        if self.compiled_revision != self.document.revision() {
+            return Err("Compile the current source successfully before running".into());
+        }
         if self.job.is_some() {
             return Err("Integration already running".into());
         }
         let started = Instant::now();
         let mut exp = Experiment::new(self.model.clone());
-        for (n, v) in self.model.parameters().iter().zip(&self.pars) {
-            exp.set_parameter(n, *v).map_err(|e| e.to_string())?;
-        }
+        exp.set_parameters(
+            self.model
+                .parameters()
+                .iter()
+                .zip(&self.pars)
+                .map(|(name, value)| (name.as_str(), *value)),
+        )
+        .map_err(|e| e.to_string())?;
         for (n, v) in self.model.states().iter().zip(&self.initial) {
             exp.set_initial(n, *v).map_err(|e| e.to_string())?;
         }
@@ -201,7 +224,10 @@ impl Lab {
 
     fn export(&self) -> Result<(), String> {
         let r = self.result.as_ref().ok_or("Run the model first")?;
-        if !matches!(r.termination, Termination::Completed | Termination::Event(_)) {
+        if !matches!(
+            r.termination,
+            Termination::Completed | Termination::Event(_)
+        ) {
             return Err("Export requires completion or a declared terminal event".into());
         }
         let mut out = BufWriter::new(File::create(&self.output).map_err(|e| e.to_string())?);
@@ -221,15 +247,34 @@ impl Lab {
 
     fn session(&self) -> Result<(), String> {
         let out = std::path::absolute(&self.output).map_err(|e| e.to_string())?;
-        let mut s=format!("import xpplab as xs\nwith xs.load({}, backend='rust', transport='native') as m:\n    assert m.source_sha256 == '{}'\n",py_str(&self.path),self.fingerprint);
-        for (field, names, vals) in [
-            ("parameters", self.model.parameters(), &self.pars),
-            ("ics", self.model.states(), &self.initial),
-        ] {
-            for (name, v) in names.iter().zip(vals) {
-                s.push_str(&format!("    m.{field}[{}] = {}\n", py_str(name), cell(*v)));
-            }
-        }
+        let opened = if self.document.revision() == 0 {
+            format!(
+                "xs.load({}, backend='rust', transport='native')",
+                py_str(&self.path)
+            )
+        } else {
+            let hex: String = self
+                .document
+                .bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            format!("xs.Model.from_text(bytes.fromhex('{hex}').decode('utf-8'), backend='rust')")
+        };
+        let mut s = format!(
+            "import xpplab as xs\nwith {opened} as m:\n    assert m.source_sha256 == '{}'\n",
+            self.fingerprint
+        );
+        let values = self
+            .model
+            .parameters()
+            .iter()
+            .zip(&self.pars)
+            .chain(self.model.states().iter().zip(&self.initial))
+            .map(|(name, value)| format!("{}: {}", py_str(name), cell(*value)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        s.push_str(&format!("    m.set(**{{{values}}})\n"));
         s.push_str(&format!(
             "    sol=m.run(method={}, dt={}, total={})\n    sol.to_csv({})\n",
             py_str(&self.method),
@@ -238,6 +283,65 @@ impl Lab {
             py_str(&out.to_string_lossy())
         ));
         fs::write(&self.script, s).map_err(|e| e.to_string())
+    }
+
+    fn draft_edit(&mut self, action: &str) -> Result<(), String> {
+        use xpplab_core::source::Kind;
+        let rev = self.document.revision();
+        let change = match action {
+            "undo" => self.document.undo(rev),
+            "redo" => self.document.redo(rev),
+            "insert" => self.document.insert(rev, &self.edit_value),
+            _ if self.edit_kind == 0 => {
+                self.document
+                    .set_expression(rev, &self.edit_name, &self.edit_value)
+            }
+            _ => {
+                let kind =
+                    [Kind::State, Kind::Parameter, Kind::Initial, Kind::Setting][self.edit_kind];
+                self.document.set_number(
+                    rev,
+                    kind,
+                    &self.edit_name,
+                    self.edit_value
+                        .parse()
+                        .map_err(|_| "Expected a numerical value")?,
+                )
+            }
+        };
+        change.map_err(|e| e.to_string())?;
+        self.result = None;
+        // Draft and executable are distinct. Publish a new executable only
+        // after compiling all declarations; reject runs if the draft diverges.
+        let source = std::str::from_utf8(self.document.bytes()).map_err(|e| e.to_string())?;
+        let model = Arc::new(Model::parse(source).map_err(|e| e.to_string())?);
+        self.pars = model.parameter_values().to_vec();
+        self.initial = model.initial_values().to_vec();
+        self.names = std::iter::once("T".into())
+            .chain(
+                model
+                    .states()
+                    .iter()
+                    .chain(model.auxiliaries())
+                    .map(|n| n.to_uppercase()),
+            )
+            .collect();
+        self.y = self.y.min(self.names.len() - 1);
+        self.phase_x = self.phase_x.min(self.names.len() - 1);
+        let s = model.settings();
+        self.dt = s.dt;
+        self.total = s.total;
+        self.method = s.method.name().into();
+        self.fingerprint = source_fingerprint(self.document.bytes());
+        self.model = model;
+        self.compiled_revision = self.document.revision();
+        Ok(())
+    }
+
+    fn save_draft(&self) -> Result<(), String> {
+        let mut file = File::create_new(&self.draft_path).map_err(|e| e.to_string())?;
+        file.write_all(self.document.bytes())
+            .map_err(|e| e.to_string())
     }
 
     fn action(&mut self, result: Result<(), String>, success: &str) {
@@ -249,6 +353,19 @@ impl Lab {
             return;
         }
         if self.trials == 0 {
+            if self.check_editor {
+                self.edit_name = "x".into();
+                self.edit_value = "-2*x".into();
+                let original = self.document.bytes().to_vec();
+                self.draft_edit("edit").expect("apply source edit");
+                let edited = self.document.bytes().to_vec();
+                self.draft_edit("undo").expect("undo source edit");
+                assert_eq!(self.document.bytes(), original);
+                self.draft_edit("redo").expect("redo source edit");
+                assert_eq!(self.document.bytes(), edited);
+                self.draft_path = dir.join("edited.ode").to_string_lossy().into();
+                self.save_draft().expect("save edited model");
+            }
             let k = self
                 .model
                 .parameters()
@@ -351,6 +468,69 @@ impl eframe::App for Lab {
                             Err(e) => self.status = e,
                         }
                     }
+                    egui::CollapsingHeader::new("Edit model source")
+                        .default_open(self.check_editor)
+                        .show(ui, |ui| {
+                            egui::ComboBox::from_label("Declaration")
+                                .selected_text(
+                                    [
+                                        "Expression",
+                                        "Parameter",
+                                        "Initial value",
+                                        "Setting",
+                                        "Insert line",
+                                    ][self.edit_kind],
+                                )
+                                .show_ui(ui, |ui| {
+                                    for (i, name) in [
+                                        "Expression",
+                                        "Parameter",
+                                        "Initial value",
+                                        "Setting",
+                                        "Insert line",
+                                    ]
+                                    .into_iter()
+                                    .enumerate()
+                                    {
+                                        ui.selectable_value(&mut self.edit_kind, i, name);
+                                    }
+                                });
+                            if self.edit_kind != 4 {
+                                ui.label("Name");
+                                ui.text_edit_singleline(&mut self.edit_name);
+                            }
+                            ui.label(if self.edit_kind == 4 {
+                                "Declaration to insert"
+                            } else {
+                                "New value or expression"
+                            });
+                            ui.text_edit_singleline(&mut self.edit_value);
+                            ui.horizontal(|ui| {
+                                for (label, action) in [
+                                    (
+                                        "Apply",
+                                        if self.edit_kind == 4 {
+                                            "insert"
+                                        } else {
+                                            "edit"
+                                        },
+                                    ),
+                                    ("Undo", "undo"),
+                                    ("Redo", "redo"),
+                                ] {
+                                    if ui.button(label).clicked() {
+                                        let r = self.draft_edit(action);
+                                        self.action(r, "Compiled edited model");
+                                    }
+                                }
+                            });
+                            ui.label("New source file");
+                            ui.text_edit_singleline(&mut self.draft_path);
+                            if ui.button("Save new .ode copy").clicked() {
+                                let r = self.save_draft();
+                                self.action(r, "Saved source copy");
+                            }
+                        });
                     let mut changed = false;
                     for (title, names, values) in [
                         ("Parameters", self.model.parameters(), &mut self.pars),
@@ -373,7 +553,7 @@ impl eframe::App for Lab {
                                 if self.model.settings().method == Method::Discrete {
                                     &["discrete"]
                                 } else {
-                                    &["rk4", "euler", "modeuler", "bs32", "dopri5"]
+                                    &["rk4", "euler", "modeuler", "bs32", "dopri5", "qualrk"]
                                 };
                             for &m in methods {
                                 changed |=
@@ -472,11 +652,37 @@ pub fn launch(
         .ok_or("provide --model FILE.ode [--check-model OUTPUT_DIRECTORY]")?;
     let mut lab = load(Path::new(&path), started)?;
     if let Some(flag) = args.next() {
-        if flag != "--check-model" && flag != "--check-science" {
+        if flag != "--check-model"
+            && flag != "--check-science"
+            && flag != "--check-editor"
+            && flag != "--check-editor-ui"
+        {
             return Err("unknown model window option".into());
         }
         let dir = PathBuf::from(args.next().ok_or("missing output directory")?);
         fs::create_dir_all(&dir)?;
+        if flag == "--check-editor" {
+            lab.edit_kind = 0;
+            lab.edit_name = "x".into();
+            lab.edit_value = "-2*x".into();
+            let original = lab.document.bytes().to_vec();
+            lab.draft_edit("edit")?;
+            let expected = lab.document.bytes().to_vec();
+            assert_ne!(original, expected);
+            lab.draft_edit("undo")?;
+            assert_eq!(original, lab.document.bytes());
+            lab.draft_edit("redo")?;
+            assert_eq!(expected, lab.document.bytes());
+            lab.draft_path = dir.join("edited.ode").to_string_lossy().into();
+            lab.save_draft()?;
+            lab.run()?;
+            lab.poll(true);
+            lab.output = dir.join("edited.csv").to_string_lossy().into();
+            lab.export()?;
+            lab.script = dir.join("edited.py").to_string_lossy().into();
+            lab.session()?;
+            return Ok(());
+        }
         if flag == "--check-science" {
             lab.run()?;
             lab.poll(true);
@@ -484,6 +690,7 @@ pub fn launch(
             lab.export()?;
             return Ok(());
         }
+        lab.check_editor = flag == "--check-editor-ui";
         lab.check = Some(dir);
     }
     let options = eframe::NativeOptions {

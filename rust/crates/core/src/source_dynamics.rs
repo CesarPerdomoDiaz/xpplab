@@ -13,7 +13,7 @@ impl Experiment {
         settings: Settings,
         cancelled: &AtomicBool,
     ) -> Result<HybridRun, Error> {
-        self.source_hybrid_resets(settings, cancelled, true)
+        self.with_source_events(true, |events| self.hybrid(settings, events, cancelled))
     }
 
     /// Use the same refined event location, evaluating every assignment within a guard
@@ -23,15 +23,14 @@ impl Experiment {
         settings: Settings,
         cancelled: &AtomicBool,
     ) -> Result<HybridRun, Error> {
-        self.source_hybrid_resets(settings, cancelled, false)
+        self.with_source_events(false, |events| self.hybrid(settings, events, cancelled))
     }
 
-    fn source_hybrid_resets(
+    pub(crate) fn with_source_events<R>(
         &self,
-        settings: Settings,
-        cancelled: &AtomicBool,
         ordered: bool,
-    ) -> Result<HybridRun, Error> {
+        run: impl FnOnce(&[Event<'_>]) -> Result<R, Error>,
+    ) -> Result<R, Error> {
         let model = self.model();
         if model.dynamics() != Dynamics::Hybrid {
             return Err(Error::new("source has no qualified global events"));
@@ -43,9 +42,7 @@ impl Experiment {
                 return false;
             };
             remaining.set(left);
-            model
-                .fixed_at(time, state, self.parameter_values(), work)
-                .is_ok()
+            model.fixed_at(time, state, self.bindings(), work).is_ok()
         };
         let guards: Vec<_> = model
             .events
@@ -59,7 +56,7 @@ impl Experiment {
                         return f64::NAN;
                     }
                     model
-                        .scalar(&event.guard, t, y, self.parameter_values(), &mut work)
+                        .scalar(&event.guard, t, y, self.bindings(), &mut work)
                         .unwrap_or(f64::NAN)
                 }
             })
@@ -82,7 +79,7 @@ impl Experiment {
                                 p,
                                 t,
                                 if ordered { out } else { y },
-                                self.parameter_values(),
+                                self.bindings(),
                                 &mut work,
                             )
                             .unwrap_or(f64::NAN);
@@ -102,7 +99,7 @@ impl Experiment {
                 terminal: e.terminal,
             })
             .collect();
-        self.hybrid(settings, &callbacks, cancelled)
+        run(&callbacks)
     }
 }
 
@@ -182,10 +179,10 @@ impl Stochastic {
             }
             Self::Reactions { events, rates } => {
                 let model = exp.model();
-                model.fixed_at(time, state, exp.parameter_values(), w)?;
+                model.fixed_at(time, state, exp.bindings(), w)?;
                 for (rate, code) in rates.iter_mut().zip(&model.propensities) {
                     *rate = model
-                        .scalar(code, time, state, exp.parameter_values(), w)
+                        .scalar(code, time, state, exp.bindings(), w)
                         .ok_or_else(|| Error::new("nonfinite Gillespie propensity"))?;
                 }
                 let firing = events.next_event(rates)?;
@@ -273,7 +270,7 @@ impl HistoryGrid {
             for (dest, code) in y.iter_mut().zip(&model.histories) {
                 *dest = if let Some(code) = code {
                     model
-                        .scalar(code, t, &[], exp.parameter_values(), &mut w)
+                        .scalar(code, t, &[], exp.bindings(), &mut w)
                         .ok_or_else(|| Error::new("nonfinite initial delay history"))?
                 } else {
                     0.

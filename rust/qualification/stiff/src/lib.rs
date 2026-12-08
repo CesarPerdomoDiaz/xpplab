@@ -147,3 +147,5 @@ pub mod controls;
 pub extern "C" fn xpplab_diffsol_control(case: u32) -> f64 {
     controls::error(case).unwrap_or(f64::NAN)
 }
+
+pub mod source;

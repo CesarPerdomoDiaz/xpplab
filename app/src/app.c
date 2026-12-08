@@ -1,6 +1,7 @@
 /* The application's actions; see app.h. */
 #include "file_utf8.h"
 #include "app.h"
+#include "rust_experiment.h"
 #include "export.h"
 
 #include <ctype.h>
@@ -1198,6 +1199,16 @@ static bool run(App *a) {
     app_status(a, "Integrated %s: %d points%s", a->model_name, rows, coverage);
   }
   return true;
+}
+
+/* A user-triggered comparison run reads the ordinary workspace controls.
+   Engine-dependent scientific actions continue to own their C run state. */
+void app_run_selected(App *a) {
+  if (a->rust_workspace_runs) {
+    char command[] = "workspace-current";
+    rust_experiment_command(a, command);
+  } else
+    app_run(a);
 }
 
 bool app_run(App *a) {

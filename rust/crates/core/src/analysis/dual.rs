@@ -1,7 +1,7 @@
 //! Forward-mode differentiation of the compiled straight-line real expression.
 //! Comparisons, jumps, sampled tables and nonsmooth operators have no derivative
 //! rule here. Zero-denominator XPPAUT substitution is also explicitly refused.
-use crate::{expression::Op, Dynamics, Error, Experiment};
+use crate::{expression::Op, Dynamics, Error, Experiment, Model};
 
 #[derive(Clone, Copy)]
 struct Dual {
@@ -42,7 +42,7 @@ struct Context<'a> {
     exp: &'a Experiment,
     state: &'a [f64],
     time: f64,
-    column: usize,
+    direction: &'a [f64],
     fixed: Vec<Dual>,
 }
 impl Context<'_> {
@@ -55,8 +55,8 @@ impl Context<'_> {
                 Op::Parameter(i) => Dual::constant(self.exp.parameter_values()[i]),
                 Op::State(i) => Dual {
                     value: self.state[i],
-                    derivative: f64::from(i == self.column),
-                    variable: i == self.column,
+                    derivative: self.direction[i],
+                    variable: self.direction[i] != 0.,
                 },
                 Op::Fixed(i) => *self
                     .fixed
@@ -140,21 +140,104 @@ pub fn jacobian(exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<Vec<f6
         ));
     }
     let mut jac = vec![vec![0.; n]; n];
+    let mut direction = vec![0.; n];
+    let mut product = vec![0.; n];
     for column in 0..n {
-        let mut ctx = Context {
-            exp,
-            state,
-            time,
-            column,
-            fixed: Vec::with_capacity(model.fixed.len()),
-        };
-        for code in &model.fixed {
-            let val = ctx.evaluate(code, &[])?;
-            ctx.fixed.push(val);
+        direction[column] = 1.;
+        jacobian_vector(exp, time, state, &direction, &mut product)?;
+        for (row, value) in jac.iter_mut().zip(&product) {
+            row[column] = *value;
         }
-        for (row, code) in model.equations.iter().enumerate() {
-            jac[row][column] = ctx.evaluate(code, &[])?.derivative;
-        }
+        direction[column] = 0.;
     }
     Ok(jac)
+}
+
+/// Apply the smooth state Jacobian in a single forward pass. Variables,
+/// fixed expressions and user calls have the same ordering as in the RHS.
+/// This matrix-free operation is bounded independently of dense eigensolvers.
+pub fn jacobian_vector(
+    exp: &Experiment,
+    time: f64,
+    state: &[f64],
+    direction: &[f64],
+    out: &mut [f64],
+) -> Result<(), Error> {
+    let model = exp.model();
+    let n = model.states().len();
+    if model.dynamics() != Dynamics::Ordinary
+        || !(1..=512).contains(&n)
+        || state.len() != n
+        || direction.len() != n
+        || out.len() != n
+        || !time.is_finite()
+        || state.iter().chain(direction).any(|x| !x.is_finite())
+    {
+        return Err(Error::new("Jacobian product requires finite ordinary states and a matching direction of dimension 1 through 512"));
+    }
+    let mut ctx = Context {
+        exp,
+        state,
+        time,
+        direction,
+        fixed: Vec::with_capacity(model.fixed.len()),
+    };
+    for code in &model.fixed {
+        let val = ctx.evaluate(code, &[])?;
+        ctx.fixed.push(val);
+    }
+    for (row, code) in model.equations.iter().enumerate() {
+        out[row] = ctx
+            .evaluate(code, &[])
+            .map_err(|e| Error::new(format!("{} in '{}' at t={time}", e, model.states()[row])))?
+            .derivative;
+    }
+    Ok(())
+}
+
+/// Conservative, state-independent Jacobian structure, one sorted column list
+/// per RHS row. Includes dependencies of all evaluated call arguments, fixed
+/// expressions and nested user functions, including algebraic cancellations.
+/// Sampled tables and nonsmooth or conditional programs receive a diagnostic.
+pub fn jacobian_structure(model: &Model) -> Result<Vec<Vec<usize>>, Error> {
+    type Mask = [u64; 8];
+    fn collect(code: &[Op], model: &Model, fixed: &[Mask], mask: &mut Mask) -> Result<(), Error> {
+        for &op in code {
+            match op {
+                Op::State(i) => mask[i / 64] |= 1 << (i % 64),
+                Op::Fixed(i) => {
+                    let dependency = fixed.get(i).ok_or_else(|| Error::new("unresolved fixed dependency"))?;
+                    for (word, other) in mask.iter_mut().zip(dependency) { *word |= other; }
+                }
+                Op::Call(i, _) => collect(&model.functions[i], model, fixed, mask)?,
+                Op::Literal(_) | Op::Time | Op::Parameter(_) | Op::Argument(_) | Op::Smooth(_)
+                | Op::Add | Op::Subtract | Op::Multiply | Op::Divide | Op::Power => {}
+                _ => return Err(Error::new("Jacobian structure requires smooth straight-line expressions without sampled tables")),
+            }
+        }
+        Ok(())
+    }
+    let n = model.states().len();
+    if model.dynamics() != Dynamics::Ordinary || !(1..=512).contains(&n) {
+        return Err(Error::new(
+            "Jacobian structure requires 1 through 512 ordinary states",
+        ));
+    }
+    let mut fixed = Vec::with_capacity(model.fixed.len());
+    for code in &model.fixed {
+        let mut mask = [0; 8];
+        collect(code, model, &fixed, &mut mask)?;
+        fixed.push(mask);
+    }
+    model
+        .equations
+        .iter()
+        .map(|code| {
+            let mut mask = [0; 8];
+            collect(code, model, &fixed, &mut mask)?;
+            Ok((0..n)
+                .filter(|i| mask[i / 64] & (1 << (i % 64)) != 0)
+                .collect())
+        })
+        .collect()
 }

@@ -451,11 +451,12 @@ class Session:
                     raise ToolError(f"{name} is not a parameter, variable or option "
                                     f"of {entry.name}.{hint} "
                                     f"{self._names_hint(entry)}") from None
-            try:
-                m.set(**{name: value})
-            except ValueError as err:
-                raise ToolError(str(err)) from None
             applied[name] = value
+        try:
+            if applied:
+                m.set(**applied)
+        except ValueError as err:
+            raise ToolError(str(err)) from None
         return applied
 
     @contextmanager
@@ -467,6 +468,7 @@ class Session:
         names = list(entry.defaults)
         saved = {n: m.get(n) for n in names}
         saved_opts = m.options
+        explicit_rust_options = m._overridden.copy() if m.backend == "rust" else None
         saved_auto = m.auto.settings if m.backend == "c" else {}
         try:
             self._apply(entry, values, parameter_set)
@@ -485,6 +487,8 @@ class Session:
             back = {k: v for k, v in saved_opts.items() if now.get(k) != v}
             if back:
                 m.set(**back)
+            if explicit_rust_options is not None:
+                m._overridden = explicit_rust_options
             now = m.auto.settings if saved_auto else {}
             back = {k: v for k, v in saved_auto.items() if now.get(k) != v}
             if back:
@@ -567,6 +571,7 @@ class Session:
                 if k in ("TOTAL", "DT", "T0", "TRANS", "METH", "TOL", "ATOL",
                          "BOUND", "NOUT", "MAXSTOR", "DELAY")}
         out = {"model": entry.name, "path": str(entry.path),
+               **({"interactive_sets":m.interactive_sets,"interactive_notes":list(m.interactive_notes)} if backend=="rust" else {}),
                "description": describe_file(entry.path),
                "initial_conditions": _cap(var), "parameters": _cap(par),
                "auxiliary": aux, "parameter_sets": m.sets, "options": opts,
@@ -647,13 +652,18 @@ class Session:
     @_guarded
     def simulate(self, model: str, values: dict | None = None,
                  parameter_set: str | None = None,
-                 columns: list[str] | None = None, points: int = 0, backend="c") -> dict:
+                 columns: list[str] | None = None, points: int = 0, backend="c", storage=None, event_mode=None) -> dict:
         """Integrate once; summary statistics, a CSV file, optional arrays."""
+        if event_mode is not None and (backend != "rust" or event_mode not in ("refined", "xppaut8")):
+            raise ToolError("event mode requires backend=rust and refined or xppaut8")
+        if storage is not None and (backend != "rust" or storage not in ("grow", "bounded")):
+            raise ToolError("storage policies grow and bounded require backend=rust")
         entry, notes = self._entry(model, backend=backend)
         m = entry.model
+        run_options = {k:v for k,v in (("storage",storage),("event_mode",event_mode)) if v is not None}
         with self._using(entry, values, parameter_set):
             try:
-                sol = m.run()
+                sol = m.run(**run_options)
             except E.EngineError as error:
                 partial = getattr(error, "trajectory", None)
                 if backend == "rust" and partial is not None:
@@ -670,6 +680,8 @@ class Session:
                                 f"{', '.join(cols)}")
             cols = [next(k for k in sol.columns if _key(k) == _key(c)) for c in columns]
         out = {"model": entry.name, "backend": backend, **entry.provenance, **_run_summary(sol, cols)}
+        if backend == "rust":
+            out["diagnostics"] = sol.diagnostics
         out["termination"] = (sol.diagnostics["status"] if sol.diagnostics else
                               "bound" if sol.failure else "event" if sol.event else "unavailable")
         if sol.failure:
@@ -683,7 +695,7 @@ class Session:
         if points:
             out["arrays"] = _downsample(sol, ["T"] + cols, points)
         out["python"] = self._snippet(entry, values, parameter_set,
-                                      "sol = m.run()",
+                                      f"sol = m.run({_kwargs(run_options)})",
                                       "sol.t, sol[" + repr(cols[0] if cols else "T") + "]")
         if notes:
             out["notes"] = notes
@@ -934,6 +946,26 @@ class Session:
         m = entry.model
         if backend == "rust":
             opts = {k.lower(): v for k, v in (settings or {}).items()}
+            if action == "periodic" and parameter and from_label is None and not second_parameter and not reset:
+                if opts.keys() - {"period", "grid", "tol", "ds", "nmax"} or "period" not in opts:
+                    raise ToolError("Rust periodic continuation needs period and accepts grid, tol, ds, nmax")
+                grid, points = opts.get("grid", 256), opts.get("nmax", 12)
+                if int(grid) != grid or int(points) != points:
+                    raise ToolError("Use integer grid and nmax")
+                period, ds, tol = opts["period"], opts.get("ds", .05), opts.get("tol", 1e-9)
+                with self._using(entry, values, parameter_set):
+                    report = m.periodic_branch(parameter, period, ds, int(points), grid=int(grid), tol=tol)
+                data = report["points"]
+                columns = {"parameter": [p["parameter"] for p in data], "period": [p["period"] for p in data]}
+                for i, name in enumerate(m.variables):
+                    for key in ("minima", "maxima"):
+                        columns[key + "_" + name] = [p[key][i] for p in data]
+                report.update(model=entry.name, csv=self._write_csv(entry, "rust-periodic-branch", columns),
+                              python=self._snippet(entry, values, parameter_set,
+                                  f"report = m.periodic_branch({parameter!r}, {period!r}, {ds!r}, {int(points)}, grid={int(grid)}, tol={tol!r})"))
+                if notes:
+                    report["notes"] = notes
+                return report
             if not parameter or from_label is not None or action or second_parameter or reset:
                 raise ToolError("Rust continuation accepts an equilibrium branch from a model parameter")
             if opts.keys() - {"ds", "nmax", "tol"}:
@@ -1198,10 +1230,29 @@ class Session:
     def limit_cycle(self, model: str, values: dict | None = None,
                     parameter_set: str | None = None,
                     transient: float | None = None, variable: str | None = None,
-                    period: float | None = None) -> dict:
-        """One period of a stable limit cycle: its period, range and data."""
-        entry, notes = self._entry(model)
+                    period: float | None = None, backend="c", grid: int = 256,
+                    tol: float = 1e-9) -> dict:
+        """One period by C simulation or Rust phase-fixed shooting and Floquet analysis."""
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
+        if backend == "rust":
+            if period is None or transient is not None or variable is not None:
+                raise ToolError("Rust shooting needs a period guess and the initial state; transient and variable apply to C simulation")
+            with self._using(entry, values, parameter_set):
+                report = m.periodic_orbit(period, grid=grid, tol=tol)
+            samples = report.pop("samples")
+            columns = {"time": report.pop("times")}
+            for i, name in enumerate(m.variables):
+                columns[name] = [r[i] for r in samples]
+            report.update(model=entry.name, points=len(samples),
+                          csv=self._write_csv(entry, "rust-cycle", columns),
+                          python=self._snippet(entry, values, parameter_set,
+                              f"report = m.periodic_orbit({period!r}, grid={grid!r}, tol={tol!r})"))
+            if notes:
+                report["notes"] = notes
+            return report
+        if grid != 256 or tol != 1e-9:
+            raise ToolError("Shooting grid and residual tolerance apply to the Rust backend")
         with self._using(entry, values, parameter_set):
             if variable:
                 variable = _match(variable, m.variables, "variable")

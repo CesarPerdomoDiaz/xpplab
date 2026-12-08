@@ -7,10 +7,14 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from math import isfinite
 from pathlib import Path
+from typing import TYPE_CHECKING
 import xml.etree.ElementTree as ET
 
 from ._engine import EngineError
 from .model import Model, load
+
+if TYPE_CHECKING:
+    from .rust import RustModel
 
 
 _CORE = "{http://www.sbml.org/sbml/level3/version2/core}"
@@ -360,11 +364,14 @@ def _compile_sbml(path: Path) -> _ReactionModel:
 
 
 def import_model(path: str | Path, *, out: str | Path | None = None,
-                 format: str = "sbml", current_pa: float | None = None) -> Model:
+                 format: str = "sbml", current_pa: float | None = None,
+                 backend: str = "c") -> Model | RustModel:
     """Translate a supported SBML model or experimental isolated NeuroML point cell.
 
     Args:
         path: the source XML file.
+        backend: execution backend for the translated ODE, either ``"c"`` or ``"rust"``.
+            SBML initial assignments can use the retained C expression evaluator during translation.
         format: ``"sbml"`` (default) or ``"neuroml-point-cell"`` for the
             experimental isolated-cell profile. File extensions do not select a format.
         current_pa: constant injected current in pA for a NeuroML point cell.
@@ -401,7 +408,7 @@ def import_model(path: str | Path, *, out: str | Path | None = None,
     try:
         with stream:
             stream.write(source)
-        return load(target)
+        return load(target, backend=backend)
     except BaseException:
         target.unlink(missing_ok=True)
         raise

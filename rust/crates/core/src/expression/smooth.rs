@@ -1,5 +1,5 @@
 //! Smooth intrinsic identity is retained in bytecode for derivative evaluation.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Smooth {
     Neg,
     Sin,
@@ -12,6 +12,7 @@ pub(crate) enum Smooth {
     Cosh,
     Tanh,
     Exp,
+    InverseLogistic,
     Ln,
     Log10,
     Sqrt,
@@ -30,6 +31,16 @@ impl Smooth {
             Self::Cosh => x.cosh(),
             Self::Tanh => x.tanh(),
             Self::Exp => x.exp(),
+            Self::InverseLogistic => {
+                let exp = x.exp();
+                if exp.is_finite() {
+                    1. / (1. + exp)
+                } else {
+                    // Above exp's overflow threshold, the denominator of
+                    // exp(-x)/(1+exp(-x)) rounds to one in binary64.
+                    (-x).exp()
+                }
+            }
             Self::Ln => x.ln(),
             Self::Log10 => x.log10(),
             Self::Sqrt => x.sqrt(),
@@ -48,6 +59,10 @@ impl Smooth {
             Self::Cosh => x.sinh(),
             Self::Tanh => 1. - value * value,
             Self::Exp => value,
+            Self::InverseLogistic => {
+                let tail = (-x.abs()).exp();
+                -tail / (1. + tail).powi(2)
+            }
             Self::Ln => 1. / x,
             Self::Log10 => 1. / (x * std::f64::consts::LN_10),
             Self::Sqrt => 0.5 / value,

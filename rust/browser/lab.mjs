@@ -3,6 +3,7 @@ const examples = {
     logistic: byId("source").value,
     oscillator:
         "par damp=0.2\nforce(q,p)=-q-damp*p\nx'=v\nv'=force(x,v)\naux energy=(x^2+v^2)/2\ninit x=1,v=0\ndone",
+    cycle: "par mu=1\nx'=mu*x-y-(x*x+y*y)*x\ny'=x+mu*y-(x*x+y*y)*y\ninit x=1,y=0\ndone",
     fold: "par mu=1\nx'=mu-x*x\ny'=x-y\nz'=y-z\ninit x=1,y=1,z=1\ndone",
     reset: "x'=1\nglobal 1 x-1 {x=0}\ninit x=0\ndone",
     map: "par r=3.2\nx(t+1)=r*x*(1-x)\ninit x=0.2\n@ meth=discrete, dt=1, total=40\ndone",
@@ -135,7 +136,15 @@ form.addEventListener("input", () => {
     finish("Ready.");
 });
 function showAnalysis() {
-    byId("branch-control").hidden = byId("analysis").value !== "branch";
+    const kind = byId("analysis").value;
+    const branch = ["branch","periodic-branch"].includes(kind);
+    const shooting = ["periodic","periodic-branch"].includes(kind);
+    byId("branch-control").hidden = !branch;
+    byId("shooting-controls").hidden = !shooting;
+    byId("method").disabled = shooting;
+    byId("dt").disabled = byId("steps").disabled = kind === "periodic";
+    byId("dt-label").textContent = branch ? "Arclength step" : "Time step";
+    byId("steps-label").textContent = branch ? "Branch points" : "Number of steps";
 }
 byId("analysis").onchange = showAnalysis;
 byId("example").onchange = () => {
@@ -145,8 +154,10 @@ byId("example").onchange = () => {
     byId("dt").value = choice === "map" ? "1" : "0.01";
     byId("steps").value = choice === "map" ? "40" : "200";
     byId("parameters").value = "";
+    byId("event-mode").value = "";
     if (choice==="fold") {byId("analysis").value="branch";byId("dt").value="-0.05";byId("steps").value="40";}
-    else if (byId("analysis").value==="branch") byId("analysis").value="trajectory";
+    else if (choice==="cycle") {byId("analysis").value="periodic";byId("dt").value=".05";byId("steps").value="12";byId("vary").value="mu";}
+    else if (["branch","periodic","periodic-branch"].includes(byId("analysis").value)) byId("analysis").value="trajectory";
     showAnalysis();
 };
 form.addEventListener("submit", async e => {
@@ -155,12 +166,15 @@ form.addEventListener("submit", async e => {
     clearResult();
     const input = {
         source: byId("source").value,
-        dt: byId("dt").valueAsNumber,
-        steps: byId("steps").valueAsNumber,
+        dt: byId("dt").disabled ? 1 : byId("dt").valueAsNumber,
+        steps: byId("steps").disabled ? 1 : byId("steps").valueAsNumber,
+        ...(byId("shooting-controls").hidden ? {} : {period:byId("period").valueAsNumber,
+            grid:byId("grid").valueAsNumber, tol:byId("tol").valueAsNumber}),
         method: byId("method").value,
         parameters: byId("parameters").value.trim(),
         analysis: byId("analysis").value,
         vary: byId("vary").value.trim(),
+        eventMode:byId("event-mode").value || null,
         seed: byId("seed").value ? byId("seed").valueAsNumber : null
     };
     if (new TextEncoder().encode(input.source).length > 16384) return finish("Source exceeds 16 KiB.");
@@ -188,7 +202,18 @@ form.addEventListener("submit", async e => {
             byId("endpoint").textContent = "Eigenvalues (real, imaginary) " +
                 eq.eigenvalues.map(p => "(" + p.join(", ") + ")").join(", ") + ".";
         } else {
-            if (native.branch) {
+            if (native.periodic) {
+                const p=native.periodic;
+                if (p.analysis === "periodic_orbit") {
+                    observations={names:["time",...p.states],values:p.times.map((t,i)=>[t,...p.samples[i]])};
+                    measurement="Period "+p.period.toPrecision(10)+" · "+p.stability+" · closure residual "+p.residual.toExponential(3)+
+                        " · Floquet multipliers "+p.multipliers.map(([re,im],i)=>"("+re.toPrecision(7)+", "+im.toPrecision(4)+")"+(i===p.neutral_index?" neutral":"")).join(", ")+".";
+                } else {
+                    observations={names:[p.parameter,"period",...p.states.map(n=>"min "+n),...p.states.map(n=>"max "+n)],
+                        values:p.points.map(q=>[q.parameter,q.period,...q.minima,...q.maxima])};
+                    measurement=p.termination+" · "+p.fold_brackets.length+" fold brackets"+(p.message?" · "+p.message:"")+".";
+                }
+            } else if (native.branch) {
                 const b=native.branch;
                 observations = {names:[b.parameter,...b.states], values:b.points.map(p=>[p.parameter,...p.state])};
                 measurement = b.special.length ? b.special.map(p=>p.kind.replaceAll("_"," ")+" at "+b.parameter+" = "+p.point.parameter.toPrecision(8)).join(" · ") : "No localized crossing on this interval.";
@@ -227,7 +252,7 @@ form.addEventListener("submit", async e => {
                     " cells differ at C storage precision · worker round trips Rust " +
                     native.workerMs.toFixed(1) + " ms, C " + cref.workerMs.toFixed(1) + " ms.";
             } else if (input.analysis === "refinement") {
-                if (["bs32","dopri5","discrete"].includes(native.method) || input.steps > 4000)
+                if (["bs32","dopri5","qualrk","discrete"].includes(native.method) || input.steps > 4000)
                     throw Error("Refinement requires a fixed-step continuous method and at most 4000 coarse steps.");
                 const fine = await request(
                     session, "./worker.mjs", {...input, dt: input.dt / 2, steps: 2 * input.steps});
@@ -247,6 +272,11 @@ form.addEventListener("submit", async e => {
                 byId("axis").add(new Option("Cobweb", "cobweb"));
                 byId("axis").value = "cobweb";
             }
+            if (native.periodic) {
+                const orbit=native.periodic.analysis==="periodic_orbit";
+                byId("trajectory").textContent=orbit ? "Periodic orbit" : "Periodic orbit branch";
+                if (orbit) {byId("axis").value="1";byId("state").value="2";}
+            }
             if (native.branch) byId("trajectory").textContent="Equilibrium branch";
             download("download",native.csv ?? [columns,...rows].map(r=>r.join(",")).join("\n")+"\n","text/csv");
         }
@@ -265,6 +295,7 @@ form.addEventListener("submit", async e => {
                     observations,
                     equilibrium: native.equilibrium,
                     branch: native.branch,
+                    periodic: native.periodic,
                     diagnostics: native.diagnostics,
                     comparison
                 },
@@ -273,6 +304,7 @@ form.addEventListener("submit", async e => {
         byId("result").hidden = false;
         if (observations) draw();
         finish(
+            native.periodic ? rows.length + (native.periodic.analysis==="periodic_orbit" ? " orbit samples." : " periodic solutions.") :
             native.branch ? rows.length + " equilibrium points." : observations ? rows.length + " samples · " + native.rhsEvaluations + " equation evaluations." :
                            "Equilibrium search completed.");
     } catch (error) {

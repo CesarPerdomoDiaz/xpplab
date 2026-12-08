@@ -25,7 +25,7 @@ void ui_show_help(App *a, const char *page);
    and so is the command palette. A command with args needs more than its
    name; detail is more text for `help`, or NULL. */
 const CommandInfo app_command_table[] = {
-    {"run", NULL, "Integrate from the initial values.", "I G", NEED_MODEL},
+    {"run", "[backend c|rust]", "Integrate from current values, or select the Run button backend.", "I G", NEED_MODEL},
     {"rust", "[open | set NAME=VALUE | run | wait | cancel | export FILE]", "Open or control the native Rust experiment window.", NULL, NEED_MODEL},
     {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
@@ -1483,7 +1483,20 @@ void app_command(App *a, const char *line_in) {
   } else if (!strcmp(cmd, "doc")) {
     cmd_doc(a, rest);
   } else if (!strcmp(cmd, "run") || !strcmp(cmd, "go") || !strcmp(cmd, "ig")) {
-    app_run(a);
+    char *choice = skip_space(rest);
+    if (!strcmp(choice, "backend rust") && !a->batch)
+      a->rust_workspace_runs = true;
+    else if (!strcmp(choice, "backend c"))
+      a->rust_workspace_runs = false;
+    else if (*choice) {
+      app_log(a, "error: use run or run backend c|rust (Rust curves require a window).");
+      return;
+    } else {
+      app_run_selected(a);
+      return;
+    }
+    app_log(a, "Run button selects %s.",
+            a->rust_workspace_runs ? "Rust workspace curves" : "the C reference engine");
   } else if (!strcmp(cmd, "continue") || !strcmp(cmd, "cc")) {
     char *w = next_word(&rest);
     app_continue(a, w ? atof(w) : 0.0);
@@ -1944,8 +1957,17 @@ void app_command(App *a, const char *line_in) {
       snprintf(a->focus, sizeof a->focus, "editor");
       return;
     }
-    if (!strcmp(action, "par") || !strcmp(action, "init") ||
-        !strcmp(action, "number") || !strcmp(action, "option")) {
+    if (!strcmp(action, "backend")) {
+      char *backend = skip_space(rest);
+      if (!strcmp(backend, "c") || !strcmp(backend, "rust")) {
+        app_builder_backend(a, !strcmp(backend, "rust"));
+        return;
+      }
+    } else if (!strcmp(action, "check") && !strcmp(skip_space(rest), "rust")) {
+      app_builder_compile_rust(a);
+      return;
+    } else if (!strcmp(action, "par") || !strcmp(action, "init") || !strcmp(action, "number") ||
+               !strcmp(action, "option")) {
       char *name = next_word(&rest), *value = next_word(&rest);
       if (name && value && !*skip_space(rest)) {
         int kind = action[0] == 'n' ? XPPE_SOURCE_CONSTANT :
@@ -2018,6 +2040,10 @@ void app_command(App *a, const char *line_in) {
         export_png(k, file);
       }
       if (ok) echo_figure(a, k, file);
+    } else if (which && !strcmp(which, "rust")) {
+      char command[1200];
+      snprintf(command, sizeof command, "export %s", file);
+      rust_experiment_command(a, command);
     } else if (which && !strcmp(which, "auto")) {
       app_export_auto_csv(a, file);
     } else if (which && !strcmp(which, "range")) {

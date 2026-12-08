@@ -343,6 +343,14 @@ static void builder_panel(App *a) {
     TextWrapped("This file contains NUL bytes. The editor shows only the text before the first NUL.");
     return;
   }
+  bool rust = a->rust_builder;
+  if (igCheckbox("Use Rust source editor", &rust))
+    app_builder_backend(a, rust);
+  if (rust) {
+    igSameLine(0, -1);
+    if (igButton("Check Rust model", V2(0, 0)))
+      app_builder_compile_rust(a);
+  }
   if (!app_builder_sync(a)) return;
   if (igButton("Undo source edit", V2(0, 0))) app_builder_history(a, false);
   igSameLine(0, -1);

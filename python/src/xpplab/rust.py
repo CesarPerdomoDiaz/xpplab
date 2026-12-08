@@ -79,6 +79,7 @@ class RustModel:
     backend = "rust"
     _methods = {"rungekutta": "rk4", "rk4": "rk4", "runge-kutta": "rk4",
                 "euler": "euler", "modeuler": "modeuler", "modified-euler": "modeuler",
+                "q": "qualrk", "qualrk4": "qualrk", "qualrk": "qualrk",
                 "discrete": "discrete", "map": "discrete", "bs32": "bs32", "dopri5": "dopri5"}
     _fields = ("total", "dt", "t0", "nout", "trans", "bound", "maxstor")
 
@@ -141,7 +142,7 @@ class RustModel:
             self._parameters = dict(zip(info["parameters"], info["parameter_values"]))
             self._initial = dict(zip(self.variables, info["initial"]))
             self._settings = {key: info[key.lower()] for key in map(str.upper, self._fields)}
-            for name in ("atol", "rtol"):
+            for name in ("atol", "rtol", "tol", "dtmin"):
                 if name in info:
                     self._settings[name.upper()] = info[name]
             self._settings["METH"] = info["method"]
@@ -149,7 +150,10 @@ class RustModel:
                 self._settings["SEED"] = info["seed"]
             self.dynamics = info.get("dynamics", "ordinary")
             self.dependencies = dict(info.get("dependencies", {}))
+            self._refreshes_tables = bool(info.get("refreshes_parameter_tables"))
             self._overridden = set()
+            self.interactive_sets = dict(info.get("interactive_sets", {}))
+            self.interactive_notes = tuple(info.get("interactive_notes", ()))
             self._sets = info.get("sets", {})
             self.sets = list(self._sets)
             self.load_log = ""
@@ -200,18 +204,37 @@ class RustModel:
             raise E.EngineError("Rust model is closed", E.ERR_STATE)
 
     def _json(self, command, args, code):
+        periodic = command in ("periodic", "periodic-branch")
         if self._native is not None:
             handle = self._native.prepare()
             try:
-                operations = {"rhs": 1, "equilibrium": 3, "linearize": 4, "branch-report": 5, "jacobian": 6}
+                operations = {"rhs": 1, "equilibrium": 3, "linearize": 4, "branch-report": 5,
+                              "jacobian": 6, "periodic": 7, "periodic-branch": 8}
+                if periodic:
+                    with self._request_lock:
+                        self._cancel = handle
                 info = self._native.call(handle, operations[command], args, code)
                 if command == "rhs":
                     info["rhs"] = self._native.array(handle, 1, (len(self.variables),))
                 return info
             finally:
-                self._native.lib.xpr_release(handle)
-        result = subprocess.run([self._exe, command, self._source, *args], capture_output=True,
-                                timeout=30, check=False)
+                with self._request_lock:
+                    if periodic:
+                        self._cancel = None
+                    self._native.lib.xpr_release(handle)
+        cancel = Path(self._folder.name) / "periodic.cancel"
+        if periodic:
+            with self._request_lock:
+                self._cancel = cancel
+            args = [*args, "--cancel-file", cancel]
+        try:
+            result = subprocess.run([self._exe, command, self._source, *args], capture_output=True,
+                                    timeout=60 if periodic else 30, check=False)
+        finally:
+            if periodic:
+                with self._request_lock:
+                    self._cancel = None
+                    cancel.unlink(missing_ok=True)
         if result.returncode:
             diagnostic = _diagnostic(result.stderr)
             raise E.EngineError(diagnostic.get("error") or result.stderr.decode("utf-8", "replace"), code)
@@ -235,6 +258,8 @@ class RustModel:
     def set(self, **values):
         with self._lock:
             self._require_open()
+            updates = []
+            parameters = self._parameters.copy()
             for name, value in values.items():
                 collection, key = self._lookup(name)
                 if collection is self._settings and key == "METH":
@@ -248,6 +273,18 @@ class RustModel:
                         if not value.is_integer() or value < 1:
                             raise ValueError(f"{key} must be a positive integer")
                         value = int(value)
+                updates.append((collection, key, value))
+                if collection is self._parameters:
+                    parameters[key] = value
+            if self._refreshes_tables and any(collection is self._parameters for collection, _, _ in updates):
+                args = [v for k, val in parameters.items() for v in ("--param", f"{k}={val!r}")]
+                if self._native:
+                    configured = self._native.configured(args)
+                    previous, self._native = self._native, configured
+                    previous.close()
+                else:
+                    self._json("configure", args, E.ERR_RANGE)
+            for collection, key, value in updates:
                 collection[key] = value
                 if collection is self._settings:
                     self._overridden.add(key)
@@ -261,7 +298,9 @@ class RustModel:
 
     def _args(self, initial):
         args = []
-        for flag, values in [("--param", self._parameters), ("--initial", initial)]:
+        # Active parameter tables are already sampled on this immutable native handle.
+        parameters = {} if self._native and self._refreshes_tables else self._parameters
+        for flag, values in [("--param", parameters), ("--initial", initial)]:
             for name, value in values.items():
                 args.extend([flag, f"{name}={value!r}"])
         return args
@@ -309,6 +348,76 @@ class RustModel:
             report["transport"] = self.transport
             return report
 
+    def bdf_report(self, times, *, linear_solver="dense", rtol=1e-6, atol=1e-9,
+                   max_steps=100_000, deadline_ms=None, executable=None):
+        """Run the optional Diffsol BDF program on an explicit grid starting at zero.
+
+        The state-only report retains every completed observation on a deadline,
+        cancellation, step limit, or numerical failure. A deadline is checked
+        between solver steps. Calling cancel() from another thread requests the
+        same cooperative stop and returns a report with status 'cancelled'.
+        Select the separate executable by path or with XPPLAB_BDF.
+        """
+        from itertools import islice
+
+        with self._lock:
+            self._require_open()
+            if self.dependencies:
+                raise E.EngineError("The optional BDF program requires self-contained source", E.ERR_LOAD)
+            if linear_solver not in ("dense", "sparse"):
+                raise ValueError("linear_solver must be dense or sparse")
+            grid = [_finite(t) for t in islice(iter(times), 257)]
+            if (not 2 <= len(grid) <= 256 or grid[0] != 0 or grid[-1] > 10000
+                    or any(b <= a for a, b in zip(grid, grid[1:]))):
+                raise ValueError("use 2 to 256 strictly increasing times from zero through at most 10000")
+            rtol, atol = _finite(rtol), _finite(atol)
+            if (min(rtol, atol) <= 0 or type(max_steps) is not int or not 1 <= max_steps <= 100_000
+                    or (deadline_ms is not None and (type(deadline_ms) is not int or not 0 <= deadline_ms < 2**64))):
+                raise ValueError("BDF requires positive tolerances, a 1..100000 step budget and unsigned deadline_ms")
+            exe = executable if executable is not None else os.environ.get("XPPLAB_BDF")
+            if not exe or not Path(exe).is_file():
+                raise E.EngineError("Set executable= or XPPLAB_BDF to the extracted xpplab-bdf binary", E.ERR_LOAD)
+            cancel = Path(self._folder.name) / "bdf.cancel"
+            command = [Path(exe).resolve(), linear_solver, self._source, repr(rtol), repr(atol),
+                       ",".join(map(repr, grid)), str(max_steps)]
+            if deadline_ms is not None:
+                command.append(str(deadline_ms))
+            command.extend(["--cancel-file", cancel, "--overrides-stdin"])
+            data = json.dumps({group: [(name, repr(value)) for name, value in values.items()]
+                               for group, values in (("parameters", self._parameters), ("initial", self._initial))}).encode("utf-8")
+            with self._request_lock:
+                self._cancel = cancel
+            try:
+                proc = subprocess.run(command, input=data, capture_output=True, check=False)
+            except OSError as exc:
+                raise E.EngineError(f"Could not start the BDF executable: {exc}", E.ERR_LOAD) from exc
+            finally:
+                with self._request_lock:
+                    self._cancel = None
+                    cancel.unlink(missing_ok=True)
+            if proc.returncode not in (0, 3):
+                raise E.EngineError(proc.stderr.decode("utf-8", "replace").strip() or "BDF startup failed", E.ERR_RANGE)
+            report = json.loads(proc.stdout)
+            completed = report.get("status") == "completed"
+            rows = report["states"]
+            if (report.get("protocol_version") != 1 or report.get("backend") != "rust-diffsol-bdf"
+                    or report.get("method") != "bdf" or report.get("model_sha256") != self.source_sha256
+                    or report.get("linear_solver") != {"sparse":"faer-sparse-lu", "dense":"nalgebra-dense-lu"}[linear_solver]
+                    or report.get("requested_times") != grid or report["time"] != grid[:len(rows)]
+                    or report.get("relative_tolerance") != rtol or report.get("absolute_tolerance") != atol
+                    or report.get("max_steps") != max_steps or report.get("deadline_ms") != deadline_ms
+                    or report.get("status") not in {"completed","deadline","cancelled","step_limit","model_failure","solver_failure"}
+                    or not 1 <= len(rows) <= len(grid) or completed != (proc.returncode == 0)
+                    or (completed and len(rows) != len(grid))
+                    or [n.upper() for n in report["columns"]] != self.variables
+                    or report["initial_values"] != list(self._initial.values())
+                    or report["parameter_names"] != list(self._parameters)
+                    or report["parameter_values"] != list(self._parameters.values())
+                    or any(len(row) != len(self.variables) for row in rows) or not np.isfinite(rows).all()):
+                raise E.EngineError("Inconsistent BDF source, configuration, status or observation prefix", E.ERR_STATE)
+            report.update(transport="subprocess", source_sha256=self.source_sha256, dependencies={})
+            return report
+
     def linearization_report(self, input, output=None, *, at=None):
         """Return the native single-input control matrices and resolved modal diagnostics."""
         options = ["--input", input]
@@ -324,12 +433,35 @@ class RustModel:
             options += ["--tangent", ",".join(repr(_finite(v)) for v in tangent)]
         return self._science("branch-report", options)
 
+    def periodic_orbit(self, period, *, at=None, grid=256, tol=1e-9):
+        """Correct a nonstationary orbit guess by phase-fixed single shooting.
+
+        The ordered samples span one period. Multipliers are real/imaginary
+        pairs, including the autonomous neutral multiplier identified by index.
+        """
+        return self._science("periodic", ["--period", repr(_finite(period)), "--grid", str(grid),
+                                          "--tol", repr(_finite(tol))], at)
+
+    def periodic_branch(self, parameter, period, ds, points, *, at=None, grid=256, tol=1e-9):
+        """Continue a periodic orbit in one parameter using pseudo-arclength.
+
+        The first point counts toward the requested length. Inspect termination
+        and message before interpreting a partial branch or a fold bracket.
+        """
+        return self._science("periodic-branch", [
+            "--vary", parameter, "--period", repr(_finite(period)), "--ds", repr(_finite(ds)),
+            "--steps", str(points), "--grid", str(grid), "--tol", repr(_finite(tol))], at)
+
     def jacobian_report(self, at=None, *, time=None):
         """Evaluate automatic and independently differenced derivatives in physical coordinates."""
         options = [] if time is None else ["--time", repr(_finite(time))]
         return self._science("jacobian", options, at)
 
-    def run(self, **values):
+    def run(self, *, storage=None, event_mode=None, **values):
+        if event_mode is not None and event_mode not in ("refined", "xppaut8"):
+            raise ValueError("event_mode must be refined or xppaut8")
+        if storage is not None and storage not in ("bounded", "grow"):
+            raise ValueError("storage must be bounded or grow")
         with self._lock:
             self._require_open()
             options = {}
@@ -337,13 +469,23 @@ class RustModel:
                 collection, key = self._lookup(name)
                 if collection is self._settings:
                     options[key] = value
+            if storage == "grow" and ("MAXSTOR" in options or "MAXSTOR" in self._overridden):
+                raise ValueError("growing storage cannot be combined with explicit maxstor")
             method = self._methods.get(str(options.get("METH", self._settings["METH"])).lower())
             if options.keys() & {"RTOL", "ATOL"} and method not in ("bs32", "dopri5"):
                 raise ValueError("Rust tolerance overrides require bs32 or dopri5")
+            if options.keys() & {"TOL", "DTMIN"} and method != "qualrk":
+                raise ValueError("Rust TOL and DTMIN overrides require qualrk")
             self.set(**values)
             args = self._args(self._initial)
+            if event_mode is not None:
+                args += ["--event-mode", event_mode]
+            if storage is not None:
+                args += ["--storage", storage]
             for key in sorted(self._overridden):
                 if key in ("ATOL", "RTOL") and self._settings["METH"] not in ("bs32", "dopri5"):
+                    continue
+                if key in ("TOL", "DTMIN") and self._settings["METH"] != "qualrk":
                     continue
                 args.extend(["--method" if key == "METH" else "--" + key.lower(), str(self._settings[key])])
             cancel = self._native.prepare() if self._native else Path(self._folder.name) / "cancel"
@@ -416,10 +558,10 @@ class RustModel:
         with self._request_lock:
             if self._cancel is None:
                 return False
-            if self._native is not None:
-                return bool(self._native.lib.xpr_cancel(self._cancel))
-            self._cancel.touch()
-            return True
+            if isinstance(self._cancel, Path):
+                self._cancel.touch()
+                return True
+            return bool(self._native.lib.xpr_cancel(self._cancel))
 
     def close(self):
         self.cancel()

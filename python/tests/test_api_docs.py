@@ -228,6 +228,10 @@ def test_examples_run_as_written(name, obj, fn, tmp_path, monkeypatch, request):
                          else fn)
     if ">>>" not in (doc or ""):
         pytest.skip("no example")
+    if name.startswith("SourceDocument") and not os.getenv("XPPLAB_RUST_LIBRARY"):
+        from xpplab._rust_native import library_name
+        if not (Path(xs.__file__).parent / "_lib" / library_name()).exists():
+            pytest.skip("SourceDocument examples require the experimental Rust library")
     if name.startswith("app."):
         model = request.getfixturevalue("desktop_app")
         with xs.app.connect() as app:  # each example starts from the file

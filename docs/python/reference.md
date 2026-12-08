@@ -41,6 +41,10 @@ method.
 
 ::: xpplab.ModelBuilder
 
+The experimental native wheels also provide a byte-preserving editor. Open it as a context manager to release the source handle after editing. Its compiled models have an independent lifetime.
+
+::: xpplab.SourceDocument
+
 ## Runs
 
 ::: xpplab.Trajectory

@@ -6,7 +6,11 @@ pub mod branch;
 pub mod control;
 pub mod dual;
 pub mod field;
+pub mod lyapunov;
+pub mod periodic;
 pub mod schur;
+pub mod section;
+mod tangent;
 
 // Cap work across the whole operation, including Jacobian perturbations,
 // Newton line searches and every point of a continuation.

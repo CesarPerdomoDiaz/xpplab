@@ -2,7 +2,10 @@
 #![forbid(unsafe_code)]
 
 pub mod analysis;
+mod event_mode;
 mod expression;
+pub use event_mode::EventMode;
+pub use expression::compiled::{RegisterStats, RhsWorkspace};
 mod fingerprint;
 pub mod gillespie;
 mod indices;
@@ -11,6 +14,8 @@ mod adaptive;
 pub mod delay;
 pub mod hybrid;
 mod model;
+pub mod periodic_report;
+mod qualrk;
 mod resources;
 mod simulation;
 pub mod source;

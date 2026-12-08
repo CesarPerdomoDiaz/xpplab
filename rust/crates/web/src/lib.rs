@@ -18,7 +18,9 @@ struct Session {
     resource_name: Vec<u8>,
     resource_content: Vec<u8>,
     seed: Option<u32>,
+    event_mode: u32,
     branch_name: Vec<u8>,
+    shooting: Option<(f64, u32, f64)>,
     diagnostics: String,
     overrides: Vec<u8>,
     method: u32,
@@ -39,7 +41,7 @@ fn simulate(
     analysis: u32,
 ) -> Result<(String, usize, u32, String), String> {
     if !dt.is_finite()
-        || (dt <= 0.0 && analysis != 2)
+        || (dt <= 0.0 && !matches!(analysis, 2 | 4))
         || dt == 0.0
         || !(1..=MAX_STEPS).contains(&steps)
     {
@@ -63,6 +65,7 @@ fn simulate(
         2 => Method::Euler,
         3 => Method::ModifiedEuler,
         4 => Method::Discrete,
+        7 => Method::Qualrk,
         _ => return Err("unknown browser method".into()),
     };
     if (chosen == Method::Discrete) != (settings.method == Method::Discrete) {
@@ -72,6 +75,9 @@ fn simulate(
         return Err("discrete maps require a unit step".into());
     }
     settings.method = chosen;
+    if chosen == Method::Qualrk {
+        settings.nout = 1;
+    }
     settings.dt = dt;
     let method_id = if method >= 5 {
         method
@@ -81,6 +87,7 @@ fn simulate(
             Method::Euler => 2,
             Method::ModifiedEuler => 3,
             Method::Discrete => 4,
+            Method::Qualrk => 7,
         }
     };
     let mut exp = Experiment::new(Arc::clone(&model));
@@ -99,7 +106,7 @@ fn simulate(
         model.dynamics().name(),
         exp.seed()
     );
-    let mut seen = std::collections::BTreeSet::new();
+    let mut parameters = Vec::new();
     for token in std::str::from_utf8(&s.overrides)
         .map_err(|_| "override is not UTF-8")?
         .split(|c: char| c == ',' || c.is_whitespace())
@@ -108,11 +115,51 @@ fn simulate(
         let (key, value) = token
             .split_once('=')
             .ok_or("parameter overrides use name=value")?;
-        if !seen.insert(key.to_ascii_lowercase()) {
-            return Err(format!("duplicate override {key}"));
-        }
-        exp.set_parameter(key, value.parse().map_err(|_| "invalid parameter value")?)
-            .map_err(|e| e.to_string())?;
+        parameters.push((key, value.parse().map_err(|_| "invalid parameter value")?));
+    }
+    exp.set_parameters(parameters).map_err(|e| e.to_string())?;
+    if analysis != 0 && s.event_mode != 0 {
+        return Err("select a trajectory to choose its event convention".into());
+    }
+    if matches!(analysis, 3 | 4) {
+        use xpplab_core::{
+            analysis::periodic::ShootingOptions,
+            periodic_report::{self, Branch},
+        };
+        let (period, grid, tol) = s.shooting.ok_or("periodic orbit options required")?;
+        let options = ShootingOptions {
+            steps: grid as usize,
+            tolerance: tol,
+            ..ShootingOptions::default()
+        };
+        let branch = if analysis == 4 {
+            if steps > 64 {
+                return Err("browser periodic continuation accepts at most 64 points".into());
+            }
+            Some(Branch {
+                parameter: std::str::from_utf8(&s.branch_name)
+                    .map_err(|_| "invalid parameter name")?,
+                ds: dt,
+                points: steps as usize,
+            })
+        } else {
+            None
+        };
+        let hash = xpplab_core::source_fingerprint(source.as_bytes());
+        let report = periodic_report::solve(
+            &mut exp,
+            &hash,
+            period,
+            options,
+            branch,
+            &AtomicBool::new(false),
+        )
+        .map_err(|e| e.to_string())?;
+        let evaluations = match report.solution {
+            periodic_report::Solution::Orbit(o) => o.evaluations,
+            periodic_report::Solution::Branch(_) => 0,
+        };
+        return Ok((report.json, evaluations, 1, format!("{{{base}}}")));
     }
     if analysis == 2 {
         if steps > 128 {
@@ -192,29 +239,59 @@ fn simulate(
         return Ok((format!("{{\"state\":[{state}],\"residual\":{},\"iterations\":{},\"eigenvalues\":[{eigen}],\"stability\":\"{}\"}}",eq.residual,eq.iterations,eq.stability),0,method_id,format!("{{{base}}}")));
     }
     let cancelled = AtomicBool::new(false);
-    let mut work = String::new();
-    let run = if method >= 5 {
-        settings.total = dt * f64::from(steps);
-        let options = xpplab_core::AdaptiveOptions {
-            max_attempts: 8000,
-            ..Default::default()
-        };
-        let adaptive = if method == 6 {
-            exp.dopri5(settings, options, &cancelled)
-        } else {
-            exp.adaptive(settings, options, &cancelled)
-        };
-        adaptive.map(|r| {
+    let requested = match s.event_mode {
+        1 => Some("refined"),
+        2 => Some("xppaut8"),
+        _ => None,
+    };
+    let integrator = match method {
+        5 => "bs32",
+        6 => "dopri5",
+        _ => chosen.name(),
+    };
+    let convention = xpplab_core::EventMode::select(model.dynamics(), integrator, requested)
+        .map_err(|e| e.to_string())?;
+    let event_mode = convention.map_or_else(|| "null".to_owned(), |v| format!("\"{}\"", v.name()));
+    let mut work = if chosen == Method::Qualrk {
+        format!(
+            ",\"tol\":{},\"dtmin\":{},\"nout\":1",
+            settings.tol, settings.dtmin
+        )
+    } else {
+        String::new()
+    };
+    let run =
+        if convention == Some(xpplab_core::EventMode::Xppaut8) {
+            if !(steps as usize).is_multiple_of(settings.nout) {
+                return Err("historical step count must be a multiple of NOUT".into());
+            }
+            settings.total = dt * f64::from(steps);
+            exp.source_hybrid_xppaut8(settings, &cancelled).map(|h| {
+                work = format!(",\"event_count\":{}", h.hits.len());
+                h.outcome
+            })
+        } else if matches!(method, 5 | 6) {
+            settings.total = dt * f64::from(steps);
+            let options = xpplab_core::AdaptiveOptions {
+                max_attempts: 8000,
+                ..Default::default()
+            };
+            let adaptive = if method == 6 {
+                exp.dopri5(settings, options, &cancelled)
+            } else {
+                exp.adaptive(settings, options, &cancelled)
+            };
+            adaptive.map(|r| {
             work = format!(
-                r#","atol":{},"rtol":{},"accepted_steps":{},"rejected_steps":{}"#,
-                options.atol, options.rtol, r.accepted, r.rejected
+                r#","atol":{},"rtol":{},"accepted_steps":{},"rejected_steps":{},"event_count":{}"#,
+                options.atol, options.rtol, r.accepted, r.rejected,r.hits.len()
             );
             r.outcome
         })
-    } else {
-        exp.run_steps(settings, steps as usize, &cancelled)
-    }
-    .map_err(|e| e.to_string())?;
+        } else {
+            exp.run_steps(settings, steps as usize, &cancelled)
+        }
+        .map_err(|e| e.to_string())?;
     if !matches!(
         run.termination,
         Termination::Completed | Termination::Event(_)
@@ -228,7 +305,7 @@ fn simulate(
         _ => ("completed", "null".to_owned()),
     };
     let diagnostics = format!(
-        r#"{{{base},"backend":"rust","status":"{status}","event":{event},"requested_end_time":{},"solver_time":{}{work}}}"#,
+        r#"{{{base},"backend":"rust","status":"{status}","event":{event},"event_mode":{event_mode},"requested_end_time":{},"solver_time":{}{work}}}"#,
         run.requested_end, run.solver_time
     );
     let tr = run.trajectory;
@@ -288,6 +365,20 @@ pub extern "C" fn xpplab_web_override_byte(byte: u32) -> u32 {
 }
 
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_shooting(period: f64, grid: u32, tolerance: f64) -> u32 {
+    if !period.is_finite()
+        || period <= 0.0
+        || !(32..=1024).contains(&grid)
+        || !tolerance.is_finite()
+        || !(1e-14..=1e-3).contains(&tolerance)
+    {
+        return 0;
+    }
+    SESSION.with_borrow_mut(|s| s.shooting = Some((period, grid, tolerance)));
+    1
+}
+
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
 pub extern "C" fn xpplab_web_method() -> u32 {
     SESSION.with_borrow(|s| s.method)
 }
@@ -300,7 +391,7 @@ pub extern "C" fn xpplab_web_execute(dt: f64, steps: u32, method: u32, analysis:
             s.output = "invalid source byte or source exceeds 16 KiB".into();
             return 0;
         }
-        if analysis > 2 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
+        if analysis > 4 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
             s.output = "incomplete resource or unknown analysis".into();
             return 0;
         }
@@ -333,6 +424,15 @@ pub extern "C" fn xpplab_web_output_len() -> usize {
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
 pub extern "C" fn xpplab_web_rhs_evaluations() -> usize {
     SESSION.with_borrow(|s| s.rhs_evaluations)
+}
+
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn xpplab_web_event_mode(mode: u32) -> u32 {
+    if mode > 2 {
+        return 0;
+    }
+    SESSION.with_borrow_mut(|s| s.event_mode = mode);
+    1
 }
 
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]

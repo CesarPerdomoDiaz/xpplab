@@ -31,6 +31,11 @@ def main():
         source.write_text(f"table drive {TABLE}\nx'=drive(t)\n@ dt=.125,total=2\ndone\n", encoding="utf-8")
         subprocess.run([executable, "table"], input=path, cwd=directory, check=True)
         assert (directory / TABLE).read_bytes() == original_table
+        diagram = directory / "bifurcación-λ.auto"
+        source.write_text("par a=0\nx'=a-x\ninit x=0\ndone\n", encoding="utf-8")
+        subprocess.run([executable, "diagram"], input=path + (str(diagram) + "\n").encode("utf-8"),
+                       cwd=directory, check=True)
+        assert diagram.stat().st_size > 0
 
 
 if __name__ == "__main__":

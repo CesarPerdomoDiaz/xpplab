@@ -466,6 +466,7 @@ typedef struct App {
   XppeModelSource *builder;
   char builder_path[1024];
   bool builder_echo;
+  bool rust_builder, rust_workspace_runs;
   bool builder_refused;
   bool editor_has_nul;
   bool editor_dirty;
@@ -576,6 +577,8 @@ bool app_derived_path(const App *a, const char *suffix, char *out, size_t len);
 bool app_apply_editor(App *a);  /* save the editor text and reload */
 bool app_save_editor(App *a, const char *path);
 bool app_builder_sync(App *a);
+void app_builder_backend(App *a, bool use_rust);
+void app_builder_compile_rust(App *a);
 bool app_builder_edit(App *a, int kind, const char *name, const char *value);
 bool app_builder_insert(App *a, const char *declaration);
 bool app_builder_manage(App *a, const char *kind, const char *name, const char *replacement,
@@ -609,6 +612,7 @@ int app_find_par(App *a, const char *name);
 
 /* Computation */
 bool app_run(App *a);
+void app_run_selected(App *a);
 /* A rerun after a change in live mode: written to the session once the
    mouse is let go, not once per frame of a drag. */
 bool app_run_live(App *a);

@@ -91,10 +91,11 @@ impl StepWorkspace {
 
 /// Only the immutable model is shared. Each integration starts from these owned
 /// parameters and initial conditions and has its own evaluator and RK4 workspace.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Experiment {
     seed: u32,
     model: Arc<Model>,
+    tables: Arc<[crate::resources::Table]>,
     parameters: Vec<f64>,
     initials: Vec<f64>,
 }
@@ -115,6 +116,7 @@ impl Experiment {
     pub fn new(model: Arc<Model>) -> Self {
         Self {
             seed: model.seed,
+            tables: model.tables.clone(),
             parameters: model.parameter_values().to_vec(),
             initials: model.initial_values().to_vec(),
             model,
@@ -136,18 +138,29 @@ impl Experiment {
         Ok(())
     }
     pub fn apply_set(&mut self, name: &str) -> Result<(), Error> {
+        if self
+            .model
+            .interactive_sets()
+            .contains_key(&name.to_ascii_lowercase())
+        {
+            return Err(Error::new("named set contains interactive display commands; applying it requires the C desktop"));
+        }
         let pairs = self
             .model
             .named_sets()
             .get(&name.to_ascii_lowercase())
             .ok_or_else(|| Error::new("unknown named set"))?;
+        let mut parameters = self.parameters.clone();
+        let mut initials = self.initials.clone();
         for (name, value) in pairs {
             if self.model.parameters().contains(name) {
-                set(self.model.parameters(), &mut self.parameters, name, *value)?;
+                set(self.model.parameters(), &mut parameters, name, *value)?;
             } else {
-                set(self.model.states(), &mut self.initials, name, *value)?;
+                set(self.model.states(), &mut initials, name, *value)?;
             }
         }
+        self.update_parameters(parameters)?;
+        self.initials = initials;
         Ok(())
     }
     pub fn parameter_values(&self) -> &[f64] {
@@ -155,7 +168,59 @@ impl Experiment {
     }
 
     pub fn set_parameter(&mut self, name: &str, value: f64) -> Result<(), Error> {
-        set(self.model.parameters(), &mut self.parameters, name, value)
+        if self.tables.is_empty() || !self.model.auto_evaluate_tables {
+            return set(self.model.parameters(), &mut self.parameters, name, value);
+        }
+        let mut parameters = self.parameters.clone();
+        set(self.model.parameters(), &mut parameters, name, value)?;
+        self.update_parameters(parameters)
+    }
+
+    /// Apply a group as one candidate, regenerating tables from its final values.
+    /// Failed validation preserves the entire previous parameter and table snapshot.
+    pub fn set_parameters<'a>(
+        &mut self,
+        values: impl IntoIterator<Item = (&'a str, f64)>,
+    ) -> Result<(), Error> {
+        let mut values = values.into_iter().peekable();
+        if values.peek().is_none() {
+            return Ok(());
+        }
+        let mut next = self.parameters.clone();
+        let mut seen = std::collections::BTreeSet::new();
+        for (name, value) in values {
+            if !seen.insert(name.to_ascii_lowercase()) {
+                return Err(Error::new("duplicate parameter override"));
+            }
+            set(self.model.parameters(), &mut next, name, value)?;
+        }
+        self.update_parameters(next)
+    }
+
+    fn update_parameters(&mut self, parameters: Vec<f64>) -> Result<(), Error> {
+        if self.model.auto_evaluate_tables
+            && self
+                .tables
+                .iter()
+                .any(|t| t.affected(&self.parameters, &parameters))
+        {
+            let mut next = self.tables.to_vec();
+            for table in &mut next {
+                if table.affected(&self.parameters, &parameters) {
+                    table.resample(&parameters, &self.model.functions)?;
+                }
+            }
+            self.tables = next.into();
+        }
+        self.parameters = parameters;
+        Ok(())
+    }
+
+    pub(crate) fn bindings(&self) -> crate::model::Bindings<'_> {
+        crate::model::Bindings {
+            parameters: &self.parameters,
+            tables: &self.tables,
+        }
     }
 
     pub fn set_initial(&mut self, name: &str, value: f64) -> Result<(), Error> {
@@ -175,7 +240,7 @@ impl Experiment {
             )));
         }
         self.model
-            .evaluate_rhs(time, state, &self.parameters, out, work)
+            .evaluate_rhs(time, state, self.bindings(), out, work)
     }
 
     pub fn model(&self) -> &Model {
@@ -196,7 +261,7 @@ impl Experiment {
         self.model.evaluate_aux(
             time,
             state,
-            &self.parameters,
+            self.bindings(),
             &mut values,
             &mut Workspace::default(),
         )?;
@@ -253,8 +318,11 @@ impl Experiment {
     /// Run for model TOTAL. XPPAUT floors TOTAL/abs(DT) with a 0.1-step
     /// allowance and advances whole NOUT groups. The achieved time may differ
     /// from the requested endpoint. Maps count iterations and use unit steps.
-    pub fn run(&self, settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
+    pub fn run(&self, mut settings: Settings, cancelled: &AtomicBool) -> Result<RunOutcome, Error> {
         self.validate_settings(settings)?;
+        if settings.method == Method::Qualrk {
+            settings.nout = 1;
+        }
         let magnitude = settings.dt.abs();
         let count = if settings.method == Method::Discrete {
             settings.total.floor()
@@ -272,21 +340,35 @@ impl Experiment {
         self.run_grid(settings, steps, requested_end, cancelled)
     }
 
-    /// Run exactly this many internal steps. Observations follow the NOUT
+    /// Run exactly this many DT intervals. QUALRK may subdivide each interval.
+    /// Observations follow the NOUT
     /// grid and absolute TRANS threshold, including when time runs backwards.
     pub fn run_steps(
         &self,
-        settings: Settings,
+        mut settings: Settings,
         steps: usize,
         cancelled: &AtomicBool,
     ) -> Result<RunOutcome, Error> {
         self.validate_settings(settings)?;
+        if settings.method == Method::Qualrk {
+            settings.nout = 1;
+        }
         let dt = if settings.method == Method::Discrete {
             settings.dt.signum()
         } else {
             settings.dt
         };
         self.run_grid(settings, steps, settings.t0 + dt * steps as f64, cancelled)
+    }
+
+    /// Let native hosts retain the requested grid up to the existing shared
+    /// output budget. Each integration reserves at most its predicted rows.
+    /// The default fixed-capacity policy continues to honor source MAXSTOR.
+    pub fn growing_storage(&self, mut settings: Settings) -> Result<Settings, Error> {
+        self.validate_settings(settings)?;
+        settings.maxstor =
+            MAX_OUTPUT_VALUES / (1 + self.initials.len() + self.model.auxiliaries().len());
+        Ok(settings)
     }
 
     pub(crate) fn validate_settings(&self, s: Settings) -> Result<(), Error> {
@@ -307,6 +389,14 @@ impl Experiment {
         if (s.method == Method::Discrete) != (self.model.settings().method == Method::Discrete) {
             return Err(Error::new("cannot change between map and ODE semantics"));
         }
+        if s.method == Method::Qualrk {
+            if !s.tol.is_finite() || s.tol <= 0. || !s.dtmin.is_finite() || s.dtmin < 0. {
+                return Err(Error::new(
+                    "QUALRK requires positive finite TOL and nonnegative finite DTMIN",
+                ));
+            }
+            self.model.validate_qualrk()?;
+        }
         Ok(())
     }
 
@@ -320,6 +410,7 @@ impl Experiment {
         let n = self.initials.len();
         let a = self.model.auxiliaries().len();
         let stages = match settings.method {
+            Method::Qualrk => 6,
             Method::Rk4 => 4,
             Method::ModifiedEuler => 2,
             _ => 1,
@@ -371,6 +462,13 @@ impl Experiment {
         };
         let mut state = self.initials.clone();
         let mut workspace = StepWorkspace::new(n);
+        let mut qualrk = (settings.method == Method::Qualrk).then(|| {
+            let aux_budget = (grid_rows as u64 + 1) * self.model.instructions_per_aux as u64;
+            let calls = (MAX_INSTRUCTIONS.saturating_sub(aux_budget)
+                / self.model.instructions_per_rhs.max(1) as u64)
+                .min(6 * MAX_STEPS as u64) as usize;
+            crate::qualrk::Stepper::new(settings, n, calls)
+        });
         workspace.history = crate::source_dynamics::HistoryGrid::new(self, settings)?;
         stochastic.initialize(&mut workspace.evaluator);
         let mut aux = vec![0.0; a];
@@ -387,7 +485,11 @@ impl Experiment {
             }
             if step > 0 {
                 let time = result.solver_time;
-                let next = time + dt;
+                let next = if qualrk.is_some() {
+                    settings.t0 + dt * step as f64
+                } else {
+                    time + dt
+                };
                 if !next.is_finite() || next == time {
                     result.stop(
                         Termination::NumericalFailure,
@@ -395,7 +497,15 @@ impl Experiment {
                     );
                     break;
                 }
-                if let Err(e) = stochastic
+                if let Some(q) = &mut qualrk {
+                    let advanced = q.interval(self, time, next, &mut state, cancelled);
+                    result.trajectory.rhs_evaluations = q.calls;
+                    result.trajectory.steps = q.accepted;
+                    if let Err((reason, message)) = advanced {
+                        result.stop(reason, message);
+                        break;
+                    }
+                } else if let Err(e) = stochastic
                     .prepare(self, time, dt, &state, &mut workspace.evaluator)
                     .and_then(|_| {
                         self.advance(
@@ -414,7 +524,9 @@ impl Experiment {
                 if let Some(history) = &mut workspace.history {
                     history.push(next, &state);
                 }
-                result.trajectory.steps = step;
+                if qualrk.is_none() {
+                    result.trajectory.steps = step;
+                }
                 result.solver_time = next;
             }
             if !step.is_multiple_of(settings.nout) {
@@ -428,7 +540,7 @@ impl Experiment {
                 if let Err(e) = self.model.evaluate_aux(
                     time,
                     &state,
-                    &self.parameters,
+                    self.bindings(),
                     &mut aux,
                     &mut workspace.evaluator,
                 ) {
@@ -494,6 +606,9 @@ impl Experiment {
         rhs(time, state, &mut w.derivative)?;
 
         match method {
+            Method::Qualrk => {
+                return Err(Error::new("QUALRK needs its adaptive output-grid driver"))
+            }
             Method::Discrete => state.copy_from_slice(&w.derivative),
             Method::Euler => {
                 for (y, &d) in state.iter_mut().zip(&w.derivative) {

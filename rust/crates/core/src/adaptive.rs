@@ -1,5 +1,7 @@
 //! Embedded Runge–Kutta pairs with a shared signed-time controller and bounded output.
 mod dopri;
+mod events;
+use crate::hybrid::{Event, Hit};
 use crate::{Error, Experiment, Method, RunOutcome, Settings, Termination, Trajectory};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -30,6 +32,7 @@ pub struct AdaptiveRun {
     pub outcome: RunOutcome,
     pub accepted: usize,
     pub rejected: usize,
+    pub hits: Vec<Hit>,
 }
 
 struct Stages {
@@ -146,7 +149,7 @@ impl Experiment {
         control: AdaptiveOptions,
         cancelled: &AtomicBool,
     ) -> Result<AdaptiveRun, Error> {
-        self.embedded_run(settings, control, cancelled, false)
+        self.embedded_run(settings, control, cancelled, false, &[])
     }
 
     /// Dormand–Prince 5(4) with FSAL reuse and Shampine's quartic continuous extension.
@@ -156,7 +159,24 @@ impl Experiment {
         control: AdaptiveOptions,
         cancelled: &AtomicBool,
     ) -> Result<AdaptiveRun, Error> {
-        self.embedded_run(settings, control, cancelled, true)
+        if self.model().dynamics() == crate::Dynamics::Hybrid {
+            return self.with_source_events(true, |events| {
+                self.embedded_run(settings, control, cancelled, true, events)
+            });
+        }
+        self.embedded_run(settings, control, cancelled, true, &[])
+    }
+
+    /// Dopri5 source events with simultaneous assignments within each reset.
+    pub fn dopri5_simultaneous(
+        &self,
+        settings: Settings,
+        control: AdaptiveOptions,
+        cancelled: &AtomicBool,
+    ) -> Result<AdaptiveRun, Error> {
+        self.with_source_events(false, |events| {
+            self.embedded_run(settings, control, cancelled, true, events)
+        })
     }
 
     fn embedded_run(
@@ -165,14 +185,20 @@ impl Experiment {
         control: AdaptiveOptions,
         cancelled: &AtomicBool,
         order_five: bool,
+        events: &[Event<'_>],
     ) -> Result<AdaptiveRun, Error> {
         self.validate_settings(settings)?;
-        if self.model().dynamics() != crate::Dynamics::Ordinary
+        if (self.model().dynamics() != crate::Dynamics::Ordinary && events.is_empty())
             || self.model().settings().method == Method::Discrete
         {
             return Err(Error::new("adaptive integration requires ODE equations"));
         }
         let s = settings;
+        if !events.is_empty() && (s.dt <= 0. || events.len() > 64) {
+            return Err(Error::new(
+                "adaptive source events require forward time and at most 64 guards",
+            ));
+        }
         if ![
             control.atol,
             control.rtol,
@@ -208,6 +234,7 @@ impl Experiment {
         let mut run = AdaptiveRun {
             accepted: 0,
             rejected: 0,
+            hits: Vec::new(),
             outcome: RunOutcome {
                 requested_end: end,
                 solver_time: s.t0,
@@ -312,7 +339,26 @@ impl Experiment {
             }
             run.accepted += 1;
             run.outcome.trajectory.steps = run.accepted;
-            run.outcome.solver_time = next;
+            let crossing = if events.is_empty() {
+                None
+            } else {
+                match w.first_crossing(events, t, next, &y, cancelled) {
+                    Ok(crossing) => crossing,
+                    Err(e) => {
+                        run.outcome.stop(
+                            if cancelled.load(Ordering::Acquire) {
+                                Termination::Cancelled
+                            } else {
+                                Termination::NumericalFailure
+                            },
+                            e.to_string(),
+                        );
+                        break;
+                    }
+                }
+            };
+            let segment_end = crossing.as_ref().map_or(next, |(time, _)| *time);
+            run.outcome.solver_time = segment_end;
             while target_index <= intervals {
                 if cancelled.load(Ordering::Acquire) {
                     run.outcome.stop(
@@ -327,7 +373,9 @@ impl Experiment {
                 } else {
                     s.t0 + sign * spacing * target_index as f64
                 };
-                if (target - next) * sign > 0. {
+                if (target - segment_end) * sign > 0.
+                    || (crossing.is_some() && target == segment_end)
+                {
                     break;
                 }
                 if (target - previous_target) * sign <= 0. {
@@ -364,6 +412,48 @@ impl Experiment {
             }
             if run.outcome.termination != Termination::Completed {
                 break;
+            }
+            if let Some((hit, pending)) = crossing {
+                y = w.dense_state(&y, t, next, hit).to_vec();
+                let terminal = match events::apply(events, pending, hit, &mut y, &mut run.hits) {
+                    Ok(terminal) => terminal,
+                    Err(e) => {
+                        run.outcome
+                            .stop(Termination::NumericalFailure, e.to_string());
+                        break;
+                    }
+                };
+                if y.iter().any(|v| v.abs() > s.bound) {
+                    run.outcome.stop(
+                        Termination::Bound,
+                        format!("event reset exceeded BOUND at {hit}"),
+                    );
+                    break;
+                }
+                let target = if target_index == intervals {
+                    end
+                } else {
+                    s.t0 + spacing * target_index as f64
+                };
+                if (terminal.is_some() || (target_index <= intervals && target == hit))
+                    && !save_sample(self, s, &mut run.outcome, hit, &y)
+                {
+                    break;
+                }
+                if target == hit {
+                    target_index += 1;
+                    previous_target = hit;
+                }
+                if let Some(index) = terminal {
+                    run.outcome.termination = Termination::Event(index);
+                    break;
+                }
+                // Discard the unused part of the continuous extension and the
+                // cached endpoint derivative after every state discontinuity.
+                w.cached_first = false;
+                t = hit;
+                hmag = proposed.min(h.abs());
+                continue;
             }
             if w.next.iter().any(|v| v.abs() > s.bound) {
                 run.outcome.stop(

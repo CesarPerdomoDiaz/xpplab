@@ -16,16 +16,18 @@ import numpy as np
 
 from compare import ROOT, sha, xpplab
 from language_inventory import FOLDERS, examine
+from original_sources import cycle_iv_results, original_sources
 
 
-def paired(rust, engine, path, meta, full=False, steps=32, dt=None, capacity=None):
+def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, historical=False):
     """Run each family through its real entry point, including RNG/history initialization."""
     dt = dt or (1.0 if meta["method"] == "discrete" else min(1 / 128, 2.**math.floor(math.log2(abs(meta["dt"])))))
     options = {} if full else dict(dt=dt, total=steps * dt, nout=1, trans=0)
     arguments = [] if full else ["--dt", str(dt), "--steps", str(steps), "--nout", "1", "--trans", "0"]
-    if capacity:
-        options["maxstor"] = capacity
-        arguments.extend(["--maxstor", str(capacity)])
+    if grow:
+        arguments.extend(["--storage", "grow"])
+    if historical:
+        arguments.extend(["--event-mode", "xppaut8"])
     with xpplab.load(path, engine_library=engine) as model:
         names = [name.lower() for name in model.columns]
         if names != ["t", *meta["states"], *meta["auxiliaries"]]:
@@ -49,8 +51,10 @@ def paired(rust, engine, path, meta, full=False, steps=32, dt=None, capacity=Non
                   solver_times=[c_time, diagnostic["achieved_time"]], rhs_evaluations=diagnostic["rhs_evaluations"])
     if not full:
         result.update(steps=steps, dt=dt)
-    if capacity:
-        result["maxstor"] = capacity
+    if grow:
+        result["native_storage_policy"] = "grow"
+    if historical:
+        result["event_mode"] = "xppaut8"
     if diagnostic.get("message"):
         result["native_message"] = diagnostic["message"]
     if native.shape != reference.shape or not len(native):
@@ -88,13 +92,37 @@ def one(rust, engine, path):
         except Exception as exc:
             result[key] = dict(classification="execution-error", diagnostic=str(exc))
     default = result["source_defaults"]
-    if default.get("statuses", [None, None])[1] == "storage_limit":
-        rows = default["rows"][0]
+    if meta["dynamics"] == "hybrid" and default.get("classification") == "completed-different-samples":
         try:
-            result["full_duration_with_capacity"] = paired(rust, engine, path, meta, full=True, capacity=rows+2)
+            result["historical_crossings"] = paired(rust, engine, path, meta, full=True, historical=True)
+        except Exception as exc:
+            result["historical_crossings"] = dict(classification="execution-error", diagnostic=str(exc))
+    if default.get("statuses", [None, None])[1] == "storage_limit":
+        try:
+            result["full_duration_with_capacity"] = paired(rust, engine, path, meta, full=True, grow=True)
         except Exception as exc:
             result["full_duration_with_capacity"] = dict(classification="execution-error", diagnostic=str(exc))
     return result
+
+
+def verify_qualified_runs(previous, current):
+    """Preserve each qualified trajectory, including the two bound-stopped prefixes."""
+    actual = {r["path"]: r for r in current}
+    for baseline in previous:
+        if "short_grid" not in baseline:
+            continue
+        path = baseline["path"]
+        record = actual.get(path, {})
+        if record.get("source_sha256") != baseline["source_sha256"]:
+            raise RuntimeError(f"{path}: missing or changed qualified source")
+        for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings"):
+            expected = baseline.get(key, {})
+            if not expected.get("binary32_equal"):
+                continue
+            result = record.get(key, {})
+            if (not result.get("binary32_equal") or result.get("statuses") != expected["statuses"]
+                    or result.get("rows") != expected["rows"]):
+                raise RuntimeError(f"{path}: {key} no longer reproduces the qualified trajectory")
 
 
 def main():
@@ -102,10 +130,16 @@ def main():
     for key in ["rust", "engine", "output", "one"]:
         parser.add_argument("--"+key, type=Path, required=key in ("rust", "engine"))
     args = parser.parse_args()
+    archives = {Path(__file__).with_name(f"cycle-{cycle}-source-corpus.json").resolve()
+                for cycle in ("iii", "iv")}
+    if args.output and args.output.resolve() in archives:
+        parser.error("choose a new output file to preserve the archived corpus receipts")
     if args.one:
         args.output.write_text(json.dumps(one(args.rust, args.engine, args.one), allow_nan=False), encoding="utf-8")
         return
-    files = [p for folder in FOLDERS for p in sorted((ROOT / folder).glob("*.ode"))]
+    original = original_sources()
+    contributed = sorted({p for folder in FOLDERS for p in (ROOT / folder).glob("*.ode")} - original.keys())
+    files = [*original, *contributed]
     with tempfile.TemporaryDirectory() as work:
         def independently(path):
             output = Path(work) / (str(files.index(path)) + ".json")
@@ -121,25 +155,24 @@ def main():
             except Exception as exc:
                 return dict(path=path.relative_to(ROOT).as_posix(), source_sha256=sha(path), worker_error=str(exc))
         with ThreadPoolExecutor(4) as pool:
-            records = list(pool.map(independently, files))
+            all_records = list(pool.map(independently, files))
+    records = all_records[:len(original)]
     totals = {key:dict(Counter(r[key]["classification"] for r in records if key in r))
-              for key in ("short_grid", "source_defaults", "full_duration_with_capacity")}
+              for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings")}
     receipt = dict(platform=platform.platform(), binary_sha256=dict(rust=sha(args.rust), engine=sha(args.engine)),
-                   order_of_pairs=["C engine", "native Rust"], counts=totals, sources=records)
+                   order_of_pairs=["C engine", "native Rust"], counts=totals, sources=records,
+                   contributed_sources=all_records[len(original):])
     text = json.dumps(receipt, indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(text, encoding="utf-8", newline="\n")
     else:
         print(text)
     if any("worker_error" in rec or rec.get("short_grid",{}).get("classification","completed-binary32-equal")
-           != "completed-binary32-equal" for rec in records):
+           != "completed-binary32-equal" for rec in all_records):
         raise RuntimeError("a corpus worker or short-grid reference check failed; see report")
-    previous = json.loads((ROOT/"rust/qualification/language-inventory.json").read_text(encoding="utf-8-sig"))
-    retained = {r["path"] for r in previous["models"] if r["status"]!="refused"}
-    accepted = {r["path"] for r in records if "short_grid" in r}
-    gallery = {p.relative_to(ROOT).as_posix() for p in (ROOT/"examples/classics").glob("*.ode")}
-    if (retained | gallery)-accepted or len(accepted)<100:
-        raise RuntimeError("lost a previously qualified model, classic, or the 100-model short-grid threshold")
+    baseline = cycle_iv_results()
+    verify_qualified_runs(baseline["sources"], records)
+    verify_qualified_runs(baseline["contributed_sources"], receipt["contributed_sources"])
 
 
 if __name__ == "__main__":

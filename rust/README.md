@@ -4,7 +4,7 @@ An opt-in Cargo workspace for native XPPAUT experiments and process-isolated acc
 
 ## Current development handover
 
-Cycle III covers 101 of the 206 original models on the short numerical comparison grid, including all 25 classics. At full duration 83 matched C with source defaults, and nine more matched after increasing only storage capacity. The native ABI now serves Python, MCP and the desktop. The workspace also includes higher-order adaptive integration, local control, multidimensional equilibrium continuation and a lossless editor. The [Cycle III handover](cycle-iii.md) gives the measured limits, [large-system benchmarks](bench/cycle-iii.md) and links to the [integrated review](https://github.com/CesarPerdomoDiaz/xpplab/pull/341). The [Cycle II handover](cycle-ii.md) preserves the preceding 65-model baseline.
+The [Cycle IV handover](cycle-iv.md) records the frozen 206-source comparisons, new contributor models, periodic shooting and continuation, full spectra, adjoint phase response, model editing, optional BDF and application interfaces. The [Cycle III handover](cycle-iii.md) preserves the 101-model baseline and the [Cycle II handover](cycle-ii.md) the preceding 65-model baseline.
 
 ## Reproduce the first cycle
 

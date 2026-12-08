@@ -1,9 +1,9 @@
 name: Optional Diffsol BDF qualification
 on:
   pull_request:
-    paths: ["rust/qualification/stiff/**", "rust/crates/core/**", ".github/workflows/rust-stiff.yml"]
+    paths: ["rust/qualification/stiff/**", "rust/crates/core/**", "rust/python/check_bdf.py", "python/src/xpplab/*rust*.py", ".github/workflows/rust-stiff.yml"]
   push:
-    paths: ["rust/qualification/stiff/**", "rust/crates/core/**", ".github/workflows/rust-stiff.yml"]
+    paths: ["rust/qualification/stiff/**", "rust/crates/core/**", "rust/python/check_bdf.py", "python/src/xpplab/*rust*.py", ".github/workflows/rust-stiff.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,8 +17,60 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - run: rustup toolchain install 1.90.0 --profile minimal
       - run: cargo +1.90.0 test --release --locked --manifest-path rust/qualification/stiff/Cargo.toml -- --nocapture
+      - name: Package the host binary and replay its extracted dense and sparse solvers
+        env:
+          RUSTUP_TOOLCHAIN: "1.90.0"
+        run: python rust/qualification/stiff/package.py binary --out stiff-assets
+      - name: Exercise the extracted executable through the Python experiment interface
+        shell: bash
+        run: |
+          python -m pip install numpy
+          cargo +1.90.0 build --manifest-path rust/Cargo.toml --release -p xpplab-cli --locked
+          cli=rust/target/release/xpplab-rs
+          if [[ "$RUNNER_OS" == Windows ]]; then cli+=.exe; fi
+          python rust/python/check_bdf.py --bdf "$XPPLAB_BDF" --cli "$cli"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xpplab-bdf-${{ matrix.os }}
+          path: stiff-assets/*
+          if-no-files-found: error
+      - name: Compare both source solvers to corrected CVODE, closed forms and Radau
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install numpy scipy psutil
+          cmake -S . -B "$RUNNER_TEMP/c-reference" -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF -DXPPS_BUILD_CLI=OFF
+          cmake --build "$RUNNER_TEMP/c-reference" --target xppe --parallel 3
+          python rust/qualification/stiff/qualify_source.py \
+            --bdf rust/qualification/stiff/target/release/xpplab-bdf \
+            --engine "$RUNNER_TEMP/c-reference/engine/libxppe.so" --output stiff-source.json
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: stiff-source-qualification
+          path: stiff-source.json
+  corresponding-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: rustup toolchain install 1.90.0 --profile minimal
+      - name: Assemble locked sources and rebuild and replay both solvers offline
+        env:
+          RUSTUP_TOOLCHAIN: "1.90.0"
+        run: python rust/qualification/stiff/package.py source --out stiff-source
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xpplab-bdf-corresponding-source
+          path: stiff-source/*
+          if-no-files-found: error
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

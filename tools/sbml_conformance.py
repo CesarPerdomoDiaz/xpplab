@@ -18,7 +18,13 @@ def _names(text):
     return [name.strip() for name in text.split(",") if name.strip()]
 
 
-def compare_case(directory, case, translated):
+def _c_run(source, dt, end, capacity):
+    with Model.from_text(source) as model:
+        return model.run(meth="cvode", dt=dt, total=end, tol=1e-10, atol=1e-12,
+                         bound=1e30, maxstor=capacity)
+
+
+def compare_case(directory, case, translated, simulate=_c_run):
     with (directory / f"{case}-settings.txt").open(encoding="utf-8-sig") as stream:
         settings = dict((key.strip(), value.strip())
                         for key, value in (line.split(":", 1) for line in stream if ":" in line))
@@ -49,10 +55,7 @@ def compare_case(directory, case, translated):
             not np.allclose(grid, indices, rtol=0, atol=2e-7)):
         raise ValueError("reference times are outside the fixed output grid")
 
-    with Model.from_text(translated.source) as model:
-        run = model.run(meth="cvode", dt=dt, total=float(times[-1]),
-                        tol=1e-10, atol=1e-12, bound=1e30,
-                        maxstor=int(indices[-1]) + 3)
+    run = simulate(translated.source, dt, float(times[-1]), int(indices[-1]) + 3)
     if len(run) <= indices[-1]:
         raise ValueError(f"only {len(run)} XPPAUT output rows, need {indices[-1] + 1}")
     if not np.allclose(run["T"][indices], times, rtol=2e-7, atol=abs(dt) * 2e-7):

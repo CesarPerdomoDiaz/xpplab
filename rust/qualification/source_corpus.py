@@ -19,13 +19,15 @@ from language_inventory import FOLDERS, examine
 from original_sources import original_sources
 
 
-def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False):
+def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False, historical=False):
     """Run each family through its real entry point, including RNG/history initialization."""
     dt = dt or (1.0 if meta["method"] == "discrete" else min(1 / 128, 2.**math.floor(math.log2(abs(meta["dt"])))))
     options = {} if full else dict(dt=dt, total=steps * dt, nout=1, trans=0)
     arguments = [] if full else ["--dt", str(dt), "--steps", str(steps), "--nout", "1", "--trans", "0"]
     if grow:
         arguments.extend(["--storage", "grow"])
+    if historical:
+        arguments.extend(["--event-mode", "xppaut8"])
     with xpplab.load(path, engine_library=engine) as model:
         names = [name.lower() for name in model.columns]
         if names != ["t", *meta["states"], *meta["auxiliaries"]]:
@@ -51,6 +53,8 @@ def paired(rust, engine, path, meta, full=False, steps=32, dt=None, grow=False):
         result.update(steps=steps, dt=dt)
     if grow:
         result["native_storage_policy"] = "grow"
+    if historical:
+        result["event_mode"] = "xppaut8"
     if diagnostic.get("message"):
         result["native_message"] = diagnostic["message"]
     if native.shape != reference.shape or not len(native):
@@ -88,6 +92,11 @@ def one(rust, engine, path):
         except Exception as exc:
             result[key] = dict(classification="execution-error", diagnostic=str(exc))
     default = result["source_defaults"]
+    if meta["dynamics"] == "hybrid" and default.get("classification") == "completed-different-samples":
+        try:
+            result["historical_crossings"] = paired(rust, engine, path, meta, full=True, historical=True)
+        except Exception as exc:
+            result["historical_crossings"] = dict(classification="execution-error", diagnostic=str(exc))
     if default.get("statuses", [None, None])[1] == "storage_limit":
         try:
             result["full_duration_with_capacity"] = paired(rust, engine, path, meta, full=True, grow=True)
@@ -125,7 +134,7 @@ def main():
             all_records = list(pool.map(independently, files))
     records = all_records[:len(original)]
     totals = {key:dict(Counter(r[key]["classification"] for r in records if key in r))
-              for key in ("short_grid", "source_defaults", "full_duration_with_capacity")}
+              for key in ("short_grid", "source_defaults", "full_duration_with_capacity", "historical_crossings")}
     receipt = dict(platform=platform.platform(), binary_sha256=dict(rust=sha(args.rust), engine=sha(args.engine)),
                    order_of_pairs=["C engine", "native Rust"], counts=totals, sources=records,
                    contributed_sources=all_records[len(original):])
@@ -141,6 +150,14 @@ def main():
     accepted = {r["path"] for r in records if "short_grid" in r}
     if retained-accepted:
         raise RuntimeError(f"lost original short-grid regressions: {sorted(retained-accepted)}")
+    for rec in records:
+        keys = ("source_defaults", "full_duration_with_capacity", "historical_crossings")
+        previous = original[ROOT / rec["path"]]
+        for key in keys:
+            prior = previous.get(key, {}).get("classification")
+            if (prior == "completed-binary32-equal" or key in rec and key != "source_defaults") and (
+                    rec.get(key, {}).get("classification") != "completed-binary32-equal"):
+                raise RuntimeError(f'{rec["path"]}: {key} regression')
 
 
 if __name__ == "__main__":

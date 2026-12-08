@@ -1,3 +1,7 @@
+pub(crate) mod algebraic;
+mod markov;
+mod network;
+pub(crate) mod volterra;
 use crate::expression::{compile, reserved, Lag, Op, Symbols, Workspace};
 use crate::{finite_literal, Error};
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,9 +14,12 @@ pub(crate) const MAX_FIXED: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dynamics {
     Ordinary,
+    Algebraic,
     Hybrid,
     Wiener,
     Gillespie,
+    Markov,
+    Volterra,
     Delay,
 }
 
@@ -20,9 +27,12 @@ impl Dynamics {
     pub fn name(self) -> &'static str {
         match self {
             Self::Ordinary => "ordinary",
+            Self::Algebraic => "algebraic",
             Self::Hybrid => "hybrid",
             Self::Wiener => "wiener",
             Self::Gillespie => "gillespie",
+            Self::Markov => "markov",
+            Self::Volterra => "volterra",
             Self::Delay => "delay",
         }
     }
@@ -35,6 +45,7 @@ pub enum Method {
     ModifiedEuler,
     Rk4,
     Qualrk,
+    Volterra,
 }
 
 impl Method {
@@ -45,6 +56,7 @@ impl Method {
             Self::ModifiedEuler => "modeuler",
             Self::Rk4 => "rk4",
             Self::Qualrk => "qualrk",
+            Self::Volterra => "volterra",
         }
     }
     pub fn parse(name: &str) -> Option<Self> {
@@ -54,6 +66,7 @@ impl Method {
             "m" | "modeuler" => Self::ModifiedEuler,
             "r" | "rk4" | "rungekutta" => Self::Rk4,
             "q" | "qualrk" | "qualrk4" => Self::Qualrk,
+            "volterra" => Self::Volterra,
             _ => return None,
         })
     }
@@ -103,6 +116,13 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) algebraic: Option<algebraic::System>,
+    pub(crate) volterra: Option<volterra::Kernel>,
+    pub(crate) boundaries: Vec<Vec<Op>>,
+    pub(crate) boundary_work: usize,
+    pub(crate) chains: Vec<markov::Chain>,
+    pub(crate) networks: Vec<network::Network>,
+    pub(crate) network_values: usize,
     pub(crate) register_plan: Option<crate::expression::compiled::RegisterPlan>,
     dynamics: Dynamics,
     pub(crate) seed: u32,
@@ -113,6 +133,7 @@ pub struct Model {
     pub(crate) histories: Vec<Option<Vec<Op>>>,
     pub(crate) max_delay: Option<f64>,
     pub(crate) delay_stage: bool,
+    pub(crate) delay_source_sha256: Option<String>,
     pub(crate) source_cost: usize,
     sets: BTreeMap<String, Vec<(String, f64)>>,
     interactive_sets: BTreeMap<String, String>,
@@ -196,6 +217,14 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    solve_names: Vec<String>,
+    solve_guesses: Vec<f64>,
+    residuals: Vec<(usize, String)>,
+    algebraic_options: algebraic::AlgebraicOptions,
+    volterra: Option<volterra::Declaration>,
+    boundaries: Vec<(usize, String)>,
+    chains: Vec<markov::Declaration>,
+    networks: Vec<network::Declaration>,
     seed: Option<u32>,
     events: Vec<EventText>,
     noise: Vec<String>,
@@ -231,6 +260,9 @@ impl Builder {
     fn unique_name(&self, text: &str) -> Result<String, Error> {
         let key = name(text)?;
         if self.states.contains(&key)
+            || self.solve_names.contains(&key)
+            || self.chains.iter().any(|d| d.name == key)
+            || self.networks.iter().any(|d| d.name == key)
             || self.noise.contains(&key)
             || self.reaction.as_ref().is_some_and(|(n, _, _)| n == &key)
             || self.table_names.contains(&key)
@@ -300,6 +332,7 @@ impl Builder {
                             .ok_or_else(|| Error::new("unsupported random seed"))?,
                     )
                 }
+                "newt_tol" | "jac_eps" | "newt_iter" => self.algebraic_options.set(key, value)?,
                 "dt" => self.settings.dt = finite_literal(value)?,
                 "tol" => self.settings.tol = finite_literal(value)?,
                 "dtmin" => self.settings.dtmin = finite_literal(value)?,
@@ -326,6 +359,9 @@ impl Builder {
                 }
                 "trans" | "transient" => self.settings.trans = finite_literal(value)?,
                 // XPPAUT load_eqn.c uses LT only to set the plotted line type.
+                "bell" if matches!(value, "0" | "1") => {
+                    self.plot_options.insert(key.to_owned(), value.to_owned());
+                }
                 "lt" if value.parse::<i32>().is_ok_and(|i| (-5..=1).contains(&i)) => {
                     self.plot_options.insert(key.to_owned(), value.to_owned());
                 }
@@ -340,7 +376,7 @@ impl Builder {
                 | "zmax" | "theta" | "phi" | "nmesh" | "nplot" | "colormap" | "ncdraw"
                 | "dfdraw" | "dfgrid" | "runnow" | "autoxmin" | "autoxmax" | "autoymin"
                 | "autoymax" | "parmin" | "parmax" | "ds" | "dsmin" | "dsmax" | "npr" | "nmax"
-                | "ntst" | "autoeval" => {
+                | "ntst" | "ncol" | "epsl" | "epsu" | "epss" | "autoeval" => {
                     finite_literal(value)?;
                     self.plot_options.insert(key.to_owned(), value.to_owned());
                 }
@@ -373,6 +409,15 @@ impl Builder {
         }
         if let Some((keyword, rest)) = text.split_once(' ') {
             match keyword {
+                "b" | "bdry" | "bndry" => {
+                    if self.boundaries.len() >= 16 {
+                        return Err(Error::new(
+                            "at most 16 two-point boundary conditions are supported",
+                        ));
+                    }
+                    self.boundaries.push((line, rest.trim().to_owned()));
+                    return Ok(());
+                }
                 "global" => {
                     if self.events.len() == 32 {
                         return Err(Error::new("event limit exceeded"));
@@ -420,16 +465,42 @@ impl Builder {
                     }
                     return Ok(());
                 }
+                "solv" | "solve" => {
+                    let (key, guess) = rest.trim().split_once('=').unwrap_or((rest.trim(), "0"));
+                    let key = self.unique_name(key.trim())?;
+                    if self.solve_names.len() >= algebraic::MAX_ALGEBRAIC {
+                        return Err(Error::new("algebraic dimension limit exceeded"));
+                    }
+                    self.solve_names.push(key);
+                    self.solve_guesses
+                        .push(finite_literal(guess.trim()).map_err(|_| {
+                            Error::new("algebraic initial guesses require finite literals")
+                        })?);
+                    return Ok(());
+                }
                 "special" => {
                     let (target, call) = rest
                         .split_once('=')
                         .ok_or_else(|| Error::new("expected special name=gill(0,rates)"))?;
                     let target = self.unique_name(target.trim())?;
+                    let call = call.trim();
+                    if call.starts_with("conv(") || call.starts_with("fconv(") {
+                        if self.networks.len() >= 16 {
+                            return Err(Error::new("direct convolution count limit exceeded"));
+                        }
+                        self.networks
+                            .push(network::Declaration::parse(target, call, line)?);
+                        return Ok(());
+                    }
                     let args = call
                         .trim()
                         .strip_prefix("gill(")
                         .and_then(|s| s.strip_suffix(')'))
-                        .ok_or_else(|| Error::new("only direct Gillespie special is supported"))?;
+                        .ok_or_else(|| {
+                            Error::new(
+                                "supported special operators are direct conv, fconv and Gillespie",
+                            )
+                        })?;
                     let (method, rates) = args
                         .split_once(',')
                         .ok_or_else(|| Error::new("expected direct method and propensities"))?;
@@ -535,6 +606,30 @@ impl Builder {
             .ok_or_else(|| Error::new("unsupported model statement"))?;
         let left = left.trim_end();
         let right = right.trim();
+        if left == "0" {
+            if self.residuals.len() >= algebraic::MAX_ALGEBRAIC {
+                return Err(Error::new("algebraic residual count limit exceeded"));
+            }
+            self.residuals.push((line, right.to_owned()));
+            return Ok(());
+        }
+        if right.contains("int{") || right.contains("int[") {
+            let target = left
+                .strip_suffix("(t)")
+                .or_else(|| left.strip_prefix("volt "))
+                .ok_or_else(|| {
+                    Error::new("regular Volterra integral requires a scalar u(t) equation")
+                })?;
+            if self.volterra.is_some() {
+                return Err(Error::new("coupled Volterra equations are unsupported"));
+            }
+            let target = self.unique_name(target.trim())?;
+            let (decl, forcing) = volterra::Declaration::parse(&target, right, line)?;
+            self.states.push(target);
+            self.rhs.push((line, forcing));
+            self.volterra = Some(decl);
+            return Ok(());
+        }
         if let Some(key) = left.strip_suffix("(0)") {
             let key = name(key.trim())?;
             if self
@@ -637,6 +732,7 @@ impl Model {
 
     pub(crate) fn parse_expanded(
         source: &str,
+        original: &str,
         mut supplied: BTreeMap<usize, crate::resources::Table>,
         dependencies: BTreeMap<String, String>,
     ) -> Result<Self, Error> {
@@ -698,6 +794,25 @@ impl Model {
                 done = true;
                 continue;
             }
+            if let Some(rest) = text.strip_prefix("markov ") {
+                let items = rest.split_whitespace().collect::<Vec<_>>();
+                let [target, length] = items.as_slice() else {
+                    return Err(Error::new("expected markov name number-of-states").at(line));
+                };
+                let n = length
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (2..=16).contains(n))
+                    .ok_or_else(|| Error::new("Markov chain requires 2..=16 states").at(line))?;
+                if builder.chains.len() >= 8 {
+                    return Err(Error::new("at most eight Markov chains are supported").at(line));
+                }
+                let target = builder.unique_name(target).map_err(|e| e.at(line))?;
+                builder
+                    .chains
+                    .push(markov::Declaration::parse(target, n, line, &mut lines)?);
+                continue;
+            }
             if let Some(table) = supplied.remove(&line) {
                 let target = text
                     .split_whitespace()
@@ -722,6 +837,17 @@ impl Model {
                 "expected differential equations and a final 'done'",
             ));
         }
+        if builder.states.len() + builder.chains.len() > MAX_STATES {
+            return Err(Error::new(
+                "continuous and Markov states exceed state limit",
+            ));
+        }
+        // Historical storage places all chains after the continuous states.
+        // Their values change before each ODE step and remain fixed in its stages.
+        for d in &builder.chains {
+            builder.states.push(d.name.clone());
+            builder.rhs.push((d.line, "0".to_owned()));
+        }
         let mut initial_values = vec![0.0; builder.states.len()];
         for (key, (line, value)) in &builder.initials {
             let i = builder
@@ -745,6 +871,28 @@ impl Model {
         if builder.settings.method == Method::Discrete {
             builder.settings.dt = 1.;
         }
+        if builder.volterra.is_some() {
+            if builder.states.len() != 1
+                || builder.max_delay.is_some()
+                || !builder.boundaries.is_empty()
+                || !builder.networks.is_empty()
+                || builder.settings.t0 != 0.
+                || builder.settings.dt <= 0.
+                || builder
+                    .histories
+                    .values()
+                    .any(|(_, s)| finite_literal(s).is_err())
+                || (builder.seen_options.contains("meth")
+                    && builder.settings.method != Method::Volterra)
+            {
+                return Err(Error::new("regular Volterra requires a single scalar integral equation with the Volterra method"));
+            }
+            builder.settings.method = Method::Volterra;
+        } else if builder.settings.method == Method::Volterra {
+            return Err(Error::new(
+                "Volterra method requires a qualified scalar integral equation",
+            ));
+        }
         for targets in builder.sets.values() {
             if targets
                 .iter()
@@ -759,7 +907,19 @@ impl Model {
         let mut definitions: Vec<_> = builder.fixed_names.into_iter().zip(builder.fixed).collect();
         definitions.sort_by_key(|(name, _)| !builder.derived.contains(name));
         (builder.fixed_names, builder.fixed) = definitions.into_iter().unzip();
+        let mut network_values = 0;
+        let network_names = builder
+            .networks
+            .iter()
+            .map(|d| {
+                let start = network_values;
+                network_values += d.n;
+                (d.name.clone(), start, d.n)
+            })
+            .collect::<Vec<_>>();
         let symbols = Symbols {
+            algebraic: &builder.solve_names,
+            networks: &network_names,
             states: &builder.states,
             parameters: &builder.parameters,
             fixed: &builder.fixed_names,
@@ -777,6 +937,19 @@ impl Model {
                 .map(|(line, text)| compile(text, &symbols, &[]).map_err(|e| e.at(*line)))
                 .collect::<Result<Vec<_>, _>>()
         };
+        let constraints = compile_rows(&builder.residuals)?;
+        if constraints.len() != builder.solve_names.len() {
+            return Err(Error::new(
+                "expected one algebraic constraint per SOLVE variable",
+            ));
+        }
+        if constraints.is_empty()
+            && ["newt_tol", "newt_iter", "jac_eps"]
+                .iter()
+                .any(|k| builder.seen_options.contains(*k))
+        {
+            return Err(Error::new("Newton settings require algebraic constraints"));
+        }
         let mut equations = compile_rows(&builder.rhs)?;
         let mut aux = compile_rows(&builder.aux)?;
         let mut fixed = compile_rows(&builder.fixed)?;
@@ -867,9 +1040,11 @@ impl Model {
                     Op::State(_)
                         | Op::Call(_, _)
                         | Op::Fixed(_)
+                        | Op::Algebraic(_)
                         | Op::Wiener(_)
                         | Op::Delayed(_, _)
                         | Op::Reaction(_)
+                        | Op::Network(_, _)
                 )
             }) {
                 return Err(Error::new(
@@ -886,9 +1061,31 @@ impl Model {
             }
             histories[i] = Some(code);
         }
+        let chains = builder
+            .chains
+            .iter()
+            .map(|c| c.bind(&symbols))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (chain, initial) in chains
+            .iter()
+            .zip(&initial_values[initial_values.len() - chains.len()..])
+        {
+            chain.validate(*initial)?;
+        }
+        if !chains.is_empty() && builder.max_delay.is_some() {
+            return Err(Error::new(
+                "combined Markov and delayed dynamics are unsupported",
+            ));
+        }
         let types = [
+            (!constraints.is_empty(), Dynamics::Algebraic),
+            (builder.volterra.is_some(), Dynamics::Volterra),
             (!events.is_empty(), Dynamics::Hybrid),
-            (!builder.noise.is_empty(), Dynamics::Wiener),
+            (
+                !builder.noise.is_empty() && chains.is_empty(),
+                Dynamics::Wiener,
+            ),
+            (!chains.is_empty(), Dynamics::Markov),
             (!propensities.is_empty(), Dynamics::Gillespie),
             (!lags.is_empty(), Dynamics::Delay),
         ];
@@ -907,6 +1104,14 @@ impl Model {
             }
             Dynamics::Wiener if builder.settings.method != Method::Euler => {
                 return Err(Error::new("source Wiener equations require Euler"))
+            }
+            Dynamics::Markov
+                if !matches!(builder.settings.method, Method::Rk4 | Method::Euler)
+                    || (!builder.noise.is_empty() && builder.settings.method != Method::Euler) =>
+            {
+                return Err(Error::new(
+                    "Markov dynamics require fixed RK4 or Euler, and Wiener forcing requires Euler",
+                ));
             }
             Dynamics::Gillespie if builder.settings.method != Method::Discrete => {
                 return Err(Error::new(
@@ -934,6 +1139,65 @@ impl Model {
         let summary =
             crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
+        let volterra = builder
+            .volterra
+            .as_ref()
+            .map(|d| {
+                d.bind(&symbols, &equations[0], &functions, &summary)
+                    .map_err(|e| e.at(d.line))
+            })
+            .transpose()?;
+        let boundaries = builder
+            .boundaries
+            .iter()
+            .map(|(line, text)| {
+                crate::expression::compile_boundary(text, &symbols).map_err(|e| e.at(*line))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if !boundaries.is_empty()
+            && (boundaries.len() != builder.states.len()
+                || dynamics != Dynamics::Ordinary
+                || builder.settings.method == Method::Discrete
+                || !builder.networks.is_empty())
+        {
+            return Err(Error::new("two-point boundary conditions require one condition per ordinary differential state"));
+        }
+        // A draw uses rates based on the old joint state. Historical references
+        // to an earlier stochastic draw, or to a delay inside a rate, are outside
+        // this contract. Reject those through user functions and fixed bindings too.
+        if !chains.is_empty() {
+            for op in chains
+                .iter()
+                .flat_map(|c| c.rows.iter().flatten().flatten())
+                .chain(fixed.iter().flatten())
+                .chain(functions.iter().flatten())
+            {
+                if matches!(
+                    op,
+                    Op::Wiener(_) | Op::Delayed(_, _) | Op::Reaction(_) | Op::Network(_, _)
+                ) {
+                    return Err(Error::new("Markov transition rates and fixed/function definitions require deterministic pointwise expressions"));
+                }
+            }
+        }
+        let networks = builder
+            .networks
+            .iter()
+            .map(|d| {
+                d.bind(&symbols, &builder.tables, &summary)
+                    .map_err(|e| e.at(d.line))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if !networks.is_empty() {
+            if dynamics != Dynamics::Ordinary {
+                return Err(Error::new(
+                    "direct convolution is qualified for ordinary dynamics",
+                ));
+            }
+            if fixed.iter().chain(&aux).any(|p| cost(p).network) {
+                return Err(Error::new("fixed and auxiliary network lookups depend on historical cached outputs and are unsupported"));
+            }
+        }
         for table in &mut builder.tables {
             table.bind(&symbols, &functions, &summary, &builder.parameter_values)?;
         }
@@ -952,6 +1216,7 @@ impl Model {
                         Op::Time
                             | Op::State(_)
                             | Op::Call(_, _)
+                            | Op::Algebraic(_)
                             | Op::Wiener(_)
                             | Op::Delayed(_, _)
                             | Op::Reaction(_)
@@ -975,9 +1240,52 @@ impl Model {
             }
             fixed_cost += s.cost;
         }
-        let instructions_per_rhs =
-            fixed_cost + equations.iter().map(|p| cost(p).cost).sum::<usize>();
+        let network_cost = networks
+            .iter()
+            .fold(0usize, |total, n| total.saturating_add(n.cost));
+        let boundary_work = fixed_cost + boundaries.iter().map(|p| cost(p).cost).sum::<usize>();
+        let algebraic = if constraints.is_empty() {
+            None
+        } else {
+            if builder.states.len() > 16
+                || builder.settings.method != Method::Rk4
+                || !builder.tables.is_empty()
+                || builder.max_delay.is_some()
+            {
+                return Err(Error::new("algebraic dynamics require at most 16 differential states, RK4 and smooth local constraints"));
+            }
+            algebraic::require_smooth(constraints.iter().chain(&fixed).chain(&functions))?;
+            let residual_cost =
+                fixed_cost + constraints.iter().map(|p| cost(p).cost).sum::<usize>();
+            if residual_cost > 4096 {
+                return Err(Error::new(
+                    "one algebraic residual exceeds the 4096-unit work limit",
+                ));
+            }
+            Some(algebraic::System::new(
+                builder.solve_names.clone(),
+                builder.solve_guesses,
+                constraints,
+                builder.algebraic_options,
+                residual_cost,
+            ))
+        };
+        let instructions_per_rhs = (fixed_cost
+            + equations.iter().map(|p| cost(p).cost).sum::<usize>())
+        .saturating_add(network_cost)
+        .saturating_add(algebraic.as_ref().map_or(0, |system| system.work_per_rhs));
+        let markov_cost: usize = chains
+            .iter()
+            .map(|c| {
+                c.rows
+                    .iter()
+                    .map(|row| row.iter().map(|p| cost(p).cost).sum::<usize>())
+                    .max()
+                    .unwrap_or(0)
+            })
+            .sum();
         let source_cost = fixed_cost
+            + markov_cost
             + propensities.iter().map(|p| cost(p).cost).sum::<usize>()
             + events
                 .iter()
@@ -999,10 +1307,27 @@ impl Model {
                 "one compiled evaluation exceeds the expression work limit",
             ));
         }
-        let uses_time = equations.iter().any(|program| {
-            let summary = cost(program);
-            summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
-        });
+        let network_uses_time = networks
+            .iter()
+            .any(|n| n.uses_time(&summary, time_dependent_fixed));
+        let rate_uses_time = chains
+            .iter()
+            .flat_map(|c| c.rows.iter().flatten())
+            .any(|p| {
+                let s = cost(p);
+                s.time || s.fixed_mask.intersects(time_dependent_fixed)
+            });
+        let uses_time = algebraic.as_ref().is_some_and(|a| {
+            a.constraints.iter().any(|p| {
+                let s = cost(p);
+                s.time || s.fixed_mask.intersects(time_dependent_fixed)
+            })
+        }) || rate_uses_time
+            || network_uses_time
+            || equations.iter().any(|program| {
+                let summary = cost(program);
+                summary.time || summary.fixed_mask.intersects(time_dependent_fixed)
+            });
         if builder.settings.method == Method::Qualrk {
             // XPPAUT numerics.c set_method forces NJMP=1 for QUALRK,
             // independently of the order of the source option assignments.
@@ -1013,6 +1338,13 @@ impl Model {
             ));
         }
         let model = Self {
+            algebraic,
+            volterra,
+            boundaries,
+            boundary_work,
+            chains,
+            networks,
+            network_values,
             dynamics,
             register_plan: None,
             noise_count: builder.noise.len(),
@@ -1022,6 +1354,8 @@ impl Model {
             histories,
             max_delay: builder.max_delay,
             delay_stage: builder.delay_stage,
+            delay_source_sha256: (dynamics == Dynamics::Delay)
+                .then(|| crate::source_fingerprint(original.as_bytes())),
             sets: builder.sets,
             interactive_sets: builder.interactive_sets,
             notes: builder.notes,
@@ -1097,6 +1431,16 @@ impl Model {
     }
     pub fn dynamics(&self) -> Dynamics {
         self.dynamics
+    }
+    /// Boundary equations apply to a two-point solve; an ordinary run uses the initial values.
+    pub fn boundary_count(&self) -> usize {
+        self.boundaries.len()
+    }
+    /// Spacing of the historical source-initialized Volterra lag table.
+    pub fn volterra_lag_dt(&self) -> Option<f64> {
+        self.volterra
+            .as_ref()
+            .and_then(|k| k.lag_dt(self.settings.dt))
     }
     pub fn named_sets(&self) -> &BTreeMap<String, Vec<(String, f64)>> {
         &self.sets
@@ -1175,10 +1519,16 @@ impl Model {
         if exprs.is_empty() {
             return Ok(());
         }
+        if let Some(system) = &self.algebraic {
+            system.initialize(work);
+            if !aux {
+                system.project(self, time, state, bindings, work)?;
+            }
+        }
         if !aux {
             if let Some(plan) = &self.register_plan {
                 return plan
-                    .evaluate(time, state, bindings.parameters, out, work)
+                    .evaluate(time, state, bindings, out, work)
                     .map_err(|i| {
                         if i < self.fixed.len() {
                             Error::new(format!("nonfinite fixed expression {} at t={time}", i + 1))
@@ -1191,7 +1541,12 @@ impl Model {
                     });
             }
         }
-        self.fixed_at(time, state, bindings, work)?;
+        if aux || self.algebraic.is_none() {
+            self.fixed_at(time, state, bindings, work)?;
+        }
+        if !aux && !self.networks.is_empty() {
+            work.update_networks(self, time, state, bindings)?;
+        }
         for ((target, code), name) in out.iter_mut().zip(exprs).zip(names) {
             *target = self
                 .scalar(code, time, state, bindings, work)
@@ -1232,6 +1587,11 @@ impl Model {
     }
     pub fn settings(&self) -> Settings {
         self.settings
+    }
+    /// Conservative instruction cost for one RHS, including fixed quantities,
+    /// bounded reductions and user functions (both arms of conditionals).
+    pub fn rhs_work_units(&self) -> usize {
+        self.instructions_per_rhs
     }
     /// Recognized plot metadata, preserved separately from numerical options.
     pub fn plot_options(&self) -> &BTreeMap<String, String> {

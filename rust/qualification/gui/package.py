@@ -26,24 +26,28 @@ def main():
     meta = json.loads(subprocess.check_output(["cargo","metadata",*opts,"--format-version","1",
                                                "--filter-platform",host]))
     args.out.mkdir(parents=True, exist_ok=True)
+    executable = "xpplab-rust" + (".exe" if args.binary.suffix.lower() == ".exe" else "")
     archive = args.out/f"xpplab-rust-native-prototype-{host}.zip"
     records = []
     supplements = json.loads((HERE/"notices/sources.json").read_text(encoding="utf-8"))
     copied_notices = set()
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, strict_timestamps=False) as z:
         # Preserve executable permissions when a Windows-built or Unix-built file is unpacked.
-        info = ZipInfo.from_file(args.binary, args.binary.name)
+        info = ZipInfo.from_file(args.binary, executable)
         info.create_system = 3
         info.external_attr = 0o100755 << 16
         info.compress_type = ZIP_DEFLATED
         z.writestr(info,args.binary.read_bytes())
         z.write(HERE/"oscillator.ode","oscillator.ode")
+        z.write(HERE/"limit-cycle.ode","limit-cycle.ode")
         z.write(HERE/"Cargo.lock","Cargo.lock")
         z.write(ROOT/"LICENSE","LICENSE")
         z.writestr("README.txt",f"Experimental XPP Lab Rust desktop for {host}.\n"
-                   f"Run ./{args.binary.name} --model oscillator.ode\n"
+                   f"Launch ./{executable} to open the bundled model, or ./{executable} oscillator.ode.\n"
                    "Edit k or initial x, run the integration, inspect the time series and phase plane, "
                    "then export CSV or a Python replay. Replay needs the experimental xpplab wheel from the same build.\n"
+                   f"Run ./{executable} limit-cycle.ode and select Scientific analysis for shooting, phase response, spectra, sections and frequency response.\n"
+                   "The standalone application executes xpplab-core directly. It requires the platform graphics runtime.\n"
                    "On Ubuntu with X11, install libxkbcommon-x11-0 and a working OpenGL driver.\n"
                    f"Source revision: {git}\n")
         for pkg in meta["packages"]:
@@ -78,7 +82,7 @@ def main():
                             "repository":pkg["repository"],"authors":pkg["authors"],"notices":names,
                             "supplemental_sources":[entry["upstream"] for entry in references]})
         z.writestr("dependencies.json",json.dumps(records,indent=2))
-        z.writestr("build.json",json.dumps({"target":host,"revision":git,
+        z.writestr("build.json",json.dumps({"target":host,"revision":git,"executable":executable,"numerical_engine":"xpplab-core","engine_linkage":"static","c_engine_required":False,
                    "executable_sha256":hashlib.sha256(args.binary.read_bytes()).hexdigest()},indent=2))
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     (args.out/(archive.name+".sha256")).write_text(f"{digest}  {archive.name}\n",encoding="ascii")

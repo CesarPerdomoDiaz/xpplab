@@ -1,0 +1,8 @@
+# A unit jump at t=0 produces two delayed right-hand-side discontinuities.
+par lag=.4375
+x'=.5*delay(x,lag)+.25*delay(x,.75)
+x(0)=0
+init x=1
+aux past=delay(x,lag)
+@ delay=1,ddehist=1,dt=.03125,total=4,bound=1e6
+done

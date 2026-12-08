@@ -124,7 +124,11 @@ fn qr_respects_limits_and_preserves_a_valid_prefix() {
     let s = measure(&exp, opts, &RUN).unwrap();
     assert_eq!(s.termination, "numerical_failure");
     close(s.rows.last().unwrap().elapsed, 0.6, 1e-12);
-    assert!(measure(&exp, opts, &AtomicBool::new(true)).is_err());
+    let cancelled = measure(&exp, opts, &AtomicBool::new(true)).unwrap();
+    assert_eq!(cancelled.termination, "cancelled");
+    assert!(cancelled.rows.is_empty());
+    assert_eq!(cancelled.steps, 0);
+    assert_eq!(cancelled.evaluations, 0);
     assert!(measure(
         &exp,
         Options {

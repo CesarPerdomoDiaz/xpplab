@@ -8,6 +8,7 @@ pub struct Request {
     pub cancelled: AtomicBool,
     pub started: AtomicBool,
     pub reply: OnceLock<Reply>,
+    pub result_bytes: OnceLock<ResultBytes>,
 }
 
 /// Held until the last in-flight Arc releases the object, including during
@@ -26,6 +27,10 @@ impl Permit {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         Self::take(&COUNT, 16)
     }
+    pub fn computation() -> Option<Self> {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        Self::take(&COUNT, 8)
+    }
     pub fn snapshot() -> Option<Self> {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         Self::take(&COUNT, 32)
@@ -34,6 +39,29 @@ impl Permit {
 impl Drop for Permit {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+pub struct ResultBytes {
+    used: &'static AtomicUsize,
+    bytes: usize,
+}
+impl ResultBytes {
+    pub fn reserve(bytes: usize) -> Option<Self> {
+        static USED: AtomicUsize = AtomicUsize::new(0);
+        Self::take(&USED, bytes, 128 * 1024 * 1024)
+    }
+    fn take(used: &'static AtomicUsize, bytes: usize, limit: usize) -> Option<Self> {
+        used.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            n.checked_add(bytes).filter(|v| *v <= limit)
+        })
+        .ok()?;
+        Some(Self { used, bytes })
+    }
+}
+impl Drop for ResultBytes {
+    fn drop(&mut self) {
+        self.used.fetch_sub(self.bytes, Ordering::AcqRel);
     }
 }
 
@@ -102,4 +130,20 @@ pub fn remove(id: u64) -> bool {
         .objects
         .remove(&id);
     object.is_some()
+}
+
+#[cfg(test)]
+mod budget_test {
+    use super::*;
+    #[test]
+    fn retained_results_share_exact_capacity_and_return_it() {
+        static USED: AtomicUsize = AtomicUsize::new(0);
+        let a = ResultBytes::take(&USED, 7, 10).unwrap();
+        assert!(ResultBytes::take(&USED, 4, 10).is_none());
+        let b = ResultBytes::take(&USED, 3, 10).unwrap();
+        drop(a);
+        assert!(ResultBytes::take(&USED, 7, 10).is_some());
+        drop(b);
+        assert_eq!(USED.load(Ordering::Acquire), 0);
+    }
 }

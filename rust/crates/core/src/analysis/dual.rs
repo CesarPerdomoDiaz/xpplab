@@ -39,7 +39,10 @@ impl Dual {
     }
 }
 struct Context<'a> {
-    exp: &'a Experiment,
+    model: &'a Model,
+    parameters: &'a [f64],
+    algebraic: &'a [f64],
+    algebraic_axis: Option<usize>,
     state: &'a [f64],
     time: f64,
     direction: &'a [f64],
@@ -52,7 +55,12 @@ impl Context<'_> {
             let result = match op {
                 Op::Time => Dual::constant(self.time),
                 Op::Literal(v) => Dual::constant(v),
-                Op::Parameter(i) => Dual::constant(self.exp.parameter_values()[i]),
+                Op::Parameter(i) => Dual::constant(self.parameters[i]),
+                Op::Algebraic(i) => Dual {
+                    value: self.algebraic[i],
+                    derivative: f64::from(self.algebraic_axis == Some(i)),
+                    variable: self.algebraic_axis == Some(i),
+                },
                 Op::State(i) => Dual {
                     value: self.state[i],
                     derivative: self.direction[i],
@@ -65,7 +73,7 @@ impl Context<'_> {
                 Op::Argument(i) => args[i],
                 Op::Call(i, argc) => {
                     let first = stack.len() - argc;
-                    let result = self.evaluate(&self.exp.model().functions[i], &stack[first..])?;
+                    let result = self.evaluate(&self.model.functions[i], &stack[first..])?;
                     stack.truncate(first);
                     result
                 }
@@ -127,17 +135,26 @@ impl Context<'_> {
 /// Compute a local state Jacobian for up to eight smooth states. Each column
 /// receives a unit perturbation in derivative space, with no numerical step size.
 pub fn jacobian(exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<Vec<f64>>, Error> {
+    bounded_jacobian(exp, time, state, 8)
+}
+
+pub(super) fn bounded_jacobian(
+    exp: &Experiment,
+    time: f64,
+    state: &[f64],
+    limit: usize,
+) -> Result<Vec<Vec<f64>>, Error> {
     let model = exp.model();
     let n = state.len();
-    if !(1..=8).contains(&n)
+    if !(1..=limit).contains(&n)
         || n != model.states().len()
         || model.dynamics() != Dynamics::Ordinary
         || !time.is_finite()
         || state.iter().any(|v| !v.is_finite())
     {
-        return Err(Error::new(
-            "AD requires a finite ordinary model state of dimension 1 through 8",
-        ));
+        return Err(Error::new(format!(
+            "AD requires a finite ordinary model state of dimension 1 through {limit}"
+        )));
     }
     let mut jac = vec![vec![0.; n]; n];
     let mut direction = vec![0.; n];
@@ -176,7 +193,10 @@ pub fn jacobian_vector(
         return Err(Error::new("Jacobian product requires finite ordinary states and a matching direction of dimension 1 through 512"));
     }
     let mut ctx = Context {
-        exp,
+        model,
+        parameters: exp.parameter_values(),
+        algebraic: &[],
+        algebraic_axis: None,
         state,
         time,
         direction,
@@ -240,4 +260,38 @@ pub fn jacobian_structure(model: &Model) -> Result<Vec<Vec<usize>>, Error> {
                 .collect())
         })
         .collect()
+}
+
+/// Local algebraic constraint Jacobian shares the ordinary smooth dual rules.
+pub(crate) fn algebraic_jacobian(
+    model: &Model,
+    state: &[f64],
+    parameters: &[f64],
+    time: f64,
+    algebraic: &[f64],
+    constraints: &[Vec<Op>],
+) -> Result<Vec<Vec<f64>>, Error> {
+    let n = algebraic.len();
+    let mut matrix = vec![vec![0.; n]; n];
+    let direction = [0.; 16];
+    for column in 0..n {
+        let mut ctx = Context {
+            model,
+            parameters,
+            algebraic,
+            algebraic_axis: Some(column),
+            state,
+            time,
+            direction: &direction[..state.len()],
+            fixed: Vec::with_capacity(model.fixed.len()),
+        };
+        for code in &model.fixed {
+            let value = ctx.evaluate(code, &[])?;
+            ctx.fixed.push(value);
+        }
+        for (row, code) in matrix.iter_mut().zip(constraints) {
+            row[column] = ctx.evaluate(code, &[])?.derivative;
+        }
+    }
+    Ok(matrix)
 }

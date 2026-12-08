@@ -1,0 +1,200 @@
+{
+  "rust_sha256": "ff1571e9b45c1c71f553ab195f53237bf320303216c6abb4adde331226f91525",
+  "cases": {
+    "clock": {
+      "source_sha256": "273949f16b037e2069182430a94b8675aefed646bfa765c719fc706247e3c70f",
+      "parameters": {
+        "w": 1.5
+      },
+      "recovery": [
+        {
+          "displacement": 0.002,
+          "rms_phase": 0.0009145437819063556,
+          "rms_amplitude": 4.218455176991253e-06,
+          "max_phase": 0.0036099667339550647,
+          "max_amplitude": 8.927726587119394e-06,
+          "endpoint_phase": 4.934197828497256e-06,
+          "endpoint_amplitude": 4.222792647920893e-06
+        },
+        {
+          "displacement": 0.02,
+          "rms_phase": 0.009251423196382691,
+          "rms_amplitude": 0.00041901507841322336,
+          "max_phase": 0.03649649272311855,
+          "max_amplitude": 0.0008991144735324665,
+          "endpoint_phase": 0.00042707950368304343,
+          "endpoint_amplitude": 0.0004201580665587241
+        },
+        {
+          "displacement": 0.2,
+          "rms_phase": 0.10677619437365668,
+          "rms_amplitude": 0.03938668264382639,
+          "max_phase": 0.401957654503743,
+          "max_amplitude": 0.09362900805932595,
+          "endpoint_phase": 0.03823801446094399,
+          "endpoint_amplitude": 0.03816990181080676
+        }
+      ],
+      "exponent": -1.9999999999981468,
+      "isochrons": {
+        "termination": "completed",
+        "curves": [
+          {
+            "phase": 0,
+            "points": 4,
+            "terminal_offset": -0.1,
+            "independent_return_error": 7.281562472827485e-09
+          },
+          {
+            "phase": 0,
+            "points": 4,
+            "terminal_offset": 0.1,
+            "independent_return_error": 6.617061407372948e-09
+          },
+          {
+            "phase": 0.5,
+            "points": 4,
+            "terminal_offset": -0.1,
+            "independent_return_error": 7.281559514423686e-09
+          },
+          {
+            "phase": 0.5,
+            "points": 4,
+            "terminal_offset": 0.1,
+            "independent_return_error": 6.617062966849033e-09
+          }
+        ]
+      }
+    },
+    "vdp": {
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "parameters": {
+        "mu": 1
+      },
+      "recovery": [
+        {
+          "displacement": 0.002,
+          "rms_phase": 0.0010490672443263084,
+          "rms_amplitude": 7.77543746173457e-06,
+          "max_phase": 0.005860624032456194,
+          "max_amplitude": 1.7091788333667855e-05,
+          "endpoint_phase": 2.0349376365078013e-06,
+          "endpoint_amplitude": 5.436354900186442e-06
+        },
+        {
+          "displacement": 0.02,
+          "rms_phase": 0.010681702953050055,
+          "rms_amplitude": 0.0007743233004934965,
+          "max_phase": 0.06007514199077458,
+          "max_amplitude": 0.0015661373142515855,
+          "endpoint_phase": 0.000595171403637342,
+          "endpoint_amplitude": 0.0006442301369668045
+        },
+        {
+          "displacement": 0.2,
+          "rms_phase": 0.1511850743654706,
+          "rms_amplitude": 0.07615277927092988,
+          "max_phase": 0.7744068238389324,
+          "max_amplitude": 0.15758293957118105,
+          "endpoint_phase": 0.11667291811386758,
+          "endpoint_amplitude": 0.1173085968717492
+        }
+      ],
+      "exponent": -1.0593769996747566,
+      "isochrons": {
+        "termination": "completed",
+        "curves": [
+          {
+            "phase": 0,
+            "points": 4,
+            "terminal_offset": -0.1,
+            "independent_return_error": 1.953478344507998e-07
+          },
+          {
+            "phase": 0,
+            "points": 4,
+            "terminal_offset": 0.1,
+            "independent_return_error": 1.9692911101967616e-07
+          },
+          {
+            "phase": 0.5,
+            "points": 4,
+            "terminal_offset": -0.1,
+            "independent_return_error": 1.953478377095711e-07
+          },
+          {
+            "phase": 0.5,
+            "points": 4,
+            "terminal_offset": 0.1,
+            "independent_return_error": 1.969291109387548e-07
+          }
+        ]
+      }
+    },
+    "fhn": {
+      "source_sha256": "8a9c71a1e2e300dd8872eb6686a74002cccb6fee6f7dff5e6c6fb9a3e1109587",
+      "parameters": {
+        "eps": 0.2
+      },
+      "recovery": [
+        {
+          "displacement": 0.002,
+          "rms_phase": 0.000802357140403948,
+          "rms_amplitude": 9.338844348982783e-06,
+          "max_phase": 0.003159043274272913,
+          "max_amplitude": 2.9538419249319666e-05,
+          "endpoint_phase": 9.827001866494031e-06,
+          "endpoint_amplitude": 9.827045768119437e-06
+        },
+        {
+          "displacement": 0.02,
+          "rms_phase": 0.0077526733846479375,
+          "rms_amplitude": 0.0008713062281188143,
+          "max_phase": 0.030330365906690596,
+          "max_amplitude": 0.0024414629675277954,
+          "endpoint_phase": 0.0009490552788429666,
+          "endpoint_amplitude": 0.0009490559347390449
+        },
+        {
+          "displacement": 0.2,
+          "rms_phase": 0.07722766590129446,
+          "rms_amplitude": 0.06856817874585656,
+          "max_phase": 0.21630393728661357,
+          "max_amplitude": 0.18131422109601464,
+          "endpoint_phase": 0.08063089073557413,
+          "endpoint_amplitude": 0.08063092668199145
+        }
+      ],
+      "exponent": -0.689028263771073,
+      "isochrons": {
+        "termination": "completed",
+        "curves": [
+          {
+            "phase": 0,
+            "points": 4,
+            "terminal_offset": -0.1,
+            "independent_return_error": 2.2971991964662833e-07
+          },
+          {
+            "phase": 0,
+            "points": 4,
+            "terminal_offset": 0.1,
+            "independent_return_error": 2.334554905377146e-07
+          },
+          {
+            "phase": 0.5,
+            "points": 4,
+            "terminal_offset": -0.1,
+            "independent_return_error": 1.2645641846840973e-07
+          },
+          {
+            "phase": 0.5,
+            "points": 4,
+            "terminal_offset": 0.1,
+            "independent_return_error": 1.2491047465290292e-07
+          }
+        ]
+      }
+    }
+  }
+}

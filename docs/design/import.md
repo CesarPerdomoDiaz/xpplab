@@ -57,7 +57,7 @@ as a separate column where needed. Test-suite settings can request either
 quantity independently of how that identifier appears in formulas.
 
 Supported initial assignments are evaluated once, at import time,
-using XPPAUT's double-precision auxiliary output at time zero. Dependencies
+in binary64 by traversing the validated polynomial MathML in operand order. Dependencies
 can refer to the initial value of another supported global parameter. Parameter
 results must be finite and may be negative. Species amounts must be finite
 and nonnegative. The importer refuses cycles, compartment or stoichiometry
@@ -298,13 +298,9 @@ conformance harness (piece 3) runs every level of every case.
 evaluate expressions: the trial wrote `init x=a*2` with `par a=2` and the
 run started from 0, without a message. An initial assignment that depends on
 other symbols therefore cannot stay a formula. The converter needs its
-value. It gets it from the engine and not from a second evaluator (XPP Lab
-never reimplements XPPAUT's numerics): it writes a scratch model whose `aux`
-lines are the initial assignments, in dependency order, loads it with
-`xppe_load`, runs one step, and reads the first row. The numbers go into the
-file, with a comment that says which formula they came from. The cost is
-that such a value does not follow a parameter the user changes later; the
-comment says so.
+value. The importer evaluates the supported polynomial MathML in dependency
+order and writes finite binary64 values into the generated source. Reimport
+the SBML file after changing a parameter that determines an initial assignment.
 
 **Refused, with a message:**
 

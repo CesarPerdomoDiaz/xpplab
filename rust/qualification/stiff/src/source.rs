@@ -6,6 +6,10 @@ use diffsol::{
 use std::cell::{Cell, RefCell};
 use xpplab_core::{analysis::dual, Dynamics, Experiment, Method};
 
+pub const MAX_OBSERVATIONS: usize = 65_536;
+const MAX_OUTPUT_VALUES: usize = 1_000_000;
+const MAX_AUXILIARY_WORK: usize = 128_000_000;
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum LinearSolver {
     Dense,
@@ -29,6 +33,7 @@ pub struct SourceRun {
     pub solver_time: f64,
     pub times: Vec<f64>,
     pub states: Vec<Vec<f64>>,
+    pub auxiliary_values: Vec<Vec<f64>>,
     pub accepted: usize,
     pub error_test_failures: usize,
     pub nonlinear_iterations: usize,
@@ -39,11 +44,32 @@ pub struct SourceRun {
     pub structural_entries: usize,
 }
 
+impl SourceRun {
+    fn observe(&mut self, exp: &Experiment, time: f64, state: Vec<f64>) -> bool {
+        let aux = if exp.model().auxiliaries().is_empty() {
+            Vec::new()
+        } else {
+            match exp.auxiliaries_at(time, &state) {
+                Ok(values) => values,
+                Err(e) => {
+                    self.status =
+                        Stop::ModelFailure(format!("auxiliary observation at {time}: {e}"));
+                    return false;
+                }
+            }
+        };
+        self.times.push(time);
+        self.states.push(state);
+        self.auxiliary_values.push(aux);
+        true
+    }
+}
+
 /// Solve just the source-defined vector field and initial conditions on the
 /// explicitly supplied observation grid. Requested times, tolerances, linear
 /// solver and step budget override the source's integration/output settings.
 /// Unsupported equations or requests return Err. All subsequent stops return
-/// the finite completed observations, including the initial condition.
+/// the finite completed observations. Each row includes all requested auxiliaries.
 pub fn solve_source(
     exp: &Experiment,
     linear: LinearSolver,
@@ -67,9 +93,9 @@ pub fn solve_source(
             "BDF requires smooth continuous ODEs (dense: 1..64 states, sparse: 1..512)".into(),
         );
     }
-    if !(2..=256).contains(&times.len())
-        || times[0] != 0.
-        || times.iter().any(|t| !t.is_finite() || *t > 10000.)
+    if !(2..=MAX_OBSERVATIONS).contains(&times.len())
+        || times.iter().any(|t| !t.is_finite())
+        || times.last().unwrap() - times[0] > 10000.
         || times.windows(2).any(|p| p[0] >= p[1])
         || !atol.is_finite()
         || !rtol.is_finite()
@@ -77,7 +103,31 @@ pub fn solve_source(
         || rtol <= 0.
         || !(1..=100_000).contains(&max_steps)
     {
-        return Err("BDF requires a finite increasing grid [0,..,<=10000] of 2..256 times, positive finite tolerances and 1..100000 steps".into());
+        return Err("BDF requires 2..65536 finite increasing physical times spanning at most 10000, positive finite tolerances and 1..100000 steps".into());
+    }
+    let columns = 1 + n + exp.model().auxiliaries().len();
+    if times.len() > MAX_OUTPUT_VALUES / columns
+        || (!exp.model().auxiliaries().is_empty()
+            && times
+                .len()
+                .saturating_mul(exp.auxiliary_work_per_observation())
+                > MAX_AUXILIARY_WORK)
+    {
+        return Err("BDF observation grid exceeds 1000000 output values or 128000000 auxiliary instructions".into());
+    }
+    let origin = times[0];
+    let endpoint = times[times.len() - 1];
+    let physical_time = |elapsed: f64| {
+        if elapsed == endpoint - origin {
+            endpoint
+        } else {
+            origin + elapsed
+        }
+    };
+    if times.windows(2).any(|p| p[0] - origin >= p[1] - origin) {
+        return Err(
+            "BDF observation coordinates collapse on the relative integration clock".into(),
+        );
     }
     let pattern = dual::jacobian_structure(exp.model())?;
     let entries = pattern.iter().map(Vec::len).sum();
@@ -87,9 +137,10 @@ pub fn solve_source(
     let mut run = SourceRun {
         solver: linear,
         status: Stop::Completed,
-        solver_time: 0.,
-        times: vec![0.],
-        states: vec![exp.initial_values().to_vec()],
+        solver_time: origin,
+        times: Vec::new(),
+        states: Vec::new(),
+        auxiliary_values: Vec::new(),
         accepted: 0,
         error_test_failures: 0,
         nonlinear_iterations: 0,
@@ -99,6 +150,9 @@ pub fn solve_source(
         jacobian_products: 0,
         structural_entries: entries,
     };
+    if !run.observe(exp, origin, exp.initial_values().to_vec()) {
+        return Ok(run);
+    }
     if cancel() {
         run.status = Stop::Cancelled;
         return Ok(run);
@@ -109,7 +163,7 @@ pub fn solve_source(
     let building_pattern = Cell::new(linear == LinearSolver::Sparse);
     let rhs = |y: &[f64], _: &[f64], time: f64, out: &mut [f64]| {
         rhs_calls.set(rhs_calls.get() + 1);
-        if let Err(e) = exp.rhs_into(time, y, out) {
+        if let Err(e) = exp.rhs_into(physical_time(time), y, out) {
             first_error
                 .borrow_mut()
                 .get_or_insert_with(|| e.to_string());
@@ -133,7 +187,7 @@ pub fn solve_source(
             }
         }
         jv_calls.set(jv_calls.get() + 1);
-        if let Err(e) = dual::jacobian_vector(exp, time, y, v, out) {
+        if let Err(e) = dual::jacobian_vector(exp, physical_time(time), y, v, out) {
             first_error
                 .borrow_mut()
                 .get_or_insert_with(|| e.to_string());
@@ -164,6 +218,7 @@ pub fn solve_source(
                 &mut cancel,
                 &first_error,
                 &mut run,
+                exp,
             )
         }};
     }
@@ -193,12 +248,15 @@ fn drive<'a, E, S>(
     cancel: &mut impl FnMut() -> bool,
     first_error: &RefCell<Option<String>>,
     run: &mut SourceRun,
+    exp: &Experiment,
 ) -> Result<(), diffsol::DiffsolError>
 where
     E: OdeEquations<T = f64> + 'a,
     S: OdeSolverMethod<'a, E>,
 {
-    solver.set_stop_time(*times.last().unwrap())?;
+    let origin = times[0];
+    solver.set_stop_time(*times.last().unwrap() - origin)?;
+    let mut previous_elapsed = 0.;
     while run.times.len() < times.len() && first_error.borrow().is_none() {
         if cancel() {
             run.status = Stop::Cancelled;
@@ -220,20 +278,32 @@ where
             break;
         }
         let reached = solver.state().t;
-        if !reached.is_finite() || reached <= run.solver_time {
+        if !reached.is_finite() || reached <= previous_elapsed {
             run.status = Stop::SolverFailure("BDF failed to advance internal time".into());
             break;
         }
-        run.solver_time = reached;
-        while run.times.len() < times.len() && times[run.times.len()] <= reached {
+        previous_elapsed = reached;
+        // The stopping coordinate is constructed from the supplied endpoint.
+        // Across zero, adding the origin back can lose low bits of that endpoint.
+        run.solver_time = if reason == OdeSolverStopReason::TstopReached {
+            times[times.len() - 1]
+        } else {
+            origin + reached
+        };
+        while run.times.len() < times.len() && times[run.times.len()] - origin <= reached {
+            if run.times.len().is_multiple_of(128) && cancel() {
+                run.status = Stop::Cancelled;
+                return Ok(());
+            }
             let time = times[run.times.len()];
-            let values = solver.interpolate(time)?.clone_as_vec();
+            let values = solver.interpolate(time - origin)?.clone_as_vec();
             if values.iter().any(|x| !x.is_finite()) {
                 run.status = Stop::SolverFailure("nonfinite BDF interpolation".into());
                 return Ok(());
             }
-            run.times.push(time);
-            run.states.push(values);
+            if !run.observe(exp, time, values) {
+                return Ok(());
+            }
         }
         match reason {
             OdeSolverStopReason::InternalTimestep => {}

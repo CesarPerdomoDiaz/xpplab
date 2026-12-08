@@ -17,6 +17,7 @@ enum Arithmetic {
     Divide,
     Power,
     Smooth(Smooth),
+    Table(usize),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Instruction {
@@ -45,7 +46,7 @@ pub struct RegisterStats {
 #[derive(Debug)]
 pub(crate) struct RegisterPlan {
     constants: Vec<f64>,
-    code: Vec<Instruction>,
+    code: Vec<Allocated>,
     outputs: Vec<Output>,
     fixed_count: usize,
     stats: RegisterStats,
@@ -87,6 +88,10 @@ impl Builder<'_> {
                     let value = self.expression(&self.functions[i], &stack[first..])?;
                     stack.truncate(first);
                     value
+                }
+                Op::Table(i) => {
+                    let x=stack.pop().ok_or_else(invalid)?;
+                    self.instruction(Arithmetic::Table(i),x,0)?
                 }
                 Op::Smooth(f) => {
                     let x = stack.pop().ok_or_else(invalid)?;
@@ -136,11 +141,87 @@ impl Builder<'_> {
     }
 }
 
+#[derive(Debug)]
+struct Allocated {
+    op: Arithmetic,
+    x: Slot,
+    y: Slot,
+    dst: Slot,
+}
+
+/// Physical scratch slots are reusable after their last read. Interleave
+/// expression outputs with instructions: a fixed expression can be emitted
+/// immediately but still feed a later equation. CSE names stay virtual until
+/// lowering is complete. Checked operations that might fail are never removed.
+fn allocate(
+    code: &[Instruction],
+    outputs: &mut [Output],
+    inputs: usize,
+) -> (Vec<Allocated>, usize) {
+    let mut last = vec![usize::MAX; inputs + code.len()];
+    let mut start = 0;
+    for (i, out) in outputs.iter().enumerate() {
+        for (pc, ins) in code[start..out.end].iter().enumerate() {
+            let event = start + pc + i;
+            last[ins.x as usize] = event;
+            last[ins.y as usize] = event;
+        }
+        last[out.value as usize] = out.end + i;
+        start = out.end;
+    }
+    let mut slots: Vec<_> = (0..last.len() as Slot).collect();
+    let mut free = Vec::new();
+    let mut count = inputs;
+    let mut allocated = Vec::with_capacity(code.len());
+    start = 0;
+    for (i, out) in outputs.iter_mut().enumerate() {
+        for (pc, ins) in code[start..out.end].iter().enumerate() {
+            let pc = start + pc;
+            let event = pc + i;
+            let x = slots[ins.x as usize];
+            let y = slots[ins.y as usize];
+            if ins.x as usize >= inputs && last[ins.x as usize] == event {
+                free.push(x);
+            }
+            if ins.x != ins.y && ins.y as usize >= inputs && last[ins.y as usize] == event {
+                free.push(y);
+            }
+            let dst = free.pop().unwrap_or_else(|| {
+                count += 1;
+                (count - 1) as Slot
+            });
+            slots[inputs + pc] = dst;
+            allocated.push(Allocated {
+                op: ins.op,
+                x,
+                y,
+                dst,
+            });
+            // Inlined arguments may have no use when the callee ignores them.
+            if last[inputs + pc] == usize::MAX {
+                free.push(dst);
+            }
+        }
+        let v = out.value as usize;
+        out.value = slots[v];
+        if v >= inputs && last[v] == out.end + i {
+            free.push(out.value);
+        }
+        start = out.end;
+    }
+    (allocated, count)
+}
+
 impl RegisterPlan {
     pub(crate) fn build(model: &Model) -> Result<Self, Error> {
-        if model.dynamics() != Dynamics::Ordinary {
+        if !model.networks.is_empty() {
             return Err(Error::new(
-                "register evaluator requires ordinary deterministic equations",
+                "direct convolution requires the stack evaluator",
+            ));
+        }
+        if !matches!(model.dynamics(), Dynamics::Ordinary | Dynamics::Hybrid) {
+            return Err(Error::new(
+                "register evaluator requires deterministic ordinary or hybrid equations",
             ));
         }
         let first_literal = 1 + model.states().len() + model.parameters().len();
@@ -190,15 +271,16 @@ impl RegisterPlan {
             });
         }
         let operations = builder.code.len();
+        let (code, registers) = allocate(&builder.code, &mut outputs, first_result);
         let stats = RegisterStats {
             operations,
             shared_operations: builder.reuses,
             source_visits: builder.visits,
-            registers: first_result + operations,
+            registers,
         };
         Ok(Self {
             constants,
-            code: builder.code,
+            code,
             outputs,
             fixed_count,
             stats,
@@ -209,10 +291,11 @@ impl RegisterPlan {
         &self,
         time: f64,
         state: &[f64],
-        parameters: &[f64],
+        bindings: crate::model::Bindings<'_>,
         out: &mut [f64],
         work: &mut Workspace,
     ) -> Result<(), usize> {
+        let parameters = bindings.parameters;
         let slots = &mut work.registers;
         slots.resize(self.stats.registers, 0.);
         slots[0] = time;
@@ -224,7 +307,7 @@ impl RegisterPlan {
         slots[constant_start..first_result].copy_from_slice(&self.constants);
         let mut start = 0;
         for (i, output) in self.outputs.iter().enumerate() {
-            for (pc, ins) in self.code[start..output.end].iter().enumerate() {
+            for ins in &self.code[start..output.end] {
                 let x = slots[ins.x as usize];
                 let y = slots[ins.y as usize];
                 let value = match ins.op {
@@ -232,13 +315,14 @@ impl RegisterPlan {
                     Arithmetic::Subtract => x - y,
                     Arithmetic::Multiply => x * y,
                     Arithmetic::Divide => x / if y == 0. { 2.23e-15 } else { y },
+                    Arithmetic::Table(index) => bindings.tables[index].sample(x),
                     Arithmetic::Power => x.powf(y),
                     Arithmetic::Smooth(f) => f.value(x),
                 };
                 if !value.is_finite() {
                     return Err(i);
                 }
-                slots[first_result + start + pc] = value;
+                slots[ins.dst as usize] = value;
             }
             let value = slots[output.value as usize];
             if !value.is_finite() {
@@ -284,6 +368,19 @@ impl Experiment {
         out: &mut [f64],
         work: &mut RhsWorkspace,
     ) -> Result<(), Error> {
+        if !matches!(
+            self.model().dynamics(),
+            Dynamics::Ordinary | Dynamics::Hybrid
+        ) {
+            return Err(Error::new(
+                "pointwise RHS requires the run's random stream or historical state",
+            ));
+        }
+        if state.len() != self.initial_values().len() || out.len() != state.len() {
+            return Err(Error::new(
+                "RHS buffer length does not match model state count",
+            ));
+        }
         self.evaluate(time, state, out, &mut work.0)
     }
 }

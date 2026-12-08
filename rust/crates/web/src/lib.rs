@@ -20,6 +20,8 @@ struct Session {
     seed: Option<u32>,
     event_mode: u32,
     branch_name: Vec<u8>,
+    science: Vec<u8>,
+    registers: bool,
     shooting: Option<(f64, u32, f64)>,
     diagnostics: String,
     overrides: Vec<u8>,
@@ -48,8 +50,11 @@ fn simulate(
         return Err("use a positive finite step size and 1 to 8000 steps".into());
     }
     let source = std::str::from_utf8(&s.source).map_err(|_| "source is not UTF-8")?;
-    let model =
-        Arc::new(Model::parse_with_resources(source, &s.resources).map_err(|e| e.to_string())?);
+    let mut model = Model::parse_with_resources(source, &s.resources).map_err(|e| e.to_string())?;
+    if s.registers {
+        model.compile_rhs().map_err(|e| e.to_string())?;
+    }
+    let model = Arc::new(model);
     let n = model.states().len();
     let a = model.auxiliaries().len();
     if n > MAX_STATES || model.parameters().len() > MAX_PARAMETERS || n + a > 15 {
@@ -66,12 +71,18 @@ fn simulate(
         3 => Method::ModifiedEuler,
         4 => Method::Discrete,
         7 => Method::Qualrk,
+        8 => Method::Volterra,
         _ => return Err("unknown browser method".into()),
     };
     if (chosen == Method::Discrete) != (settings.method == Method::Discrete) {
         return Err("cannot change between a map and a continuous ODE".into());
     }
-    if analysis != 2 && chosen == Method::Discrete && dt != 1.0 {
+    if (chosen == Method::Volterra) != (settings.method == Method::Volterra)
+        || (chosen == Method::Volterra && (steps > 512 || analysis != 0))
+    {
+        return Err("browser Volterra supports trajectories up to 512 intervals for qualified scalar integral sources".into());
+    }
+    if analysis != 2 && analysis != 5 && chosen == Method::Discrete && dt != 1.0 {
         return Err("discrete maps require a unit step".into());
     }
     settings.method = chosen;
@@ -88,6 +99,7 @@ fn simulate(
             Method::ModifiedEuler => 3,
             Method::Discrete => 4,
             Method::Qualrk => 7,
+            Method::Volterra => 8,
         }
     };
     let mut exp = Experiment::new(Arc::clone(&model));
@@ -101,10 +113,11 @@ fn simulate(
         .collect::<Vec<_>>()
         .join(",");
     let base = format!(
-        r#""source_sha256":"{}","dynamics":"{}","seed":{},"dependencies":{{{hashes}}}"#,
+        r#""source_sha256":"{}","dynamics":"{}","seed":{},"rhs_evaluator":"{}","dependencies":{{{hashes}}}"#,
         xpplab_core::source_fingerprint(source.as_bytes()),
         model.dynamics().name(),
-        exp.seed()
+        exp.seed(),
+        if s.registers { "register" } else { "stack" }
     );
     let mut parameters = Vec::new();
     for token in std::str::from_utf8(&s.overrides)
@@ -120,6 +133,93 @@ fn simulate(
     exp.set_parameters(parameters).map_err(|e| e.to_string())?;
     if analysis != 0 && s.event_mode != 0 {
         return Err("select a trajectory to choose its event convention".into());
+    }
+    if analysis == 5 {
+        let options = std::str::from_utf8(&s.science).map_err(|_| "invalid scientific options")?;
+        let mut tokens = options.split_terminator('\0');
+        let operation = tokens.next().ok_or("missing scientific operation")?;
+        let mut args = Vec::new();
+        while let Some(key) = tokens.next() {
+            args.push((key, tokens.next().ok_or("missing scientific option value")?));
+        }
+        if operation == "bvp" && !args.iter().any(|(key, _)| *key == "--grid") {
+            return Err("select an explicit boundary grid with at most 1024 intervals".into());
+        }
+        let value = |key: &str, default: f64| -> Result<f64, String> {
+            args.iter()
+                .find(|(k, _)| *k == key)
+                .map_or(Ok(default), |(_, v)| {
+                    v.parse::<f64>()
+                        .ok()
+                        .filter(|x| x.is_finite())
+                        .ok_or_else(|| format!("invalid {key}"))
+                })
+        };
+        for (key, max) in [
+            ("--grid", 1024.),
+            ("--segments", 64.),
+            ("--iterations", 16.),
+            ("--refinements", 2.),
+            ("--lags", 256.),
+        ] {
+            if value(key, 0.)? > max {
+                return Err(format!("{key} exceeds the browser limit {max}"));
+            }
+        }
+        if operation == "mesh-branch" && value("--steps", 4.)? > 12. {
+            return Err("browser mesh continuation accepts at most twelve points".into());
+        }
+        if matches!(operation, "study" | "statistics" | "convergence") {
+            let runs = match operation {
+                "study" => args
+                    .iter()
+                    .find(|(k, _)| *k == "--values")
+                    .map_or(1., |(_, vs)| vs.split(',').count() as f64),
+                "convergence" => 2f64.powf(value("--levels", 3.)?) - 1.,
+                _ => 1.,
+            };
+            if runs * value("--steps", 256.)? > 8000. {
+                return Err("scientific study exceeds 8000 browser steps".into());
+            }
+        }
+        if operation == "isochrons"
+            && (value("--steps", 4.)? > 8.
+                || value("--phases", 4.)? > 8.
+                || value("--periods", 3.)? > 6.)
+        {
+            return Err("browser isochrons accept up to eight curves, eight steps per side and six return periods".into());
+        }
+        let settings = model.settings();
+        if matches!(operation, "spectrum" | "section") {
+            let duration = value(
+                if operation == "spectrum" {
+                    "--duration"
+                } else {
+                    "--total"
+                },
+                settings.total,
+            )? + value("--transient", 0.)?;
+            let step = value("--dt", settings.dt)?.abs();
+            if !step.is_finite() || step == 0. || (duration / step).abs() > MAX_STEPS as f64 {
+                return Err("scientific integration exceeds 8000 browser steps".into());
+            }
+            if operation == "spectrum" && duration / value("--interval", 1.)? > 2048. {
+                return Err("browser limit is 2048 QR observations".into());
+            }
+        }
+        let hash = xpplab_core::source_fingerprint(source.as_bytes());
+        let report = xpplab_core::scientific_report::compute(
+            &mut exp,
+            &hash,
+            operation,
+            &args,
+            &AtomicBool::new(false),
+        )
+        .map_err(|e| e.to_string())?;
+        if report.rows.len() > 8192 || report.json.len() > 2 * 1024 * 1024 {
+            return Err("scientific result exceeds browser display limits".into());
+        }
+        return Ok((report.to_browser_json(), 0, 1, format!("{{{base}}}")));
     }
     if matches!(analysis, 3 | 4) {
         use xpplab_core::{
@@ -391,7 +491,7 @@ pub extern "C" fn xpplab_web_execute(dt: f64, steps: u32, method: u32, analysis:
             s.output = "invalid source byte or source exceeds 16 KiB".into();
             return 0;
         }
-        if analysis > 4 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
+        if analysis > 5 || !s.resource_name.is_empty() || !s.resource_content.is_empty() {
             s.output = "incomplete resource or unknown analysis".into();
             return 0;
         }
@@ -456,6 +556,14 @@ pub extern "C" fn xpplab_web_input(field: u32, byte: u32) -> u32 {
             return 0;
         }
         let ok = match field {
+            5 if byte == 1 => {
+                s.registers = true;
+                true
+            }
+            4 if byte < 128 && s.science.len() < 8192 => {
+                s.science.push(byte as u8);
+                true
+            }
             0 if byte < 128 && s.branch_name.len() < 10 => {
                 s.branch_name.push(byte as u8);
                 true

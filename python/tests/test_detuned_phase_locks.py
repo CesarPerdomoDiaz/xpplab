@@ -1,4 +1,5 @@
 import math
+import os
 import sys
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -9,9 +10,9 @@ import pytest
 import xpplab as xs
 
 
-@pytest.fixture(scope="module")
-def model():
-    with xs.Model.from_text("x'=-x\ndone\n") as m:
+@pytest.fixture(scope="module", params=["c", "rust"] if os.environ.get("XPPLAB_RUST_LIBRARY") else ["c"])
+def model(request):
+    with xs.Model.from_text("x'=-x\ndone\n", backend=request.param) as m:
         yield m
 
 

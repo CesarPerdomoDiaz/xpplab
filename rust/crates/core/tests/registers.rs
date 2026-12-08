@@ -76,11 +76,7 @@ fn failures_preserve_name_and_partial_output_in_evaluation_order() {
 }
 #[test]
 fn refused_register_program_keeps_the_canonical_interpreter() {
-    for src in [
-        "x'=if(x>0)then(log(x))else(42)\ndone",
-        "x'=abs(x)\ndone",
-        "x'=1\nglobal 1 x-1 {x=0}\ndone",
-    ] {
+    for src in ["x'=if(x>0)then(log(x))else(42)\ndone", "x'=abs(x)\ndone"] {
         let mut m = Model::parse(src).unwrap();
         assert!(m.compile_rhs().is_err());
         assert!(m.register_stats().is_none());
@@ -112,4 +108,35 @@ fn expanded_call_limit_leaves_a_valid_model_executable() {
     assert!(model.register_stats().is_none());
     let experiment = Experiment::new(Arc::new(model));
     assert_eq!(experiment.rhs(0., &[1.; 512]).unwrap(), vec![64.; 512]);
+}
+
+#[test]
+fn compact_registers_track_shared_endpoints_parameter_tables_and_hybrid_resets() {
+    let src="par gain=1\ntable tab % 17 -2 2 gain*t\nf=tab(x)+.25\nx'=f+f\ny'=f-f\naux total=tab(y)+f\nglobal 1 x-.6 {x=0}\ninit x=.11,y=0\n@ dt=.01,total=1\ndone";
+    let (mut stack, mut registers) = engines(src);
+    for gain in [1.5, 0.5, -1.] {
+        stack.set_parameter("gain", gain).unwrap();
+        registers.set_parameter("gain", gain).unwrap();
+        let a = stack
+            .run(stack.model().settings(), &AtomicBool::new(false))
+            .unwrap();
+        let b = registers
+            .run(registers.model().settings(), &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(a.termination, Termination::Completed);
+        assert_eq!(b.termination, a.termination);
+        assert_eq!(bits(&a.trajectory.values), bits(&b.trajectory.values));
+        assert_eq!(
+            bits(&a.trajectory.auxiliary_values),
+            bits(&b.trajectory.auxiliary_values)
+        );
+    }
+    let mut large = String::new();
+    for i in 0..256 {
+        large.push_str(&format!("x{i}'=(x{i}+1)*(x{i}-2)+sin(x{i})\n"));
+    }
+    large.push_str("done");
+    let mut m = Model::parse(&large).unwrap();
+    let stats = m.compile_rhs().unwrap();
+    assert!(stats.operations >= 1000 && stats.registers < 270);
 }

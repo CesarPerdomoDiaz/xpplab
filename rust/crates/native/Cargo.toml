@@ -1,0 +1,13 @@
+[package]
+name = "xpplab-native"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+xpplab-core = { path = "../core" }

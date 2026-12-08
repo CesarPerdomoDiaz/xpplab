@@ -269,8 +269,17 @@ class _Entry:
 
     @property
     def load_code(self) -> str:
-        selection = ", backend='rust'" if self.model.backend == "rust" else ""
-        return f"m = xs.load({self.path.as_posix()!r}{selection})"
+        if self.model.backend == "rust":
+            return (f"m = xs.load({self.path.as_posix()!r}, backend='rust', transport={self.model.transport!r})\n"
+                    f"assert m.source_sha256 == {self.model.source_sha256!r}")
+        return f"m = xs.load({self.path.as_posix()!r})"
+
+    @property
+    def provenance(self) -> dict:
+        if self.model.backend == "rust":
+            return {"transport": self.model.transport, "source_sha256": self.model.source_sha256,
+                    "dependencies": self.model.dependencies}
+        return {}
 
 
 class Session:
@@ -561,7 +570,7 @@ class Session:
                "description": describe_file(entry.path),
                "initial_conditions": _cap(var), "parameters": _cap(par),
                "auxiliary": aux, "parameter_sets": m.sets, "options": opts,
-               "backend": backend,
+               "backend": backend, **entry.provenance,
                "auto_settings": {k: _r(entry.auto_defaults[k]) for k in AUTO_MAIN if k in entry.auto_defaults},
                "python": self._snippet(entry, None, None,
                                        "m.parameters, m.initial_conditions, m.options")}
@@ -660,7 +669,7 @@ class Session:
                 raise ToolError(f"no column {missing[0]!r}; the columns are "
                                 f"{', '.join(cols)}")
             cols = [next(k for k in sol.columns if _key(k) == _key(c)) for c in columns]
-        out = {"model": entry.name, "backend": backend, **_run_summary(sol, cols)}
+        out = {"model": entry.name, "backend": backend, **entry.provenance, **_run_summary(sol, cols)}
         out["termination"] = (sol.diagnostics["status"] if sol.diagnostics else
                               "bound" if sol.failure else "event" if sol.event else "unavailable")
         if sol.failure:
@@ -782,7 +791,7 @@ class Session:
                     continue
                 found.append((vec, eq, origin))
         eqs = [_equilibrium_json(eq, origin) for _, eq, origin in found]
-        out = {"model": entry.name, "backend": backend, "equilibria": eqs}
+        out = {"model": entry.name, "backend": backend, **entry.provenance, "equilibria": eqs}
         if failures:
             out["failed"] = failures
         if not eqs:

@@ -26,6 +26,13 @@ name = "xpplab-legacy"
 version = "0.1.0"
 
 [[package]]
+name = "xpplab-native"
+version = "0.1.0"
+dependencies = [
+ "xpplab-core",
+]
+
+[[package]]
 name = "xpplab-web"
 version = "0.1.0"
 dependencies = [

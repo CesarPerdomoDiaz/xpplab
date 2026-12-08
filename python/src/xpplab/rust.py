@@ -75,19 +75,20 @@ class RustModel:
     backend = "rust"
     _methods = {"rungekutta": "rk4", "rk4": "rk4", "runge-kutta": "rk4",
                 "euler": "euler", "modeuler": "modeuler", "modified-euler": "modeuler",
-                "discrete": "discrete", "map": "discrete", "bs32": "bs32"}
+                "discrete": "discrete", "map": "discrete", "bs32": "bs32", "dopri5": "dopri5"}
     _fields = ("total", "dt", "t0", "nout", "trans", "bound", "maxstor")
 
-    def __init__(self, path, *, rust_executable=None):
+    def __init__(self, path, *, transport=None, rust_library=None, rust_executable=None, resources=None, resource_dir=None):
         self.path = Path(path).resolve()
         with self.path.open("rb") as stream:
             source = stream.read(65537)
         if len(source) > 65536:
             raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
-        self._start(source, rust_executable)
+        self._start(source, transport, rust_library, rust_executable, resources, resource_dir)
 
     @classmethod
-    def from_text(cls, text, name="model.ode", *, rust_executable=None):
+    def from_text(cls, text, name="model.ode", *, transport=None, rust_library=None, rust_executable=None,
+                  resources=None, resource_dir=None):
         if not name or Path(name).name != name or name in (".", ".."):
             raise ValueError("the model name must be a file name")
         raw = text.encode("utf-8")
@@ -95,12 +96,21 @@ class RustModel:
             raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
         self = cls.__new__(cls)
         self.path = Path(name)
-        self._start(raw, rust_executable)
+        self._start(raw, transport, rust_library, rust_executable, resources, resource_dir)
         self.path = self._source
         return self
 
-    def _start(self, source, executable):
-        self._exe = _executable(executable)
+    def _start(self, source, transport, library, executable, resources, resource_dir):
+        self.transport = transport if transport is not None else ("cli" if executable else "native")
+        if self.transport not in ("native", "cli"):
+            raise ValueError("Rust transport must be 'native' or 'cli'")
+        if (library and self.transport != "native") or (executable and self.transport != "cli"):
+            raise ValueError("the supplied Rust binary conflicts with the selected transport")
+        self._native = None
+        if self.transport == "cli":
+            if resources is not None or resource_dir is not None:
+                raise ValueError("Explicit resource snapshots require native Rust transport")
+            self._exe = _executable(executable)
         self._lock = threading.RLock()
         self._request_lock = threading.Lock()
         self._cancel = None
@@ -112,7 +122,12 @@ class RustModel:
         try:
             self._source.parent.mkdir()
             self._source.write_bytes(source)
-            info = self._json("inspect", [], E.ERR_LOAD)
+            if self.transport == "native":
+                from ._rust_native import Native
+                self._native = Native(source, library, resources, resource_dir)
+                info = self._native.info
+            else:
+                info = self._json("inspect", [], E.ERR_LOAD)
             if info.get("protocol_version") != 2:
                 raise E.EngineError("Rust backend requires xpplab-rs protocol version 2", E.ERR_LOAD)
             if info.get("source_fingerprint") != self.source_sha256:
@@ -126,10 +141,17 @@ class RustModel:
                 if name in info:
                     self._settings[name.upper()] = info[name]
             self._settings["METH"] = info["method"]
+            if "seed" in info:
+                self._settings["SEED"] = info["seed"]
+            self.dynamics = info.get("dynamics", "ordinary")
+            self.dependencies = info.get("dependencies", {})
             self._overridden = set()
-            self.sets = []
+            self._sets = info.get("sets", {})
+            self.sets = list(self._sets)
             self.load_log = ""
         except BaseException:
+            if self._native is not None:
+                self._native.close()
             self._folder.cleanup()
             raise
 
@@ -158,6 +180,15 @@ class RustModel:
             raise E.EngineError("Rust model is closed", E.ERR_STATE)
 
     def _json(self, command, args, code):
+        if self._native is not None:
+            handle = self._native.prepare()
+            try:
+                info = self._native.call(handle, {"rhs": 1, "equilibrium": 3}[command], args, code)
+                if command == "rhs":
+                    info["rhs"] = self._native.array(handle, 1, (len(self.variables),))
+                return info
+            finally:
+                self._native.lib.xpr_release(handle)
         result = subprocess.run([self._exe, command, self._source, *args], capture_output=True,
                                 timeout=30, check=False)
         if result.returncode:
@@ -192,7 +223,7 @@ class RustModel:
                     value = method
                 else:
                     value = _finite(value)
-                    if collection is self._settings and key in ("MAXSTOR", "NOUT"):
+                    if collection is self._settings and key in ("MAXSTOR", "NOUT", "SEED"):
                         if not value.is_integer() or value < 1:
                             raise ValueError(f"{key} must be a positive integer")
                         value = int(value)
@@ -200,6 +231,12 @@ class RustModel:
                 if collection is self._settings:
                     self._overridden.add(key)
         return self
+
+    def apply_set(self, name):
+        key = next((k for k in self._sets if k.casefold() == name.casefold()), None)
+        if key is None:
+            raise E.EngineError(f"Unknown Rust parameter set {name!r}", E.ERR_NAME)
+        return self.set(**self._sets[key])
 
     def _args(self, initial):
         args = []
@@ -247,48 +284,66 @@ class RustModel:
             self.set(**values)
             args = self._args(self._initial)
             for key in sorted(self._overridden):
-                if key in ("ATOL", "RTOL") and self._settings["METH"] != "bs32":
+                if key in ("ATOL", "RTOL") and self._settings["METH"] not in ("bs32", "dopri5"):
                     continue
                 args.extend(["--method" if key == "METH" else "--" + key.lower(), str(self._settings[key])])
-            cancel = Path(self._folder.name) / "cancel"
+            cancel = self._native.prepare() if self._native else Path(self._folder.name) / "cancel"
             with self._request_lock:
                 self._cancel = cancel
             try:
-                with tempfile.TemporaryFile("w+b", dir=self._folder.name) as csv:
-                    result = subprocess.run([self._exe, "run", self._source, *args, "--cancel-file", cancel],
-                                            stdout=csv, stderr=subprocess.PIPE, check=False)
-                    diag = _diagnostic(result.stderr)
-                    if "status" not in diag:
-                        raise E.EngineError(diag.get("error") or result.stderr.decode("utf-8", "replace")
-                                            or "Rust CLI returned no numerical outcome", E.ERR_RANGE)
-                    if (diag.get("protocol_version"), diag.get("executed_backend"), diag.get("source_fingerprint")) != (
-                            2, "rust", self.source_sha256):
-                        raise E.EngineError("Unexpected Rust result protocol, backend or source", E.ERR_STATE)
-                    csv.seek(0)
-                    header = csv.readline().decode("utf-8").strip().upper().split(",")
-                    if header != ["TIME", *self.columns[1:]]:
-                        raise E.EngineError("Rust trajectory columns differ from the model", E.ERR_STATE)
-                    rows = int(diag["rows"])
-                    matrix = np.loadtxt(csv, delimiter=",", ndmin=2) if rows else np.empty((0, len(header)))
-                    if matrix.shape != (rows, len(header)):
-                        raise E.EngineError("Rust trajectory shape differs from its diagnostics", E.ERR_STATE)
+                if self._native is not None:
+                    diag = self._native.call(cancel, 2, args, E.ERR_RANGE)
+                    rows = diag["rows"]
+                    n = len(self.variables)
+                    time = self._native.array(cancel, 1, (rows,))
+                    states = self._native.array(cancel, 2, (rows, n))
+                    aux = self._native.array(cancel, 3, (rows, len(self.columns)-1-n))
+                    data = dict(zip(self.columns, (time, *states.T, *aux.T)))
+                else:
+                    diag, data = self._run_cli(args, cancel)
+                if (diag.get("protocol_version"), diag.get("executed_backend"), diag.get("source_fingerprint")) != (
+                        2, "rust", self.source_sha256):
+                    raise E.EngineError("Unexpected Rust result protocol, backend or source", E.ERR_STATE)
             finally:
                 with self._request_lock:
                     self._cancel = None
-                    cancel.unlink(missing_ok=True)
+                    if self._native is not None:
+                        self._native.lib.xpr_release(cancel)
+                    else:
+                        cancel.unlink(missing_ok=True)
             diag.setdefault("event", 0)
             diag.setdefault("message", None)
-            diag["source_sha256"] = self.source_sha256
-            sol = Trajectory(dict(zip(self.columns, matrix.T)), diagnostics=diag)
+            diag.update(source_sha256=self.source_sha256, transport=self.transport)
+            sol = Trajectory(data, diagnostics=diag)
             sol.params = self._parameters.copy()
             self._last = sol
-            if result.returncode or diag["status"] != "completed":
+            if diag["status"] != "completed":
                 err = E.EngineError(diag["message"] or f"Rust integration stopped: {diag['status']}",
                                     E.ERR_BOUND if diag["status"] == "bound" else E.ERR_NUMERIC)
                 err.diagnostics = diag
                 err.trajectory = sol
                 raise err
             return sol
+
+    def _run_cli(self, args, cancel):
+        with tempfile.TemporaryFile("w+b", dir=self._folder.name) as csv:
+            result = subprocess.run([self._exe, "run", self._source, *args, "--cancel-file", cancel],
+                                    stdout=csv, stderr=subprocess.PIPE, check=False)
+            diag = _diagnostic(result.stderr)
+            if "status" not in diag:
+                raise E.EngineError(diag.get("error") or result.stderr.decode("utf-8", "replace")
+                                    or "Rust CLI returned no numerical outcome", E.ERR_RANGE)
+            csv.seek(0)
+            header = csv.readline().decode("utf-8").strip().upper().split(",")
+            if header != ["TIME", *self.columns[1:]]:
+                raise E.EngineError("Rust trajectory columns differ from the model", E.ERR_STATE)
+            rows = int(diag["rows"])
+            matrix = np.loadtxt(csv, delimiter=",", ndmin=2) if rows else np.empty((0, len(header)))
+            if matrix.shape != (rows, len(header)):
+                raise E.EngineError("Rust trajectory shape differs from its diagnostics", E.ERR_STATE)
+            if result.returncode and diag["status"] == "completed":
+                raise E.EngineError("Rust CLI exited after reporting completion", E.ERR_STATE)
+            return diag, dict(zip(self.columns, matrix.T))
 
     def last_run(self):
         with self._lock:
@@ -302,6 +357,8 @@ class RustModel:
         with self._request_lock:
             if self._cancel is None:
                 return False
+            if self._native is not None:
+                return bool(self._native.lib.xpr_cancel(self._cancel))
             self._cancel.touch()
             return True
 
@@ -310,6 +367,8 @@ class RustModel:
         with self._lock:
             if not self._closed:
                 self._closed = True
+                if self._native is not None:
+                    self._native.close()
                 self._folder.cleanup()
 
     def __enter__(self):

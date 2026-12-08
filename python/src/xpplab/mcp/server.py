@@ -364,7 +364,9 @@ def create_server(session: Optional[Session] = None):
             model: ModelArg,
             operation: Annotated[Literal["lyapunov_spectrum", "phase_response", "phase_interaction",
                 "phase_drift", "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
-                "periodic_multiple", "periodic_collocation"], Field(description="Numerical operation to run on the persistent Rust model.")],
+                "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
+                "periodic_mesh_branch", "periodic_session", "resume_periodic_session"], Field(description="Numerical operation to run on the persistent Rust model.")],
             options: Annotated[Optional[Dict[str, Any]], Field(description=(
                 "Named Python method arguments. For example {duration:10,interval:1} for lyapunov_spectrum, "
                 "{period:6.28,segments:4} for periodic_multiple, or {inputs:['u'],outputs:['x'],omega:[0,1]} for mimo_response."))] = None,

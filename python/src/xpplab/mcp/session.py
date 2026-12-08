@@ -1178,11 +1178,17 @@ class Session:
         """Run a named Rust analysis and save its source-identified report and replay."""
         methods = {"lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
                    "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
-                   "periodic_multiple", "periodic_collocation"}
+                   "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                   "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
+                   "periodic_mesh_branch", "periodic_session", "resume_periodic_session"}
         if operation not in methods:
             raise ToolError("Unknown scientific operation. Choose one of " + ", ".join(sorted(methods)))
         entry, notes = self._entry(model, backend="rust")
         options = dict(options or {})
+        if operation == "periodic_session" and options.get("path") is not None:
+            raise ToolError("The MCP session saves its periodic checkpoint in the work folder")
+        if operation == "resume_periodic_session" and not isinstance(options.get("session"), dict):
+            raise ToolError("Supply the saved checkpoint object to resume this periodic session")
         with self._using(entry, values, parameter_set):
             report = getattr(entry.model, operation)(**options)
         path = self._output(entry.path, operation, "json")

@@ -108,7 +108,7 @@ def main():
         replay = json.loads((work / f).read_text())
         assert replay.pop("transport")=="native" and replay==original
 
-    log = desktop(cycle, ["rust open", "rust evaluator register", "rust science spectrum", "rust wait",
+    log = desktop(cycle, ["rust open", "rust evaluator register", "rust science-current spectrum", "rust wait",
                           "rust report lyapunov.json", "rust science periodic-multiple", "rust wait",
                           "rust report multiple.json", "script scientific-replay.py"], "science")
     assert "Finite-time Lyapunov spectrum" in log, log

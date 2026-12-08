@@ -437,6 +437,12 @@ void rust_experiment_command(App *a, char *rest) {
     r.cli=!strcmp(rest,"cli"); r.completed=false; app_free_trajectory(&r.trajectory);
     report(a,r.cli ? "Selected Rust CLI reference transport." : "Selected persistent Rust native ABI."); return;
   }
+  if (!strncmp(rest,"science-current ",16)) {
+    if (!open_model(a)) return;
+    r.cli=false;
+    char scientific[80]; snprintf(scientific,sizeof scientific,"science %s",rest+16);
+    rust_experiment_command(a,scientific); return;
+  }
   if (!strncmp(rest,"science ",8)) {
     if (busy() || (!r.open && !open_model(a))) return;
     for (size_t i=0;i<SDL_arraysize(science_methods);i++)

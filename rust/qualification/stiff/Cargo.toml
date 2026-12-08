@@ -16,3 +16,4 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 diffsol = { version = "=0.20.3", default-features = false, features = ["nalgebra"] }
 xpplab-core = { path = "../../crates/core" }
+serde_json = "1"

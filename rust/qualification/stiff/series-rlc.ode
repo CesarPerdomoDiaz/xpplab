@@ -1,0 +1,5 @@
+# Overdamped series RLC circuit, q' = i and L i' + R i + q/C = 0.
+q'=i
+i'=-1000*q-1001*i
+init q=1,i=0
+done

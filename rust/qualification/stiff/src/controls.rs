@@ -43,7 +43,7 @@ fn diffusion() -> Result<f64, Failure> {
     Ok(worst)
 }
 
-fn sparse_diffusion() -> Result<f64, Failure> {
+fn sparse_diffusion(from_source: bool) -> Result<f64, Failure> {
     use diffsol::{FaerSparseLU, FaerSparseMat, OdeBuilder, OdeSolverMethod, OdeSolverStopReason};
     // Tridiagonal Jacobian: 3*n-2 nonzeros. Both eigenmodes are populated,
     // resolving the fast exponential independently of the slow component.
@@ -63,6 +63,56 @@ fn sparse_diffusion() -> Result<f64, Failure> {
         let ln = -4. * scale * (n as f64 * theta / 2.).sin().powi(2);
         q.sin() * (l1 * t).exp() + 0.125 * (n as f64 * q).sin() * (ln * t).exp()
     };
+    let times = [0., 0.0001, 0.00025, 0.0005, 0.001, 0.01, 0.1, 1.];
+    if from_source {
+        use crate::source::{solve_source, LinearSolver, Stop};
+        let mut source = String::new();
+        for i in 0..n {
+            let left = if i == 0 {
+                "0".into()
+            } else {
+                format!("q{}", i - 1)
+            };
+            let right = if i + 1 == n {
+                "0".into()
+            } else {
+                format!("q{}", i + 1)
+            };
+            writeln!(source, "q{i}'=1000*({left}-2*q{i}+{right})")?;
+            writeln!(source, "init q{i}={:.17}", exact(i, 0.))?;
+        }
+        source.push_str("done\n");
+        let exp = experiment(&source)?;
+        let pattern = xpplab_core::analysis::dual::jacobian_structure(exp.model())?;
+        for (i, row) in pattern.iter().enumerate() {
+            if !row
+                .iter()
+                .copied()
+                .eq(i.saturating_sub(1)..=(i + 1).min(n - 1))
+            {
+                return Err("compiled pattern differs from the tridiagonal matrix".into());
+            }
+        }
+        let run = solve_source(
+            &exp,
+            LinearSolver::Sparse,
+            1e-7,
+            1e-10,
+            &times,
+            100000,
+            || false,
+        )?;
+        if run.status != Stop::Completed || run.structural_entries != 3 * n - 2 {
+            return Err(format!("source sparse BDF stopped: {:?}", run.status).into());
+        }
+        let mut worst: f64 = 0.;
+        for (&time, row) in run.times.iter().zip(&run.states) {
+            for (i, &v) in row.iter().enumerate() {
+                worst = worst.max((v - exact(i, time)).abs());
+            }
+        }
+        return Ok(worst);
+    }
     let problem = OdeBuilder::<FaerSparseMat<f64>>::new()
         .rtol(1e-7)
         .atol([1e-10])
@@ -78,7 +128,6 @@ fn sparse_diffusion() -> Result<f64, Failure> {
             n,
         )
         .build()?;
-    let times = [0., 0.0001, 0.00025, 0.0005, 0.001, 0.01, 0.1, 1.];
     let mut solver = problem.bdf::<FaerSparseLU<f64>>()?;
     let (observations, why) = solver.solve_dense(&times)?;
     if why != OdeSolverStopReason::TstopReached {
@@ -153,7 +202,8 @@ pub fn error(case: u32) -> Result<f64, Failure> {
             }
         }
         4 => diffusion(),
-        5 => sparse_diffusion(),
+        5 => sparse_diffusion(false),
+        6 => sparse_diffusion(true),
         _ => Err("unknown BDF qualification case".into()),
     }
 }
@@ -173,7 +223,10 @@ mod tests {
 
     #[test]
     fn bounded_bdf_controls() {
-        for (case, limit) in [1e-6, 1e-6, 0., 0., 2e-6, 2e-6].into_iter().enumerate() {
+        for (case, limit) in [1e-6, 1e-6, 0., 0., 2e-6, 2e-6, 2e-6]
+            .into_iter()
+            .enumerate()
+        {
             let value = error(case as u32).unwrap();
             println!("control {case}: {value}");
             assert!(value <= limit);

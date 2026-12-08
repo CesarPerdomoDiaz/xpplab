@@ -1398,6 +1398,7 @@ name = "xpplab-diffsol-probe"
 version = "0.1.0"
 dependencies = [
  "diffsol",
+ "serde_json",
  "xpplab-core",
 ]
 

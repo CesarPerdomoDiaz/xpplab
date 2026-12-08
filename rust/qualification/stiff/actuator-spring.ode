@@ -1,0 +1,6 @@
+# Unit-mass spring driven by a first-order actuator commanded to one.
+x'=v
+v'=-x+force
+force'=1000*(1-force)
+init x=0,v=0,force=0
+done

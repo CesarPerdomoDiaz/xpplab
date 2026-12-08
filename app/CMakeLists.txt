@@ -144,7 +144,7 @@ set(APP_SOURCES
   src/ui_data.c
   src/ui_analysis.c
   src/ui_toolboxes.c
-  src/ui_rust_experiment.c
+    src/ui_rust_experiment.c src/rust_native.c
   src/ui_view3d.c
   src/ui_animator.c
   src/ui_kinescope.c

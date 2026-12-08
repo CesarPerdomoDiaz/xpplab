@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod adaptive;
+mod editor;
 mod scientific;
 mod sweep;
 
@@ -17,12 +18,16 @@ use xpplab_core::{Experiment, Method, Model, Settings, Termination, MAX_SOURCE_B
 
 const USAGE: &str = "\
 xpplab-rs inspect MODEL
+xpplab-rs source MODEL copy|items|refs NAME|set parameter/initial/setting NAME VALUE|rename OLD NEW|remove NAME
 xpplab-rs rhs MODEL [--time T] [--param NAME=VALUE] [--initial NAME=VALUE]
+xpplab-rs jacobian MODEL [--time T] [--initial NAME=VALUE]
 xpplab-rs equilibrium MODEL [--initial NAME=SEED] [--tol TOL]
 xpplab-rs branch MODEL --vary PARAMETER --ds DS --steps N
 xpplab-rs field|nullclines MODEL --x MIN,MAX [--y MIN,MAX] [--cells N]
+xpplab-rs branch-report MODEL --vary NAME --ds H --steps N [--tangent X,Y,...]
+xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--values LIST] [--r WEIGHT]
 xpplab-rs cobweb MODEL --steps N
-xpplab-rs run MODEL [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--cancel-file PATH]
+xpplab-rs run MODEL [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--cancel-file PATH]
 xpplab-rs sweep MODEL --dt DT --steps N (--vary PARAMETER | --vary-initial STATE) --values V1,V2,... [--jobs N] [--param NAME=VALUE] [--initial NAME=VALUE] [--cancel-file PATH]
 
 run prints trajectory CSV on stdout and JSON diagnostics on stderr. sweep prints
@@ -50,6 +55,12 @@ struct Options {
     y: Option<[f64; 2]>,
     cells: Option<usize>,
     vary_initial: Option<String>,
+    input: Option<String>,
+    output: Option<String>,
+    seed: Option<u32>,
+    named_set: Option<String>,
+    tangent: Option<Vec<f64>>,
+    weight: Option<f64>,
     steps: Option<usize>,
     time: Option<f64>,
     params: Overrides,
@@ -92,13 +103,32 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
             .next()
             .ok_or_else(|| format!("missing value for {flag}"))?;
         let integrates = matches!(cmd, "run" | "sweep" | "cobweb");
+        let branch = matches!(cmd, "branch" | "branch-report");
+        let control = matches!(cmd, "linearize" | "place-poles" | "lqr" | "root-locus");
         match flag.as_str() {
+            "--set" if cmd != "inspect" => unique(&mut opt.named_set, value, &flag)?,
+            "--seed" if integrates => unique(
+                &mut opt.seed,
+                value.parse().map_err(|_| "invalid seed")?,
+                &flag,
+            )?,
+            "--input" if control => unique(&mut opt.input, value, &flag)?,
+            "--output" if control => unique(&mut opt.output, value, &flag)?,
+            "--r" if cmd == "lqr" => unique(&mut opt.weight, finite(&value)?, &flag)?,
+            "--tangent" if cmd == "branch-report" => unique(
+                &mut opt.tangent,
+                value.split(',').map(finite).collect::<CliResult<_>>()?,
+                &flag,
+            )?,
             "--param" if cmd != "inspect" => add_override(&mut opt.params, &value)?,
             "--initial" if cmd != "inspect" => add_override(&mut opt.initial, &value)?,
-            "--time" if cmd == "rhs" => unique(&mut opt.time, finite(&value)?, &flag)?,
+            "--time" if matches!(cmd, "rhs" | "jacobian") => {
+                unique(&mut opt.time, finite(&value)?, &flag)?
+            }
             "--method"
                 if integrates
-                    && (Method::parse(&value).is_some() || (cmd == "run" && value == "bs32")) =>
+                    && (Method::parse(&value).is_some()
+                        || (cmd == "run" && matches!(value.as_str(), "bs32" | "dopri5"))) =>
             {
                 unique(&mut opt.method, value, &flag)?
             }
@@ -118,10 +148,15 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
                 value.parse().map_err(|_| "invalid storage limit")?,
                 &flag,
             )?,
-            "--tol" if matches!(cmd, "equilibrium" | "branch" | "nullclines") => {
+            "--tol"
+                if matches!(
+                    cmd,
+                    "equilibrium" | "branch" | "branch-report" | "nullclines"
+                ) =>
+            {
                 unique(&mut opt.tolerance, finite(&value)?, &flag)?
             }
-            "--ds" if cmd == "branch" => unique(&mut opt.ds, finite(&value)?, &flag)?,
+            "--ds" if branch => unique(&mut opt.ds, finite(&value)?, &flag)?,
             "--x" | "--y" if matches!(cmd, "field" | "nullclines") => {
                 let (lo, hi) = value.split_once(',').ok_or("expected MIN,MAX")?;
                 unique(
@@ -141,14 +176,14 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
             )?,
             "--vary-initial" if cmd == "sweep" => unique(&mut opt.vary_initial, value, &flag)?,
             "--dt" if integrates => unique(&mut opt.dt, finite(&value)?, &flag)?,
-            "--steps" if integrates || cmd == "branch" => unique(
+            "--steps" if integrates || branch => unique(
                 &mut opt.steps,
                 value.parse().map_err(|_| "invalid step count")?,
                 &flag,
             )?,
             "--cancel-file" if integrates => unique(&mut opt.cancel_file, value.into(), &flag)?,
-            "--vary" if matches!(cmd, "sweep" | "branch") => unique(&mut opt.vary, value, &flag)?,
-            "--values" if cmd == "sweep" => {
+            "--vary" if cmd == "sweep" || branch => unique(&mut opt.vary, value, &flag)?,
+            "--values" if matches!(cmd, "sweep" | "place-poles" | "lqr" | "root-locus") => {
                 let values = value
                     .split(',')
                     .take(sweep::MAX_CASES + 1)
@@ -173,6 +208,7 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
     Ok(opt)
 }
 
+mod resources;
 fn load(path: &Path) -> CliResult<(Model, String)> {
     let mut source = String::new();
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -183,13 +219,19 @@ fn load(path: &Path) -> CliResult<(Model, String)> {
         return Err(format!("model source exceeds {MAX_SOURCE_BYTES} bytes"));
     }
     Ok((
-        Model::parse(&source).map_err(|e| e.to_string())?,
+        resources::model(&source)?,
         xpplab_core::source_fingerprint(source.as_bytes()),
     ))
 }
 
 fn configured(model: &Arc<Model>, opt: &Options) -> CliResult<Experiment> {
     let mut exp = Experiment::new(Arc::clone(model));
+    if let Some(name) = &opt.named_set {
+        exp.apply_set(name).map_err(|e| e.to_string())?;
+    }
+    if let Some(seed) = opt.seed {
+        exp.set_seed(seed).map_err(|e| e.to_string())?;
+    }
     for (name, value) in &opt.params {
         exp.set_parameter(name, *value).map_err(|e| e.to_string())?;
     }
@@ -218,6 +260,15 @@ fn names(values: &[String]) -> String {
     values
         .iter()
         .map(|s| json_string(s))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn dependency_json(model: &Model) -> String {
+    model
+        .dependencies()
+        .iter()
+        .map(|(name, hash)| format!("{}:{}", json_string(name), json_string(hash)))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -270,10 +321,14 @@ fn run_settings(mut settings: Settings, opt: &Options) -> CliResult<Settings> {
     if opt.steps.is_some() && opt.total.is_some() {
         return Err("--steps and --total are mutually exclusive".into());
     }
-    if opt.method.as_deref() != Some("bs32") && (opt.atol.is_some() || opt.rtol.is_some()) {
-        return Err("--atol and --rtol require --method bs32".into());
+    if !matches!(opt.method.as_deref(), Some("bs32" | "dopri5"))
+        && (opt.atol.is_some() || opt.rtol.is_some())
+    {
+        return Err("--atol and --rtol require --method bs32 or dopri5".into());
     }
-    if opt.method.as_deref() == Some("bs32") && settings.method == Method::Discrete {
+    if matches!(opt.method.as_deref(), Some("bs32" | "dopri5"))
+        && settings.method == Method::Discrete
+    {
         return Err("adaptive integration requires a continuous model".into());
     }
     if let Some(method) = opt.method.as_deref().and_then(Method::parse) {
@@ -322,10 +377,17 @@ fn execute() -> CliResult<bool> {
     if !matches!(
         cmd.as_str(),
         "inspect"
+            | "source"
             | "rhs"
             | "run"
             | "sweep"
             | "cobweb"
+            | "linearize"
+            | "lqr"
+            | "place-poles"
+            | "root-locus"
+            | "branch-report"
+            | "jacobian"
             | "equilibrium"
             | "branch"
             | "nullclines"
@@ -337,21 +399,31 @@ fn execute() -> CliResult<bool> {
     let args = raw
         .map(|v| v.into_string().map_err(|_| "option is not valid UTF-8"))
         .collect::<Result<Vec<_>, _>>()?;
+    if cmd == "source" {
+        return editor::execute(Path::new(&path), &args);
+    }
     let opt = options(&cmd, args.into_iter())?;
     let (definition, fingerprint) = load(Path::new(&path))?;
     let model = Arc::new(definition);
     let settings = run_settings(model.settings(), &opt)?;
-    let is_adaptive = opt.method.as_deref() == Some("bs32");
+    let is_adaptive = matches!(opt.method.as_deref(), Some("bs32" | "dopri5"));
     let method = if is_adaptive {
-        "bs32"
+        opt.method.as_deref().unwrap()
     } else {
         settings.method.name()
     };
     let mut out = BufWriter::new(io::stdout().lock());
     let io_err = |e: io::Error| e.to_string();
     let exp = configured(&model, &opt)?;
+    let dynamics = model.dynamics().name();
+    let seed = exp.seed();
+    let dependencies = dependency_json(&model);
+    let selected_set = opt
+        .named_set
+        .as_deref()
+        .map_or_else(|| "null".to_owned(), json_string);
     match cmd.as_str() {
-        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
+        "inspect" => writeln!(out,"{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"states\":[{}],\"initial\":[{}],\"parameters\":[{}],\"parameter_values\":[{}],\"auxiliaries\":[{}],\"method\":\"{method}\",\"rtol\":{},\"atol\":{},\"t0\":{},\"dt\":{},\"total\":{},\"trans\":{},\"nout\":{},\"maxstor\":{},\"bound\":{}}}",
             names(model.states()),numbers(model.initial_values()),names(model.parameters()),numbers(model.parameter_values()),names(model.auxiliaries()),xpplab_core::AdaptiveOptions::default().rtol,xpplab_core::AdaptiveOptions::default().atol,settings.t0,settings.dt,settings.total,settings.trans,settings.nout,settings.maxstor,settings.bound).map_err(io_err)?,
         "rhs" => {
             let time=opt.time.unwrap_or(settings.t0);
@@ -367,7 +439,7 @@ fn execute() -> CliResult<bool> {
                 if is_adaptive {
                     let defaults=xpplab_core::AdaptiveOptions::default();
                     let options=xpplab_core::AdaptiveOptions {atol:opt.atol.unwrap_or(defaults.atol),rtol:opt.rtol.unwrap_or(defaults.rtol),..defaults};
-                    let adaptive=adaptive::run(&exp,settings,opt.steps,options,cancel)?;
+                    let adaptive=adaptive::run(&exp,settings,opt.steps,method,options,cancel)?;
                     let meta=format!(",\"atol\":{},\"rtol\":{},\"accepted_steps\":{},\"rejected_steps\":{}",options.atol,options.rtol,adaptive.accepted,adaptive.rejected);
                     return Ok((adaptive.outcome,meta));
                 }
@@ -398,12 +470,13 @@ fn execute() -> CliResult<bool> {
                 Termination::Event(_)=>"event",Termination::Completed=>"completed",Termination::Cancelled=>"cancelled",Termination::Bound=>"bound",
                 Termination::NumericalFailure=>"numerical_failure",Termination::StorageLimit=>"storage_limit",
             };
+            let event=if let Termination::Event(index)=run.termination{index.to_string()}else{"null".to_owned()};
             let last=tr.times.last().map_or_else(||"null".to_owned(),f64::to_string);
             let message=run.message.as_deref().map_or_else(||"null".to_owned(),json_string);
-            eprintln!("{{\"protocol_version\":2,\"source_fingerprint\":\"{fingerprint}\",\"status\":\"{status}\",\"message\":{message},\"selected_backend\":\"rust\",\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"method\":\"{method}\",\"dt\":{},\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},\"achieved_time\":{},\"last_stored_time\":{last},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{extra}}}",settings.dt,settings.t0,settings.trans,settings.nout,settings.bound,settings.maxstor,run.requested_end,run.solver_time,tr.steps,tr.rhs_evaluations,tr.times.len());
+            eprintln!("{{\"protocol_version\":2,\"dynamics\":\"{dynamics}\",\"seed\":{seed},\"dependencies\":{{{dependencies}}},\"named_set\":{selected_set},\"source_fingerprint\":\"{fingerprint}\",\"status\":\"{status}\",\"event\":{event},\"message\":{message},\"selected_backend\":\"rust\",\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"method\":\"{method}\",\"dt\":{},\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},\"achieved_time\":{},\"last_stored_time\":{last},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{}{extra}}}",settings.dt,settings.t0,settings.trans,settings.nout,settings.bound,settings.maxstor,run.requested_end,run.solver_time,tr.steps,tr.rhs_evaluations,tr.times.len());
             return Ok(run.termination==Termination::Completed);
         }
-        _ => scientific::execute(&cmd,exp,&opt,&mut out)?,
+        _ => scientific::execute(&cmd,exp,&opt,&fingerprint,&mut out)?,
     }
     out.flush().map_err(io_err)?;
     Ok(true)

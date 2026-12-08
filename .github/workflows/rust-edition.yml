@@ -98,6 +98,8 @@ jobs:
           python rust/qualification/basins.py --cli "$cli" --engine "$engine"
           python rust/qualification/science.py --cli "$cli" --engine "$engine" --events "$PWD/rust/target/release/examples/direct_events"
           python rust/qualification/adaptive.py "$cli"
+          python rust/qualification/cycle3_analysis.py --cli "$cli" --engine "$engine" --report build/cycle3-analysis.json
+          python rust/qualification/cycle3_studies.py --cli "$cli" --engine "$engine" --library "$PWD/rust/target/release/libxpplab_native.so" --report build/cycle3-studies.json
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |
@@ -137,11 +139,17 @@ jobs:
             LDFLAGS="" LIBS="$(pkg-config --libs x11) -lm -ldl"
           python rust/qualification/compare.py --engine build/c/engine/libxppe.so --rust rust/target/release/xpplab-rs \
             --stock80 build/stock80/xppaut-reference --stock842 build/stock842/xppaut > build/four-engines.json
+          python rust/qualification/source_scenarios.py --engine build/c/engine/libxppe.so --rust rust/target/release/xpplab-rs \
+            --stock80 build/stock80/xppaut-reference --stock842 build/stock842/xppaut --output build/cycle3-source-scenarios.json
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: experimental-rust-four-engine-results
-          path: build/four-engines.json
+          path: |
+            build/four-engines.json
+            build/cycle3-source-scenarios.json
+            build/cycle3-analysis.json
+            build/cycle3-studies.json
           if-no-files-found: error
       - if: runner.os == 'Linux'
         name: Measure allocations on the qualified decay trajectory

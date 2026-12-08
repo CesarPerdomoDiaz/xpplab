@@ -95,10 +95,12 @@ def exact(name, t, initial):
     return None
 
 
-def stock_rows(exe, model, directory):
+def stock_rows(exe, model, directory, resources=None):
     with tempfile.TemporaryDirectory(dir=directory) as work:
         source = Path(work) / "model.ode"
         source.write_bytes(model.read_bytes())
+        for name, content in (resources or {}).items():
+            (Path(work) / name).write_text(content, encoding="utf-8", newline="\n")
         command([exe, source.name, "-silent", "-outfile", "output.dat"], cwd=work,
                 env=dict(os.environ, HOME=work, USERPROFILE=work, LC_ALL="C"))
         return np.loadtxt(Path(work) / "output.dat", ndmin=2)
@@ -196,7 +198,17 @@ def shipped(rust, engine, tmp):
                         f"unexpected inspect failure for {path.name}")
                 continue
             try:
-                cases[path.stem] = qualify(rust, engine, {}, path, tmp, dt=1/256, steps=32, analytic=False)
+                if path.stem in baseline.split():
+                    cases[path.stem] = qualify(rust, engine, {}, path, tmp, dt=1/256, steps=32, analytic=False)
+                else:
+                    # Source stochastic and delay models need their owned stream or history to evaluate.
+                    from source_corpus import paired
+                    meta = json.loads(proc.stdout)
+                    replay = paired(rust, engine, path, meta)
+                    require(replay["classification"] == "completed-binary32-equal", f"new source mismatch: {replay}")
+                    cases[path.stem] = dict(source_sha256=sha(path), rows=replay["rows"][1], states=len(meta["states"]),
+                                            auxiliaries=meta["auxiliaries"], method=meta["method"], dt=replay["dt"],
+                                            binary32_identical=True, max_abs_vs_C_stored=max(replay["max_time_abs"],replay["max_state_aux_abs"]))
             except Exception as exc:
                 raise RuntimeError(f"short-run qualification failed for {folder}/{path.name}") from exc
         missing = set(baseline.split()) - cases.keys()

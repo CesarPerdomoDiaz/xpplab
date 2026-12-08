@@ -26,13 +26,15 @@ def main():
     if args.adjacent_runner:
         if os.name != "nt" or not app.with_name("xpplab-rs.exe").is_file():
             parser.error("--adjacent-runner requires a Windows app with the Rust executable beside it")
-        for key in ("XPPLAB_RUST_CLI", "XPPLAB_ENGINE", "PYTHONPATH"):
+        for key in ("XPPLAB_RUST_LIBRARY", "XPPLAB_RUST_CLI", "XPPLAB_ENGINE", "PYTHONPATH"):
             env.pop(key, None)
         system = Path(os.environ["SystemRoot"])
         env["PATH"] = os.pathsep.join(map(str, (system / "System32", system)))
-    elif not env.get("XPPLAB_RUST_CLI"):
-        env["XPPLAB_RUST_CLI"] = str(Path(xs.__file__).parent / "_bin" /
-                                     ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs"))
+    else:
+        from xpplab._rust_native import library_name
+        env.setdefault("XPPLAB_RUST_LIBRARY", str(Path(xs.__file__).parent / "_lib" / library_name()))
+        env.setdefault("XPPLAB_RUST_CLI", str(Path(xs.__file__).parent / "_bin" /
+                                              ("xpplab-rs.exe" if os.name == "nt" else "xpplab-rs")))
     tic = work / "oscillator.ode"
     tic.write_text("par k=1\nx'=v\nv'=-k*x\ninit x=1,v=0\n"
                    "@ meth=rungekutta,dt=.03125,total=2,maxstor=1000\ndone\n", encoding="ascii")
@@ -48,9 +50,10 @@ def main():
         print(log[-2400:])
         return log
 
-    log = desktop(tic, ["rust open", "rust set k=4", "rust set x=0.5", "rust run", "rust wait",
+    log = desktop(tic, ["rust open", "rust set k=4", "rust set x=0.5", "rust workspace", "rust wait",
                         "rust export run.csv", "script replay.py"], "completed")
     assert '"status":"completed"' in log and '"executed_backend":"rust"' in log
+    assert "Added Rust trajectory to workspace plots (65 rows)." in log
     expected = (work / "run.csv").read_bytes()
     result = np.loadtxt(work / "run.csv", skiprows=1, delimiter=",")
     assert result.shape == (65, 3)
@@ -61,6 +64,16 @@ def main():
     (work / "run.csv").rename(work / "desktop.csv")
     subprocess.run([sys.executable, work / "replay.py"], cwd=work, env=env, check=True, timeout=40)
     assert (work / "run.csv").read_bytes() == expected
+
+    event = work / "event.ode"
+    event.write_text("x'=1\nglobal 1 x-.37 {arret=1}\n@ dt=.1,total=1\ndone\n", encoding="ascii")
+    log = desktop(event, ["rust open", "rust run", "rust wait", "rust export event.csv",
+                          "script event_replay.py"], "event")
+    assert '"status":"event"' in log and '"event":1' in log
+    expected_event = (work / "event.csv").read_bytes()
+    (work / "event.csv").rename(work / "desktop-event.csv")
+    subprocess.run([sys.executable, work / "event_replay.py"], cwd=work, env=env, check=True, timeout=40)
+    assert (work / "event.csv").read_bytes() == expected_event
 
     long = work / "long.ode"
     long.write_text("x'=v\nv'=-x\ninit x=1,v=0\n"

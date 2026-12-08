@@ -1,0 +1,7 @@
+# Public TOL is relative and ATOL absolute in the XPPAUT manual.
+a'=-.04*a+1e4*b*c
+b'=.04*a-1e4*b*c-3e7*b*b
+c'=3e7*b*b
+init a=1,b=0,c=0
+@ meth=cvode,dt=.78125,total=100,tol=1e-4,atol=1e-9
+done

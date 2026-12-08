@@ -1,6 +1,6 @@
 export function simulate(wasm, source, dt, steps, options = {}) {
     if (typeof source !== "string" || source.length > 16384) throw Error("Source exceeds 16 KiB.");
-    if (!(Number.isFinite(dt) && dt > 0) || !Number.isInteger(steps) || steps < 1 || steps > 8000) {
+    if (!(Number.isFinite(dt) && (dt > 0 || (options.analysis === "branch" && dt < 0))) || !Number.isInteger(steps) || steps < 1 || steps > 8000) {
         throw Error("Use a positive step size and 1 to 8000 steps.");
     }
     const bytes = new TextEncoder().encode(source);
@@ -14,13 +14,33 @@ export function simulate(wasm, source, dt, steps, options = {}) {
     for (const byte of new TextEncoder().encode(overrides)) {
         if (!wasm.xpplab_web_override_byte(byte)) throw Error("Parameter overrides must be short ASCII assignments.");
     }
-    const methods = ["source", "rk4", "euler", "modeuler", "discrete", "bs32"];
+    const methods = ["source", "rk4", "euler", "modeuler", "discrete", "bs32", "dopri5"];
     const method = methods.indexOf(options.method || "source");
     if (method < 0) throw Error("Unknown numerical method.");
-    const ok = wasm.xpplab_web_execute(dt, steps, method, Number(options.analysis === "equilibrium"));
+    if (options.seed != null && (!Number.isInteger(options.seed) || options.seed < 1 || options.seed > 2147483646 || !wasm.xpplab_web_seed(options.seed)))
+        throw Error("Seed must be an integer from 1 to 2147483646.");
+    const send = (field, text, limit) => {
+        if (typeof text !== "string" || text.length > limit) throw Error("Resource or parameter exceeds its limit.");
+        for (const byte of new TextEncoder().encode(text))
+            if (!wasm.xpplab_web_input(field, byte)) throw Error("Invalid or oversized local input.");
+    };
+    const resources = options.resources ?? [];
+    if (!Array.isArray(resources) || resources.length > 8) throw Error("Select at most eight local resource files.");
+    for (const {name, content} of resources) {
+        send(1, name, 192);
+        send(2, content, 16384);
+        if (!wasm.xpplab_web_input(3, 0)) throw Error("Invalid local resource.");
+    }
+    const analysis = options.analysis === "branch" ? 2 : Number(options.analysis === "equilibrium");
+    if (analysis === 2) send(0, options.vary, 10);
+    const ok = wasm.xpplab_web_execute(dt, steps, method, analysis);
     const view = new Uint8Array(wasm.memory.buffer, wasm.xpplab_web_output_ptr(), wasm.xpplab_web_output_len());
     const text = new TextDecoder("utf-8", { fatal: true }).decode(view);
     if (!ok) throw Error(text);
     const metadata = { method: methods[wasm.xpplab_web_method()], rhsEvaluations: wasm.xpplab_web_rhs_evaluations() };
-    return options.analysis === "equilibrium" ? { equilibrium: JSON.parse(text), ...metadata } : { csv: text, ...metadata };
+    metadata.diagnostics = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer,
+        wasm.xpplab_web_diagnostics_ptr(), wasm.xpplab_web_diagnostics_len())));
+    if (analysis === 1) return {equilibrium: JSON.parse(text), ...metadata};
+    if (analysis === 2) return {branch: JSON.parse(text), ...metadata};
+    return {csv: text, ...metadata};
 }

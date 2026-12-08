@@ -88,6 +88,8 @@ void ui_menu_bar(App *a) {
     draw_menu(a, "Run");
     if (igMenuItem_Bool("Rust experiment…", NULL, false, a->model_ok))
       app_command(a, "rust open");
+    if (igMenuItem_Bool("Add Rust run to workspace plots", NULL, false, a->model_ok))
+      app_command(a, "rust workspace");
     igEndMenu();
   }
   if (igBeginMenu("View", true)) {

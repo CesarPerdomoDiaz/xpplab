@@ -32,6 +32,49 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn unicode_model_and_resource_directory_preserve_source_bytes_and_table_values() {
+    let dir = std::env::temp_dir().join(format!("xpplab-José-λ-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("oscilación.ode");
+    let source =
+        "# cálculo\r\ntable drive data.tab\r\nx'=drive(t)\r\n@ dt=.125,total=2\r\ndone\r\n";
+    fs::write(&path, source).unwrap();
+    fs::write(dir.join("data.tab"), "3\n0\n2\n1\n3\n5\n").unwrap();
+    let execute = |cmd, opts: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_xpplab-rs"))
+            .env("XPPLAB_RUST_RESOURCE_DIR", &dir)
+            .arg(cmd)
+            .arg(&path)
+            .args(opts)
+            .output()
+            .unwrap()
+    };
+    let copy = execute("source", &["copy"]);
+    assert!(copy.status.success());
+    assert_eq!(copy.stdout, source.as_bytes());
+    let run = execute("run", &[]);
+    let text = std::str::from_utf8(&run.stdout).unwrap();
+    assert!(run.status.success(), "{:?}", run.stderr);
+    let rows: Vec<_> = text
+        .lines()
+        .skip(1)
+        .map(|s| s.split_once(',').unwrap())
+        .collect();
+    assert_eq!(rows.len(), 17);
+    for (i, (t, x)) in rows.into_iter().enumerate() {
+        let expected = i as f64 / 8.;
+        assert_eq!(t.parse::<f64>().unwrap(), expected);
+        let analytical = expected + expected * expected;
+        let observed = x.parse::<f64>().unwrap();
+        assert_eq!(observed as f32, analytical as f32);
+        assert!((observed - analytical).abs() <= 8. * f64::EPSILON * analytical.max(1.));
+    }
+    fs::remove_file(path).unwrap();
+    fs::remove_file(dir.join("data.tab")).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
 fn metadata_rhs_and_trajectory_export_are_usable() {
     let fixture = Fixture::new();
     let metadata = fixture.run("inspect", &[]);

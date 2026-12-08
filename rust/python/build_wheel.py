@@ -24,7 +24,7 @@ def main():
         work = Path(directory)
         target = work / "cargo"
         subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "-p", "xpplab-cli",
-                        "--bin", "xpplab-rs", "--target-dir", target], cwd=ROOT / "rust", check=True)
+                        "-p", "xpplab-native", "--target-dir", target], cwd=ROOT / "rust", check=True)
         stage = work / "source"
         stage.mkdir()
         # A release wheel uses the original pyproject. Only this staging copy
@@ -35,13 +35,18 @@ def main():
         for filename in ["CMakeLists.txt", "LICENSE", "THIRD-PARTY-NOTICES.md", "python/README.md"]:
             shutil.copy2(ROOT / filename, stage / filename)
         cfg = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        cfg, count = re.subn(r'^version = "(\d+\.\d+\.\d+)"$', r'version = "\1+rust.2"', cfg, flags=re.M)
+        cfg, count = re.subn(r'^version = "(\d+\.\d+\.\d+)"$', r'version = "\1+rust.3"', cfg, flags=re.M)
         if count != 1:
             raise RuntimeError("expected one base project version")
         (stage / "pyproject.toml").write_text(cfg, encoding="utf-8")
         destination = stage / "python/src/xpplab/_bin"
         destination.mkdir()
         shutil.copy2(target / "release" / ("xpplab-rs" + suffix), destination)
+        library = ("xpplab_native.dll" if os.name == "nt" else
+                   "libxpplab_native.dylib" if sys.platform == "darwin" else "libxpplab_native.so")
+        libdir = stage / "python/src/xpplab/_lib"
+        libdir.mkdir()
+        shutil.copy2(target / "release" / library, libdir)
         shutil.copy2(ROOT / "THIRD-PARTY-NOTICES.md", destination)
         env = dict(os.environ, CMAKE_GENERATOR="Ninja", CMAKE_BUILD_PARALLEL_LEVEL="4")
         cmd = [sys.executable, "-m", "build", "--wheel", "--outdir", out,

@@ -313,6 +313,7 @@ def create_server(session: Optional[Session] = None):
                 "orbits; 50-100 for spiky ones), normmax, epsl, epsu, epss."))] = None,
             reset: Annotated[bool, Field(description=(
                 "Clear this model's diagram first."))] = False,
+            backend: Backend = "c",
     ) -> str:
         """AUTO continuation. With parameter: a branch of steady states. With
         from_label: periodic orbits from a Hopf point, two-parameter curves
@@ -325,7 +326,7 @@ def create_server(session: Optional[Session] = None):
         return call("continuation", model=model, parameter=parameter,
                     from_label=from_label, action=action,
                     second_parameter=second_parameter, values=values,
-                    parameter_set=parameter_set, settings=settings, reset=reset)
+                    parameter_set=parameter_set, settings=settings, reset=reset, backend=backend)
 
     # -- analysis ------------------------------------------------------------------
 
@@ -520,6 +521,7 @@ def create_server(session: Optional[Session] = None):
             model: ModelArg,
             inputs: Inputs = None, at: At = None,
             values: Values = None, parameter_set: ParameterSet = None,
+            backend: Backend = "c",
     ) -> str:
         """Linearise the model at an equilibrium (or at the state in at):
         the matrices A (Jacobian) and B (derivative with respect to each
@@ -527,7 +529,7 @@ def create_server(session: Optional[Session] = None):
         controllability matrix with its rank. A controllable pair can have
         its poles placed (place_poles) or an LQR gain designed (lqr)."""
         return call("linearize", model=model, inputs=inputs, at=at,
-                    values=values, parameter_set=parameter_set)
+                    values=values, parameter_set=parameter_set, backend=backend)
 
     @tool
     def place_poles(

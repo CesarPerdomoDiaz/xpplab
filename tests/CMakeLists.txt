@@ -27,6 +27,11 @@ endif()
 add_executable(api_smoke api_smoke.c)
 target_link_libraries(api_smoke PRIVATE xppengine)
 
+add_executable(cvode_tolerance_forms cvode_tolerance_forms.c)
+target_include_directories(cvode_tolerance_forms PRIVATE ${PROJECT_SOURCE_DIR}/engine/xppaut)
+target_link_libraries(cvode_tolerance_forms PRIVATE xppengine)
+add_test(NAME cvode_tolerance_forms COMMAND cvode_tolerance_forms)
+
 add_executable(delay_workspace delay_workspace.c)
 target_link_libraries(delay_workspace PRIVATE xppengine)
 add_test(NAME delay_workspace COMMAND delay_workspace)
@@ -44,6 +49,11 @@ if(Python3_FOUND)
               $<TARGET_FILE:api_smoke> $<TARGET_FILE:xppaut-headless>
               ${PROJECT_SOURCE_DIR}/engine/xppaut/${model}.ode)
   endforeach()
+  add_executable(unicode_engine_files unicode_engine_files.c)
+  target_link_libraries(unicode_engine_files PRIVATE xppengine)
+  add_test(NAME api_unicode_set_and_table
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/unicode_engine_files.py
+            $<TARGET_FILE:unicode_engine_files> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
 endif()
 
 add_executable(auto_smoke auto_smoke.c)

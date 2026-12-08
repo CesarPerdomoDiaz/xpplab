@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'rust/crates/legacy/**'
+      - 'rust/crates/native/**'
+      - 'rust/crates/resources/**'
       - 'rust/Cargo.*'
       - 'rust/rust-toolchain.toml'
       - 'engine/**'
@@ -11,6 +13,8 @@ on:
   push:
     paths:
       - 'rust/crates/legacy/**'
+      - 'rust/crates/native/**'
+      - 'rust/crates/resources/**'
       - 'rust/Cargo.*'
       - 'rust/rust-toolchain.toml'
       - 'engine/**'
@@ -71,6 +75,7 @@ jobs:
         run: |
           rustup toolchain install nightly-2025-11-01 --profile minimal --component miri,rust-src
           cargo +nightly-2025-11-01 miri setup
+          cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-native
           cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test native \
             names_defaults_forward_references_and_time -- --exact
           cargo +nightly-2025-11-01 miri test --locked --offline -p xpplab-core --test native \

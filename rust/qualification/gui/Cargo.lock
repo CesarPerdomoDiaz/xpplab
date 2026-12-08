@@ -2853,11 +2853,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
+name = "xpplab-core"
+version = "0.1.0"
+
+[[package]]
 name = "xpplab-plot-prototype"
 version = "0.1.0"
 dependencies = [
  "eframe",
  "egui_plot",
+ "xpplab-core",
 ]
 
 [[package]]

@@ -1014,15 +1014,19 @@ void app_freeze(App *a) {
    continue, export and the analyses still have it. app_freeze() moves it,
    for a run that is about to be replaced. */
 bool app_freeze_copy(App *a) {
+  return app_keep_curve(a,a->have_traj ? &a->traj : NULL);
+}
+
+bool app_keep_curve(App *a, const Trajectory *source) {
   Trajectory c;
   int j, ok = 1;
-  if (!a->have_traj || a->traj.nrows == 0) {
+  if (!source || source->nrows == 0) {
     app_log(a, "There is no run yet.");
     return false;
   }
-  c = a->traj;
-  c.diagnostics = a->traj.diagnostics ? SDL_strdup(a->traj.diagnostics) : NULL;
-  if (a->traj.diagnostics && !c.diagnostics) ok = 0;
+  c = *source;
+  c.diagnostics = source->diagnostics ? SDL_strdup(source->diagnostics) : NULL;
+  if (source->diagnostics && !c.diagnostics) ok = 0;
   c.names = malloc((size_t)c.ncols * APP_NAME_LEN);
   c.cols = calloc((size_t)c.ncols, sizeof(double *));
   c.par = c.npar > 0 ? malloc(sizeof(double) * (size_t)c.npar) : NULL;
@@ -1031,15 +1035,15 @@ bool app_freeze_copy(App *a) {
     if ((c.cols[j] = malloc(sizeof(double) * (size_t)c.nrows)) == NULL)
       ok = 0;
     else
-      memcpy(c.cols[j], a->traj.cols[j], sizeof(double) * (size_t)c.nrows);
+      memcpy(c.cols[j], source->cols[j], sizeof(double) * (size_t)c.nrows);
   if (!ok) {
     if (!c.cols) c.ncols = 0;
     free_traj(&c);
     app_log(a, "error: out of memory");
     return false;
   }
-  memcpy(c.names, a->traj.names, (size_t)c.ncols * APP_NAME_LEN);
-  if (c.npar > 0) memcpy(c.par, a->traj.par, sizeof(double) * (size_t)c.npar);
+  memcpy(c.names, source->names, (size_t)c.ncols * APP_NAME_LEN);
+  if (c.npar > 0) memcpy(c.par, source->par, sizeof(double) * (size_t)c.npar);
   if (a->nfrozen == APP_MAX_FROZEN) {
     free_traj(&a->frozen[0]);
     memmove(&a->frozen[0], &a->frozen[1],

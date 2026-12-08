@@ -96,8 +96,8 @@ fn experiments_keep_their_own_configuration_on_failure_and_retry() {
 #[test]
 fn unimplemented_statements_and_invalid_declarations_report_line_numbers() {
     for unsupported in [
-        "wiener w",
-        "global 1 x-1 {x=0}",
+        "wiener x",
+        "global -2 x-1 {x=0}",
         "y(t+1)=y+1",
         "aux q=unknown",
         "y=y+1",

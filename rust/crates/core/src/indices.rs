@@ -36,7 +36,7 @@ pub(crate) fn expand(
                 ));
             }
             let (lo, hi) = (integer(lo)?, integer(hi)?);
-            if lo > hi || hi - lo >= 128 {
+            if lo > hi || hi - lo >= 1024 {
                 return Err(Error::new("unsupported array range or expansion limit"));
             }
             range = Some((lo, hi));

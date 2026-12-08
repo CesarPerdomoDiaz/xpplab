@@ -1,0 +1,22 @@
+--- a/cv2.c
++++ b/cv2.c
+@@ -92,7 +92,7 @@
+ }
+     
+ 
+-int cvode(command,y,t,n,tout,kflag,atol,rtol) 
++int cvode(command,y,t,n,tout,kflag,rtol,atol)
+ /* command =0 continue, 1 is start 2 finish */
+      int *command,*kflag;
+      double *y,*atol,*rtol;
+--- a/cv2.h
++++ b/cv2.h
+@@ -6,7 +6,7 @@
+ void start_cv(double *y, double t, int n, double tout, double *atol, double *rtol);
+ void end_cv(void);
+ void cvode_err_msg(int kflag);
+-int cvode(int *command, double *y, double *t, int n, double tout, int *kflag, double *atol, double *rtol);
++int cvode(int *command, double *y, double *t, int n, double tout, int *kflag, double *rtol, double *atol);
+ int ccvode(int *command, double *y, double *t, int n, double tout, int *kflag, double *atol, double *rtol);
+ 
+ 

@@ -1,5 +1,5 @@
-//! Experimental Bogacki–Shampine RK3(2). The solver chooses internal steps;
-//! cubic Hermite interpolation produces observations on the requested grid.
+//! Embedded Runge–Kutta pairs with a shared signed-time controller and bounded output.
+mod dopri;
 use crate::{Error, Experiment, Method, RunOutcome, Settings, Termination, Trajectory};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -34,21 +34,17 @@ pub struct AdaptiveRun {
 
 struct Stages {
     workspace: crate::expression::Workspace,
-    k1: Vec<f64>,
-    k2: Vec<f64>,
-    k3: Vec<f64>,
-    k4: Vec<f64>,
+    k: [Vec<f64>; 7],
+    cached_first: bool,
     next: Vec<f64>,
     temp: Vec<f64>,
 }
 impl Stages {
-    fn new(n: usize) -> Self {
+    fn new(n: usize, order_five: bool) -> Self {
         Self {
             workspace: Default::default(),
-            k1: vec![0.; n],
-            k2: vec![0.; n],
-            k3: vec![0.; n],
-            k4: vec![0.; n],
+            k: std::array::from_fn(|i| vec![0.; if i < 4 || order_five { n } else { 0 }]),
+            cached_first: false,
             next: vec![0.; n],
             temp: vec![0.; n],
         }
@@ -66,27 +62,27 @@ impl Stages {
             *evaluations += 1;
             exp.evaluate(t, x, d, &mut self.workspace)
         };
-        rhs(time, y, &mut self.k1)?;
+        rhs(time, y, &mut self.k[0])?;
         for (i, &yi) in y.iter().enumerate() {
-            self.temp[i] = yi + 0.5 * h * self.k1[i];
+            self.temp[i] = yi + 0.5 * h * self.k[0][i];
         }
-        rhs(time + 0.5 * h, &self.temp, &mut self.k2)?;
+        rhs(time + 0.5 * h, &self.temp, &mut self.k[1])?;
         for (i, &yi) in y.iter().enumerate() {
-            self.temp[i] = yi + 0.75 * h * self.k2[i];
+            self.temp[i] = yi + 0.75 * h * self.k[1][i];
         }
-        rhs(time + 0.75 * h, &self.temp, &mut self.k3)?;
+        rhs(time + 0.75 * h, &self.temp, &mut self.k[2])?;
         for (i, &yi) in y.iter().enumerate() {
             self.next[i] =
-                yi + h * (2. / 9. * self.k1[i] + 1. / 3. * self.k2[i] + 4. / 9. * self.k3[i]);
+                yi + h * (2. / 9. * self.k[0][i] + 1. / 3. * self.k[1][i] + 4. / 9. * self.k[2][i]);
         }
-        rhs(time + h, &self.next, &mut self.k4)?;
+        rhs(time + h, &self.next, &mut self.k[3])?;
         let mut norm = 0.0_f64;
         for (i, &yi) in y.iter().enumerate() {
             let scale = control.atol + control.rtol * yi.abs().max(self.next[i].abs());
             // Difference between the embedded second and third order formulas.
             let error = h
-                * (5. / 72. * self.k1[i] - 1. / 12. * self.k2[i] - 1. / 9. * self.k3[i]
-                    + 1. / 8. * self.k4[i]);
+                * (5. / 72. * self.k[0][i] - 1. / 12. * self.k[1][i] - 1. / 9. * self.k[2][i]
+                    + 1. / 8. * self.k[3][i]);
             if !scale.is_finite() || !error.is_finite() {
                 return Err(Error::new("nonfinite adaptive error estimate"));
             }
@@ -99,9 +95,9 @@ impl Stages {
         let t3 = t2 * theta;
         for (i, &yi) in y.iter().enumerate() {
             self.temp[i] = (2. * t3 - 3. * t2 + 1.) * yi
-                + (t3 - 2. * t2 + theta) * h * self.k1[i]
+                + (t3 - 2. * t2 + theta) * h * self.k[0][i]
                 + (-2. * t3 + 3. * t2) * self.next[i]
-                + (t3 - t2) * h * self.k4[i];
+                + (t3 - t2) * h * self.k[3][i];
         }
     }
 }
@@ -150,9 +146,31 @@ impl Experiment {
         control: AdaptiveOptions,
         cancelled: &AtomicBool,
     ) -> Result<AdaptiveRun, Error> {
+        self.embedded_run(settings, control, cancelled, false)
+    }
+
+    /// Dormand–Prince 5(4) with FSAL reuse and Shampine's quartic continuous extension.
+    pub fn dopri5(
+        &self,
+        settings: Settings,
+        control: AdaptiveOptions,
+        cancelled: &AtomicBool,
+    ) -> Result<AdaptiveRun, Error> {
+        self.embedded_run(settings, control, cancelled, true)
+    }
+
+    fn embedded_run(
+        &self,
+        settings: Settings,
+        control: AdaptiveOptions,
+        cancelled: &AtomicBool,
+        order_five: bool,
+    ) -> Result<AdaptiveRun, Error> {
         self.validate_settings(settings)?;
-        if self.model().settings().method == Method::Discrete {
-            return Err(Error::new("adaptive RK3(2) requires ODE equations"));
+        if self.model().dynamics() != crate::Dynamics::Ordinary
+            || self.model().settings().method == Method::Discrete
+        {
+            return Err(Error::new("adaptive integration requires ODE equations"));
         }
         let s = settings;
         if ![
@@ -219,9 +237,12 @@ impl Experiment {
         let mut target_index = 1usize;
         let mut previous_target = s.t0;
         let mut hmag = control.first_step.clamp(control.min_step, control.max_step);
-        let mut w = Stages::new(n);
+        let mut w = Stages::new(n, order_five);
         let mut work = self.model().instructions_per_aux;
-        let trial_cost = self.model().instructions_per_rhs.saturating_mul(4);
+        let trial_cost = self
+            .model()
+            .instructions_per_rhs
+            .saturating_mul(if order_five { 7 } else { 4 });
         while t != end {
             if cancelled.load(Ordering::Acquire) {
                 run.outcome
@@ -250,7 +271,13 @@ impl Experiment {
                 );
                 break;
             }
-            let error = match w.trial(
+            let trial = if order_five {
+                Stages::dopri_trial
+            } else {
+                Stages::trial
+            };
+            let error = match trial(
+                &mut w,
                 self,
                 t,
                 &y,
@@ -268,7 +295,7 @@ impl Experiment {
             let factor = if error == 0. {
                 5.0
             } else {
-                (0.9 * error.powf(-1. / 3.)).clamp(0.2, 5.)
+                (0.9 * error.powf(if order_five { -0.2 } else { -1. / 3. })).clamp(0.2, 5.)
             };
             let proposed = (h.abs() * factor).clamp(control.min_step, control.max_step);
             if error > 1.0 {
@@ -321,7 +348,12 @@ impl Experiment {
                 let ok = if target == next {
                     save_sample(self, s, &mut run.outcome, target, &w.next)
                 } else {
-                    w.interpolate(&y, h, (target - t) / h);
+                    let theta = (target - t) / h;
+                    if order_five {
+                        w.dopri_interpolate(&y, h, theta);
+                    } else {
+                        w.interpolate(&y, h, theta);
+                    }
                     save_sample(self, s, &mut run.outcome, target, &w.temp)
                 };
                 if !ok {
@@ -339,6 +371,9 @@ impl Experiment {
                     format!("accepted step exceeded BOUND at {next}"),
                 );
                 break;
+            }
+            if order_five {
+                w.k.swap(0, 6);
             }
             std::mem::swap(&mut y, &mut w.next);
             hmag = proposed;

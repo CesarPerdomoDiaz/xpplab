@@ -17,7 +17,7 @@ import xpplab as xs
 ROOT = Path(__file__).resolve().parents[2]
 LEARN = ROOT / "docs" / "learn"
 NEUROSCIENCE = ["neuroscience", "es/neurociencia"]
-PAGES = NEUROSCIENCE + ["ecology", "chemistry", "mechanics", "kite", "control"]
+PAGES = NEUROSCIENCE + ["ecology", "chemistry", "mechanics", "kite", "control", "epidemics"]
 
 
 def blocks(page, language):
@@ -905,3 +905,22 @@ def test_control_reactor(runs):
     nolin = r.ns["cstr"].linearize()
     with pytest.raises(ValueError):
         nolin.place_poles([-1, -2])
+
+def test_epidemic_threshold(runs):
+    n = runs["epidemics"].ns
+    assert n["low"]["i"][1] < n["low"]["i"][0] and n["high"]["i"][1] > n["high"]["i"][0]
+    for run in (n["low"],n["high"]):
+        np.testing.assert_allclose(run["s"] + run["i"] + run["r"], 1., atol=1e-7, rtol=0.)
+    np.testing.assert_allclose(n["growth"], [-.125,.25], atol=1e-12)
+    np.testing.assert_allclose([n["endemic"][k] for k in ("s","i","r")],[.5,.1,.4],atol=1e-7)
+    assert max(n["endemic"].eigenvalues.real)<0<max(n["free"].eigenvalues.real)
+    assert n["bp"].value == pytest.approx(n["threshold"], abs=1e-6)
+    assert n["bp"].value / n["threshold"] == pytest.approx(1., abs=1e-6)
+    model=n["model"]
+    model.parameters["gamma"]=.35
+    model.parameters["beta"]=.5
+    ex=model.equilibrium({"s":.8,"i":.025,"r":.175})
+    assert ex["s"]==pytest.approx(.8,abs=1e-7)
+    model.parameters["beta"]=.125
+    moved=model.auto.equilibria("beta",ds=.003,dsmax=.01,parmin=.1,parmax=.5,nmax=150)
+    assert moved.special("BP")[0].value==pytest.approx(.4,abs=1e-5)

@@ -3,7 +3,9 @@
 Every example model shipped with XPPAUT is integrated in batch mode and the
 resulting output.dat is compared against a recorded reference. The
 references were produced by the unmodified XPPAUT 8.0 engine, so any
-difference means a change in numerical behaviour.
+difference means a change in numerical behaviour. Checking the original references
+selects historical CVODE binding in the XPP Lab executable. Record references
+with an unmodified stock 8.0 executable.
 
 For each model the index stores the SHA-256 of the full output (the
 bit-identical check) and a sample of evenly spaced rows, fewer for wide
@@ -86,7 +88,7 @@ def compare(ref, out, rtol):
     return None
 
 
-def run_model(exe, workdir, model):
+def run_model(exe, workdir, model, *, historical_cvode=False):
     out = workdir / (model.stem + ".golden.dat")
     if out.exists():
         out.unlink()
@@ -95,7 +97,8 @@ def run_model(exe, workdir, model):
     start = time.time()
     try:
         proc = subprocess.run(
-            [str(exe), model.name, "-silent", "-outfile", out.name],
+            [str(exe), model.name, "-silent", "-outfile", out.name]
+            + (["-with", "CVODEOLD=1"] if historical_cvode else []),
             cwd=workdir, env=env, capture_output=True, timeout=TIMEOUT,
             stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
@@ -143,7 +146,7 @@ def compare_executables(exe, reference, rtol, only):
             key = f"{d}/{model.stem}"
             if only and only not in key:
                 continue
-            a, ra = run_model(exe, tmp / "ours" / d, tmp / "ours" / d / model.name)
+            a, ra = run_model(exe, tmp / "ours" / d, tmp / "ours" / d / model.name, historical_cvode=True)
             b, rb = run_model(reference, tmp / "ref" / d, tmp / "ref" / d / model.name)
             if (b["status"] == "exit" and a["status"] != "exit"
                     and uses_export(model)):
@@ -215,7 +218,8 @@ def main():
             key = f"{d}/{model.stem}"
             if args.only and args.only not in key:
                 continue
-            info, rows = run_model(exe, tmp / d, tmp / d / model.name)
+            info, rows = run_model(exe, tmp / d, tmp / d / model.name,
+                                   historical_cvode=args.mode == "check")
             counts[info["status"]] = counts.get(info["status"], 0) + 1
             if args.mode == "record":
                 if rows is not None:

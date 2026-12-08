@@ -49,6 +49,7 @@ The full references are at the end of each page.
 | [Build a nonlinear pendulum](pendulum-builder.md) | damped pendulum | build two coupled equations, find visible equilibria and export a phase portrait |
 | [Neuroscience](neuroscience.md) | passive membrane, theta neuron, FitzHugh-Nagumo | equilibria and eigenvalues, excitability, saddle-node and Hopf onset of firing, relaxation oscillations |
 | [Ecology](ecology.md) | harvested population, Lotka-Volterra, Rosenzweig-MacArthur, competition | tipping points and hysteresis, conserved quantities, the paradox of enrichment, basins of attraction |
+| [Epidemiology](epidemics.md) | SIR with demographic turnover | invasion threshold, equilibria and transcritical bifurcation |
 | [Chemistry](chemistry.md) | consecutive reactions, Michaelis-Menten, Schlögl, Brusselator | exact solutions as tests, time scales and stiffness, bistability, chemical oscillators |
 | [Aerospace: a kite on a tether](kite.md) | single-line kite, from the Lagrangian to the lab | fold and subcritical Hopf, unstable orbits and Floquet multipliers, tether tension, invariant manifolds, which flights survive, scaling of the minimum wind, figures for a report |
 | [Control](control.md) | inverted pendulum, unstable reactor | linearisation, controllability, pole placement, LQR, the closed loop on the nonlinear model |

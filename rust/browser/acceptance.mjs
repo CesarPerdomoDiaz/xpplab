@@ -95,6 +95,10 @@ try {
     await page.locator("#source").fill("wiener noise\n" + source);
     await page.locator("#run").click();
     await page.waitForFunction(() => document.querySelector("#run").disabled === false);
+    assert.match(await page.locator("#status").textContent(), /Wiener equations require Euler/i);
+    await page.locator("#source").fill("unknown declaration\n" + source);
+    await page.locator("#run").click();
+    await page.waitForFunction(() => !document.querySelector("#run").disabled);
     assert.match(await page.locator("#status").textContent(), /line 1/i);
     assert.equal(await page.locator("#result").isHidden(), true);
     assert.deepEqual(errors, []);

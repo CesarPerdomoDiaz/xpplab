@@ -18,6 +18,11 @@ on:
       - '.github/workflows/wasm-probe.yml'
       - 'engine/xppaut/autlib*.c'
       - 'engine/xppaut/gear.c'
+      - 'engine/xppaut/cv2.c'
+      - 'tests/golden.py'
+      - 'tests/upstream/cvode/robertson.ode'
+      - 'tools/wasm_probe/xppaut-node.mjs'
+      - 'tools/wasm_probe/check_cvode_tolerances.py'
       - 'engine/xppaut/integrate.c'
       - 'engine/xppaut/autevd.c'
       - 'engine/platform/embed/auto_scope.*'
@@ -96,6 +101,8 @@ jobs:
           sh tests/build_reference.sh build/upstream
           python3 tests/golden.py compare --exe build/web/xppaut-node \
             --reference build/upstream/xppaut-reference --only ode/lecar
+      - name: Check both CVODE tolerance modes through the WebAssembly CLI
+        run: python3 tools/wasm_probe/check_cvode_tolerances.py build/web/xppaut-node
       - name: Check Gear completion against independent reduced-HH integrations
         run: |
           python3 -m venv build/gear-reference

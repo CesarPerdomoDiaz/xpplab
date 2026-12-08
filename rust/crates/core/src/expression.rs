@@ -1,7 +1,9 @@
 //! Compile into postfix instructions once. Names resolve to indices in the model schema.
 //! Precedence and division by zero follow XPPAUT's parserslow2.c.
 
+mod smooth;
 use crate::{finite_literal, Error};
+use smooth::Smooth;
 
 const MAX_TOKENS: usize = 192;
 const MAX_DEPTH: usize = 32;
@@ -14,9 +16,14 @@ pub(crate) enum Op {
     Parameter(usize),
     Fixed(usize),
     Argument(usize),
+    Wiener(usize),
+    Reaction(usize),
+    Table(usize),
+    Delayed(usize, Lag),
     Call(usize, usize),
     JumpIfZero(usize),
     Jump(usize),
+    Smooth(Smooth),
     Unary(fn(f64) -> f64),
     Binary(fn(f64, f64) -> f64),
     Add,
@@ -26,21 +33,27 @@ pub(crate) enum Op {
     Power,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Lag {
+    Literal(f64),
+    Parameter(usize),
+}
+
 fn function(name: &str) -> Option<Op> {
     Some(match name {
-        "sin" => Op::Unary(f64::sin),
-        "cos" => Op::Unary(f64::cos),
-        "tan" => Op::Unary(f64::tan),
-        "asin" => Op::Unary(f64::asin),
-        "acos" => Op::Unary(f64::acos),
-        "atan" => Op::Unary(f64::atan),
-        "sinh" => Op::Unary(f64::sinh),
-        "cosh" => Op::Unary(f64::cosh),
-        "tanh" => Op::Unary(f64::tanh),
-        "exp" => Op::Unary(f64::exp),
-        "ln" | "log" => Op::Unary(f64::ln),
-        "log10" => Op::Unary(f64::log10),
-        "sqrt" => Op::Unary(f64::sqrt),
+        "sin" => Op::Smooth(Smooth::Sin),
+        "cos" => Op::Smooth(Smooth::Cos),
+        "tan" => Op::Smooth(Smooth::Tan),
+        "asin" => Op::Smooth(Smooth::Asin),
+        "acos" => Op::Smooth(Smooth::Acos),
+        "atan" => Op::Smooth(Smooth::Atan),
+        "sinh" => Op::Smooth(Smooth::Sinh),
+        "cosh" => Op::Smooth(Smooth::Cosh),
+        "tanh" => Op::Smooth(Smooth::Tanh),
+        "exp" => Op::Smooth(Smooth::Exp),
+        "ln" | "log" => Op::Smooth(Smooth::Ln),
+        "log10" => Op::Smooth(Smooth::Log10),
+        "sqrt" => Op::Smooth(Smooth::Sqrt),
         "abs" => Op::Unary(f64::abs),
         "flr" => Op::Unary(f64::floor),
         "heav" => Op::Unary(|x| if x < 0.0 { 0.0 } else { 1.0 }),
@@ -103,6 +116,7 @@ pub(crate) fn reserved(name: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Token<'a> {
+    Index,
     Number(f64),
     Name(&'a str),
     Symbol(u8),
@@ -119,6 +133,9 @@ pub(crate) struct Symbols<'a> {
     pub fixed: &'a [String],
     pub constants: &'a std::collections::BTreeMap<String, f64>,
     pub functions: &'a [(String, Vec<String>)],
+    pub wiener: &'a [String],
+    pub reaction: Option<(&'a str, usize)>,
+    pub tables: &'a [String],
 }
 
 fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
@@ -138,7 +155,12 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
                 {
                     i += 1;
                 }
-                Token::Name(&text[start..i])
+                if &text[start..i] == "i" && bytes.get(i) == Some(&b'\'') {
+                    i += 1;
+                    Token::Index
+                } else {
+                    Token::Name(&text[start..i])
+                }
             }
             b'0'..=b'9' | b'.' => {
                 while bytes
@@ -190,9 +212,72 @@ struct Compiler<'a> {
     tokens: &'a [Token<'a>],
     position: usize,
     program: Vec<Op>,
+    index: Option<i32>,
 }
 
 impl Compiler<'_> {
+    fn static_integer(&mut self, depth: usize) -> Result<i32, Error> {
+        let start = self.program.len();
+        self.expression(0, depth + 1, true)?;
+        let code = self.program.split_off(start);
+        if code.iter().any(|op| {
+            !matches!(
+                op,
+                Op::Literal(_)
+                    | Op::Add
+                    | Op::Subtract
+                    | Op::Multiply
+                    | Op::Divide
+                    | Op::Power
+                    | Op::Smooth(_)
+                    | Op::Unary(_)
+                    | Op::Binary(_)
+            )
+        }) {
+            return Err(Error::new("index must be constant at model compilation"));
+        }
+        let v = Workspace::default()
+            .evaluate(&code, 0., &[], &[], &[])
+            .ok_or_else(|| Error::new("nonfinite index"))?;
+        if v.fract() != 0. || v.abs() > 65535. {
+            return Err(Error::new("index must be a bounded integer"));
+        }
+        Ok(v as i32)
+    }
+
+    fn sum(&mut self, depth: usize) -> Result<(), Error> {
+        if self.index.is_some() {
+            return Err(Error::new("nested sums are not qualified"));
+        }
+        self.expect(b'(')?;
+        let lo = self.static_integer(depth)?;
+        self.expect(b',')?;
+        let hi = self.static_integer(depth)?;
+        self.expect(b')')?;
+        if hi < lo || hi - lo >= 512 {
+            return Err(Error::new(
+                "sum requires an ordered range of at most 512 terms",
+            ));
+        }
+        if self.tokens.get(self.position) != Some(&Token::Name("of")) {
+            return Err(Error::new("sum requires of(expression)"));
+        }
+        self.position += 1;
+        self.expect(b'(')?;
+        let start = self.position;
+        self.program.push(Op::Literal(0.));
+        for i in lo..=hi {
+            self.index = Some(i);
+            self.position = start;
+            self.expression(0, depth + 1, true)?;
+            self.program.push(Op::Add);
+            if self.program.len() > 32768 {
+                return Err(Error::new("expanded expression work limit exceeded"));
+            }
+        }
+        self.index = None;
+        self.expect(b')')
+    }
     fn expect(&mut self, symbol: u8) -> Result<(), Error> {
         if self.tokens.get(self.position) != Some(&Token::Symbol(symbol)) {
             return Err(Error::new(format!("expected '{}'", char::from(symbol))));
@@ -210,15 +295,22 @@ impl Compiler<'_> {
         match token {
             Some(Token::Symbol(b'-')) if allow_negate => {
                 self.expression(7, depth + 1, false)?;
-                self.program.push(Op::Unary(|x| -x));
+                self.program.push(Op::Smooth(Smooth::Neg));
             }
             Some(Token::Symbol(b'(')) => {
                 self.expression(0, depth + 1, true)?;
                 self.expect(b')')?;
             }
             Some(Token::Number(value)) => self.program.push(Op::Literal(value)),
+            Some(Token::Index) => self.program.push(Op::Literal(
+                self.index
+                    .ok_or_else(|| Error::new("i' requires an enclosing sum"))?
+                    as f64,
+            )),
             Some(Token::Name(name)) => {
-                if name == "if" {
+                if name == "sum" {
+                    self.sum(depth)?;
+                } else if name == "if" {
                     self.expect(b'(')?;
                     self.expression(0, depth + 1, true)?;
                     self.expect(b')')?;
@@ -233,6 +325,94 @@ impl Compiler<'_> {
                 } else {
                     let op = if let Some(i) = self.arguments.iter().position(|v| v == name) {
                         Op::Argument(i)
+                    } else if let Some(i) = self.symbols.tables.iter().position(|v| v == name) {
+                        self.expect(b'(')?;
+                        self.expression(0, depth + 1, true)?;
+                        self.expect(b')')?;
+                        Op::Table(i)
+                    } else if name == "shift" {
+                        self.expect(b'(')?;
+                        let Some(Token::Name(base)) = self.tokens.get(self.position).copied()
+                        else {
+                            return Err(Error::new("shift requires a named base"));
+                        };
+                        self.position += 1;
+                        self.expect(b',')?;
+                        let offset = self.static_integer(depth)?;
+                        self.expect(b')')?;
+                        let slot = |names: &[String]| {
+                            names
+                                .iter()
+                                .position(|v| v == base)
+                                .and_then(|i| i.checked_add_signed(offset as isize))
+                                .filter(|&i| i < names.len())
+                        };
+                        if let Some(i) = slot(self.symbols.states) {
+                            Op::State(i)
+                        } else if let Some(i) = slot(self.symbols.fixed) {
+                            Op::Fixed(i)
+                        } else {
+                            return Err(Error::new(
+                                "shift crosses a declaration group or uses an unknown base",
+                            ));
+                        }
+                    } else if name == "delay" {
+                        self.expect(b'(')?;
+                        let Some(Token::Name(slot)) = self.tokens.get(self.position) else {
+                            return Err(Error::new("delay requires a declared state"));
+                        };
+                        if self.arguments.iter().any(|v| v == slot) {
+                            return Err(Error::new("delay target cannot be a function argument"));
+                        }
+                        let i = self
+                            .symbols
+                            .states
+                            .iter()
+                            .position(|v| v == slot)
+                            .ok_or_else(|| Error::new("delay requires a declared state"))?;
+                        self.position += 1;
+                        self.expect(b',')?;
+                        let lag = match self.tokens.get(self.position) {
+                            Some(Token::Number(n)) if *n > 0. => Lag::Literal(*n),
+                            Some(Token::Name(s)) => Lag::Parameter(
+                                self.symbols
+                                    .parameters
+                                    .iter()
+                                    .position(|p| p == s)
+                                    .ok_or_else(|| {
+                                        Error::new(
+                                            "delay requires a constant positive lag or parameter",
+                                        )
+                                    })?,
+                            ),
+                            _ => {
+                                return Err(Error::new(
+                                    "delay requires a constant positive lag or parameter",
+                                ))
+                            }
+                        };
+                        self.position += 1;
+                        self.expect(b')')?;
+                        Op::Delayed(i, lag)
+                    } else if let Some(i) = self.symbols.wiener.iter().position(|v| v == name) {
+                        Op::Wiener(i)
+                    } else if let Some((_, count)) =
+                        self.symbols.reaction.filter(|(n, _)| *n == name)
+                    {
+                        self.expect(b'(')?;
+                        let Some(Token::Number(i)) = self.tokens.get(self.position).copied() else {
+                            return Err(Error::new(
+                                "Gillespie output requires a literal channel index",
+                            ));
+                        };
+                        if i.fract() != 0. || i < 0. || i > count as f64 {
+                            return Err(Error::new(
+                                "Gillespie output index outside declared channels",
+                            ));
+                        }
+                        self.position += 1;
+                        self.expect(b')')?;
+                        Op::Reaction(i as usize)
                     } else if let Some(op) = function(name) {
                         self.expect(b'(')?;
                         self.expression(0, depth + 1, true)?;
@@ -332,15 +512,51 @@ pub(crate) fn compile(
         tokens: &tokens,
         position: 0,
         program: Vec::new(),
+        index: None,
     };
     compiler.expression(0, 0, true)?;
     if compiler.position != tokens.len() {
         return Err(Error::new("unexpected trailing tokens in expression"));
     }
-    Ok(compiler.program)
+    Ok(fold_literals(compiler.program))
+}
+
+fn fold_literals(program: Vec<Op>) -> Vec<Op> {
+    // Branch targets use instruction indices. Preserve branch programs intact.
+    if program
+        .iter()
+        .any(|op| matches!(op, Op::Jump(_) | Op::JumpIfZero(_)))
+    {
+        return program;
+    }
+    let mut folded = Vec::with_capacity(program.len());
+    for op in program {
+        let value = match (&folded[..], op) {
+            ([.., Op::Literal(x)], Op::Smooth(f)) => Some((1, f.value(*x))),
+            ([.., Op::Literal(x)], Op::Unary(f)) => Some((1, f(*x))),
+            ([.., Op::Literal(x), Op::Literal(y)], op) => match op {
+                Op::Add => Some((2, x + y)),
+                Op::Subtract => Some((2, x - y)),
+                Op::Multiply => Some((2, x * y)),
+                Op::Divide => Some((2, x / if *y == 0. { 2.23e-15 } else { *y })),
+                Op::Power => Some((2, x.powf(*y))),
+                Op::Binary(f) => Some((2, f(*x, *y))),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((n, v)) = value.filter(|(_, v)| v.is_finite()) {
+            folded.truncate(folded.len() - n);
+            folded.push(Op::Literal(v));
+        } else {
+            folded.push(op);
+        }
+    }
+    folded
 }
 
 pub(crate) struct Workspace {
+    pub external: Vec<f64>,
     pub fixed: [f64; crate::model::MAX_FIXED],
     stack: [f64; MAX_TOKENS],
 }
@@ -348,9 +564,27 @@ pub(crate) struct Workspace {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Summary {
     pub cost: usize,
-    pub fixed_mask: u64,
+    pub fixed_mask: FixedRefs,
     pub time: bool,
     depth: usize,
+}
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FixedRefs([u64; crate::model::MAX_FIXED / 64]);
+impl FixedRefs {
+    pub fn insert(&mut self, i: usize) {
+        self.0[i / 64] |= 1 << (i % 64);
+    }
+    fn extend(&mut self, other: Self) {
+        for (v, w) in self.0.iter_mut().zip(other.0) {
+            *v |= w;
+        }
+    }
+    pub fn intersects(self, other: Self) -> bool {
+        self.0.iter().zip(other.0).any(|(x, y)| x & y != 0)
+    }
+    pub fn from(self, i: usize) -> bool {
+        self.0[i / 64] >> (i % 64) != 0 || self.0[i / 64 + 1..].iter().any(|&v| v != 0)
+    }
 }
 
 pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
@@ -363,11 +597,11 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
             Op::Call(i, _) => {
                 let child = functions[i];
                 result.cost += child.cost;
-                result.fixed_mask |= child.fixed_mask;
+                result.fixed_mask.extend(child.fixed_mask);
                 result.time |= child.time;
                 result.depth = result.depth.max(child.depth + 1);
             }
-            Op::Fixed(i) => result.fixed_mask |= 1_u64 << i,
+            Op::Fixed(i) => result.fixed_mask.insert(i),
             Op::Time => result.time = true,
             _ => {}
         }
@@ -417,6 +651,7 @@ pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, E
 impl Default for Workspace {
     fn default() -> Self {
         Self {
+            external: Vec::new(),
             fixed: [0.; crate::model::MAX_FIXED],
             stack: [0.; MAX_TOKENS],
         }
@@ -432,18 +667,33 @@ impl Workspace {
         parameters: &[f64],
         functions: &[Vec<Op>],
     ) -> Option<f64> {
+        self.evaluate_with_tables(program, time, state, parameters, functions, &[])
+    }
+    pub(crate) fn evaluate_with_tables(
+        &mut self,
+        program: &[Op],
+        time: f64,
+        state: &[f64],
+        parameters: &[f64],
+        functions: &[Vec<Op>],
+        tables: &[crate::resources::Table],
+    ) -> Option<f64> {
         Context {
             time,
             state,
             parameters,
             functions,
             fixed: &self.fixed,
+            external: &self.external,
+            tables,
         }
         .eval(program, &[], &mut self.stack)
     }
 }
 
 struct Context<'a> {
+    tables: &'a [crate::resources::Table],
+    external: &'a [f64],
     time: f64,
     state: &'a [f64],
     parameters: &'a [f64],
@@ -464,6 +714,11 @@ impl Context<'_> {
                 Op::State(i) => self.state[i],
                 Op::Parameter(i) => self.parameters[i],
                 Op::Argument(i) => args[i],
+                Op::Table(i) => {
+                    len -= 1;
+                    self.tables.get(i)?.sample(stack[len])
+                }
+                Op::Wiener(i) | Op::Reaction(i) | Op::Delayed(i, _) => *self.external.get(i)?,
                 Op::Fixed(i) => self.fixed[i],
                 Op::Jump(i) => {
                     pc = i;
@@ -479,6 +734,10 @@ impl Context<'_> {
                 Op::Call(i, argc) => {
                     len -= argc;
                     self.call(&self.functions[i], &stack[len..len + argc])?
+                }
+                Op::Smooth(f) => {
+                    len -= 1;
+                    f.value(stack[len])
                 }
                 Op::Unary(f) => {
                     len -= 1;

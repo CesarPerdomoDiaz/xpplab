@@ -576,7 +576,10 @@ int add_file_table(index,file)
   n=strlen(file);
   for(i1=0;i1<n;i1++){
     ch=file[i1];
-    if(((int)ch>31)&&((int)ch<127)){
+    /* XPP Lab fix: preserve UTF-8 bytes in embedded model resource names. */
+    if((((unsigned char)ch>31)&&((unsigned char)ch<127)) ||
+       (xpps_embedded && (unsigned char)ch>=128)){
+      if(i2 >= (int)sizeof(file2)-1) return(1);
       file2[i2]=ch;
       i2++;
     }

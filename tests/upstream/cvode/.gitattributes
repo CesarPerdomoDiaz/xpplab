@@ -1,0 +1,2 @@
+# A context diff preserves whitespace from the two unmodified upstream source files.
+upstream.patch -whitespace

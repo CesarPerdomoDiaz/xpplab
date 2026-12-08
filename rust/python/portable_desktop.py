@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 NAME = "xpplab-rust-experimental-windows-x86_64"
 RUNNER = "xpplab/_bin/xpplab-rs.exe"
+NATIVE = "xpplab/_lib/xpplab_native.dll"
 
 
 def main():
@@ -23,7 +24,7 @@ def main():
         parser.error("build the portable Windows desktop on Windows")
     build = args.build.resolve(strict=True)
     wheel = args.wheel.resolve(strict=True)
-    if not wheel.match("xpplab-*+rust.2-py3-none-win_amd64.whl"):
+    if not wheel.match("xpplab-*+rust.3-py3-none-win_amd64.whl"):
         parser.error("expected a win_amd64 experimental xpplab wheel")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -32,7 +33,9 @@ def main():
         subprocess.run(["cmake", "--install", build, "--component", "app", "--prefix", stage], check=True)
         with ZipFile(wheel) as package:
             worker = package.read(RUNNER)
+            native = package.read(NATIVE)
         (stage / "xpplab-rs.exe").write_bytes(worker)
+        (stage / "xpplab_native.dll").write_bytes(native)
         for required in ("xpplab.exe", "xpplab-batch.exe", "libxppe.dll", "SDL3.dll",
                          "LICENSE", "THIRD-PARTY-NOTICES.md", "examples/classics/lorenz.ode",
                          "python/xpplab/__init__.py"):
@@ -46,8 +49,9 @@ def main():
         with ZipFile(archive) as packed:
             packed.extractall(install)
         app = install / NAME / "xpplab.exe"
-        if app.with_name("xpplab-rs.exe").read_bytes() != worker:
-            raise RuntimeError("Packaged numerical executable differs from the wheel")
+        if (app.with_name("xpplab-rs.exe").read_bytes() != worker or
+                app.with_name("xpplab_native.dll").read_bytes() != native):
+            raise RuntimeError("Packaged native engine or reference executable differs from the wheel")
         subprocess.run([sys.executable, "-I", Path(__file__).with_name("check_desktop.py"),
                         "--app", app, "--adjacent-runner", "--out", out / "acceptance"], check=True)
     print(f"Portable archive {archive} SHA-256 {hashlib.sha256(archive.read_bytes()).hexdigest()}")

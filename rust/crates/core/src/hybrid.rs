@@ -233,7 +233,7 @@ impl Experiment {
                         let tolerance = 8. * f64::EPSILON * t.abs().max(1.);
                         for (index, (root, event)) in roots.iter().zip(events).enumerate() {
                             if root.is_some_and(|r| (r - hit).abs() <= tolerance) {
-                                if run.hits.len() >= 4096 {
+                                if run.hits.len() >= 4096.min(4_000_000 / (2 * n)) {
                                     return Err(Error::new("hybrid event storage limit exceeded"));
                                 }
                                 scratch.copy_from_slice(&y);

@@ -407,6 +407,11 @@ int load_table(filename,index)
     if((ch=='"')&&(flag==0))
       flag=1;
     if(ch!='"'){
+      /* XPP Lab fix: keep the complete UTF-8 name within its saved field. */
+      if(j >= (int)sizeof(my_table[index].filename)-1){
+        err_msg("Table filename exceeds storage limit");
+        return(0);
+      }
       filename2[j]=ch;
       j++;
     }
@@ -419,10 +424,10 @@ int load_table(filename,index)
     err_msg("Not a file table...");
     return(0);
   }
-  fp=fopen(filename2,"r");
+  fp=xpps_fopen(filename2,"r"); /* XPP Lab fix: UTF-8 external-table path while embedded */
   if(fp==NULL){
      get_directory(cur_dir);
-    sprintf(error,"File<%s> not found in %s",filename2,cur_dir);
+    snprintf(error,sizeof(error),"File<%s> not found in %s",filename2,cur_dir);
     err_msg(error);
     return(0);
   }

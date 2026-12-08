@@ -95,7 +95,7 @@ fn differences(
 
 // Row equilibration followed by Gaussian elimination with partial pivoting.
 // The augmented Newton matrix includes one continuation coordinate.
-fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Result<Vec<f64>, Error> {
+pub(crate) fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Result<Vec<f64>, Error> {
     let n = b.len();
     let singular = || Error::new("singular or ill-conditioned Newton matrix");
     for (row, rhs) in a.iter_mut().zip(&mut b) {

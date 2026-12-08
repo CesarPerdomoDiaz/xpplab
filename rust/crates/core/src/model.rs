@@ -1,3 +1,4 @@
+pub(crate) mod algebraic;
 mod markov;
 mod network;
 pub(crate) mod volterra;
@@ -13,6 +14,7 @@ pub(crate) const MAX_FIXED: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dynamics {
     Ordinary,
+    Algebraic,
     Hybrid,
     Wiener,
     Gillespie,
@@ -25,6 +27,7 @@ impl Dynamics {
     pub fn name(self) -> &'static str {
         match self {
             Self::Ordinary => "ordinary",
+            Self::Algebraic => "algebraic",
             Self::Hybrid => "hybrid",
             Self::Wiener => "wiener",
             Self::Gillespie => "gillespie",
@@ -113,6 +116,7 @@ pub(crate) struct Bindings<'a> {
 /// A compiled definition is immutable and can be shared by independent experiments.
 #[derive(Debug)]
 pub struct Model {
+    pub(crate) algebraic: Option<algebraic::System>,
     pub(crate) volterra: Option<volterra::Kernel>,
     pub(crate) boundaries: Vec<Vec<Op>>,
     pub(crate) boundary_work: usize,
@@ -213,6 +217,10 @@ fn assignments(
 
 #[derive(Default)]
 struct Builder {
+    solve_names: Vec<String>,
+    solve_guesses: Vec<f64>,
+    residuals: Vec<(usize, String)>,
+    algebraic_options: algebraic::AlgebraicOptions,
     volterra: Option<volterra::Declaration>,
     boundaries: Vec<(usize, String)>,
     chains: Vec<markov::Declaration>,
@@ -252,6 +260,7 @@ impl Builder {
     fn unique_name(&self, text: &str) -> Result<String, Error> {
         let key = name(text)?;
         if self.states.contains(&key)
+            || self.solve_names.contains(&key)
             || self.chains.iter().any(|d| d.name == key)
             || self.networks.iter().any(|d| d.name == key)
             || self.noise.contains(&key)
@@ -323,6 +332,7 @@ impl Builder {
                             .ok_or_else(|| Error::new("unsupported random seed"))?,
                     )
                 }
+                "newt_tol" | "jac_eps" | "newt_iter" => self.algebraic_options.set(key, value)?,
                 "dt" => self.settings.dt = finite_literal(value)?,
                 "tol" => self.settings.tol = finite_literal(value)?,
                 "dtmin" => self.settings.dtmin = finite_literal(value)?,
@@ -455,6 +465,19 @@ impl Builder {
                     }
                     return Ok(());
                 }
+                "solv" | "solve" => {
+                    let (key, guess) = rest.trim().split_once('=').unwrap_or((rest.trim(), "0"));
+                    let key = self.unique_name(key.trim())?;
+                    if self.solve_names.len() >= algebraic::MAX_ALGEBRAIC {
+                        return Err(Error::new("algebraic dimension limit exceeded"));
+                    }
+                    self.solve_names.push(key);
+                    self.solve_guesses
+                        .push(finite_literal(guess.trim()).map_err(|_| {
+                            Error::new("algebraic initial guesses require finite literals")
+                        })?);
+                    return Ok(());
+                }
                 "special" => {
                     let (target, call) = rest
                         .split_once('=')
@@ -583,6 +606,13 @@ impl Builder {
             .ok_or_else(|| Error::new("unsupported model statement"))?;
         let left = left.trim_end();
         let right = right.trim();
+        if left == "0" {
+            if self.residuals.len() >= algebraic::MAX_ALGEBRAIC {
+                return Err(Error::new("algebraic residual count limit exceeded"));
+            }
+            self.residuals.push((line, right.to_owned()));
+            return Ok(());
+        }
         if right.contains("int{") || right.contains("int[") {
             let target = left
                 .strip_suffix("(t)")
@@ -888,6 +918,7 @@ impl Model {
             })
             .collect::<Vec<_>>();
         let symbols = Symbols {
+            algebraic: &builder.solve_names,
             networks: &network_names,
             states: &builder.states,
             parameters: &builder.parameters,
@@ -906,6 +937,19 @@ impl Model {
                 .map(|(line, text)| compile(text, &symbols, &[]).map_err(|e| e.at(*line)))
                 .collect::<Result<Vec<_>, _>>()
         };
+        let constraints = compile_rows(&builder.residuals)?;
+        if constraints.len() != builder.solve_names.len() {
+            return Err(Error::new(
+                "expected one algebraic constraint per SOLVE variable",
+            ));
+        }
+        if constraints.is_empty()
+            && ["newt_tol", "newt_iter", "jac_eps"]
+                .iter()
+                .any(|k| builder.seen_options.contains(*k))
+        {
+            return Err(Error::new("Newton settings require algebraic constraints"));
+        }
         let mut equations = compile_rows(&builder.rhs)?;
         let mut aux = compile_rows(&builder.aux)?;
         let mut fixed = compile_rows(&builder.fixed)?;
@@ -996,6 +1040,7 @@ impl Model {
                     Op::State(_)
                         | Op::Call(_, _)
                         | Op::Fixed(_)
+                        | Op::Algebraic(_)
                         | Op::Wiener(_)
                         | Op::Delayed(_, _)
                         | Op::Reaction(_)
@@ -1033,6 +1078,7 @@ impl Model {
             ));
         }
         let types = [
+            (!constraints.is_empty(), Dynamics::Algebraic),
             (builder.volterra.is_some(), Dynamics::Volterra),
             (!events.is_empty(), Dynamics::Hybrid),
             (
@@ -1170,6 +1216,7 @@ impl Model {
                         Op::Time
                             | Op::State(_)
                             | Op::Call(_, _)
+                            | Op::Algebraic(_)
                             | Op::Wiener(_)
                             | Op::Delayed(_, _)
                             | Op::Reaction(_)
@@ -1197,9 +1244,36 @@ impl Model {
             .iter()
             .fold(0usize, |total, n| total.saturating_add(n.cost));
         let boundary_work = fixed_cost + boundaries.iter().map(|p| cost(p).cost).sum::<usize>();
+        let algebraic = if constraints.is_empty() {
+            None
+        } else {
+            if builder.states.len() > 16
+                || builder.settings.method != Method::Rk4
+                || !builder.tables.is_empty()
+                || builder.max_delay.is_some()
+            {
+                return Err(Error::new("algebraic dynamics require at most 16 differential states, RK4 and smooth local constraints"));
+            }
+            algebraic::require_smooth(constraints.iter().chain(&fixed).chain(&functions))?;
+            let residual_cost =
+                fixed_cost + constraints.iter().map(|p| cost(p).cost).sum::<usize>();
+            if residual_cost > 4096 {
+                return Err(Error::new(
+                    "one algebraic residual exceeds the 4096-unit work limit",
+                ));
+            }
+            Some(algebraic::System::new(
+                builder.solve_names.clone(),
+                builder.solve_guesses,
+                constraints,
+                builder.algebraic_options,
+                residual_cost,
+            ))
+        };
         let instructions_per_rhs = (fixed_cost
             + equations.iter().map(|p| cost(p).cost).sum::<usize>())
-        .saturating_add(network_cost);
+        .saturating_add(network_cost)
+        .saturating_add(algebraic.as_ref().map_or(0, |system| system.work_per_rhs));
         let markov_cost: usize = chains
             .iter()
             .map(|c| {
@@ -1243,7 +1317,12 @@ impl Model {
                 let s = cost(p);
                 s.time || s.fixed_mask.intersects(time_dependent_fixed)
             });
-        let uses_time = rate_uses_time
+        let uses_time = algebraic.as_ref().is_some_and(|a| {
+            a.constraints.iter().any(|p| {
+                let s = cost(p);
+                s.time || s.fixed_mask.intersects(time_dependent_fixed)
+            })
+        }) || rate_uses_time
             || network_uses_time
             || equations.iter().any(|program| {
                 let summary = cost(program);
@@ -1259,6 +1338,7 @@ impl Model {
             ));
         }
         let model = Self {
+            algebraic,
             volterra,
             boundaries,
             boundary_work,
@@ -1439,6 +1519,12 @@ impl Model {
         if exprs.is_empty() {
             return Ok(());
         }
+        if let Some(system) = &self.algebraic {
+            system.initialize(work);
+            if !aux {
+                system.project(self, time, state, bindings, work)?;
+            }
+        }
         if !aux {
             if let Some(plan) = &self.register_plan {
                 return plan
@@ -1455,7 +1541,9 @@ impl Model {
                     });
             }
         }
-        self.fixed_at(time, state, bindings, work)?;
+        if aux || self.algebraic.is_none() {
+            self.fixed_at(time, state, bindings, work)?;
+        }
         if !aux && !self.networks.is_empty() {
             work.update_networks(self, time, state, bindings)?;
         }

@@ -1,7 +1,7 @@
 {
   "platform": "Windows-11-10.0.26300-SP0",
   "binary_sha256": {
-    "rust": "e38723c2159c1c8459b7d7ce5d8e5eaf709e3008a1187edc0c524427d2faa843",
+    "rust": "6df8a5be10c8bca74f639828090391750edaa3ca71475d8366ecf88ea908b577",
     "engine": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d"
   },
   "order_of_pairs": [
@@ -10,12 +10,12 @@
   ],
   "counts": {
     "short_grid": {
-      "completed-binary32-equal": 131
+      "completed-binary32-equal": 135
     },
     "source_defaults": {
       "completed-different-samples": 6,
       "different-output-grid": 10,
-      "completed-binary32-equal": 110,
+      "completed-binary32-equal": 114,
       "native-refusal": 2,
       "partial-trajectory": 3
     },
@@ -2480,34 +2480,179 @@
     {
       "path": "engine/xppaut/ode/dae.ode",
       "source_sha256": "a285d9186d8c7c1d67211efadcd6b82e720c10036b402b1a3ac924b8de0a0be3",
-      "refusal": {
-        "accepted": false,
-        "line": 2,
-        "statement": "0=x+y+y^3+y^5",
-        "diagnostic": "line 2: unsupported or reserved identifier '0'",
-        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 1,
+      "auxiliaries": [
+        "yy",
+        "zz"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.1751920592217857e-07,
+        "endpoint_state_aux_abs": 9.872380068998154e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 1.170992232069068e-07,
+        "endpoint_state_aux_abs": 5.564581347788922e-12
       }
     },
     {
       "path": "engine/xppaut/ode/dae_ex1.ode",
       "source_sha256": "d5d29f9f74f2c421a0781d12a50fd98d6756f4ace0ab3374efafc5b3678c6f4d",
-      "refusal": {
-        "accepted": false,
-        "line": 3,
-        "statement": "0= x+y-1 ",
-        "diagnostic": "line 3: unsupported or reserved identifier '0'",
-        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 1,
+      "auxiliaries": [
+        "yy"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 2.630169260164905e-08,
+        "endpoint_state_aux_abs": 3.973039064408823e-09
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 2.935042575646918e-08,
+        "endpoint_state_aux_abs": 5.425111360146673e-09
       }
     },
     {
       "path": "engine/xppaut/ode/dae_ex2.ode",
       "source_sha256": "f7917f932252cdf8f47840d22496bf881f252ada5c1a7219db780f5360aed64a",
-      "refusal": {
-        "accepted": false,
-        "line": 3,
-        "statement": "0= xp+exp(xp)+x",
-        "diagnostic": "line 3: unsupported or reserved identifier '0'",
-        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 1,
+      "auxiliaries": [
+        "xdot"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.1763777196804881e-07,
+        "endpoint_state_aux_abs": 5.859231366756035e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 1.1838504132555272e-07,
+        "endpoint_state_aux_abs": 1.4648080859380741e-08
       }
     },
     {
@@ -2515,10 +2660,10 @@
       "source_sha256": "f803fe7b75949250f663197b14d327566789f4a3a93bce583e7f27260c70ca75",
       "refusal": {
         "accepted": false,
-        "line": 3,
-        "statement": "0= v_*(1-v_*v_)-w",
-        "diagnostic": "line 3: unsupported or reserved identifier '0'",
-        "category": "declaration/derived-parameter-or-algebraic-constraint"
+        "line": 6,
+        "statement": "@ NEWT_ITER=1000,NEWT_TOL=1e-3,JAC_EPS=1e-5,METH=qualrk",
+        "diagnostic": "line 6: algebraic NEWT_ITER requires 1 through 100",
+        "category": "execution-semantics/option-syntax"
       }
     },
     {
@@ -5721,21 +5866,70 @@
       "source_sha256": "9a9846bd71c02630e00468055a27c88e3579d4a689c4c77e552175eb98807151",
       "refusal": {
         "accepted": false,
-        "line": 13,
-        "statement": "0=(mc+mp)*xdd+mp*l*cos(th1)*th1dd-mp*l*sin(th1)*th1p^2+muc*xp",
-        "diagnostic": "line 13: unsupported or reserved identifier '0'",
-        "category": "declaration/derived-parameter-or-algebraic-constraint"
+        "line": null,
+        "statement": "",
+        "diagnostic": "combined hybrid, delay or stochastic dynamics are not qualified",
+        "category": "syntax/other-statement"
       }
     },
     {
       "path": "engine/xppaut/ode/pend-cart1.ode",
       "source_sha256": "103ba049db1584b14c3bafd344e603e2b20df22ff6e2e385252099dd4e043f4a",
-      "refusal": {
-        "accepted": false,
-        "line": 13,
-        "statement": "0=(mc+mp)*xdd+mp*l*cos(th1)*th1dd-mp*l*sin(th1)*th1p^2+muc*xp",
-        "diagnostic": "line 13: unsupported or reserved identifier '0'",
-        "category": "declaration/derived-parameter-or-algebraic-constraint"
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 4,
+      "auxiliaries": [
+        "xpp",
+        "th1pp"
+      ],
+      "settings": {
+        "dt": 0.02,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 4.7383704782077984e-07,
+        "endpoint_state_aux_abs": 5.816009251979892e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          1001,
+          1001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          19.999999999999662,
+          19.999999999999662
+        ],
+        "rhs_evaluations": 4000,
+        "binary32_equal": true,
+        "max_time_abs": 9.155276714523097e-07,
+        "max_state_aux_abs": 4.760260310376907e-07,
+        "endpoint_state_aux_abs": 3.3981127955939883e-07
       }
     },
     {
@@ -6473,8 +6667,8 @@
         "accepted": false,
         "line": 2,
         "statement": "@ JAC_EPS=1e-10,NEWT_TOL=1e-8,NEWT_ITER=1000",
-        "diagnostic": "line 2: unsupported option 'jac_eps=1e-10'",
-        "category": "execution-semantics/option-jac_eps"
+        "diagnostic": "line 2: algebraic NEWT_ITER requires 1 through 100",
+        "category": "execution-semantics/option-syntax"
       }
     },
     {

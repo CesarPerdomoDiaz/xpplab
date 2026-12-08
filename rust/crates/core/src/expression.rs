@@ -17,6 +17,7 @@ pub(crate) enum Op {
     Parameter(usize),
     Fixed(usize),
     Argument(usize),
+    Algebraic(usize),
     Wiener(usize),
     Reaction(usize),
     Table(usize),
@@ -136,6 +137,7 @@ pub(crate) struct Symbols<'a> {
     pub fixed: &'a [String],
     pub constants: &'a std::collections::BTreeMap<String, f64>,
     pub functions: &'a [(String, Vec<String>)],
+    pub algebraic: &'a [String],
     pub wiener: &'a [String],
     pub reaction: Option<(&'a str, usize)>,
     pub tables: &'a [String],
@@ -419,6 +421,8 @@ impl Compiler<'_> {
                         self.expression(0, depth + 1, true)?;
                         self.expect(b')')?;
                         Op::Network(offset, n)
+                    } else if let Some(i) = self.symbols.algebraic.iter().position(|v| v == name) {
+                        Op::Algebraic(i)
                     } else if let Some(i) = self.symbols.wiener.iter().position(|v| v == name) {
                         Op::Wiener(i)
                     } else if let Some((_, count)) =
@@ -622,6 +626,7 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
 pub(crate) struct Workspace {
     registers: Vec<f64>,
     pub external: Vec<f64>,
+    pub algebraic_bound: Option<f64>,
     networks: Vec<f64>,
     pub fixed: [f64; crate::model::MAX_FIXED],
     stack: [f64; MAX_TOKENS],
@@ -725,6 +730,7 @@ impl Default for Workspace {
         Self {
             registers: Vec::new(),
             external: Vec::new(),
+            algebraic_bound: None,
             networks: Vec::new(),
             fixed: [0.; crate::model::MAX_FIXED],
             stack: [0.; MAX_TOKENS],
@@ -836,9 +842,11 @@ impl Context<'_> {
                     len -= 1;
                     self.tables.get(i)?.sample(stack[len])
                 }
-                Op::Wiener(i) | Op::Reaction(i) | Op::Delayed(i, _) | Op::Endpoint(i) => {
-                    *self.external.get(i)?
-                }
+                Op::Algebraic(i)
+                | Op::Wiener(i)
+                | Op::Reaction(i)
+                | Op::Delayed(i, _)
+                | Op::Endpoint(i) => *self.external.get(i)?,
                 Op::Fixed(i) => self.fixed[i],
                 Op::Jump(i) => {
                     pc = i;

@@ -160,6 +160,7 @@ jobs:
           python rust/qualification/markov.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-markov.json
           python rust/qualification/bvp.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-bvp.json
           python rust/qualification/volterra.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-volterra.json
+          python rust/qualification/algebraic.py --rust "$cli" --engine "$XPPLAB_ENGINE" --output build/cycle5-algebraic.json
       - name: Stage and exercise the experimental CLI
         shell: python
         run: |
@@ -213,6 +214,11 @@ jobs:
             build/cycle4-periodic.json
             build/cycle4-nonlinear.json
             build/cycle5-periodic-mesh.json
+            build/cycle5-mesh-family.json
+            build/cycle5-register-corpus.json
+            build/cycle5-goodwin-hopf.json
+            build/cycle5-phase-amplitude.json
+            build/cycle5-delay-checkpoint.json
             build/cycle4-goodwin.json
             build/cycle4-control-sections.json
             build/cycle4-tables.json
@@ -220,6 +226,7 @@ jobs:
             build/cycle5-markov.json
             build/cycle5-bvp.json
             build/cycle5-volterra.json
+            build/cycle5-algebraic.json
           if-no-files-found: error
       - if: runner.os == 'Linux'
         name: Measure allocations on the qualified decay trajectory

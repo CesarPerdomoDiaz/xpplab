@@ -25,6 +25,7 @@ pub use adaptive::{AdaptiveOptions, AdaptiveRun};
 
 use std::fmt;
 
+pub use model::algebraic::AlgebraicOptions;
 pub use model::{Dynamics, Method, Model, Settings, MAX_SOURCE_BYTES};
 pub use simulation::{Experiment, RunOutcome, Termination, Trajectory};
 

@@ -273,14 +273,14 @@ impl Experiment {
                 "invalid time or state for auxiliary observations",
             ));
         }
+        let mut work = Workspace::default();
+        if let Some(system) = &self.model.algebraic {
+            system.initialize(&mut work);
+            system.project(&self.model, time, state, self.bindings(), &mut work)?;
+        }
         let mut values = vec![0.0; self.model.auxiliaries().len()];
-        self.model.evaluate_aux(
-            time,
-            state,
-            self.bindings(),
-            &mut values,
-            &mut Workspace::default(),
-        )?;
+        self.model
+            .evaluate_aux(time, state, self.bindings(), &mut values, &mut work)?;
         Ok(values)
     }
     /// Evaluate into caller-owned storage. On failure discard the output buffer.
@@ -444,6 +444,9 @@ impl Experiment {
         if (s.method == Method::Discrete) != (self.model.settings().method == Method::Discrete) {
             return Err(Error::new("cannot change between map and ODE semantics"));
         }
+        if self.model.dynamics() == crate::Dynamics::Algebraic && s.method != Method::Rk4 {
+            return Err(Error::new("algebraic source dynamics require RK4"));
+        }
         if (s.method == Method::Volterra) != (self.model.dynamics() == crate::Dynamics::Volterra)
             || (s.method == Method::Volterra && (s.dt <= 0. || s.t0 != 0.))
         {
@@ -539,6 +542,7 @@ impl Experiment {
         };
         let mut state = self.initials.clone();
         let mut workspace = StepWorkspace::new(n);
+        workspace.evaluator.algebraic_bound = Some(settings.bound);
         let mut volterra = self
             .model
             .volterra

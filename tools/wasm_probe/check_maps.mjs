@@ -124,7 +124,7 @@ export async function checkMaps(page, panel, artifacts, browserName, setPalette)
     await source.fill("x(t+1)=2*x\ninit x=1\ndone");
     await iterations.fill("30");
     await run.click();
-    await status.filter({ hasText: /map stopped after \d+ of 30 iterations/i }).waitFor();
+    await status.filter({ hasText: /Integration incomplete at t=7: X out of bounds/i }).waitFor();
     assert.equal(await exportCsv.isDisabled(), true);
 
     await source.fill("x(t+1)=x\ny'=0\ninit x=1,y=2\ndone");

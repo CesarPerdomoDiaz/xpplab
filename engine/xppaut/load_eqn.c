@@ -176,6 +176,8 @@ extern int (*solver)();
 
  double DELTA_T,TEND,T0,TRANS,
 	NULL_ERR,EVEC_ERR,NEWT_ERR;
+ /* XPP Lab fix: historical CVODE routing is an explicit per-model option. */
+ int CvodeLegacyTolerances;
  double BOUND,DELAY,TOLER,ATOLER,HMIN,HMAX;
  double BVP_EPS,BVP_TOL;
 
@@ -238,6 +240,7 @@ void notBothOptions(OptionsSet nasA,OptionsSet nasB)
    nasA.TRANS = (nasA.TRANS & nasB.TRANS);
    nasA.BOUND = (nasA.BOUND & nasB.BOUND);
    nasA.TOLER = (nasA.TOLER & nasB.TOLER);
+   nasA.CVODEOLD = (nasA.CVODEOLD & nasB.CVODEOLD);
    nasA.DELAY = (nasA.DELAY & nasB.DELAY);
    nasA.XLO = (nasA.XLO & nasB.XLO);
    nasA.XHI = (nasA.XHI & nasB.XHI);
@@ -561,6 +564,7 @@ void set_all_vals()
  if (notAlreadySet.AXES){AXES=0;notAlreadySet.AXES=0;};
  if (notAlreadySet.TOLER){TOLER=0.001;notAlreadySet.TOLER=0;};
  if (notAlreadySet.ATOLER){ATOLER=0.001;notAlreadySet.ATOLER=0;};
+ if (notAlreadySet.CVODEOLD){CvodeLegacyTolerances=0;notAlreadySet.CVODEOLD=0;}
  if (notAlreadySet.MaxEulIter){MaxEulIter=10;notAlreadySet.MaxEulIter=0;}
  if (notAlreadySet.EulTol){EulTol=1.e-7;notAlreadySet.EulTol=0;};
  if (notAlreadySet.DELAY){DELAY=0.0;notAlreadySet.DELAY=0;};
@@ -1636,6 +1640,19 @@ if(msc(yyl,s1)){
      }
     return;
   }
+   if(strcmp("CVODEOLD",s1)==0){
+     if(notAlreadySet.CVODEOLD || force || (mask && mask->CVODEOLD)){
+       if(strcmp(s2,"0") && strcmp(s2,"1")){
+         plintf("CVODEOLD must be 0 (corrected) or 1 (historical)\n");
+         if (!force) exit(-1);
+         CvodeLegacyTolerances=-1;
+         return;
+       }
+       CvodeLegacyTolerances=atoi(s2);
+       notAlreadySet.CVODEOLD=0;
+     }
+     return;
+   }
    if(msc("ATOL",s1)){
      if ((notAlreadySet.ATOLER||force) || ((mask!=NULL)&&(mask->ATOLER==1)))
      {

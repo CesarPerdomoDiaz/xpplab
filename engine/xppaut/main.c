@@ -241,6 +241,7 @@ int argc;
   notAlreadySet.TRANS=1;
   notAlreadySet.BOUND=1;
   notAlreadySet.TOLER=1;
+  notAlreadySet.CVODEOLD=1; /* XPP Lab: reset the routing for each source. */
   notAlreadySet.DELAY=1;
   notAlreadySet.XLO=1;
   notAlreadySet.XHI=1;

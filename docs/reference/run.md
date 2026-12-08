@@ -103,6 +103,14 @@ Runge-Kutta method at that step it is 16.47.
 
 ## Settings
 
+CVODE uses the component scale `TOL * abs(y[i]) + ATOL`. Older versions
+interchanged these settings. Use `@ cvodeold=1` in the source or
+`m.run(cvodeold=1)` in Python to reproduce an older run with unequal
+tolerances. The Numerics panel shows the applied pair. The read-only
+names `CVODE.MODE`, `CVODE.RTOL` and `CVODE.ATOL` report the current
+routing in the C API, Python and the desktop console. The engine's log
+records the applied values when they differ.
+
 Set them in the Workspace window (**Numerics**), with `set NAME=VALUE`, in
 the model file with `@` lines, or as keywords of `m.run()`.
 

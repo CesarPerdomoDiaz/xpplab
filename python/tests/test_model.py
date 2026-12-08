@@ -61,6 +61,15 @@ def test_bound_prefix_is_explicit_and_independent_of_later_runs():
         assert "Integration incomplete" in repr(sol)
 
 
+def test_browser_map_bound_retains_its_seven_valid_rows():
+    source = "x(t+1)=2*x\ninit x=1\n@ meth=discrete,dt=1,total=30,nout=1,maxstor=8002\ndone"
+    with xs.Model.from_text(source) as model:
+        with pytest.warns(RuntimeWarning, match="Integration incomplete at t=7: X out of bounds"):
+            prefix = model.run()
+        np.testing.assert_array_equal(prefix.t, np.arange(7))
+        np.testing.assert_array_equal(prefix["X"], [1, 2, 4, 8, 16, 32, 64])
+
+
 def test_parameters_are_live_and_case_insensitive(lecar):
     assert lecar.parameters["iapp"] == pytest.approx(0.05)
     lecar.parameters["IAPP"] = 0.2

@@ -56,7 +56,7 @@
 
 /* 
 New stuff for 9/96 -- cvode added 
- cvode(command,y,t,n,tout,kflag,atol,rtol) 
+ cvode(command,y,t,n,tout,kflag,rtol,atol)
  command =0 continue, 1 is start 2 finish
  kflag is error < 0 is bad -- call cvode_err_msg(kflag)
  call end_cv() to end it normally 
@@ -2048,6 +2048,7 @@ if(Xup) cwidth=get_command_width();
 	      tout=tzero+dt*(icount+1);
 	     if(fabs(dt)<fabs(HMIN)){
 	       LastTime=*t;
+               record_batch_error(BATCH_FAILED,"CVODE output DT below DTMIN",*t);
                end_cv();
 	       return(1);
 	     }
@@ -2063,6 +2064,8 @@ if(Xup) cwidth=get_command_width();
 		
 	       }
 	     if(kflag<0){
+               char message[192];
+               record_batch_error(BATCH_FAILED,cvode_error_text(kflag,message),*t);
 	       ping();
 	       if(RANGE_FLAG||SuppressBounds){
 		 LastTime=*t;

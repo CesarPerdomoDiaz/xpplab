@@ -1173,10 +1173,37 @@ class Session:
         return out
 
     @_guarded
+    def scientific_report(self, model: str, operation: str, options: dict | None = None,
+                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+        """Run a named Rust analysis and save its source-identified report and replay."""
+        methods = {"lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
+                   "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
+                   "periodic_multiple", "periodic_collocation"}
+        if operation not in methods:
+            raise ToolError("Unknown scientific operation. Choose one of " + ", ".join(sorted(methods)))
+        entry, notes = self._entry(model, backend="rust")
+        options = dict(options or {})
+        with self._using(entry, values, parameter_set):
+            report = getattr(entry.model, operation)(**options)
+        path = self._output(entry.path, operation, "json")
+        path.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf-8")
+        return {"model": entry.name, "report": report, "file": str(path), "notes": notes,
+                "python": self._snippet(entry, values, parameter_set,
+                                        f"report = m.{operation}(**{options!r})")}
+
+    @_guarded
     def lyapunov_spectrum(self, model: str, duration: float = 100, transient: float = 20,
                           interval: float = 1, tolerance: float = 1e-9,
-                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+                          values: dict | None = None, parameter_set: str | None = None,
+                          backend: str = "c", dt: float | None = None) -> dict:
         """Full finite-time Lyapunov spectrum and a CSV of cumulative estimates."""
+        if backend == "rust":
+            if tolerance != 1e-9:
+                raise ToolError("Rust uses fixed-step tangent RK4; choose dt for its step size")
+            return self.scientific_report(model, "lyapunov_spectrum", dict(duration=duration,
+                                          interval=interval, transient=transient, dt=dt), values, parameter_set)
+        if dt is not None or backend != "c":
+            raise ToolError("Use backend='rust' for a fixed Lyapunov time step")
         entry, notes = self._entry(model)
         with self._using(entry, values, parameter_set):
             tab = entry.model.lyapunov_spectrum(duration, transient=transient,

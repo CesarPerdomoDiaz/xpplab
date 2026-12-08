@@ -40,9 +40,16 @@ uint64_t xpr_prepare(uint64_t model);
 /* Options are UTF-8 NUL-separated flag/value tokens, <=32 KiB. Operation
    IDs: 1 RHS, 2 integrate, 3 equilibrium, 4 linearization, 5 equilibrium
    branch report, 6 automatic and finite-difference Jacobians, 7 periodic orbit
-   shooting and Floquet multipliers, 8 periodic-orbit continuation. */
+   shooting and Floquet multipliers, 8 periodic-orbit continuation, 9 structured
+   science. OR resource mode with 256 when creating a model to prepare its register RHS evaluator.
+   The immutable handle and configured/forked experiments reuse that plan.
+   Operation 9 accepts --analysis spectrum|phase-response|phase-interaction|
+   phase-drift|hopf|hopf-orbit|mimo|section|periodic-multiple|periodic-collocation|
+   periodic-double|periodic-restart followed by the same options as the named CLI command.
+   Block 0 contains the full JSON report, block 1 its primary coordinate, block 2 the
+   remaining primary numerical columns in row-major order, block 4 the column names. */
 int32_t xpr_call(uint64_t request, uint32_t operation, const uint8_t *options, size_t length);
-/* Signals cancellation for integration and periodic operations (2, 7, 8).
+/* Signals cancellation for integration and scientific operations (2, 7, 8, 9).
    Their prepared tickets may be pre-cancelled. */
 int32_t xpr_cancel(uint64_t request);
 /* 0 success, 1 valid partial trajectory, -1 diagnostic, -2 stale/wrong/pending. */

@@ -360,17 +360,33 @@ def create_server(session: Optional[Session] = None):
                     length=length, window=window)
 
     @tool
+    def scientific_report(
+            model: ModelArg,
+            operation: Annotated[Literal["lyapunov_spectrum", "phase_response", "phase_interaction",
+                "phase_drift", "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
+                "periodic_multiple", "periodic_collocation"], Field(description="Numerical operation to run on the persistent Rust model.")],
+            options: Annotated[Optional[Dict[str, Any]], Field(description=(
+                "Named Python method arguments. For example {duration:10,interval:1} for lyapunov_spectrum, "
+                "{period:6.28,segments:4} for periodic_multiple, or {inputs:['u'],outputs:['x'],omega:[0,1]} for mimo_response."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None) -> str:
+        """Compute a scientific result, save its JSON, and return a reproducible Python call."""
+        return call("scientific_report", model=model, operation=operation, options=options,
+                    values=values, parameter_set=parameter_set)
+
+    @tool
     def lyapunov_spectrum(
             model: ModelArg,
             duration: Annotated[float, Field(description="Measurement length in model time units or whole map iterates.")] = 100,
             transient: Annotated[float, Field(description="Unmeasured initial duration for the orbit and tangent frame.")] = 20,
             interval: Annotated[float, Field(description="Maximum interval between QR orthogonalizations.")] = 1,
             tolerance: Annotated[float, Field(description="Absolute and relative flow integration tolerance.")] = 1e-9,
-            values: Values = None, parameter_set: ParameterSet = None) -> str:
+            values: Values = None, parameter_set: ParameterSet = None, backend: Backend = "c",
+            dt: Annotated[Optional[float], Field(description="Maximum fixed RK4 step for Rust tangent integration.")] = None) -> str:
         """Full finite-time QR spectrum for a smooth deterministic model from its initial
         conditions. Compare longer measurement durations; maps use whole iterations."""
         return call("lyapunov_spectrum", model=model, duration=duration, transient=transient,
-                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set)
+                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set,
+                    backend=backend, dt=dt)
 
     @tool
     def lyapunov(model: ModelArg, values: Values = None,

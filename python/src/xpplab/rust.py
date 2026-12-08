@@ -13,6 +13,8 @@ import threading
 import numpy as np
 
 from . import _engine as E
+from ._rust_phase import RustPhaseMixin
+from ._rust_session import RustSessionMixin
 from .model import Equilibrium, Trajectory, _NamedValues
 
 
@@ -50,6 +52,24 @@ def _executable(explicit):
     return candidate.resolve()
 
 
+_STRUCTURED_SCIENCE = frozenset({
+    "spectrum", "phase-response", "phase-interaction", "phase-drift", "hopf", "hopf-orbit",
+    "section", "mimo", "periodic-multiple", "periodic-collocation", "periodic-double", "periodic-restart",
+})
+
+
+def _numbers(values):
+    return ",".join(repr(_finite(v)) for v in values)
+
+
+def _matrix(values):
+    return ";".join(_numbers(row) for row in values)
+
+
+def _grid(period, grid, tol):
+    return ["--period", repr(_finite(period)), "--grid", str(grid), "--tol", repr(_finite(tol))]
+
+
 def _finite(value):
     number = float(value)
     if not math.isfinite(number):
@@ -68,7 +88,7 @@ def _diagnostic(stderr):
     return {}
 
 
-class RustModel:
+class RustModel(RustPhaseMixin, RustSessionMixin):
     """Owned snapshot of a deterministic XPPAUT source for the Rust backend.
 
     Set values through parameters, ics or set(). run() returns the package's
@@ -83,17 +103,17 @@ class RustModel:
                 "discrete": "discrete", "map": "discrete", "bs32": "bs32", "dopri5": "dopri5"}
     _fields = ("total", "dt", "t0", "nout", "trans", "bound", "maxstor")
 
-    def __init__(self, path, *, transport=None, rust_library=None, rust_executable=None, resources=None, resource_dir=None):
+    def __init__(self, path, *, transport=None, rust_library=None, rust_executable=None, resources=None, resource_dir=None, evaluator="stack"):
         self.path = Path(path).resolve()
         with self.path.open("rb") as stream:
             source = stream.read(65537)
         if len(source) > 65536:
             raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
-        self._start(source, transport, rust_library, rust_executable, resources, resource_dir)
+        self._start(source, transport, rust_library, rust_executable, resources, resource_dir, evaluator=evaluator)
 
     @classmethod
     def from_text(cls, text, name="model.ode", *, transport=None, rust_library=None, rust_executable=None,
-                  resources=None, resource_dir=None):
+                  resources=None, resource_dir=None, evaluator="stack"):
         if not name or Path(name).name != name or name in (".", ".."):
             raise ValueError("the model name must be a file name")
         raw = text.encode("utf-8")
@@ -101,11 +121,14 @@ class RustModel:
             raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
         self = cls.__new__(cls)
         self.path = Path(name)
-        self._start(raw, transport, rust_library, rust_executable, resources, resource_dir)
+        self._start(raw, transport, rust_library, rust_executable, resources, resource_dir, evaluator=evaluator)
         self.path = self._source
         return self
 
-    def _start(self, source, transport, library, executable, resources, resource_dir, compiled=None):
+    def _start(self, source, transport, library, executable, resources, resource_dir, compiled=None, evaluator="stack"):
+        if evaluator not in {"stack", "register"}:
+            raise ValueError("evaluator must be stack or register")
+        self.evaluator = evaluator
         self.transport = transport if transport is not None else ("cli" if executable else "native")
         if self.transport not in ("native", "cli"):
             raise ValueError("Rust transport must be 'native' or 'cli'")
@@ -129,7 +152,7 @@ class RustModel:
             self._source.write_bytes(source)
             if self.transport == "native":
                 from ._rust_native import Native
-                self._native = compiled.retain() if compiled is not None else Native(source, library, resources, resource_dir)
+                self._native = compiled.retain() if compiled is not None else Native(source, library, resources, resource_dir, evaluator)
                 info = self._native.info
             else:
                 info = self._json("inspect", [], E.ERR_LOAD)
@@ -170,7 +193,7 @@ class RustModel:
             child = type(self).__new__(type(self))
             child.path = self.path
             child._start(self._source.read_bytes(), self.transport, None,
-                         getattr(self, "_exe", None), None, None, self._native)
+                         getattr(self, "_exe", None), None, None, self._native, self.evaluator)
             if self.path == self._source:
                 child.path = child._source
             child._parameters = self._parameters.copy()
@@ -204,7 +227,8 @@ class RustModel:
             raise E.EngineError("Rust model is closed", E.ERR_STATE)
 
     def _json(self, command, args, code):
-        periodic = command in ("periodic", "periodic-branch")
+        structured = command in _STRUCTURED_SCIENCE
+        periodic = structured or command in ("periodic", "periodic-branch")
         if self._native is not None:
             handle = self._native.prepare()
             try:
@@ -213,7 +237,10 @@ class RustModel:
                 if periodic:
                     with self._request_lock:
                         self._cancel = handle
-                info = self._native.call(handle, operations[command], args, code)
+                if structured:
+                    info = self._native.call(handle, 9, ["--analysis", command, *args], code)
+                else:
+                    info = self._native.call(handle, operations[command], args, code)
                 if command == "rhs":
                     info["rhs"] = self._native.array(handle, 1, (len(self.variables),))
                 return info
@@ -222,6 +249,8 @@ class RustModel:
                     if periodic:
                         self._cancel = None
                     self._native.lib.xpr_release(handle)
+        if self.evaluator == "register" and (structured or command == "rhs"):
+            args = [*args, "--evaluator", self.evaluator]
         cancel = Path(self._folder.name) / "periodic.cancel"
         if periodic:
             with self._request_lock:
@@ -235,6 +264,10 @@ class RustModel:
                 with self._request_lock:
                     self._cancel = None
                     cancel.unlink(missing_ok=True)
+        if result.returncode and structured and result.stdout:
+            partial = json.loads(result.stdout)
+            if partial.get("termination") in {"not_converged", "cancelled", "numerical_failure", "step_limit", "work_limit"}:
+                return partial
         if result.returncode:
             diagnostic = _diagnostic(result.stderr)
             raise E.EngineError(diagnostic.get("error") or result.stderr.decode("utf-8", "replace"), code)
@@ -452,6 +485,93 @@ class RustModel:
             "--vary", parameter, "--period", repr(_finite(period)), "--ds", repr(_finite(ds)),
             "--steps", str(points), "--grid", str(grid), "--tol", repr(_finite(tol))], at)
 
+    def scientific_report(self, operation, options, *, at=None):
+        """Replay the named scientific operation using its exact serialized option values."""
+        if operation not in _STRUCTURED_SCIENCE:
+            raise ValueError(f"Unknown Rust scientific operation {operation!r}")
+        arguments = []
+        for name, value in options.items():
+            if not isinstance(name, str) or not name.startswith("--") or "\0" in str(value) or "\0" in name:
+                raise ValueError("Invalid scientific option")
+            arguments.extend([name, str(value)])
+        return self._science(operation, arguments, at)
+
+    def lyapunov_spectrum(self, duration, interval=1, *, dt=None, transient=0, at=None):
+        """Measure the finite-time Lyapunov spectrum by tangent integration and QR."""
+        options = ["--duration", repr(_finite(duration)), "--interval", repr(_finite(interval)),
+                   "--transient", repr(_finite(transient))]
+        if dt is not None:
+            options += ["--dt", repr(_finite(dt))]
+        return self._science("spectrum", options, at)
+
+    def phase_response(self, period, *, grid=256, tol=1e-9, at=None):
+        """Compute the phase-fixed orbit and its normalized discrete adjoint."""
+        return self._science("phase-response", _grid(period, grid, tol), at)
+
+    def phase_interaction(self, period, matrix, *, grid=256, tol=1e-9, lags=64,
+                          strength=1.0, detuning=0.0, at=None):
+        """Average a diffusive coupling matrix and classify relative-phase locks."""
+        return self._science("phase-interaction", [*_grid(period, grid, tol), "--matrix",
+                             _matrix(matrix), "--lags", str(lags), "--strength",
+                             repr(_finite(strength)), "--detuning", repr(_finite(detuning))], at)
+
+    def phase_drift(self, h_odd, period, *, strength=1.0, detuning=0.0, initial=0.0, times=()):
+        """Resolve locks of a sampled odd interaction and optionally integrate its drift in cycles."""
+        options = ["--odd", _numbers(h_odd), "--period", repr(_finite(period)), "--strength",
+                   repr(_finite(strength)), "--detuning", repr(_finite(detuning)), "--phase",
+                   repr(_finite(initial))]
+        times = _numbers(times)
+        if times:
+            options.extend(["--times", times])
+        return self._science("phase-drift", options)
+
+    def hopf_criticality(self, parameter, *, at=None):
+        """Return the first Lyapunov coefficient and crossing diagnostics at an equilibrium."""
+        return self._science("hopf", ["--vary", parameter], at)
+
+    def hopf_orbit(self, parameter, amplitude, *, grid=256, tol=1e-9, at=None):
+        """Initialize a periodic orbit from a resolved simple Hopf point."""
+        return self._science("hopf-orbit", ["--vary", parameter, "--amplitude", repr(_finite(amplitude)),
+                             "--grid", str(grid), "--tol", repr(_finite(tol))], at)
+
+    def poincare_section(self, axis, level=0, *, direction="rising", dt=None, total=None, at=None):
+        """Return linearly interpolated crossings of the stored observation grid."""
+        options = ["--axis", axis, "--level", repr(_finite(level)), "--direction", direction]
+        for key, value in (("--dt", dt), ("--total", total)):
+            if value is not None:
+                options.extend([key, repr(_finite(value))])
+        return self._science("section", options, at)
+
+    def mimo_response(self, inputs, outputs, *, omega=(), at=None):
+        """Linearize at the current operating point and sample the complex transfer matrix."""
+        options = ["--inputs", ",".join(inputs), "--outputs", ",".join(outputs)]
+        omega = _numbers(omega)
+        if omega:
+            options.extend(["--omega", omega])
+        return self._science("mimo", options, at)
+
+    def switch_period_doubling(self, parameter, period, amplitude, *, at=None, grid=512, tol=1e-9):
+        """Switch a resolved period-doubling point onto its doubled-period orbit."""
+        return self._science("periodic-double", [*_grid(period, grid, tol), "--vary", parameter,
+                            "--amplitude", repr(_finite(amplitude))], at)
+
+    def periodic_multiple(self, period, *, segments=4, nodes=None, grid=256, tol=1e-9,
+                          iterations=12, at=None):
+        """Match independent shooting nodes with a block-cyclic Newton correction."""
+        options = [*_grid(period, grid, tol), "--segments", str(segments), "--iterations", str(iterations)]
+        if nodes is not None:
+            options.extend(["--nodes", _matrix(nodes)])
+        return self._science("periodic-multiple", options, at)
+
+    def periodic_collocation(self, period, *, segments=16, refinements=1, nodes=None,
+                             grid=256, tol=1e-9, iterations=12, at=None):
+        """Correct the collocation polynomial and report defects and mesh refinements."""
+        options = [*_grid(period, grid, tol), "--segments", str(segments), "--iterations",
+                   str(iterations), "--refinements", str(refinements)]
+        if nodes is not None:
+            options.extend(["--nodes", _matrix(nodes)])
+        return self._science("periodic-collocation", options, at)
+
     def jacobian_report(self, at=None, *, time=None):
         """Evaluate automatic and independently differenced derivatives in physical coordinates."""
         options = [] if time is None else ["--time", repr(_finite(time))]
@@ -478,6 +598,8 @@ class RustModel:
                 raise ValueError("Rust TOL and DTMIN overrides require qualrk")
             self.set(**values)
             args = self._args(self._initial)
+            if self.transport == "cli" and self.evaluator == "register":
+                args.extend(["--evaluator", self.evaluator])
             if event_mode is not None:
                 args += ["--event-mode", event_mode]
             if storage is not None:

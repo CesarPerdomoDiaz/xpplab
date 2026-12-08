@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 mod dynamics;
+mod doubling;
+mod session;
 mod linear;
 
 pub struct Report {
@@ -112,6 +114,8 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--nodes",
             "--refinements",
         ],
+        "periodic-double" => &["--vary","--period","--amplitude","--grid","--tol"],
+        "periodic-restart" => &["--vary","--period","--ds","--steps","--grid","--tol","--entry","--value","--anchor","--normal","--tangent","--next-step"],
         "spectrum" => &["--duration", "--interval", "--dt", "--transient"],
         "phase-response" => &["--period", "--grid", "--tol"],
         "phase-interaction" => &[
@@ -139,7 +143,7 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
     })
 }
 pub fn supports(operation: &str) -> bool {
-    allowed(operation).is_some() && !operation.starts_with("periodic-")
+    allowed(operation).is_some() && !matches!(operation,"periodic-multiple"|"periodic-collocation")
 }
 pub fn compute(
     exp: &mut Experiment,
@@ -157,6 +161,7 @@ pub fn compute(
             )));
         }
     }
+    if op=="periodic-restart" {return session::compute(exp,hash,&opts,cancel);}
     if matches!(op, "periodic-multiple" | "periodic-collocation") {
         return dynamics::mesh(exp, hash, op, &opts, cancel);
     }
@@ -190,6 +195,7 @@ pub fn compute(
         numbers(exp.initial_values())
     );
     let mut report = match op {
+        "periodic-double" => doubling::compute(exp,&opts,cancel)?,
         "spectrum" => dynamics::spectrum(exp, &opts, cancel)?,
         "phase-response" | "phase-interaction" => {
             dynamics::phase(exp, &opts, op == "phase-interaction", cancel)?

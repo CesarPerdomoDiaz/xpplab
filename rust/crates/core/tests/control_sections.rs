@@ -30,6 +30,14 @@ fn combined_channels_can_reach_and_observe_independent_modes() {
 }
 
 #[test]
+fn finite_large_actuators_preserve_the_rank_of_a_shared_input() {
+    let mut study = exp("par u=0\nx'=1.4e308*u\ny'=1.4e308*u\ndone");
+    let system = linearize_mimo(&mut study, &["u"], &["x", "y"]).unwrap();
+    assert_eq!(system.controllability_rank, 1);
+    assert_eq!(system.observability_rank, 2);
+}
+
+#[test]
 fn isolated_exact_crossing_and_grazing_are_distinguished() {
     let token = AtomicBool::new(false);
     let tangent = exp("x'=2*(t-1)\ninit x=1\n@ dt=.5,total=2\ndone");

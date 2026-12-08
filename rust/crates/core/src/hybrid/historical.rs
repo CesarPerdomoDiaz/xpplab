@@ -28,6 +28,11 @@ impl Experiment {
         cancel: &AtomicBool,
     ) -> Result<HybridRun, Error> {
         self.validate_settings(s)?;
+        if !(s.t0 + s.total).is_finite() {
+            return Err(Error::new(
+                "historical event endpoint exceeds the time range",
+            ));
+        }
         let model = self.model();
         let summaries = crate::expression::summaries(&model.functions).map_err(|(_, e)| e)?;
         if model.events.iter().any(|e| {
@@ -126,6 +131,10 @@ impl Experiment {
                     }
                     left.copy_from_slice(&y);
                     let start = t;
+                    let end = start + dt;
+                    if !end.is_finite() || end <= start {
+                        return Err(Error::new("historical event time cannot advance"));
+                    }
                     self.advance(
                         Method::Rk4,
                         start,
@@ -134,7 +143,7 @@ impl Experiment {
                         &mut work,
                         &mut run.outcome.trajectory.rhs_evaluations,
                     )?;
-                    t = start + dt;
+                    t = end;
                     let mut fraction = 2.0_f64;
                     for (i, e) in events.iter().enumerate() {
                         let f0 = previous[i];
@@ -197,6 +206,7 @@ impl Experiment {
                                 before,
                                 after: y.clone(),
                             });
+                            run.outcome.solver_time = t;
                         }
                         pending = 0;
                         for (i, e) in events.iter().enumerate() {
@@ -223,6 +233,9 @@ impl Experiment {
                     // This is the original driver formula, including after
                     // a second split in the same nominal time step.
                     dt = (1. - fraction) * s.dt;
+                    if dt == 0. {
+                        break;
+                    }
                 }
                 run.outcome.solver_time = t;
                 run.outcome.trajectory.steps = step;

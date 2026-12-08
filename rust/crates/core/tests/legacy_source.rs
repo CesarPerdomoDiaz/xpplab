@@ -1,5 +1,5 @@
 use std::sync::{atomic::AtomicBool, Arc};
-use xpplab_core::{Experiment, Method, Model};
+use xpplab_core::{Experiment, Method, Model, Termination};
 
 #[test]
 fn interactive_sets_notes_and_output_aliases_preserve_numeric_state() {
@@ -56,4 +56,34 @@ fn historical_events_reproduce_first_step_and_refuse_unqualified_guards() {
             .source_hybrid_xppaut8(m.settings(), &AtomicBool::new(false))
             .is_err());
     }
+}
+
+#[test]
+fn historical_time_failure_preserves_the_last_committed_time() {
+    let model = Arc::new(
+        Model::parse("x'=if(x>100)then(exp(x))else(1)\nglobal 1 x-.5 {x=1000}\ndone").unwrap(),
+    );
+    let study = Experiment::new(model.clone());
+    let cancel = AtomicBool::new(false);
+    let mut s = model.settings();
+    s.dt = 1.;
+    s.total = 1.;
+    let run = study.source_hybrid_xppaut8(s, &cancel).unwrap();
+    assert_eq!(run.outcome.termination, Termination::NumericalFailure);
+    assert_eq!(run.hits.len(), 1);
+    assert_eq!(run.outcome.solver_time, run.hits[0].time);
+    assert_eq!(run.outcome.trajectory.times, [0.]);
+
+    s.t0 = 1e16;
+    s.dt = 0.25;
+    s.total = 4.;
+    let run = study.source_hybrid_xppaut8(s, &cancel).unwrap();
+    assert_eq!(run.outcome.termination, Termination::NumericalFailure);
+    assert_eq!(run.outcome.trajectory.times, [s.t0]);
+    assert_eq!(run.outcome.trajectory.rhs_evaluations, 0);
+
+    s.t0 = f64::MAX;
+    s.total = f64::MAX;
+    s.dt = f64::MAX;
+    assert!(study.source_hybrid_xppaut8(s, &cancel).is_err());
 }

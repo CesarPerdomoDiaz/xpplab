@@ -37,6 +37,15 @@ fn krylov(a: &[Vec<f64>], start: &[f64]) -> Result<Matrix, Error> {
 // Twice-reorthogonalized column-pivoted Gram–Schmidt. The threshold is
 // relative to the largest column of the entire matrix, before any elimination.
 fn rank(mut cols: Matrix) -> usize {
+    // Scale all columns together before computing norms. Finite coordinates
+    // can otherwise have a Euclidean norm above the largest finite f64.
+    let largest = cols.iter().flatten().map(|x| x.abs()).fold(0., f64::max);
+    if largest == 0. {
+        return 0;
+    }
+    for x in cols.iter_mut().flatten() {
+        *x /= largest;
+    }
     let norm = |x: &[f64]| x.iter().fold(0.0_f64, |acc, &v| acc.hypot(v));
     let scale = cols.iter().map(|v| norm(v)).fold(0., f64::max);
     let limit = cols.len().min(cols[0].len());

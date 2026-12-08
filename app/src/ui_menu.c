@@ -94,8 +94,8 @@ void ui_menu_bar(App *a) {
     }
     draw_menu(a, "Run");
     if (igBeginMenu("Scientific analysis with Rust", a->model_ok)) {
-      static const char *const names[]={"Lyapunov spectrum","Periodic adjoint","Multiple shooting","Periodic collocation","Poincaré section","Hopf criticality","MIMO frequency response"};
-      static const char *const operations[]={"spectrum","phase-response","periodic-multiple","periodic-collocation","section","hopf","mimo"};
+      static const char *const names[]={"Lyapunov spectrum","Periodic adjoint","Multiple shooting","Periodic collocation","Poincaré section","Hopf criticality","MIMO frequency response","Two-point boundary shooting"};
+      static const char *const operations[]={"spectrum","phase-response","periodic-multiple","periodic-collocation","section","hopf","mimo","bvp"};
       for (size_t i=0;i<SDL_arraysize(names);i++) if (igMenuItem_Bool(names[i],NULL,false,true)) {
         char command[96];snprintf(command,sizeof command,"rust science-current %s",operations[i]);app_command(a,command);
       }

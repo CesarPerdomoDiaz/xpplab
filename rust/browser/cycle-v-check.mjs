@@ -52,6 +52,10 @@ export async function checkCycleV(page) {
     await page.locator("#run").click();
     await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("8000"));
     assert.equal(await page.locator("#result").isVisible(),false);
+    await page.locator("#source").fill("x'=v\nv'=0\nbndry x-2\nbndry x'-5\ninit x=0,v=0\n@ dt=.1,total=1\ndone");
+    const boundary=await run("bvp");
+    assert.equal(boundary.science.status,"converged");
+    assert.ok(Math.abs(boundary.science.states[0][1]-3)<1e-8);
     await page.locator("#analysis").selectOption("trajectory");
     await page.locator("#source").fill("u(t)=1+int{u}\ninit u=1\n@ dt=.125,total=1\ndone");
     await page.locator("#method").selectOption("volterra");
@@ -62,7 +66,7 @@ export async function checkCycleV(page) {
     const integral=await page.locator("#experiment").evaluate(a=>fetch(a.href).then(r=>r.json()));
     assert.equal(integral.effectiveMethod,"volterra");
     assert.ok(Math.abs(integral.observations.values.at(-1)[1]-(1.0625/.9375)**8)<1e-10);
-    return {volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
+    return {boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
         normalizationError:adjoint.science.normalization_error,locks:drift.science.locks,
         statisticRows:statistics.science.observations, studyTrials:study.science.trials.length, phaseCurves:isochrons.science.curves.length, frequencySamples:mimo.science.frequency_response.length,lambda:spectrum.science.rows.at(-1).rates};
 }

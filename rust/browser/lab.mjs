@@ -136,6 +136,7 @@ form.addEventListener("input", () => {
     finish("Ready.");
 });
 const descriptors = {
+    end:["Right endpoint","1"],
     method:["Mesh method","collocation"],ds:["Arclength step","0.05"],
     kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
     x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
@@ -152,6 +153,7 @@ const descriptors = {
     nodes:["Seed nodes (optional)",""]
 };
 const fields = {
+    bvp:["end","grid","tol"],
     "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],

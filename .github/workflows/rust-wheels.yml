@@ -136,6 +136,14 @@ jobs:
         name: Render model edits, time series, phase plane and zoom on the virtual display
         run: xvfb-run -a build/gui-prototype-target/release/xpplab-plot-prototype --model rust/qualification/gui/oscillator.ode --check-editor-ui build/gui-render
         timeout-minutes: 3
+      - if: runner.os == 'Linux'
+        name: Switch independent documents in the extracted standalone application
+        run: |
+          python -m zipfile -e "$(find build/gui-artifacts -name '*.zip' -print -quit)" build/installed-gui
+          chmod +x build/installed-gui/xpplab-rust
+          xvfb-run -a build/installed-gui/xpplab-rust --model build/installed-gui/limit-cycle.ode --check-project-ui build/gui-project-ui
+          test -s build/gui-project-ui/tabs.ppm
+        timeout-minutes: 3
       - uses: actions/upload-artifact@v7
         with:
           name: experimental-rust-native-desktop-${{ runner.os }}-${{ runner.arch }}

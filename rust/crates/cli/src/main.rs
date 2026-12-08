@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 mod adaptive;
-mod bvp;
 mod delay_checkpoint;
 mod editor;
 mod periodic_mesh;
@@ -450,9 +449,6 @@ fn execute() -> CliResult<bool> {
     }
     if cmd == "delay-checkpoint" {
         return delay_checkpoint::execute(raw);
-    }
-    if cmd == "bvp" {
-        return bvp::execute(raw);
     }
     if xpplab_core::scientific_report::supports(&cmd) {
         return reports::execute(&cmd, raw);

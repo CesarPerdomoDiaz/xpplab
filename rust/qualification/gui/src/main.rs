@@ -162,18 +162,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("provide an output directory for the startup check")?,
             );
         }
-        return model_app::launch(launch.into_iter(), started);
+        return model_app::launch(launch.into_iter());
     }
     if first.as_deref().is_some_and(|p| {
         std::path::Path::new(p)
             .extension()
             .is_some_and(|v| v.eq_ignore_ascii_case("ode"))
     }) {
-        return model_app::launch(args, started);
+        return model_app::launch(args);
     }
     if first.as_deref() == Some("--model") {
         args.next();
-        return model_app::launch(args, started);
+        return model_app::launch(args);
     }
     let path = args
         .next()

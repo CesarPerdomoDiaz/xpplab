@@ -1176,7 +1176,7 @@ class Session:
     def scientific_report(self, model: str, operation: str, options: dict | None = None,
                           values: dict | None = None, parameter_set: str | None = None) -> dict:
         """Run a named Rust analysis and save its source-identified report and replay."""
-        methods = {"lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
+        methods = {"bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
                    "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
                    "periodic_multiple", "periodic_collocation", "switch_period_doubling",
                    "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
@@ -1510,9 +1510,11 @@ class Session:
 
     @_guarded
     def bvp(self, model: str, values: dict | None = None,
-            parameter_set: str | None = None) -> dict:
+            parameter_set: str | None = None, backend: str = "c") -> dict:
         """Solve the model's boundary-value problem (shooting)."""
-        entry, notes = self._entry(model)
+        if backend == "rust":
+            return self.scientific_report(model,"bvp_report",{},values,parameter_set)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
         with self._using(entry, values, parameter_set):
             try:

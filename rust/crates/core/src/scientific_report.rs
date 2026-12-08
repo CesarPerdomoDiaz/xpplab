@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 mod amplitude;
+mod boundary;
 mod doubling;
 mod dynamics;
 mod linear;
@@ -118,6 +119,7 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--nodes",
             "--refinements",
         ],
+        "bvp" => &["--t0", "--end", "--grid", "--tol", "--iterations"],
         "periodic-double" => &["--vary", "--period", "--amplitude", "--grid", "--tol"],
         "periodic-restart" => &[
             "--vary",
@@ -227,6 +229,9 @@ pub fn compute(
                 "unknown or repeated scientific option {k}"
             )));
         }
+    }
+    if op == "bvp" {
+        return boundary::compute(exp, hash, &opts, cancel);
     }
     if op == "periodic-restart" {
         return session::compute(exp, hash, &opts, cancel);

@@ -19,9 +19,11 @@ struct Job {
     started: Instant,
 }
 
+mod tabs;
 struct Lab {
+    view_id: u64,
+    saved_revision: u64,
     path: String,
-    input_path: String,
     fingerprint: String,
     document: xpplab_core::source::SourceDocument,
     compiled_revision: u64,
@@ -52,10 +54,9 @@ struct Lab {
     check_editor: bool,
     trials: usize,
     durations: Vec<f64>,
-    started: Instant,
 }
 
-fn load(path: &Path, started: Instant) -> Result<Lab, String> {
+fn load(path: &Path) -> Result<Lab, String> {
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     let mut source = String::new();
     File::open(&path)
@@ -75,8 +76,12 @@ fn load(path: &Path, started: Instant) -> Result<Lab, String> {
         )
         .collect::<Vec<_>>();
     Ok(Lab {
+        view_id: {
+            static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        },
+        saved_revision: 0,
         path: path.to_string_lossy().into(),
-        input_path: path.to_string_lossy().into(),
         fingerprint: source_fingerprint(source.as_bytes()),
         compiled_revision: 0,
         document: xpplab_core::source::SourceDocument::read(source.as_bytes())
@@ -108,7 +113,6 @@ fn load(path: &Path, started: Instant) -> Result<Lab, String> {
         check_editor: false,
         trials: 0,
         durations: Vec::new(),
-        started,
     })
 }
 
@@ -230,7 +234,7 @@ impl Lab {
         {
             Ok(r) => {
                 self.status = format!(
-                    "{:?} Â· {} rows Â· {} RHS evaluations Â· solver time {:.9}",
+                    "{:?} · {} rows · {} RHS evaluations · solver time {:.9}",
                     r.termination,
                     r.trajectory.times.len(),
                     r.trajectory.rhs_evaluations,
@@ -381,10 +385,12 @@ impl Lab {
         Ok(())
     }
 
-    fn save_draft(&self) -> Result<(), String> {
+    fn save_draft(&mut self) -> Result<(), String> {
         let mut file = File::create_new(&self.draft_path).map_err(|e| e.to_string())?;
         file.write_all(self.document.bytes())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        self.saved_revision = self.document.revision();
+        Ok(())
     }
 
     fn action(&mut self, result: Result<(), String>, success: &str) {
@@ -508,7 +514,7 @@ impl eframe::App for Lab {
             self.check(ctx, &dir);
         }
         let busy = self.job.is_some() || self.science.busy();
-        egui::SidePanel::left("controls")
+        egui::SidePanel::left(egui::Id::new(("controls", self.view_id)))
             .default_width(260.)
             .show(ctx, |ui| {
                 ui.heading("Rust experiment");
@@ -517,14 +523,7 @@ impl eframe::App for Lab {
                         ui.selectable_value(&mut self.analysis_view, false, "Simulation");
                         ui.selectable_value(&mut self.analysis_view, true, "Scientific analysis");
                     });
-                    ui.label("Model file");
-                    ui.text_edit_singleline(&mut self.input_path);
-                    if ui.button("Open model").clicked() {
-                        match load(Path::new(&self.input_path), self.started) {
-                            Ok(new) => *self = new,
-                            Err(e) => self.status = e,
-                        }
-                    }
+                    ui.label(&self.path);
                     egui::CollapsingHeader::new("Edit model source")
                         .default_open(self.check_editor)
                         .show(ui, |ui| {
@@ -684,7 +683,7 @@ impl eframe::App for Lab {
             });
         egui::CentralPanel::default().show(ctx, |ui| {
             if self.analysis_view {
-                self.science.inspect(ui);
+                self.science.inspect(ui, self.view_id);
                 return;
             }
             if let Some(r) = &self.result {
@@ -702,7 +701,7 @@ impl eframe::App for Lab {
                 }
                 for (id, x) in [("Time series", 0), ("Phase plane", self.phase_x)] {
                     ui.heading(id);
-                    Plot::new(id)
+                    Plot::new((id, self.view_id))
                         .height(205.)
                         .x_axis_label(&self.names[x])
                         .y_axis_label(&self.names[self.y])
@@ -730,16 +729,17 @@ impl eframe::App for Lab {
 
 pub fn launch(
     mut args: impl Iterator<Item = String>,
-    started: Instant,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let path = args
         .next()
         .ok_or("provide --model FILE.ode [--check-model OUTPUT_DIRECTORY]")?;
-    let mut lab = load(Path::new(&path), started)?;
+    let mut lab = load(Path::new(&path))?;
+    let mut project_check = None;
     if let Some(flag) = args.next() {
         if flag != "--check-model"
             && flag != "--check-science"
             && flag != "--check-editor"
+            && flag != "--check-project-ui"
             && flag != "--check-analysis-ui"
             && flag != "--check-analysis"
             && flag != "--check-editor-ui"
@@ -787,16 +787,20 @@ pub fn launch(
             return Ok(());
         }
         lab.check_editor = flag == "--check-editor-ui";
-        lab.check = Some(dir);
+        if flag == "--check-project-ui" {
+            project_check = Some(dir);
+        } else {
+            lab.check = Some(dir);
+        }
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([900., 650.]),
         ..Default::default()
     };
     eframe::run_native(
-        "XPP Lab Â· Rust native model experiment",
+        "XPP Lab · Rust native model experiment",
         options,
-        Box::new(move |_| Ok(Box::new(lab))),
+        Box::new(move |_| Ok(Box::new(tabs::Workspace::new(lab, project_check)))),
     )?;
     Ok(())
 }

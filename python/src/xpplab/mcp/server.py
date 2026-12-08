@@ -362,7 +362,7 @@ def create_server(session: Optional[Session] = None):
     @tool
     def scientific_report(
             model: ModelArg,
-            operation: Annotated[Literal["lyapunov_spectrum", "phase_response", "phase_interaction",
+            operation: Annotated[Literal["bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction",
                 "phase_drift", "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
                 "periodic_multiple", "periodic_collocation", "switch_period_doubling",
                 "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
@@ -538,12 +538,12 @@ def create_server(session: Optional[Session] = None):
 
     @tool
     def bvp(model: ModelArg, values: Values = None,
-            parameter_set: ParameterSet = None) -> str:
+            parameter_set: ParameterSet = None, backend: Backend = "c") -> str:
         """Solve the model's boundary-value problem (its bndry statements) by
         XPPAUT's shooting method over [t0, t0+total], from the initial
         conditions as the first guess. Returns the initial conditions that
         solve it and the CSV of the solution."""
-        return call("bvp", model=model, values=values, parameter_set=parameter_set)
+        return call("bvp", model=model, values=values, parameter_set=parameter_set, backend=backend)
 
     # -- control design ------------------------------------------------------------------
 

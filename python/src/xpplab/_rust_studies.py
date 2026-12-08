@@ -11,6 +11,42 @@ def _controls(steps, dt):
 
 
 class RustStudiesMixin:
+    def bvp_report(self, *, end=None, grid=None, tolerance=1e-8, max_iterations=16, at=None):
+        """Shoot between physical endpoints using every boundary condition in the source."""
+        from .rust import _finite
+        with self._lock:
+            start = self.get("t0")
+            dt = self.get("dt")
+            if end is None:
+                end = start + (self.get("total") if dt > 0 else -self.get("total"))
+            if dt == 0:
+                raise ValueError("the boundary observation step must be nonzero")
+            if grid is None:
+                grid = max(1, int(abs((_finite(end)-start)/dt) + 0.5))
+            return self._science("bvp", ["--t0", repr(start), "--end", repr(_finite(end)),
+                                "--grid", str(grid), "--tol", repr(_finite(tolerance)),
+                                "--iterations", str(max_iterations)], at)
+
+    def bvp(self, *, max_iterations=0, tolerance=0.0, epsilon=0.0):
+        """Solve the boundary problem, update converged initial states and return its trajectory."""
+        from . import _engine as E
+        from .model import Trajectory
+        import numpy as np
+        if epsilon:
+            raise ValueError("Rust shooting selects its finite-difference increment internally")
+        with self._lock:
+            report = self.bvp_report(max_iterations=max_iterations or 16, tolerance=tolerance or 1e-8)
+            if report["termination"] != "completed":
+                error = E.EngineError(report.get("message") or report["termination"], E.ERR_NUMERIC)
+                error.diagnostics = report
+                raise error
+            data = {"T": np.asarray(report["times"], dtype=float)}
+            data.update(zip(self.variables, np.asarray(report["states"], dtype=float).T))
+            self.set(**dict(zip(self.variables, report["states"][0])))
+            diagnostics = dict(report, event=0, status=report["termination"], shooting_status=report["status"])
+            self._last = Trajectory(data, diagnostics=diagnostics)
+            return self._last
+
     def trajectory_study(self, name, values, *, kind="parameter", steps=256, dt=None, at=None):
         """Integrate independent parameter or initial-condition trials from the same snapshot.
 

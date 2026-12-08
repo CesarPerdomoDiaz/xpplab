@@ -142,6 +142,9 @@ fn simulate(
         while let Some(key) = tokens.next() {
             args.push((key, tokens.next().ok_or("missing scientific option value")?));
         }
+        if operation == "bvp" && !args.iter().any(|(key, _)| *key == "--grid") {
+            return Err("select an explicit boundary grid with at most 1024 intervals".into());
+        }
         let value = |key: &str, default: f64| -> Result<f64, String> {
             args.iter()
                 .find(|(k, _)| *k == key)

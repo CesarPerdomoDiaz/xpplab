@@ -33,7 +33,7 @@ export function simulate(wasm, source, dt, steps, options = {}) {
         send(2, content, 16384);
         if (!wasm.xpplab_web_input(3, 0)) throw Error("Invalid local resource.");
     }
-    const advanced = new Set(["mesh-branch","study","convergence","statistics","phase-amplitude","isochrons","periodic-double","spectrum","phase-response","phase-interaction","phase-drift","hopf","hopf-orbit","section","mimo","periodic-multiple","periodic-collocation"]);
+    const advanced = new Set(["bvp","mesh-branch","study","convergence","statistics","phase-amplitude","isochrons","periodic-double","spectrum","phase-response","phase-interaction","phase-drift","hopf","hopf-orbit","section","mimo","periodic-multiple","periodic-collocation"]);
     const analysis = advanced.has(options.analysis) ? 5 : ({equilibrium:1, branch:2, periodic:3, "periodic-branch":4})[options.analysis] ?? 0;
     if (analysis === 2 || analysis === 4) send(0, options.vary, 10);
     if (analysis === 5) {

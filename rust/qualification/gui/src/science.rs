@@ -90,6 +90,11 @@ const OPERATIONS: &[(&str, &str, &[(&str, &str)])] = &[
         ],
     ),
     (
+        "Two-point boundary shooting",
+        "bvp",
+        &[("end", "1"), ("grid", "128"), ("tol", "1e-8")],
+    ),
+    (
         "Periodic adjoint",
         "phase-response",
         &[("period", "6.28"), ("grid", "256")],
@@ -316,7 +321,7 @@ impl Science {
         std::fs::write(&self.file, &report.json).map_err(|e| e.to_string())?;
         std::fs::write(&self.script, &self.replay).map_err(|e| e.to_string())
     }
-    pub fn inspect(&mut self, ui: &mut egui::Ui) {
+    pub fn inspect(&mut self, ui: &mut egui::Ui, view_id: u64) {
         let Some(r) = &self.result else {
             return;
         };
@@ -335,7 +340,7 @@ impl Science {
                         }
                     });
             }
-            Plot::new("scientific plot")
+            Plot::new(("scientific plot", view_id))
                 .height(280.)
                 .x_axis_label(&r.columns[self.x])
                 .y_axis_label(&r.columns[self.column])

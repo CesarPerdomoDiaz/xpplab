@@ -33,7 +33,7 @@ static struct {
 } r;
 
 static const char *const science_methods[] = {
-  "spectrum", "phase-response", "periodic-multiple", "periodic-collocation", "section", "hopf", "mimo"
+  "spectrum", "phase-response", "periodic-multiple", "periodic-collocation", "section", "hopf", "mimo", "bvp"
 };
 static bool busy(void) { return r.worker != NULL || rust_native_busy(); }
 
@@ -179,7 +179,11 @@ static void start_operation(App *a, unsigned operation) {
   }
   if (operation == 9) {
     argv[n++]="--analysis"; argv[n++]=science_methods[r.science];
-    if (r.science==0 || r.science==4) {
+    if (r.science==7) {
+      snprintf(number[0],sizeof number[0],"%.17g",r.t0);snprintf(number[1],sizeof number[1],"%.17g",r.t0+copysign(r.total,r.dt));
+      snprintf(number[2],sizeof number[2],"%d",r.grid);
+      argv[n++]="--t0";argv[n++]=number[0];argv[n++]="--end";argv[n++]=number[1];argv[n++]="--grid";argv[n++]=number[2];
+    } else if (r.science==0 || r.science==4) {
       snprintf(number[0],sizeof number[0],"%.17g",r.total);
       snprintf(number[1],sizeof number[1],"%.17g",r.dt);
       argv[n++]=r.science==0?"--duration":"--total"; argv[n++]=number[0];
@@ -318,6 +322,7 @@ static void replay(App *a) {
       }
       case 4: echo_line(a,"rust_report = rust_m.poincare_section(%s, total=%.17g, dt=%.17g)",echo_str(r.names[r.npar],name,sizeof name),r.total,r.dt); break;
       case 5: echo_line(a,"rust_report = rust_m.hopf_criticality(%s)",echo_str(r.names[r.vary],name,sizeof name)); break;
+      case 7: echo_line(a,"rust_m.set(t0=%.17g)",r.t0); echo_line(a,"rust_report = rust_m.bvp_report(end=%.17g, grid=%d)",r.t0+copysign(r.total,r.dt),r.grid); break;
       case 6: echo_line(a,"rust_report = rust_m.mimo_response([%s], [%s], omega=[0.1,1,10])",echo_str(r.names[r.vary],name,sizeof name),echo_str(r.names[r.npar],path,sizeof path)); break;
       }
     } else if (r.operation==7) echo_line(a, "rust_report = rust_m.periodic_orbit(%.17g, grid=%d)",r.period,r.grid);
@@ -447,7 +452,7 @@ void rust_experiment_command(App *a, char *rest) {
     if (busy() || (!r.open && !open_model(a))) return;
     for (size_t i=0;i<SDL_arraysize(science_methods);i++)
       if (!strcmp(rest+8,science_methods[i])) {r.science=(int)i;start_operation(a,9);return;}
-    report(a,"Choose spectrum, phase-response, periodic-multiple, periodic-collocation, section, hopf or mimo.");return;
+    report(a,"Choose spectrum, phase-response, periodic-multiple, periodic-collocation, section, hopf, mimo or bvp.");return;
   }
   if (!strcmp(rest,"evaluator register") || !strcmp(rest,"evaluator stack")) {
     if (busy() || (!r.open && !open_model(a))) return;

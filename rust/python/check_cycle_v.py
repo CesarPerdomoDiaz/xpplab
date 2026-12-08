@@ -53,6 +53,14 @@ def main():
                 assert child.run().diagnostics["evaluator"] == "register"
                 assert child.phase_response(6.28)["rhs_evaluator"] == "register"
                 assert child.source_sha256 == registers.source_sha256
+        for backend_transport in ("native","cli"):
+            with xs.Model.from_text("x'=v\nv'=0\nbndry x-2\nbndry x'-5\ninit x=0,v=0\n@ dt=.1,total=1\ndone",
+                                    backend="rust",transport=backend_transport) as bvp:
+                boundary=bvp.bvp_report(grid=32,tolerance=1e-9)
+                assert boundary["status"]=="converged" and abs(boundary["states"][0][1]-3)<1e-8
+                trajectory=bvp.bvp()
+                assert bvp.last_run() is trajectory
+                assert abs(trajectory["X"][-1]-5)<1e-7 and abs(bvp.get("v")-3)<1e-7
         named = "par rate=-.5\n"
         with xs.Model.from_text("#include rates.inc\nx'=rate*x\ninit x=1\ndone",
                                 backend="rust", resources={"rates.inc": named}) as resource:

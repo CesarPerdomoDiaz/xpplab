@@ -1,8 +1,89 @@
 # Development handover
 
-## Bilingual documentation and scientific checks, 13 December 2026
+## Learning and numerical integration, 13 December 2026
 
-Start from the review branch `agent/bilingual-science`. Its base is
+Review [#357](https://github.com/CesarPerdomoDiaz/xpplab/pull/357) on
+`agent/learning-cycle-v` for 0.4.0 or later. C is still the default.
+Main was `27cc3a89a09fef91790b1f419d1acbee2477e6bb` at review.
+The [#356](https://github.com/CesarPerdomoDiaz/xpplab/pull/356) head
+`fbab658c9e56385cdb7306c96a509dc14de6f22e` passed 30 checks. Its history
+contains #352–355. Merge `3c9cbf9` includes the
+[Cycle V](https://github.com/CesarPerdomoDiaz/xpplab/pull/346) head
+`f5762dc`. Review the combined history once. Do not separately reapply
+the component diffs. The [frozen candidate](https://github.com/CesarPerdomoDiaz/xpplab/pull/343),
+published packages and production deployment remain separate.
+
+### Reproduce the learning paths
+
+1. Follow the [Video Library](../videos.md) or [Videoteca](../learn/es/videoteca.md)
+   from the home page. The eleven topic headings and three experiments
+   are independent of publication. No video has been registered. Follow
+   the [catalogue instructions](https://github.com/CesarPerdomoDiaz/xpplab/blob/agent/learning-cycle-v/CONTRIBUTING.md)
+   after verifying a recording. The same study key supplies the guide,
+   model, notebook and lab. Keep external requests out of page load.
+2. Try a Lorenz search in each language, then switch languages at
+   `#study-lorenz` and in the simulation. The site has 15 paired routes.
+   The search workers filter the Material index by page path. Check worker
+   loading and suggestions on every theme upgrade. Continuation controls
+   and some engine diagnostics still use English.
+3. Use the [spruce budworm lesson](../learn/ecology.md) to compare 1.99,
+   2 and 2.01 at growth rate 0.5. The browser uses the physical field for
+   trajectories. The rescaled continuation polynomial is only for zeros
+   and their stability signs. Analytical thresholds are recorded below.
+4. The [rotating hoop](../learn/hoop.md) has positive, negative and exactly
+   symmetric starts. Compare all 4,097 samples with SciPy DOP853. Across
+   nine Rust CLI trials at spin 0.5, 1 and 2, the largest state discrepancy
+   was 5.93e-10 or less and the energy balance error was below 2.07e-10.
+   At the threshold the bead released at 0.1 still has angle 0.07461
+   at time 64. A finite-time endpoint alone does not classify the branch.
+
+### Qualification record and limits
+
+- At `b7b1ad6`, Linux passed 13 native and 1,463 Python tests, with 48
+  skips. All 187 original trajectories and ten expected empty cases
+  matched stock XPPAUT. No golden changes. Earlier browser runs exposed
+  a language-switch fragment discrepancy. Verify the final browser
+  run before merging, including the actual destination and target.
+- At `e561a7d`, the Linux Rust/C job ran all 160 Rust tests. The local
+  Windows MSVC build passed 153 with seven C-worker tests ignored
+  because the native worker and engine were absent. The hosted wheel
+  exercises `scientific_report`, six C `sweep_grid` trials, both replay
+  snippets and the identical Rust report in a single session. The
+  [Python workflow](../python/simulation.md) can reopen a study without
+  running code. External model resources still need separate retention.
+- The [AUTO stop query](../reference/auto-steady.md) in `d7ba90c` adds
+  API 31. The Python and desktop loaders still accept APIs 28–30. The
+  Rust worker accepts 30 and 31 and keeps its prior wire format. Test
+  step, parameter and norm stops, MX export and recovery after a guarded
+  abort. A whole run has one reason. Per-branch diagnostics, cancellation
+  with partial browser results and structured unsupported-operation errors
+  still need work.
+- [Rust parity](https://github.com/CesarPerdomoDiaz/xpplab/blob/agent/learning-cycle-v/rust/cycle-v.md)
+  records the fixed-count collocation comparison and the near-neutral
+  forced delay control. At equal resolution redistribution helped the
+  relaxation oscillator but slightly worsened prism geometry. At similar
+  evaluation counts the uniform clock had lower period error. Portable
+  checkpoints, changing mesh size, delayed daughter branches and general
+  codimension-two classification remain open.
+- Scalar scans keep unresolved jumps separate. A 32-cell pre-parsed
+  budworm search on local Windows Rust 1.100.1 took a median 37.61
+  microseconds over seven batches of 1,000 (34.19–43.83 ms per batch).
+  Finite samples cannot certify continuity or find every tangency.
+- Inspect [the current checks](https://github.com/CesarPerdomoDiaz/xpplab/pull/357/checks)
+  after each change. Python now reports skip reasons. On Linux at
+  `e561a7d`, the 48 skips comprised 24 desktop examples, seven batch
+  executable checks, 14 Rust source examples, two Rust restart transports
+  and the optional libSBML module. The separate desktop, experimental
+  wheels, Rust integration and SBML jobs cover these dependencies with
+  different suites. Do not count skips as passes. The MSYS2 job
+  lacks some optional dependencies. The Miri job requires an explicit
+  workflow dispatch. AddressSanitizer and the four Valgrind partitions
+  run separately. Use hosted graphical checks and leave the installed
+  desktop instance alone.
+
+## Earlier bilingual review before Cycle V, 13 December 2026
+
+The input branch was `agent/bilingual-science`. Its base was
 `27cc3a89a09fef91790b1f419d1acbee2477e6bb` on main, API 30. The
 four changes meet at `c9d00f0a445a6f6bb2bf0770d7db7a80bf6a65b2`.
 The combined exercise, installation guide and browser checks are in

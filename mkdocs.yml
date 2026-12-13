@@ -106,6 +106,7 @@ extra:
       Learn by example: Aprende con ejemplos
     pages:
       index.md: [learn/es/index.md, Inicio]
+      lab/index.md: [learn/es/laboratorio.md, Laboratorio de simulación]
       videos.md: [learn/es/videoteca.md, Videoteca]
       learn/lorenz.md: [learn/es/lorenz.md, Atractor de Lorenz]
       install.md: [learn/es/instalacion.md, Instalar XPP Lab]

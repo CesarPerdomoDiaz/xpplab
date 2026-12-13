@@ -11,23 +11,23 @@ Una población empieza en 1 y dispone de recursos para llegar a 3. En esta
 práctica probarás cómo cambia su crecimiento al variar las condiciones
 iniciales. Puedes hacerla desde el navegador.
 
-[Abrir la simulación](../../lab/index.md?lesson=first-model){ .md-button .md-button--primary }
+[Abrir la simulación](laboratorio.md?lesson=first-model){ .md-button .md-button--primary }
 [Descargar el modelo](../files/logistic.ode){ .md-button download="logistic.ode" }
 
 ## Lee la primera curva
 
-Al abrir el laboratorio se ejecuta el modelo **Logistic growth** con
+Al abrir el laboratorio se ejecuta el modelo **Crecimiento logístico** con
 `rate = 0.5`, `carrying = 3` y la población inicial `X = 1`. El mensaje
-**201 samples** indica que la simulación ha terminado. La población crece
+**201 muestras** indica que la simulación ha terminado. La población crece
 hacia 3. En el instante final, $t=2$, alcanza aproximadamente **1,73**.
-Con **Export CSV** puedes consultar el valor exacto que calculó el programa
+Con **Exportar CSV** puedes consultar el valor exacto que calculó el programa
 en la última fila.
 
 ## Cambia la tasa de crecimiento
 
-1. En el campo **rate**, introduce `1.25`. Para la población inicial **X at t=0**,
+1. En el campo **rate**, introduce `1.25`. Para la población inicial **X en t=0**,
    introduce `0.75`. Usa un punto decimal en estos campos.
-2. Pulsa **Run simulation**. Aunque la población parte de un valor menor,
+2. Pulsa **Simular**. Aunque la población parte de un valor menor,
    la nueva curva llega a **2,41** en el mismo intervalo.
 3. Contrasta el resultado con la solución de la ecuación logística.
    Para estos parámetros, $x(t)=3/(1+3e^{-1.25t})$.

@@ -40,9 +40,9 @@ disparo periódico, la de [ecología](ecologia.md) para explorar el colapso de u
 o la de [epidemiología](epidemias.md) para localizar una
 bifurcación transcrítica con AUTO.
 
-Los [laboratorios de simulación](../../lab/index.md) y
-[bifurcación](../../lab/continuation.md) tienen los controles en inglés.
-Las prácticas indican los nombres que verás en pantalla.
+Abre el [laboratorio de simulación](laboratorio.md) para probar los modelos
+en español. El [laboratorio de bifurcaciones](../../lab/continuation.md)
+conserva los controles en inglés.
 
 <!-- xpplab-videos -->
 

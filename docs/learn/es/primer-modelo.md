@@ -12,13 +12,13 @@ ecuación logística $\dot x=rx(1-x/K)$. Vas a escribir esa ecuación,
 modificar el modelo y comprobar cuánto coinciden sus resultados con la
 solución exacta.
 
-[Abrir en el navegador](../../lab/index.md?lesson=first-model){ .md-button .md-button--primary }
+[Abrir en el navegador](laboratorio.md?lesson=first-model){ .md-button .md-button--primary }
 [Descargar logistic.ode](../files/logistic.ode){ .md-button download="logistic.ode" }
 [Descargar el cuaderno](../../gallery/notebooks/first-model.ipynb){ .md-button download="first-model.ipynb" }
 
 En el navegador la población inicial vale 1. Lee la curva en $t=2$,
 cambia `rate` a `1.25` y la población inicial a `0.75`. Pulsa
-**Run simulation** y compara el último valor con la tabla de abajo.
+**Simular** y compara el último valor con la tabla de abajo.
 Usa un punto como separador decimal en la aplicación y en el código.
 
 ## Escribe la ecuación

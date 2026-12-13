@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("video_library", ROOT / "tools/video_library.py")
 library = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(library)
-PAIRS = {"learn/lorenz.md": ["learn/es/lorenz.md", "Lorenz"],
+PAIRS = {"lab/index.md": ["learn/es/laboratorio.md", "Laboratorio de simulación"],
+         "learn/lorenz.md": ["learn/es/lorenz.md", "Lorenz"],
          "learn/ecology.md": ["learn/es/ecologia.md", "Ecología"]}
 
 
@@ -43,7 +44,9 @@ def test_video_resources_work_before_publication(data, es):
     assert "youtube-nocookie" not in page and "<iframe" not in page
     assert ("learn/es/lorenz.md" if es else "learn/lorenz.md") in page
     assert "gallery/models/lorenz.ode" in page and "gallery/notebooks/lorenz.ipynb" in page
-    assert "lab/index.md?lesson=lorenz" in page
+    lab = "learn/es/laboratorio.md" if es else "lab/index.md"
+    assert lab + "?lesson=lorenz" in page
+    assert lab + "?lesson=budworm" in page
     assert data["channel"] in render(library.HOME[es])
     assert library.LIBRARY[es] in render(PAIRS["learn/lorenz.md"][0] if es else "learn/lorenz.md")
 

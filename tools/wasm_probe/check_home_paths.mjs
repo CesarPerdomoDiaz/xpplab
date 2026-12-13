@@ -185,8 +185,15 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
                     assert.equal((await page.request.get(new URL(target, page.url()).href)).status(), 200);
                 }
                 await follow(experiment.locator("a[href*='lesson=lorenz']").first());
-                await status.filter({ hasText: "4001 samples" }).waitFor();
+                await status.filter({ hasText: es ? "4001 muestras" : "4001 samples" }).waitFor();
                 assert.equal(await page.locator("[data-vertical] option:checked").innerText(), "Z");
+                assert.equal(await page.locator("html").getAttribute("lang"), es ? "es" : "en");
+                if (es) {
+                    await follow(page.locator(".xl-language a[hreflang=en]"));
+                    await page.waitForURL(new URL("lab/?lesson=lorenz", home).href);
+                    await status.filter({ hasText: "4001 samples" }).waitFor();
+                    assert.equal(await page.locator("[data-vertical] option:checked").innerText(), "Z");
+                }
             }
             assert.deepEqual(thirdPartyMedia, []);
             await page.goto(home);
@@ -261,13 +268,13 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await choose("Español");
             await article.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
             await follow(article.getByRole("link", { name: "Abrir la simulación", exact: true }));
-            await status.filter({ hasText: "201 samples" }).waitFor();
+            await status.filter({ hasText: "201 muestras" }).waitFor();
             await page.getByLabel("rate", { exact: true }).fill("1.25");
-            await page.getByLabel("X at t=0", { exact: true }).fill("0.75");
-            await follow(page.getByRole("button", { name: "Run simulation", exact: true }));
-            await status.filter({ hasText: "201 samples" }).waitFor();
+            await page.getByLabel("X en t=0", { exact: true }).fill("0.75");
+            await follow(page.getByRole("button", { name: "Simular", exact: true }));
+            await status.filter({ hasText: "201 muestras" }).waitFor();
             const saved = page.waitForEvent("download");
-            await follow(page.getByRole("button", { name: "Export CSV", exact: true }));
+            await follow(page.getByRole("button", { name: "Exportar CSV", exact: true }));
             const csv = await fs.readFile(await (await saved).path(), "utf8");
             const last = csv.trim().split(/\r?\n/).at(-1).split(",").map(Number);
             assert.ok(Math.abs(last[0] - 2) < 1e-5 && Math.abs(last[1] - 3/(1+3*Math.exp(-2.5))) < 2e-5);

@@ -8,6 +8,10 @@
   function updateCounterpart() {
     const link = document.querySelector(".xl-language > a[hreflang]");
     if (!link) return;
+    if (document.getElementById("xpplab-browser")) {
+      const lesson = new URLSearchParams(location.search).get("lesson");
+      if (lesson && /^[a-z0-9_-]+$/.test(lesson)) link.search = "?lesson=" + lesson;
+    }
     link.hash = /^#study-[a-z][a-z0-9-]*$/.test(location.hash) &&
       document.querySelector(".xl-studies " + location.hash) ? location.hash : "";
   }

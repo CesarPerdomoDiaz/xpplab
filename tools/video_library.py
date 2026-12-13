@@ -82,7 +82,10 @@ def render(data, translations, source, href):
     def resources(key):
         item = studies[key]
         links = [link(guide(item), "Guía" if es else "Guide")] if source != guide(item) else []
-        links.extend([link(item["lab"], "Laboratorio" if es else "Open lab"),
+        lab, sep, query = item["lab"].partition("?")
+        if es and lab in translations:
+            lab = translations[lab][0]
+        links.extend([link(lab + sep + query, "Laboratorio" if es else "Open lab"),
                       link(item["model"], "Modelo .ode" if es else "Model .ode", download=True),
                       link(item["notebook"], "Cuaderno" if es else "Notebook", download=True)])
         return (f'<div class="xl-study-links" role="group" aria-label="{escape(item["titles"][es])}">'

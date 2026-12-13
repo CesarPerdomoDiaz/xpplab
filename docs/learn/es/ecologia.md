@@ -153,13 +153,13 @@ $g(u)=r(1-u/k)-u/(1+u^2)$. Con estos parámetros, la ecuación de equilibrio
 se factoriza como $(u-2)(u^2-8u+5)=0$. La raíz intermedia $2$ es inestable.
 Los dos atractores son $4-\sqrt{11}$ y $4+\sqrt{11}$.
 
-[Compara las tres condiciones iniciales en el laboratorio](../../lab/index.md?lesson=budworm).
+[Compara las tres condiciones iniciales en el laboratorio](laboratorio.md?lesson=budworm).
 La gráfica temporal superpone dos soluciones independientes del modelo
 original. **UA** parte de 1.99 y **UB** de 2.01. Elige **UC** como segunda
 serie temporal para ver la tercera solución, que empieza exactamente en 2.
 Se mantiene allí aunque una pequeña perturbación crezca. Prueba con 1.999
-y 2.001 y pulsa **Run simulation**. ¿Cuánto tiempo permanecen cerca de 2?
-**Export CSV** guarda las tres series. La segunda gráfica compara dos
+y 2.001 y pulsa **Simular**. ¿Cuánto tiempo permanecen cerca de 2?
+**Exportar CSV** guarda las tres series. La segunda gráfica compara dos
 soluciones en los mismos instantes. Cada población sigue una ecuación escalar.
 
 Para observar la histéresis, parte de $u=0.7$ y sigue el equilibrio con

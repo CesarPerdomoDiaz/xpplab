@@ -1,3 +1,7 @@
+---
+template: simulation.html
+---
+
 # Browser laboratory
 
 Run a bundled or local model with the XPPAUT engine on this device. Change the
@@ -8,67 +12,7 @@ the desktop application.
 To follow equilibria or periodic orbits as a parameter changes, open the
 [bifurcation laboratory](continuation.md).
 
-<section id="xpplab-browser" aria-label="XPP Lab simulator">
-  <form class="lab-controls">
-    <label for="lab-model">Model</label>
-    <select id="lab-model" name="model"></select>
-    <div data-model-equations role="group" aria-label="Model equations">
-      <pre data-equations></pre>
-    </div>
-    <div class="lab-editor" data-model-editor hidden>
-      <label for="lab-model-file">Open a local ODE file</label>
-      <input id="lab-model-file" name="model_file" type="file" accept=".ode,text/plain">
-      <label for="lab-model-source">ODE source</label>
-      <textarea id="lab-model-source" name="source" rows="10" maxlength="16384" spellcheck="false" aria-describedby="lab-local-policy"></textarea>
-      <p id="lab-local-policy">Use a self-contained model. The controls below set the integration time or number of map iterations for the run and the exported source.</p>
-      <button type="button" name="inspect" class="md-button">Inspect model</button>
-      <dl data-model-values hidden></dl>
-    </div>
-    <div class="lab-fields" data-model-inputs></div>
-    <fieldset class="lab-fields" name="ode_settings" aria-label="Integration settings">
-      <label>End time <input name="total" type="number" value="20" min="0.01" max="1000" step="any" required></label>
-      <label>Time step <input name="dt" type="number" value="0.05" min="0.0001" max="1" step="any" required></label>
-      <label>Method <select name="method"><option value="rungekutta">Runge–Kutta (RK4)</option><option value="cvode">CVODE</option></select></label>
-    </fieldset>
-    <fieldset class="lab-fields" name="map_settings" aria-label="Map settings" hidden disabled>
-      <label>Iterations <input name="iterations" type="number" value="100" min="1" max="8000" step="1" required></label>
-    </fieldset>
-    <div class="lab-actions">
-      <button type="submit" class="md-button md-button--primary">Run simulation</button>
-      <button type="button" name="cancel" class="md-button" disabled>Cancel</button>
-      <button type="button" name="ode" class="md-button">Download model</button>
-      <button type="button" name="csv" class="md-button" disabled>Export CSV</button>
-    </div>
-  </form>
-  <p role="status" data-status aria-live="polite">Choose a model and run it.</p>
-  <div class="lab-plots" data-plots hidden>
-    <figure><figcaption>Time series<span id="lab-series" data-series></span></figcaption>
-      <div class="lab-axes" data-series-controls>
-        <label>First time series <select data-first></select></label>
-        <label>Second time series <select data-second></select></label>
-      </div>
-      <canvas data-time aria-label="Time series" aria-describedby="lab-series" role="img"></canvas>
-    </figure>
-    <figure><figcaption>Phase portrait<span id="lab-phase" data-phase></span></figcaption>
-      <div class="lab-axes">
-        <label>Horizontal axis <select data-horizontal></select></label>
-        <label>Vertical axis <select data-vertical></select></label>
-      </div>
-      <canvas data-orbit aria-label="Phase portrait" aria-describedby="lab-phase" role="img"></canvas>
-    </figure>
-    <figure data-cobweb hidden>
-      <figcaption>Map cobweb<span>Horizontal axis: current state. Vertical axis: next state. Dashed line: equal states.</span></figcaption>
-      <div class="lab-axes">
-        <label>First iteration <input data-web-start type="number" step="1" min="0" value="0"></label>
-        <label>Steps to show <input data-web-count type="number" step="1" min="1" max="64" value="12"></label>
-      </div>
-      <svg data-web-plot viewBox="0 0 320 320" role="img" aria-label="Map cobweb diagram" aria-describedby="web-readout"></svg>
-      <p id="web-readout" data-web-readout></p>
-    </figure>
-  </div>
-</section>
-<link rel="stylesheet" href="assets/lab.css">
-<script type="module" src="assets/lab.mjs"></script>
+<!-- simulation panel -->
 
 Runs are limited to 8,000 output intervals and eight seconds. CVODE chooses
 its own internal steps. To resolve a fast oscillation, reduce the time step

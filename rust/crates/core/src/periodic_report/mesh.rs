@@ -46,7 +46,7 @@ pub(super) fn fields(out: &MeshOrbit) -> String {
         .orbit
         .as_ref()
         .map_or_else(|| "null".into(), |o| format!("{{{}}}", orbit_fields(o)));
-    let transverse=out.transverse.as_ref().map_or_else(||"null".into(),|s|format!(r#"{{"method":{},"neutral_mode":"autonomous_time_shift","multipliers":{},"projected_multipliers":{},"log_moduli":{},"neutral_transport_error":{},"planar_divergence_log_multiplier":{}}}"#,quote(if s.planar_divergence.is_some(){"planar_liouville"}else{"segmented_tangent_quotient"}),array(&s.multipliers,pair),array(&s.projected_multipliers,pair),array(&s.log_moduli,|v|optional(*v)),s.neutral_transport_error,optional(s.planar_divergence)));
+    let transverse=out.transverse.as_ref().map_or_else(||"null".into(),|s|format!(r#"{{"method":{},"neutral_mode":"autonomous_time_shift","multipliers":{},"projected_multipliers":{},"log_moduli":{},"neutral_transport_error":{},"neutral_transport_sum":{},"planar_divergence_log_multiplier":{}}}"#,quote(if s.planar_divergence.is_some(){"planar_liouville"}else{"segmented_tangent_quotient"}),array(&s.multipliers,pair),array(&s.projected_multipliers,pair),array(&s.log_moduli,|v|optional(*v)),s.neutral_transport_error,s.neutral_transport_sum,optional(s.planar_divergence)));
     format!(
         r#""termination":{},"message":{},"nodes":{},"period":{},"residual":{},"phase_residual":{},"iterations":{},"evaluations":{},"residual_history":{},"step_factors":{},"segment_residuals":{},"segment_matrices":{},"scaled_condition":{},"smallest_pivot":{},"jacobian_nonzeros":{},"transverse":{},"orbit":{}"#,
         quote(out.termination),

@@ -32,6 +32,8 @@ pub struct Transverse {
     pub projected_multipliers: Vec<(f64, f64)>,
     pub log_moduli: Vec<Option<f64>>,
     pub neutral_transport_error: f64,
+    /// Sum over one orbit of the maximum scaled tangent error on each segment.
+    pub neutral_transport_sum: f64,
     pub planar_divergence: Option<f64>,
 }
 
@@ -297,17 +299,21 @@ pub(super) fn finish(
         fields.push(f);
     }
     let mut neutral = 0.0_f64;
+    let mut transport_sum = 0.;
     let mut last_end = vec![];
     for (i, flow) in flows.into_iter().enumerate() {
         let next = (i + 1) % m;
         let speed = magnitude(&fields[next]);
+        let mut segment_error = 0.0_f64;
         for (r, &f) in flow.matrix.iter().zip(&fields[next]) {
             let error = ((dot(r, &fields[i]) - f) / speed).abs();
             if !error.is_finite() {
                 return Err(Error::new("nonfinite segment tangent transport"));
             }
-            neutral = neutral.max(error);
+            segment_error = segment_error.max(error);
         }
+        neutral = neutral.max(segment_error);
+        transport_sum += segment_error;
         let mut section = vec![vec![0.; n - 1]; n - 1];
         for (j, dir) in frames[i][1..].iter().enumerate() {
             let carried: Vec<_> = flow.matrix.iter().map(|r| dot(r, dir)).collect();
@@ -322,7 +328,7 @@ pub(super) fn finish(
         samples.extend(flow.samples.into_iter().take(take));
         last_end = flow.end;
     }
-    if !divergence.is_finite() || !neutral.is_finite() {
+    if !divergence.is_finite() || !transport_sum.is_finite() {
         return Err(Error::new("nonfinite segmented stability diagnostic"));
     }
     samples.push(last_end.clone());
@@ -352,6 +358,7 @@ pub(super) fn finish(
         projected_multipliers,
         log_moduli,
         neutral_transport_error: neutral,
+        neutral_transport_sum: transport_sum,
         planar_divergence: (n == 2).then_some(divergence),
     });
     let f = Flow {
@@ -372,7 +379,11 @@ pub(super) fn finish(
         f,
         (out.step_factors.len(), sys.options.tolerance),
         work,
-        Some((resolved, neutral)),
+        Some(super::ProjectedModes {
+            multipliers: resolved,
+            peak: neutral,
+            sum: transport_sum,
+        }),
     )?);
     Ok(())
 }

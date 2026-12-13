@@ -139,5 +139,37 @@ and 36.80203. The maximum independent node error on selected orbits
 increased from 9.25e-6 to 1.04e-5. The traces bracket reversals. Fold
 localization is separate. The comparison uses the [existing hashed AUTO results](cycle-v-periodic-mesh.json).
 The 3D controls exercise a decoupled stable mode and two coexisting
-attracting and repelling cycles. Strongly coupled high-dimensional
-systems, automatic coarsening and DDE collocation remain open.
+attracting and repelling cycles. Automatic coarsening and DDE
+collocation remain open.
+
+## A coupled three-state control
+
+The [coupled clock regression](../crates/core/tests/adaptive_mesh.rs)
+sets $q=x^2+y^2-1$, $g=-\alpha q/2+0.4z$ and $w=1+0.8x+0.2z$.
+Its equations are
+
+$$
+\dot x=gx-wy,\quad \dot y=gy+wx,\quad \dot z=-0.5q-\alpha z .
+$$
+
+The unit circle with $z=0$ still has period $T=2\pi/0.6$. Since
+$\dot q=2g(1+q)$, the transverse linearization in $(q,z)$ has diagonal
+entries $-\alpha$ and off-diagonal entries $0.8$ and $-0.5$.
+The exact transverse pair is $\exp[(-\alpha\pm i\sqrt{0.4})T]$.
+
+With 128 intervals, two moves and 1,024 validation steps at $\alpha=0$,
+the modulus fell short of unity by 1.11e-6. The maximum local tangent
+transport error was 1.99e-8. Using just that maximum gave a false
+stable classification. The sum of the segment maxima was 8.13e-7.
+The stability margin now includes 32 times that sum for segmented
+orbits. Both the maximum and sum are available as
+`neutral_transport_error` and `neutral_transport_sum`.
+The factor and the absolute floor are unchanged. This check is empirical.
+It can withhold a classification, and it cannot bound eigenvalue errors
+for an arbitrary ill-conditioned monodromy matrix.
+
+At 128 intervals both tested meshes keep the neutral case unresolved,
+resolve the stable and unstable controls at $\alpha=10^{-4}$ and
+$-10^{-4}$ respectively, and match the period and both complex multipliers
+within 5e-5. A 16-interval initial solve stalled for all three of these
+near-neutral cases. The test only qualifies the refined meshes.

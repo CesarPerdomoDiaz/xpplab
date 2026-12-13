@@ -39,6 +39,12 @@ periodic response and the leading history perturbation through neutrality.
 The coarse grid reverses one stability inference. General delay periodic
 continuation and branch switching remain open.
 
+In the [coupled clock](qualification/redistribution.md#a-coupled-three-state-control)
+the radial and third coordinates give a complex transverse pair.
+Using a full period of transport errors removes a false stable label
+on the neutral control. The numerical screen can still return unresolved
+and requires refinement near the unit circle.
+
 | Study | Reproducible result |
 | --- | --- |
 | Square-prism aeroelastic galloping | Follow the stable and unstable mathematical family through both localized reversals, compare AUTO and reintegrate selected solutions independently. [Case and driver](qualification/mesh_families.py) |

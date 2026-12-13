@@ -311,6 +311,12 @@ fn report(
     report_flow(exp, phase, z, flow, (iterations, tol), work, None)
 }
 
+struct ProjectedModes {
+    multipliers: Vec<(f64, f64)>,
+    peak: f64,
+    sum: f64,
+}
+
 fn report_flow(
     exp: &Experiment,
     phase: &Phase,
@@ -318,7 +324,7 @@ fn report_flow(
     flow: Flow,
     settings: (usize, f64),
     work: &mut Work<'_>,
-    projected: Option<(Vec<(f64, f64)>, f64)>,
+    projected: Option<ProjectedModes>,
 ) -> Result<PeriodicOrbit, Error> {
     let (iterations, tol) = settings;
     let n = phase.seed.len();
@@ -351,9 +357,9 @@ fn report_flow(
         .map(|(a, b)| (a - b).abs())
         .fold(0., f64::max);
     let segmented = projected.is_some();
-    let (multipliers, local_transport) = match projected {
-        Some((modes, defect)) => (modes, Some(defect)),
-        None => (spectrum(&flow.matrix)?, None),
+    let (multipliers, local_transport, cumulative) = match projected {
+        Some(modes) => (modes.multipliers, Some(modes.peak), modes.sum),
+        None => (spectrum(&flow.matrix)?, None, 0.),
     };
     let error = |(r, i): (f64, f64)| (r - 1.).hypot(i);
     let neutral_index = (0..n)
@@ -371,7 +377,10 @@ fn report_flow(
     if !neutral_flow_error.is_finite() || !neutral_error.is_finite() {
         return Err(Error::new("unrepresentable Floquet diagnostic"));
     }
-    let margin = (32. * neutral_error.max(neutral_flow_error))
+    // Multipliers describe a full period. Local transport errors can add
+    // coherently, even when no individual segment trips the peak check.
+    // This is a conservative resolution screen, not an eigenvalue bound.
+    let margin = (32. * neutral_error.max(neutral_flow_error).max(cumulative))
         .max(1e-6)
         .max(128. * f64::EPSILON * flow.matrix.iter().map(|r| norm(r)).fold(0., f64::max));
     let transverse: Vec<_> = multipliers

@@ -17,6 +17,54 @@ fn circle() -> Experiment {
 }
 
 #[test]
+fn coupled_clock_needs_a_full_period_margin_for_a_neutral_pair() {
+    // At q=z=0, (q,z) has Jacobian [-alpha, .8; -.5, -alpha].
+    // Its eigenvalues are -alpha +/- i sqrt(.4). Angular speed also
+    // depends on z, but the normal dynamics are independent of phase.
+    let source = "par alpha=0\nq=x*x+y*y-1\ng=-.5*alpha*q+.4*z\nw=1+.8*x+.2*z\nx'=g*x-w*y\ny'=g*y+w*x\nz'=-.5*q-alpha*z\ninit x=1,y=0,z=0\ndone";
+    let mut exp = Experiment::new(Arc::new(Model::parse(source).unwrap()));
+    let period = TAU / 0.6;
+    for (alpha, expected) in [(0., "unresolved"), (1e-4, "stable"), (-1e-4, "unstable")] {
+        exp.set_parameter("alpha", alpha).unwrap();
+        let modulus = (-alpha * period).exp();
+        let angle = 0.4_f64.sqrt() * period;
+        for redistributions in [0, 2] {
+            let result = collocate(
+                &exp,
+                &[1., 0., 0.],
+                10.4,
+                ShootingOptions {
+                    steps: 1024,
+                    tolerance: 1e-11,
+                    ..Default::default()
+                },
+                MeshPlan {
+                    intervals: 128,
+                    refinements: 0,
+                    redistributions,
+                },
+                None,
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            let orbit = result.solution.orbit.unwrap();
+            let modes = result.solution.transverse.unwrap().multipliers;
+            assert!((orbit.period - period).abs() < 5e-5);
+            assert_eq!(modes.len(), 2);
+            for sign in [-1., 1.] {
+                assert!(modes.iter().any(|&(re, im)| (re - modulus * angle.cos())
+                    .hypot(im - sign * modulus * angle.sin())
+                    < 5e-5));
+            }
+            assert_eq!(
+                orbit.stability, expected,
+                "alpha={alpha}, moves={redistributions}"
+            );
+        }
+    }
+}
+
+#[test]
 fn compare_equal_node_budgets_on_variable_clock() {
     let exp = circle();
     let exact = TAU / 0.6;

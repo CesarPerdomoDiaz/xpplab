@@ -139,7 +139,33 @@ del pliegue desaparece el equilibrio.
     2. Con $h=0.2$ continúa el colapso. Para que la población crezca, el equilibrio inestable debe cumplir $(1-\sqrt{1-4h})/2<0.2$, es decir, $h<0.16$. Con $h=0.16$ permanece en el equilibrio inestable 0.2. Con $h=0.15$ crece hasta 0.8162. La recuperación exige reducir la cuota muy por debajo de la que provocó el colapso.
     3. En $\dot{x}=x(1-x-h)$ los equilibrios $x=0$ y $x=1-h$ intercambian su estabilidad en una bifurcación transcrítica en $h=1$. Es la ecuación logística $\dot{x}=x(a-x)$ con $a=1-h$ [MA §9.1.1, ejemplo 3, p. 225]. El rendimiento $hx^*=h(1-h)$ alcanza su máximo de $1/4$ con $h=1/2$. La población está a la mitad de la capacidad de carga, lejos del umbral de extinción.
 
-## Ejemplo 2. El centro de Lotka–Volterra
+### Dos umbrales en una plaga forestal
+
+Abre **Spruce budworm outbreaks** en la ventana **Models** de la aplicación
+de escritorio o descarga [budworm.ode](../../gallery/models/budworm.ode).
+Fija $k=10$ y $r=0.5$. Simula primero con $u(0)=1.99$ y luego con
+$u(0)=2.01$. ¿Por qué dos densidades iniciales tan próximas dan lugar
+a poblaciones finales tan distintas?
+
+El modelo combina el crecimiento logístico con una tasa de depredación
+que se satura. Para $u>0$, divide el segundo miembro por $u$ y obtendrás
+$g(u)=r(1-u/k)-u/(1+u^2)$. Con estos parámetros, la ecuación de equilibrio
+se factoriza como $(u-2)(u^2-8u+5)=0$. La raíz intermedia $2$ es inestable.
+Los dos atractores son $4-\sqrt{11}$ y $4+\sqrt{11}$.
+
+Para observar la histéresis, parte de $u=0.7$ y sigue el equilibrio con
+AUTO en el sentido de las $r$ crecientes. Usa un paso inicial positivo
+de 0.01, un paso máximo de 0.04, límites de 0.3 y 0.65 para $r$ y 400 pasos.
+Localiza las dos etiquetas **LP**. La rama de baja densidad termina cerca
+de $r=0.559525$. Una vez establecida la plaga, bajar $r$ de nuevo a 0.5
+no basta para eliminarla. El umbral de retorno está cerca de $r=0.383971$.
+
+Comprueba las coordenadas de ambos pliegues resolviendo $g=g'=0$.
+La curva resultante es $k=2u^3/(u^2-1)$ y $r=2u^3/(1+u^2)^2$ para $u>1$.
+Repite las dos simulaciones en el [cuaderno de la figura](../../gallery/notebooks/budworm.ipynb)
+y acerca las condiciones iniciales al umbral.
+
+## Ejemplo 2. El centro de Lotka-Volterra
 
 [Descarga el modelo lv.ode](../worked/lv/lv.ode) · [Cuaderno del ejemplo](../worked/lv/lv.ipynb)
 

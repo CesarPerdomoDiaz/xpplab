@@ -1,6 +1,6 @@
 # Native periodic orbits and Hopf criticality
 
-The experimental Rust engine corrects a state and an unknown period together. It integrates the model and its variational equations in physical coordinates. It follows smooth autonomous ordinary differential equations with two through eight states. The Hopf calculation supports two states. The retained C AUTO engine supplies independent collocation, restart and bifurcation references.
+The experimental Rust engine corrects a state and an unknown period together. It integrates the model and its variational equations in physical coordinates. It follows smooth autonomous ordinary differential equations with two through eight states. The original planar Hopf controls below are supplemented by three-to-eight-state normal-form calculations, including the Goodwin oscillator and transformed stable-mode controls. C AUTO supplies independent collocation and bifurcation references. [Higher-dimensional Hopf qualification](cycle-v-goodwin-hopf.json) · [Multiple shooting, collocation and localization](periodic-mesh.md) · [Physical mesh continuation](cycle-v-mesh-families.json)
 
 ## Reproduce
 

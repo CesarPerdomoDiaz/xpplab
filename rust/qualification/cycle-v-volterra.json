@@ -1,0 +1,345 @@
+{
+  "rust_sha256": "e38723c2159c1c8459b7d7ce5d8e5eaf709e3008a1187edc0c524427d2faa843",
+  "engine_sha256": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d",
+  "originals": [
+    {
+      "path": "engine/xppaut/ode/voltex1.ode",
+      "source_sha256": "5f8e6c6a216bc531f1f66a4e3aae718f15cc501bd056bec085d7a905fc9a2b75",
+      "method": "volterra",
+      "dynamics": "volterra",
+      "states": 1,
+      "auxiliaries": [
+        "utrue"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 0,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 7.324975875855344e-09,
+        "endpoint_state_aux_abs": 5.14576850574322e-09
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 0,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 2.97679625393954e-08,
+        "endpoint_state_aux_abs": 2.0372395215240147e-08
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex2.ode",
+      "source_sha256": "bfc7ca9ba6cb60f4e8c9548a5bf7dc274b531e0c9bd26a548b0207d468c36548",
+      "method": "volterra",
+      "dynamics": "volterra",
+      "states": 1,
+      "auxiliaries": [
+        "utrue"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 0,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 8.971035359017776e-09,
+        "endpoint_state_aux_abs": 8.971035359017776e-09
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 0,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 2.9768009168762433e-08,
+        "endpoint_state_aux_abs": 2.037243507224673e-08
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex3.ode",
+      "source_sha256": "b27dc2fe0d94817dd6f9e260eda2dbaaaf916c729b1479e8b5d9f0dc97494cc8",
+      "method": "volterra",
+      "dynamics": "volterra",
+      "states": 1,
+      "auxiliaries": [
+        "utrue"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 0,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 7.423602066403134e-09,
+        "endpoint_state_aux_abs": 4.778089507384564e-09
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 0,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 2.7812192104903488e-08,
+        "endpoint_state_aux_abs": 1.2923903077279378e-12
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/voltex4.ode",
+      "source_sha256": "fee461d9913028093c9f26d5b8c398ee518a35a31967fb8bcd2ba55b07c9c44c",
+      "method": "volterra",
+      "dynamics": "volterra",
+      "states": 1,
+      "auxiliaries": [
+        "utrue"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 1,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 0,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.140382686060093e-07,
+        "endpoint_state_aux_abs": 8.25484005595456e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          21,
+          21
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          1.0000000000000002,
+          1.0000000000000002
+        ],
+        "rhs_evaluations": 0,
+        "binary32_equal": true,
+        "max_time_abs": 2.3841858154405315e-08,
+        "max_state_aux_abs": 1.687197020316944e-06,
+        "endpoint_state_aux_abs": 1.687197020316944e-06
+      }
+    }
+  ],
+  "refinements": {
+    "two-time-sine": {
+      "intervals": [
+        16,
+        32,
+        64,
+        128
+      ],
+      "max_abs": [
+        0.00044756636444232,
+        0.00011194839429307102,
+        2.7990651070064487e-05,
+        6.997884834492041e-06
+      ],
+      "ratios": [
+        3.9979703797325645,
+        3.999492330951811,
+        3.999873066230056
+      ]
+    },
+    "lag-sine": {
+      "intervals": [
+        16,
+        32,
+        64,
+        128
+      ],
+      "max_abs": [
+        0.00044756636444232,
+        0.00011194839429307102,
+        2.7990651070064487e-05,
+        6.997884834492041e-06
+      ],
+      "ratios": [
+        3.9979703797325645,
+        3.999492330951811,
+        3.999873066230056
+      ]
+    },
+    "lag-damped": {
+      "intervals": [
+        16,
+        32,
+        64,
+        128
+      ],
+      "max_abs": [
+        9.281720413423233e-05,
+        2.318304338927435e-05,
+        5.794433514394459e-06,
+        1.4485254401508385e-06
+      ],
+      "ratios": [
+        4.00366779182988,
+        4.000916281407548,
+        4.000229028625877
+      ]
+    },
+    "manufactured-two-time-exponential": {
+      "intervals": [
+        16,
+        32,
+        64,
+        128
+      ],
+      "max_abs": [
+        0.16936364679322935,
+        0.042535032236600046,
+        0.010645987180993188,
+        0.0026622626409391614
+      ],
+      "ratios": [
+        3.9817448791656798,
+        3.9954051713062326,
+        3.9988493311229516
+      ]
+    }
+  },
+  "frozen_lag_control": {
+    "source_dt": 0.2,
+    "requested_dt": 0.1,
+    "source_c": 1,
+    "overridden_c": 2,
+    "first_step": 1.1157894736842107
+  },
+  "voltex4_advertised_solution_defect": [
+    {
+      "t": 0.0,
+      "forcing_minus_integral_minus_advertised_value": 0.25457890972218356
+    },
+    {
+      "t": 0.25,
+      "forcing_minus_integral_minus_advertised_value": 0.23865040797858805
+    },
+    {
+      "t": 0.5,
+      "forcing_minus_integral_minus_advertised_value": 0.2246908881196097
+    },
+    {
+      "t": 1.0,
+      "forcing_minus_integral_minus_advertised_value": 0.20134758939981623
+    }
+  ]
+}

@@ -91,6 +91,23 @@ def _reject_extensions(root):
             _reject_extensions(child)
 
 
+def _polynomial_value(node, values):
+    """Evaluate validated initial-assignment MathML in binary64 operand order."""
+    tag = node.tag.removeprefix(_MATH)
+    if tag == "cn":
+        return _number(node.text, "MathML number")
+    if tag == "ci":
+        return values[(node.text or "").strip()]
+    op = node[0].tag.removeprefix(_MATH)
+    operands = iter(_polynomial_value(arg, values) for arg in list(node)[1:])
+    value = next(operands)
+    if op == "minus":
+        return -value if len(node) == 2 else value - next(operands)
+    for operand in operands:
+        value = value * operand if op == "times" else value + operand
+    return value
+
+
 def _initial_values(model, species_ids, parameters, rate_rules):
     """Resolve fixed global parameters before initializing species in SBML units."""
     assignments = {}
@@ -121,29 +138,22 @@ def _initial_values(model, species_ids, parameters, rate_rules):
     names = {target: f"sbi{i}" for i, target in enumerate(assignments, 1)}
     symbols = {ident: f"({value:.17g})" for ident, value in values.items()}
     symbols.update({ident: names[ident] for ident in parameters if ident in assignments})
-    definitions = {}
+
     dependencies = {}
     for target, expression in assignments.items():
         formula = _formula(expression, symbols)
         line = f"{names[target]}={formula}"
         if len(line) >= 1016:
             raise ValueError(f"initial assignment of {target} exceeds XPPAUT's line limit")
-        definitions[target] = line
+
         dependencies[target] = {(node.text or "").strip() for node in expression.iter(_MATH + "ci")} & assignments.keys()
     try:
         order = tuple(TopologicalSorter(dependencies).static_order())
     except CycleError as error:
         raise ValueError("circular initial assignments: " + " -> ".join(error.args[1])) from error
-    # Fixed expressions can reference earlier fixed expressions. evaluate()
-    # returns their double-precision values without rounding a stored row.
-    outputs = {target: f"sbo{i}" for i, target in enumerate(assignments, 1)}
-    lines = ["sbzero'=0", *(definitions[target] for target in order),
-             *(f"aux {outputs[target]}={names[target]}" for target in assignments), "done", ""]
-    with Model.from_text("\n".join(lines)) as scratch:
-        row = scratch.evaluate()
     initial = {}
-    for target, name in outputs.items():
-        value = row[name]
+    for target in order:
+        value = _polynomial_value(assignments[target], values)
         if target in species_ids and (not isfinite(value) or value < 0):
             raise ValueError(f"initial assignment of {target} requires a finite nonnegative value")
         if not isfinite(value):
@@ -371,7 +381,7 @@ def import_model(path: str | Path, *, out: str | Path | None = None,
     Args:
         path: the source XML file.
         backend: execution backend for the translated ODE, either ``"c"`` or ``"rust"``.
-            SBML initial assignments can use the retained C expression evaluator during translation.
+            Supported polynomial initial assignments are evaluated during translation in Python.
         format: ``"sbml"`` (default) or ``"neuroml-point-cell"`` for the
             experimental isolated-cell profile. File extensions do not select a format.
         current_pa: constant injected current in pA for a NeuroML point cell.

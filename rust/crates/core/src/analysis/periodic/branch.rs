@@ -2,6 +2,8 @@ use super::{
     dot, magnitude, report, solve, Error, Experiment, Field, Phase, ShootingOptions, System, Work,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
+mod special;
+pub use special::{Localized, SpecialPoint};
 
 #[derive(Debug, Copy, Clone)]
 pub struct BranchOptions {
@@ -17,6 +19,8 @@ pub struct PeriodicPoint {
     pub parameter: f64,
     pub period: f64,
     pub state: Vec<f64>,
+    pub tangent: Option<Vec<f64>>,
+    pub next_step: Option<f64>,
     pub minima: Vec<f64>,
     pub maxima: Vec<f64>,
     pub multipliers: Vec<(f64, f64)>,
@@ -27,8 +31,11 @@ pub struct PeriodicPoint {
 #[derive(Debug)]
 pub struct PeriodicBranch {
     pub points: Vec<PeriodicPoint>,
+    pub phase_anchor: Vec<f64>,
+    pub phase_normal: Vec<f64>,
     /// Indices of accepted points bracketing a sign change in dp/ds.
     pub fold_brackets: Vec<(usize, usize)>,
+    pub special_points: Vec<SpecialPoint>,
     pub termination: &'static str,
     pub message: Option<String>,
 }
@@ -44,6 +51,8 @@ impl PeriodicPoint {
             }
         }
         Self {
+            tangent: None,
+            next_step: None,
             state: orbit.state,
             period: orbit.period,
             parameter,
@@ -70,40 +79,104 @@ fn tangent(matrix: Vec<Vec<f64>>) -> Result<Vec<f64>, Error> {
     Ok(t)
 }
 
+/// Last corrected point on a fixed phase section, with the oriented unit
+/// tangent and the adaptive step the uninterrupted run would try next.
+pub struct Restart {
+    pub state: Vec<f64>,
+    pub parameter: f64,
+    pub period: f64,
+    pub phase_anchor: Vec<f64>,
+    pub phase_normal: Vec<f64>,
+    pub tangent: Vec<f64>,
+    pub next_step: f64,
+}
+
+struct Start<'a> {
+    seed: &'a [f64],
+    period: f64,
+    parameter: f64,
+    restart: Option<&'a Restart>,
+}
 fn trace(
     exp: &mut Experiment,
     parameter: &str,
-    seed: &[f64],
-    p0: f64,
-    period: f64,
+    start: Start<'_>,
     options: BranchOptions,
     cancel: &AtomicBool,
 ) -> Result<PeriodicBranch, Error> {
     let mut work = Work::new(cancel);
     let shoot = options.shooting;
-    let phase = Phase::new(exp, seed, period, shoot, &mut work)?;
-    let n = seed.len();
-    let mut z = seed.to_vec();
-    z.push(period);
-    let (mut z, mut flow, iterations) = System {
-        phase: &phase,
-        options: shoot,
-        period_scale: period,
-        plane: None,
-    }
-    .correct(&mut Field::Fixed(exp), z, &mut work)?;
-    z.push(p0);
+    let phase = Phase::new(exp, start.seed, start.period, shoot, &mut work)?;
+    let n = start.seed.len();
     let mut direction = vec![0.; n + 2];
     direction[n + 1] = options.ds.signum();
+    let mut length = options.ds.abs();
+    let (mut z, mut flow, iterations) = if let Some(r) = start.restart {
+        if r.state.len() != n
+            || r.phase_anchor != phase.seed
+            || r.phase_normal.len() != n
+            || r.phase_normal
+                .iter()
+                .zip(&phase.normal)
+                .any(|(a, b)| !a.is_finite() || (a - b).abs() > 1e-12)
+            || !r.period.is_finite()
+            || r.period <= 0.
+            || !r.parameter.is_finite()
+            || r.tangent.len() != n + 2
+            || r.tangent.iter().any(|v| !v.is_finite())
+            || (magnitude(&r.tangent) - 1.).abs() > 1e-8
+            || !r.next_step.is_finite()
+            || r.next_step <= 0.
+            || r.next_step > length
+            || r.state.iter().any(|v| !v.is_finite())
+        {
+            return Err(Error::new(
+                "invalid periodic restart point, phase section or tangent",
+            ));
+        }
+        direction.clone_from(&r.tangent);
+        length = r.next_step;
+        exp.set_parameter(parameter, r.parameter)?;
+        let flow = super::integrate(exp, &r.state, r.period, shoot.steps, true, &mut work)?;
+        if flow
+            .end
+            .iter()
+            .zip(&r.state)
+            .any(|(a, b)| (a - b).abs() > 4. * shoot.tolerance)
+            || super::offset(&r.state, &phase.seed, &phase.normal).abs() > 4. * shoot.tolerance
+        {
+            return Err(Error::new(
+                "periodic restart failed closure or phase residual at the supplied mesh",
+            ));
+        }
+        let mut z = r.state.clone();
+        z.extend([r.period, r.parameter]);
+        (z, flow, 0)
+    } else {
+        let mut z = start.seed.to_vec();
+        z.push(start.period);
+        let (mut z, flow, it) = System {
+            phase: &phase,
+            options: shoot,
+            period_scale: start.period,
+            plane: None,
+        }
+        .correct(&mut Field::Fixed(exp), z, &mut work)?;
+        z.push(start.parameter);
+        (z, flow, it)
+    };
     let mut branch = PeriodicBranch {
+        phase_anchor: phase.seed.clone(),
+        phase_normal: phase.normal.clone(),
         points: Vec::new(),
         fold_brackets: Vec::new(),
+        special_points: Vec::new(),
         termination: "completed",
         message: None,
     };
     let mut it = iterations;
     let mut field = Field::Varying(exp, parameter);
-    let mut length = options.ds.abs();
+
     let run = (|| -> Result<(), Error> {
         loop {
             let previous = &direction;
@@ -114,11 +187,7 @@ fn trace(
                 plane: Some((&z, previous)),
             };
             // Save this orbit even when its tangent or a later corrector is singular.
-            let matrix = if branch.points.len() + 1 < options.points || !branch.points.is_empty() {
-                Some(super::fixed_matrix(&phase, &flow))
-            } else {
-                None
-            };
+            let matrix = super::fixed_matrix(&phase, &flow);
             let orbit = report(
                 field.at(&z, n)?,
                 &phase,
@@ -129,13 +198,27 @@ fn trace(
                 &mut work,
             )?;
             branch.points.push(PeriodicPoint::new(orbit, z[n + 1]));
-            if let Some(matrix) = matrix {
+            {
                 let next = tangent(sys.matrix(&mut field, &z, matrix, &mut work)?)?;
                 let index = branch.points.len() - 1;
                 if index > 0 && previous[n + 1].signum() != next[n + 1].signum() {
                     branch.fold_brackets.push((index - 1, index));
                 }
-                direction = next;
+                if index == 0 && start.restart.is_some() {
+                    if direction
+                        .iter()
+                        .zip(&next)
+                        .any(|(a, b)| (a - b).abs() > 1e-6)
+                    {
+                        return Err(Error::new(
+                            "periodic restart tangent inconsistent with variational flow",
+                        ));
+                    }
+                } else {
+                    direction = next;
+                }
+                branch.points[index].tangent = Some(direction.clone());
+                branch.points[index].next_step = Some(length);
             }
             if branch.points.len() == options.points {
                 return Ok(());
@@ -183,7 +266,11 @@ fn trace(
         }
     })();
     if let Err(e) = run {
-        if branch.points.is_empty() {
+        if branch.points.is_empty()
+            || (start.restart.is_some()
+                && branch.points.len() == 1
+                && branch.points[0].tangent.is_none())
+        {
             return Err(e);
         }
         branch.termination = if cancel.load(Ordering::Relaxed) {
@@ -209,6 +296,36 @@ pub fn continue_orbits(
     options: BranchOptions,
     cancel: &AtomicBool,
 ) -> Result<PeriodicBranch, Error> {
+    continue_with(exp, parameter, seed, period, options, None, cancel)
+}
+
+pub fn resume_orbits(
+    exp: &mut Experiment,
+    parameter: &str,
+    checkpoint: &Restart,
+    options: BranchOptions,
+    cancel: &AtomicBool,
+) -> Result<PeriodicBranch, Error> {
+    continue_with(
+        exp,
+        parameter,
+        &checkpoint.phase_anchor,
+        checkpoint.period,
+        options,
+        Some(checkpoint),
+        cancel,
+    )
+}
+
+fn continue_with(
+    exp: &mut Experiment,
+    parameter: &str,
+    seed: &[f64],
+    period: f64,
+    options: BranchOptions,
+    restart: Option<&Restart>,
+    cancel: &AtomicBool,
+) -> Result<PeriodicBranch, Error> {
     if !options.ds.is_finite() || options.ds == 0. || !(1..=512).contains(&options.points) {
         return Err(Error::new(
             "periodic continuation needs finite nonzero arclength and 1..512 points",
@@ -221,7 +338,30 @@ pub fn continue_orbits(
         .position(|p| p.eq_ignore_ascii_case(parameter))
         .ok_or_else(|| Error::new("unknown periodic continuation parameter"))?;
     let original = exp.parameter_values()[i];
-    let result = trace(exp, parameter, seed, original, period, options, cancel);
+    let mut result = trace(
+        exp,
+        parameter,
+        Start {
+            seed,
+            parameter: original,
+            period,
+            restart,
+        },
+        options,
+        cancel,
+    );
     exp.set_parameter(parameter, original)?;
+    if let Ok(branch) = &mut result {
+        special::analyze(
+            exp,
+            parameter,
+            seed,
+            period,
+            options.shooting,
+            branch,
+            cancel,
+        );
+        exp.set_parameter(parameter, original)?;
+    }
     result
 }

@@ -108,6 +108,29 @@ def main():
         replay = json.loads((work / f).read_text())
         assert replay.pop("transport")=="native" and replay==original
 
+    log = desktop(cycle, ["rust open", "rust evaluator register", "rust science-current spectrum", "rust wait",
+                          "rust report lyapunov.json", "rust science periodic-multiple", "rust wait",
+                          "rust report multiple.json", "script scientific-replay.py"], "science")
+    assert "Finite-time Lyapunov spectrum" in log, log
+    reports = {f: json.loads((work / f).read_text()) for f in ("lyapunov.json", "multiple.json")}
+    assert reports["lyapunov.json"]["rhs_evaluator"] == "register"
+    assert reports["multiple.json"]["termination"] == "completed"
+    for f in reports:
+        (work / f).rename(work / ("desktop-" + f))
+    subprocess.run([sys.executable, work / "scientific-replay.py"], cwd=work, env=env, check=True, timeout=40)
+    for f, original in reports.items():
+        replay = json.loads((work / f).read_text())
+        assert replay.pop("transport") == "native" and replay == original
+
+    boundary=work/"boundary.ode"
+    boundary.write_text("x'=v\nv'=0\nbndry x-2\nbndry x'-5\ninit x=0,v=0\n@ dt=.1,total=1\ndone\n",encoding="ascii")
+    desktop(boundary,["rust science-current bvp","rust wait","rust report boundary.json","script boundary.py"],"bvp")
+    boundary_report=json.loads((work/"boundary.json").read_text())
+    assert boundary_report["status"]=="converged" and abs(boundary_report["states"][0][1]-3)<1e-8
+    subprocess.run([sys.executable,work/"boundary.py"],cwd=work,env=env,check=True,timeout=40)
+    actual=json.loads((work/"boundary.json").read_text())
+    assert actual.pop("transport")=="native" and actual==boundary_report
+
     reset = work / "reset.ode"
     reset.write_text("x'=1\nglobal 1 x-.37 {x=0}\n@ dt=.1,total=1\ndone\n",encoding="ascii")
     log=desktop(reset, ["rust open","rust events xppaut8","rust run","rust wait",

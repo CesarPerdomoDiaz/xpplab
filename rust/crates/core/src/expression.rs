@@ -17,9 +17,12 @@ pub(crate) enum Op {
     Parameter(usize),
     Fixed(usize),
     Argument(usize),
+    Algebraic(usize),
     Wiener(usize),
     Reaction(usize),
     Table(usize),
+    Network(usize, usize),
+    Endpoint(usize),
     Delayed(usize, Lag),
     Call(usize, usize),
     JumpIfZero(usize),
@@ -117,7 +120,7 @@ pub(crate) fn reserved(name: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Token<'a> {
-    Index,
+    Primed(&'a str),
     Number(f64),
     Name(&'a str),
     Symbol(u8),
@@ -134,9 +137,11 @@ pub(crate) struct Symbols<'a> {
     pub fixed: &'a [String],
     pub constants: &'a std::collections::BTreeMap<String, f64>,
     pub functions: &'a [(String, Vec<String>)],
+    pub algebraic: &'a [String],
     pub wiener: &'a [String],
     pub reaction: Option<(&'a str, usize)>,
     pub tables: &'a [String],
+    pub networks: &'a [(String, usize, usize)],
 }
 
 fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
@@ -156,9 +161,10 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
                 {
                     i += 1;
                 }
-                if &text[start..i] == "i" && bytes.get(i) == Some(&b'\'') {
+                if bytes.get(i) == Some(&b'\'') {
+                    let name = &text[start..i];
                     i += 1;
-                    Token::Index
+                    Token::Primed(name)
                 } else {
                     Token::Name(&text[start..i])
                 }
@@ -208,6 +214,7 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
 }
 
 struct Compiler<'a> {
+    endpoints: bool,
     symbols: &'a Symbols<'a>,
     arguments: &'a [String],
     tokens: &'a [Token<'a>],
@@ -303,11 +310,23 @@ impl Compiler<'_> {
                 self.expect(b')')?;
             }
             Some(Token::Number(value)) => self.program.push(Op::Literal(value)),
-            Some(Token::Index) => self.program.push(Op::Literal(
-                self.index
-                    .ok_or_else(|| Error::new("i' requires an enclosing sum"))?
-                    as f64,
-            )),
+            Some(Token::Primed("i")) if self.index.is_some() => {
+                self.program.push(Op::Literal(self.index.unwrap() as f64))
+            }
+            Some(Token::Primed(name)) if self.endpoints => {
+                let i = if name == "t" {
+                    self.symbols.states.len()
+                } else {
+                    self.symbols.states.iter().position(|v|v==name)
+                        .ok_or_else(||Error::new("only a differential state or time may be primed in a boundary condition"))?
+                };
+                self.program.push(Op::Endpoint(i));
+            }
+            Some(Token::Primed(_)) => {
+                return Err(Error::new(
+                    "primed variables require a boundary condition, or i' in a sum",
+                ))
+            }
             Some(Token::Name(name)) => {
                 if name == "sum" {
                     self.sum(depth)?;
@@ -395,6 +414,15 @@ impl Compiler<'_> {
                         self.position += 1;
                         self.expect(b')')?;
                         Op::Delayed(i, lag)
+                    } else if let Some(&(_, offset, n)) =
+                        self.symbols.networks.iter().find(|(s, _, _)| s == name)
+                    {
+                        self.expect(b'(')?;
+                        self.expression(0, depth + 1, true)?;
+                        self.expect(b')')?;
+                        Op::Network(offset, n)
+                    } else if let Some(i) = self.symbols.algebraic.iter().position(|v| v == name) {
+                        Op::Algebraic(i)
                     } else if let Some(i) = self.symbols.wiener.iter().position(|v| v == name) {
                         Op::Wiener(i)
                     } else if let Some((_, count)) =
@@ -506,6 +534,17 @@ pub(crate) fn compile(
     symbols: &Symbols<'_>,
     arguments: &[String],
 ) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, arguments, false)
+}
+pub(crate) fn compile_boundary(text: &str, symbols: &Symbols<'_>) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, &[], true)
+}
+fn compile_program(
+    text: &str,
+    symbols: &Symbols<'_>,
+    arguments: &[String],
+    endpoints: bool,
+) -> Result<Vec<Op>, Error> {
     let tokens = tokenize(text)?;
     // Both historical neural-wave models declare 1/(1+exp(u)) as a
     // function. Recognize the complete expression, leaving all other
@@ -513,6 +552,7 @@ pub(crate) fn compile(
     let logistic = inverse_logistic_argument(&tokens);
     let body = logistic.unwrap_or(&tokens);
     let mut compiler = Compiler {
+        endpoints,
         symbols,
         arguments,
         tokens: body,
@@ -586,6 +626,8 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
 pub(crate) struct Workspace {
     registers: Vec<f64>,
     pub external: Vec<f64>,
+    pub algebraic_bound: Option<f64>,
+    networks: Vec<f64>,
     pub fixed: [f64; crate::model::MAX_FIXED],
     stack: [f64; MAX_TOKENS],
 }
@@ -595,11 +637,15 @@ pub(crate) struct Summary {
     pub cost: usize,
     pub fixed_mask: FixedRefs,
     pub time: bool,
+    pub network: bool,
     depth: usize,
 }
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FixedRefs([u64; crate::model::MAX_FIXED / 64]);
 impl FixedRefs {
+    pub fn contains(self, i: usize) -> bool {
+        self.0[i / 64] & (1 << (i % 64)) != 0
+    }
     pub fn insert(&mut self, i: usize) {
         self.0[i / 64] |= 1 << (i % 64);
     }
@@ -628,10 +674,12 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
                 result.cost += child.cost;
                 result.fixed_mask.extend(child.fixed_mask);
                 result.time |= child.time;
+                result.network |= child.network;
                 result.depth = result.depth.max(child.depth + 1);
             }
             Op::Fixed(i) => result.fixed_mask.insert(i),
             Op::Time => result.time = true,
+            Op::Network(_, _) => result.network = true,
             _ => {}
         }
     }
@@ -682,6 +730,8 @@ impl Default for Workspace {
         Self {
             registers: Vec::new(),
             external: Vec::new(),
+            algebraic_bound: None,
+            networks: Vec::new(),
             fixed: [0.; crate::model::MAX_FIXED],
             stack: [0.; MAX_TOKENS],
         }
@@ -715,13 +765,45 @@ impl Workspace {
             functions,
             fixed: &self.fixed,
             external: &self.external,
+            networks: &self.networks,
             tables,
         }
         .eval(program, &[], &mut self.stack)
     }
+    pub(crate) fn update_networks(
+        &mut self,
+        model: &crate::Model,
+        time: f64,
+        state: &[f64],
+        bindings: crate::model::Bindings<'_>,
+    ) -> Result<(), Error> {
+        self.networks.resize(model.network_values, 0.);
+        let context = Context {
+            time,
+            state,
+            parameters: bindings.parameters,
+            functions: &model.functions,
+            fixed: &self.fixed,
+            external: &self.external,
+            networks: &[],
+            tables: bindings.tables,
+        };
+        let mut output = self.networks.as_mut_slice();
+        for network in &model.networks {
+            let (rows, rest) = output.split_at_mut(network.n);
+            network
+                .evaluate(state, &self.fixed, bindings.tables, rows, |f, args| {
+                    context.eval(&model.functions[f], &args, &mut self.stack)
+                })
+                .ok_or_else(|| Error::new(format!("nonfinite direct convolution at t={time}")))?;
+            output = rest;
+        }
+        Ok(())
+    }
 }
 
 struct Context<'a> {
+    networks: &'a [f64],
     tables: &'a [crate::resources::Table],
     external: &'a [f64],
     time: f64,
@@ -744,11 +826,27 @@ impl Context<'_> {
                 Op::State(i) => self.state[i],
                 Op::Parameter(i) => self.parameters[i],
                 Op::Argument(i) => args[i],
+                Op::Network(offset, n) => {
+                    len -= 1;
+                    let index = stack[len].trunc();
+                    if index < i32::MIN as f64 || index > i32::MAX as f64 {
+                        return None;
+                    }
+                    if index < 0. || index >= n as f64 {
+                        0.
+                    } else {
+                        *self.networks.get(offset + index as usize)?
+                    }
+                }
                 Op::Table(i) => {
                     len -= 1;
                     self.tables.get(i)?.sample(stack[len])
                 }
-                Op::Wiener(i) | Op::Reaction(i) | Op::Delayed(i, _) => *self.external.get(i)?,
+                Op::Algebraic(i)
+                | Op::Wiener(i)
+                | Op::Reaction(i)
+                | Op::Delayed(i, _)
+                | Op::Endpoint(i) => *self.external.get(i)?,
                 Op::Fixed(i) => self.fixed[i],
                 Op::Jump(i) => {
                     pc = i;

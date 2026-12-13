@@ -13,6 +13,9 @@ import threading
 import numpy as np
 
 from . import _engine as E
+from ._rust_phase import RustPhaseMixin
+from ._rust_session import RustSessionMixin
+from ._rust_studies import RustStudiesMixin
 from .model import Equilibrium, Trajectory, _NamedValues
 
 
@@ -50,6 +53,25 @@ def _executable(explicit):
     return candidate.resolve()
 
 
+_STRUCTURED_SCIENCE = frozenset({
+    "spectrum", "phase-response", "phase-interaction", "phase-drift", "phase-amplitude", "isochrons", "hopf", "hopf-orbit",
+    "bvp", "study", "statistics", "convergence", "phase-amplitude", "isochrons",
+    "section", "mimo", "periodic-multiple", "periodic-collocation", "periodic-double", "periodic-restart", "mesh-branch",
+})
+
+
+def _numbers(values):
+    return ",".join(repr(_finite(v)) for v in values)
+
+
+def _matrix(values):
+    return ";".join(_numbers(row) for row in values)
+
+
+def _grid(period, grid, tol):
+    return ["--period", repr(_finite(period)), "--grid", str(grid), "--tol", repr(_finite(tol))]
+
+
 def _finite(value):
     number = float(value)
     if not math.isfinite(number):
@@ -68,7 +90,7 @@ def _diagnostic(stderr):
     return {}
 
 
-class RustModel:
+class RustModel(RustPhaseMixin, RustSessionMixin, RustStudiesMixin):
     """Owned snapshot of a deterministic XPPAUT source for the Rust backend.
 
     Set values through parameters, ics or set(). run() returns the package's
@@ -79,21 +101,21 @@ class RustModel:
     backend = "rust"
     _methods = {"rungekutta": "rk4", "rk4": "rk4", "runge-kutta": "rk4",
                 "euler": "euler", "modeuler": "modeuler", "modified-euler": "modeuler",
-                "q": "qualrk", "qualrk4": "qualrk", "qualrk": "qualrk",
+                "q": "qualrk", "qualrk4": "qualrk", "qualrk": "qualrk", "volterra": "volterra",
                 "discrete": "discrete", "map": "discrete", "bs32": "bs32", "dopri5": "dopri5"}
     _fields = ("total", "dt", "t0", "nout", "trans", "bound", "maxstor")
 
-    def __init__(self, path, *, transport=None, rust_library=None, rust_executable=None, resources=None, resource_dir=None):
+    def __init__(self, path, *, transport=None, rust_library=None, rust_executable=None, resources=None, resource_dir=None, evaluator="stack"):
         self.path = Path(path).resolve()
         with self.path.open("rb") as stream:
             source = stream.read(65537)
         if len(source) > 65536:
             raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
-        self._start(source, transport, rust_library, rust_executable, resources, resource_dir)
+        self._start(source, transport, rust_library, rust_executable, resources, resource_dir, evaluator=evaluator)
 
     @classmethod
     def from_text(cls, text, name="model.ode", *, transport=None, rust_library=None, rust_executable=None,
-                  resources=None, resource_dir=None):
+                  resources=None, resource_dir=None, evaluator="stack"):
         if not name or Path(name).name != name or name in (".", ".."):
             raise ValueError("the model name must be a file name")
         raw = text.encode("utf-8")
@@ -101,11 +123,14 @@ class RustModel:
             raise E.EngineError("Rust source exceeds 64 KiB", E.ERR_LOAD)
         self = cls.__new__(cls)
         self.path = Path(name)
-        self._start(raw, transport, rust_library, rust_executable, resources, resource_dir)
+        self._start(raw, transport, rust_library, rust_executable, resources, resource_dir, evaluator=evaluator)
         self.path = self._source
         return self
 
-    def _start(self, source, transport, library, executable, resources, resource_dir, compiled=None):
+    def _start(self, source, transport, library, executable, resources, resource_dir, compiled=None, evaluator="stack"):
+        if evaluator not in {"stack", "register"}:
+            raise ValueError("evaluator must be stack or register")
+        self.evaluator = evaluator
         self.transport = transport if transport is not None else ("cli" if executable else "native")
         if self.transport not in ("native", "cli"):
             raise ValueError("Rust transport must be 'native' or 'cli'")
@@ -129,7 +154,7 @@ class RustModel:
             self._source.write_bytes(source)
             if self.transport == "native":
                 from ._rust_native import Native
-                self._native = compiled.retain() if compiled is not None else Native(source, library, resources, resource_dir)
+                self._native = compiled.retain() if compiled is not None else Native(source, library, resources, resource_dir, evaluator)
                 info = self._native.info
             else:
                 info = self._json("inspect", [], E.ERR_LOAD)
@@ -170,7 +195,7 @@ class RustModel:
             child = type(self).__new__(type(self))
             child.path = self.path
             child._start(self._source.read_bytes(), self.transport, None,
-                         getattr(self, "_exe", None), None, None, self._native)
+                         getattr(self, "_exe", None), None, None, self._native, self.evaluator)
             if self.path == self._source:
                 child.path = child._source
             child._parameters = self._parameters.copy()
@@ -204,7 +229,8 @@ class RustModel:
             raise E.EngineError("Rust model is closed", E.ERR_STATE)
 
     def _json(self, command, args, code):
-        periodic = command in ("periodic", "periodic-branch")
+        structured = command in _STRUCTURED_SCIENCE
+        periodic = structured or command in ("periodic", "periodic-branch")
         if self._native is not None:
             handle = self._native.prepare()
             try:
@@ -213,7 +239,10 @@ class RustModel:
                 if periodic:
                     with self._request_lock:
                         self._cancel = handle
-                info = self._native.call(handle, operations[command], args, code)
+                if structured:
+                    info = self._native.call(handle, 9, ["--analysis", command, *args], code)
+                else:
+                    info = self._native.call(handle, operations[command], args, code)
                 if command == "rhs":
                     info["rhs"] = self._native.array(handle, 1, (len(self.variables),))
                 return info
@@ -222,6 +251,8 @@ class RustModel:
                     if periodic:
                         self._cancel = None
                     self._native.lib.xpr_release(handle)
+        if self.evaluator == "register" and (structured or command == "rhs"):
+            args = [*args, "--evaluator", self.evaluator]
         cancel = Path(self._folder.name) / "periodic.cancel"
         if periodic:
             with self._request_lock:
@@ -235,6 +266,10 @@ class RustModel:
                 with self._request_lock:
                     self._cancel = None
                     cancel.unlink(missing_ok=True)
+        if result.returncode and structured and result.stdout:
+            partial = json.loads(result.stdout)
+            if partial.get("backend") == "rust" and partial.get("source_sha256") == self.source_sha256 and partial.get("termination") not in {None, "completed"}:
+                return partial
         if result.returncode:
             diagnostic = _diagnostic(result.stderr)
             raise E.EngineError(diagnostic.get("error") or result.stderr.decode("utf-8", "replace"), code)
@@ -341,6 +376,15 @@ class RustModel:
                 if key not in initial:
                     raise KeyError(name)
                 initial[key] = _finite(value)
+            controls = {"DT": "--dt"} if command == "spectrum" else {}
+            if command in {"study", "statistics", "convergence", "section"}:
+                controls = {"METH": "--method", "BOUND": "--bound", "T0": "--t0", "DT": "--dt"}
+                if command == "section":
+                    controls.update(NOUT="--nout", TRANS="--trans", TOTAL="--total")
+            flags = set(options[::2])
+            for setting, flag in controls.items():
+                if setting in self._overridden and flag not in flags:
+                    options = [*options, flag, str(self._settings[setting])]
             report = self._json(command, [*options, *self._args(initial)], E.ERR_NUMERIC)
             if (report.get("source_sha256") != self.source_sha256 or report.get("backend") != "rust"
                     or report.get("dependencies") != self.dependencies):
@@ -350,11 +394,11 @@ class RustModel:
 
     def bdf_report(self, times, *, linear_solver="dense", rtol=1e-6, atol=1e-9,
                    max_steps=100_000, deadline_ms=None, executable=None):
-        """Run the optional Diffsol BDF program on an explicit grid starting at zero.
+        """Integrate from the first physical time on an explicit increasing grid.
 
-        The state-only report retains every completed observation on a deadline,
-        cancellation, step limit, or numerical failure. A deadline is checked
-        between solver steps. Calling cancel() from another thread requests the
+        The report retains state and auxiliary values at each fully completed
+        observation on a deadline, cancellation, step limit or numerical failure.
+        Calling cancel() from another thread requests the
         same cooperative stop and returns a report with status 'cancelled'.
         Select the separate executable by path or with XPPLAB_BDF.
         """
@@ -366,10 +410,12 @@ class RustModel:
                 raise E.EngineError("The optional BDF program requires self-contained source", E.ERR_LOAD)
             if linear_solver not in ("dense", "sparse"):
                 raise ValueError("linear_solver must be dense or sparse")
-            grid = [_finite(t) for t in islice(iter(times), 257)]
-            if (not 2 <= len(grid) <= 256 or grid[0] != 0 or grid[-1] > 10000
+            grid = [_finite(t) for t in islice(iter(times), 65_537)]
+            if (not 2 <= len(grid) <= 65_536 or grid[-1] - grid[0] > 10000
                     or any(b <= a for a, b in zip(grid, grid[1:]))):
-                raise ValueError("use 2 to 256 strictly increasing times from zero through at most 10000")
+                raise ValueError("use 2 to 65536 strictly increasing physical times spanning at most 10000")
+            if len(grid) * len(self.columns) > 1_000_000:
+                raise ValueError("BDF grid exceeds one million time, state and auxiliary values")
             rtol, atol = _finite(rtol), _finite(atol)
             if (min(rtol, atol) <= 0 or type(max_steps) is not int or not 1 <= max_steps <= 100_000
                     or (deadline_ms is not None and (type(deadline_ms) is not int or not 0 <= deadline_ms < 2**64))):
@@ -378,13 +424,17 @@ class RustModel:
             if not exe or not Path(exe).is_file():
                 raise E.EngineError("Set executable= or XPPLAB_BDF to the extracted xpplab-bdf binary", E.ERR_LOAD)
             cancel = Path(self._folder.name) / "bdf.cancel"
+            grid_operand = ",".join(map(repr, grid)) if len(grid) <= 256 else "@stdin"
             command = [Path(exe).resolve(), linear_solver, self._source, repr(rtol), repr(atol),
-                       ",".join(map(repr, grid)), str(max_steps)]
+                       grid_operand, str(max_steps)]
             if deadline_ms is not None:
                 command.append(str(deadline_ms))
             command.extend(["--cancel-file", cancel, "--overrides-stdin"])
-            data = json.dumps({group: [(name, repr(value)) for name, value in values.items()]
-                               for group, values in (("parameters", self._parameters), ("initial", self._initial))}).encode("utf-8")
+            config = {group: [(name, repr(value)) for name, value in values.items()]
+                      for group, values in (("parameters", self._parameters), ("initial", self._initial))}
+            if grid_operand == "@stdin":
+                config["times"] = list(map(repr, grid))
+            data = json.dumps(config).encode("utf-8")
             with self._request_lock:
                 self._cancel = cancel
             try:
@@ -400,6 +450,8 @@ class RustModel:
             report = json.loads(proc.stdout)
             completed = report.get("status") == "completed"
             rows = report["states"]
+            aux_names = self.columns[1 + len(self.variables):]
+            aux_rows = report.get("auxiliary_values")
             if (report.get("protocol_version") != 1 or report.get("backend") != "rust-diffsol-bdf"
                     or report.get("method") != "bdf" or report.get("model_sha256") != self.source_sha256
                     or report.get("linear_solver") != {"sparse":"faer-sparse-lu", "dense":"nalgebra-dense-lu"}[linear_solver]
@@ -407,12 +459,19 @@ class RustModel:
                     or report.get("relative_tolerance") != rtol or report.get("absolute_tolerance") != atol
                     or report.get("max_steps") != max_steps or report.get("deadline_ms") != deadline_ms
                     or report.get("status") not in {"completed","deadline","cancelled","step_limit","model_failure","solver_failure"}
-                    or not 1 <= len(rows) <= len(grid) or completed != (proc.returncode == 0)
+                    or len(rows) > len(grid) or (not rows and report["status"] != "model_failure")
+                    or completed != (proc.returncode == 0)
                     or (completed and len(rows) != len(grid))
                     or [n.upper() for n in report["columns"]] != self.variables
                     or report["initial_values"] != list(self._initial.values())
                     or report["parameter_names"] != list(self._parameters)
                     or report["parameter_values"] != list(self._parameters.values())
+                    or report.get("time_origin", grid[0]) != grid[0]
+                    or report.get("requested_endpoint", grid[-1]) != grid[-1]
+                    or [n.upper() for n in report.get("auxiliary_columns", [])] != aux_names
+                    or (aux_rows is None and (aux_names or "auxiliary_columns" in report))
+                    or (aux_rows is not None and (len(aux_rows) != len(rows)
+                        or any(len(row) != len(aux_names) for row in aux_rows) or not np.isfinite(aux_rows).all()))
                     or any(len(row) != len(self.variables) for row in rows) or not np.isfinite(rows).all()):
                 raise E.EngineError("Inconsistent BDF source, configuration, status or observation prefix", E.ERR_STATE)
             report.update(transport="subprocess", source_sha256=self.source_sha256, dependencies={})
@@ -452,6 +511,93 @@ class RustModel:
             "--vary", parameter, "--period", repr(_finite(period)), "--ds", repr(_finite(ds)),
             "--steps", str(points), "--grid", str(grid), "--tol", repr(_finite(tol))], at)
 
+    def scientific_report(self, operation, options, *, at=None):
+        """Replay the named scientific operation using its exact serialized option values."""
+        if operation not in _STRUCTURED_SCIENCE:
+            raise ValueError(f"Unknown Rust scientific operation {operation!r}")
+        arguments = []
+        for name, value in options.items():
+            if not isinstance(name, str) or not name.startswith("--") or "\0" in str(value) or "\0" in name:
+                raise ValueError("Invalid scientific option")
+            arguments.extend([name, str(value)])
+        return self._science(operation, arguments, at)
+
+    def lyapunov_spectrum(self, duration, interval=1, *, dt=None, transient=0, at=None):
+        """Measure the finite-time Lyapunov spectrum by tangent integration and QR."""
+        options = ["--duration", repr(_finite(duration)), "--interval", repr(_finite(interval)),
+                   "--transient", repr(_finite(transient))]
+        if dt is not None:
+            options += ["--dt", repr(_finite(dt))]
+        return self._science("spectrum", options, at)
+
+    def phase_response(self, period, *, grid=256, tol=1e-9, at=None):
+        """Compute the phase-fixed orbit and its normalized discrete adjoint."""
+        return self._science("phase-response", _grid(period, grid, tol), at)
+
+    def phase_interaction(self, period, matrix, *, grid=256, tol=1e-9, lags=64,
+                          strength=1.0, detuning=0.0, at=None):
+        """Average a diffusive coupling matrix and classify relative-phase locks."""
+        return self._science("phase-interaction", [*_grid(period, grid, tol), "--matrix",
+                             _matrix(matrix), "--lags", str(lags), "--strength",
+                             repr(_finite(strength)), "--detuning", repr(_finite(detuning))], at)
+
+    def phase_drift(self, h_odd, period, *, strength=1.0, detuning=0.0, initial=0.0, times=()):
+        """Resolve locks of a sampled odd interaction and optionally integrate its drift in cycles."""
+        options = ["--odd", _numbers(h_odd), "--period", repr(_finite(period)), "--strength",
+                   repr(_finite(strength)), "--detuning", repr(_finite(detuning)), "--phase",
+                   repr(_finite(initial))]
+        times = _numbers(times)
+        if times:
+            options.extend(["--times", times])
+        return self._science("phase-drift", options)
+
+    def hopf_criticality(self, parameter, *, at=None):
+        """Return the first Lyapunov coefficient and crossing diagnostics at an equilibrium."""
+        return self._science("hopf", ["--vary", parameter], at)
+
+    def hopf_orbit(self, parameter, amplitude, *, grid=256, tol=1e-9, at=None):
+        """Initialize a periodic orbit from a resolved simple Hopf point."""
+        return self._science("hopf-orbit", ["--vary", parameter, "--amplitude", repr(_finite(amplitude)),
+                             "--grid", str(grid), "--tol", repr(_finite(tol))], at)
+
+    def poincare_section(self, axis, level=0, *, direction="rising", dt=None, total=None, at=None):
+        """Return linearly interpolated crossings of the stored observation grid."""
+        options = ["--axis", axis, "--level", repr(_finite(level)), "--direction", direction]
+        for key, value in (("--dt", dt), ("--total", total)):
+            if value is not None:
+                options.extend([key, repr(_finite(value))])
+        return self._science("section", options, at)
+
+    def mimo_response(self, inputs, outputs, *, omega=(), at=None):
+        """Linearize at the current operating point and sample the complex transfer matrix."""
+        options = ["--inputs", ",".join(inputs), "--outputs", ",".join(outputs)]
+        omega = _numbers(omega)
+        if omega:
+            options.extend(["--omega", omega])
+        return self._science("mimo", options, at)
+
+    def switch_period_doubling(self, parameter, period, amplitude, *, at=None, grid=512, tol=1e-9):
+        """Switch a resolved period-doubling point onto its doubled-period orbit."""
+        return self._science("periodic-double", [*_grid(period, grid, tol), "--vary", parameter,
+                            "--amplitude", repr(_finite(amplitude))], at)
+
+    def periodic_multiple(self, period, *, segments=4, nodes=None, grid=256, tol=1e-9,
+                          iterations=12, at=None):
+        """Match independent shooting nodes with a block-cyclic Newton correction."""
+        options = [*_grid(period, grid, tol), "--segments", str(segments), "--iterations", str(iterations)]
+        if nodes is not None:
+            options.extend(["--nodes", _matrix(nodes)])
+        return self._science("periodic-multiple", options, at)
+
+    def periodic_collocation(self, period, *, segments=16, refinements=1, nodes=None,
+                             grid=256, tol=1e-9, iterations=12, at=None):
+        """Correct the collocation polynomial and report defects and mesh refinements."""
+        options = [*_grid(period, grid, tol), "--segments", str(segments), "--iterations",
+                   str(iterations), "--refinements", str(refinements)]
+        if nodes is not None:
+            options.extend(["--nodes", _matrix(nodes)])
+        return self._science("periodic-collocation", options, at)
+
     def jacobian_report(self, at=None, *, time=None):
         """Evaluate automatic and independently differenced derivatives in physical coordinates."""
         options = [] if time is None else ["--time", repr(_finite(time))]
@@ -478,6 +624,8 @@ class RustModel:
                 raise ValueError("Rust TOL and DTMIN overrides require qualrk")
             self.set(**values)
             args = self._args(self._initial)
+            if self.transport == "cli" and self.evaluator == "register":
+                args.extend(["--evaluator", self.evaluator])
             if event_mode is not None:
                 args += ["--event-mode", event_mode]
             if storage is not None:

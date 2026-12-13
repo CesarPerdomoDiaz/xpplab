@@ -22,7 +22,26 @@ pub struct Point {
     pub residual: f64,
     pub tangent_parameter: Option<f64>,
 }
+/// In-memory restart. The owned experiment binds this point to its model,
+/// auxiliary data and parameters, independent of edits to the caller's experiment.
+/// Keep the incoming border: recomputing with the parameter axis can reverse
+/// direction at a fold and even a fresh tangent can change roundoff.
+#[derive(Clone)]
+pub struct Checkpoint {
+    experiment: Experiment,
+    parameter: String,
+    phase: Phase,
+    method: Method,
+    settings: BranchOptions,
+    period_scale: f64,
+    coordinates: Vec<f64>,
+    border: Vec<f64>,
+    length: f64,
+}
+
 pub struct Branch {
+    /// Last point with a resolved tangent, including on partial return.
+    pub checkpoint: Option<Checkpoint>,
     pub points: Vec<Point>,
     pub fold_brackets: Vec<[usize; 2]>,
     pub termination: &'static str,
@@ -169,10 +188,12 @@ impl<M: MeshEquations> Family<'_, M> {
     fn trace(
         &self,
         e: &mut Experiment,
-        mut z: Vec<f64>,
+        start: &Checkpoint,
         work: &mut Work<'_>,
     ) -> Result<Branch, Error> {
+        let mut z = start.coordinates.clone();
         let mut result = Branch {
+            checkpoint: None,
             points: vec![],
             fold_brackets: vec![],
             termination: "completed",
@@ -180,9 +201,8 @@ impl<M: MeshEquations> Family<'_, M> {
         };
         let n = self.phase.seed.len();
         let pcol = z.len() - 1;
-        let mut direction = vec![0.; z.len()];
-        direction[pcol] = self.settings.ds.signum();
-        let mut length = self.settings.ds.abs();
+        let mut direction = start.border.clone();
+        let mut length = start.length;
         loop {
             let (res, rows) = match self.evaluate(e, &z, true, work) {
                 Ok(pair) => pair,
@@ -222,7 +242,17 @@ impl<M: MeshEquations> Family<'_, M> {
                     result.fold_brackets.push([index - 1, index]);
                 }
                 result.points[index].tangent_parameter = Some(tangent[pcol]);
-                direction = tangent;
+                result.checkpoint = Some(Checkpoint {
+                    coordinates: z.clone(),
+                    border: std::mem::replace(&mut direction, tangent),
+                    length,
+                    experiment: start.experiment.clone(),
+                    parameter: start.parameter.clone(),
+                    phase: start.phase.clone(),
+                    method: start.method,
+                    settings: self.settings,
+                    period_scale: start.period_scale,
+                });
                 if result.points.len() == self.settings.points {
                     return Ok(None);
                 }
@@ -328,28 +358,64 @@ pub fn continue_mesh(
     let phase = Phase::new(exp, &seed, period, options.shooting, &mut work)?;
     let mut z = orbit.nodes.into_iter().flatten().collect::<Vec<_>>();
     z.extend([orbit.period, p]);
-    let result = match method {
-        Method::Multiple => Family {
-            parameter,
-            phase,
-            method: Shooting {
-                grid: options.shooting.steps / segments,
-            },
-            settings: options,
-            segments,
-            period_scale: orbit.period,
-        }
-        .trace(exp, z, &mut work),
-        Method::Collocation => Family {
-            parameter,
-            phase,
-            method: Lobatto,
-            settings: options,
-            segments,
-            period_scale: orbit.period,
-        }
-        .trace(exp, z, &mut work),
+    let mut border = vec![0.; z.len()];
+    *border.last_mut().unwrap() = options.ds.signum();
+    let start = Checkpoint {
+        experiment: exp.clone(),
+        parameter: parameter.to_owned(),
+        phase,
+        method,
+        settings: options,
+        period_scale: orbit.period,
+        coordinates: z,
+        border,
+        length: options.ds.abs(),
     };
-    exp.set_parameter(parameter, p)?;
-    result
+    start.run(options.points, &mut work)
+}
+
+impl Checkpoint {
+    /// Continue with the saved discretization, phase, orientation and step.
+    /// The first point repeats the checkpoint, just as in single shooting.
+    pub fn resume(&self, points: usize, cancel: &AtomicBool) -> Result<Branch, Error> {
+        if !(1..=128).contains(&points) {
+            return Err(Error::new(
+                "mesh restart needs 1..128 points including its anchor",
+            ));
+        }
+        let mut work = Work::new(cancel);
+        work.check()?;
+        self.run(points, &mut work)
+    }
+
+    fn run(&self, points: usize, work: &mut Work<'_>) -> Result<Branch, Error> {
+        let segments = (self.coordinates.len() - 2) / self.phase.seed.len();
+        let mut exp = self.experiment.clone();
+        let settings = BranchOptions {
+            points,
+            ..self.settings
+        };
+        match self.method {
+            Method::Multiple => Family {
+                parameter: &self.parameter,
+                phase: self.phase.clone(),
+                method: Shooting {
+                    grid: settings.shooting.steps / segments,
+                },
+                settings,
+                segments,
+                period_scale: self.period_scale,
+            }
+            .trace(&mut exp, self, work),
+            Method::Collocation => Family {
+                parameter: &self.parameter,
+                phase: self.phase.clone(),
+                method: Lobatto,
+                settings,
+                segments,
+                period_scale: self.period_scale,
+            }
+            .trace(&mut exp, self, work),
+        }
+    }
 }

@@ -21,7 +21,9 @@
           {% if code == locale %}
             <span lang="{{ code }}" aria-current="page">{{ label }}</span>
           {% elif translation %}
-            <a lang="{{ code }}" hreflang="{{ code }}" href="{{ translation.url | url }}">{{ label }}</a>
+            <a lang="{{ code }}" hreflang="{{ code }}" href="{{ translation.url | url }}"
+               {% if page.file.src_uri in ["videos.md", "learn/es/videoteca.md"] %}data-pair="library"
+               {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
           {% else %}
             <details lang="es">
               <summary>Español</summary>

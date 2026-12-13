@@ -137,6 +137,10 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         await studies.goto(new URL("gallery/", home).href);
         await studies.locator('[data-model-study="lorenz.ode"] a[href$="#study-lorenz"]').click();
         await studies.locator("#study-lorenz:target").waitFor();
+        await studies.waitForLoadState("domcontentloaded");
+        const counterpart = studies.locator(".xl-language a[hreflang=es]");
+        assert.equal(await counterpart.evaluate(a => a.href), new URL("learn/es/videoteca/#study-lorenz", home).href,
+            JSON.stringify(await studies.evaluate(() => [location.href, document.querySelector(".xl-language").outerHTML])));
         await studies.locator(".xl-language a[hreflang=es]").click();
         await studies.locator('html[lang="es"]').waitFor({ state: "attached" });
         assert.equal(studies.url(), new URL("learn/es/videoteca/#study-lorenz", home).href);

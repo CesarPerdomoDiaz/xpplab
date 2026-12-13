@@ -5,28 +5,32 @@
   const key = "xpplab.docs.language";
   // Shared anchors identify studies in both libraries. A recording may only
   // exist in one language, so never carry its video ID across the switch.
-  function updateCounterpart(link = document.querySelector(".xl-language > a[hreflang]")) {
-    if (!link) return;
-    if (document.getElementById("xpplab-browser")) {
-      const lesson = new URLSearchParams(location.search).get("lesson");
-      if (lesson && /^[a-z0-9_-]+$/.test(lesson)) link.search = "?lesson=" + lesson;
+  const lesson = new URLSearchParams(location.search).get("lesson");
+  let fragment = location.hash;
+  function updateCounterpart(link) {
+    if (!link?.dataset.pair) return;
+    const url = new URL(link.href);
+    if (link.dataset.pair === "lab" && lesson && /^[a-z0-9_-]+$/.test(lesson)) {
+      url.searchParams.set("lesson", lesson);
     }
-    if (/^#study-[a-z][a-z0-9-]*$/.test(location.hash) &&
-        document.querySelector(".xl-studies " + location.hash)) {
-      link.hash = location.hash;
-    } else if (link.hash) {
-      link.hash = "";
+    if (link.dataset.pair === "library") {
+      url.hash = /^#study-[a-z][a-z0-9-]*$/.test(fragment) ? fragment : "";
     }
+    if (url.href !== link.href) link.href = url.href;
   }
-  document.addEventListener("DOMContentLoaded", () => updateCounterpart());
-  window.addEventListener("hashchange", () => updateCounterpart());
+  const refresh = () => updateCounterpart(document.querySelector(".xl-language a[data-pair]"));
+  document.addEventListener("DOMContentLoaded", refresh);
+  window.addEventListener("hashchange", () => {
+    fragment = location.hash;
+    refresh();
+  });
   // Install before the selector is parsed. The next page may be followed
   // while a large lesson is still loading scripts or rendering mathematics.
   document.addEventListener("click", event => {
     const link = event.target.closest?.(".xl-language a[hreflang]");
     if (link) {
       // The target may be visible before deferred scripts and MathJax finish.
-      if (link.matches(".xl-language > a")) updateCounterpart(link);
+      updateCounterpart(link);
       try { localStorage.setItem(key, link.hreflang); } catch { /* Private browsing. */ }
     }
   }, true);

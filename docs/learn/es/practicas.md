@@ -4,6 +4,9 @@ Puedes empezar en el navegador. Para las prácticas con AUTO, sigue la
 [guía de instalación](instalacion.md) y comprueba el resultado de una
 [simulación en el escritorio y en Python](escritorio-python.md).
 
+En la [Videoteca](videoteca.md) encontrarás propuestas para explorar los
+modelos del canal. Empieza por el [atractor de Lorenz](lorenz.md).
+
 | Práctica | Modelo | Pregunta |
 | --- | --- | --- |
 | [Tu primera simulación](primera-simulacion.md) | Crecimiento logístico | ¿Cómo cambia la trayectoria al variar la población inicial? |

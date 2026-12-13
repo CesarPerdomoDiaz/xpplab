@@ -6,6 +6,10 @@ examples: a model you can save and run, what to expect and why, the Python
 that reproduces it, and exercises with worked solutions. They are meant for
 a course, or for self-study with the desktop app open beside the text.
 
+Explore the [Video Library](../videos.md) for visual explanations and
+reproducible experiments. Start with the [Lorenz attractor](lorenz.md)
+and compare two flows that begin almost together.
+
 The [downloadable cobweb notebook](../gallery/notebooks/05_map_cobweb.ipynb){ download="05_map_cobweb.ipynb" }
 is a 30-minute lab on fixed points and two-cycles. It creates its own
 desktop model and CSVs, plots the actual map iterates and includes instructor checks.

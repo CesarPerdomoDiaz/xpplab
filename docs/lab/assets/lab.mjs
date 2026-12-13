@@ -139,7 +139,7 @@ function configurePlots({ model, names, states }) {
         for (let col = 1; col < names.length; ++col) select.add(new Option(names[col], col));
     }
     secondSeries.value = states.length >= 2 ? "2" : "";
-    vertical.value = "2";
+    vertical.value = lesson === "lorenz" && model === "lorenz" ? "3" : "2";
     plots.querySelector("[data-series-controls]").hidden = names.length <= 2;
     vertical.closest("figure").hidden = names.length <= 2;
 }
@@ -206,7 +206,7 @@ function evaluateModel(inspect) {
             const info = data.diagnostics;
             const coverage = info ? ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}` : "";
             const tolerances = info?.cvode_tolerance_mode ?
-                ` � ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})` : "";
+                ` · ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})` : "";
             if (data.error) {
                 finish(data.error + coverage + tolerances);
                 return;
@@ -279,6 +279,12 @@ form.elements.csv.addEventListener("click", () => {
 
 const lesson = new URLSearchParams(window.location.search).get("lesson");
 const firstModelLesson = lesson === "first-model";
+if (lesson === "lorenz") {
+    picker.value = "lorenz";
+    form.elements.total.value = "40";
+    form.elements.dt.value = "0.01";
+    form.elements.method.value = "rungekutta";
+}
 if (firstModelLesson) {
     picker.value = "logistic";
     form.elements.total.value = "2";
@@ -290,6 +296,6 @@ if (lesson === "cobweb") {
     form.elements.iterations.value = "30";
 }
 selectModel();
-if (firstModelLesson || lesson === "cobweb") evaluateModel(false);
+if (firstModelLesson || lesson === "cobweb" || lesson === "lorenz") evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

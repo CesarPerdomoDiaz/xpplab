@@ -1,0 +1,167 @@
+"""Build the two reading lists and guide references from one local catalogue."""
+from html import escape
+import json
+from pathlib import Path
+import re
+
+CATALOGUE = Path(__file__).with_name("video_catalogue.json")
+LIBRARY = ("videos.md", "learn/es/videoteca.md")
+HOME = ("index.md", "learn/es/index.md")
+
+
+def validate(data, translations, paths):
+    """Reject mistakes during a strict build, before they can become dead links."""
+    def require(ok, message):
+        if not ok:
+            raise ValueError(f"{CATALOGUE.name}: {message}")
+
+    def labels(pair):
+        return isinstance(pair, list) and len(pair) == 2 and all(
+            isinstance(s, str) and s.strip() for s in pair)
+
+    require(re.fullmatch(r"https://www\.youtube\.com/channel/UC[\w-]{22}", data["channel"], re.ASCII),
+            "expected the canonical channel URL")
+    topics = data["topics"]
+    for key, names in topics.items():
+        require(re.fullmatch("[a-z][a-z0-9-]*", key) and labels(names), f"invalid topic {key}")
+    for key, study in data["studies"].items():
+        require(labels(study["titles"]) and study["category"] in topics, f"invalid study {key}")
+        guide = study["tutorial"]
+        require(guide in translations, f"pair the guide for {key} in mkdocs.yml")
+        for path, suffix in [(guide, ".md"), (translations[guide][0], ".md"),
+                             (study["model"], ".ode"), (study["notebook"], ".ipynb"),
+                             (study["lab"].partition("?")[0], ".md")]:
+            require(path in paths and path.endswith(suffix), f"missing or invalid resource {path}")
+        require(re.fullmatch(r"[^?#]+\.md(?:\?lesson=[a-z0-9_-]+)?", study["lab"]),
+                f"invalid lab link for {key}")
+    seen = set()
+    for video in data["videos"]:
+        identifier = video["id"]
+        require(re.fullmatch("[A-Za-z0-9_-]{11}", identifier) and identifier not in seen,
+                f"invalid or duplicate video ID {identifier}")
+        seen.add(identifier)
+        require(video["language"] in ("en", "es") and video["category"] in topics,
+                f"invalid language or category for {identifier}")
+        require(all(isinstance(video[k], str) and video[k].strip() for k in ("title", "description")),
+                f"missing text for {identifier}")
+        studies = video["studies"]
+        require(isinstance(studies, list) and len(set(studies)) == len(studies)
+                and all(s in data["studies"] for s in studies), f"unknown or duplicate study for {identifier}")
+
+
+def on_config(config):
+    config.extra["outreach"] = json.loads(CATALOGUE.read_text(encoding="utf-8"))
+    return config
+
+
+def on_files(files, config):
+    validate(config.extra["outreach"], config.extra["spanish"]["pages"], {f.src_uri for f in files})
+    return files
+
+
+def render(data, translations, source, href):
+    """Return a fragment. href resolves a docs source path relative to the output page."""
+    es = source.startswith("learn/es/")
+    language = "es" if es else "en"
+    channel = data["channel"]
+    library = LIBRARY[es]
+    library_title = "Videoteca" if es else "Video Library"
+    videos = [v for v in data["videos"] if v["language"] == language]
+    studies = data["studies"]
+
+    def guide(item):
+        key = item["tutorial"]
+        return translations[key][0] if es else key
+
+    def link(path, label):
+        return f'<a href="{escape(href(path))}">{escape(label)}</a>'
+
+    def resources(key):
+        item = studies[key]
+        links = [link(guide(item), "Guía" if es else "Guide")] if source != guide(item) else []
+        links.extend([link(item["lab"], "Laboratorio" if es else "Open lab"),
+                      link(item["model"], "Modelo .ode" if es else "Model .ode"),
+                      link(item["notebook"], "Cuaderno" if es else "Notebook")])
+        return '<div class="xl-study-links">' + "".join(links) + "</div>"
+
+    def card(video):
+        identifier = video["id"]
+        label = "Ver en YouTube" if es else "Watch on YouTube"
+        action = "Cargar reproductor de YouTube" if es else "Load YouTube player"
+        title = escape(video["title"])
+        related = "".join(f'<p><strong>{escape(studies[key]["titles"][es])}</strong></p>' + resources(key)
+                          for key in video["studies"])
+        return (f'<article class="xl-video" data-youtube="{identifier}"><h3>{title}</h3>'
+                f'<p>{escape(video["description"])}</p>'
+                f'<a href="https://www.youtube.com/watch?v={identifier}">{label}</a> '
+                f'<button type="button" hidden aria-label="{action} · {title}">{action}</button>'
+                f'{related}</article>')
+
+    if source in HOME:
+        heading = ("Explora la belleza de las matemáticas y la física" if es else
+                   "Explore the Beauty of Mathematics and Physics")
+        intro = ("¿Por qué un cambio diminuto puede alterar el futuro de un sistema? En YouTube "
+                 "exploraremos la dinámica, las matemáticas aplicadas y la física con explicaciones "
+                 "visuales y experimentos que podrás repetir en XPP Lab." if es else
+                 "How can a tiny change reshape a system’s future? Join us on YouTube for visual "
+                 "explanations of dynamical systems, applied mathematics and physics, with numerical "
+                 "experiments you can repeat in XPP Lab.")
+        action = "Explora nuestro canal de YouTube" if es else "Explore our YouTube channel"
+        image = escape(href("gallery/img/classic-lorenz-dark.png"))
+        caption = "Atractor de Lorenz" if es else "Lorenz attractor"
+        return (f'<section class="xl-outreach" aria-labelledby="xl-outreach-title"><div>'
+                f'<h2 id="xl-outreach-title">{heading}</h2><p>{intro}</p>'
+                f'<div class="xl-study-links"><a class="xl-channel" href="{channel}">{action}</a>'
+                f'{link(library, library_title)}</div></div><figure><img loading="lazy" src="{image}" '
+                f'alt=""><figcaption>{caption} · X–Z</figcaption></figure></section>')
+
+    if source == library:
+        action = "Suscríbete en YouTube" if es else "Subscribe on YouTube"
+        text = [f'<a class="md-button md-button--primary" href="{channel}?sub_confirmation=1">{action}</a>']
+        if not videos:
+            text.append("<p>" + ("Aquí reuniremos los vídeos en español. Mientras tanto, prueba estos experimentos."
+                                if es else "English videos will appear here. In the meantime, try these experiments.") + "</p>")
+        text.append("<h2>" + ("Experimentos para explorar" if es else "Experiments to explore") + "</h2>")
+        text.append('<div class="xl-studies">')
+        for key, item in studies.items():
+            text.append(f'<section><small>{escape(data["topics"][item["category"]][es])}</small>'
+                        f'<h3>{escape(item["titles"][es])}</h3>{resources(key)}</section>')
+        text.append("</div>")
+        text.append("<h2>" + ("Temas del canal" if es else "Channel topics") + "</h2>")
+        text.append('<ul class="xl-topics">')
+        for key, names in data["topics"].items():
+            title = escape(names[es])
+            if any(v["category"] == key for v in videos):
+                title = f'<a href="#topic-{key}">{title}</a>'
+            text.append(f"<li>{title}</li>")
+        text.append("</ul>")
+        for key, names in data["topics"].items():
+            entries = [card(v) for v in videos if v["category"] == key]
+            if entries:
+                text.append(f'<h2 id="topic-{key}">{escape(names[es])}</h2>' + "".join(entries))
+        return "\n".join(text)
+
+    keys = [key for key, item in studies.items() if guide(item) == source]
+    if not keys:
+        return ""
+    related = [card(v) for v in videos if any(key in v["studies"] for key in keys)]
+    return ('<aside class="xl-companion"><strong>' + link(library, library_title) + '</strong>'
+            + ("".join(related) if related else "".join(map(resources, keys))) + '</aside>')
+
+
+def on_page_content(html, page, config, files):
+    from mkdocs.utils import get_relative_url
+
+    def href(path):
+        source, sep, query = path.partition("?")
+        target = files.get_file_from_path(source)
+        if target is None:
+            raise ValueError(f"Missing video resource {source}")
+        return get_relative_url(target.url, page.url) + sep + query
+
+    fragment = render(config.extra["outreach"], config.extra["spanish"]["pages"],
+                      page.file.src_uri, href)
+    for marker in ("<!-- xpplab-videos -->", "<!-- xpplab-study -->"):
+        if marker in html:
+            return html.replace(marker, fragment)
+    return html + fragment

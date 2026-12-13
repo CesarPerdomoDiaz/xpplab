@@ -112,6 +112,11 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         ]) {
             const touch = device === "phone";
             const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: "reduce" });
+            const thirdPartyMedia = [];
+            page.on("request", r => {
+                if (/(^|\.)(youtube(-nocookie)?\.com|ytimg\.com|googlevideo\.com)$/.test(new URL(r.url()).hostname))
+                    thirdPartyMedia.push(r.url());
+            });
             page.setDefaultTimeout(15000);
             const follow = link => touch ? link.tap() : link.press("Enter");
             const nav = page.getByRole("navigation", { name: "Browser labs and lessons" });
@@ -120,6 +125,36 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
                 await page.goto(home);
                 await follow(nav.getByRole("link", { name: label, exact: true }));
             }
+            await page.goto(home);
+            await nav.waitFor();
+            const channel = "https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q";
+            const promo = page.locator(".xl-outreach");
+            for (const es of [false, true]) {
+                if (es) await page.goto(new URL("learn/es/", home).href);
+                await promo.waitFor();
+                assert.equal(await promo.locator(".xl-channel").getAttribute("href"), channel);
+                assert.equal(await page.locator(".xl-outreach-footer a").last().getAttribute("href"), channel);
+                const title = es ? "Videoteca" : "Video Library";
+                await follow(promo.getByRole("link", { name: title, exact: true }));
+                await page.getByRole("heading", { name: title, level: 1 }).waitFor();
+                assert.equal(await page.locator(".xl-topics li").count() >= 11, true);
+                assert.equal(await page.locator("article a[href*='sub_confirmation']").getAttribute("href"),
+                    channel + "?sub_confirmation=1");
+                assert.equal(await page.locator("iframe[src*='youtube']").count(), 0);
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                const guide = page.locator(".xl-studies a[href$='/lorenz/']");
+                await follow(guide);
+                await page.waitForURL(new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href);
+                const experiment = page.locator(".xl-companion");
+                for (const ext of ["ode", "ipynb"]) {
+                    const target = await experiment.locator('a[href$="lorenz.' + ext + '"]').first().getAttribute("href");
+                    assert.equal((await page.request.get(new URL(target, page.url()).href)).status(), 200);
+                }
+                await follow(experiment.locator("a[href*='lesson=lorenz']").first());
+                await status.filter({ hasText: "4001 samples" }).waitFor();
+                assert.equal(await page.locator("[data-vertical] option:checked").innerText(), "Z");
+            }
+            assert.deepEqual(thirdPartyMedia, []);
             await page.goto(home);
             await nav.waitFor();
             const picker = page.locator("summary").filter({ hasText: "Choose documentation version" });

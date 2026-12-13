@@ -209,6 +209,8 @@ $1+100v^2$. This positive factor gives a polynomial with the same equilibria
 and stability signs. Multiply **V** by ten to compare densities. The change
 rescales time, so use the original model for trajectories and growth times.
 
+<!-- xpplab-study -->
+
 ## Example 2: Lotka-Volterra, a centre
 
 <!-- worked comparison: lv -->

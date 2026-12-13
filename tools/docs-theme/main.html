@@ -56,6 +56,19 @@
   </div>
 {% endblock %}
 
+{% block footer %}
+  {% if locale and config.extra.outreach %}
+    <nav class="xl-outreach-footer" aria-label="{{ 'Aprendizaje audiovisual' if locale == 'es' else 'Video learning' }}">
+      <a href="{{ ('learn/es/videoteca/' if locale == 'es' else 'videos/') | url }}">{{ 'Videoteca' if locale == 'es' else 'Video Library' }}</a>
+      <a href="{{ config.extra.outreach.channel }}">{{ 'XPP Lab en YouTube' if locale == 'es' else 'XPP Lab on YouTube' }}</a>
+    </nav>
+    {% if config.extra.outreach.videos %}
+      <script defer src="{{ 'javascripts/video.js' | url }}"></script>
+    {% endif %}
+  {% endif %}
+  {{ super() }}
+{% endblock %}
+
 {% block content %}
   {{ super() }}
   {% if config.extra.docs_version and page %}

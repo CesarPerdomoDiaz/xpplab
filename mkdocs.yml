@@ -56,6 +56,7 @@ hooks:
   - tools/reference_examples.py
   - tools/mkdocs_hooks.py
   - tools/subject_lessons.py
+  - tools/video_library.py
 
 plugins:
   - search
@@ -105,6 +106,8 @@ extra:
       Learn by example: Aprende con ejemplos
     pages:
       index.md: [learn/es/index.md, Inicio]
+      videos.md: [learn/es/videoteca.md, Videoteca]
+      learn/lorenz.md: [learn/es/lorenz.md, Atractor de Lorenz]
       install.md: [learn/es/instalacion.md, Instalar XPP Lab]
       learn/first-simulation.md: [learn/es/primera-simulacion.md, Tu primera simulación]
       learn/desktop-python.md: [learn/es/escritorio-python.md, Simular en el escritorio y en Python]
@@ -148,8 +151,10 @@ nav:
       - Figures for papers: python/figures.md
       - Driving the desktop app: python/app.md
       - Coding agents: agents.md
+  - Video Library: videos.md
   - Learn by example:
       - Overview: learn/index.md
+      - Lorenz attractor: learn/lorenz.md
       - Build a first model: learn/first-model.md
       - One-dimensional maps and cobwebs: learn/cobweb.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md

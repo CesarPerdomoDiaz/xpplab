@@ -63,3 +63,40 @@ sync with the executable lesson tests.
 Run `mkdocs build --strict` after generating the gallery. The browser
 acceptance job checks the two indexes against the sitemap and follows
 the selector in both directions. Archived manuals keep their own sources.
+
+### Adding a video and a reproducible experiment
+
+Edit [the catalogue](tools/video_catalogue.json). There is no feed fetch,
+API key or thumbnail service. One record feeds the selected-language
+library and each linked guide. Keep the list empty until there is a public
+recording. Check its URL, spoken language, captions and the credits for any
+figures before adding it.
+
+1. Choose a topic key from `topics`. Its labels are ordered English, Español.
+2. Reuse an existing study key such as `lorenz` or add a study with two
+   `titles`, `category`, the English `tutorial` page, `model`, `notebook`
+   and `lab`. Paths start at `docs/` and omit that prefix. Translate the
+   tutorial through `extra.spanish.pages` in `mkdocs.yml`. Both languages
+   share the same model and notebook. The lab may include `?lesson=...`.
+3. Add a record to `videos`. Use the eleven-character YouTube `id`, not the
+   full URL. Set `language` to `en` or `es` for the audio, `title` and
+   `description` in that language, `category` to a topic key, and `studies`
+   to a list of study keys. Use an empty list for a standalone talk.
+   Add a separate record for a separately published translation. Never
+   populate the catalogue with sample identifiers.
+4. Related cards appear at the end of each guide automatically. For a
+   precise position put `<!-- xpplab-study -->` on a line by itself in both
+   guides. The library and home pages use `<!-- xpplab-videos -->`.
+   Use [the Lorenz lesson](docs/learn/lorenz.md) as a worked example.
+   Document equations, units, initial conditions, solver, step, expected
+   results and the route to rerun them.
+5. Run `python -m pytest -q python/tests/test_video_library.py`. With the
+   docs dependencies and engine available, run `python tools/make_gallery.py`
+   followed by `mkdocs build --strict`. Check the two translated routes,
+   downloads and browser exercise. The hosted browser suite also verifies
+   the phone layout, channel links and absence of unsolicited media traffic.
+
+The plain watch link works without scripts. The optional player loads only
+after a button press, uses the privacy-enhanced domain and never requests
+autoplay. Keep all metadata plain text. The strict build rejects duplicate
+IDs, missing studies, unpaired guides and missing files.

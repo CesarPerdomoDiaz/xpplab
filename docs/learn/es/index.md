@@ -44,6 +44,8 @@ Los [laboratorios de simulación](../../lab/index.md) y
 [bifurcación](../../lab/continuation.md) tienen los controles en inglés.
 Las prácticas indican los nombres que verás en pantalla.
 
+<!-- xpplab-videos -->
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="../../images/demo-still.webp">
   <img class="xl-demo" src="../../images/demo.gif" width="1100" height="620"

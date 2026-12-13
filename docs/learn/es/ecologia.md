@@ -173,6 +173,8 @@ equilibrios y su estabilidad. Multiplica **V** por diez para comparar las
 densidades. La escala temporal cambia, así que para calcular trayectorias
 y tiempos de crecimiento debes usar el modelo original.
 
+<!-- xpplab-study -->
+
 ## Ejemplo 2. El centro de Lotka-Volterra
 
 [Descarga el modelo lv.ode](../worked/lv/lv.ode) · [Cuaderno del ejemplo](../worked/lv/lv.ipynb)

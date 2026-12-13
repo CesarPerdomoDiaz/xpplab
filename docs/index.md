@@ -32,6 +32,8 @@ with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 
 [Documentation index](documentation-index.md) · [Your first simulation](learn/first-simulation.md)
 
+<!-- xpplab-videos -->
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="images/demo-still.webp">
   <img class="xl-demo" src="images/demo.gif" width="1100" height="620"

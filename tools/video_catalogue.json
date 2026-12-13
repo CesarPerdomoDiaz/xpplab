@@ -1,0 +1,74 @@
+{
+  "channel": "https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q",
+  "topics": {
+    "foundations": [
+      "Introduction to dynamical systems",
+      "Introducción a los sistemas dinámicos"
+    ],
+    "chaos": [
+      "Nonlinear dynamics and chaos",
+      "Dinámica no lineal y caos"
+    ],
+    "bifurcations": [
+      "Bifurcation theory",
+      "Teoría de bifurcaciones"
+    ],
+    "numerics": [
+      "Numerical methods",
+      "Métodos numéricos"
+    ],
+    "modelling": [
+      "Mathematical modelling",
+      "Modelización matemática"
+    ],
+    "applied": [
+      "Applied mathematics",
+      "Matemática aplicada"
+    ],
+    "physics": [
+      "Classical and modern physics",
+      "Física clásica y moderna"
+    ],
+    "control": [
+      "Control theory",
+      "Teoría de control"
+    ],
+    "computing": [
+      "Scientific computing",
+      "Computación científica"
+    ],
+    "tutorials": [
+      "XPP Lab tutorials",
+      "Tutoriales de XPP Lab"
+    ],
+    "discoveries": [
+      "Discoveries and visual demonstrations",
+      "Descubrimientos y demostraciones visuales"
+    ]
+  },
+  "studies": {
+    "lorenz": {
+      "titles": [
+        "Why does the Lorenz attractor have two lobes?",
+        "¿Por qué tiene dos lóbulos el atractor de Lorenz?"
+      ],
+      "tutorial": "learn/lorenz.md",
+      "model": "gallery/models/lorenz.ode",
+      "notebook": "gallery/notebooks/lorenz.ipynb",
+      "lab": "lab/index.md?lesson=lorenz",
+      "category": "chaos"
+    },
+    "budworm": {
+      "titles": [
+        "When does a forest outbreak become hard to reverse?",
+        "¿Cuándo resulta difícil frenar una plaga forestal?"
+      ],
+      "tutorial": "learn/ecology.md",
+      "model": "gallery/models/budworm.ode",
+      "notebook": "gallery/notebooks/budworm.ipynb",
+      "lab": "lab/continuation.md?lesson=budworm",
+      "category": "bifurcations"
+    }
+  },
+  "videos": []
+}

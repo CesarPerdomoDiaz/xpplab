@@ -34,6 +34,11 @@ The 100-oscillator Kuramoto run took 2,000 RK4 steps and 8,000 RHS evaluations, 
 
 ## Research workflows
 
+The [forced delay control](qualification/delay-forced.md) checks a prescribed
+periodic response and the leading history perturbation through neutrality.
+The coarse grid reverses one stability inference. General delay periodic
+continuation and branch switching remain open.
+
 | Study | Reproducible result |
 | --- | --- |
 | Square-prism aeroelastic galloping | Follow the stable and unstable mathematical family through both localized reversals, compare AUTO and reintegrate selected solutions independently. [Case and driver](qualification/mesh_families.py) |

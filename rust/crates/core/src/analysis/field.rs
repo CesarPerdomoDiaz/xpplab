@@ -33,8 +33,10 @@ fn grid([a, b]: [f64; 2], cells: usize) -> Result<Vec<f64>, Error> {
     Ok(points)
 }
 
-/// Isolated sign crossings of a scalar field; tangencies between samples are
-/// outside this contract. A jump discontinuity must also satisfy the residual test.
+/// Isolated sign crossings of a scalar field. Except for exact zeros, require
+/// both an absolute residual at most `tol` and a bracket no wider than
+/// `tol * max(1, |x|)`. Tangencies between samples may be missed. The
+/// residual check filters large jumps but cannot establish continuity.
 pub fn scalar_nullcline(
     exp: &Experiment,
     time: f64,
@@ -70,7 +72,9 @@ pub fn scalar_nullcline(
             for _ in 0..64 {
                 let x = lo + (hi - lo) * 0.5;
                 let v = eval(x)?;
-                if v.abs() <= tol {
+                // A slow field can have tiny residuals across an entire cell.
+                // Only an exact zero can terminate before localization.
+                if v == 0.0 || (v.abs() <= tol && hi - lo <= tol * x.abs().max(1.0)) {
                     roots.push(x);
                     break;
                 }

@@ -46,6 +46,7 @@ __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
 # The settings most continuations need, reported by describe_model.
 AUTO_MAIN = ["ds", "dsmin", "dsmax", "parmin", "parmax", "nmax", "npr", "ntst",
              "normmax"]
+MAX_GRID_RUNS = 400  # integration budget for one two-dimensional Range
 MAX_MODELS = 8        # models kept loaded at once
 MAX_POINTS = 2000     # largest downsampled array returned inline
 MAX_SHOWN = 12        # variables shown per point before "..."
@@ -909,15 +910,7 @@ class Session:
         if failed is None:
             replay = f"measurements, snapshots = {call}\ncompleted_coordinates = tuple((v,) for v in grid)"
         else:
-            replay = (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
-                      "    measurements = stopped.measurements\n"
-                      "    snapshots = stopped.completed_diagnostics\n"
-                      "    completed_coordinates = stopped.completed_coordinates\n"
-                      "    failed_coordinates = stopped.coordinates\n"
-                      "    failed_diagnostics = stopped.diagnostics\n"
-                      "    failed_trajectory = stopped.trajectory\n"
-                      "    failure_reason = str(stopped)\n"
-                      "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+            replay = _stopped_sweep_replay(call)
         replay += (f"\ntable = {{{parameter_column!r}: np.array([v[0] for v in completed_coordinates])}}\n"
                    f"for column in {names!r}:\n"
                    "    table[column] = np.array([row[column] for row in measurements], dtype=float)\n"
@@ -927,6 +920,86 @@ class Session:
             replay += "\nlyap = table['lyapunov']"
         out["python"] = self._snippet(entry, values, parameter_set, "import numpy as np",
                                       "from functools import partial", grid_code, measurement, replay)
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
+    def sweep_grid(self, model: str, parameter: str, start: float, stop: float,
+                   parameter2: str, start2: float, stop2: float, variable: str,
+                   steps: int = 11, steps2: int = 11, measure: str = "max",
+                   transient: float = 0., values: dict | None = None,
+                   parameter_set: str | None = None) -> dict:
+        """Measure one stored column over XPPAUT's two-parameter Range."""
+        if any(type(n) is not int or n < 2 for n in (steps, steps2)):
+            raise ToolError("steps and steps2 must be integers of at least 2")
+        if steps * steps2 > MAX_GRID_RUNS:
+            raise ToolError(f"the grid exceeds {MAX_GRID_RUNS} runs: reduce steps or steps2")
+        if measure not in ("min", "max"):
+            raise ToolError("measure must be 'min' or 'max'")
+        if not math.isfinite(transient) or transient < 0:
+            raise ToolError("transient must be a finite, nonnegative elapsed time")
+        if _key(parameter) == _key(parameter2):
+            raise ToolError("the two axes must have different names")
+
+        def axis(first, last, count):
+            first, last = float(first), float(last)
+            if not math.isfinite(last - first):
+                raise ToolError("grid endpoints and their difference must be finite")
+            return np.linspace(first, last, count)
+
+        x, y = axis(start, stop, steps), axis(start2, stop2, steps2)
+        entry, notes = self._entry(model)
+        m = entry.model
+        choices = list(m.parameters) + m.variables
+        a, b = [_match(name, choices, "parameter or initial condition")
+                for name in (parameter, parameter2)]
+        variable = _match(variable, m.columns[1:], "output variable")
+        key = f"{variable}_{measure}"
+        column = key
+        while _key(column) in (_key(a), _key(b)):
+            column += "_value"
+
+        def observe(run):
+            return sweep_observables(run, [variable], transient=transient)[key]
+
+        failure = None
+        with self._using(entry, values, parameter_set):
+            try:
+                grid, info = m.sweep_grid(a, x, b, y, measure=observe, with_diagnostics=True)
+                observed = grid.ravel()
+                snapshots = [item for row in info for item in row]
+            except SweepError as error:
+                observed = error.measurements
+                snapshots = error.completed_diagnostics
+                failure = {"index": len(observed) + 1, "values": error.coordinates,
+                           "message": str(error), "diagnostics": error.diagnostics}
+
+        n = len(observed)
+        columns = {a: np.tile(x, steps2)[:n], b: np.repeat(y, steps)[:n], column: observed}
+        rows = [[float(v) for v in row] for row in zip(*columns.values())]
+        out = {"model": entry.name, "parameters": [a, b], "variable": variable,
+               "measure": measure, "transient": transient, "shape": [steps2, steps],
+               "runs": n, "requested_runs": steps * steps2, "complete": failure is None,
+               "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
+        if failure is not None:
+            out["failed_trial"] = failure
+        for field in ("status", "requested_end_time", "solver_time", "last_sample_time", "samples"):
+            name = field
+            while _key(name) in {_key(c) for c in columns}:
+                name = "run_" + name
+            columns[name] = [(snapshot or {}).get(field) for snapshot in snapshots]
+        out["csv"] = self._write_csv(entry, "sweep_grid", columns)
+
+        call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
+        replay = (_stopped_sweep_replay(call) if failure else
+                  f"measurements, snapshots = {call}")
+        out["python"] = self._snippet(
+            entry, values, parameter_set, "import numpy as np",
+            f"x = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
+            f"y = np.linspace({float(start2)!r}, {float(stop2)!r}, {steps2})",
+            f"def observe(run):\n    return xs.sweep_observables(run, [{variable!r}], "
+            f"transient={float(transient)!r})[{key!r}]", replay)
         if notes:
             out["notes"] = notes
         return out
@@ -1930,6 +2003,19 @@ class Session:
 
 
 # -- helpers for the tools ---------------------------------------------------------
+
+def _stopped_sweep_replay(call):
+    """Preserve the measured prefix and the failed trial in both Range modes."""
+    return (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
+            "    measurements = stopped.measurements\n"
+            "    snapshots = stopped.completed_diagnostics\n"
+            "    completed_coordinates = stopped.completed_coordinates\n"
+            "    failed_coordinates = stopped.coordinates\n"
+            "    failed_diagnostics = stopped.diagnostics\n"
+            "    failed_trajectory = stopped.trajectory\n"
+            "    failure_reason = str(stopped)\n"
+            "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+
 
 def _csv_cell(v):
     try:

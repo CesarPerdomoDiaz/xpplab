@@ -113,6 +113,7 @@ the server saves it under the work folder.
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
+| `sweep_grid` | Two-parameter Range for a minimum or maximum over a rectangular grid. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
 | `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
@@ -139,13 +140,41 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 | Study | Direct MCP entry point | Python operations for a larger study |
 |---|---|---|
 | Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
-| Parameter and initial-condition grids | `sweep` returns the one-dimensional range summary | `Model.sweep_grid` varies two quantities. `Model.sample_initial` and `Model.run_many` support initial-condition studies. These have no dedicated MCP tools. |
+| Parameter and initial-condition grids | `sweep` for a line or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
 | Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
 | Parameter identification | `fit` invokes XPPAUT's data-fitting routine | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. |
 
 Use the returned Python and exact exports to retain settings and data
 when moving between interfaces. The native `app_command` tool can also run
 a supported command in a connected desktop session.
+
+## Explore two parameters
+
+To map the largest voltage recorded after a transient, vary the applied
+current along each row and calcium conductance between rows.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+result = session.sweep_grid("lecar.ode", "iapp", 0, 0.3, "gca", 0.9, 1.2, "V",
+                            steps=9, steps2=5, transient=100, values={"total": 200},
+                            parameter_set="hopf", measure="max")
+session.close()
+print(result["csv"])
+```
+
+Each axis can also name an initial condition. Each trial starts independently.
+The limits include both endpoints. Choose at least two samples per axis and
+at most 400 trials in total. The result previews 30 rows and writes all
+completed trials to CSV in row order, including solver times. The Python
+replay returns `measurements` with shape `(steps2, steps)` for a complete
+grid. If the run stops, check `failed_trial` before plotting. The replay
+retains a flat sequence of valid measurements and the failed coordinates.
+
+Use `measure="min"` for minima. Both extrema use stored samples after the
+specified elapsed time. A coarse output interval may miss a peak between
+samples. Compare a finer interval before interpreting a narrow feature.
 
 ## How calls work
 

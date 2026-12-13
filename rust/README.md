@@ -35,6 +35,22 @@ python rust/qualification/compare.py --rust rust/target/release/xpplab-rs --engi
 
 Supply both `--stock80 PATH` and `--stock842 PATH` for the four-implementation test. Build the first from the original repository import with `tests/build_reference.sh`. The [Rust workflow](../.github/workflows/rust-edition.yml) pins and builds the 8.4.2 reference; the [stock workflow](../.github/workflows/upstream-qualification.yml) includes Windows batch-adapter instructions. The comparison prints source and binary digests, dimensions and errors to standard output. It does not update the historical goldens.
 
+## Check a slow scalar field
+
+The zero of `x'=-rate*x` stays at zero for any positive decay rate.
+Use a single cell with its midpoint away from zero to test localization.
+
+```sh
+cargo run --quiet --release -p xpplab-cli -- nullclines fixtures/decay.ode --x -0.3,0.7 --cells 1 --param rate=1e-14 --tol 1e-10
+```
+
+The CSV should contain one root within `1e-10` of zero. Every sample in this
+cell has a residual below that tolerance. Unless the field evaluates to zero
+exactly, the scalar search also requires a sign bracket of width at most
+`tol * max(1, |x|)`. It bisects up to 64 times per crossing. Refine the
+mesh to separate multiple crossings. Tangencies can escape detection and
+a small residual alone cannot rule out a discontinuity.
+
 ## Development handover, 7 December 2026
 
 | Role | Source or receipt |

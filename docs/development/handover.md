@@ -22,9 +22,10 @@ are unchanged. C remains the default. The branch does not include
 
 Both Linux comparisons at `a5201c1` and `dd4fc3d` matched all 187 XPPAUT
 outputs and the 10 expected no-output cases. No reference data changed.
-The strict site build and English/Spanish checks at `b27e3fb` passed in
-Chrome and Firefox on phone and desktop viewports. The ecology translation,
-expanded installation steps and script-free round trip were added later.
+The strict site build and English/Spanish checks including ecology at
+`4b1f66c` passed in Chrome and Firefox on phone and desktop viewports.
+That Linux job passed 1,420 Python tests with 46 skipped. The expanded
+installation steps and script-free round trip were added later.
 Check the latest integration jobs before merging. Results above identify
 the revisions they actually exercised.
 
@@ -49,16 +50,40 @@ Run these commands from `rust/` using the pinned toolchain.
 ```sh
 cargo test --locked --offline --workspace
 cargo test --locked --offline -p xpplab-core --test budworm -- --nocapture
+cargo test --locked --offline -p xpplab-core --test variable_clock -- --nocapture
 cargo run --release --locked --offline -p xpplab-core --example budworm_thresholds -- --time
 ```
 
-The combined Windows workspace passed 109 tests with seven ignored
+The combined Windows workspace passed 110 tests with seven ignored
 on the available Rust 1.100.1 MSVC toolchain, up from 107 passing on the
 base. The example checked one, three and one positive equilibria at
 $r=0.35,0.5,0.6$ respectively. Seven batches of 1,000 release-mode searches
 at $r=0.5$ on a Ryzen 5 5500 took 38.08 to 39.76 ms per batch, median
 39.26 microseconds per search. This measures a 32-cell search after parsing.
 No comparative speedup is claimed.
+
+### Periodic orbit and Cycle V compatibility
+
+The variable-speed test uses $\dot\rho=0.12\rho(1-\rho^2)$ and
+$\dot\theta=1+0.8\rho\cos\theta$. On the unit circle the exact period
+is $T=2\pi/0.6$ and the transverse Floquet multiplier is $\exp(-0.24T)$.
+The two starting sections have angular speeds 1.8 and 0.2. With 256, 512
+and 1,024 RK4 steps the largest period errors over both sections were
+$8.60\times10^{-7}$, $6.03\times10^{-8}$ and $3.97\times10^{-9}$ or less.
+At 1,024 steps the maximum component error was below $7.14\times10^{-9}$
+and the transverse multiplier error below $2.60\times10^{-11}$.
+
+An isolated dry merge of the Rust crates at `f5762dc` passed 146 tests
+with seven ignored. The three overlapping MCP files also merged and parsed.
+The expected tool set includes both `scientific_report` and `sweep_grid`
+in that combination. The full combined Python and desktop workflows with
+Cycle V still need qualification. Keep those changes on their own review.
+
+An additional local probe used the same orbit and 16 exact, equally timed
+seed nodes with trial period 10.4. Multiple shooting with 1,024 RK4 steps
+had period error $3.97\times10^{-9}$ or less. Hermite–Simpson period errors
+at 16, 32 and 64 intervals were 0.01596, 0.001126 and 0.00007252.
+Use these measurements as a comparison when evaluating mesh redistribution.
 
 Local checks used an isolated checkout without the C DLL, MkDocs or the
 pinned Rust toolchain. Use the hosted C, MCP, browser and desktop jobs for

@@ -52,7 +52,7 @@ impl AlgebraicOptions {
     }
 }
 
-pub(super) fn require_smooth<'a>(programs: impl Iterator<Item = &'a Vec<Op>>) -> Result<(), Error> {
+pub(crate) fn require_smooth<'a>(programs: impl Iterator<Item = &'a Vec<Op>>) -> Result<(), Error> {
     for &op in programs.flatten() {
         if !matches!(
             op,

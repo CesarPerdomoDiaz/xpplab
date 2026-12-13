@@ -49,9 +49,27 @@ cargo run --quiet --release -p xpplab-cli -- nullclines fixtures/decay.ode --x -
 The CSV should contain one root within `1e-10` of zero. Every sample in this
 cell has a residual below that tolerance. Unless the field evaluates to zero
 exactly, the scalar search also requires a sign bracket of width at most
-`tol * max(1, |x|)`. It bisects up to 64 times per crossing. Refine the
-mesh to separate multiple crossings. Tangencies can escape detection and
-a small residual alone cannot rule out a discontinuity.
+`tol * max(1, |x|)`. The scan bisects up to 80 times per crossing and
+requires the two endpoint residuals to fall below 1% of the original
+maximum. Only straight-line expressions passing the smoothness check
+qualify for this approximate test. A conditional or a table requires a
+sample that evaluates to zero.
+
+An exact zero can also occur at a jump. On each available side, the
+scan probes at 1/256 and 1/65536 of a cell, shortening the cell at the
+domain boundary. The inner magnitude must be nonzero and less than half
+the outer magnitude. This excludes a sampled plateau and the isolated
+zero of `sign(x-.5)`. A small residual at a same-sign minimum is only
+a possible contact. For `(x-.3)^2` the local search reaches a zero,
+whereas adding `1e-18` leaves an unconfirmed minimum.
+
+The CLI sends unresolved evidence to stderr. Only accepted coordinates
+go to CSV. Rust callers can inspect `analysis::field::scan_scalar` for
+unresolved brackets, isolated zero samples that failed the decay check,
+and possible contacts with signed residuals. These are finite sampling
+tests. They cannot prove continuity, isolation or multiplicity. Closely
+spaced roots, very flat fields, boundary minima and scales near floating
+point resolution can require a narrower domain or independent analysis.
 
 ## Development handover, 7 December 2026
 

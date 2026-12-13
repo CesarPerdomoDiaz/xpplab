@@ -55,6 +55,8 @@ async function checkIndex(page, home) {
         const pages = [...xml.querySelectorAll("loc")].map(node => new URL(node.textContent))
             .filter(url => url.origin === canonicalHome.origin && url.pathname.startsWith(canonicalHome.pathname));
         if (!pages.some(url => url.href === canonical)) throw new Error("Index missing from canonical sitemap");
+        const pairedEnglish = new Set();
+        const spanishLinks = [];
         for (const url of translated) {
             const response = await fetch(url);
             const es = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -62,17 +64,29 @@ async function checkIndex(page, home) {
             if (!response.ok || es.documentElement.lang !== "es" || !enLink) throw new Error(url);
             const enUrl = new URL(enLink.getAttribute("href"), url).href;
             if (!targets.has(enUrl)) throw new Error("Unindexed English page: " + enUrl);
+            pairedEnglish.add(enUrl);
             const en = new DOMParser().parseFromString(await (await fetch(enUrl)).text(), "text/html");
             const esLink = en.querySelector(".xl-language a[hreflang=es]");
             if (en.documentElement.lang !== "en" || !esLink ||
                 new URL(esLink.getAttribute("href"), enUrl).href !== url) throw new Error("Bad round trip: " + url);
             for (const [site, base, spanish] of [[es, url, true], [en, enUrl, false]]) {
+                for (const a of site.querySelectorAll("article a[href]")) {
+                    const address = new URL(a.getAttribute("href"), base);
+                    address.hash = "";
+                    address.search = "";
+                    if (spanish) spanishLinks.push([base, address.href]);
+                    else if (translated.has(address.href))
+                        throw new Error("Unexpected Spanish link on " + base + ": " + address.href);
+                }
                 for (const a of site.querySelectorAll(".md-nav--primary a[href], .md-tabs a[href], .md-footer__link")) {
                     const address = new URL(a.getAttribute("href"), base);
                     if (address.origin === location.origin && address.href.startsWith(root) !== spanish)
                         throw new Error("Wrong language in navigation on " + base + ": " + address.href);
                 }
             }
+        }
+        for (const [base, href] of spanishLinks) {
+            if (pairedEnglish.has(href)) throw new Error("Use the Spanish translation on " + base + ": " + href);
         }
         return pages
             .map(url => new URL(url.pathname.slice(canonicalHome.pathname.length), home).href)
@@ -84,6 +98,15 @@ async function checkIndex(page, home) {
 for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" }], ["firefox", firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
+        // A bookmark and its counterpart must also work as ordinary HTML links.
+        const plain = await browser.newPage({ javaScriptEnabled: false });
+        await plain.goto(new URL("learn/ecology/", home).href);
+        await plain.locator(".xl-language a[hreflang=es]").click();
+        await plain.waitForURL(new URL("learn/es/ecologia/", home).href);
+        assert.equal(await plain.locator("html").getAttribute("lang"), "es");
+        await plain.locator(".xl-language a[hreflang=en]").click();
+        await plain.waitForURL(new URL("learn/ecology/", home).href);
+        await plain.close();
         for (const [device, viewport] of [
             ["phone", { width: 360, height: 800 }], ["desktop", { width: 1366, height: 900 }],
         ]) {

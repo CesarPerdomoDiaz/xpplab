@@ -25,7 +25,7 @@ export async function checkCobweb(page, url, output, browser, downloadText) {
     await page.goto(new URL("../learn/es/mapas/", url).href);
     const spanish = await lessonResources(page, "Comandos", downloadText);
     const spanishLab = await page.getByRole("link", { name: "laboratorio interactivo", exact: true }).evaluate(link => link.href);
-    await page.getByRole("link", { name: "English version", exact: true }).click();
+    await page.locator(".xl-language").getByRole("link", { name: "English", exact: true }).click();
     const english = await lessonResources(page, "Command", downloadText);
     assert.deepEqual(english, spanish);
     for (const [content, source] of [[english.model, "../../examples/classics/logistic_map.ode"],

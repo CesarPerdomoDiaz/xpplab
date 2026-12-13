@@ -93,7 +93,6 @@ y la supera antes de $t=1$. Su solución exacta es $x(t)=3/(1+3e^{-1.25t})$.
 modelo y comprueba desde qué lado se acerca a la capacidad de carga.
 
 [Referencia de los comandos de edición](../../reference/builder.md) ·
-[Versión en inglés](../first-model.md){ lang=en hreflang=en } ·
 [Práctica de neurociencia](neurociencia.md)
 
 </div>

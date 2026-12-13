@@ -96,15 +96,34 @@ markdown_extensions:
       base_path: [docs/includes, docs/learn/files]
       auto_append: [abbreviations.md]
 
+# One entry per translation. The hook mirrors the English order and
+# derives the Spanish tabs, neighbours, index and language links together.
+extra:
+  spanish:
+    sections:
+      Get started: Primeros pasos
+      Learn by example: Aprende con ejemplos
+    pages:
+      index.md: [learn/es/index.md, Inicio]
+      install.md: [learn/es/instalacion.md, Instalar XPP Lab]
+      learn/first-simulation.md: [learn/es/primera-simulacion.md, Tu primera simulación]
+      learn/desktop-python.md: [learn/es/escritorio-python.md, Simular en el escritorio y en Python]
+      documentation-index.md: [learn/es/indice.md, Índice de la documentación]
+      learn/index.md: [learn/es/practicas.md, Itinerario de prácticas]
+      learn/first-model.md: [learn/es/primer-modelo.md, Construye tu primer modelo]
+      learn/cobweb.md: [learn/es/mapas.md, Mapas y diagramas de telaraña]
+      learn/neuroscience.md: [learn/es/neurociencia.md, Neurociencia]
+      learn/ecology.md: [learn/es/ecologia.md, Ecología]
+      learn/epidemics.md: [learn/es/epidemias.md, Epidemiología]
+
 nav:
   - Home: index.md
   - Get started:
       - Install: install.md
+      - Your first simulation: learn/first-simulation.md
+      - Simulate on the desktop and in Python: learn/desktop-python.md
       - Documentation versions: versions.md
       - Documentation index: documentation-index.md
-      - Primeros pasos en español: learn/es/primera-simulacion.md
-      - Instalar XPP Lab: learn/es/instalacion.md
-      - Simular en el escritorio y en Python: learn/es/escritorio-python.md
       - "What's new": whats-new.md
       - Getting started with the app: manual/welcome.md
       - "Tutorial: your first model": manual/tutorial.md
@@ -132,15 +151,12 @@ nav:
   - Learn by example:
       - Overview: learn/index.md
       - Build a first model: learn/first-model.md
-      - Construye tu primer modelo: learn/es/primer-modelo.md
       - One-dimensional maps and cobwebs: learn/cobweb.md
-      - Introducción en español: learn/es/mapas.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md
       - Measure numerical convergence: learn/numerical-convergence.md
       - Browser laboratory: lab/index.md
       - Bifurcation laboratory: lab/continuation.md
       - Neuroscience: learn/neuroscience.md
-      - Neurociencia: learn/es/neurociencia.md
       - Ecology: learn/ecology.md
       - Epidemiology: learn/epidemics.md
       - Gene circuits: learn/genes.md

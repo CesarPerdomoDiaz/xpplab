@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 
+{% block config %}
+  {% if locale in ['es', 'en'] %}
+    {{ super() | replace('workers/search.', 'workers/search-' ~ locale ~ '.') }}
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
 {% block extrahead %}
   {{ super() }}
   {% if translation %}

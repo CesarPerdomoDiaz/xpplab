@@ -146,6 +146,20 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         assert.equal(studies.url(), new URL("learn/es/videoteca/#study-lorenz", home).href);
         await studies.locator("#study-lorenz:target").waitFor();
         await studies.close();
+        for (const es of [false, true]) {
+            const search = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+            await search.goto(new URL(es ? "learn/es/videoteca/" : "videos/", home).href);
+            const query = search.locator('[data-md-component="search-query"]');
+            await query.focus();
+            await query.fill("Lorenz");
+            const hits = search.locator(".md-search-result__list a[href]");
+            await hits.first().waitFor();
+            const links = await hits.evaluateAll(anchors => anchors.map(a => a.href));
+            const prefix = new URL("learn/es/", home).href;
+            assert.ok(links.every(link => link.startsWith(prefix) === es), JSON.stringify(links));
+            assert.ok(links.some(link => link.startsWith(new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href)));
+            await search.close();
+        }
         for (const [device, viewport] of [
             ["phone", { width: 360, height: 800 }], ["desktop", { width: 1366, height: 900 }],
         ]) {

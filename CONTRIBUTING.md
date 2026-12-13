@@ -63,6 +63,11 @@ sync with the executable lesson tests.
 Run `mkdocs build --strict` after generating the gallery. The browser
 acceptance job checks the two indexes against the sitemap and follows
 the selector in both directions. Archived manuals keep their own sources.
+Material sends a copy of the search index to a worker. The site build
+adds a small language filter before the worker indexes that copy.
+When updating the theme, check the worker URL in `__config` and the
+setup message in `tools/search-scope.js`. The browser tests search for
+Lorenz in both languages and check every result.
 
 ### Adding a video and a reproducible experiment
 

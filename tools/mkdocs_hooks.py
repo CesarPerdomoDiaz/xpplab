@@ -89,6 +89,25 @@ def on_post_build(config):
     target = Path(config.site_dir) / "toolboxes/index.json"
     target.parent.mkdir(exist_ok=True)
     shutil.copyfile(source, target)
+    build_search_workers(Path(config.site_dir))
+
+
+def build_search_workers(site):
+    """Keep the original Material index and worker intact for other consumers.
+
+    Material sends a structured clone of the index in its setup message.
+    Scope that copy before indexing, so counts, suggestions and keyboard
+    results use the same documents. Preserve the worker's hashed suffix
+    and path relative to the language plugins.
+    """
+    directory = site / "assets/javascripts/workers"
+    prelude = Path(__file__).with_name("search-scope.js").read_text(encoding="utf-8")
+    for worker in directory.glob("search.*js"):
+        source = worker.read_bytes()
+        for language in ("en", "es"):
+            target = worker.with_name(worker.name.replace("search.", f"search-{language}.", 1))
+            setup = prelude.replace("__XPPLAB_LOCALE__", language)
+            target.write_bytes(setup.encode("utf-8") + b"\n" + source)
 
 _example = re.compile(r"\[([^\]]+)\]\(example:([^)]+)\)")
 _command = re.compile(r"\[([^\]]+)\]\(cmd:([^)]+)\)")

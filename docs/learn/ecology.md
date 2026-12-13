@@ -190,6 +190,15 @@ $g(u)=r(1-u/k)-u/(1+u^2)$. At these settings the equilibrium equation
 factors as $(u-2)(u^2-8u+5)=0$. The middle root $2$ is unstable.
 The lower and upper attractors are $4-\sqrt{11}$ and $4+\sqrt{11}$.
 
+[Compare the three starts in the simulation lab](../lab/index.md?lesson=budworm).
+The time plot overlays two independent copies of the original model,
+**UA** starting at 1.99 and **UB** at 2.01. Select **UC** as the second
+time series to see a third copy starting exactly at 2. It stays there,
+even though a small displacement grows. Try 1.999 and 2.001 with
+**Run simulation**. How long do the trajectories stay close to 2?
+**Export CSV** includes all three. The second plot compares two runs at
+matching times. Each population still obeys a scalar equation.
+
 To see hysteresis, start at $u=0.7$ and follow the steady state with AUTO
 in the direction of increasing $r$. Use a positive initial step of 0.01,
 a maximum step of 0.04, parameter bounds 0.3 to 0.65 and 400 steps.

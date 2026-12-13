@@ -324,8 +324,11 @@ def test_budworm_threshold_and_both_folds():
     """The two LPs must be on the positive branch, in traversal order."""
     with load("budworm") as m:
         assert m.get("k") == 10 and m.get("r") == .5
+        separator = m.run(u=2)
+        np.testing.assert_array_equal(separator["U"], 2.)
         for sign in (-1, 1):
             sol = m.run(u=2 + sign * .01)
+            assert sign * (sol["U"][1] - sol["U"][0]) > 0
             assert sol["U"][-1] == pytest.approx(4 + sign * math.sqrt(11), abs=5e-7, rel=0)
         m.set(u=.7)
         branch = m.auto.equilibria("r", ds=.01, dsmax=.04, parmin=.3, parmax=.65,

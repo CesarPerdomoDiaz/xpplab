@@ -30,6 +30,14 @@ export const MODELS = {
         parameters: { s: [10, 1, 20], r: [28, 0, 40], b: [8 / 3, 0.1, 5] },
         equations: ["x'=s*(y-x)", "y'=x*(r-z)-y", "z'=x*y-b*z"],
     },
+    budworm: {
+        title: "Spruce budworm (three independent starts)",
+        states: { UA: 1.99, UB: 2.01, UC: 2 },
+        parameters: { r: [0.5, 0, 1], k: [10, 0.1, 25] },
+        // Same physical time for all three copies. Only AUTO uses a rescaled field.
+        equations: ["ua", "ub", "uc"].map(u =>
+            `${u}'=r*${u}*(1-${u}/k)-${u}*${u}/(1+${u}*${u})`),
+    },
 };
 
 export const MAX_STEPS = 8000;

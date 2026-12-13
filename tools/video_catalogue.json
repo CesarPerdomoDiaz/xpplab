@@ -66,7 +66,7 @@
       "tutorial": "learn/ecology.md",
       "model": "gallery/models/budworm.ode",
       "notebook": "gallery/notebooks/budworm.ipynb",
-      "lab": "lab/continuation.md?lesson=budworm",
+      "lab": "lab/index.md?lesson=budworm",
       "category": "bifurcations"
     }
   },

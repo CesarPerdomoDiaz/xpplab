@@ -279,6 +279,12 @@ form.elements.csv.addEventListener("click", () => {
 
 const lesson = new URLSearchParams(window.location.search).get("lesson");
 const firstModelLesson = lesson === "first-model";
+if (lesson === "budworm") {
+    picker.value = "budworm";
+    form.elements.total.value = "160";
+    form.elements.dt.value = "0.0625";
+    form.elements.method.value = "rungekutta";
+}
 if (lesson === "lorenz") {
     picker.value = "lorenz";
     form.elements.total.value = "40";
@@ -296,6 +302,6 @@ if (lesson === "cobweb") {
     form.elements.iterations.value = "30";
 }
 selectModel();
-if (firstModelLesson || lesson === "cobweb" || lesson === "lorenz") evaluateModel(false);
+if (firstModelLesson || ["cobweb", "lorenz", "budworm"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

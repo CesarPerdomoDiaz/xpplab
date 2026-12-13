@@ -32,6 +32,14 @@
       // The target may be visible before deferred scripts and MathJax finish.
       updateCounterpart(link);
       try { localStorage.setItem(key, link.hreflang); } catch { /* Private browsing. */ }
+      // Navigate to the resolved address for a lesson or study. Leave
+      // modified clicks, context menus and new tabs to the browser.
+      if (link.dataset.pair && (link.hash || link.search) && event.button === 0 &&
+          !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+          !event.defaultPrevented && !link.target) {
+        event.preventDefault();
+        location.assign(link.href);
+      }
     }
   }, true);
   const spanish = document.currentScript.dataset.spanishEntry;

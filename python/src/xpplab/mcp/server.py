@@ -288,6 +288,30 @@ def create_server(session: Optional[Session] = None):
                     transient=transient, continue_runs=continue_runs,
                     lyapunov=lyapunov)
 
+    @tool
+    def sweep_grid(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Parameter or initial condition along each row.")],
+            start: Annotated[float, Field(description="First value along a row.")],
+            stop: Annotated[float, Field(description="Last value along a row.")],
+            parameter2: Annotated[str, Field(description="Distinct parameter or initial condition across rows.")],
+            start2: Annotated[float, Field(description="Value on the first row.")],
+            stop2: Annotated[float, Field(description="Value on the last row.")],
+            variable: Annotated[str, Field(description="State or auxiliary column to measure.")],
+            steps: Annotated[int, Field(ge=2, description="Number of values along each row.")] = 11,
+            steps2: Annotated[int, Field(ge=2, description="Number of rows.")] = 11,
+            measure: Annotated[Literal["min", "max"], Field(description="Extremum of stored samples.")] = "max",
+            transient: Annotated[float, Field(ge=0, description="Elapsed time to exclude from each run.")] = 0.,
+            values: Values = None, parameter_set: ParameterSet = None,
+    ) -> str:
+        """Run a two-dimensional Range of at most 400 independent simulations.
+        Returns up to 30 rows, a full precision CSV, Python replay and the
+        first failed trial if integration or measurement stops early."""
+        return call("sweep_grid", model=model, parameter=parameter, start=start, stop=stop,
+                    parameter2=parameter2, start2=start2, stop2=stop2, variable=variable,
+                    steps=steps, steps2=steps2, measure=measure, transient=transient,
+                    values=values, parameter_set=parameter_set)
+
     # -- AUTO ---------------------------------------------------------------------
 
     @tool

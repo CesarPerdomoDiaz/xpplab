@@ -134,6 +134,8 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         assert.equal(await fixture.locator("button:focus").getAttribute("aria-expanded"), "false");
         await fixture.close();
         const studies = await browser.newPage();
+        studies.on("framenavigated", frame => console.log(name, "study navigation", frame.url()));
+        studies.on("pageerror", error => console.log(name, "study error", error.message));
         await studies.goto(new URL("gallery/", home).href);
         await studies.locator('[data-model-study="lorenz.ode"] a[href$="#study-lorenz"]').click();
         await studies.locator("#study-lorenz:target").waitFor();
@@ -144,6 +146,8 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         await counterpart.click();
         await studies.locator('html[lang="es"]').waitFor({ state: "attached" });
         await studies.waitForLoadState("load");
+        await studies.waitForFunction(() => location.hash === "#study-lorenz" &&
+            !location.search && document.querySelector("#study-lorenz:target"), null, { timeout: 5000 });
         const destination = await studies.evaluate(() => ({
             address: location.href,
             target: document.querySelector(":target")?.id,

@@ -156,17 +156,20 @@ pub fn collocation_result(
     hash: &str,
     period: f64,
     options: ShootingOptions,
-    mesh: (usize, usize),
+    mesh: impl Into<crate::analysis::periodic::collocation::MeshPlan>,
     nodes: Option<&[Vec<f64>]>,
     cancel: &AtomicBool,
 ) -> Result<(String, MeshOrbit), Error> {
-    let (cells, refinements) = mesh;
+    let mesh = mesh.into();
+    let cells = mesh.intervals;
+    let refinements = mesh.refinements;
+    let redistributions = mesh.redistributions;
     let result = crate::analysis::periodic::collocation::collocate(
         exp,
         exp.initial_values(),
         period,
         options,
-        (cells, refinements),
+        mesh,
         nodes,
         cancel,
     )?;
@@ -182,8 +185,9 @@ pub fn collocation_result(
         )
     });
     let json = format!(
-        r#"{{{},"analysis":"periodic_collocation","method":"hermite_simpson_lobatto_iiia","requested_refinements":{refinements},"refinement":{history},"integrated_defect":{},{}}}"#,
+        r#"{{{},"analysis":"periodic_collocation","method":"hermite_simpson_lobatto_iiia","requested_refinements":{refinements},"requested_redistributions":{redistributions},"normalized_edges":{},"refinement":{history},"integrated_defect":{},{}}}"#,
         prefix(exp, hash, period, options, cells, nodes),
+        row(&result.edges),
         optional(result.integrated_defect),
         fields(&result.solution)
     );

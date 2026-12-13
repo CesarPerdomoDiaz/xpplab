@@ -589,11 +589,17 @@ class RustModel(RustPhaseMixin, RustSessionMixin, RustStudiesMixin):
             options.extend(["--nodes", _matrix(nodes)])
         return self._science("periodic-multiple", options, at)
 
-    def periodic_collocation(self, period, *, segments=16, refinements=1, nodes=None,
+    def periodic_collocation(self, period, *, segments=16, refinements=1, redistributions=0, nodes=None,
                              grid=256, tol=1e-9, iterations=12, at=None):
-        """Correct the collocation polynomial and report defects and mesh refinements."""
+        """Correct a uniform seed, then optionally redistribute nodes up to four times.
+
+        Refinements double the mesh before the fixed-size redistribution passes.
+        Read normalized_edges for node locations and orbit.times for the actual
+        integration times. The initial nodes always use the uniform grid.
+        """
         options = [*_grid(period, grid, tol), "--segments", str(segments), "--iterations",
-                   str(iterations), "--refinements", str(refinements)]
+                   str(iterations), "--refinements", str(refinements),
+                   "--redistributions", str(redistributions)]
         if nodes is not None:
             options.extend(["--nodes", _matrix(nodes)])
         return self._science("periodic-collocation", options, at)

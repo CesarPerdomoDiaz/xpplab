@@ -80,10 +80,10 @@ class RustSessionMixin:
         return result
 
     def periodic_mesh_branch(self, parameter, period, ds, points, *, method="collocation",
-                             segments=16, grid=256, tol=1e-9, at=None):
+                             segments=16, redistributions=0, grid=256, tol=1e-9, at=None):
         """Continue all collocation or multiple-shooting states through a parameter reversal."""
         from .rust import _finite
         return self._science("mesh-branch", [
-            "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
+            "--redistributions", str(redistributions), "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
             "--ds", repr(_finite(ds)), "--steps", str(points), "--segments", str(segments),
             "--grid", str(grid), "--tol", repr(_finite(tol))], at)

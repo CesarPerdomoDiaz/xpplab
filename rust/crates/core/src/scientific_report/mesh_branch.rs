@@ -10,7 +10,10 @@ pub(super) fn compute(
     cancel: &AtomicBool,
 ) -> Result<Report, Error> {
     let method = a.required("--method")?;
+    let passes = a.count("--redistributions", 0)?;
     let selection = match method {
+        "multiple" if passes > 0 => return Err(Error::new("redistribution requires collocation")),
+        "collocation" if passes > 0 => Method::Redistributed(passes),
         "multiple" => Method::Multiple,
         "collocation" => Method::Collocation,
         _ => {
@@ -54,8 +57,9 @@ pub(super) fn compute(
         )
     });
     let brackets = array(&result.fold_brackets, |v| format!("[{},{}]", v[0], v[1]));
+    let edges = array(&result.normalized_edges, |v| v.to_string());
     let json = format!(
-        r#""method":"mesh_pseudo_arclength","discretization":{},"parameter":{},"segments":{segments},"grid":{},"tolerance":{},"period_guess":{period},"ds":{ds},"requested_points":{count},"termination":{},"message":{},"fold_brackets":{brackets},"points":{points}"#,
+        r#""method":"mesh_pseudo_arclength","normalized_edges":{edges},"redistributions":{passes},"discretization":{},"parameter":{},"segments":{segments},"grid":{},"tolerance":{},"period_guess":{period},"ds":{ds},"requested_points":{count},"termination":{},"message":{},"fold_brackets":{brackets},"points":{points}"#,
         quote(method),
         quote(parameter),
         settings.steps,

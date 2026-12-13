@@ -32,6 +32,10 @@ def reports(model):
     assert len(results[5]["frequency_response"]) == 2
     assert abs(results[6]["period"] - 2*math.pi) < 1e-6
     assert abs(results[7]["period"] - 2*math.pi) < 1e-3
+    moved = model.periodic_collocation(6.28, segments=16, refinements=0, redistributions=2)
+    assert len(moved["normalized_edges"]) == 17 and len(moved["refinement"]) == 3
+    assert abs(moved["period"] - 2*math.pi) < 3e-4
+    results.append(moved)
     with model.fork() as equilibrium:
         equilibrium.set(mu=0, x=0, y=0)
         results += [equilibrium.hopf_criticality("mu"), equilibrium.hopf_orbit("mu", .05)]

@@ -90,9 +90,19 @@ pub(super) struct MeshSystem<'a> {
     pub phase: Phase,
     pub scales: Vec<f64>,
     pub period_scale: f64,
+    /// Normalized time boundaries including 0 and 1, empty for a uniform mesh.
+    pub edges: std::sync::Arc<[f64]>,
     pub options: ShootingOptions,
 }
 impl MeshSystem<'_> {
+    pub(super) fn span(&self, period: f64, i: usize, m: usize) -> f64 {
+        if self.edges.is_empty() {
+            period / m as f64
+        } else {
+            period * (self.edges[i + 1] - self.edges[i])
+        }
+    }
+
     pub(super) fn evaluate(
         &self,
         method: &impl MeshEquations,
@@ -116,7 +126,7 @@ impl MeshSystem<'_> {
                 self.exp,
                 node,
                 &nodes[(i + 1) % m],
-                period / m as f64,
+                self.span(period, i, m),
                 derivatives,
                 work,
             )?;
@@ -142,7 +152,11 @@ impl MeshSystem<'_> {
                     put(row, i * n + j, b.left[k][j] * scale);
                     put(row, next * n + j, b.right[k][j] * scale);
                 }
-                put(row, last, b.duration[k] * (self.period_scale / m as f64));
+                put(
+                    row,
+                    last,
+                    b.duration[k] * self.span(self.period_scale, i, m),
+                );
             }
         }
         for (j, (&normal, &scale)) in self.phase.normal.iter().zip(&self.scales).enumerate() {
@@ -380,6 +394,7 @@ pub(super) fn start(
             phase,
             scales,
             period_scale: period,
+            edges: Default::default(),
             options,
         },
         MeshOrbit {

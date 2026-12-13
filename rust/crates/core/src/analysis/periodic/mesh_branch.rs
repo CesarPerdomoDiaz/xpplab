@@ -2,18 +2,24 @@
 //! retained as unknowns. The arclength metric averages state displacement
 //! over mesh nodes and uses physical period and parameter coordinates.
 use super::{
-    collocation::{collocate, Lobatto},
+    collocation::{collocate, Lobatto, MeshPlan},
     multiple::{shoot_multiple, MeshEquations, MeshSystem, Shooting},
     norm,
     sparse::{put, Factor, Row},
     BranchOptions, Error, Experiment, Phase, Work,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 
 #[derive(Clone, Copy)]
 pub enum Method {
     Multiple,
     Collocation,
+    /// Equidistribute on the corrected seed, then keep the normalized
+    /// boundaries fixed during continuation and restart.
+    Redistributed(usize),
 }
 pub struct Point {
     pub nodes: Vec<Vec<f64>>,
@@ -34,12 +40,14 @@ pub struct Checkpoint {
     method: Method,
     settings: BranchOptions,
     period_scale: f64,
+    edges: Arc<[f64]>,
     coordinates: Vec<f64>,
     border: Vec<f64>,
     length: f64,
 }
 
 pub struct Branch {
+    pub normalized_edges: Vec<f64>,
     /// Last point with a resolved tangent, including on partial return.
     pub checkpoint: Option<Checkpoint>,
     pub points: Vec<Point>,
@@ -51,6 +59,7 @@ struct Family<'a, M> {
     parameter: &'a str,
     phase: Phase,
     method: M,
+    edges: &'a Arc<[f64]>,
     settings: BranchOptions,
     segments: usize,
     period_scale: f64,
@@ -68,6 +77,7 @@ impl<M: MeshEquations> Family<'_, M> {
         let n = self.phase.seed.len();
         let sys = MeshSystem {
             exp: e,
+            edges: self.edges.clone(),
             phase: self.phase.clone(),
             scales: vec![1.; n],
             period_scale: self.period_scale,
@@ -121,7 +131,13 @@ impl<M: MeshEquations> Family<'_, M> {
     }
     fn weight(&self, i: usize, len: usize) -> f64 {
         if i < len - 2 {
-            1. / self.segments as f64
+            if self.edges.is_empty() {
+                return 1. / self.segments as f64;
+            }
+            // Periodic trapezoidal weight on the physical time fraction.
+            let k = i / self.phase.seed.len();
+            let prev = (k + self.segments - 1) % self.segments;
+            0.5 * ((self.edges[k + 1] - self.edges[k]) + (self.edges[prev + 1] - self.edges[prev]))
         } else {
             1.
         }
@@ -193,6 +209,13 @@ impl<M: MeshEquations> Family<'_, M> {
     ) -> Result<Branch, Error> {
         let mut z = start.coordinates.clone();
         let mut result = Branch {
+            normalized_edges: if self.edges.is_empty() {
+                (0..=self.segments)
+                    .map(|i| i as f64 / self.segments as f64)
+                    .collect()
+            } else {
+                self.edges.to_vec()
+            },
             checkpoint: None,
             points: vec![],
             fold_brackets: vec![],
@@ -246,6 +269,7 @@ impl<M: MeshEquations> Family<'_, M> {
                     coordinates: z.clone(),
                     border: std::mem::replace(&mut direction, tangent),
                     length,
+                    edges: start.edges.clone(),
                     experiment: start.experiment.clone(),
                     parameter: start.parameter.clone(),
                     phase: start.phase.clone(),
@@ -330,21 +354,34 @@ pub fn continue_mesh(
         .position(|k| k.eq_ignore_ascii_case(parameter))
         .ok_or_else(|| Error::new("unknown mesh continuation parameter"))?;
     let p = exp.parameter_values()[i];
+    let mut edges = Arc::default();
     let orbit = match method {
         Method::Multiple => {
             shoot_multiple(exp, &seed, period, options.shooting, segments, None, cancel)?
         }
-        Method::Collocation => {
-            collocate(
+        Method::Collocation | Method::Redistributed(_) => {
+            let redistributions = if let Method::Redistributed(passes) = method {
+                passes
+            } else {
+                0
+            };
+            let orbit = collocate(
                 exp,
                 &seed,
                 period,
                 options.shooting,
-                (segments, 0),
+                MeshPlan {
+                    intervals: segments,
+                    refinements: 0,
+                    redistributions,
+                },
                 None,
                 cancel,
-            )?
-            .solution
+            )?;
+            if redistributions > 0 {
+                edges = orbit.edges.into();
+            }
+            orbit.solution
         }
     };
     if orbit.termination != "completed" {
@@ -361,6 +398,7 @@ pub fn continue_mesh(
     let mut border = vec![0.; z.len()];
     *border.last_mut().unwrap() = options.ds.signum();
     let start = Checkpoint {
+        edges,
         experiment: exp.clone(),
         parameter: parameter.to_owned(),
         phase,
@@ -397,6 +435,7 @@ impl Checkpoint {
         };
         match self.method {
             Method::Multiple => Family {
+                edges: &self.edges,
                 parameter: &self.parameter,
                 phase: self.phase.clone(),
                 method: Shooting {
@@ -407,7 +446,8 @@ impl Checkpoint {
                 period_scale: self.period_scale,
             }
             .trace(&mut exp, self, work),
-            Method::Collocation => Family {
+            Method::Collocation | Method::Redistributed(_) => Family {
+                edges: &self.edges,
                 parameter: &self.parameter,
                 phase: self.phase.clone(),
                 method: Lobatto,

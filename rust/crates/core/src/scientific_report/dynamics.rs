@@ -42,7 +42,11 @@ pub(super) fn mesh(
             hash,
             period,
             opts,
-            (segments, a.count("--refinements", 1)?),
+            crate::analysis::periodic::collocation::MeshPlan {
+                intervals: segments,
+                refinements: a.count("--refinements", 1)?,
+                redistributions: a.count("--redistributions", 0)?,
+            },
             nodes.as_deref(),
             cancel,
         )?

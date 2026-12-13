@@ -2,7 +2,7 @@
 //! Algebraically eliminating the midpoint stages leaves two adjacent state blocks per interval.
 use super::{
     dual_jacobian, integrate,
-    multiple::{self, Interval, MeshEquations, MeshOrbit},
+    multiple::{self, Interval, MeshEquations, MeshOrbit, MeshSystem},
     Error, Experiment, Phase, ShootingOptions, Work,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,33 +71,67 @@ pub struct Refinement {
 }
 #[derive(Debug)]
 pub struct CollocationOrbit {
+    /// Time boundaries divided by the period, including the closing endpoint.
+    pub edges: Vec<f64>,
     pub solution: MeshOrbit,
     pub refinement: Vec<Refinement>,
     pub integrated_defect: Option<f64>,
 }
+/// Perform ordinary uniform refinements first, then move nodes at fixed size.
+#[derive(Clone, Copy, Debug)]
+pub struct MeshPlan {
+    pub intervals: usize,
+    pub refinements: usize,
+    pub redistributions: usize,
+}
+impl From<(usize, usize)> for MeshPlan {
+    fn from((intervals, refinements): (usize, usize)) -> Self {
+        Self {
+            intervals,
+            refinements,
+            redistributions: 0,
+        }
+    }
+}
+
+struct Defects {
+    slopes: Vec<Vec<f64>>,
+    masses: Vec<f64>,
+    maximum: f64,
+}
+
+fn hermite(x: &[f64], y: &[f64], a: &[f64], b: &[f64], h: f64, s: f64) -> Vec<f64> {
+    (0..x.len())
+        .map(|j| {
+            x[j] + s * s * (3. - 2. * s) * (y[j] - x[j])
+                + h * s * (1. - s) * ((1. - s) * a[j] - s * b[j])
+        })
+        .collect()
+}
+
 fn check_mesh(
-    exp: &Experiment,
-    nodes: &[Vec<f64>],
-    period: f64,
+    sys: &MeshSystem<'_>,
+    out: &MeshOrbit,
     work: &mut Work<'_>,
-) -> Result<(Vec<Vec<f64>>, f64), Error> {
-    let h = period / nodes.len() as f64;
-    let mut doubled = Vec::with_capacity(nodes.len() * 2);
-    let mut max = 0.0_f64;
-    for (i, x) in nodes.iter().enumerate() {
-        let y = &nodes[(i + 1) % nodes.len()];
-        work.charge(exp, 4)?;
-        let a = exp.rhs(0., x)?;
-        let b = exp.rhs(0., y)?;
-        doubled.push(x.clone());
-        doubled.push(midpoint(x, y, &a, &b, h));
+) -> Result<Defects, Error> {
+    let exp = sys.exp;
+    let m = out.nodes.len();
+    let mut slopes = Vec::with_capacity(m);
+    for node in &out.nodes {
+        work.charge(exp, 1)?;
+        slopes.push(exp.rhs(0., node)?);
+    }
+    let mut masses = Vec::with_capacity(m);
+    let mut maximum = 0.0_f64;
+    for (i, x) in out.nodes.iter().enumerate() {
+        let next = (i + 1) % m;
+        let y = &out.nodes[next];
+        let (a, b) = (&slopes[i], &slopes[next]);
+        let h = sys.span(out.period, i, m);
+        let mut local = 0.0_f64;
         for s in [0.25, 0.75] {
-            let cubic: Vec<_> = (0..x.len())
-                .map(|j| {
-                    x[j] + s * s * (3. - 2. * s) * (y[j] - x[j])
-                        + h * s * (1. - s) * ((1. - s) * a[j] - s * b[j])
-                })
-                .collect();
+            work.charge(exp, 1)?;
+            let cubic = hermite(x, y, a, b, h, s);
             let f = exp.rhs(0., &cubic)?;
             for j in 0..x.len() {
                 let deriv = 6. * s * (1. - s) * (y[j] - x[j]) / h
@@ -107,11 +141,77 @@ fn check_mesh(
                 if !defect.is_finite() {
                     return Err(Error::new("nonfinite collocation interpolation defect"));
                 }
-                max = max.max(defect);
+                maximum = maximum.max(defect);
+                local = local.max(defect / sys.scales[j]);
             }
         }
+        // A cubic has an O(h^3) derivative defect in a smooth resolved
+        // interval. Its integrated defect is a monitor, not an error bound.
+        masses.push(h.sqrt().sqrt() * local.sqrt().sqrt());
     }
-    Ok((doubled, max))
+    Ok(Defects {
+        slopes,
+        masses,
+        maximum,
+    })
+}
+
+fn uniform(m: usize) -> Vec<f64> {
+    (0..=m).map(|i| i as f64 / m as f64).collect()
+}
+
+/// Invert the piecewise-linear cumulative monitor. A floor retains some
+/// resolution in slow parts and bounds jumps in successive mesh densities.
+fn redistribute(edges: &[f64], masses: &[f64]) -> Result<Vec<f64>, Error> {
+    let m = masses.len();
+    let peak = masses.iter().copied().fold(0., f64::max);
+    if peak == 0. {
+        return Ok(edges.to_vec());
+    }
+    let mut cdf = vec![0.];
+    for mass in masses {
+        cdf.push(cdf.last().unwrap() + (mass / peak).max(0.1));
+    }
+    let mut next = vec![0.];
+    let mut j = 0;
+    for i in 1..m {
+        let target = cdf[m] * (i as f64 / m as f64);
+        while j + 1 < m && cdf[j + 1] < target {
+            j += 1;
+        }
+        let s = (target - cdf[j]) / (cdf[j + 1] - cdf[j]);
+        next.push(edges[j] + s * (edges[j + 1] - edges[j]));
+    }
+    next.push(1.);
+    if next
+        .windows(2)
+        .any(|p| !p[1].is_finite() || p[1] - p[0] <= 64. * f64::EPSILON)
+    {
+        return Err(Error::new("unresolved collocation mesh spacing"));
+    }
+    Ok(next)
+}
+
+/// Cyclic Hermite interpolation includes the final interval back to node zero.
+fn interpolate(out: &MeshOrbit, slopes: &[Vec<f64>], edges: &[f64], next: &[f64]) -> Vec<Vec<f64>> {
+    let mut i = 0;
+    let mut nodes = vec![out.nodes[0].clone()];
+    for &t in &next[1..next.len() - 1] {
+        while edges[i + 1] <= t {
+            i += 1;
+        }
+        let j = (i + 1) % out.nodes.len();
+        let delta = edges[i + 1] - edges[i];
+        nodes.push(hermite(
+            &out.nodes[i],
+            &out.nodes[j],
+            &slopes[i],
+            &slopes[j],
+            delta * out.period,
+            (t - edges[i]) / delta,
+        ));
+    }
+    nodes
 }
 
 pub fn collocate(
@@ -119,11 +219,18 @@ pub fn collocate(
     initial: &[f64],
     period: f64,
     options: ShootingOptions,
-    mesh: (usize, usize),
+    mesh: impl Into<MeshPlan>,
     nodes: Option<&[Vec<f64>]>,
     cancel: &AtomicBool,
 ) -> Result<CollocationOrbit, Error> {
-    let (intervals, refinements) = mesh;
+    let MeshPlan {
+        intervals,
+        refinements,
+        redistributions,
+    } = mesh.into();
+    if redistributions > 4 {
+        return Err(Error::new("at most four collocation mesh redistributions"));
+    }
     let n = exp.model().states().len();
     if refinements > 3 || !(4..=256).contains(&intervals) {
         return Err(Error::new(
@@ -147,8 +254,9 @@ pub fn collocate(
         &mut work,
     )?;
     let nodes = multiple::seed(exp, initial, period, options, intervals, nodes, &mut work)?;
-    let (sys, out) = multiple::start(exp, nodes, period, options, phase);
+    let (mut sys, out) = multiple::start(exp, nodes, period, options, phase);
     let mut result = CollocationOrbit {
+        edges: uniform(intervals),
         solution: out,
         refinement: vec![],
         integrated_defect: None,
@@ -156,28 +264,41 @@ pub fn collocate(
     let out = &mut result.solution;
     let solve = (|| -> Result<(), Error> {
         let mut previous: Option<(Vec<Vec<f64>>, f64)> = None;
-        for level in 0..=refinements {
+        for level in 0..=refinements + redistributions {
             sys.correct(&Lobatto, out, &mut work)?;
             let m = out.nodes.len();
-            let (doubled, defect) = check_mesh(exp, &out.nodes, out.period, &mut work)?;
-            let change = previous.as_ref().map(|(old, _)| {
-                old.iter()
-                    .zip(out.nodes.iter().step_by(2))
-                    .flat_map(|(a, b)| a.iter().zip(b).map(|(x, y)| (x - y).abs()))
-                    .fold(0., f64::max)
-            });
+            let defects = check_mesh(&sys, out, &mut work)?;
+            let change = previous
+                .as_ref()
+                .filter(|_| level <= refinements)
+                .map(|(old, _)| {
+                    old.iter()
+                        .zip(out.nodes.iter().step_by(2))
+                        .flat_map(|(a, b)| a.iter().zip(b).map(|(x, y)| (x - y).abs()))
+                        .fold(0., f64::max)
+                });
             result.refinement.push(Refinement {
                 intervals: m,
                 period: out.period,
                 max_collocation_defect: out.residual.unwrap(),
-                max_between_node_defect: defect,
+                max_between_node_defect: defects.maximum,
                 period_change: previous.as_ref().map(|(_, t)| (out.period - t).abs()),
                 aligned_node_change: change,
             });
-            if level == refinements {
+            if level == refinements + redistributions {
                 break;
             }
-            previous = Some((std::mem::replace(&mut out.nodes, doubled), out.period));
+            let next = if level < refinements {
+                uniform(2 * m)
+            } else {
+                redistribute(&result.edges, &defects.masses)?
+            };
+            let seed = interpolate(out, &defects.slopes, &result.edges, &next);
+            previous = Some((std::mem::replace(&mut out.nodes, seed), out.period));
+            if level >= refinements {
+                sys.edges = next.as_slice().into();
+            }
+            result.edges = next;
             out.residual = None;
             out.phase_residual = None;
             out.segment_residuals.clear();
@@ -192,7 +313,7 @@ pub fn collocate(
             let flow = integrate(
                 exp,
                 x,
-                out.period / m as f64,
+                sys.span(out.period, i, m),
                 options.steps / m,
                 true,
                 &mut work,
@@ -207,7 +328,19 @@ pub fn collocate(
             flows.push(flow);
         }
         result.integrated_defect = Some(verification);
-        multiple::finish(&sys, out, flows, &mut work)
+        multiple::finish(&sys, out, flows, &mut work)?;
+        if let Some(orbit) = out.orbit.as_mut().filter(|_| !sys.edges.is_empty()) {
+            // Validation takes the same number of RK steps per segment.
+            // These samples are not equispaced in physical time.
+            let steps = options.steps / m;
+            for (i, pair) in result.edges.windows(2).enumerate() {
+                for j in 0..steps {
+                    orbit.times[i * steps + j] =
+                        out.period * (pair[0] + (pair[1] - pair[0]) * (j as f64 / steps as f64));
+                }
+            }
+        }
+        Ok(())
     })();
     if let Err(e) = solve {
         out.termination = if cancel.load(Ordering::Acquire) {

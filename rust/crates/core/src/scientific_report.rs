@@ -118,6 +118,7 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--iterations",
             "--nodes",
             "--refinements",
+            "--redistributions",
         ],
         "bvp" => &["--t0", "--end", "--grid", "--tol", "--iterations"],
         "periodic-double" => &["--vary", "--period", "--amplitude", "--grid", "--tol"],
@@ -137,6 +138,7 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
         ],
         "spectrum" => &["--duration", "--interval", "--dt", "--transient"],
         "mesh-branch" => &[
+            "--redistributions",
             "--method",
             "--vary",
             "--period",

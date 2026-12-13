@@ -27,6 +27,7 @@ pub(super) fn execute(cmd: &str, mut raw: impl Iterator<Item = OsString>) -> Cli
     let mut opt = Options::default();
     let (mut segments, mut nodes, mut iterations) = (None, None, None);
     let mut refinements = None;
+    let mut redistributions = None;
     while let Some(flag) = raw.next() {
         let key = flag.to_str().ok_or("invalid UTF-8 option name")?;
         let value = raw
@@ -67,6 +68,11 @@ pub(super) fn execute(cmd: &str, mut raw: impl Iterator<Item = OsString>) -> Cli
                 v.parse().map_err(|_| "invalid iterations")?,
                 key,
             )?,
+            "--redistributions" if cmd == "periodic-collocation" => unique(
+                &mut redistributions,
+                v.parse().map_err(|_| "invalid redistribution count")?,
+                key,
+            )?,
             "--refinements" if cmd == "periodic-collocation" => unique(
                 &mut refinements,
                 v.parse().map_err(|_| "invalid refinement count")?,
@@ -95,7 +101,11 @@ pub(super) fn execute(cmd: &str, mut raw: impl Iterator<Item = OsString>) -> Cli
                 &hash,
                 period,
                 settings,
-                (segments.unwrap_or(16), refinements.unwrap_or(1)),
+                xpplab_core::analysis::periodic::collocation::MeshPlan {
+                    intervals: segments.unwrap_or(16),
+                    refinements: refinements.unwrap_or(1),
+                    redistributions: redistributions.unwrap_or(0),
+                },
                 nodes.as_deref(),
                 token,
             )

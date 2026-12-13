@@ -24,9 +24,10 @@ integration tests. These changes are outside the frozen release candidate.
   check each executable example against the English results. Preserve the
   original URL and test both directions without JavaScript.
 - **Parameter studies.** Review two-axis MCP sweeps and the spruce budworm
-  model. Use both analytical folds to qualify a browser continuation exercise
-  before offering it in the lab. Include the two initial conditions on
-  opposite sides of the unstable equilibrium.
+  lesson. Its browser checks compare both analytical folds with native AUTO.
+  Keep the original time-domain trajectories separate from the rescaled
+  polynomial. Next, connect the two initial conditions in the gallery to a
+  time-domain comparison with the original right-hand side.
 - **Rust.** Review scalar crossing localization alongside the independent
   [Cycle V proposal](https://github.com/CesarPerdomoDiaz/xpplab/pull/346).
   Build on its multiple shooting, Hermite–Simpson and phase-lock tests.

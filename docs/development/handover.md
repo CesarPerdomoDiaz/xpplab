@@ -38,6 +38,12 @@ At $r=0.5$, independent SciPy DOP853 runs from 1.99 and 2.01 reached
 0.683375209650767 and 7.316624790353187 at time 160, the two attractors
 $4\pm\sqrt{11}$. The unstable density is 2.
 
+The [browser exercise](../lab/continuation.md?lesson=budworm) represents
+density as $v=u/10$. Multiplying its field by $1+100v^2$ leaves zeros and
+stability signs invariant but changes time. Use this representation only
+for equilibria. Browser acceptance checks each exported sample against the
+original equation and both LP coordinates against unscaled native AUTO.
+
 Run these commands from `rust/` using the pinned toolchain.
 
 ```sh
@@ -59,8 +65,8 @@ pinned Rust toolchain. Use the hosted C, MCP, browser and desktop jobs for
 those checks. Newer Clippy also reports existing slice conversions in
 `fingerprint.rs`. One superseded Ubuntu job stopped while fetching a package
 feed. Inspect the latest Valgrind jobs separately. For the next scientific
-pass, compare the two LP coordinates in the browser and qualify the Cycle V
-orbit restart against an independent trajectory before changing defaults.
+pass, qualify the Cycle V orbit restart against an independent trajectory
+before changing defaults.
 
 ## Scientific integration and reviewer handover, 7 December 2026
 

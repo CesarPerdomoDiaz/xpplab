@@ -383,6 +383,24 @@ for (const [name, engine, options, viewport] of [
         const help = panel.locator("[data-source-label]");
         assert.equal(await help.getAttribute("for"), await editor.getAttribute("id"));
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+        await page.getByRole("link", { name: "Load the spruce budworm example" }).click();
+        await panel.locator("#lesson-guide").filter({ hasText: "Spruce budworm" }).waitFor();
+        assert.equal(await model.inputValue(), "scalar");
+        await run(go);
+        const outbreak = parseCsv(await download("diagram", "budworm"));
+        const folds = outbreak.filter(p => p.type === "LP");
+        assert.equal(folds.length, 2);
+        for (const [i, [u, r]] of [[1.1378052, 0.559525012446], [4.7812838, 0.383970731627]].entries()) {
+            near(folds[i].r, r, 1e-6);
+            near(10 * folds[i].min_V, u, 3e-5);
+            await select(folds[i].label, outbreak);
+        }
+        for (const row of outbreak) {
+            const u = 10 * row.min_V;
+            assert.ok(u > 0);
+            near(row.r * u * (1 - u / 10) - u * u / (1 + u * u), 0, 1e-6);
+        }
+        console.log(name + " reproduced both budworm folds and the original equilibrium equation.");
         assert.deepEqual(errors, []);
         console.log(name + " passed five fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }

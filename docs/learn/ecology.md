@@ -202,6 +202,13 @@ curve is $k=2u^3/(u^2-1)$ and $r=2u^3/(1+u^2)^2$ for $u>1$.
 The [figure notebook](../gallery/notebooks/budworm.ipynb) reproduces the
 two runs so you can move the initial conditions closer to the threshold.
 
+[Find both folds in your browser](../lab/continuation.md?lesson=budworm).
+Choose **Continue equilibria** and inspect the two **LP** points.
+The browser uses $v=u/10$ and multiplies the equation for $v$ by
+$1+100v^2$. This positive factor gives a polynomial with the same equilibria
+and stability signs. Multiply **V** by ten to compare densities. The change
+rescales time, so use the original model for trajectories and growth times.
+
 ## Example 2: Lotka-Volterra, a centre
 
 <!-- worked comparison: lv -->

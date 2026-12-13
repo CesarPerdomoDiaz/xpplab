@@ -14,6 +14,26 @@ The experimental Rust route has its own [measured feature-parity matrix and migr
 
 The [Rust Edition Cycle IV handover](rust/cycle-iv.md) records native scientific comparisons, retained C dependencies and experimental distribution.
 
+## Work under review, 13 December 2026
+
+The [development handover](docs/development/handover.md) records the current
+integration tests. These changes are outside the frozen release candidate.
+
+- **Teaching.** Review the paired documentation routes and the Spanish SIR
+  and ecology exercises. Add the next translation through the page map and
+  check each executable example against the English results. Preserve the
+  original URL and test both directions without JavaScript.
+- **Parameter studies.** Review two-axis MCP sweeps and the spruce budworm
+  model. Use both analytical folds to qualify a browser continuation exercise
+  before offering it in the lab. Include the two initial conditions on
+  opposite sides of the unstable equilibrium.
+- **Rust.** Review scalar crossing localization alongside the independent
+  [Cycle V proposal](https://github.com/CesarPerdomoDiaz/xpplab/pull/346).
+  Build on its multiple shooting, Hermite–Simpson and phase-lock tests.
+  Priorities are mesh redistribution for narrow orbit features and a
+  restart from all orbit nodes. Compare period, nontrivial Floquet multipliers
+  and residuals under refinement against AUTO and an independent integration.
+
 ## Release boundary and development milestones
 
 The original 0.3.0 candidate `48ac4a0d908f27327d9ae20e6369e2bb4f51d74a`

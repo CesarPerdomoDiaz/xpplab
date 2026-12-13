@@ -49,6 +49,25 @@ for (const [name, engine, options, viewport] of [
         if (scope === "cobweb") continue;
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
+        for (const [prefix, samples] of [["", "samples"], ["../learn/es/laboratorio/", "muestras"]]) {
+            await page.goto(new URL(prefix + "?lesson=hoop", url).href);
+            const hoop = page.locator("#xpplab-browser");
+            const done = hoop.getByRole("status").filter({ hasText: "4097 " + samples });
+            await done.waitFor();
+            for (const [start, angle] of [[.1, Math.PI/3], [-.1, -Math.PI/3], [0, 0]]) {
+                if (start !== .1) {
+                    await hoop.locator('[name="init_TH"]').fill(String(start));
+                    await hoop.locator('button[type="submit"]').click();
+                    await done.waitFor();
+                }
+                const text = await downloadText(page, hoop.locator('[name="csv"]'));
+                const rows = text.trim().split(/\r?\n/);
+                assert.equal(rows[0], "T,TH,V");
+                assert.equal(rows.length, 4098);
+                const [time, th, velocity] = rows.at(-1).split(",").map(Number);
+                assert.ok(time === 64 && Math.abs(th - angle) < 2e-6 && Math.abs(velocity) < 2e-6);
+            }
+        }
         await page.goto(new URL("?lesson=budworm", url).href);
         const budworm = page.locator("#xpplab-browser");
         await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();

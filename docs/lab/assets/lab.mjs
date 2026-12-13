@@ -21,6 +21,7 @@ const modelNames = {
     harmonic: "Oscilador armónico", logistic: "Crecimiento logístico",
     pendulum: "Péndulo no lineal", henon: "Mapa de Hénon", logistic_map: "Mapa logístico",
     clock: "Oscilador radial", lorenz: "Atractor de Lorenz",
+    hoop: "Cuenta en un aro giratorio",
     budworm: "Plaga forestal (tres condiciones iniciales independientes)",
 };
 const title = id => (es && modelNames[id]) || MODELS[id]?.title || (es ? "Modelo local" : "Local model");
@@ -296,6 +297,12 @@ form.elements.csv.addEventListener("click", () => {
 
 const lesson = new URLSearchParams(window.location.search).get("lesson");
 const firstModelLesson = lesson === "first-model";
+if (lesson === "hoop") {
+    picker.value = "hoop";
+    form.elements.total.value = "64";
+    form.elements.dt.value = "0.015625";
+    form.elements.method.value = "rungekutta";
+}
 if (lesson === "budworm") {
     picker.value = "budworm";
     form.elements.total.value = "160";
@@ -320,6 +327,6 @@ if (lesson === "cobweb") {
 }
 selectModel();
 panel.hidden = false;
-if (firstModelLesson || ["cobweb", "lorenz", "budworm"].includes(lesson)) evaluateModel(false);
+if (firstModelLesson || ["cobweb", "lorenz", "budworm", "hoop"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

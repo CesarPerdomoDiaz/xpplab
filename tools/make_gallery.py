@@ -399,6 +399,37 @@ for i in [0, 100, 200]:
     ])
 
 
+def hoop_notebook(destination):
+    write_notebook(destination, [
+        ("markdown", "# A bead on a rotating hoop / Una cuenta en un aro giratorio\n\n"
+         "Use xpplab, NumPy and Matplotlib. The angle is measured from the bottom. "
+         "El ángulo se mide desde la vertical hacia abajo. "
+         "Compare the late angles with the equilibria. Compara los ángulos finales con los equilibrios."),
+        ("code", "import numpy as np\nimport matplotlib.pyplot as plt\nimport xpplab as xs"),
+        ("code", model_cell(ROOT / "docs" / "learn" / "files" / "hoop.ode")),
+        ("code", """starts = [-0.1, 0, 0.1]
+with xs.Model.from_text(model_text, name="hoop.ode") as model:
+    runs = [model.run(th=x, v=0, spin=2) for x in starts]
+    endpoints = model.sweep_grid("spin", [0.5, 2], "th", starts, measure=lambda run: run["TH"][-1])
+np.testing.assert_allclose(endpoints, [[0, -np.pi/3], [0, 0], [0, np.pi/3]], atol=2e-6, rtol=0)
+print(endpoints)"""),
+        ("markdown", "An exactly centered bead stays at the unstable equilibrium for spin = 2. "
+         "Con spin = 2 la cuenta centrada permanece en el equilibrio inestable. "
+         "The effective energy decreases with drag. El rozamiento disipa energía."),
+        ("code", """fig, (angle, energy) = plt.subplots(2, 1, sharex=True, figsize=(7, 5))
+for start, run in zip(starts, runs):
+    th, v = run["TH"], run["V"]
+    e = 0.5*v**2 + 1 - np.cos(th) - np.sin(th)**2
+    angle.plot(run.t, th, label=f"TH(0) = {start}")
+    energy.plot(run.t, e)
+angle.legend()
+angle.set_ylabel("TH [rad]")
+energy.set(xlabel="Dimensionless time / Tiempo adimensional", ylabel="E")
+fig.tight_layout()
+plt.show()"""),
+    ])
+
+
 def classic_image(name, title):
     return (f"![{title}](img/classic-{name}.png#only-light)"
             f"![{title}](img/classic-{name}-dark.png#only-dark)")
@@ -433,6 +464,7 @@ def classics_page():
     notebooks = OUT / "notebooks"
     notebooks.mkdir(parents=True, exist_ok=True)
     first_model_notebook(notebooks / "first-model.ipynb")
+    hoop_notebook(notebooks / "rotating-hoop.ipynb")
     lines = ["# Gallery", "",
              "Classic dynamical systems, each ready to run. In the app they are "
              "under **Models > Classics**; in Python, "

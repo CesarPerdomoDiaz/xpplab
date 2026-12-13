@@ -58,6 +58,17 @@
       "lab": "lab/index.md?lesson=lorenz",
       "category": "chaos"
     },
+    "hoop": {
+      "titles": [
+        "Where does a bead settle on a spinning hoop?",
+        "¿Dónde se detiene una cuenta en un aro giratorio?"
+      ],
+      "tutorial": "learn/hoop.md",
+      "model": "learn/files/hoop.ode",
+      "notebook": "gallery/notebooks/rotating-hoop.ipynb",
+      "lab": "lab/index.md?lesson=hoop",
+      "category": "physics"
+    },
     "budworm": {
       "titles": [
         "When does a forest outbreak become hard to reverse?",

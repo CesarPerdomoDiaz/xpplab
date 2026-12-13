@@ -12,6 +12,11 @@ export const MODELS = {
         title: "Nonlinear pendulum", states: { Theta: 1.5, V: 0 }, parameters: { damping: [0.1, 0, 5] },
         equations: ["theta'=v", "v'=-sin(theta)-damping*v"],
     },
+    hoop: {
+        title: "Bead on a rotating hoop", states: { TH: 0.1, V: 0 },
+        parameters: { spin: [2, 0, 4], drag: [0.8, 0, 3] },
+        equations: ["th'=v", "v'=sin(th)*(spin*cos(th)-1)-drag*v"],
+    },
     henon: {
         title: "Hénon map", kind: "map", states: { X: 0, Y: 0 },
         parameters: { a: [1.4, -2, 2], b: [0.3, -1, 1] },

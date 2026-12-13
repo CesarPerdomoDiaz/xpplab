@@ -83,6 +83,9 @@ for (const [name, engine, options, viewport] of [
             const settings = JSON.parse(await download("settings"));
             assert.equal(settings.model, id);
             assert.equal(settings.limit, settings.numerics.NMAX);
+            assert.equal(settings.terminations.length, 1);
+            assert.equal(settings.terminations[0].points, steady.length);
+            assert.match(settings.terminations[0].reason, /^(parameter_(min|max)|norm_(min|max)|step_limit|user_target)$/);
             assert.ok(settings.equilibrium.real.every(Number.isFinite));
             if (id === "saddle_node") {
                 const fold = steady.find(p => p.type === "LP");

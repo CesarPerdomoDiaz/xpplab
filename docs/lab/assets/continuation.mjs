@@ -176,7 +176,9 @@ function showResult(firstNew) {
     sample.value = String(next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1);
     const branches = new Set(points.map(p => p.branch)).size;
     status.textContent = points.length + " diagram samples on " + branches +
-        (branches === 1 ? " branch." : " branches.") + " Choose a sample to inspect.";
+        (branches === 1 ? " branch." : " branches.") + " AUTO stopped at " +
+        result.terminations.map(t => t.reason.replaceAll("_", " ")).join(", then ") +
+        ". Choose a sample to inspect.";
     showPoint();
 }
 function visible(point) {
@@ -277,7 +279,8 @@ function download(kind) {
     if (kind === "python") { suffix = "-replay.py"; text = get("[data-python]").textContent + "\n"; mime = "text/plain"; }
     if (kind === "settings") {
         suffix = "-settings.json"; mime = "application/json";
-        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium }, null, 2) + "\n";
+        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
+            terminations: result.terminations }, null, 2) + "\n";
     }
     if (kind === "diagram") {
         suffix = "-diagram.csv"; mime = "text/csv";

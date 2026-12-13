@@ -26,7 +26,8 @@
 #define MAX_ARGS 3
 _Static_assert(sizeof(double) == 8 && sizeof(int) == 4,
                "unsupported wire types");
-_Static_assert(XPPE_API_VERSION == 30,
+/* API 31 appends a read-only AUTO reason. The wire payloads are unchanged. */
+_Static_assert(XPPE_API_VERSION == 31,
                "review the Rust adapter before changing ABI");
 
 typedef struct {
@@ -125,8 +126,8 @@ static int command(int op, unsigned count, Arg a[], Buffer *out,
       *error = why;
       return BAD_INPUT;
     }
-    if (API.xppe_api_version() != 30) {
-      *error = "expected C engine API 30";
+    if (API.xppe_api_version() != 30 && API.xppe_api_version() != 31) {
+      *error = "expected C engine API 30 or 31";
       return BAD_INPUT;
     }
     int rc = API.xppe_load(str(a[1]), 0, NULL);

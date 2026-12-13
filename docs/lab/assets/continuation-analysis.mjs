@@ -10,7 +10,8 @@ export function analysis(result) {
         steps.push({ action, label, type: p.type, parameterValue: p.parameter, period: p.period });
     }
     return { schema: "xpplab.continuation", version: 1, engineSha256: result.engineSha256, source: result.source,
-        request, initial: result.initial, parameters: result.parameters, numerics: result.numerics, steps };
+        request, initial: result.initial, parameters: result.parameters, numerics: result.numerics,
+        terminations: result.terminations, steps };
 }
 
 export function readAnalysis(text) {

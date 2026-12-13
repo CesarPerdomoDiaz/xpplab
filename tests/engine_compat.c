@@ -19,6 +19,7 @@ int main(int argc, char **argv) {
   int ok = api->xppe_api_version() == version &&
            (api->xppe_lyapunov_spectrum != NULL) == (version >= 29) &&
            (api->xppe_delay_roots != NULL) == (version >= 30) &&
+           (api->xppe_auto_termination != NULL) == (version >= 31) &&
            api->xppe_eigenvalues(2, matrix, re, im) == XPPE_OK &&
            fabs(re[0]+re[1]-5) < 1e-10 && fabs(im[0])+fabs(im[1]) < 1e-10;
   xpp_instance_close(instance);

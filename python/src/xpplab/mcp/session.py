@@ -1174,6 +1174,9 @@ class Session:
         entry.steps.append(step)
         out = _branch_report(d, m.variables, used, start)
         out = {"model": entry.name, **out}
+        out["termination"] = d.termination
+        out["partial"] = (None if d.termination in (None, "unknown") else
+                          d.termination in ("corrector_failure", "numerical_failure", "cancelled"))
         out["csv"] = self._write_csv(entry, "continuation", _diagram_columns(d, m.variables))
         out["python"] = self._chain(entry)
         if notes:

@@ -205,8 +205,21 @@ static void pop_workdir(void) {
 
 /* ---- Running ------------------------------------------------------------ */
 
+extern const char *xpplab_auto_stop;
+extern int xpplab_auto_partial;
+
+const char *xppe_auto_termination(void) {
+  return xpplab_auto_stop ? xpplab_auto_stop : "not_run";
+}
+
+static void clear_termination(void) {
+  xpplab_auto_stop = NULL;
+  xpplab_auto_partial = 0;
+}
+
 int xppe_auto_reset(void) {
   int rc;
+  clear_termination();
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   xppe_begin_call();
   push_workdir();
@@ -242,6 +255,7 @@ static void restore_parameters(const double *before) {
 int xppe_auto_run_form(const char *choice, const char *form) {
   int rc, before, i;
   double *saved;
+  clear_termination();
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   xppe_begin_call();
   xpps_answers_clear();
@@ -265,7 +279,7 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   saved = calloc(MAXPAR, sizeof *saved);
   for (i = 0; saved && i < NUPAR && i < MAXPAR; i++) get_val(upar_names[i], &saved[i]);
   push_workdir();
-  XPPE_GUARD_BEGIN((pop_workdir(), free(saved)));
+  XPPE_GUARD_BEGIN((pop_workdir(), free(saved), xpplab_auto_stop = "numerical_failure"));
   auto_run();
   XPPE_GUARD_END;
   {
@@ -280,9 +294,11 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   xpps_answers_clear();
   xppe_end_call();
   if (xppe_auto_count() == before) {
+    if (!xpplab_auto_stop) xpplab_auto_stop = "no_points";
     xppe_set_error("AUTO computed no points; see the log", NULL);
     return XPPE_ERR_NUMERIC;
   }
+  if (!xpplab_auto_stop) xpplab_auto_stop = "unknown";
   return XPPE_OK;
 }
 
@@ -686,6 +702,7 @@ int xppe_auto_load(const char *path) {
   }
   xppe_begin_call();
   push_workdir();
+  clear_termination();
   XPPE_GUARD_BEGIN((pop_workdir(), fclose(fp)));
   create_auto_file_name();
   if (NBifs > 1) yes_reset_auto();

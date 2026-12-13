@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 30
+#define XPPE_API_VERSION 31
 
 enum {
   XPPE_OK = 0,
@@ -730,6 +730,14 @@ XPPE_API int xppe_auto_run(const char *choice);
    heteroclinic: "Homoclinic info") with `form`, "label=value;label=value",
    for example "dim unstable=1;dim stable=1;X_L=0.14;Y_L=0". */
 XPPE_API int xppe_auto_run_form(const char *choice, const char *form);
+/* API 31. Last AUTO run in this image. Read-only static code, independent
+   of the log and unchanged by point reads. A reset or diagram load clears
+   it. Ordered stops: parameter_min, parameter_max, norm_min, norm_max,
+   step_limit, user_target. Partial runs: corrector_failure, numerical_failure,
+   cancelled. Also not_run, no_points, unknown. On multi-branch runs a
+   failure takes precedence over later ordinary stops. XPPE_OK still means
+   diagram points are available, even after an early stop. */
+XPPE_API const char *xppe_auto_termination(void);
 /* Select the point with this label as the start of the next run. */
 XPPE_API int xppe_auto_grab(int label);
 XPPE_API int xppe_auto_ungrab(void);

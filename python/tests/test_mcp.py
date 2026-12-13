@@ -532,6 +532,7 @@ def test_continuation_hopf_to_periodic(session):
     assert o["branch"]["kind"] == "periodic orbits"
     assert {p["type"] for p in o["special_points"]} >= {"LP"}
     assert o["ends"][-1]["reason"] == "reached nmax steps"
+    assert o["termination"] == "step_limit" and o["partial"] is False
     # The snippet repeats both steps with the package and gets the same.
     ns = {}
     exec(o["python"], ns)

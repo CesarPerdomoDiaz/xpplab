@@ -20,8 +20,9 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 30
-_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30}
+API_VERSION = 31
+_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30,
+             "xppe_auto_termination": 31}
 
 OK = 0
 ERR_STATE = -1
@@ -386,6 +387,7 @@ _SIGNATURES = {
     "xppe_auto_reset": ([], ctypes.c_int),
     "xppe_auto_run": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_run_form": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    "xppe_auto_termination": ([], ctypes.c_char_p),
     "xppe_auto_grab": ([ctypes.c_int], ctypes.c_int),
     "xppe_auto_ungrab": ([], ctypes.c_int),
     "xppe_auto_save": ([ctypes.c_char_p], ctypes.c_int),

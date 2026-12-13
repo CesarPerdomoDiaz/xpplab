@@ -8,7 +8,7 @@ Cycle V adds multiple shooting, bounded periodic collocation, localized bifurcat
 
 In the C engine, the symbol table, solver workspace and active model belong to a loaded library image. Opening eight independent models means making eight private copies. In Rust, a compiled model is immutable. Experiments can share that definition while owning their parameters, initial conditions, numerical workspace and output. A failed or cancelled run releases its workspace. The core forbids unsafe Rust. Independent native experiments can run on separate CPU threads. [C engine architecture](architecture.md) · [Rust architecture and parity matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/architecture.md)
 
-Rust programs can also use a subset of API 30 through a persistent C worker. Each legacy model has its own process. This contains the engine's globals, AUTO's changes to the process environment and foreign failures. The worker copies results before releasing the native storage. The C engine retains its original memory-safety properties. [Binding contract and boundary audit](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/legacy-ffi.md)
+Rust programs can also use a subset of engine APIs 30 and 31 through a persistent C worker. Each legacy model has its own process. This contains the engine's globals, AUTO's changes to the process environment and foreign failures. The worker copies results before releasing the native storage. The C engine retains its original memory-safety properties. [Binding contract and boundary audit](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/legacy-ffi.md)
 
 ## Try a model
 

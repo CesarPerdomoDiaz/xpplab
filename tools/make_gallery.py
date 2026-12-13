@@ -148,6 +148,16 @@ def kuramoto(m):
     return fig
 
 
+def budworm(m):
+    fig, ax = axes("t", "Budworm density u")
+    for start, color in [(1.99, BLUE), (2.01, RED)]:
+        sol = m.run(u=start)
+        ax.plot(sol.t, sol["U"], label=f"u(0) = {start}", lw=1.5, color=color)
+    ax.axhline(2, ls="--", lw=1, color="0.5", label="Unstable threshold")
+    ax.legend(fontsize=8, frameon=False, loc="center right")
+    return fig
+
+
 def mackey_glass(m):
     fig, ax = axes("x(t)", "x(t - 17)", square=True)
     sol = m.run()
@@ -200,6 +210,8 @@ FIGURES = {
     "pendulum": (partial(phase, "TH", "W", starts=ROSETTE, lw=0.8),
                  "Four swings with friction, each spiralling in to rest."),
     "oscillator": (partial(series, ["X"], ["x"]), "The ringing dies away."),
+    "budworm": (budworm,
+                "A change of 0.02 in the starting density separates recovery from an outbreak."),
     "lotka_volterra": (partial(phase, "X", "Y", starts=ORBITS, lw=1.0),
                        "Rabbits against foxes: a closed curve for each start."),
     "sir": (partial(series, ["S", "I", "R"], ["susceptible", "infected", "recovered"]),
@@ -250,6 +262,7 @@ EQUATIONS = {
 \qquad \delta = 0.3,\; \gamma = 0.5,\; \omega = 1.2""",
     "pendulum": r"""\ddot\theta + c\,\dot\theta + \sin\theta = u, \qquad c = 0.1,\; u = 0""",
     "oscillator": r"""m\,\ddot x + c\,\dot x + k\,x = 0, \qquad m = 1,\; k = 1,\; c = 0.2""",
+    "budworm": r"\dot u = r u (1-u/k)-\frac{u^2}{1+u^2}",
     "lotka_volterra": r"""\begin{aligned}
 \dot x &= a x - b x y\\
 \dot y &= -c y + d x y
@@ -317,7 +330,7 @@ TITLES = {"rossler": "The Rössler attractor", "henon": "The Hénon map"}
 SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
     ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "selkov", "kuramoto"]),
-    ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
+    ("Life", ["lotka_volterra", "budworm", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
               "hindmarsh_rose", "toggle_switch", "repressilator", "goodwin"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),
@@ -386,6 +399,37 @@ for i in [0, 100, 200]:
     ])
 
 
+def hoop_notebook(destination):
+    write_notebook(destination, [
+        ("markdown", "# A bead on a rotating hoop / Una cuenta en un aro giratorio\n\n"
+         "Use xpplab, NumPy and Matplotlib. The angle is measured from the bottom. "
+         "El ángulo se mide desde la vertical hacia abajo. "
+         "Compare the late angles with the equilibria. Compara los ángulos finales con los equilibrios."),
+        ("code", "import numpy as np\nimport matplotlib.pyplot as plt\nimport xpplab as xs"),
+        ("code", model_cell(ROOT / "docs" / "learn" / "files" / "hoop.ode")),
+        ("code", """starts = [-0.1, 0, 0.1]
+with xs.Model.from_text(model_text, name="hoop.ode") as model:
+    runs = [model.run(th=x, v=0, spin=2) for x in starts]
+    endpoints = model.sweep_grid("spin", [0.5, 2], "th", starts, measure=lambda run: run["TH"][-1])
+np.testing.assert_allclose(endpoints, [[0, -np.pi/3], [0, 0], [0, np.pi/3]], atol=2e-6, rtol=0)
+print(endpoints)"""),
+        ("markdown", "An exactly centered bead stays at the unstable equilibrium for spin = 2. "
+         "Con spin = 2 la cuenta centrada permanece en el equilibrio inestable. "
+         "The effective energy decreases with drag. El rozamiento disipa energía."),
+        ("code", """fig, (angle, energy) = plt.subplots(2, 1, sharex=True, figsize=(7, 5))
+for start, run in zip(starts, runs):
+    th, v = run["TH"], run["V"]
+    e = 0.5*v**2 + 1 - np.cos(th) - np.sin(th)**2
+    angle.plot(run.t, th, label=f"TH(0) = {start}")
+    energy.plot(run.t, e)
+angle.legend()
+angle.set_ylabel("TH [rad]")
+energy.set(xlabel="Dimensionless time / Tiempo adimensional", ylabel="E")
+fig.tight_layout()
+plt.show()"""),
+    ])
+
+
 def classic_image(name, title):
     return (f"![{title}](img/classic-{name}.png#only-light)"
             f"![{title}](img/classic-{name}-dark.png#only-dark)")
@@ -420,6 +464,7 @@ def classics_page():
     notebooks = OUT / "notebooks"
     notebooks.mkdir(parents=True, exist_ok=True)
     first_model_notebook(notebooks / "first-model.ipynb")
+    hoop_notebook(notebooks / "rotating-hoop.ipynb")
     lines = ["# Gallery", "",
              "Classic dynamical systems, each ready to run. In the app they are "
              "under **Models > Classics**; in Python, "
@@ -470,6 +515,7 @@ def classics_page():
                       f"[Download {name}.ode](models/{name}.ode){{ download=\"{name}.ode\" }} · "
                       f"[Download figure notebook](notebooks/{name}.ipynb){{ download=\"{name}.ipynb\" }} · "
                       f"[Source]({REPO}examples/classics/{name}.ode)", "",
+                      f"<!-- xpplab-model: {name}.ode -->", "",
                       *run_tabs(name)]
             done += 1
     missing = sorted(p.stem for p in CLASSICS.glob("*.ode")

@@ -288,6 +288,31 @@ def create_server(session: Optional[Session] = None):
                     transient=transient, continue_runs=continue_runs,
                     lyapunov=lyapunov)
 
+    @tool
+    def sweep_grid(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Parameter or initial condition along each row.")],
+            start: Annotated[float, Field(description="First value along a row.")],
+            stop: Annotated[float, Field(description="Last value along a row.")],
+            parameter2: Annotated[str, Field(description="Distinct parameter or initial condition across rows.")],
+            start2: Annotated[float, Field(description="Value on the first row.")],
+            stop2: Annotated[float, Field(description="Value on the last row.")],
+            variable: Annotated[str, Field(description="State or auxiliary column to measure.")],
+            steps: Annotated[int, Field(ge=2, description="Number of values along each row.")] = 11,
+            steps2: Annotated[int, Field(ge=2, description="Number of rows.")] = 11,
+            measure: Annotated[Literal["min", "max", "peak_to_peak", "period", "final"],
+                               Field(description="Stored extrema, range, estimated period or final sample.")] = "max",
+            transient: Annotated[float, Field(ge=0, description="Elapsed time to exclude from each run.")] = 0.,
+            values: Values = None, parameter_set: ParameterSet = None,
+    ) -> str:
+        """Run a two-dimensional Range of at most 400 independent simulations.
+        Returns up to 30 rows, a CSV, a JSON study, Python replay and any
+        first failed trial. Unresolved periods are null and do not stop the sweep."""
+        return call("sweep_grid", model=model, parameter=parameter, start=start, stop=stop,
+                    parameter2=parameter2, start2=start2, stop2=stop2, variable=variable,
+                    steps=steps, steps2=steps2, measure=measure, transient=transient,
+                    values=values, parameter_set=parameter_set)
+
     # -- AUTO ---------------------------------------------------------------------
 
     @tool
@@ -360,17 +385,35 @@ def create_server(session: Optional[Session] = None):
                     length=length, window=window)
 
     @tool
+    def scientific_report(
+            model: ModelArg,
+            operation: Annotated[Literal["bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction",
+                "phase_drift", "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
+                "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
+                "periodic_mesh_branch", "periodic_session", "resume_periodic_session"], Field(description="Numerical operation to run on the persistent Rust model.")],
+            options: Annotated[Optional[Dict[str, Any]], Field(description=(
+                "Named Python method arguments. For example {duration:10,interval:1} for lyapunov_spectrum, "
+                "{period:6.28,segments:4} for periodic_multiple, or {inputs:['u'],outputs:['x'],omega:[0,1]} for mimo_response."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None) -> str:
+        """Compute a scientific result, save its JSON, and return a reproducible Python call."""
+        return call("scientific_report", model=model, operation=operation, options=options,
+                    values=values, parameter_set=parameter_set)
+
+    @tool
     def lyapunov_spectrum(
             model: ModelArg,
             duration: Annotated[float, Field(description="Measurement length in model time units or whole map iterates.")] = 100,
             transient: Annotated[float, Field(description="Unmeasured initial duration for the orbit and tangent frame.")] = 20,
             interval: Annotated[float, Field(description="Maximum interval between QR orthogonalizations.")] = 1,
             tolerance: Annotated[float, Field(description="Absolute and relative flow integration tolerance.")] = 1e-9,
-            values: Values = None, parameter_set: ParameterSet = None) -> str:
+            values: Values = None, parameter_set: ParameterSet = None, backend: Backend = "c",
+            dt: Annotated[Optional[float], Field(description="Maximum fixed RK4 step for Rust tangent integration.")] = None) -> str:
         """Full finite-time QR spectrum for a smooth deterministic model from its initial
         conditions. Compare longer measurement durations; maps use whole iterations."""
         return call("lyapunov_spectrum", model=model, duration=duration, transient=transient,
-                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set)
+                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set,
+                    backend=backend, dt=dt)
 
     @tool
     def lyapunov(model: ModelArg, values: Values = None,
@@ -520,12 +563,12 @@ def create_server(session: Optional[Session] = None):
 
     @tool
     def bvp(model: ModelArg, values: Values = None,
-            parameter_set: ParameterSet = None) -> str:
+            parameter_set: ParameterSet = None, backend: Backend = "c") -> str:
         """Solve the model's boundary-value problem (its bndry statements) by
         XPPAUT's shooting method over [t0, t0+total], from the initial
         conditions as the first guess. Returns the initial conditions that
         solve it and the CSV of the solution."""
-        return call("bvp", model=model, values=values, parameter_set=parameter_set)
+        return call("bvp", model=model, values=values, parameter_set=parameter_set, backend=backend)
 
     # -- control design ------------------------------------------------------------------
 

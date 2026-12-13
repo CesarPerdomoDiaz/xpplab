@@ -7,22 +7,57 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use xpplab_core::{source_fingerprint, Experiment, Model, MAX_SOURCE_BYTES};
-use xpplab_diffsol_probe::source::{solve_source, LinearSolver, Stop};
+use xpplab_diffsol_probe::source::{solve_source, LinearSolver, Stop, MAX_OBSERVATIONS};
 
 /// Apply one bounded configuration before this process publishes any experiment.
-fn configure(exp: &mut Experiment) -> Result<(), Box<dyn std::error::Error>> {
-    const MAX_PAYLOAD: usize = 1024 * 1024;
+fn configure(
+    exp: &mut Experiment,
+    grid_in_stdin: bool,
+) -> Result<Option<Vec<f64>>, Box<dyn std::error::Error>> {
+    let max_payload = if grid_in_stdin {
+        4 * 1024 * 1024
+    } else {
+        1024 * 1024
+    };
     let mut data = Vec::new();
     std::io::stdin()
         .lock()
-        .take((MAX_PAYLOAD + 1) as u64)
+        .take((max_payload + 1) as u64)
         .read_to_end(&mut data)?;
-    if data.len() > MAX_PAYLOAD {
-        return Err("BDF overrides exceed 1 MiB".into());
+    if data.len() > max_payload {
+        return Err("BDF configuration exceeds the input byte budget".into());
     }
-    let mut data: BTreeMap<String, Vec<(String, String)>> = serde_json::from_slice(&data)?;
-    let params = data.remove("parameters").unwrap_or_default();
-    let initials = data.remove("initial").unwrap_or_default();
+    let mut data: BTreeMap<String, serde_json::Value> = serde_json::from_slice(&data)?;
+    let params: Vec<(String, String)> = data
+        .remove("parameters")
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    let initials: Vec<(String, String)> = data
+        .remove("initial")
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    let times: Option<Vec<String>> = data
+        .remove("times")
+        .map(serde_json::from_value)
+        .transpose()?;
+    if grid_in_stdin != times.is_some() {
+        return Err("supply a times array exactly when the grid operand is @stdin".into());
+    }
+    let times = if let Some(times) = times {
+        if !(2..=MAX_OBSERVATIONS).contains(&times.len()) {
+            return Err("BDF observation count exceeds the supported range".into());
+        }
+        Some(
+            times
+                .iter()
+                .map(|t| t.parse())
+                .collect::<Result<Vec<f64>, _>>()?,
+        )
+    } else {
+        None
+    };
     if !data.is_empty() {
         return Err("unknown BDF override group".into());
     }
@@ -39,14 +74,14 @@ fn configure(exp: &mut Experiment) -> Result<(), Box<dyn std::error::Error>> {
         }
         exp.set_initial(&name, value.parse()?)?;
     }
-    Ok(())
+    Ok(times)
 }
 
 fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if !(5..=10).contains(&args.len()) {
         return Err(
-            "usage: xpplab-bdf dense|sparse MODEL RTOL ATOL TIMES_CSV [MAX_STEPS [DEADLINE_MS]] [--overrides-stdin] [--cancel-file FILE]"
+            "usage: xpplab-bdf dense|sparse MODEL RTOL ATOL TIMES_CSV|@stdin [MAX_STEPS [DEADLINE_MS]] [--overrides-stdin] [--cancel-file FILE]"
                 .into(),
         );
     }
@@ -68,10 +103,6 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     if args[4].len() > 8192 {
         return Err("observation time list exceeds 8192 bytes".into());
     }
-    let times = args[4]
-        .split(',')
-        .map(str::parse)
-        .collect::<Result<Vec<f64>, _>>()?;
     let mut tail = args[5..].iter().peekable();
     let limit = tail
         .next_if(|s| !s.starts_with("--"))
@@ -96,9 +127,22 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         }
     }
     let mut exp = Experiment::new(model.clone());
-    if overrides {
-        configure(&mut exp)?;
-    }
+    let grid_in_stdin = args[4] == "@stdin";
+    let times = if overrides {
+        configure(&mut exp, grid_in_stdin)?
+    } else {
+        None
+    };
+    let times = match times {
+        Some(grid) => grid,
+        None if grid_in_stdin => {
+            return Err("@stdin requires --overrides-stdin with a times array".into())
+        }
+        None => args[4]
+            .split(',')
+            .map(str::parse)
+            .collect::<Result<Vec<f64>, _>>()?,
+    };
     let mut cancelled_by_client = false;
     let start = Instant::now();
     let run = solve_source(&exp, linear, rtol, atol, &times, limit, || {
@@ -123,7 +167,9 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
             "status":status, "message":message, "relative_tolerance":rtol, "absolute_tolerance":atol,
             "max_steps":limit, "deadline_ms":deadline_ms, "requested_times":times, "solver_time":run.solver_time,
             "initial_values":exp.initial_values(), "parameter_names":model.parameters(), "parameter_values":exp.parameter_values(),
+            "time_origin":times[0], "requested_endpoint":times[times.len()-1], "output_precision":"binary64",
             "time":run.times, "columns":model.states(), "states":run.states,
+            "auxiliary_columns":model.auxiliaries(), "auxiliary_values":run.auxiliary_values,
             "accepted_steps":run.accepted, "error_test_failures":run.error_test_failures,
             "nonlinear_failures":run.nonlinear_failures,"nonlinear_iterations":run.nonlinear_iterations,
             "linear_setups":run.linear_setups, "rhs_calls":run.rhs_calls,

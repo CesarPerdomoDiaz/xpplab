@@ -206,6 +206,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   CHECK(xppe_api_version() == XPPE_API_VERSION, "api version");
+  CHECK(!strcmp(xppe_auto_termination(), "not_run"), "no AUTO reason before a run");
   CHECK(xppe_run_diagnostics(NULL) == NULL, "no run diagnostics before loading");
   check_source_removal();
 

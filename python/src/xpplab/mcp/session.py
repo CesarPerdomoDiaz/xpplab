@@ -39,6 +39,7 @@ from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
+from ..studies import MAX_GRID_RUNS, MEASURES, _write_grid, grid_measure
 from .diagnose import diagnose, lint
 
 __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
@@ -909,15 +910,7 @@ class Session:
         if failed is None:
             replay = f"measurements, snapshots = {call}\ncompleted_coordinates = tuple((v,) for v in grid)"
         else:
-            replay = (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
-                      "    measurements = stopped.measurements\n"
-                      "    snapshots = stopped.completed_diagnostics\n"
-                      "    completed_coordinates = stopped.completed_coordinates\n"
-                      "    failed_coordinates = stopped.coordinates\n"
-                      "    failed_diagnostics = stopped.diagnostics\n"
-                      "    failed_trajectory = stopped.trajectory\n"
-                      "    failure_reason = str(stopped)\n"
-                      "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+            replay = _stopped_sweep_replay(call)
         replay += (f"\ntable = {{{parameter_column!r}: np.array([v[0] for v in completed_coordinates])}}\n"
                    f"for column in {names!r}:\n"
                    "    table[column] = np.array([row[column] for row in measurements], dtype=float)\n"
@@ -927,6 +920,98 @@ class Session:
             replay += "\nlyap = table['lyapunov']"
         out["python"] = self._snippet(entry, values, parameter_set, "import numpy as np",
                                       "from functools import partial", grid_code, measurement, replay)
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
+    def sweep_grid(self, model: str, parameter: str, start: float, stop: float,
+                   parameter2: str, start2: float, stop2: float, variable: str,
+                   steps: int = 11, steps2: int = 11, measure: str = "max",
+                   transient: float = 0., values: dict | None = None,
+                   parameter_set: str | None = None) -> dict:
+        """Measure one stored column over XPPAUT's two-parameter Range."""
+        if any(type(n) is not int or n < 2 for n in (steps, steps2)):
+            raise ToolError("steps and steps2 must be integers of at least 2")
+        if steps * steps2 > MAX_GRID_RUNS:
+            raise ToolError(f"the grid exceeds {MAX_GRID_RUNS} runs: reduce steps or steps2")
+        if measure not in MEASURES:
+            raise ToolError("measure must be one of " + ", ".join(MEASURES))
+        if not math.isfinite(transient) or transient < 0:
+            raise ToolError("transient must be a finite, nonnegative elapsed time")
+        if _key(parameter) == _key(parameter2):
+            raise ToolError("the two axes must have different names")
+
+        def axis(first, last, count):
+            first, last = float(first), float(last)
+            if not math.isfinite(last - first):
+                raise ToolError("grid endpoints and their difference must be finite")
+            return np.linspace(first, last, count)
+
+        x, y = axis(start, stop, steps), axis(start2, stop2, steps2)
+        entry, notes = self._entry(model)
+        m = entry.model
+        choices = list(m.parameters) + m.variables
+        a, b = [_match(name, choices, "parameter or initial condition")
+                for name in (parameter, parameter2)]
+        variable = _match(variable, m.columns[1:], "output variable")
+        key = f"{variable}_{measure}"
+        column = key
+        while _key(column) in (_key(a), _key(b)):
+            column += "_value"
+
+        def observe(run):
+            return grid_measure(run, variable, measure, transient)
+
+        failure = None
+        with self._using(entry, values, parameter_set):
+            settings = dict(model=entry.name, backend=m.backend, engine=m._engine.version,
+                            api=m._engine.api_version, parameters=dict(m.parameters),
+                            initial_conditions=dict(m.initial_conditions), options=m.options,
+                            parameter_set=parameter_set, overrides=values or {})
+            try:
+                grid, info = m.sweep_grid(a, x, b, y, measure=observe, with_diagnostics=True)
+                observed = grid.ravel()
+                snapshots = [item for row in info for item in row]
+            except SweepError as error:
+                observed = error.measurements
+                snapshots = error.completed_diagnostics
+                failure = {"index": len(observed) + 1, "values": error.coordinates,
+                           "message": str(error), "diagnostics": error.diagnostics}
+
+        n = len(observed)
+        measured = [float(v) if math.isfinite(v) else None for v in observed]
+        columns = {a: np.tile(x, steps2)[:n], b: np.repeat(y, steps)[:n], column: measured}
+        rows = [[float(u), float(v), z] for u, v, z in zip(*columns.values())]
+        study = self._output(entry, "sweep_grid", "json")
+        _write_grid(study, entry.text, settings, [dict(name=a, values=x.tolist()), dict(name=b, values=y.tolist())],
+                    variable, measure, transient, measured, snapshots, failure)
+        out = {"model": entry.name, "parameters": [a, b], "variable": variable,
+               "measure": measure, "transient": transient, "shape": [steps2, steps],
+               "study": str(study), "unresolved": measured.count(None),
+               "runs": n, "requested_runs": steps * steps2, "complete": failure is None,
+               "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
+        if failure is not None:
+            out["failed_trial"] = failure
+        for field in ("status", "requested_end_time", "solver_time", "last_sample_time", "samples"):
+            name = field
+            while _key(name) in {_key(c) for c in columns}:
+                name = "run_" + name
+            columns[name] = [(snapshot or {}).get(field) for snapshot in snapshots]
+        name = "measurement_status"
+        while _key(name) in {_key(c) for c in columns}:
+            name = "grid_" + name
+        columns[name] = ["unresolved" if v is None else "measured" for v in measured]
+        out["csv"] = self._write_csv(entry, "sweep_grid", columns)
+
+        call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
+        replay = (_stopped_sweep_replay(call) if failure else
+                  f"measurements, snapshots = {call}")
+        out["python"] = self._snippet(
+            entry, values, parameter_set, "import numpy as np", "from xpplab.studies import grid_measure",
+            f"x = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
+            f"y = np.linspace({float(start2)!r}, {float(stop2)!r}, {steps2})",
+            f"def observe(run):\n    return grid_measure(run, {variable!r}, {measure!r}, {float(transient)!r})", replay)
         if notes:
             out["notes"] = notes
         return out
@@ -1089,6 +1174,9 @@ class Session:
         entry.steps.append(step)
         out = _branch_report(d, m.variables, used, start)
         out = {"model": entry.name, **out}
+        out["termination"] = d.termination
+        out["partial"] = (None if d.termination in (None, "unknown") else
+                          d.termination in ("corrector_failure", "numerical_failure", "cancelled"))
         out["csv"] = self._write_csv(entry, "continuation", _diagram_columns(d, m.variables))
         out["python"] = self._chain(entry)
         if notes:
@@ -1173,10 +1261,43 @@ class Session:
         return out
 
     @_guarded
+    def scientific_report(self, model: str, operation: str, options: dict | None = None,
+                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+        """Run a named Rust analysis and save its source-identified report and replay."""
+        methods = {"bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
+                   "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
+                   "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                   "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
+                   "periodic_mesh_branch", "periodic_session", "resume_periodic_session"}
+        if operation not in methods:
+            raise ToolError("Unknown scientific operation. Choose one of " + ", ".join(sorted(methods)))
+        entry, notes = self._entry(model, backend="rust")
+        options = dict(options or {})
+        if operation == "periodic_session" and options.get("path") is not None:
+            raise ToolError("The MCP session saves its periodic checkpoint in the work folder")
+        if operation == "resume_periodic_session" and not isinstance(options.get("session"), dict):
+            raise ToolError("Supply the saved checkpoint object to resume this periodic session")
+        with self._using(entry, values, parameter_set):
+            report = getattr(entry.model, operation)(**options)
+        path = self._output(entry.path, operation, "json")
+        path.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf-8")
+        return {"model": entry.name, "report": report, "file": str(path), "notes": notes,
+                "python": self._snippet(entry, values, parameter_set,
+                                        f"report = m.{operation}(**{options!r})")}
+
+    @_guarded
     def lyapunov_spectrum(self, model: str, duration: float = 100, transient: float = 20,
                           interval: float = 1, tolerance: float = 1e-9,
-                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+                          values: dict | None = None, parameter_set: str | None = None,
+                          backend: str = "c", dt: float | None = None) -> dict:
         """Full finite-time Lyapunov spectrum and a CSV of cumulative estimates."""
+        if backend == "rust":
+            if tolerance != 1e-9:
+                raise ToolError("Rust uses fixed-step tangent RK4; choose dt for its step size")
+            return self.scientific_report(model, "lyapunov_spectrum", dict(duration=duration,
+                                          interval=interval, transient=transient, dt=dt), values, parameter_set)
+        if dt is not None or backend != "c":
+            raise ToolError("Use backend='rust' for a fixed Lyapunov time step")
         entry, notes = self._entry(model)
         with self._using(entry, values, parameter_set):
             tab = entry.model.lyapunov_spectrum(duration, transient=transient,
@@ -1477,9 +1598,11 @@ class Session:
 
     @_guarded
     def bvp(self, model: str, values: dict | None = None,
-            parameter_set: str | None = None) -> dict:
+            parameter_set: str | None = None, backend: str = "c") -> dict:
         """Solve the model's boundary-value problem (shooting)."""
-        entry, notes = self._entry(model)
+        if backend == "rust":
+            return self.scientific_report(model,"bvp_report",{},values,parameter_set)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
         with self._using(entry, values, parameter_set):
             try:
@@ -1930,6 +2053,19 @@ class Session:
 
 
 # -- helpers for the tools ---------------------------------------------------------
+
+def _stopped_sweep_replay(call):
+    """Preserve the measured prefix and the failed trial in both Range modes."""
+    return (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
+            "    measurements = stopped.measurements\n"
+            "    snapshots = stopped.completed_diagnostics\n"
+            "    completed_coordinates = stopped.completed_coordinates\n"
+            "    failed_coordinates = stopped.coordinates\n"
+            "    failed_diagnostics = stopped.diagnostics\n"
+            "    failed_trajectory = stopped.trajectory\n"
+            "    failure_reason = str(stopped)\n"
+            "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+
 
 def _csv_cell(v):
     try:

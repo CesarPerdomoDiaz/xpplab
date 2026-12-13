@@ -46,6 +46,19 @@ def compare_scalar(directory, browser):
                 assert exported["stability"] == ("stable" if abs(p.multipliers[0]) < 1 else "unstable")
 
 
+def compare_budworm(directory, browser):
+    """Compare the rescaled polynomial with physical AUTO continuation."""
+    exported = rows(directory, browser, "budworm", "scalar")
+    with xpplab.load(ROOT / "examples/classics/budworm.ode") as model:
+        native = model.auto.equilibria("r", ds=.01, dsmax=.04, parmin=.3, parmax=.65,
+                                       nmax=400, epsl=1e-9, epsu=1e-9, epss=1e-8)
+        compare_events(native, exported, "LP", "r", 1e-6)
+        observed = [10 * float(p["min_V"]) for p in exported if p["type"] == "LP"]
+        assert len(observed) == 2
+        np.testing.assert_allclose(observed, [p.u0["U"] for p in native.special("LP")],
+                                   atol=3e-5, rtol=0)
+
+
 def compare_planar(directory, browser):
     """Match physical fold and Hopf points, and the final cycle from the saved model."""
     for study, parameter, event in (("mechanical", "a", "LP"), ("clock", "mu", "HB")):
@@ -116,6 +129,8 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     for browser in ("chrome", "firefox"):
+        compare_budworm(args.artifacts, browser)
+        print(f"{browser}: both budworm folds matched native AUTO in physical coordinates")
         compare_planar(args.artifacts, browser)
         print(f"{browser}: imported planar fold, Hopf and radial orbit matched native continuation")
         compare_scalar(args.artifacts, browser)

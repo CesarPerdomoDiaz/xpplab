@@ -4,24 +4,24 @@ use super::Error;
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 #[derive(Clone, Copy, Debug, Default)]
-struct C {
-    r: f64,
-    i: f64,
+pub(super) struct C {
+    pub(super) r: f64,
+    pub(super) i: f64,
 }
 impl C {
-    fn real(r: f64) -> Self {
+    pub(super) fn real(r: f64) -> Self {
         Self { r, i: 0. }
     }
-    fn conj(self) -> Self {
+    pub(super) fn conj(self) -> Self {
         Self {
             r: self.r,
             i: -self.i,
         }
     }
-    fn abs(self) -> f64 {
+    pub(super) fn abs(self) -> f64 {
         self.r.hypot(self.i)
     }
-    fn scale(self, s: f64) -> Self {
+    pub(super) fn scale(self, s: f64) -> Self {
         Self {
             r: self.r * s,
             i: self.i * s,

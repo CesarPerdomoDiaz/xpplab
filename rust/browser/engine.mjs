@@ -9,12 +9,14 @@ export function simulate(wasm, source, dt, steps, options = {}) {
     for (const byte of bytes) {
         if (!wasm.xpplab_web_push(byte)) throw Error("The numerical engine refused this source.");
     }
+    if (options.evaluator==="register" && !wasm.xpplab_web_input(5,1)) throw Error("Register evaluator unavailable.");
+    if (options.evaluator && !["stack","register"].includes(options.evaluator)) throw Error("Unknown RHS evaluator.");
     const overrides = options.parameters || "";
     if (typeof overrides !== "string" || overrides.length > 1024) throw Error("Parameter overrides exceed 1024 characters.");
     for (const byte of new TextEncoder().encode(overrides)) {
         if (!wasm.xpplab_web_override_byte(byte)) throw Error("Parameter overrides must be short ASCII assignments.");
     }
-    const methods = ["source", "rk4", "euler", "modeuler", "discrete", "bs32", "dopri5", "qualrk"];
+    const methods = ["source", "rk4", "euler", "modeuler", "discrete", "bs32", "dopri5", "qualrk", "volterra"];
     const method = methods.indexOf(options.method || "source");
     if (method < 0) throw Error("Unknown numerical method.");
     if (options.seed != null && (!Number.isInteger(options.seed) || options.seed < 1 || options.seed > 2147483646 || !wasm.xpplab_web_seed(options.seed)))
@@ -31,9 +33,18 @@ export function simulate(wasm, source, dt, steps, options = {}) {
         send(2, content, 16384);
         if (!wasm.xpplab_web_input(3, 0)) throw Error("Invalid local resource.");
     }
-    const analysis = ({equilibrium:1, branch:2, periodic:3, "periodic-branch":4})[options.analysis] ?? 0;
+    const advanced = new Set(["bvp","mesh-branch","study","convergence","statistics","phase-amplitude","isochrons","periodic-double","spectrum","phase-response","phase-interaction","phase-drift","hopf","hopf-orbit","section","mimo","periodic-multiple","periodic-collocation"]);
+    const analysis = advanced.has(options.analysis) ? 5 : ({equilibrium:1, branch:2, periodic:3, "periodic-branch":4})[options.analysis] ?? 0;
     if (analysis === 2 || analysis === 4) send(0, options.vary, 10);
-    if (analysis >= 3) {
+    if (analysis === 5) {
+        const parts = [options.analysis];
+        for (const [k,v] of Object.entries(options.scienceOptions ?? {})) {
+            if (!/^--[a-z]+(?:-[a-z]+)*$/.test(k) || String(v).includes("\0")) throw Error("Invalid scientific option.");
+            parts.push(k,String(v));
+        }
+        send(4,parts.join("\0")+"\0",8192);
+    }
+    if (analysis === 3 || analysis === 4) {
         const grid=options.grid ?? 256, tol=options.tol ?? 1e-9;
         if (!Number.isInteger(grid) || !wasm.xpplab_web_shooting(options.period, grid, tol))
             throw Error("Use a positive period, a grid of 32 to 1024, and tolerance between 1e-14 and 1e-3.");
@@ -49,7 +60,11 @@ export function simulate(wasm, source, dt, steps, options = {}) {
     const metadata = { method: methods[wasm.xpplab_web_method()], rhsEvaluations: wasm.xpplab_web_rhs_evaluations() };
     metadata.diagnostics = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer,
         wasm.xpplab_web_diagnostics_ptr(), wasm.xpplab_web_diagnostics_len())));
-    if (analysis >= 3) {
+    if (analysis === 5) {
+        const payload=JSON.parse(text);
+        return {...metadata,...payload,method:payload.science.method,rhsEvaluations:payload.science.evaluations ?? null};
+    }
+    if (analysis === 3 || analysis === 4) {
         const periodic = JSON.parse(text);
         return {...metadata, periodic, method:periodic.method, rhsEvaluations:periodic.evaluations ?? null};
     }

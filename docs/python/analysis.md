@@ -140,8 +140,8 @@ approximately 1e−7. Far-left roots are particularly sensitive to mesh size.
 
 The bounded dense solver accepts 1–16 states, up to 32 constant
 discrete lags, 10–40 Chebyshev intervals and up to 256 total collocation
-unknowns. This operation is available with engine API 30. The current
-Python and native loaders also accept API 28 and 29 libraries for the
+unknowns. This operation requires engine API 30 or later. The current
+Python and native loaders accept APIs 28 through 31 for the
 operations those versions provide. [Python reference](reference.md#xpplab.delay_spectrum)
 
 ## Phase response curves

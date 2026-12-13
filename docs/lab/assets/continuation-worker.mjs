@@ -62,10 +62,13 @@ self.onmessage = async ({ data }) => {
             numerics[key] = read(buffer, 1)[0];
         }
         const points = [];
+        const terminations = [];
         function run(action) {
             const start = points.length;
             checked("xppe_auto_run", ["string"], [action]);
             const total = engine._xppe_auto_count();
+            terminations.push({ action, reason: call("xppe_auto_termination", "string", [], []),
+                points: total - start });
             if (total <= start || total - start > data.limit) throw Error("AUTO returned an unexpected number of points.");
             for (let i = start; i < total; ++i) {
                 const p = JSON.parse(call("lab_auto_point", "string", ["number"], [i]));
@@ -108,7 +111,7 @@ self.onmessage = async ({ data }) => {
             orbits[point.label] = columns;
         }
         engine._free(buffer);
-        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256 });
+        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256, terminations });
     } catch (error) {
         self.postMessage({ error: error.message || "Continuation failed." });
     }

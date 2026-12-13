@@ -43,6 +43,10 @@ def main():
     assert lesson["model_text"] == (ROOT / "docs/learn/files/logistic.ode").read_text(encoding="utf-8")
     assert len(lesson["original"].t) == len(lesson["edited"].t) == 201
     plt.close(lesson["fig"])
+    hoop = replay("rotating-hoop")
+    assert hoop["model_text"] == (ROOT / "docs/learn/files/hoop.ode").read_text(encoding="utf-8")
+    assert all(len(run.t) == 4097 for run in hoop["runs"])
+    plt.close(hoop["fig"])
     models = sorted((ROOT / "examples" / "classics").glob("*.ode"))
     assert models, "No classic models found"
     for model in models:

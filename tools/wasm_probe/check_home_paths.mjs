@@ -42,24 +42,151 @@ async function checkIndex(page, home) {
         const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
         const targets = new Set([...nav.querySelectorAll("a[href]")].map(link => link.href));
         targets.add(location.href);
+        const counterpart = document.querySelector(".xl-language a[hreflang=es]").href;
+        const esIndex = await fetch(counterpart);
+        if (!esIndex.ok) throw new Error("Missing Spanish index");
+        const doc = new DOMParser().parseFromString(await esIndex.text(), "text/html");
+        const links = doc.querySelectorAll('nav[aria-label="Todas las páginas"] a[href]');
+        const translated = new Set([counterpart, ...Array.from(links, a =>
+            new URL(a.getAttribute("href"), counterpart).href)]);
+        const root = new URL("learn/es/", home).href;
+        if ([...targets].some(u => u.startsWith(root)) ||
+            [...translated].some(u => !u.startsWith(root))) throw new Error("Mixed-language index");
         const pages = [...xml.querySelectorAll("loc")].map(node => new URL(node.textContent))
             .filter(url => url.origin === canonicalHome.origin && url.pathname.startsWith(canonicalHome.pathname));
         if (!pages.some(url => url.href === canonical)) throw new Error("Index missing from canonical sitemap");
+        const pairedEnglish = new Set();
+        const spanishLinks = [];
+        for (const url of translated) {
+            const response = await fetch(url);
+            const es = new DOMParser().parseFromString(await response.text(), "text/html");
+            const enLink = es.querySelector(".xl-language a[hreflang=en]");
+            if (!response.ok || es.documentElement.lang !== "es" || !enLink) throw new Error(url);
+            const enUrl = new URL(enLink.getAttribute("href"), url).href;
+            if (!targets.has(enUrl)) throw new Error("Unindexed English page: " + enUrl);
+            pairedEnglish.add(enUrl);
+            const en = new DOMParser().parseFromString(await (await fetch(enUrl)).text(), "text/html");
+            const esLink = en.querySelector(".xl-language a[hreflang=es]");
+            if (en.documentElement.lang !== "en" || !esLink ||
+                new URL(esLink.getAttribute("href"), enUrl).href !== url) throw new Error("Bad round trip: " + url);
+            for (const [site, base, spanish] of [[es, url, true], [en, enUrl, false]]) {
+                for (const a of site.querySelectorAll("article a[href]")) {
+                    const address = new URL(a.getAttribute("href"), base);
+                    address.hash = "";
+                    address.search = "";
+                    if (spanish) spanishLinks.push([base, address.href]);
+                    else if (translated.has(address.href))
+                        throw new Error("Unexpected Spanish link on " + base + ": " + address.href);
+                }
+                for (const a of site.querySelectorAll(".md-nav--primary a[href], .md-tabs a[href], .md-footer__link")) {
+                    const address = new URL(a.getAttribute("href"), base);
+                    if (address.origin === location.origin && address.href.startsWith(root) !== spanish)
+                        throw new Error("Wrong language in navigation on " + base + ": " + address.href);
+                }
+            }
+        }
+        for (const [base, href] of spanishLinks) {
+            if (pairedEnglish.has(href)) throw new Error("Use the Spanish translation on " + base + ": " + href);
+        }
         return pages
             .map(url => new URL(url.pathname.slice(canonicalHome.pathname.length), home).href)
-            .filter(url => !targets.has(url));
+            .filter(url => !targets.has(url) && !translated.has(url));
     }, home);
-    assert.deepEqual(missing, [], "every sitemap page has a link in the index");
+    assert.deepEqual(missing, [], "every sitemap page has a link in its own index");
 }
 
 for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" }], ["firefox", firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
+        // A bookmark and its counterpart must also work as ordinary HTML links.
+        const plain = await browser.newPage({ javaScriptEnabled: false });
+        await plain.goto(new URL("learn/ecology/", home).href);
+        await plain.locator(".xl-language a[hreflang=es]").click();
+        await plain.waitForURL(new URL("learn/es/ecologia/", home).href);
+        assert.equal(await plain.locator("html").getAttribute("lang"), "es");
+        await plain.locator(".xl-language a[hreflang=en]").click();
+        await plain.waitForURL(new URL("learn/ecology/", home).href);
+        await plain.goto(new URL("videos/", home).href);
+        await plain.locator(".xl-language a[hreflang=es]").click();
+        await plain.waitForURL(new URL("learn/es/videoteca/", home).href);
+        await plain.locator('.xl-studies a[href$="/lorenz/"]').click();
+        await plain.waitForURL(new URL("learn/es/lorenz/", home).href);
+        await plain.close();
+        // Test a future card without publishing a video or contacting YouTube.
+        const fixture = await browser.newPage();
+        const embeds = [];
+        await fixture.route("https://www.youtube-nocookie.com/**", route => {
+            const url = route.request().url();
+            embeds.push(url);
+            return route.fulfill({ contentType: "text/html", body: "<p>Offline fixture</p>" });
+        });
+        await fixture.goto(new URL("videos/", home).href);
+        await fixture.setContent('<article class="xl-video" data-youtube="TEST_ONLY_1">' +
+            '<h3>Offline fixture</h3><button hidden>Load</button></article>');
+        await fixture.addScriptTag({ url: new URL("javascripts/video.js", home).href });
+        assert.deepEqual(embeds, []);
+        await fixture.getByRole("button", { name: "Load" }).press("Enter");
+        await fixture.frameLocator("iframe").getByText("Offline fixture").waitFor();
+        assert.deepEqual(embeds, ["https://www.youtube-nocookie.com/embed/TEST_ONLY_1"]);
+        assert.equal(await fixture.locator("iframe").getAttribute("title"), "Offline fixture");
+        await fixture.getByRole("button", { name: /Close player/ }).press("Enter");
+        assert.equal(await fixture.locator("iframe").count(), 0);
+        assert.equal(await fixture.locator("button:focus").getAttribute("aria-expanded"), "false");
+        await fixture.close();
+        const studies = await browser.newPage();
+        await studies.goto(new URL("gallery/", home).href);
+        await studies.locator('[data-model-study="lorenz.ode"] a[href$="#study-lorenz"]').click();
+        await studies.locator("#study-lorenz:target").waitFor();
+        await studies.waitForLoadState("domcontentloaded");
+        const counterpart = studies.locator(".xl-language a[hreflang=es]");
+        assert.equal(await counterpart.evaluate(a => a.href), new URL("learn/es/videoteca/#study-lorenz", home).href,
+            JSON.stringify(await studies.evaluate(() => [location.href, document.querySelector(".xl-language").outerHTML])));
+        assert.equal(await counterpart.getAttribute("target"), "_self");
+        await counterpart.click();
+        await studies.locator('html[lang="es"]').waitFor({ state: "attached" });
+        await studies.waitForLoadState("load");
+        await studies.waitForFunction(() => location.hash === "#study-lorenz" &&
+            !location.search && document.querySelector("#study-lorenz:target"), null, { timeout: 5000 });
+        const destination = await studies.evaluate(() => ({
+            address: location.href,
+            target: document.querySelector(":target")?.id,
+            entry: performance.getEntriesByType("navigation")[0]?.name
+        }));
+        assert.equal(destination.address, new URL("learn/es/videoteca/#study-lorenz", home).href,
+            JSON.stringify(destination));
+        assert.equal(destination.target, "study-lorenz");
+        await studies.locator("#study-lorenz:target").waitFor();
+        await studies.close();
+        for (const es of [false, true]) {
+            const search = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+            await search.goto(new URL(es ? "learn/es/videoteca/" : "videos/", home).href);
+            const query = search.locator('[data-md-component="search-query"]');
+            // Material reads the query on keyup or worker readiness. A
+            // programmatic fill can miss both on an already indexed page.
+            await query.click();
+            await query.pressSequentially("Lorenz");
+            const hits = search.locator(".md-search-result__list a[href]");
+            const lesson = new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href;
+            await search.waitForFunction(url => Array.from(
+                document.querySelectorAll(".md-search-result__list a[href]")
+            ).some(a => a.href.startsWith(url)), lesson);
+            await hits.first().waitFor();
+            const links = await hits.evaluateAll(anchors => anchors.map(a => a.href));
+            const prefix = new URL("learn/es/", home).href;
+            assert.ok(links.every(link => link.startsWith(prefix) === es), JSON.stringify(links));
+            assert.ok(links.some(link => link.startsWith(lesson)));
+            await search.close();
+        }
         for (const [device, viewport] of [
             ["phone", { width: 360, height: 800 }], ["desktop", { width: 1366, height: 900 }],
         ]) {
             const touch = device === "phone";
             const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: "reduce" });
+            const thirdPartyMedia = [];
+            page.on("request", r => {
+                if (/(^|\.)(youtube(-nocookie)?\.com|ytimg\.com|googlevideo\.com)$/.test(new URL(r.url()).hostname))
+                    thirdPartyMedia.push(r.url());
+            });
             page.setDefaultTimeout(15000);
             const follow = link => touch ? link.tap() : link.press("Enter");
             const nav = page.getByRole("navigation", { name: "Browser labs and lessons" });
@@ -68,6 +195,43 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
                 await page.goto(home);
                 await follow(nav.getByRole("link", { name: label, exact: true }));
             }
+            await page.goto(home);
+            await nav.waitFor();
+            const channel = "https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q";
+            const promo = page.locator(".xl-outreach");
+            for (const es of [false, true]) {
+                if (es) await page.goto(new URL("learn/es/", home).href);
+                await promo.waitFor();
+                assert.equal(await promo.locator(".xl-channel").getAttribute("href"), channel);
+                assert.equal(await page.locator(".xl-outreach-footer a").last().getAttribute("href"), channel);
+                const title = es ? "Videoteca" : "Video Library";
+                await follow(promo.getByRole("link", { name: title, exact: true }));
+                await page.getByRole("heading", { name: title, level: 1 }).waitFor();
+                assert.equal(await page.locator(".xl-topics li").count() >= 11, true);
+                assert.equal(await page.locator("article a[href*='sub_confirmation']").getAttribute("href"),
+                    channel + "?sub_confirmation=1");
+                assert.equal(await page.locator("iframe[src*='youtube']").count(), 0);
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                const guide = page.locator(".xl-studies a[href$='/lorenz/']");
+                await follow(guide);
+                await page.waitForURL(new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href);
+                const experiment = page.locator(".xl-companion");
+                for (const ext of ["ode", "ipynb"]) {
+                    const target = await experiment.locator('a[href$="lorenz.' + ext + '"]').first().getAttribute("href");
+                    assert.equal((await page.request.get(new URL(target, page.url()).href)).status(), 200);
+                }
+                await follow(experiment.locator("a[href*='lesson=lorenz']").first());
+                await status.filter({ hasText: es ? "4001 muestras" : "4001 samples" }).waitFor();
+                assert.equal(await page.locator("[data-vertical] option:checked").innerText(), "Z");
+                assert.equal(await page.locator("html").getAttribute("lang"), es ? "es" : "en");
+                if (es) {
+                    await follow(page.locator(".xl-language a[hreflang=en]"));
+                    await page.waitForURL(new URL("lab/?lesson=lorenz", home).href);
+                    await status.filter({ hasText: "4001 samples" }).waitFor();
+                    assert.equal(await page.locator("[data-vertical] option:checked").innerText(), "Z");
+                }
+            }
+            assert.deepEqual(thirdPartyMedia, []);
             await page.goto(home);
             await nav.waitFor();
             const picker = page.locator("summary").filter({ hasText: "Choose documentation version" });
@@ -90,8 +254,11 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             const article = page.getByRole("article");
             await follow(article.getByRole("link", { name: "Documentation index", exact: true }));
             await checkIndex(page, home);
-            await follow(page.getByRole("navigation", { name: "All documentation pages" })
-                .getByRole("link", { name: "Primeros pasos en español", exact: true }));
+            const languages = page.locator(".xl-language");
+            const choose = label => follow(languages.getByRole("link", { name: label, exact: true }));
+            await choose("Español");
+            await follow(page.getByRole("navigation", { name: "Todas las páginas" })
+                .getByRole("link", { name: "Tu primera simulación", exact: true }));
             await page.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
             await follow(article.getByRole("link", { name: "Construye tu primer modelo", exact: true }));
             const population = await article.locator("tbody tr").last().innerText();
@@ -109,8 +276,9 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
                     else assert.ok((await result.json()).cells.some(cell => cell.cell_type === "code"));
                 }
             }
-            await follow(article.getByRole("link", { name: "Versión en inglés", exact: true }));
-            await follow(article.getByRole("link", { name: "Leer en español", exact: true }));
+            await choose("English");
+            await article.getByRole("heading", { level: 1, name: /Neuroscience/ }).waitFor();
+            await choose("Español");
             await article.getByRole("heading", { level: 1, name: /Neurociencia/ }).waitFor();
             await page.goto(new URL("learn/es/primera-simulacion/", home).href);
             await follow(article.getByRole("link", { name: "instalación", exact: true }));
@@ -119,21 +287,40 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             const feedback = new URL(await article.getByRole("link", { name: "Enviar comentarios" }).getAttribute("href"));
             assert.equal(feedback.searchParams.get("template"), "feedback.yml");
             assert.match(feedback.searchParams.get("feedback"), /learn\/es\/escritorio-python\//);
-            assert.match(await article.getByRole("link", { name: "Editar esta página" }).getAttribute("href"),
-                /edit\/main\/docs\/learn\/es\/escritorio-python\.md$/);
-            await page.goto(home);
-            await follow(article.getByRole("link", { name: "Primeros pasos en español", exact: true }));
+            // The Material edit icon and the article footer are both localized.
+            const edits = article.getByRole("link", { name: "Editar esta página", exact: true });
+            assert.equal(await edits.count(), 2);
+            for (const edit of await edits.all()) {
+                assert.match(await edit.getAttribute("href"), /edit\/main\/docs\/learn\/es\/escritorio-python\.md$/);
+            }
+            assert.equal(await page.evaluate(() => localStorage.getItem("xpplab.docs.language")), "es");
+            await page.goto(home, { waitUntil: "commit" });
+            await page.waitForURL(new URL("learn/es/", home).href, { waitUntil: "domcontentloaded" });
+            await follow(page.getByRole("navigation", { name: "Laboratorios y prácticas" })
+                .getByRole("link", { name: "Tu primera simulación", exact: true }));
+            await choose("English");
+            await article.getByRole("heading", { level: 1, name: /Your first simulation/ }).waitFor();
+            assert.equal(await page.evaluate(() => localStorage.getItem("xpplab.docs.language")), "en");
+            await choose("Español");
+            await article.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
             await follow(article.getByRole("link", { name: "Abrir la simulación", exact: true }));
-            await status.filter({ hasText: "201 samples" }).waitFor();
+            await status.filter({ hasText: "201 muestras" }).waitFor();
             await page.getByLabel("rate", { exact: true }).fill("1.25");
-            await page.getByLabel("X at t=0", { exact: true }).fill("0.75");
-            await follow(page.getByRole("button", { name: "Run simulation", exact: true }));
-            await status.filter({ hasText: "201 samples" }).waitFor();
+            await page.getByLabel("X en t=0", { exact: true }).fill("0.75");
+            await follow(page.getByRole("button", { name: "Simular", exact: true }));
+            await status.filter({ hasText: "201 muestras" }).waitFor();
             const saved = page.waitForEvent("download");
-            await follow(page.getByRole("button", { name: "Export CSV", exact: true }));
+            await follow(page.getByRole("button", { name: "Exportar CSV", exact: true }));
             const csv = await fs.readFile(await (await saved).path(), "utf8");
             const last = csv.trim().split(/\r?\n/).at(-1).split(",").map(Number);
             assert.ok(Math.abs(last[0] - 2) < 1e-5 && Math.abs(last[1] - 3/(1+3*Math.exp(-2.5))) < 2e-5);
+            await page.goto(new URL("reference/run/", home).href);
+            await follow(languages.locator("summary"));
+            assert.match(await languages.innerText(), /solo está disponible en inglés/);
+            assert.equal(new URL(page.url()).href, new URL("reference/run/", home).href);
+            await page.goto(new URL("learn/es/epidemias/", home).href);
+            await choose("English");
+            await page.waitForURL(new URL("learn/epidemics/", home).href);
             await start("Simulation lab");
             await page.locator("#lab-model option:checked").waitFor({ state: "attached" });
             await follow(page.getByRole("button", { name: "Run simulation" }));
@@ -152,6 +339,14 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await page.locator('[id="1-simulate-rest-and-firing"]').waitFor();
             assert.equal(new URL(page.url()).hash, "#1-simulate-rest-and-firing");
             console.log(name + " " + device + " passed both lab runs, logistic lesson and classroom exercise.");
+            await page.addInitScript(() => Object.defineProperty(window, "localStorage", {
+                get() { throw new DOMException("Storage blocked", "SecurityError"); },
+            }));
+            await page.goto(home);
+            await choose("Español");
+            await page.waitForURL(new URL("learn/es/", home).href);
+            await choose("English");
+            await page.waitForURL(home);
             await page.close();
         }
     } finally {

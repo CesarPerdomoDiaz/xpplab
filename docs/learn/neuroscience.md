@@ -1,7 +1,5 @@
 # Neuroscience: from a leaky membrane to a spiking neuron
 
-[Leer en español](es/neurociencia.md){ lang=es hreflang=es }
-
 A neuron at rest sits at an equilibrium. Inject enough current and it fires
 action potentials, one after another. How the rest state gives way to
 firing, and what that implies for how the neuron responds to inputs, is a

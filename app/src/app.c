@@ -2564,6 +2564,8 @@ static void report_auto(App *a, int before) {
   }
   if (specials > 12) app_log(a, "  ... and %d more special points", specials - 12);
   app_log(a, "AUTO computed %d points.", a->au.count - before);
+  if (a->eng->api.xppe_auto_termination)
+    app_log(a, "AUTO termination: %s", a->eng->api.xppe_auto_termination());
 }
 
 static bool auto_equilibria(App *a);

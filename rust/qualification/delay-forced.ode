@@ -1,0 +1,8 @@
+# Forced scalar delay test. The drive period and delay are both one.
+# Set eps and the initial x together to perturb the full history.
+par gain=1,sigma=0,eps=0,w=6.283185307179586
+x'=w*cos(w*t)+(.4-gain)*sin(w*t)+.4*sin(w*t)^3-.4*x-.4*x^3+gain*delay(x,1)
+x(0)=sin(w*t)+eps*exp(sigma*t+.3*sin(2*w*t)/w)
+init x=0
+@ delay=1,ddehist=1,dt=.00390625,total=2,bound=20
+done

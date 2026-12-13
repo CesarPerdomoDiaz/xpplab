@@ -257,6 +257,9 @@ class Diagram:
     Attributes:
         points (list[Point]): the points.
         variables (list[str]): the model's variables.
+        termination (str or None): the native stop reason for a single run
+            with engine API 31 or later. Combined diagrams, slices and older
+            engines have no run-specific reason.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
@@ -273,6 +276,7 @@ class Diagram:
     def __init__(self, points: list[Point], variables: list[str]):
         self.points = points
         self.variables = variables
+        self.termination: str | None = None
 
     def __len__(self) -> int:
         return len(self.points)
@@ -996,7 +1000,10 @@ class Auto:
             self._eng.call("xppe_auto_run", key.encode())
         else:
             self._eng.call("xppe_auto_run_form", key.encode(), form.encode())
-        return self._points(before)
+        diagram = self._points(before)
+        if self._eng.api_version >= 31:
+            diagram.termination = self._eng.call("xppe_auto_termination").decode("ascii")
+        return diagram
 
     def equilibria(self, parameter: str, *, from_equilibrium: bool = True,
                    **settings) -> Diagram:

@@ -12,6 +12,11 @@ export const MODELS = {
         title: "Nonlinear pendulum", states: { Theta: 1.5, V: 0 }, parameters: { damping: [0.1, 0, 5] },
         equations: ["theta'=v", "v'=-sin(theta)-damping*v"],
     },
+    hoop: {
+        title: "Bead on a rotating hoop", states: { TH: 0.1, V: 0 },
+        parameters: { spin: [2, 0, 4], drag: [0.8, 0, 3] },
+        equations: ["th'=v", "v'=sin(th)*(spin*cos(th)-1)-drag*v"],
+    },
     henon: {
         title: "Hénon map", kind: "map", states: { X: 0, Y: 0 },
         parameters: { a: [1.4, -2, 2], b: [0.3, -1, 1] },
@@ -29,6 +34,14 @@ export const MODELS = {
         title: "Lorenz attractor", states: { X: 1, Y: 1, Z: 1 },
         parameters: { s: [10, 1, 20], r: [28, 0, 40], b: [8 / 3, 0.1, 5] },
         equations: ["x'=s*(y-x)", "y'=x*(r-z)-y", "z'=x*y-b*z"],
+    },
+    budworm: {
+        title: "Spruce budworm (three independent starts)",
+        states: { UA: 1.99, UB: 2.01, UC: 2 },
+        parameters: { r: [0.5, 0, 1], k: [10, 0.1, 25] },
+        // Same physical time for all three copies. Only AUTO uses a rescaled field.
+        equations: ["ua", "ub", "uc"].map(u =>
+            `${u}'=r*${u}*(1-${u}/k)-${u}*${u}/(1+${u}*${u})`),
     },
 };
 

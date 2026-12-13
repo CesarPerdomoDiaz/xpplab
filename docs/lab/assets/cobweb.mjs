@@ -8,7 +8,7 @@ function append(parent, tag, attributes, text) {
     return node;
 }
 
-export function cobweb(figure, trajectory, curve) {
+export function cobweb(figure, trajectory, curve, es = false) {
     const startInput = figure.querySelector("[data-web-start]"), countInput = figure.querySelector("[data-web-count]");
     const start = Math.min(trajectory.length - 2, Math.max(0, Math.trunc(startInput.valueAsNumber) || 0));
     const steps = Math.min(trajectory.length - 1 - start, 64, Math.max(1, Math.trunc(countInput.valueAsNumber) || 1));
@@ -47,7 +47,10 @@ export function cobweb(figure, trajectory, curve) {
     for (let i = 0; i < steps; ++i)
         append(plot, "circle", { class: "web-return", cx: fraction(samples[i]), cy: fraction(samples[i + 1]), r: 2 / 258 });
     const format = x => Number(x.toPrecision(7));
-    figure.querySelector("[data-web-readout]").textContent =
+    figure.querySelector("[data-web-readout]").textContent = es ?
+        "Iteraciones " + start + "-" + (start + steps) + ". Primer retorno: " + format(samples[0]) + " → " + format(samples[1]) +
+        ". Último retorno: " + format(samples[steps - 1]) + " → " + format(samples[steps]) +
+        ". Los puntos indican los retornos medidos." + (curve ? " La curva continua muestra el mapa en [0, 1]." : "") :
         "Iterations " + start + "–" + (start + steps) + ". First return: " + format(samples[0]) + " → " + format(samples[1]) +
         ". Final return: " + format(samples[steps - 1]) + " → " + format(samples[steps]) +
         ". Dots show measured returns." + (curve ? " The solid curve shows the loaded map on [0, 1]." : "");

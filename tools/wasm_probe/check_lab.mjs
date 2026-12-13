@@ -43,12 +43,58 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ viewport, acceptDownloads: true });
-        page.setDefaultTimeout(12000);
+        // The paired cobweb lesson compares downloads in two tabs.
+        // Give both tabs the same viewport and download settings.
+        const context = await browser.newContext({ viewport, acceptDownloads: true });
+        context.setDefaultTimeout(12000);
+        const page = await context.newPage();
         await checkCobweb(page, url, artifacts, name, downloadText);
         if (scope === "cobweb") continue;
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
+        for (const [prefix, samples] of [["", "samples"], ["../learn/es/laboratorio/", "muestras"]]) {
+            await page.goto(new URL(prefix + "?lesson=hoop", url).href);
+            const hoop = page.locator("#xpplab-browser");
+            const done = hoop.getByRole("status").filter({ hasText: "4097 " + samples });
+            await done.waitFor();
+            for (const [start, angle] of [[.1, Math.PI/3], [-.1, -Math.PI/3], [0, 0]]) {
+                if (start !== .1) {
+                    await hoop.locator('[name="init_TH"]').fill(String(start));
+                    await hoop.locator('button[type="submit"]').click();
+                    await done.waitFor();
+                }
+                const text = await downloadText(page, hoop.locator('[name="csv"]'));
+                const rows = text.trim().split(/\r?\n/);
+                assert.equal(rows[0], "T,TH,V");
+                assert.equal(rows.length, 4098);
+                const [time, th, velocity] = rows.at(-1).split(",").map(Number);
+                assert.ok(time === 64 && Math.abs(th - angle) < 2e-6 && Math.abs(velocity) < 2e-6);
+            }
+        }
+        await page.goto(new URL("?lesson=budworm", url).href);
+        const budworm = page.locator("#xpplab-browser");
+        await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();
+        assert.equal(await selectedLabel(budworm.locator("[data-first]")), "UA");
+        assert.equal(await selectedLabel(budworm.locator("[data-second]")), "UB");
+        const series = await downloadText(page, budworm.locator('[name="csv"]'));
+        const [labels, ...times] = series.trim().split("\n");
+        assert.equal(labels, "T,UA,UB,UC");
+        assert.equal(times.length, 2561);
+        const [end, low, high] = times.at(-1).split(",").map(Number);
+        assert.equal(end, 160);
+        assert.ok(Math.abs(low - (4 - Math.sqrt(11))) < 5e-7);
+        assert.ok(Math.abs(high - (4 + Math.sqrt(11))) < 5e-7);
+        assert.ok(times.every(row => Number(row.split(",")[3]) === 2));
+        await budworm.locator("[data-second]").selectOption({ label: "UC" });
+        assert.match(await budworm.locator("[data-series]").textContent(), /UA.*UC/);
+        await fs.writeFile(path.join(artifacts, name + "-budworm.csv"), series);
+        await fs.writeFile(path.join(artifacts, name + "-budworm.ode"),
+            await downloadText(page, budworm.locator('[name="ode"]')));
+        await budworm.locator('[name="init_UA"]').fill("1.999");
+        assert.ok(await budworm.locator('[name="csv"]').isDisabled());
+        await budworm.getByRole("button", { name: "Run simulation" }).click();
+        await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();
+        assert.equal(await selectedLabel(budworm.locator("[data-second]")), "UC");
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
         let workers = 0;

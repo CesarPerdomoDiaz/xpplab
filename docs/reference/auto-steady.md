@@ -38,6 +38,30 @@ positive step increases the parameter at first, a negative one decreases it.
 It stops at **Par min** or **Par max**, after **Max steps** points, or when
 AUTO cannot continue.
 
+### Why did the branch stop?
+
+With engine API 31, the command log and Python's `d.termination` report
+the native stopping condition. The same EP label can mean a parameter
+limit (`parameter_min`, `parameter_max`), a monitored amplitude limit
+(`norm_min`, `norm_max`), a target (`user_target`) or the point cap
+(`step_limit`). AUTO checks the range at the computed point, so the last
+value can lie just outside it. A step cap gives no evidence that the whole
+requested interval was covered.
+
+After `corrector_failure` (MX), `numerical_failure` or `cancelled`, inspect
+the partial diagram before interpreting it. Export with `export branch.csv auto`
+or `d.to_csv("branch.csv")`. A partial run can include an MX marker at the
+last retained state. With no points, the existing error path still applies.
+A run with several branches keeps a failure in preference to a later
+ordinary endpoint. Otherwise it reports the last stop. If the driver did
+not identify a cause, the result is `unknown`.
+
+The MCP continuation response includes `termination` and `partial`.
+Older engines provide no run-specific reason. A slice, a reloaded diagram
+or the combined history also has no single run-specific reason. The
+browser saves the stop and point count for each completed stage. Stopping
+a running browser worker discards the in-flight calculation.
+
 ## Examples
 
 ### Two Hopf bifurcations in a neuron model

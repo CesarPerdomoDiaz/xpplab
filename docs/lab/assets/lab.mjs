@@ -16,8 +16,17 @@ const vertical = plots.querySelector("[data-vertical]");
 let worker, timer, result;
 let plotSchema;
 
-for (const [id, model] of Object.entries(MODELS)) picker.add(new Option(model.title, id));
-picker.add(new Option("Local .ode file or source", "custom"));
+const es = document.documentElement.lang === "es";
+const modelNames = {
+    harmonic: "Oscilador armónico", logistic: "Crecimiento logístico",
+    pendulum: "Péndulo no lineal", henon: "Mapa de Hénon", logistic_map: "Mapa logístico",
+    clock: "Oscilador radial", lorenz: "Atractor de Lorenz",
+    hoop: "Cuenta en un aro giratorio",
+    budworm: "Plaga forestal (tres condiciones iniciales independientes)",
+};
+const title = id => (es && modelNames[id]) || MODELS[id]?.title || (es ? "Modelo local" : "Local model");
+for (const id of Object.keys(MODELS)) picker.add(new Option(title(id), id));
+picker.add(new Option(es ? "Archivo .ode local o código" : "Local .ode file or source", "custom"));
 
 function field(name, title, value, min, max) {
     const label = document.createElement("label");
@@ -51,7 +60,7 @@ function selectModel() {
         ...Object.entries(model?.parameters ?? {}).map(([name, [value, min, max]]) =>
             field(`par_${name}`, name, value, min, max)),
         ...Object.entries(model?.states ?? {}).map(([name, value]) =>
-            field(`init_${name}`, `${name} at t=0`, value, -10, 10)),
+            field(`init_${name}`, `${name} ${es ? "en" : "at"} t=0`, value, -10, 10)),
     );
     updateRunControls();
 }
@@ -135,11 +144,11 @@ function configurePlots({ model, names, states }) {
     plotSchema = schema;
     for (const select of [firstSeries, secondSeries, horizontal, vertical]) {
         select.replaceChildren();
-        if (select === secondSeries) select.add(new Option("None", ""));
+        if (select === secondSeries) select.add(new Option(es ? "Ninguna" : "None", ""));
         for (let col = 1; col < names.length; ++col) select.add(new Option(names[col], col));
     }
     secondSeries.value = states.length >= 2 ? "2" : "";
-    vertical.value = "2";
+    vertical.value = lesson === "lorenz" && model === "lorenz" ? "3" : "2";
     plots.querySelector("[data-series-controls]").hidden = names.length <= 2;
     vertical.closest("figure").hidden = names.length <= 2;
 }
@@ -149,26 +158,32 @@ function render() {
     const { names, columns } = result;
     const web = plots.querySelector("[data-cobweb]");
     web.hidden = !(result.discrete && result.states.length === 1);
-    if (!web.hidden) cobweb(web, columns[1], result.mapCurve);
+    if (!web.hidden) cobweb(web, columns[1], result.mapCurve, es);
     const first = firstSeries.value, second = secondSeries.value;
     const showSecond = second !== "" && second !== first;
-    panel.querySelector("[data-series]").textContent = showSecond
-        ? `${names[first]} in blue, ${names[second]} in orange, against time` : `${names[first]} against time`;
+    panel.querySelector("[data-series]").textContent = es ? (showSecond ? `${names[first]} en azul y ${names[second]} en naranja, en función del tiempo`
+                         : `${names[first]} en función del tiempo`)
+        : showSecond ? `${names[first]} in blue, ${names[second]} in orange, against time` : `${names[first]} against time`;
     draw(panel.querySelector("[data-time]"), columns[0],
         showSecond ? [columns[first], columns[second]] : [columns[first]]);
     const orbit = panel.querySelector("[data-orbit]");
     if (!orbit.closest("figure").hidden) {
         const x = horizontal.value, y = vertical.value;
-        panel.querySelector("[data-phase]").textContent = `${names[x]} horizontal, ${names[y]} vertical`;
+        panel.querySelector("[data-phase]").textContent = es
+            ? `${names[x]} en horizontal, ${names[y]} en vertical`
+            : `${names[x]} horizontal, ${names[y]} vertical`;
         draw(orbit, columns[x], [columns[y]], true);
     }
 }
 
 function showValues(values) {
     if (!values) return;
-    const describe = entries => entries.map(([name, value]) => `${name} = ${value}`).join(", ") || "None";
+    const describe = entries => entries.map(([name, value]) => `${name} = ${value}`).join(", ") || (es ? "Ninguna" : "None");
     information.replaceChildren();
-    for (const [label, entries] of [["Initial conditions", values.initial], ["Parameters", values.parameters]]) {
+    for (const [label, entries] of [
+        [es ? "Condiciones iniciales" : "Initial conditions", values.initial],
+        [es ? "Parámetros" : "Parameters", values.parameters],
+    ]) {
         const term = document.createElement("dt"), detail = document.createElement("dd");
         term.textContent = label;
         detail.textContent = describe(entries);
@@ -196,24 +211,27 @@ function evaluateModel(inspect) {
         information.hidden = true;
         const current = new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });
         worker = current;
-        status.textContent = inspect ? "Reading the model…" : "Running XPPAUT…";
+        status.textContent = inspect ? (es ? "Leyendo el modelo." : "Reading the model…") : (es ? "Ejecutando XPPAUT." : "Running XPPAUT…");
         for (const control of form.querySelectorAll("input, select, textarea, button")) control.disabled = true;
         form.elements.cancel.disabled = false;
-        timer = setTimeout(() => finish("The run reached its eight-second limit."), 8000);
-        current.onerror = () => { if (worker === current) finish("The browser engine could not start."); };
+        timer = setTimeout(() => finish(es ? "Se ha alcanzado el límite de ocho segundos." : "The run reached its eight-second limit."), 8000);
+        current.onerror = () => { if (worker === current) finish(es ? "No se ha podido iniciar el motor del navegador." : "The browser engine could not start."); };
         current.onmessage = ({ data }) => {
             if (worker !== current) return;
             const info = data.diagnostics;
-            const coverage = info ? ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}` : "";
-            const tolerances = info?.cvode_tolerance_mode ?
-                ` � ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})` : "";
+            const coverage = !info ? "" : es
+                ? ` · tiempo solicitado ${info.requested_end_time}, última muestra ${info.last_sample_time ?? "ninguna"}`
+                : ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}`;
+            const tolerances = !info?.cvode_tolerance_mode ? "" : es
+                ? ` · tolerancias CVODE ${info.cvode_tolerance_mode} (relativa ${info.effective_rtol}, absoluta ${info.effective_atol})`
+                : ` · ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})`;
             if (data.error) {
-                finish(data.error + coverage + tolerances);
+                finish((es ? "Diagnóstico del motor · " : "") + data.error + coverage + tolerances);
                 return;
             }
             showValues(data.values);
             if (inspect) {
-                finish("The model loaded successfully.");
+                finish(es ? "El modelo se ha cargado correctamente." : "The model loaded successfully.");
                 return;
             }
             result = { model: settings.model, names: data.names, states: data.states, columns: data.columns, mapCurve: data.mapCurve };
@@ -223,9 +241,9 @@ function evaluateModel(inspect) {
             plots.hidden = false;
             result.discrete = isMapModel(settings.model, settings.source);
             render();
-            const stop = info?.status === "event" ? ` · global event ${info.event}` :
-                info?.status === "section" ? " · section reached" : "";
-            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}${stop}${coverage}${tolerances}`);
+            const stop = info?.status === "event" ? ` · ${es ? "evento global" : "global event"} ${info.event}` :
+                info?.status === "section" ? (es ? " · sección alcanzada" : " · section reached") : "";
+            finish(`${result.columns[0].length} ${es ? "muestras" : "samples"} · ${title(settings.model)}${stop}${coverage}${tolerances}`);
         };
         current.postMessage(settings);
     } catch (error) {
@@ -247,23 +265,23 @@ form.addEventListener("input", event => {
     plots.hidden = true;
     information.hidden = true;
     form.elements.csv.disabled = true;
-    status.textContent = "Settings changed. Run the model to update the plots.";
+    status.textContent = (es ? "Los ajustes han cambiado. Pulsa Simular para actualizar las gráficas." : "Settings changed. Run the model to update the plots.");
 });
 form.elements.model_file.addEventListener("change", async () => {
     const file = form.elements.model_file.files[0];
     if (!file) return;
     try {
-        if (file.size > MAX_SOURCE_BYTES) throw Error("The model exceeds 16 KiB.");
+        if (file.size > MAX_SOURCE_BYTES) throw Error(es ? "El modelo supera los 16 KiB." : "The model exceeds 16 KiB.");
         const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         if (worker || picker.value !== "custom" || form.elements.model_file.files[0] !== file) return;
         form.elements.source.value = source;
         updateRunControls();
-        status.textContent = "The file is open locally. Inspect or run it.";
+        status.textContent = (es ? "Archivo local abierto. Inspecciona el modelo o pulsa Simular." : "The file is open locally. Inspect or run it.");
     } catch (error) {
         status.textContent = error.message;
     }
 });
-form.elements.cancel.addEventListener("click", () => finish("Simulation cancelled."));
+form.elements.cancel.addEventListener("click", () => finish(es ? "Simulación cancelada." : "Simulation cancelled."));
 form.elements.ode.addEventListener("click", () => {
     const settings = fields();
     try { download(`${settings.model}.ode`, sourceFor(settings), "text/plain"); }
@@ -279,6 +297,24 @@ form.elements.csv.addEventListener("click", () => {
 
 const lesson = new URLSearchParams(window.location.search).get("lesson");
 const firstModelLesson = lesson === "first-model";
+if (lesson === "hoop") {
+    picker.value = "hoop";
+    form.elements.total.value = "64";
+    form.elements.dt.value = "0.015625";
+    form.elements.method.value = "rungekutta";
+}
+if (lesson === "budworm") {
+    picker.value = "budworm";
+    form.elements.total.value = "160";
+    form.elements.dt.value = "0.0625";
+    form.elements.method.value = "rungekutta";
+}
+if (lesson === "lorenz") {
+    picker.value = "lorenz";
+    form.elements.total.value = "40";
+    form.elements.dt.value = "0.01";
+    form.elements.method.value = "rungekutta";
+}
 if (firstModelLesson) {
     picker.value = "logistic";
     form.elements.total.value = "2";
@@ -290,6 +326,7 @@ if (lesson === "cobweb") {
     form.elements.iterations.value = "30";
 }
 selectModel();
-if (firstModelLesson || lesson === "cobweb") evaluateModel(false);
+panel.hidden = false;
+if (firstModelLesson || ["cobweb", "lorenz", "budworm", "hoop"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

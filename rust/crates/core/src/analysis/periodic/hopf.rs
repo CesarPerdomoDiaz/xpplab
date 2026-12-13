@@ -1,4 +1,4 @@
-//! Planar first Lyapunov coefficient in the unit right-eigenvector
+//! First Lyapunov coefficient in the unit right-eigenvector
 //! convention of the retained XPPAUT Kuznetsov projection.
 use super::{
     magnitude, norm, report, solve, Error, Experiment, Field, PeriodicOrbit, Phase,
@@ -30,6 +30,7 @@ pub struct HopfOrbit {
     pub orbit: PeriodicOrbit,
 }
 
+mod multidimensional;
 type Matrix = [[f64; 2]; 2];
 
 fn mul(a: Matrix, b: Matrix) -> Matrix {
@@ -162,6 +163,9 @@ fn inspect(
     p: f64,
     work: &mut Work<'_>,
 ) -> Result<HopfPoint, Error> {
+    if x.len() > 2 {
+        return multidimensional::inspect(exp, x, name, p, work);
+    }
     if x.len() != 2
         || exp.model().states().len() != 2
         || exp.model().uses_time()
@@ -285,12 +289,31 @@ pub fn initialize(
                 "Hopf initialization needs resolved criticality and positive finite amplitude",
             ));
         }
-        let b = basis(&hopf.eigenvector);
-        let inverse = inverse(b)?;
+        let n = equilibrium.len();
+        let re: Vec<_> = hopf
+            .eigenvector
+            .iter()
+            .map(|v| std::f64::consts::SQRT_2 * v.0)
+            .collect();
+        let im: Vec<_> = hopf
+            .eigenvector
+            .iter()
+            .map(|v| -std::f64::consts::SQRT_2 * v.1)
+            .collect();
+        let gram = inverse([
+            [super::dot(&re, &re), super::dot(&re, &im)],
+            [super::dot(&im, &re), super::dot(&im, &im)],
+        ])?;
+        let mut plane: Vec<_> = re
+            .iter()
+            .zip(&im)
+            .map(|(r, i)| gram[0][0] * r + gram[0][1] * i)
+            .collect();
+        plane.extend([0., 0.]);
         let x: Vec<_> = equilibrium
             .iter()
-            .zip(b)
-            .map(|(x, row)| x + row[0] * amplitude)
+            .zip(&re)
+            .map(|(v, r)| v + r * amplitude)
             .collect();
         let period = std::f64::consts::TAU / hopf.omega;
         // The unit-q convention gives radial cubic coefficient omega*l1/2.
@@ -298,8 +321,8 @@ pub fn initialize(
             p - 0.5 * hopf.omega * hopf.coefficient * amplitude * amplitude / hopf.crossing_speed;
         exp.set_parameter(name, prediction)?;
         let phase = Phase::new(exp, &x, period, options, &mut work)?;
-        let base = vec![x[0], x[1], period, prediction];
-        let plane = [inverse[0][0], inverse[0][1], 0., 0.];
+        let mut base = x;
+        base.extend([period, prediction]);
         let system = System {
             phase: &phase,
             options,
@@ -308,7 +331,7 @@ pub fn initialize(
         };
         let (z, flow, iterations) =
             system.correct(&mut Field::Varying(exp, name), base.clone(), &mut work)?;
-        exp.set_parameter(name, z[3])?;
+        exp.set_parameter(name, z[n + 1])?;
         let orbit = report(
             exp,
             &phase,
@@ -320,7 +343,7 @@ pub fn initialize(
         )?;
         Ok(HopfOrbit {
             hopf,
-            parameter: z[3],
+            parameter: z[n + 1],
             orbit,
         })
     })();

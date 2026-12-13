@@ -1,23 +1,85 @@
 {% extends "base.html" %}
 
-{% block announce %}
-  {% if config.extra.docs_version %}
-    XPP Lab {{ config.extra.docs_version }} documentation.
+{% block config %}
+  {% if locale in ['es', 'en'] %}
+    {{ super() | replace('workers/search.', 'workers/search-' ~ locale ~ '.') }}
   {% else %}
-    Development documentation. Features may require a development build.
+    {{ super() }}
   {% endif %}
-  {% set base = "https://cesarperdomodiaz.github.io/xpplab/" %}
-  <details class="xl-docs-versions">
-    <summary>Choose documentation version</summary>
-    <nav aria-label="Documentation versions">
-      <a href="{{ base }}stable/">Latest stable ({{ config.extra.docs_releases[0] }})</a> ·
-      <a href="{{ base }}dev/">Development</a>
-      {% for version in config.extra.docs_releases %}
-        · <a href="{{ base }}{{ version }}/">{{ version }}</a>
-      {% endfor %}
-      · <a href="{{ base }}versions/">Release notes and versions</a>
+{% endblock %}
+
+{% block extrahead %}
+  {{ super() }}
+  {% if translation %}
+    <link rel="alternate" hreflang="{{ locale }}" href="{{ page.url | url }}">
+    <link rel="alternate" hreflang="{{ 'en' if locale == 'es' else 'es' }}" href="{{ translation.url | url }}">
+  {% endif %}
+  {% if locale %}
+    <script src="{{ 'javascripts/language.js' | url }}"{% if page.is_homepage and locale == 'en' %} data-spanish-entry="{{ spanish_index | url }}"{% endif %}></script>
+  {% endif %}
+{% endblock %}
+
+{% block announce %}
+  {% set es = locale == 'es' %}
+  <div class="xl-docs-bar">
+    {% if locale %}
+      <nav class="xl-language" aria-label="{{ 'Idioma' if es else 'Language' }}">
+        {% for code, label in [('en', 'English'), ('es', 'Español')] %}
+          {% if not loop.first %}<span aria-hidden="true">|</span>{% endif %}
+          {% if code == locale %}
+            <span lang="{{ code }}" aria-current="page">{{ label }}</span>
+          {% elif translation %}
+            {# Material's setupAlternate handles links without a target as
+               site roots. These links already identify the exact page.
+               Native same-tab navigation preserves the fragment and query. #}
+            <a lang="{{ code }}" hreflang="{{ code }}" target="_self" href="{{ translation.url | url }}"
+               {% if page.file.src_uri in ["videos.md", "learn/es/videoteca.md"] %}data-pair="library"
+               {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
+          {% else %}
+            <details lang="es">
+              <summary>Español</summary>
+              Esta página solo está disponible en inglés.
+              <a hreflang="es" target="_self" href="{{ spanish_index | url }}">Ver las páginas en español</a>
+            </details>
+          {% endif %}
+        {% endfor %}
+      </nav>
+    {% endif %}
+    <div>
+      {% if config.extra.docs_version %}
+        XPP Lab {{ config.extra.docs_version }} documentation.
+      {% elif es %}
+        Documentación de desarrollo. Algunas funciones requieren una versión de desarrollo.
+      {% else %}
+        Development documentation. Features may require a development build.
+      {% endif %}
+      {% set base = "https://cesarperdomodiaz.github.io/xpplab/" %}
+      <details class="xl-docs-versions">
+        <summary>{{ "Elegir versión del manual" if es else "Choose documentation version" }}</summary>
+        <nav aria-label="{{ 'Versiones del manual' if es else 'Documentation versions' }}">
+          <a href="{{ base }}stable/">{{ "Última versión estable" if es else "Latest stable" }} ({{ config.extra.docs_releases[0] }})</a> ·
+          <a href="{{ base }}dev/{{ 'learn/es/' if es else '' }}">{{ "Desarrollo" if es else "Development" }}</a>
+          {% for version in config.extra.docs_releases %}
+            · <a href="{{ base }}{{ version }}/">{{ version }}</a>
+          {% endfor %}
+          · <a href="{{ base }}versions/">{{ "Notas y versiones" if es else "Release notes and versions" }}</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+{% endblock %}
+
+{% block footer %}
+  {% if locale and config.extra.outreach %}
+    <nav class="xl-outreach-footer" aria-label="{{ 'Aprendizaje audiovisual' if locale == 'es' else 'Video learning' }}">
+      <a href="{{ ('learn/es/videoteca/' if locale == 'es' else 'videos/') | url }}">{{ 'Videoteca' if locale == 'es' else 'Video Library' }}</a>
+      <a href="{{ config.extra.outreach.channel }}">{{ 'XPP Lab en YouTube' if locale == 'es' else 'XPP Lab on YouTube' }}</a>
     </nav>
-  </details>
+    {% if page and 'data-youtube="' in page.content %}
+      <script defer src="{{ 'javascripts/video.js' | url }}"></script>
+    {% endif %}
+  {% endif %}
+  {{ super() }}
 {% endblock %}
 
 {% block content %}

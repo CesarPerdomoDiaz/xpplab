@@ -73,4 +73,13 @@ an equilibrium and offers the branch restarts qualified for that model.
 <link rel="stylesheet" href="../assets/continuation.css">
 <script type="module" src="../assets/continuation.mjs"></script>
 
+## Two folds in a forest outbreak
+
+[Load the spruce budworm example](continuation.md?lesson=budworm) and press
+**Continue equilibria**. Inspect the two **LP** points. Read the growth rate
+at each point and multiply the vertical coordinate by ten to recover density.
+Which rate triggers an outbreak and which lets the population recover?
+The [ecology lesson](../learn/ecology.md#two-thresholds-for-a-spruce-budworm-outbreak)
+explains the change of variables and gives the original model for simulations.
+
 [Run a time-domain simulation](index.md) · [Read the continuation qualification](../design/browser.md)

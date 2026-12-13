@@ -1,6 +1,12 @@
 // The worker accepts this small autonomous polynomial grammar. Only reconstructed,
 // validated declarations reach XPPAUT's general-purpose model reader.
 export const scalarExample = "par a=-.16,b=.1\nx'=a+(x-b)^2\ninit x=-.25\ndone\n";
+// Positive rescaling preserves equilibria and their stability, not elapsed time.
+export const budwormExample = [
+    "# Spruce budworm, k=10. Equilibria only. Physical density u=10*v.",
+    "# Time has been rescaled. Use budworm.ode for trajectories.",
+    "par r=.5", "v'=r*v*(1-v)*(1+100*v^2)-10*v^2", "init v=.07", "done", "",
+].join("\n");
 export const planarExample = "par mu=-.12,k=2\nx'=(mu-(x^2+y^2))*x-k*y\ny'=k*x+(mu-(x^2+y^2))*y\ninit x=.05,y=.03\ndone\n";
 export function isImported(id) { return id === "scalar" || id === "planar"; }
 const literal = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/;

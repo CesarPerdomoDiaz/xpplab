@@ -1,6 +1,6 @@
 import { lessons, restart, validateRequest } from "./continuation-models.mjs";
 import { diagram, fmt, orbit, stability } from "./continuation-plot.mjs";
-import { scalarExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
+import { scalarExample, budwormExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
 
 const panel = document.querySelector(".continuation-lab");
@@ -38,7 +38,10 @@ function changeModel() {
         get("[data-file-label]").textContent = "Open " + id + " .ode";
         get("[data-dimension]").textContent = id === "planar" ? "two distinct states" : "one state";
     }
-    get("#lesson-guide").textContent = !imported ? lessons[id].instructions : id === "scalar" ?
+    get("#lesson-guide").textContent = !imported ? lessons[id].instructions :
+        id === "scalar" && importSources.scalar === budwormExample ?
+        "Spruce budworm. Continue in r and select both LP points. Multiply V by 10 for the original density. Time is rescaled, so use the original model for trajectories." :
+        id === "scalar" ?
         "Newton starts at the initial state. Continue in either direction and inspect the state and stability across a fold." :
         "Continue a planar polynomial model through folds and Hopf points. The radial example also supports periodic restart in its growth parameter. Inspect the cycle radius and period after the Hopf point.";
     let model;
@@ -53,6 +56,11 @@ controls.source.value = scalarExample;
 options(controls.model, [...Object.entries(lessons).map(([id, model]) => [id, model.title]), ["scalar", "Your scalar model"], ["planar", "Your planar model"]]);
 const linked = new URL(location.href).searchParams.get("lesson");
 if (Object.hasOwn(lessons, linked) || isImported(linked)) controls.model.value = linked;
+if (linked === "budworm") {
+    controls.model.value = "scalar";
+    importSources.scalar = budwormExample;
+    controls.upper.value = "0.65";
+}
 changeModel();
 controls.model.addEventListener("change", changeModel);
 controls.source.oninput = () => {
@@ -168,7 +176,9 @@ function showResult(firstNew) {
     sample.value = String(next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1);
     const branches = new Set(points.map(p => p.branch)).size;
     status.textContent = points.length + " diagram samples on " + branches +
-        (branches === 1 ? " branch." : " branches.") + " Choose a sample to inspect.";
+        (branches === 1 ? " branch." : " branches.") + " AUTO stopped at " +
+        result.terminations.map(t => t.reason.replaceAll("_", " ")).join(", then ") +
+        ". Choose a sample to inspect.";
     showPoint();
 }
 function visible(point) {
@@ -269,7 +279,8 @@ function download(kind) {
     if (kind === "python") { suffix = "-replay.py"; text = get("[data-python]").textContent + "\n"; mime = "text/plain"; }
     if (kind === "settings") {
         suffix = "-settings.json"; mime = "application/json";
-        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium }, null, 2) + "\n";
+        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
+            terminations: result.terminations }, null, 2) + "\n";
     }
     if (kind === "diagram") {
         suffix = "-diagram.csv"; mime = "text/csv";

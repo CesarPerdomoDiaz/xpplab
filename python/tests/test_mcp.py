@@ -18,6 +18,7 @@ import pytest
 import xpplab as xs
 from xpplab.mcp import Session, ToolError
 from xpplab.mcp.diagnose import definition_line, diagnose
+from xpplab.studies import read_grid, run_grid
 
 ROOT = Path(__file__).resolve().parents[2]
 ODE = ROOT / "engine" / "xppaut" / "ode"
@@ -44,10 +45,10 @@ done
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "ensemble", "equilibria", "find_equilibria", "sweep", "continuation", "spectrum", "lyapunov",
-         "lyapunov_spectrum", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
+         "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
-         "plot_phase_plane", "plot_bifurcation", "plot_table",
+         "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid",
          "app_status", "app_command", "app_run"}
 
 
@@ -248,6 +249,121 @@ def test_equilibria_match_the_package(session):
     assert e["stable"] == eq.stable
 
 
+@pytest.mark.parametrize("meth,measure", [("euler", "min"), ("rungekutta", "max")])
+def test_sweep_grid_matches_model_and_replay(session, meth, measure):
+    options = {"total": 3, "dt": .03125, "meth": meth}
+    result = session.sweep_grid("lecar.ode", "IAPP", .2, .05, "v", -.2, -.1, "v",
+                                steps=3, steps2=2, transient=.5, values=options,
+                                parameter_set="hopf", measure=measure)
+    assert result["complete"] and result["runs"] == result["requested_runs"] == 6
+    assert result["shape"] == [2, 3] and not result["table"]["truncated"]
+    x, y = np.linspace(.2, .05, 3), np.linspace(-.2, -.1, 2)
+    with xs.load(ODE / "lecar.ode") as m:
+        m.apply_set("hopf")
+        m.set(**options)
+        expected = m.sweep_grid("iapp", x, "V", y,
+                                measure=lambda s: getattr(s["V"][s.t >= .5], measure)())
+    rows = np.column_stack((np.tile(x, 2), np.repeat(y, 3), expected.ravel()))
+    study = read_grid(result["study"])
+    assert study.source == (ODE / "lecar.ode").read_bytes()
+    assert study.record["settings"]["options"]["METH"] == meth
+    assert study.record["settings"]["parameter_set"] == "hopf"
+    np.testing.assert_array_equal(study.values, expected)
+    assert (study.status == "measured").all()
+    assert result["table"]["columns"] == ["iapp", "V", "V_" + measure]
+    np.testing.assert_array_equal(result["table"]["rows"], rows)
+    exported = np.loadtxt(result["csv"], delimiter=",", skiprows=1, usecols=(0, 1, 2))
+    np.testing.assert_array_equal(exported, rows)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        np.testing.assert_array_equal(replay["measurements"], expected)
+    finally:
+        replay["m"].close()
+    cached = session._entry("lecar.ode")[0].model
+    with xs.load(ODE / "lecar.ode") as clean:
+        for name in ("iapp", "V", "phi", "meth", "dt", "total"):
+            assert cached.get(name) == clean.get(name)
+
+
+def test_sweep_grid_preserves_only_completed_cells(session, tmp_path):
+    path = write(tmp_path, "range.ode", "par k=1\nx'=k\n@ total=2,dt=.125,bound=3\ndone\n")
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        result = session.sweep_grid(path, "k", 0, 1, "x", 0, 2, "X", steps=2, steps2=2)
+    assert not result["complete"] and result["runs"] == 3 and result["requested_runs"] == 4
+    assert result["table"]["rows"] == [[0, 0, 0], [1, 0, 2], [0, 2, 2]]
+    assert result["failed_trial"]["values"] == {"k": 1, "X": 2}
+    assert result["failed_trial"]["diagnostics"]["status"] == "bound"
+    study = read_grid(result["study"])
+    assert study.status.tolist() == [["measured", "measured"], ["measured", "failed"]]
+    assert np.isnan(study.values[-1, -1])
+    assert len(Path(result["csv"]).read_text().splitlines()) == 4
+    replay = {}
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        exec(result["python"], replay)
+    try:
+        assert replay["measurements"] == (0, 2, 2)
+        assert replay["failed_coordinates"] == result["failed_trial"]["values"]
+    finally:
+        replay["m"].close()
+    empty = session.sweep_grid(path, "k", 0, 1, "x", 0, 1, "X", transient=3, steps=2, steps2=2)
+    assert empty["runs"] == 0 and not empty["table"]["rows"]
+    assert "excludes all stored samples" in empty["failed_trial"]["message"]
+    assert read_grid(empty["study"]).status.tolist() == [["failed", "unrun"], ["unrun", "unrun"]]
+
+
+def test_period_grid_distinguishes_a_rest_state_and_replays(session, tmp_path):
+    oscillator = "par w=1\nx'=y\ny'=-w*w*x\ninit x=1,y=0\n@ total=32,dt=.01,meth=rungekutta\ndone\n"
+    result = session.sweep_grid(oscillator, "w", 1, 2, "X", 0, 1, "X",
+                                steps=2, steps2=2, measure="period")
+    json.dumps(result, allow_nan=False)
+    study = read_grid(result["study"])
+    assert result["complete"] and result["unresolved"] == 2
+    assert result["table"]["rows"][0][-1] is None
+    assert study.status.tolist() == [["unresolved"] * 2, ["measured"] * 2]
+    np.testing.assert_allclose(study.values[1], [2*np.pi, np.pi], atol=2e-5, rtol=0)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        np.testing.assert_array_equal(replay["measurements"], study.values)
+    finally:
+        replay["m"].close()
+    spans = run_grid(oscillator, ("w", 1, 2, 2), ("X", 0, 1, 2), "X",
+                     measure="peak_to_peak", workdir=tmp_path)
+    np.testing.assert_allclose(spans.values, [[0, 0], [2, 2]], atol=2e-4, rtol=0)
+
+
+@pytest.mark.parametrize("kwargs,message", [
+    ({"steps": 21, "steps2": 20}, "400"), ({"steps": 1}, "at least 2"),
+    ({"steps2": 2.5}, "integers"), ({"start": np.nan}, "finite"),
+    ({"stop2": np.inf}, "finite"), ({"transient": -1}, "nonnegative"),
+    ({"measure": "other"}, "measure"), ({"parameter2": "IAPP"}, "different"),
+    ({"parameter": "missing"}, "initial condition"), ({"variable": "missing"}, "output variable"),
+])
+def test_sweep_grid_rejects_bad_requests(session, kwargs, message):
+    args = dict(model="lecar.ode", parameter="iapp", start=0, stop=1, parameter2="gca",
+                start2=1, stop2=2, variable="V")
+    with pytest.raises(ToolError, match=message):
+        session.sweep_grid(**{**args, **kwargs})
+
+
+def test_sweep_grid(session):
+    pytest.importorskip("mcp")
+    from xpplab.mcp import create_server
+    server = create_server(session)
+    request = dict(model="lecar.ode", parameter="iapp", start=0, stop=.2, parameter2="gca",
+                   start2=.9, stop2=1, variable="cur", steps=8, steps2=4,
+                   values={"total": 1, "meth": "euler"})
+    result = json.loads(_text(asyncio.run(server.call_tool("sweep_grid", request))))
+    assert result["runs"] == 32 and result["table"]["truncated"]
+    assert len(result["table"]["rows"]) == 30
+    with xs.load(ODE / "lecar.ode") as m:
+        expected = m.sweep_grid("iapp", np.linspace(0, .2, 8), "gca", np.linspace(.9, 1, 4),
+                                measure=lambda s: s["CUR"].max(), **request["values"])
+    actual = np.loadtxt(result["csv"], delimiter=",", skiprows=1, usecols=2)
+    np.testing.assert_array_equal(actual, expected.ravel())
+
+
 def test_sweep(session):
     r = session.sweep("lecar.ode", "iapp", 0.0, 0.5, steps=6,
                       parameter_set="hopf", values={"total": 300},
@@ -416,6 +532,7 @@ def test_continuation_hopf_to_periodic(session):
     assert o["branch"]["kind"] == "periodic orbits"
     assert {p["type"] for p in o["special_points"]} >= {"LP"}
     assert o["ends"][-1]["reason"] == "reached nmax steps"
+    assert o["termination"] == "step_limit" and o["partial"] is False
     # The snippet repeats both steps with the package and gets the same.
     ns = {}
     exec(o["python"], ns)

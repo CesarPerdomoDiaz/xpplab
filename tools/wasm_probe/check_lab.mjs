@@ -43,8 +43,11 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ viewport, acceptDownloads: true });
-        page.setDefaultTimeout(12000);
+        // The paired cobweb lesson compares downloads in two tabs.
+        // Give both tabs the same viewport and download settings.
+        const context = await browser.newContext({ viewport, acceptDownloads: true });
+        context.setDefaultTimeout(12000);
+        const page = await context.newPage();
         await checkCobweb(page, url, artifacts, name, downloadText);
         if (scope === "cobweb") continue;
         await checkGeneLesson(page, url, downloadText);

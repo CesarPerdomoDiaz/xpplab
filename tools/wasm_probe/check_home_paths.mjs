@@ -106,7 +106,30 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         assert.equal(await plain.locator("html").getAttribute("lang"), "es");
         await plain.locator(".xl-language a[hreflang=en]").click();
         await plain.waitForURL(new URL("learn/ecology/", home).href);
+        await plain.goto(new URL("videos/", home).href);
+        await plain.locator(".xl-language a[hreflang=es]").click();
+        await plain.waitForURL(new URL("learn/es/videoteca/", home).href);
+        await plain.locator('.xl-studies a[href$="/lorenz/"]').click();
+        await plain.waitForURL(new URL("learn/es/lorenz/", home).href);
         await plain.close();
+        // Test a future card without publishing a video or contacting YouTube.
+        const fixture = await browser.newPage();
+        const embeds = [];
+        await fixture.route("https://www.youtube-nocookie.com/**", route => {
+            const url = route.request().url();
+            embeds.push(url);
+            return route.fulfill({ contentType: "text/html", body: "<p>Offline fixture</p>" });
+        });
+        await fixture.goto(new URL("videos/", home).href);
+        await fixture.setContent('<article class="xl-video" data-youtube="TEST_ONLY_1">' +
+            '<h3>Offline fixture</h3><button hidden>Load</button></article>');
+        await fixture.addScriptTag({ url: new URL("javascripts/video.js", home).href });
+        assert.deepEqual(embeds, []);
+        await fixture.getByRole("button", { name: "Load" }).press("Enter");
+        await fixture.frameLocator("iframe").getByText("Offline fixture").waitFor();
+        assert.deepEqual(embeds, ["https://www.youtube-nocookie.com/embed/TEST_ONLY_1"]);
+        assert.equal(await fixture.locator("iframe").getAttribute("title"), "Offline fixture");
+        await fixture.close();
         for (const [device, viewport] of [
             ["phone", { width: 360, height: 800 }], ["desktop", { width: 1366, height: 900 }],
         ]) {

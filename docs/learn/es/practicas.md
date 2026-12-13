@@ -1,0 +1,20 @@
+# Aprende con ejemplos
+
+Puedes empezar en el navegador. Para las prácticas con AUTO, sigue la
+[guía de instalación](instalacion.md) y comprueba el resultado de una
+[simulación en el escritorio y en Python](escritorio-python.md).
+
+| Práctica | Modelo | Pregunta |
+| --- | --- | --- |
+| [Tu primera simulación](primera-simulacion.md) | Crecimiento logístico | ¿Cómo cambia la trayectoria al variar la población inicial? |
+| [Construye tu primer modelo](primer-modelo.md) | Ecuación logística | ¿Cómo se compara la solución numérica con la exacta? |
+| [Mapas y diagramas de telaraña](mapas.md) | Mapa logístico | ¿Cuándo aparece un ciclo de periodo dos? |
+| [Neurociencia](neurociencia.md) | Membrana pasiva, neurona theta y FitzHugh–Nagumo | ¿Por qué una neurona empieza a disparar? |
+| [Epidemiología](epidemias.md) | SIR con renovación demográfica | ¿Dónde intercambian su estabilidad los equilibrios? |
+
+## Cómo trabajar con los ejemplos
+
+Guarda cada modelo con el nombre de la primera línea de su bloque de código.
+Ejecuta los fragmentos de Python de una práctica en el orden indicado, en
+una misma sesión. Al repetir un experimento, conserva las condiciones
+iniciales y los parámetros para poder comparar las trayectorias.

@@ -44,4 +44,6 @@ En [Construye tu primer modelo](primer-modelo.md) escribirás la ecuación
 y editarás su código. Después, [la práctica de neurociencia](neurociencia.md)
 te guiará desde una membrana pasiva hasta el diagrama de bifurcación de una neurona.
 
+En [Epidemiología](epidemias.md) comprobarás cuándo cambia la estabilidad de un equilibrio del modelo SIR.
+
 </div>

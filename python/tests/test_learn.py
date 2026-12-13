@@ -17,7 +17,7 @@ import xpplab as xs
 ROOT = Path(__file__).resolve().parents[2]
 LEARN = ROOT / "docs" / "learn"
 NEUROSCIENCE = ["neuroscience", "es/neurociencia"]
-PAGES = NEUROSCIENCE + ["ecology", "chemistry", "mechanics", "kite", "control", "epidemics"]
+PAGES = NEUROSCIENCE + ["ecology", "chemistry", "mechanics", "kite", "control", "epidemics", "es/epidemias"]
 
 
 def blocks(page, language):
@@ -906,8 +906,19 @@ def test_control_reactor(runs):
     with pytest.raises(ValueError):
         nolin.place_poles([-1, -2])
 
-def test_epidemic_threshold(runs):
-    n = runs["epidemics"].ns
+@pytest.mark.parametrize("source,translated", [
+    ("epidemics", "es/epidemias"),
+    ("desktop-python", "es/escritorio-python"),
+])
+def test_translated_experiments_match(source, translated):
+    def fences(name):
+        return re.findall(rb"^```.*?^```", (LEARN / f"{name}.md").read_bytes(), re.S | re.M)
+    assert fences(source) and fences(source) == fences(translated)
+
+
+@pytest.mark.parametrize("lesson", ["epidemics", "es/epidemias"])
+def test_epidemic_threshold(runs, lesson):
+    n = runs[lesson].ns
     assert n["low"]["i"][1] < n["low"]["i"][0] and n["high"]["i"][1] > n["high"]["i"][0]
     for run in (n["low"],n["high"]):
         np.testing.assert_allclose(run["s"] + run["i"] + run["r"], 1., atol=1e-7, rtol=0.)

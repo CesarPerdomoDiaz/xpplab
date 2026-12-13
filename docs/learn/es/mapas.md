@@ -1,7 +1,5 @@
 # Introducción a XPP Lab: mapas y diagramas de telaraña
 
-[English version](../cobweb.md)
-
 En esta práctica de 30 minutos usarás XPP Lab desde el navegador para estudiar
 una población que cambia de una generación a la siguiente. Necesitarás
 resolver una ecuación de segundo grado y calcular su derivada. Puedes
@@ -95,5 +93,5 @@ y la fase de la tabla.
 | 99 | 0.600000 | 0.513045 |
 | 100 | 0.600000 | 0.799455 |
 
-Para seguir estudiando, consulta el [itinerario de prácticas en inglés](../index.md)
+Para seguir estudiando, consulta el [itinerario de prácticas](practicas.md)
 o abre el [laboratorio de bifurcaciones](../../lab/continuation.md).

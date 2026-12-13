@@ -274,3 +274,23 @@
 .md-typeset .grid.cards.gallery li[hidden] {
   display: none;
 }
+
+.xl-docs-bar, .xl-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .6rem;
+}
+.xl-docs-bar { justify-content: space-between; }
+.xl-language { font-size: .78rem; }
+.xl-language [aria-current] { font-weight: 700; }
+.xl-language a, .xl-language summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.xl-language details[open] { flex-basis: 100%; }
+.xl-language :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

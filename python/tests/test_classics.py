@@ -25,7 +25,7 @@ def upward(t, x, level=0.0, after=0.0):
 def test_the_classics_are_found():
     sources = Path(__file__).resolve().parents[2] / "examples" / "classics"
     assert sorted(NAMES) == sorted(path.stem for path in sources.glob("*.ode"))
-    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose", "selkov", "goodwin"} <= set(NAMES)
+    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose", "selkov", "goodwin", "budworm"} <= set(NAMES)
     assert xs.example("classics/lorenz.ode").name == "lorenz.ode"
     assert xs.example("classics/lorenz") != xs.example("lorenz.ode")  # XPPAUT's own
     with pytest.raises(FileNotFoundError, match="classics/lorenz.ode"):
@@ -318,3 +318,24 @@ def test_goodwin_hopf_matches_the_closed_form():
         for a, oscillates in ((a_hopf - 0.5, False), (a_hopf + 0.5, True)):
             late = m.run(a=a, x=s + 0.1, y=s, z=s, total=600)["X"][-5000:]
             assert (np.ptp(late) > 0.1) == oscillates
+
+
+def test_budworm_threshold_and_both_folds():
+    """The two LPs must be on the positive branch, in traversal order."""
+    with load("budworm") as m:
+        assert m.get("k") == 10 and m.get("r") == .5
+        for sign in (-1, 1):
+            sol = m.run(u=2 + sign * .01)
+            assert sol["U"][-1] == pytest.approx(4 + sign * math.sqrt(11), abs=5e-7, rel=0)
+        m.set(u=.7)
+        branch = m.auto.equilibria("r", ds=.01, dsmax=.04, parmin=.3, parmax=.65,
+                                    nmax=400, epsl=1e-9, epsu=1e-9, epss=1e-8)
+        folds = branch.special("LP")
+        assert len(folds) == 2
+        # Eliminating r between the positive equilibrium and its derivative
+        # gives u^3 - 5u^2 + 5 = 0 for k=10. Discard the negative root.
+        low, high = sorted(u for u in np.roots([1, -5, 0, 5]) if u > 1)
+        for lp, u in zip(folds, (low, high)):
+            assert lp.u0["U"] == pytest.approx(u, abs=1e-5, rel=0)
+            assert lp.value == pytest.approx(2*u**3 / (1 + u*u)**2, abs=1e-7, rel=0)
+        assert folds[0].value > .5 > folds[1].value

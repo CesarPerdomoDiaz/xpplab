@@ -177,6 +177,38 @@ the fold), and then nothing.
        population is at half the carrying capacity and nothing is near a
        cliff. A proportional harvest is safer than a fixed quota.
 
+### Two thresholds for a spruce budworm outbreak
+
+Open **Spruce budworm outbreaks** in the desktop Models window or download
+[budworm.ode](../gallery/models/budworm.ode). Keep $k=10$ and $r=0.5$ fixed.
+Run once with $u(0)=1.99$ and once with $u(0)=2.01$. The two trajectories
+start barely apart. Why do they approach different densities?
+
+The model combines logistic growth with a predation rate that saturates.
+For $u>0$, divide the right-hand side by $u$ to obtain
+$g(u)=r(1-u/k)-u/(1+u^2)$. At these settings the equilibrium equation
+factors as $(u-2)(u^2-8u+5)=0$. The middle root $2$ is unstable.
+The lower and upper attractors are $4-\sqrt{11}$ and $4+\sqrt{11}$.
+
+To see hysteresis, start at $u=0.7$ and follow the steady state with AUTO
+in the direction of increasing $r$. Use a positive initial step of 0.01,
+a maximum step of 0.04, parameter bounds 0.3 to 0.65 and 400 steps.
+Inspect both **LP** labels. The low-density branch ends near $r=0.559525$.
+On the high-density branch, decreasing $r$ back to 0.5 leaves the outbreak
+in place. The return threshold lies near $r=0.383971$.
+
+Check the two coordinates of each fold by solving $g=g'=0$. The resulting
+curve is $k=2u^3/(u^2-1)$ and $r=2u^3/(1+u^2)^2$ for $u>1$.
+The [figure notebook](../gallery/notebooks/budworm.ipynb) reproduces the
+two runs so you can move the initial conditions closer to the threshold.
+
+[Find both folds in your browser](../lab/continuation.md?lesson=budworm).
+Choose **Continue equilibria** and inspect the two **LP** points.
+The browser uses $v=u/10$ and multiplies the equation for $v$ by
+$1+100v^2$. This positive factor gives a polynomial with the same equilibria
+and stability signs. Multiply **V** by ten to compare densities. The change
+rescales time, so use the original model for trajectories and growth times.
+
 ## Example 2: Lotka-Volterra, a centre
 
 <!-- worked comparison: lv -->

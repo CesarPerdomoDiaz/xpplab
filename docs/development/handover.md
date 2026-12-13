@@ -1,5 +1,98 @@
 # Development handover
 
+## Bilingual documentation and scientific checks, 13 December 2026
+
+Start from the review branch `agent/bilingual-science`. Its base is
+`27cc3a89a09fef91790b1f419d1acbee2477e6bb` on main, API 30. The
+four changes meet at `c9d00f0a445a6f6bb2bf0770d7db7a80bf6a65b2`.
+The combined exercise, installation guide and browser checks are in
+`97638f41eae348969cdfab714db314866014b63f`. This is development work.
+The published 0.2.0 packages and the [separate 0.3.0 candidate](https://github.com/CesarPerdomoDiaz/xpplab/pull/343)
+are unchanged. C remains the default. The branch does not include
+[Rust Cycle V](https://github.com/CesarPerdomoDiaz/xpplab/pull/346).
+
+### Changes and evidence
+
+| Review | What to reproduce |
+| --- | --- |
+| [Documentation](https://github.com/CesarPerdomoDiaz/xpplab/pull/352) | The page map in `mkdocs.yml` pairs 11 Spanish routes with their English counterparts. An explicit choice is remembered at the site entrance. Direct page addresses and anchors win. Untranslated pages offer a link to Spanish material. The shared search index and interactive lab controls still include English. |
+| [Two-axis MCP sweeps](https://github.com/CesarPerdomoDiaz/xpplab/pull/353) | Run `sweep_grid` in the [agent guide](../agents.md). The limit is 400 trials with 30 preview rows. Inspect the failed coordinates and replay the completed prefix. The Linux job at `a5201c1` passed 1,426 Python tests with 46 skipped and all 13 native tests. Windows passed all 31 native tests and macOS all 29. |
+| [Budworm model](https://github.com/CesarPerdomoDiaz/xpplab/pull/354) | Open **Spruce budworm outbreaks** or follow the [ecology lesson](../learn/ecology.md). At `dd4fc3d`, the Linux suite passed the AUTO checks for both LPs. Windows replayed 58 sessions exactly. All 27 gallery notebooks reproduced their plotted pixels and Chrome and Firefox checked their downloads. |
+| [Scalar nullclines](https://github.com/CesarPerdomoDiaz/xpplab/pull/355) | With one cell on [0, 1], the field `1e-14*(x-0.3)` previously returned 0.5. Requiring a localized bracket and the original residual bound returned 0.3000000000174623 at tolerance `1e-10`. Tangencies and unresolved jumps remain limitations. |
+
+Both Linux comparisons at `a5201c1` and `dd4fc3d` matched all 187 XPPAUT
+outputs and the 10 expected no-output cases. No reference data changed.
+The strict site build and English/Spanish checks including ecology at
+`4b1f66c` passed in Chrome and Firefox on phone and desktop viewports.
+That Linux job passed 1,420 Python tests with 46 skipped. The expanded
+installation steps and script-free round trip were added later.
+Check the latest integration jobs before merging. Results above identify
+the revisions they actually exercised.
+
+### Numerical reproduction
+
+At carrying capacity 10, solve the two positive roots of
+$u^3-5u^2+5=0$ and substitute into $r=2u^3/(1+u^2)^2$.
+Rust continuation gave 0.559525012444 and 0.383970731629, both within
+$2\times10^{-12}$ of the predicted growth rates at the printed precision.
+At $r=0.5$, independent SciPy DOP853 runs from 1.99 and 2.01 reached
+0.683375209650767 and 7.316624790353187 at time 160, the two attractors
+$4\pm\sqrt{11}$. The unstable density is 2.
+
+The [browser exercise](../lab/continuation.md?lesson=budworm) represents
+density as $v=u/10$. Multiplying its field by $1+100v^2$ leaves zeros and
+stability signs invariant but changes time. Use this representation only
+for equilibria. Browser acceptance checks each exported sample against the
+original equation and both LP coordinates against unscaled native AUTO.
+
+Run these commands from `rust/` using the pinned toolchain.
+
+```sh
+cargo test --locked --offline --workspace
+cargo test --locked --offline -p xpplab-core --test budworm -- --nocapture
+cargo test --locked --offline -p xpplab-core --test variable_clock -- --nocapture
+cargo run --release --locked --offline -p xpplab-core --example budworm_thresholds -- --time
+```
+
+The combined Windows workspace passed 110 tests with seven ignored
+on the available Rust 1.100.1 MSVC toolchain, up from 107 passing on the
+base. The example checked one, three and one positive equilibria at
+$r=0.35,0.5,0.6$ respectively. Seven batches of 1,000 release-mode searches
+at $r=0.5$ on a Ryzen 5 5500 took 38.08 to 39.76 ms per batch, median
+39.26 microseconds per search. This measures a 32-cell search after parsing.
+No comparative speedup is claimed.
+
+### Periodic orbit and Cycle V compatibility
+
+The variable-speed test uses $\dot\rho=0.12\rho(1-\rho^2)$ and
+$\dot\theta=1+0.8\rho\cos\theta$. On the unit circle the exact period
+is $T=2\pi/0.6$ and the transverse Floquet multiplier is $\exp(-0.24T)$.
+The two starting sections have angular speeds 1.8 and 0.2. With 256, 512
+and 1,024 RK4 steps the largest period errors over both sections were
+$8.60\times10^{-7}$, $6.03\times10^{-8}$ and $3.97\times10^{-9}$ or less.
+At 1,024 steps the maximum component error was below $7.14\times10^{-9}$
+and the transverse multiplier error below $2.60\times10^{-11}$.
+
+An isolated dry merge of the Rust crates at `f5762dc` passed 146 tests
+with seven ignored. The three overlapping MCP files also merged and parsed.
+The expected tool set includes both `scientific_report` and `sweep_grid`
+in that combination. The full combined Python and desktop workflows with
+Cycle V still need qualification. Keep those changes on their own review.
+
+An additional local probe used the same orbit and 16 exact, equally timed
+seed nodes with trial period 10.4. Multiple shooting with 1,024 RK4 steps
+had period error $3.97\times10^{-9}$ or less. Hermite–Simpson period errors
+at 16, 32 and 64 intervals were 0.01596, 0.001126 and 0.00007252.
+Use these measurements as a comparison when evaluating mesh redistribution.
+
+Local checks used an isolated checkout without the C DLL, MkDocs or the
+pinned Rust toolchain. Use the hosted C, MCP, browser and desktop jobs for
+those checks. Newer Clippy also reports existing slice conversions in
+`fingerprint.rs`. One superseded Ubuntu job stopped while fetching a package
+feed. Inspect the latest Valgrind jobs separately. For the next scientific
+pass, qualify the Cycle V orbit restart against an independent trajectory
+before changing defaults.
+
 ## Scientific integration and reviewer handover, 7 December 2026
 
 Review the merged development source at

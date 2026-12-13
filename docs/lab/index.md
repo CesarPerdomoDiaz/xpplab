@@ -88,8 +88,7 @@ and run the model again, the plots keep your selections.
 For a map with one state, the cobweb draws each measured return as a vertical
 step to $(x_n,x_{n+1})$ followed by a horizontal step to the diagonal.
 Set the first iteration and the number of steps to inspect early or late
-behavior. [One-dimensional maps laboratory](../learn/cobweb.md) ·
-[Introducción en español](../learn/es/mapas.md)
+behavior. [One-dimensional maps laboratory](../learn/cobweb.md)
 
 ## Open your own model
 

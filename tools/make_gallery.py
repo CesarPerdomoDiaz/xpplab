@@ -148,6 +148,16 @@ def kuramoto(m):
     return fig
 
 
+def budworm(m):
+    fig, ax = axes("t", "Budworm density u")
+    for start, color in [(1.99, BLUE), (2.01, RED)]:
+        sol = m.run(u=start)
+        ax.plot(sol.t, sol["U"], label=f"u(0) = {start}", lw=1.5, color=color)
+    ax.axhline(2, ls="--", lw=1, color="0.5", label="Unstable threshold")
+    ax.legend(fontsize=8, frameon=False, loc="center right")
+    return fig
+
+
 def mackey_glass(m):
     fig, ax = axes("x(t)", "x(t - 17)", square=True)
     sol = m.run()
@@ -200,6 +210,8 @@ FIGURES = {
     "pendulum": (partial(phase, "TH", "W", starts=ROSETTE, lw=0.8),
                  "Four swings with friction, each spiralling in to rest."),
     "oscillator": (partial(series, ["X"], ["x"]), "The ringing dies away."),
+    "budworm": (budworm,
+                "A change of 0.02 in the starting density separates recovery from an outbreak."),
     "lotka_volterra": (partial(phase, "X", "Y", starts=ORBITS, lw=1.0),
                        "Rabbits against foxes: a closed curve for each start."),
     "sir": (partial(series, ["S", "I", "R"], ["susceptible", "infected", "recovered"]),
@@ -250,6 +262,7 @@ EQUATIONS = {
 \qquad \delta = 0.3,\; \gamma = 0.5,\; \omega = 1.2""",
     "pendulum": r"""\ddot\theta + c\,\dot\theta + \sin\theta = u, \qquad c = 0.1,\; u = 0""",
     "oscillator": r"""m\,\ddot x + c\,\dot x + k\,x = 0, \qquad m = 1,\; k = 1,\; c = 0.2""",
+    "budworm": r"\dot u = r u (1-u/k)-\frac{u^2}{1+u^2}",
     "lotka_volterra": r"""\begin{aligned}
 \dot x &= a x - b x y\\
 \dot y &= -c y + d x y
@@ -317,7 +330,7 @@ TITLES = {"rossler": "The Rössler attractor", "henon": "The Hénon map"}
 SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
     ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "selkov", "kuramoto"]),
-    ("Life", ["lotka_volterra", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
+    ("Life", ["lotka_volterra", "budworm", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
               "hindmarsh_rose", "toggle_switch", "repressilator", "goodwin"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),

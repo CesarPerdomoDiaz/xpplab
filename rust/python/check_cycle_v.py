@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import tempfile
 
+import numpy as np
 import xpplab as xs
 from xpplab.mcp import Session, create_server
 
@@ -68,19 +69,42 @@ def main():
             assert r["dependencies"] == {"rates.inc": hashlib.sha256(named.encode()).hexdigest()}
             assert abs(r["rows"][-1]["rates"][0] + .5) < 1e-9
         server = create_server(Session(workdir=temp))
-        async def call():
-            return await server.call_tool("scientific_report", {"model": str(path),
-                "operation": "poincare_section", "options": {"axis": "x", "total": 20}})
-        response = asyncio.run(call())
-        content = response[0] if isinstance(response, tuple) else response
-        result = json.loads(content[0].text)
+        async def invoke(name, **kwargs):
+            response = await server.call_tool(name, {"model": str(path), **kwargs})
+            content = response[0] if isinstance(response, tuple) else response
+            return json.loads(content[0].text)
+
+        async def mixed_session():
+            opts = dict(operation="poincare_section", options={"axis": "x", "total": 20})
+            first = await invoke("scientific_report", **opts)
+            grid = await invoke("sweep_grid", parameter="mu", start=.25, stop=.5,
+                                parameter2="x", start2=1, stop2=2, steps=3, steps2=2,
+                                variable="x", values={"total": .125, "dt": .015625})
+            last = await invoke("scientific_report", **opts)
+            assert first["report"] == last["report"]
+            assert abs(last["report"]["mean_period"] - 2*math.pi) < 1e-5
+            return last, grid
+
+        result, grid = asyncio.run(mixed_session())
+        assert grid["complete"] and grid["runs"] == 6 and grid["shape"] == [2, 3]
+        # With mu below both squared initial radii, the radius decreases.
+        # Each maximum of x is therefore the positive initial value.
+        expected = np.array([[1., 1., 1.], [2., 2., 2.]])
+        np.testing.assert_array_equal(np.loadtxt(grid["csv"], delimiter=",", skiprows=1,
+                                                usecols=2), expected.ravel())
+        replay = {}
+        exec(grid["python"], replay)
+        try:
+            np.testing.assert_array_equal(replay["measurements"], expected)
+        finally:
+            replay["m"].close()
         namespace = {}
         exec(result["python"], namespace)
         try:
             assert namespace["report"] == result["report"] == json.loads(Path(result["file"]).read_text())
         finally:
             namespace["m"].close()
-        print("10 scientific report families agree across native and CLI; confirmed register, resource and MCP replay.")
+        print("10 report families agree across native and CLI. Both MCP tools replayed in one session.")
 
 
 if __name__ == "__main__":

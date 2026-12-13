@@ -39,6 +39,7 @@ from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
+from ..studies import MAX_GRID_RUNS, MEASURES, _write_grid, grid_measure
 from .diagnose import diagnose, lint
 
 __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
@@ -46,7 +47,6 @@ __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
 # The settings most continuations need, reported by describe_model.
 AUTO_MAIN = ["ds", "dsmin", "dsmax", "parmin", "parmax", "nmax", "npr", "ntst",
              "normmax"]
-MAX_GRID_RUNS = 400  # integration budget for one two-dimensional Range
 MAX_MODELS = 8        # models kept loaded at once
 MAX_POINTS = 2000     # largest downsampled array returned inline
 MAX_SHOWN = 12        # variables shown per point before "..."
@@ -935,8 +935,8 @@ class Session:
             raise ToolError("steps and steps2 must be integers of at least 2")
         if steps * steps2 > MAX_GRID_RUNS:
             raise ToolError(f"the grid exceeds {MAX_GRID_RUNS} runs: reduce steps or steps2")
-        if measure not in ("min", "max"):
-            raise ToolError("measure must be 'min' or 'max'")
+        if measure not in MEASURES:
+            raise ToolError("measure must be one of " + ", ".join(MEASURES))
         if not math.isfinite(transient) or transient < 0:
             raise ToolError("transient must be a finite, nonnegative elapsed time")
         if _key(parameter) == _key(parameter2):
@@ -961,10 +961,14 @@ class Session:
             column += "_value"
 
         def observe(run):
-            return sweep_observables(run, [variable], transient=transient)[key]
+            return grid_measure(run, variable, measure, transient)
 
         failure = None
         with self._using(entry, values, parameter_set):
+            settings = dict(model=entry.name, backend=m.backend, engine=m._engine.version,
+                            api=m._engine.api_version, parameters=dict(m.parameters),
+                            initial_conditions=dict(m.initial_conditions), options=m.options,
+                            parameter_set=parameter_set, overrides=values or {})
             try:
                 grid, info = m.sweep_grid(a, x, b, y, measure=observe, with_diagnostics=True)
                 observed = grid.ravel()
@@ -976,10 +980,15 @@ class Session:
                            "message": str(error), "diagnostics": error.diagnostics}
 
         n = len(observed)
-        columns = {a: np.tile(x, steps2)[:n], b: np.repeat(y, steps)[:n], column: observed}
-        rows = [[float(v) for v in row] for row in zip(*columns.values())]
+        measured = [float(v) if math.isfinite(v) else None for v in observed]
+        columns = {a: np.tile(x, steps2)[:n], b: np.repeat(y, steps)[:n], column: measured}
+        rows = [[float(u), float(v), z] for u, v, z in zip(*columns.values())]
+        study = self._output(entry, "sweep_grid", "json")
+        _write_grid(study, entry.text, settings, [dict(name=a, values=x.tolist()), dict(name=b, values=y.tolist())],
+                    variable, measure, transient, measured, snapshots, failure)
         out = {"model": entry.name, "parameters": [a, b], "variable": variable,
                "measure": measure, "transient": transient, "shape": [steps2, steps],
+               "study": str(study), "unresolved": measured.count(None),
                "runs": n, "requested_runs": steps * steps2, "complete": failure is None,
                "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
         if failure is not None:
@@ -989,17 +998,20 @@ class Session:
             while _key(name) in {_key(c) for c in columns}:
                 name = "run_" + name
             columns[name] = [(snapshot or {}).get(field) for snapshot in snapshots]
+        name = "measurement_status"
+        while _key(name) in {_key(c) for c in columns}:
+            name = "grid_" + name
+        columns[name] = ["unresolved" if v is None else "measured" for v in measured]
         out["csv"] = self._write_csv(entry, "sweep_grid", columns)
 
         call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
         replay = (_stopped_sweep_replay(call) if failure else
                   f"measurements, snapshots = {call}")
         out["python"] = self._snippet(
-            entry, values, parameter_set, "import numpy as np",
+            entry, values, parameter_set, "import numpy as np", "from xpplab.studies import grid_measure",
             f"x = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
             f"y = np.linspace({float(start2)!r}, {float(stop2)!r}, {steps2})",
-            f"def observe(run):\n    return xs.sweep_observables(run, [{variable!r}], "
-            f"transient={float(transient)!r})[{key!r}]", replay)
+            f"def observe(run):\n    return grid_measure(run, {variable!r}, {measure!r}, {float(transient)!r})", replay)
         if notes:
             out["notes"] = notes
         return out

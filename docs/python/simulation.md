@@ -135,6 +135,51 @@ measure, `sweep_grid` returns the trajectories as a list of rows.
 `continue_runs=True` starts each run where the previous one ended, going
 through the grid row by row. Both parameters are restored afterwards.
 
+## Reopen a grid study
+
+How does a change of frequency affect the period of a harmonic oscillator?
+Vary the angular frequency along the rows and the initial displacement
+between rows. The oscillator at rest has no measurable period.
+
+```python
+from xpplab.studies import run_grid, read_grid
+
+source = """par w=1
+x'=y
+y'=-w*w*x
+init x=1,y=0
+@ total=32,dt=.01,meth=rungekutta
+done
+"""
+study = run_grid(source, ("w", 1, 2, 5), ("X", 0, 1, 3), "X",
+                 measure="period", workdir="oscillator")
+print(study.status)
+study.plot().figure.savefig("periods.png", bbox_inches="tight")
+```
+
+The two moving rows should agree with $2\pi/w$. The first row is
+`unresolved`. The estimator needs three upward midrange crossings and
+checks the spread of up to five consecutive periods. A finite observation
+window cannot establish asymptotic periodicity. Shorten the integration
+step and repeat before interpreting changes near a transition.
+
+The directory holds a CSV and a versioned JSON study. Pass the JSON
+filename to `read_grid` to reconstruct the map without executing any code
+from the file. The same file is available from the
+[two-axis tool](../agents.md#explore-two-parameters). `study.record`
+includes the axes, initial state, parameters, solver options, software
+versions, diagnostics and measured prefix. `study.source` contains the
+original model bytes with a checked SHA-256 digest. Archive any external
+tables and includes separately. The study does not capture random stream
+state. The model source may contain private comments, so inspect it
+before sharing.
+
+The grid has at most 400 trials. A failure stops the sweep. The first
+failed cell and subsequent unrun cells have separate hatch patterns.
+All missing measurements remain NaN in `study.values`. The plot uses
+one tile per grid index with the requested coordinate labels in the
+original order, including for descending axes.
+
 ## Many initial values, and how each run ended
 
 ```python

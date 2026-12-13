@@ -94,6 +94,11 @@ def main():
         # With mu below both squared initial radii, the radius decreases.
         # Each maximum of x is therefore the positive initial value.
         expected = np.array([[1., 1., 1.], [2., 2., 2.]])
+        from xpplab.studies import read_grid
+        study = read_grid(grid["study"])
+        assert study.record["settings"]["backend"] == "c"
+        assert study.source == path.read_bytes()
+        np.testing.assert_array_equal(study.values, expected)
         np.testing.assert_array_equal(np.loadtxt(grid["csv"], delimiter=",", skiprows=1,
                                                 usecols=2), expected.ravel())
         replay = {}

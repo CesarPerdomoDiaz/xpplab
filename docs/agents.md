@@ -113,7 +113,7 @@ the server saves it under the work folder.
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
-| `sweep_grid` | Two-parameter Range for a minimum or maximum over a rectangular grid. |
+| `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
 | `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
@@ -175,6 +175,17 @@ retains a flat sequence of valid measurements and the failed coordinates.
 Use `measure="min"` for minima. Both extrema use stored samples after the
 specified elapsed time. A coarse output interval may miss a peak between
 samples. Compare a finer interval before interpreting a narrow feature.
+
+Use `measure="peak_to_peak"` for the difference between extrema, or
+`"final"` for the last stored value in integration order. The `"period"`
+estimate uses interpolated upward midrange crossings in increasing
+physical time. An unresolved period appears as a null measurement and a
+blank CSV cell with status `unresolved`. It does not stop the next trial.
+`complete` indicates that all simulations ran. Inspect `unresolved` before
+interpreting the measurements.
+
+Reopen `result["study"]` with `xpplab.studies.read_grid` to see the
+[measurement map and missing cells](python/simulation.md#reopen-a-grid-study).
 
 ## How calls work
 

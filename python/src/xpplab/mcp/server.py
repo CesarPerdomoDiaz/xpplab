@@ -300,13 +300,14 @@ def create_server(session: Optional[Session] = None):
             variable: Annotated[str, Field(description="State or auxiliary column to measure.")],
             steps: Annotated[int, Field(ge=2, description="Number of values along each row.")] = 11,
             steps2: Annotated[int, Field(ge=2, description="Number of rows.")] = 11,
-            measure: Annotated[Literal["min", "max"], Field(description="Extremum of stored samples.")] = "max",
+            measure: Annotated[Literal["min", "max", "peak_to_peak", "period", "final"],
+                               Field(description="Stored extrema, range, estimated period or final sample.")] = "max",
             transient: Annotated[float, Field(ge=0, description="Elapsed time to exclude from each run.")] = 0.,
             values: Values = None, parameter_set: ParameterSet = None,
     ) -> str:
         """Run a two-dimensional Range of at most 400 independent simulations.
-        Returns up to 30 rows, a full precision CSV, Python replay and the
-        first failed trial if integration or measurement stops early."""
+        Returns up to 30 rows, a CSV, a JSON study, Python replay and any
+        first failed trial. Unresolved periods are null and do not stop the sweep."""
         return call("sweep_grid", model=model, parameter=parameter, start=start, stop=stop,
                     parameter2=parameter2, start2=start2, stop2=stop2, variable=variable,
                     steps=steps, steps2=steps2, measure=measure, transient=transient,

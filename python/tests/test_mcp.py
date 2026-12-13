@@ -18,6 +18,7 @@ import pytest
 import xpplab as xs
 from xpplab.mcp import Session, ToolError
 from xpplab.mcp.diagnose import definition_line, diagnose
+from xpplab.studies import read_grid, run_grid
 
 ROOT = Path(__file__).resolve().parents[2]
 ODE = ROOT / "engine" / "xppaut" / "ode"
@@ -263,6 +264,12 @@ def test_sweep_grid_matches_model_and_replay(session, meth, measure):
         expected = m.sweep_grid("iapp", x, "V", y,
                                 measure=lambda s: getattr(s["V"][s.t >= .5], measure)())
     rows = np.column_stack((np.tile(x, 2), np.repeat(y, 3), expected.ravel()))
+    study = read_grid(result["study"])
+    assert study.source == (ODE / "lecar.ode").read_bytes()
+    assert study.record["settings"]["options"]["METH"] == meth
+    assert study.record["settings"]["parameter_set"] == "hopf"
+    np.testing.assert_array_equal(study.values, expected)
+    assert (study.status == "measured").all()
     assert result["table"]["columns"] == ["iapp", "V", "V_" + measure]
     np.testing.assert_array_equal(result["table"]["rows"], rows)
     exported = np.loadtxt(result["csv"], delimiter=",", skiprows=1, usecols=(0, 1, 2))
@@ -287,6 +294,9 @@ def test_sweep_grid_preserves_only_completed_cells(session, tmp_path):
     assert result["table"]["rows"] == [[0, 0, 0], [1, 0, 2], [0, 2, 2]]
     assert result["failed_trial"]["values"] == {"k": 1, "X": 2}
     assert result["failed_trial"]["diagnostics"]["status"] == "bound"
+    study = read_grid(result["study"])
+    assert study.status.tolist() == [["measured", "measured"], ["measured", "failed"]]
+    assert np.isnan(study.values[-1, -1])
     assert len(Path(result["csv"]).read_text().splitlines()) == 4
     replay = {}
     with pytest.warns(RuntimeWarning, match="bounds"):
@@ -299,6 +309,28 @@ def test_sweep_grid_preserves_only_completed_cells(session, tmp_path):
     empty = session.sweep_grid(path, "k", 0, 1, "x", 0, 1, "X", transient=3, steps=2, steps2=2)
     assert empty["runs"] == 0 and not empty["table"]["rows"]
     assert "excludes all stored samples" in empty["failed_trial"]["message"]
+    assert read_grid(empty["study"]).status.tolist() == [["failed", "unrun"], ["unrun", "unrun"]]
+
+
+def test_period_grid_distinguishes_a_rest_state_and_replays(session, tmp_path):
+    oscillator = "par w=1\nx'=y\ny'=-w*w*x\ninit x=1,y=0\n@ total=32,dt=.01,meth=rungekutta\ndone\n"
+    result = session.sweep_grid(oscillator, "w", 1, 2, "X", 0, 1, "X",
+                                steps=2, steps2=2, measure="period")
+    json.dumps(result, allow_nan=False)
+    study = read_grid(result["study"])
+    assert result["complete"] and result["unresolved"] == 2
+    assert result["table"]["rows"][0][-1] is None
+    assert study.status.tolist() == [["unresolved"] * 2, ["measured"] * 2]
+    np.testing.assert_allclose(study.values[1], [2*np.pi, np.pi], atol=2e-5, rtol=0)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        np.testing.assert_array_equal(replay["measurements"], study.values)
+    finally:
+        replay["m"].close()
+    spans = run_grid(oscillator, ("w", 1, 2, 2), ("X", 0, 1, 2), "X",
+                     measure="peak_to_peak", workdir=tmp_path)
+    np.testing.assert_allclose(spans.values, [[0, 0], [2, 2]], atol=2e-4, rtol=0)
 
 
 @pytest.mark.parametrize("kwargs,message", [

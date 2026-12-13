@@ -483,6 +483,7 @@ def classics_page():
                       f"[Download {name}.ode](models/{name}.ode){{ download=\"{name}.ode\" }} · "
                       f"[Download figure notebook](notebooks/{name}.ipynb){{ download=\"{name}.ipynb\" }} · "
                       f"[Source]({REPO}examples/classics/{name}.ode)", "",
+                      f"<!-- xpplab-model: {name}.ode -->", "",
                       *run_tabs(name)]
             done += 1
     missing = sorted(p.stem for p in CLASSICS.glob("*.ode")

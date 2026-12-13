@@ -73,3 +73,29 @@ def test_reject_broken_entries(data, invalid):
 def test_reject_broken_download(data):
     with pytest.raises(ValueError, match="lorenz.ipynb"):
         library.validate(data, PAIRS, routes(data) - {"gallery/notebooks/lorenz.ipynb"})
+
+
+def test_generated_gallery_points_to_localized_studies_and_recordings(data):
+    data["videos"] = [fixture_video(), dict(fixture_video("es"), id="TEST_ONLY_2")]
+    links = library.gallery_links(data, "lorenz.ode", lambda s: "../" + s)
+    assert 'href="../learn/lorenz.md"' in links and "&lt;test&gt;" in links
+    assert "TEST_ONLY_2" not in links and "youtube.com" not in links
+    assert library.gallery_links(data, "other.ode", str) == ""
+    for es in [False, True]:
+        page = library.render(data, PAIRS, library.LIBRARY[es], str)
+        assert 'id="study-lorenz"' in page and 'download="lorenz.ipynb"' in page
+        assert 'download="lorenz.ode"' in page
+        if not es:
+            for anchor in ("study-lorenz", "video-TEST_ONLY_1"):
+                assert f'#{anchor}"' in links and f'id="{anchor}"' in page
+
+
+def test_partial_coverage_keeps_unfilmed_study_downloads(data):
+    data["studies"]["budworm"]["tutorial"] = "learn/lorenz.md"
+    data["videos"] = [fixture_video()]
+    page = library.render(data, PAIRS, "learn/lorenz.md", str)
+    for study in data["studies"]:
+        assert page.count(f'download="{study}.ode"') == 1
+    data["studies"]['bad" key'] = data["studies"]["lorenz"]
+    with pytest.raises(ValueError, match="study key"):
+        library.validate(data, PAIRS, routes(data))

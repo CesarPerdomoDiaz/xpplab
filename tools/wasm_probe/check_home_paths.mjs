@@ -129,7 +129,18 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         await fixture.frameLocator("iframe").getByText("Offline fixture").waitFor();
         assert.deepEqual(embeds, ["https://www.youtube-nocookie.com/embed/TEST_ONLY_1"]);
         assert.equal(await fixture.locator("iframe").getAttribute("title"), "Offline fixture");
+        await fixture.getByRole("button", { name: /Close player/ }).press("Enter");
+        assert.equal(await fixture.locator("iframe").count(), 0);
+        assert.equal(await fixture.locator("button:focus").getAttribute("aria-expanded"), "false");
         await fixture.close();
+        const studies = await browser.newPage();
+        await studies.goto(new URL("gallery/", home).href);
+        await studies.locator('[data-model-study="lorenz.ode"] a[href$="#study-lorenz"]').click();
+        await studies.locator("#study-lorenz:target").waitFor();
+        await studies.locator(".xl-language a[hreflang=es]").click();
+        await studies.waitForURL(new URL("learn/es/videoteca/#study-lorenz", home).href);
+        await studies.locator("#study-lorenz:target").waitFor();
+        await studies.close();
         for (const [device, viewport] of [
             ["phone", { width: 360, height: 800 }], ["desktop", { width: 1366, height: 900 }],
         ]) {

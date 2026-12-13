@@ -7,6 +7,7 @@ import re
 CATALOGUE = Path(__file__).with_name("video_catalogue.json")
 LIBRARY = ("videos.md", "learn/es/videoteca.md")
 HOME = ("index.md", "learn/es/index.md")
+MODEL = re.compile(r"<!-- xpplab-model: ([a-z0-9_-]+\.ode) -->")
 
 
 def validate(data, translations, paths):
@@ -25,6 +26,7 @@ def validate(data, translations, paths):
     for key, names in topics.items():
         require(re.fullmatch("[a-z][a-z0-9-]*", key) and labels(names), f"invalid topic {key}")
     for key, study in data["studies"].items():
+        require(re.fullmatch("[a-z][a-z0-9-]*", key), f"invalid study key {key}")
         require(labels(study["titles"]) and study["category"] in topics, f"invalid study {key}")
         guide = study["tutorial"]
         require(guide in translations, f"pair the guide for {key} in mkdocs.yml")
@@ -73,16 +75,18 @@ def render(data, translations, source, href):
         key = item["tutorial"]
         return translations[key][0] if es else key
 
-    def link(path, label):
-        return f'<a href="{escape(href(path))}">{escape(label)}</a>'
+    def link(path, label, *, anchor="", download=False):
+        extra = f' download="{escape(Path(path).name)}"' if download else ""
+        return f'<a href="{escape(href(path) + anchor)}"{extra}>{escape(label)}</a>'
 
     def resources(key):
         item = studies[key]
         links = [link(guide(item), "Guía" if es else "Guide")] if source != guide(item) else []
         links.extend([link(item["lab"], "Laboratorio" if es else "Open lab"),
-                      link(item["model"], "Modelo .ode" if es else "Model .ode"),
-                      link(item["notebook"], "Cuaderno" if es else "Notebook")])
-        return '<div class="xl-study-links">' + "".join(links) + "</div>"
+                      link(item["model"], "Modelo .ode" if es else "Model .ode", download=True),
+                      link(item["notebook"], "Cuaderno" if es else "Notebook", download=True)])
+        return (f'<div class="xl-study-links" role="group" aria-label="{escape(item["titles"][es])}">'
+                + "".join(links) + "</div>")
 
     def card(video):
         identifier = video["id"]
@@ -91,11 +95,11 @@ def render(data, translations, source, href):
         title = escape(video["title"])
         related = "".join(f'<p><strong>{escape(studies[key]["titles"][es])}</strong></p>' + resources(key)
                           for key in video["studies"])
-        return (f'<article class="xl-video" data-youtube="{identifier}"><h3>{title}</h3>'
+        return (f'<section class="xl-video" id="video-{identifier}" data-youtube="{identifier}"><h3>{title}</h3>'
                 f'<p>{escape(video["description"])}</p>'
                 f'<a href="https://www.youtube.com/watch?v={identifier}">{label}</a> '
                 f'<button type="button" hidden aria-label="{action} · {title}">{action}</button>'
-                f'{related}</article>')
+                f'{related}</section>')
 
     if source in HOME:
         heading = ("Explora la belleza de las matemáticas y la física" if es else
@@ -124,7 +128,7 @@ def render(data, translations, source, href):
         text.append("<h2>" + ("Experimentos para explorar" if es else "Experiments to explore") + "</h2>")
         text.append('<div class="xl-studies">')
         for key, item in studies.items():
-            text.append(f'<section><small>{escape(data["topics"][item["category"]][es])}</small>'
+            text.append(f'<section id="study-{key}"><small>{escape(data["topics"][item["category"]][es])}</small>'
                         f'<h3>{escape(item["titles"][es])}</h3>{resources(key)}</section>')
         text.append("</div>")
         text.append("<h2>" + ("Temas del canal" if es else "Channel topics") + "</h2>")
@@ -145,8 +149,28 @@ def render(data, translations, source, href):
     if not keys:
         return ""
     related = [card(v) for v in videos if any(key in v["studies"] for key in keys)]
-    return ('<aside class="xl-companion"><strong>' + link(library, library_title) + '</strong>'
-            + ("".join(related) if related else "".join(map(resources, keys))) + '</aside>')
+    # Keep downloads available for every experiment, even if only one has a video.
+    uncovered = [k for k in keys if not any(k in v["studies"] for v in videos)]
+    anchor = "#study-" + keys[0] if len(keys) == 1 else ""
+    return ('<aside class="xl-companion"><strong>' + link(library, library_title, anchor=anchor)
+            + '</strong>' + "".join(related) + "".join(map(resources, uncovered)) + '</aside>')
+
+
+def gallery_links(data, model, href):
+    """Keep the gallery compact. Link to the experiments and localized recordings."""
+    links = []
+    for key, study in data["studies"].items():
+        if study["model"] != "gallery/models/" + model:
+            continue
+        links.append(f'<a href="{escape(href(study["tutorial"]))}">{escape(study["titles"][0])}</a>')
+        links.append(f'<a href="{escape(href(LIBRARY[0]))}#study-{key}">Video Library</a>')
+        for video in data["videos"]:
+            if video["language"] == "en" and key in video["studies"]:
+                links.append(f'<a href="{escape(href(LIBRARY[0]))}#video-{video["id"]}">'
+                             f'{escape(video["title"])}</a>')
+    if not links:
+        return ""
+    return f'<div class="xl-study-links" data-model-study="{model}">' + "".join(dict.fromkeys(links)) + "</div>"
 
 
 def on_page_content(html, page, config, files):
@@ -158,6 +182,9 @@ def on_page_content(html, page, config, files):
         if target is None:
             raise ValueError(f"Missing video resource {source}")
         return get_relative_url(target.url, page.url) + sep + query
+
+    if page.file.src_uri == "gallery/index.md":
+        return MODEL.sub(lambda m: gallery_links(config.extra["outreach"], m[1], href), html)
 
     fragment = render(config.extra["outreach"], config.extra["spanish"]["pages"],
                       page.file.src_uri, href)

@@ -88,6 +88,11 @@ figures before adding it.
    precise position put `<!-- xpplab-study -->` on a line by itself in both
    guides. The library and home pages use `<!-- xpplab-videos -->`.
    Use [the Lorenz lesson](docs/learn/lorenz.md) as a worked example.
+   Study keys start with a lowercase ASCII letter and use lowercase letters,
+   digits or hyphens. Keep them stable. The gallery matches the model file
+   automatically and links to the guide and `#study-<key>` in the library.
+   The same anchor works in both languages. A specific recording has its
+   own `#video-<id>` anchor in the language of its audio.
    Document equations, units, initial conditions, solver, step, expected
    results and the route to rerun them.
 5. Run `python -m pytest -q python/tests/test_video_library.py`. With the

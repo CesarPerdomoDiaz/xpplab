@@ -4,13 +4,26 @@ for (const card of document.querySelectorAll(".xl-video[data-youtube]")) {
   const id = card.dataset.youtube;
   if (!button || !/^[A-Za-z0-9_-]{11}$/.test(id)) continue;
   button.hidden = false;
+  const load = button.textContent;
+  const close = document.documentElement.lang === "es" ? "Cerrar reproductor" : "Close player";
+  const title = card.querySelector("h3").textContent;
+  let player;
+  button.setAttribute("aria-expanded", "false");
   button.addEventListener("click", () => {
-    const player = document.createElement("iframe");
-    player.title = card.querySelector("h3").textContent;
-    player.src = "https://www.youtube-nocookie.com/embed/" + id;
-    player.referrerPolicy = "strict-origin-when-cross-origin";
-    player.allowFullscreen = true;
-    button.replaceWith(player);
-    player.focus();
-  }, { once: true });
+    if (player) {
+      player.remove();
+      player = undefined;
+      button.focus();
+    } else {
+      player = document.createElement("iframe");
+      player.title = title;
+      player.src = "https://www.youtube-nocookie.com/embed/" + id;
+      player.referrerPolicy = "strict-origin-when-cross-origin";
+      player.allowFullscreen = true;
+      button.after(player);
+    }
+    button.textContent = player ? close : load;
+    button.setAttribute("aria-expanded", String(Boolean(player)));
+    button.setAttribute("aria-label", button.textContent + " · " + title);
+  });
 }

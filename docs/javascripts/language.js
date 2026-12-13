@@ -3,6 +3,16 @@
 // already has ordinary links for navigation, including with scripts disabled.
 (() => {
   const key = "xpplab.docs.language";
+  // Shared anchors identify studies in both libraries. A recording may only
+  // exist in one language, so never carry its video ID across the switch.
+  function updateCounterpart() {
+    const link = document.querySelector(".xl-language > a[hreflang]");
+    if (!link) return;
+    link.hash = /^#study-[a-z][a-z0-9-]*$/.test(location.hash) &&
+      document.querySelector(".xl-studies " + location.hash) ? location.hash : "";
+  }
+  document.addEventListener("DOMContentLoaded", updateCounterpart);
+  window.addEventListener("hashchange", updateCounterpart);
   // Install before the selector is parsed. The next page may be followed
   // while a large lesson is still loading scripts or rendering mathematics.
   document.addEventListener("click", event => {

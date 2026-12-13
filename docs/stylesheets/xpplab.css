@@ -345,6 +345,8 @@
 .md-typeset .xl-outreach a.xl-channel:hover { background: #ffe88c; }
 .xl-studies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; }
 .xl-studies section, .xl-video {
+  scroll-margin-top: 7rem;
+  overflow-wrap: anywhere;
   padding: 1rem;
   border: 1px solid var(--md-default-fg-color--lightest);
   border-top: .18rem solid #e7af10;
@@ -355,6 +357,7 @@
 .xl-topics { columns: 2 15rem; }
 .xl-topics li { break-inside: avoid; }
 .xl-video button[hidden] { display: none; }
+.xl-studies section:target, .xl-video:target { outline: 2px solid var(--md-typeset-a-color); }
 .xl-video button { cursor: pointer; color: var(--md-typeset-a-color); padding: 0 .4rem; }
 .xl-video iframe { width: 100%; aspect-ratio: 16/9; border: 0; display: block; }
 :is(.xl-outreach, .xl-outreach-footer, .xl-video, .xl-study-links) :focus-visible {

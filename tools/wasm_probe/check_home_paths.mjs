@@ -161,14 +161,20 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             const search = await browser.newPage({ viewport: { width: 1366, height: 900 } });
             await search.goto(new URL(es ? "learn/es/videoteca/" : "videos/", home).href);
             const query = search.locator('[data-md-component="search-query"]');
-            await query.focus();
-            await query.fill("Lorenz");
+            // Material reads the query on keyup or worker readiness. A
+            // programmatic fill can miss both on an already indexed page.
+            await query.click();
+            await query.pressSequentially("Lorenz");
             const hits = search.locator(".md-search-result__list a[href]");
+            const lesson = new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href;
+            await search.waitForFunction(url => Array.from(
+                document.querySelectorAll(".md-search-result__list a[href]")
+            ).some(a => a.href.startsWith(url)), lesson);
             await hits.first().waitFor();
             const links = await hits.evaluateAll(anchors => anchors.map(a => a.href));
             const prefix = new URL("learn/es/", home).href;
             assert.ok(links.every(link => link.startsWith(prefix) === es), JSON.stringify(links));
-            assert.ok(links.some(link => link.startsWith(new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href)));
+            assert.ok(links.some(link => link.startsWith(lesson)));
             await search.close();
         }
         for (const [device, viewport] of [

@@ -39,6 +39,18 @@ published packages and production deployment remain separate.
 
 ### Qualification record and limits
 
+- At `67299ee`, the combined API 31 build passed all 13 Linux native
+  tests, 1,464 Python tests and all 197 XPPAUT comparisons. Both
+  Windows and Linux ran 161 Rust tests with zero ignored. The Linux
+  C/Rust job also passed 56 cross-backend Python checks. The browser
+  test reached both languages in Chrome and preserved the Lorenz
+  fragment in both browsers. Exercise search with actual keyboard
+  events. A programmatic field fill can miss Material's keyup listener.
+- The coupled clock regression in `9594883` reproduces an erroneous
+  stable label when the exact transverse pair lies on the unit circle.
+  At 128 intervals, summing the segment transport errors keeps the neutral
+  case unresolved and separates both controls at damping ±0.0001. See
+  the [analytical check](https://github.com/CesarPerdomoDiaz/xpplab/blob/agent/learning-cycle-v/rust/qualification/redistribution.md#a-coupled-three-state-control).
 - At `b7b1ad6`, Linux passed 13 native and 1,463 Python tests, with 48
   skips. All 187 original trajectories and ten expected empty cases
   matched stock XPPAUT. No golden changes. Earlier browser runs exposed

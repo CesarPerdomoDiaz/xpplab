@@ -2,19 +2,19 @@
 // Only the unqualified site entrance needs a remembered choice. Each language
 // already has ordinary links for navigation, including with scripts disabled.
 (() => {
-  const selector = document.querySelector(".xl-language");
-  if (!selector) return;
   const key = "xpplab.docs.language";
-  selector.addEventListener("click", event => {
-    const link = event.target.closest("a[hreflang]");
+  // Install before the selector is parsed. The next page may be followed
+  // while a large lesson is still loading scripts or rendering mathematics.
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.(".xl-language a[hreflang]");
     if (link) {
       try { localStorage.setItem(key, link.hreflang); } catch { /* Private browsing. */ }
     }
-  });
-  const spanish = selector.querySelector(':scope > a[hreflang="es"]');
-  if (spanish && selector.hasAttribute("data-entry") && !location.search && !location.hash) {
+  }, true);
+  const spanish = document.currentScript.dataset.spanishEntry;
+  if (spanish && !location.search && !location.hash) {
     try {
-      if (localStorage.getItem(key) === "es") location.replace(spanish.href);
+      if (localStorage.getItem(key) === "es") location.replace(spanish);
     } catch { /* Storage is optional. */ }
   }
 })();

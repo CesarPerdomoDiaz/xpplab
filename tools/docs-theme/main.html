@@ -7,7 +7,7 @@
     <link rel="alternate" hreflang="{{ 'en' if locale == 'es' else 'es' }}" href="{{ translation.url | url }}">
   {% endif %}
   {% if locale %}
-    <script defer src="{{ 'javascripts/language.js' | url }}"></script>
+    <script src="{{ 'javascripts/language.js' | url }}"{% if page.is_homepage and locale == 'en' %} data-spanish-entry="{{ spanish_index | url }}"{% endif %}></script>
   {% endif %}
 {% endblock %}
 
@@ -15,7 +15,7 @@
   {% set es = locale == 'es' %}
   <div class="xl-docs-bar">
     {% if locale %}
-      <nav class="xl-language"{% if page.is_homepage %} data-entry{% endif %} aria-label="{{ 'Idioma' if es else 'Language' }}">
+      <nav class="xl-language" aria-label="{{ 'Idioma' if es else 'Language' }}">
         {% for code, label in [('en', 'English'), ('es', 'Español')] %}
           {% if not loop.first %}<span aria-hidden="true">|</span>{% endif %}
           {% if code == locale %}

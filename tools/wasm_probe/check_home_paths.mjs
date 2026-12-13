@@ -181,12 +181,14 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             for (const edit of await edits.all()) {
                 assert.match(await edit.getAttribute("href"), /edit\/main\/docs\/learn\/es\/escritorio-python\.md$/);
             }
-            await page.goto(home);
-            await page.waitForURL(new URL("learn/es/", home).href);
+            assert.equal(await page.evaluate(() => localStorage.getItem("xpplab.docs.language")), "es");
+            await page.goto(home, { waitUntil: "commit" });
+            await page.waitForURL(new URL("learn/es/", home).href, { waitUntil: "domcontentloaded" });
             await follow(page.getByRole("navigation", { name: "Laboratorios y prácticas" })
                 .getByRole("link", { name: "Tu primera simulación", exact: true }));
             await choose("English");
             await article.getByRole("heading", { level: 1, name: /Your first simulation/ }).waitFor();
+            assert.equal(await page.evaluate(() => localStorage.getItem("xpplab.docs.language")), "en");
             await choose("Español");
             await article.getByRole("heading", { level: 1, name: /Tu primera simulación/ }).waitFor();
             await follow(article.getByRole("link", { name: "Abrir la simulación", exact: true }));

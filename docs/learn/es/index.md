@@ -36,7 +36,8 @@ En la [primera simulación](primera-simulacion.md) verás cómo crece una poblac
 cuando los recursos son limitados. Cambia la tasa de crecimiento, exporta la
 trayectoria y comprueba el resultado con la solución exacta. Después, sigue
 la [práctica de neurociencia](neurociencia.md) para estudiar el inicio del
-disparo periódico o la de [epidemiología](epidemias.md) para localizar una
+disparo periódico, la de [ecología](ecologia.md) para explorar el colapso de una población
+o la de [epidemiología](epidemias.md) para localizar una
 bifurcación transcrítica con AUTO.
 
 Los [laboratorios de simulación](../../lab/index.md) y

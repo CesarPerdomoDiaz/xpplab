@@ -10,6 +10,7 @@ Puedes empezar en el navegador. Para las prácticas con AUTO, sigue la
 | [Construye tu primer modelo](primer-modelo.md) | Ecuación logística | ¿Cómo se compara la solución numérica con la exacta? |
 | [Mapas y diagramas de telaraña](mapas.md) | Mapa logístico | ¿Cuándo aparece un ciclo de periodo dos? |
 | [Neurociencia](neurociencia.md) | Membrana pasiva, neurona theta y FitzHugh–Nagumo | ¿Por qué una neurona empieza a disparar? |
+| [Ecología](ecologia.md) | Poblaciones y recursos | ¿Por qué una mayor capacidad de carga puede desestabilizar la coexistencia? |
 | [Epidemiología](epidemias.md) | SIR con renovación demográfica | ¿Dónde intercambian su estabilidad los equilibrios? |
 
 ## Cómo trabajar con los ejemplos

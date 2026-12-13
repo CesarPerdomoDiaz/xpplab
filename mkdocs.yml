@@ -113,6 +113,7 @@ extra:
       learn/first-model.md: [learn/es/primer-modelo.md, Construye tu primer modelo]
       learn/cobweb.md: [learn/es/mapas.md, Mapas y diagramas de telaraña]
       learn/neuroscience.md: [learn/es/neurociencia.md, Neurociencia]
+      learn/ecology.md: [learn/es/ecologia.md, Ecología]
       learn/epidemics.md: [learn/es/epidemias.md, Epidemiología]
 
 nav:

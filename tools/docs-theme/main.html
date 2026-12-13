@@ -29,14 +29,17 @@
           {% if code == locale %}
             <span lang="{{ code }}" aria-current="page">{{ label }}</span>
           {% elif translation %}
-            <a lang="{{ code }}" hreflang="{{ code }}" href="{{ translation.url | url }}"
+            {# Material's setupAlternate handles links without a target as
+               site roots. These links already identify the exact page.
+               Native same-tab navigation preserves the fragment and query. #}
+            <a lang="{{ code }}" hreflang="{{ code }}" target="_self" href="{{ translation.url | url }}"
                {% if page.file.src_uri in ["videos.md", "learn/es/videoteca.md"] %}data-pair="library"
                {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
           {% else %}
             <details lang="es">
               <summary>Español</summary>
               Esta página solo está disponible en inglés.
-              <a hreflang="es" href="{{ spanish_index | url }}">Ver las páginas en español</a>
+              <a hreflang="es" target="_self" href="{{ spanish_index | url }}">Ver las páginas en español</a>
             </details>
           {% endif %}
         {% endfor %}

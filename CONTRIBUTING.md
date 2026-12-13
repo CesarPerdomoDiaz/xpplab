@@ -50,3 +50,16 @@ in any project.
 The manual lives in `docs/manual/*.md`. It is embedded in the app and
 published on the website. Links of the form `[text](example:model.ode)` and
 `[text](cmd:run)` open a model or run a command inside the app.
+
+### Translating the manual
+
+Keep the English page in the regular navigation in `mkdocs.yml`. Put the
+Spanish Markdown in `docs/learn/es/` and add its path and link title under
+`extra.spanish.pages`, keyed by the English source path. Add a section name
+to `extra.spanish.sections` when translating the first page in a section.
+Use local links to Spanish counterparts when available. Keep examples in
+sync with the executable lesson tests.
+
+Run `mkdocs build --strict` after generating the gallery. The browser
+acceptance job checks the two indexes against the sitemap and follows
+the selector in both directions. Archived manuals keep their own sources.

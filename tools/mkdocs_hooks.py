@@ -51,7 +51,8 @@ def on_nav(nav, config, files):
     pages = {p.file.src_uri: p for p in nav.pages}
     pairs = config.extra["spanish"]["pages"]
     reverse = {path: source for source, (path, _) in pairs.items()}
-    if len(reverse) != len(pairs) or set(reverse) != {p for p in pages if p.startswith("learn/es/")}:
+    sources = {f.src_uri for f in files.documentation_pages() if f.src_uri.startswith("learn/es/")}
+    if len(reverse) != len(pairs) or set(reverse) != sources:
         raise ValueError("Each Spanish page needs exactly one English counterpart")
     for source, (path, _) in pairs.items():
         pages[source].translation = pages[path]

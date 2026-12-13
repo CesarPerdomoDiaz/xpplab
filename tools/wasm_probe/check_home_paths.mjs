@@ -152,8 +152,12 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             const feedback = new URL(await article.getByRole("link", { name: "Enviar comentarios" }).getAttribute("href"));
             assert.equal(feedback.searchParams.get("template"), "feedback.yml");
             assert.match(feedback.searchParams.get("feedback"), /learn\/es\/escritorio-python\//);
-            assert.match(await article.getByRole("link", { name: "Editar esta página" }).getAttribute("href"),
-                /edit\/main\/docs\/learn\/es\/escritorio-python\.md$/);
+            // The Material edit icon and the article footer are both localized.
+            const edits = article.getByRole("link", { name: "Editar esta página", exact: true });
+            assert.equal(await edits.count(), 2);
+            for (const edit of await edits.all()) {
+                assert.match(await edit.getAttribute("href"), /edit\/main\/docs\/learn\/es\/escritorio-python\.md$/);
+            }
             await page.goto(home);
             await page.waitForURL(new URL("learn/es/", home).href);
             await follow(page.getByRole("navigation", { name: "Laboratorios y prácticas" })
@@ -173,6 +177,10 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             const csv = await fs.readFile(await (await saved).path(), "utf8");
             const last = csv.trim().split(/\r?\n/).at(-1).split(",").map(Number);
             assert.ok(Math.abs(last[0] - 2) < 1e-5 && Math.abs(last[1] - 3/(1+3*Math.exp(-2.5))) < 2e-5);
+            await page.goto(new URL("reference/run/", home).href);
+            await follow(languages.locator("summary"));
+            assert.match(await languages.innerText(), /solo está disponible en inglés/);
+            assert.equal(new URL(page.url()).href, new URL("reference/run/", home).href);
             await page.goto(new URL("learn/es/epidemias/", home).href);
             await choose("English");
             await page.waitForURL(new URL("learn/epidemics/", home).href);
@@ -194,6 +202,14 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await page.locator('[id="1-simulate-rest-and-firing"]').waitFor();
             assert.equal(new URL(page.url()).hash, "#1-simulate-rest-and-firing");
             console.log(name + " " + device + " passed both lab runs, logistic lesson and classroom exercise.");
+            await page.addInitScript(() => Object.defineProperty(window, "localStorage", {
+                get() { throw new DOMException("Storage blocked", "SecurityError"); },
+            }));
+            await page.goto(home);
+            await choose("Español");
+            await page.waitForURL(new URL("learn/es/", home).href);
+            await choose("English");
+            await page.waitForURL(home);
             await page.close();
         }
     } finally {

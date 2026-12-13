@@ -148,6 +148,31 @@ fn grid_budget_counts_nested_calls_in_fixed_expressions() {
     );
 }
 #[test]
+fn scalar_crossings_remain_localized_when_the_field_is_rescaled() {
+    let tol = 1e-10;
+    for scale in ["1", "1e-14", "-1e-14", "1e6"] {
+        let exp = experiment(&format!("x'={scale}*(x-0.3)\ndone"));
+        let roots = scalar_nullcline(&exp, 0., [0., 1.], 1, tol).unwrap();
+        assert_eq!(roots.len(), 1, "scale {scale}");
+        assert!((roots[0] - 0.3).abs() <= tol, "{scale} gave {roots:?}");
+        assert!(exp.rhs(0., &roots).unwrap()[0].abs() <= tol);
+    }
+
+    // Two roots on mesh nodes and one non-grid crossing. Report each once.
+    let exp = experiment("x'=1e-14*x*(x-0.3)*(x-1)\ndone");
+    let roots = scalar_nullcline(&exp, 0., [0., 1.], 8, tol).unwrap();
+    assert_eq!(roots.len(), 3);
+    assert_eq!((roots[0], roots[2]), (0., 1.));
+    assert!((roots[1] - 0.3).abs() <= tol);
+
+    // A narrow bracket alone is insufficient at a sign jump.
+    let jump = experiment("x'=if(x>0.3)then(1)else(-1)\ndone");
+    assert!(scalar_nullcline(&jump, 0., [0., 1.], 1, tol)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
 fn scalar_zero_interval_is_reported_as_unresolved() {
     let exp = experiment("x'=0\ndone");
     assert!(scalar_nullcline(&exp, 0., [-1., 1.], 4, 1e-10)

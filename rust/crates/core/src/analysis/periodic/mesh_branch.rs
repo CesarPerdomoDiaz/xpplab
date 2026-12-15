@@ -10,9 +10,11 @@ use super::{
     BranchOptions, Error, Experiment, Phase, Work,
 };
 mod checkpoint;
+mod planar;
 mod remesh;
 mod turns;
 pub use checkpoint::MAX_CHECKPOINT_BYTES;
+pub use planar::{PlanarEstimate, PlanarGrid, PlanarReport};
 pub use remesh::{DefectGuard, MeshChange, MeshCheck};
 use std::sync::{
     atomic::{AtomicBool, Ordering},

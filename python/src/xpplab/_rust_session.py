@@ -83,7 +83,7 @@ class RustSessionMixin:
     def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
                              method=None, segments=None, redistributions=None, grid=None,
                              tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
-                             turn_tol=None, guard_defect=None):
+                             turn_tol=None, guard_defect=None, stability_grid=None):
         """Continue collocation or multiple shooting, retaining the oriented full mesh.
 
         For a new branch supply parameter, period, ds and points. Defaults are
@@ -106,6 +106,12 @@ class RustSessionMixin:
         extrema within that chord width in the arclength metric. Inspect
         turn_localization and termination before using these extrema.
         No Floquet classification is implied by a geometric reversal.
+
+        For a smooth planar autonomous ODE, stability_grid requests two
+        independent integration grids on the corrected mesh. Supply the
+        finer step count, divisible by twice the interval count, with at
+        least four steps per interval. Inspect planar_stability for each
+        point and corrected turn, including unresolved classifications.
         """
         from .rust import _finite
         if points is None:
@@ -113,6 +119,8 @@ class RustSessionMixin:
         controls = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
         if guard_defect is not None:
             controls.extend(["--guard-defect", repr(_finite(guard_defect))])
+        if stability_grid is not None:
+            controls.extend(["--stability-grid", str(stability_grid)])
         if checkpoint is not None:
             if any(v is not None for v in (parameter, period, ds, method, segments, redistributions, grid, tol)):
                 raise ValueError("a mesh checkpoint supplies its own continuation settings")

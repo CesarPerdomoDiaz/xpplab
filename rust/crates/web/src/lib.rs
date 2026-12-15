@@ -165,6 +165,7 @@ fn simulate(
         };
         for (key, max) in [
             ("--grid", 1024.),
+            ("--stability-grid", 1024.),
             ("--segments", 64.),
             ("--remesh", 64.),
             ("--iterations", 16.),

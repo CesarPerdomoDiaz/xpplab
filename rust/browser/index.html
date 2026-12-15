@@ -58,6 +58,17 @@ done</textarea>
       <div class="heading"><h2 id="trajectory">Trajectory</h2><div><a id="download" download="trajectory.csv">Trajectory CSV</a> · <a id="experiment" download="xpplab-experiment.json">Experiment JSON</a></div></div>
       <div id="axes" class="settings"><label>Horizontal axis <select id="axis"></select></label><label>Vertical axis <select id="state"></select></label></div>
       <p id="measurement"></p>
+      <details id="planar-details" hidden>
+        <summary>Inspect stability by point</summary>
+        <p>Each log multiplier estimates a transverse mode. A value near zero can be inconclusive. The margin is a numerical resolution check. It gives no guaranteed error bound.</p>
+        <div role="region" aria-label="Planar stability results" tabindex="0">
+          <table>
+            <caption>Fine-grid estimates for traced points and corrected turns</caption>
+            <thead><tr><th scope="col">Point</th><th scope="col">Parameter</th><th scope="col">Stability</th><th scope="col">Log multiplier</th><th scope="col">Margin</th><th scope="col">Reason if unresolved</th></tr></thead>
+            <tbody id="planar-rows"></tbody>
+          </table>
+        </div>
+      </details>
       <button type="button" id="prepare-restart" hidden>Prepare restart</button>
       <canvas id="plot" role="img"></canvas>
       <p id="endpoint"></p>

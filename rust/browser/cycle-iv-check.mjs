@@ -34,12 +34,12 @@ export async function checkCycleIV(page) {
     assert.equal(hybrid.diagnostics.event_mode,"dopri5_dense");
     await page.locator("#source").fill("x'=1\nglobal 1 x-.37 {x=0}\n@ dt=.1,total=1\ndone");
     await page.locator("#method").selectOption("rk4");
-    await page.locator("details summary").click();
+    await page.locator("form details summary").click();
     await page.locator("#event-mode").selectOption("xppaut8");
     const historical=await run();
     assert.equal(historical.diagnostics.event_mode,"xppaut8_secant");
     assert.equal(historical.diagnostics.event_count,2);
-    await page.locator("details summary").click();
+    await page.locator("form details summary").click();
     await page.locator("#example").selectOption("logistic");
     await page.locator("#source").fill("par a=2,b=1\nf(z)=sqrt(a-b)+z\ntable tab % 3 0 2 f(t)\nx'=a+tab(0)\ninit x=1\n@ dt=.1,total=.2\ndone");
     await page.locator("#dt").fill(".1");

@@ -9,6 +9,7 @@ const examples = {
     map: "par r=3.2\nx(t+1)=r*x*(1-x)\ninit x=0.2\n@ meth=discrete, dt=1, total=40\ndone",
 };
 let active = null, rows = [], columns = [], urls = [];
+let plottedStability = null;
 
 function finish(message) {
     if (active) {
@@ -24,6 +25,10 @@ function clearResult() {
     byId("result").hidden = true;
     byId("prepare-restart").hidden = true;
     byId("prepare-restart").onclick = null;
+    byId("planar-details").hidden = true;
+    byId("planar-details").open = false;
+    byId("planar-rows").replaceChildren();
+    plottedStability = null;
     rows = [];
     columns = [];
     for (const url of urls) URL.revokeObjectURL(url);
@@ -84,16 +89,34 @@ function draw() {
         ctx.lineTo(px(xmax), py(xmax));
         ctx.stroke();
     }
+    const showLog=plottedStability && columns[i]==="transverse_log_estimate";
+    if (showLog && ymin<0 && ymax>0) {
+        ctx.strokeStyle="#526964";
+        ctx.setLineDash([5,4]);
+        ctx.beginPath();
+        ctx.moveTo(left,py(0));
+        ctx.lineTo(right,py(0));
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
     ctx.strokeStyle = "#086f63";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     points.forEach(([x, y], k) => k ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y)));
     ctx.stroke();
+    if (showLog) points.forEach(([x,y],k)=>{
+        ctx.beginPath();
+        ctx.arc(px(x),py(y),3.5,0,2*Math.PI);
+        ctx.fillStyle=plottedStability[k].stability==="unresolved"?"white":"#086f63";
+        ctx.fill();
+        ctx.stroke();
+    });
     const last = rows.at(-1),
           summary = columns[i] + " at " + columns[0] + " " + last[0].toPrecision(6) + " = " + last[i].toPrecision(8) + ".";
-    byId("endpoint").textContent = summary;
+    const caption=summary+(showLog ? " Open circles mark unresolved points. Inspect stability by point for the values." : "");
+    byId("endpoint").textContent = caption;
     canvas.setAttribute(
-        "aria-label", (cobweb ? "Cobweb" : columns[i] + " versus " + columns[j]) + ". " + summary);
+        "aria-label", (cobweb ? "Cobweb" : columns[i] + " versus " + columns[j]) + ". " + caption);
 }
 function request(session, url, inputs) {
     return new Promise((resolve, reject) => {
@@ -144,6 +167,7 @@ const descriptors = {
     "turn-tol":["Turn bracket width (optional)",""],
     "target-defect":["Anchor defect target (optional)",""], redistributions:["Redistribution passes","0"],
     "guard-defect":["Segment defect limit (optional)",""],
+    "stability-grid":["Planar stability grid (optional)",""],
     kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
     x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
     delta:["State perturbation","0.01,0"], index:["Cycle sample","0"], phases:["Phase curves","4"], reach:["Maximum section distance","0.1"],periods:["Return periods","3"],
@@ -160,8 +184,8 @@ const descriptors = {
 };
 const fields = {
     bvp:["end","grid","tol"],
-    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect"],
-    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect"],
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","stability-grid"],
+    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect","stability-grid"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
@@ -229,6 +253,46 @@ byId("restart-file").onchange = async event => {
     }
 };
 
+function planarTable(report,table) {
+    const study=report.planar_stability;
+    if (!study?.points.length) return table;
+    const display=value=>Number.isFinite(value)?value.toExponential(4):"Unavailable";
+    const append=(label,point,estimate)=>{
+        const row=document.createElement("tr"), name=document.createElement("th");
+        name.scope="row";
+        name.textContent=label;
+        row.append(name);
+        for (const value of [point.parameter.toPrecision(8),estimate.stability,
+                display(estimate.fine?.log_multiplier),display(estimate.log_resolution_margin),
+                estimate.message??"—"]) {
+            const cell=document.createElement("td");
+            cell.textContent=value;
+            row.append(cell);
+        }
+        byId("planar-rows").append(row);
+    };
+    study.points.forEach((estimate,i)=>append(String(i+1),report.points[i],estimate));
+    study.turns.forEach((estimate,i)=>append("Turn "+(i+1),report.turn_localization.turns[i].point,estimate));
+    byId("planar-details").hidden=false;
+    // Keep the original table on an incomplete assessment. Missing
+    // values must not turn into zeroes on the graph or in the CSV.
+    if (study.points.length!==table.values.length ||
+        study.points.some(p=>!Number.isFinite(p.fine?.log_multiplier)||!Number.isFinite(p.log_resolution_margin))) return table;
+    plottedStability=study.points;
+    return {names:[...table.names,"transverse_log_estimate","log_resolution_margin"],
+            values:table.values.map((row,i)=>[...row,study.points[i].fine.log_multiplier,study.points[i].log_resolution_margin])};
+}
+
+function stabilityText(sample) {
+    if (!sample) return "Stability has not been evaluated.";
+    const log=sample.fine?.log_multiplier;
+    const margin=sample.log_resolution_margin;
+    return "Transverse stability "+sample.stability+"."+
+        (log==null?"":" Log multiplier "+log.toExponential(3)+".")+
+        (margin==null?"":" Resolution margin "+margin.toExponential(3)+".")+
+        (sample.message?" "+sample.message+".":"");
+}
+
 function meshSummary(report) {
     const messages=[report.discretization+" · "+report.segments+" intervals."];
     if (report.message) messages.push(report.message);
@@ -252,10 +316,22 @@ function meshSummary(report) {
     }
     if (report.fold_brackets.length) messages.push("Parameter reversals between points "+
         report.fold_brackets.map(([a,b])=>(a+1)+" and "+(b+1)).join(", ")+".");
-    for (const turn of report.turn_localization?.turns ?? []) {
+    const stability=report.planar_stability;
+    if (stability) {
+        const samples=stability.points;
+        const counts=["stable","unstable","unresolved"].map(label=>
+            samples.filter(p=>p.stability===label).length+" "+label);
+        messages.push("Planar stability on "+stability.coarse_grid+" and "+stability.fine_grid+
+            " steps per period. "+counts.join(", ")+".");
+        if (stability.message && stability.message!==report.message) messages.push(stability.message+".");
+        const first=samples.findIndex(p=>p.stability==="unresolved");
+        const example=first<0?samples.length-1:first;
+        if (example>=0) messages.push("Point "+(example+1)+". "+stabilityText(samples[example]));
+    }
+    for (const [i,turn] of (report.turn_localization?.turns ?? []).entries()) {
         messages.push("Mesh "+turn.kind+" at "+report.parameter+" = "+turn.point.parameter.toPrecision(10)+
             ", period "+turn.point.period.toPrecision(10)+", bracket width "+turn.width.toExponential(3)+
-            ". Stability has not been evaluated.");
+            ". "+stabilityText(stability?.turns[i]));
     }
     if (report.checkpoint) {
         const button=byId("prepare-restart");
@@ -267,6 +343,7 @@ function meshSummary(report) {
             showAnalysis();
             byId("science-checkpoint").value=report.checkpoint;
             if (guard) byId("science-guard-defect").value=String(guard.target);
+            if (stability) byId("science-stability-grid").value=String(stability.fine_grid);
             if (guard?.suggested_intervals) byId("science-remesh").value=String(guard.suggested_intervals);
             byId("science-steps").focus();
             finish(guard?.suggested_intervals ?
@@ -336,7 +413,10 @@ form.addEventListener("submit", async e => {
             if (native.science) {
                 observations=native.table;
                 measurement=native.summary;
-                if (input.analysis==="mesh-branch") measurement+=". "+meshSummary(native.science);
+                if (input.analysis==="mesh-branch") {
+                    measurement+=". "+meshSummary(native.science);
+                    observations=planarTable(native.science,observations);
+                }
             } else if (native.periodic) {
                 const p=native.periodic;
                 if (p.analysis === "periodic_orbit") {
@@ -404,6 +484,7 @@ form.addEventListener("submit", async e => {
             byId("trajectory").textContent = "Trajectory";
             byId("state").replaceChildren(...columns.slice(1).map((n, i) => new Option(n, String(i + 1))));
             byId("axis").replaceChildren(...columns.map((n, i) => new Option(n, String(i))));
+            if (plottedStability) byId("state").value=String(columns.indexOf("transverse_log_estimate"));
             if (native.method === "discrete" && columns.length === 2 && rows.length === input.steps + 1) {
                 byId("axis").add(new Option("Cobweb", "cobweb"));
                 byId("axis").value = "cobweb";

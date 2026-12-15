@@ -62,6 +62,29 @@ pub(super) fn integrate(
     variational: bool,
     budget: &mut Work<'_>,
 ) -> Result<Flow, Error> {
+    advance(exp, state, period, steps, variational, variational, budget)
+}
+
+/// Variational flow at the interval endpoint, without a sample table.
+pub(super) fn propagate_segment(
+    exp: &Experiment,
+    state: &[f64],
+    period: f64,
+    steps: usize,
+    budget: &mut Work<'_>,
+) -> Result<Flow, Error> {
+    advance(exp, state, period, steps, true, false, budget)
+}
+
+fn advance(
+    exp: &Experiment,
+    state: &[f64],
+    period: f64,
+    steps: usize,
+    variational: bool,
+    retain_samples: bool,
+    budget: &mut Work<'_>,
+) -> Result<Flow, Error> {
     if !period.is_finite() || period <= 0. || state.iter().any(|v| !v.is_finite()) {
         return Err(Error::new(
             "periodic integration needs finite coordinates and a positive period",
@@ -84,14 +107,14 @@ pub(super) fn integrate(
     };
     let mut rk = Rk4::new(y.len());
     let mut samples = Vec::new();
-    if variational {
+    if retain_samples {
         samples.reserve(steps + 1);
         samples.push(state.to_vec());
     }
     let h = 1. / steps as f64;
     for _ in 0..steps {
         rk.step(0., h, &mut y, |_, y, out| field.stage(y, out))?;
-        if variational {
+        if retain_samples {
             samples.push(y[..n].to_vec());
         }
     }

@@ -34,7 +34,7 @@ struct Sample {
 }
 
 impl<M: MeshEquations> Family<'_, M> {
-    fn coordinates(&self, point: &Point) -> Result<Vec<f64>, Error> {
+    pub(super) fn coordinates(&self, point: &Point) -> Result<Vec<f64>, Error> {
         if point.nodes.len() != self.segments
             || point
                 .nodes
@@ -47,6 +47,9 @@ impl<M: MeshEquations> Family<'_, M> {
         z.extend([point.period, point.parameter]);
         if z.iter().any(|v| !v.is_finite()) {
             return Err(Error::new("nonfinite mesh turn bracket"));
+        }
+        if point.period <= 0. {
+            return Err(Error::new("nonpositive periodic mesh period"));
         }
         Ok(z)
     }

@@ -51,6 +51,9 @@ void extract_internset(int j);
 void redo_stuff(void);
 int reallocstor(int ncol, int nrow);
 int get_val(char *name, double *value);
+int find_user_name(int type, char *name);
+int plintf(char *fmt, ...);
+extern const char *xpplab_seed_error;
 void convert(char *source, char *dest);
 void do_sing_info(double *x, double eps, double err, double big, int maxit,
                   int n, double *er, double *em, int *ierr);
@@ -233,7 +236,7 @@ int xppe_load(const char *ode_path, int noptions, const char *const *options) {
   }
   free(argv);
 
-  if (NODE + NMarkov <= 0) {
+  if (xpplab_seed_error || NODE + NMarkov <= 0) {
     broken = 1;
     xppe_end_call();
     load_failed(ode_path);
@@ -379,6 +382,7 @@ static int resize_delay_history(double old_dt, double old_delay, int old_history
 
 int xppe_set(const char *name, const char *value) {
   extern int METHOD;
+  enum { IC_BOX = 2 }; /* do_intern_set checks user names first */
   char n[256], v[256], *end;
   int rc, method = METHOD, is_meth;
   double old_dt = DELTA_T, old_delay = DELAY;
@@ -390,6 +394,10 @@ int xppe_set(const char *name, const char *value) {
   }
   strcpy(n, name);
   strcpy(v, value);
+  if (xppe_same_name(n, "SEED") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
+    xppe_set_error("An auxiliary column named SEED hides the random seed option", NULL);
+    return XPPE_ERR_NAME;
+  }
   if (numeric_option(n)) {
     double x = strtod(v, &end);
     while (*end && isspace((unsigned char)*end)) end++;
@@ -406,6 +414,7 @@ int xppe_set(const char *name, const char *value) {
   if (is_meth) METHOD = -1;
   xppe_begin_call();
   XPPE_GUARD_BEGIN(if (METHOD < 0) METHOD = method);
+  xpplab_seed_error = NULL;
   /* XPPAUT's POIMAP option knows only section/max/period; let 0, "off" or
      "none" switch Poincare maps off again. */
   if (xppe_same_name(n, "POIMAP") &&
@@ -439,6 +448,10 @@ int xppe_set(const char *name, const char *value) {
   XPPE_GUARD_END;
   xppe_end_call();
   if (rc != XPPE_OK) return rc;
+  if (xpplab_seed_error) {
+    xppe_set_error("%s", xpplab_seed_error);
+    return XPPE_ERR_RANGE;
+  }
   /* A name that is no variable, parameter or option reaches XPPAUT's
      set_option(), which only prints that it does not know it and changes
      nothing: say so instead. */
@@ -474,6 +487,7 @@ int xppe_apply_set(const char *set_name) {
       int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
+      xpplab_seed_error = NULL;
       extract_internset(i);
       /* XPPAUT resets the history when a preset is applied to a delay model. */
       if (StageDelayHistory < 0 || DELAY > 0 || DELAY != old_delay)
@@ -486,6 +500,10 @@ int xppe_apply_set(const char *set_name) {
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
+      if (rc == XPPE_OK && xpplab_seed_error) {
+        xppe_set_error("%s", xpplab_seed_error);
+        return XPPE_ERR_RANGE;
+      }
       return rc;
     }
   xppe_set_error("no set named %s", set_name);
@@ -823,12 +841,16 @@ static int ens_rows, ens_cols;
    do_stats() makes the mean and the variance, in single precision. */
 int xppe_ensemble(int trials) {
   extern float *my_mean[], *my_variance[];
-  extern int stoch_len, STOCH_FLAG, STOCH_HERE;
+  extern int stoch_len, STOCH_FLAG, STOCH_HERE, N_TRIALS;
   void free_stoch(void);
   void data_back(void);
   char item[64], v[32];
-  double cur = 0;
+  double cur = 0, before[MAXPAR];
   int rc, old_suppress, j, i;
+  /* A rejected request must never expose an earlier table as its result. */
+  free(ens_data);
+  ens_data = NULL;
+  ens_rows = ens_cols = 0;
   if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (trials < 2) {
     xppe_set_error("an ensemble needs at least 2 runs", NULL);
@@ -843,23 +865,48 @@ int xppe_ensemble(int trials) {
       (rc = xppe_set("RANGERESET", "yes")) != XPPE_OK ||
       (rc = xppe_set("RANGEOLDIC", "yes")) != XPPE_OK)
     return rc;
+  for (i = 0; i < NUPAR; ++i)
+    if ((rc = xppe_get(upar_names[i], before + i)) != XPPE_OK) return rc;
+  run_diagnostics[0] = 0;
   xppe_begin_call();
   old_suppress = SuppressOut;
   SuppressOut = 1;
-  XPPE_GUARD_BEGIN((void)0);
+  XPPE_GUARD_BEGIN(STOCH_FLAG = 0; SuppressOut = old_suppress);
   free_stoch();
+  N_TRIALS = 0;
   STOCH_FLAG = 1;
   rc = batch_integrate_once();
   STOCH_FLAG = 0;
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
+  for (i = 0; i < NUPAR; ++i) {
+    double after;
+    if (xppe_get(upar_names[i], &after) == XPPE_OK && before[i] != after)
+      plintf("Ensemble warning: %s changed from %.17g to %.17g across trials. Check parameter resets.\n",
+             upar_names[i], before[i], after);
+  }
+  if (rc == BATCH_COMPLETE && STOCH_HERE && stoch_len > 0) {
+    size_t invalid = 0;
+    if (xppe_halt_flag())
+      plintf("Ensemble warning: Last trial stopped at event %d. Check the sampling horizon.\n",
+             xppe_halt_flag());
+    if (POIMAP)
+      plintf("Ensemble warning: Poincare samples use crossing times. Check the output grid.\n");
+    for (j = 1; j <= NEQ; ++j)
+      for (i = 0; i < stoch_len; ++i)
+        if (!isfinite(my_mean[j][i]) || !isfinite(my_variance[j][i]) || my_variance[j][i] < 0)
+          ++invalid;
+    if (invalid)
+      plintf("Ensemble warning: %zu nonfinite moments or negative variances. "
+             "Raw single-precision results retained.\n", invalid);
+  }
   xppe_end_call();
-  free(ens_data);
-  ens_data = NULL;
-  ens_rows = ens_cols = 0;
-  if (rc != BATCH_COMPLETE) return xppe_integration_result(rc);
-  if (!STOCH_HERE || stoch_len <= 0) {
-    xppe_set_error("the ensemble's runs did not complete", NULL);
+  if (rc != BATCH_COMPLETE || N_TRIALS != trials || !STOCH_HERE || stoch_len <= 0) {
+    char message[512];
+    snprintf(message, sizeof message, "Ensemble accumulated %d of %d trials. %.390s", N_TRIALS, trials,
+             rc == BATCH_COMPLETE ? "No complete shared output table." : xpplab_batch_error);
+    xppe_set_error("%s", message);
+    if (rc != BATCH_COMPLETE) return rc == BATCH_BOUND ? XPPE_ERR_BOUND : XPPE_ERR_NUMERIC;
     return XPPE_ERR_NUMERIC;
   }
   ens_cols = NEQ + 1;

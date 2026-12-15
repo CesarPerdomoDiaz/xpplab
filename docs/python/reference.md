@@ -55,6 +55,10 @@ The experimental native wheels also provide a byte-preserving editor. Open it as
 
 ::: xpplab.Ensemble
 
+::: xpplab.EnsembleEstimate
+
+::: xpplab.EnsembleError
+
 ::: xpplab.Sensitivity
 
 ## Grid studies

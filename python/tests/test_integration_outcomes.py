@@ -11,7 +11,8 @@ SADDLE = "x'=x\ny'=-y\ninit x=0,y=0\n@ total=1,dt=.1\ndone\n"
 
 def test_failed_ensemble_keeps_the_failed_trial_and_allows_a_fresh_run():
     with xs.Model.from_text(LINEAR) as m:
-        assert len(m.ensemble(3).t) == 21
+        with pytest.warns(RuntimeWarning, match="negative variances"):
+            assert len(m.ensemble(3).t) == 21
         with pytest.raises(xs.EngineError, match="out of bounds"):
             m.ensemble(3, bound=.25)
         np.testing.assert_allclose(m.last_run()["X"], [0, .1, .2])
@@ -19,7 +20,8 @@ def test_failed_ensemble_keeps_the_failed_trial_and_allows_a_fresh_run():
         recovered = m.run(total=.2, bound=10, r=2)
         np.testing.assert_allclose(recovered["X"], [0, .2, .4])
         np.testing.assert_array_equal(m.last_run()["X"], recovered["X"])
-        np.testing.assert_allclose(m.ensemble(3).mean["X"], recovered["X"], rtol=np.finfo(np.float32).eps)
+        with pytest.warns(RuntimeWarning, match="negative variances"):
+            np.testing.assert_allclose(m.ensemble(3).mean["X"], recovered["X"], rtol=np.finfo(np.float32).eps)
 
 
 @pytest.mark.parametrize(("parameter", "values", "last", "failed"),

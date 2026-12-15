@@ -138,10 +138,54 @@ right-half-plane roots have been found. Repeated or tightly clustered
 roots can merge under the tagged relative deduplication tolerance of
 approximately 1e−7. Far-left roots are particularly sensitive to mesh size.
 
+Read `result.resolution` and `result.real_part_sign` alongside the roots.
+`positive_candidates` is the native count, including unverified candidates
+and entries beyond `count`. For example, with $k=10^6$ a raw collocation
+candidate may have real part above 300. Such a value cannot be a root of
+$\lambda+k\exp(-\lambda)=0$. Taking magnitudes gives
+$|\lambda|=k\exp(-\mathrm{Re}\,\lambda)$, so a real part above
+$\log k$ is impossible for this $k$. Unpolished candidates keep their
+numerical values in the result and receive an uncertain sign.
+
+For unit singular vectors $u,v$ associated with the smallest singular
+value $\sigma$ of $\Delta$, let $d=|u^*\Delta'(\lambda)v|$ and let $s$
+be the residual denominator above. Two dimensionless screening tests
+and a first-order error estimate help distinguish close roots.
+
+- `derivative_ratio` divides $d$ by
+  $1+\sum\tau_k e^{-\mathrm{Re}(\lambda)\tau_k}\|A_k\|_2$.
+  The ratio and, for multiple states, the second-smallest singular value
+  divided by $s$ must exceed $\sqrt{\epsilon}$ in binary64.
+- `error_estimate` is $\max(\sigma,\epsilon s)/d$, in inverse time units.
+  A nonfinite estimate or a relative residual above $10^{-8}$ fails
+  the screen. This local estimate can understate errors near a multiple
+  root. At $k=1/e$ the exact root $-1$ is double. Its computed residual
+  can round to zero while the derivative check correctly flags it.
+- Delayed systems also require polished roots passing both grids, within
+  $10^{-7}(1+|\lambda|)$ of each other. Use `mesh` above 10 for this
+  comparison. Plain matrices use the single-grid conditioning tests.
+  A sign requires all applicable checks and an absolute real part above
+  the largest of the estimated error, mesh change and $10^{-9}$. The
+  Hopf pair therefore has sign `uncertain` even on agreeing grids.
+
+The independent history test in `python/tests/test_stage_delay.py` uses
+$x(t)=e^{0.7t}$ from the prescribed history through $t=4$, with
+$x'=ax+1.1x(t-\tau)$ and $a=0.7-1.1e^{-0.7\tau}$. For lags 0.37, 0.8
+and 1.3, the maximum relative errors over all stored rows with Runge–Kutta
+and `ddehist=1` decrease as follows. The finest grid approaches the
+rounding scale of the binary32 output.
+
+| Step | Lag 0.37 | Lag 0.8 | Lag 1.3 |
+|---|---|---|---|
+| 1/4 | 1.16e−5 | 2.86e−5 | 2.05e−5 |
+| 1/8 | 2.43e−6 | 1.27e−6 | 9.24e−7 |
+| 1/16 | 1.79e−7 | 1.38e−7 | 1.12e−7 |
+| 1/32 | 5.59e−8 | 5.59e−8 | 5.59e−8 |
+
 The bounded dense solver accepts 1–16 states, up to 32 constant
 discrete lags, 10–40 Chebyshev intervals and up to 256 total collocation
 unknowns. This operation requires engine API 30 or later. The current
-Python and native loaders accept APIs 28 through 31 for the
+Python and native loaders accept APIs 28 through 32 for the
 operations those versions provide. [Python reference](reference.md#xpplab.delay_spectrum)
 
 ## Phase response curves
@@ -372,7 +416,17 @@ For models with noise (`wiener`, `ran()`): the runs start from the same
 initial conditions while the random numbers go on, so each is different.
 The mean and variance are computed by XPPAUT, in single precision, and
 equal what its batch mode writes with `@ stoch=1` and `@ stoch=2`. The
-last run stays as `m.last_run()`.
+last run stays as `m.last_run()`. Inspect `ens.diagnostics` for negative
+or nonfinite moments, positive values at risk of cancellation, and model
+parameters left changed by events.
+
+For a fixed-horizon uncertainty estimate, use
+`result = m.estimate_ensemble(400, seed=17)`. The estimator resets
+event-modified inputs after each trial. Its `sample_variance` uses the
+$n-1$ denominator and `standard_error` describes the sampling error in
+the mean. An `xs.EnsembleError` retains the rejected run and a separately
+labelled prefix of accepted trials, if any. See the [seeded examples
+and convergence study](../reference/ensemble.md#fixed-horizon-sampling-uncertainty-in-python).
 
 ## Range: many runs over a parameter
 

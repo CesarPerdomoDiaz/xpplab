@@ -18,8 +18,24 @@ The probe reuses the existing compatibility header for the C library
 names that collide with XPPAUT's string routines. WebAssembly linking
 uses LLVM link-time optimization to resolve the legacy tentative global
 definitions. Building with ordinary object archives failed at link time.
-The Windows Emscripten 3.1.74 and 4.0.20 builds hit compiler crashes
-before that linking stage. The native Windows reference did build.
+Early Windows Emscripten 3.1.74 and 4.0.20 builds encountered compiler
+crashes. The current Ninja build also runs on Windows with Emscripten
+4.0.20.
+
+The stateful seed replay check runs against the qualification module.
+It uses direct modular multiplication, the shuffle table and the paired
+polar transform to predict uniform, normal and Wiener samples independently.
+It compares uninterrupted runs with odd-length runs that leave a spare
+Gaussian. Explicit reseeding through the C API or a named set must
+discard that spare. Invalid seeds must leave the sequence intact. A model
+parameter or initial condition named `seed` must keep its usual meaning.
+
+```sh
+node tools/wasm_probe/check_seed_replay.mjs build/web/engine_probe.mjs
+```
+
+This separate Node check uses only trusted fixtures. It adds no exports
+to either public laboratory worker.
 
 The same workflow builds `xppaut-node`, a Node wrapper around XPPAUT's
 existing batch entry point. It copies test fixtures into an in-memory

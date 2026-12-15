@@ -28,8 +28,9 @@ if(EMSCRIPTEN)
     -sMODULARIZE
     -sEXPORT_ES6
     -sENVIRONMENT=web,node
-    -sEXPORTED_FUNCTIONS=_run_fixture
-    -sEXPORTED_RUNTIME_METHODS=ccall,FS
+    # Stateful seed qualification uses the probe only, never the public lab.
+    -sEXPORTED_FUNCTIONS=_run_fixture,_xppe_load,_xppe_set,_xppe_apply_set,_xppe_run,_xppe_column,_xppe_error,_xppe_get,_malloc,_free
+    -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64
     -sALLOW_MEMORY_GROWTH
     -sSTACK_SIZE=4194304
   )

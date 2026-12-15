@@ -68,7 +68,19 @@ async function checkRestarts(page, run) {
     const adapted=await run();
     const trial=adapted.science.mesh_checks.at(-1);
     assert.ok(trial.accepted && trial.scaled_defect<=1e-6 && trial.scaled_integrated_defect<=1e-6);
-    return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals};
+    await page.locator("#analysis").selectOption("mesh-branch");
+    await page.locator("#source").fill("par mu=-.2\ns=x*x+y*y\ng=mu+s-s*s\nx'=g*x-y\ny'=x+g*y\ninit x=.85065080835204,y=0\ndone");
+    for (const [k,v] of Object.entries({steps:"10",segments:"32",ds:"-.025","turn-tol":"1e-6"}))
+        await page.locator("#science-"+k).fill(v);
+    const localized=await run();
+    const [turn]=localized.science.turn_localization.turns;
+    assert.ok(turn.kind==="minimum" && turn.width<=1e-6);
+    assert.ok(Math.abs(turn.point.parameter+.25)<2e-5);
+    assert.match(await page.locator("#measurement").textContent(),/Mesh minimum/);
+    await page.locator("#example").selectOption("logistic");
+    await page.locator("#example").selectOption("cycle");
+    return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals,
+            minimum:turn.point.parameter};
 }
 
 export async function checkCycleV(page) {

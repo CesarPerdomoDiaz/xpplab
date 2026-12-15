@@ -82,7 +82,8 @@ class RustSessionMixin:
 
     def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
                              method=None, segments=None, redistributions=None, grid=None,
-                             tol=None, at=None, checkpoint=None, remesh=None, target_defect=None):
+                             tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
+                             turn_tol=None):
         """Continue collocation or multiple shooting, retaining the oriented full mesh.
 
         For a new branch supply parameter, period, ds and points. Defaults are
@@ -95,10 +96,16 @@ class RustSessionMixin:
         remesh selects a new interval count or target_defect requests automatic
         resolution at that anchor. This can change the anchor's period and
         parameter. Inspect mesh_checks, normalized_edges and termination.
+
+        For either call, turn_tol requests corrected geometric parameter
+        extrema within that chord width in the arclength metric. Inspect
+        turn_localization and termination before using these extrema.
+        No Floquet classification is implied by a geometric reversal.
         """
         from .rust import _finite
         if points is None:
             raise ValueError("supply the number of mesh points including the anchor")
+        turns = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
         if checkpoint is not None:
             if any(v is not None for v in (parameter, period, ds, method, segments, redistributions, grid, tol)):
                 raise ValueError("a mesh checkpoint supplies its own continuation settings")
@@ -107,7 +114,7 @@ class RustSessionMixin:
                 raise ValueError("expected a bounded hexadecimal mesh checkpoint")
             if remesh is not None and target_defect is not None:
                 raise ValueError("choose either remesh or target_defect")
-            args = ["--checkpoint", checkpoint, "--steps", str(points)]
+            args = ["--checkpoint", checkpoint, "--steps", str(points), *turns]
             if remesh is not None:
                 args.extend(["--remesh", str(remesh)])
             if target_defect is not None:
@@ -125,4 +132,4 @@ class RustSessionMixin:
         return self._science("mesh-branch", [
             "--redistributions", str(redistributions), "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
             "--ds", repr(_finite(ds)), "--steps", str(points), "--segments", str(segments),
-            "--grid", str(grid), "--tol", repr(_finite(tol))], at)
+            "--grid", str(grid), "--tol", repr(_finite(tol)), *turns], at)

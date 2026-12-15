@@ -47,6 +47,7 @@ assert.throws(() => branch({...restart, "--remesh":128}));
 assert.throws(() => branch({...restart, "--checkpoint":"a".repeat(8192)}));
 assert.throws(() => branch({...restart, "--checkpoint":"a".repeat(22530)}));
 assert.throws(() => branch({...restart, "--steps":13}));
+assert.throws(() => branch({...restart, "--stability-grid":512, "--stability-blocks":2}),/browser/);
 // The ordinary option budget stays at 8192 bytes. A legitimate full-state
 // checkpoint for this five-dimensional control needs its own allowance.
 const large = clock.replace("init", "u'=-u\nv'=-v\nw'=-w\ninit");

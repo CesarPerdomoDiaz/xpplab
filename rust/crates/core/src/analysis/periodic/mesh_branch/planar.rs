@@ -38,6 +38,9 @@ pub struct PlanarEstimate {
 /// Array order follows the original trace and corrected turn report.
 pub struct PlanarReport {
     pub fine_grid: usize,
+    /// Number of opportunities to measure transverse transport within
+    /// each corrected interval. Both validation grids use this count.
+    pub blocks_per_interval: usize,
     pub points: Vec<PlanarEstimate>,
     pub turns: Vec<PlanarEstimate>,
     pub termination: &'static str,
@@ -53,6 +56,73 @@ fn normal(field: &[f64]) -> Result<[f64; 2], Error> {
     Ok([-field[1] / speed, field[0] / speed])
 }
 
+impl PlanarReport {
+    pub(crate) fn validate_grid(grid: usize, blocks: usize, intervals: usize) -> Result<(), Error> {
+        if !matches!(blocks, 1 | 2 | 4 | 8 | 16) || (cfg!(target_arch = "wasm32") && blocks != 1) {
+            return Err(Error::new("planar stability requires one block per interval in the browser or 1, 2, 4, 8 or 16 on native hosts"));
+        }
+        let limit = if cfg!(target_arch = "wasm32") {
+            1024
+        } else if blocks == 1 {
+            8192
+        } else {
+            16384
+        };
+        // At most 255 intervals from a validated two-state checkpoint.
+        let count = intervals * blocks;
+        if !(64..=limit).contains(&grid) || grid < 4 * count || !grid.is_multiple_of(2 * count) {
+            return Err(Error::new(format!("planar stability needs a fine grid of 64..{limit} steps, divisible by twice the total projection block count with at least four steps per block")));
+        }
+        Ok(())
+    }
+}
+
+fn transported(matrix: &[Vec<f64>], v: &[f64; 2]) -> [f64; 2] {
+    [dot(&matrix[0], v), dot(&matrix[1], v)]
+}
+
+fn discrepancy(image: &[f64; 2], target: &[f64; 2]) -> Result<f64, Error> {
+    let a = (image[0] - target[0]).abs();
+    let b = (image[1] - target[1]).abs();
+    let score = a.max(b) / magnitude(target);
+    if !a.is_finite() || !b.is_finite() || !score.is_finite() {
+        return Err(Error::new("nonfinite planar transport discrepancy"));
+    }
+    Ok(score)
+}
+
+impl PlanarGrid {
+    fn projection(
+        &mut self,
+        matrix: &[Vec<f64>],
+        first: &[f64; 2],
+        last: &[f64; 2],
+        divergence: f64,
+    ) -> Result<(), Error> {
+        // P f_i = f_{i+1}. In consistently oriented tangent-normal
+        // frames, det(P) = (speed_{i+1}/speed_i) * projection.
+        let image = transported(matrix, &normal(first)?);
+        let projected = dot(&normal(last)?, &image);
+        let scale = magnitude(&matrix[0]).max(magnitude(&matrix[1]));
+        self.log_multiplier += divergence;
+        if projected.is_finite() && projected > 128. * f64::EPSILON * scale {
+            let log = projected.ln();
+            let difference =
+                (log + magnitude(last).ln() - magnitude(first).ln() - divergence).abs();
+            if let Some(total) = &mut self.projected_log_multiplier {
+                *total += log;
+            }
+            if let Some(total) = &mut self.projection_error_sum {
+                *total += difference;
+            }
+        } else {
+            self.projected_log_multiplier = None;
+            self.projection_error_sum = None;
+        }
+        Ok(())
+    }
+}
+
 impl Checkpoint {
     fn planar_grid(
         &self,
@@ -60,6 +130,7 @@ impl Checkpoint {
         point: &Point,
         fields: &[[f64; 2]],
         grid: usize,
+        blocks: usize,
         work: &mut Work<'_>,
     ) -> Result<PlanarGrid, Error> {
         let n = self.segments();
@@ -85,49 +156,53 @@ impl Checkpoint {
             } else {
                 point.period * (self.edges[i + 1] - self.edges[i])
             };
-            let flow = propagate_segment(exp, &point.nodes[i], duration, grid / n, work)?;
-            let speed = magnitude(&fields[next]);
-            let (left, right) = (normal(&fields[i])?, normal(&fields[next])?);
-            let mut endpoint = 0.0_f64;
-            let mut transport = 0.0_f64;
-            let mut image = [0.; 2];
-            let mut scale = 0.0_f64;
-            for j in 0..2 {
-                let row = &flow.matrix[j];
-                let end = (flow.end[j] - point.nodes[next][j]).abs() / scales[j];
-                let error = (dot(row, &fields[i]) - fields[next][j]).abs() / speed;
-                if !end.is_finite() || !error.is_finite() {
-                    return Err(Error::new(
-                        "nonfinite planar transport or endpoint discrepancy",
-                    ));
+            let mut state = [point.nodes[i][0], point.nodes[i][1]];
+            let mut field = fields[i];
+            let mut tangent = field;
+            let mut local_sum = 0.;
+            for block in 0..blocks {
+                // Restart the variational matrix at the identity, carrying the
+                // physical state forward without interpolation or correction.
+                let flow = propagate_segment(
+                    exp,
+                    &state,
+                    duration / blocks as f64,
+                    grid / (n * blocks),
+                    work,
+                )?;
+                state.copy_from_slice(&flow.end);
+                let mut target = fields[next];
+                if block + 1 != blocks {
+                    work.charge(exp, 1)?;
+                    work.autonomous_rhs(exp, &state, &mut target)?;
                 }
-                endpoint = endpoint.max(end);
-                transport = transport.max(error);
-                image[j] = dot(row, &left);
-                scale = scale.max(magnitude(row));
+                let image = transported(&flow.matrix, &field);
+                let local = discrepancy(&image, &target)?;
+                out.neutral_transport_error = out.neutral_transport_error.max(local);
+                local_sum += local;
+                tangent = if block == 0 {
+                    image
+                } else {
+                    transported(&flow.matrix, &tangent)
+                };
+                out.projection(&flow.matrix, &field, &target, flow.divergence)?;
+                field = target;
+            }
+            // Retain the original full-interval endpoint AND tangent checks.
+            // A sequence of local resets can hide amplified transport errors.
+            let whole = discrepancy(&tangent, &fields[next])?;
+            out.neutral_transport_error = out.neutral_transport_error.max(whole);
+            out.neutral_transport_sum += local_sum.max(whole);
+            let mut endpoint = 0.0_f64;
+            for j in 0..2 {
+                let error = (state[j] - point.nodes[next][j]).abs() / scales[j];
+                if !error.is_finite() {
+                    return Err(Error::new("nonfinite planar endpoint discrepancy"));
+                }
+                endpoint = endpoint.max(error);
             }
             out.scaled_endpoint_error = out.scaled_endpoint_error.max(endpoint);
             out.scaled_endpoint_sum += endpoint;
-            out.neutral_transport_error = out.neutral_transport_error.max(transport);
-            out.neutral_transport_sum += transport;
-            out.log_multiplier += flow.divergence;
-            // P f_i = f_{i+1}. In consistently oriented tangent-normal
-            // frames, det(P) = (speed_{i+1}/speed_i) * projection.
-            let projected = dot(&right, &image);
-            if projected.is_finite() && projected > 128. * f64::EPSILON * scale {
-                let log = projected.ln();
-                let difference =
-                    (log + speed.ln() - magnitude(&fields[i]).ln() - flow.divergence).abs();
-                if let Some(total) = &mut out.projected_log_multiplier {
-                    *total += log;
-                }
-                if let Some(total) = &mut out.projection_error_sum {
-                    *total += difference;
-                }
-            } else {
-                out.projected_log_multiplier = None;
-                out.projection_error_sum = None;
-            }
         }
         if !out.log_multiplier.is_finite()
             || !out.neutral_transport_sum.is_finite()
@@ -147,6 +222,7 @@ impl Checkpoint {
         exp: &mut Experiment,
         point: &Point,
         grid: usize,
+        blocks: usize,
         is_turn: bool,
         work: &mut Work<'_>,
     ) -> Result<PlanarEstimate, Error> {
@@ -173,7 +249,7 @@ impl Checkpoint {
         }
         let mut estimate = PlanarEstimate::default();
         for steps in [grid / 2, grid] {
-            match self.planar_grid(exp, point, &fields, steps, work) {
+            match self.planar_grid(exp, point, &fields, steps, blocks, work) {
                 Ok(data) if steps == grid => estimate.fine = Some(data),
                 Ok(data) => estimate.coarse = Some(data),
                 Err(err) => {
@@ -280,6 +356,20 @@ impl Branch {
         turns: Option<&TurnReport>,
         cancel: &AtomicBool,
     ) -> Result<PlanarReport, Error> {
+        self.planar_stability_with(grid, 1, turns, cancel)
+    }
+
+    /// On native hosts, optionally project onto the local normal in 2,
+    /// 4, 8 or 16 blocks per interval. Shorter variational flows can
+    /// resolve a strongly contracting direction. The corrected orbit,
+    /// full-interval checks and diagnostic work budget stay unchanged.
+    pub fn planar_stability_with(
+        &self,
+        grid: usize,
+        blocks: usize,
+        turns: Option<&TurnReport>,
+        cancel: &AtomicBool,
+    ) -> Result<PlanarReport, Error> {
         let anchor = self
             .checkpoint
             .as_ref()
@@ -289,14 +379,7 @@ impl Branch {
                 "planar stability requires a smooth autonomous two-state ODE",
             ));
         }
-        let count = anchor.segments();
-        if !(64..=8192).contains(&grid)
-            || grid < 4 * count
-            || !grid.is_multiple_of(2 * count)
-            || (cfg!(target_arch = "wasm32") && grid > 1024)
-        {
-            return Err(Error::new("planar stability needs a fine grid of 64..8192 steps, divisible by twice the interval count with at least four steps per interval"));
-        }
+        PlanarReport::validate_grid(grid, blocks, anchor.segments())?;
         let turns = turns.map_or(&[][..], |report| report.turns.as_slice());
         if self.points.len() > 128
             || turns.len() >= 128
@@ -310,6 +393,7 @@ impl Branch {
         let mut exp = anchor.experiment.clone();
         let mut result = PlanarReport {
             fine_grid: grid,
+            blocks_per_interval: blocks,
             points: vec![],
             turns: vec![],
             termination: "completed",
@@ -322,7 +406,7 @@ impl Branch {
             .map(|p| (p, false))
             .chain(turns.iter().map(|t| (&t.point, true)))
         {
-            match anchor.assess_planar(&mut exp, point, grid, is_turn, &mut work) {
+            match anchor.assess_planar(&mut exp, point, grid, blocks, is_turn, &mut work) {
                 Ok(value) if is_turn => result.turns.push(value),
                 Ok(value) => result.points.push(value),
                 Err(err) => {

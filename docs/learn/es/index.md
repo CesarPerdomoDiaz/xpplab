@@ -41,8 +41,8 @@ o la de [epidemiología](epidemias.md) para localizar una
 bifurcación transcrítica con AUTO.
 
 Abre el [laboratorio de simulación](laboratorio.md) para probar los modelos
-en español. El [laboratorio de bifurcaciones](../../lab/continuation.md)
-conserva los controles en inglés.
+en español. El [laboratorio de bifurcaciones](bifurcaciones.md)
+permite seguir los equilibrios y las órbitas periódicas al variar un parámetro.
 
 <!-- xpplab-videos -->
 

@@ -34,7 +34,7 @@
                Native same-tab navigation preserves the fragment and query. #}
             <a lang="{{ code }}" hreflang="{{ code }}" target="_self" href="{{ translation.url | url }}"
                {% if page.file.src_uri in ["videos.md", "learn/es/videoteca.md"] %}data-pair="library"
-               {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
+               {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md", "lab/continuation.md", "learn/es/bifurcaciones.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
           {% else %}
             <details lang="es">
               <summary>Español</summary>

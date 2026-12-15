@@ -59,6 +59,15 @@ el código y pulsa **Inspeccionar modelo**. Comprueba las condiciones
 iniciales y los parámetros. Ajusta el tiempo de integración y el método o
 el número de iteraciones y pulsa **Simular**.
 
+Para repetir una simulación descargada, abre el archivo y pulsa **Aplicar
+ajustes del archivo**. Se copian las opciones `total`, `dt` y `meth` en los
+controles. En mapas, `total` indica el número de iteraciones y `dt` debe
+valer uno. Los ajustes ausentes conservan su valor actual. Revisa los
+controles antes de simular. Si una opción está repetida, se excede un
+límite o aparece una directiva no admitida, los ajustes no cambian.
+Prueba a guardar el oscilador armónico con un paso de 0.02 y un tiempo
+final de 10. Ábrelo como modelo local y compara las 501 filas del CSV.
+
 Usa ecuaciones diferenciales explícitas o mapas discretos, declaraciones
 numéricas `par` e `init`, cantidades fijas y salidas `aux`. Termina con
 `done`. En mapas, escribe cada actualización como `x(t+1)=...`. Todas
@@ -66,7 +75,8 @@ usan el estado anterior. El archivo exportado indica `meth=discrete` y
 `dt=1`. No se admiten archivos auxiliares, inclusiones, tablas, matrices
 ni eventos. El límite es de 16 KiB, 160 líneas, 480 caracteres por línea,
 ocho estados, 32 parámetros y 16 columnas de salida además del tiempo.
-Algunos diagnósticos técnicos del motor se muestran en inglés.
+Si falla el cálculo, consulta el mensaje en español y despliega el
+diagnóstico original de XPPAUT para ver los detalles del motor.
 
 Para seguir equilibrios u órbitas periódicas al variar un parámetro,
-abre el [laboratorio de bifurcaciones](../../lab/continuation.md) en inglés.
+abre el [laboratorio de bifurcaciones](bifurcaciones.md).

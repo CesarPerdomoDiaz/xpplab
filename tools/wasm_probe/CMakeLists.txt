@@ -16,7 +16,7 @@ if(EMSCRIPTEN)
   # XPPAUT defines its own strupr and strlwr. Emscripten, like the MinGW
   # headers, declares functions of the same names with different signatures.
   target_compile_options(xppengine_obj PRIVATE
-    "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h"
+    "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h\""
     -fno-pic
     -flto
   )
@@ -74,7 +74,7 @@ if(EMSCRIPTEN)
   set_target_properties(lab_auto PROPERTIES SUFFIX ".mjs")
   target_link_options(lab_auto PRIVATE
     -flto --no-entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=worker
-    -sEXPORTED_FUNCTIONS=_lab_auto_point,_xppe_load,_xppe_apply_set,_xppe_auto_set_workdir,_xppe_auto_set,_xppe_auto_get,_xppe_auto_parameters,_xppe_equilibrium,_xppe_rhs,_xppe_set_number,_xppe_count,_xppe_name,_xppe_get,_xppe_auto_run,_xppe_auto_termination,_xppe_auto_grab,_xppe_auto_count,_xppe_auto_point_data,_xppe_auto_orbit,_xppe_rows,_xppe_column,_xppe_error,_malloc,_free
+    -sEXPORTED_FUNCTIONS=_lab_auto_point,_xppe_load,_xppe_apply_set,_xppe_auto_set_workdir,_xppe_auto_set,_xppe_auto_get,_xppe_auto_parameters,_xppe_equilibrium,_xppe_rhs,_xppe_set_number,_xppe_count,_xppe_name,_xppe_get,_xppe_auto_run,_xppe_auto_termination,_xppe_auto_point_termination,_xppe_auto_point_stability,_xppe_auto_grab,_xppe_auto_count,_xppe_auto_point_data,_xppe_auto_orbit,_xppe_rows,_xppe_column,_xppe_error,_malloc,_free
     -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64
     -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=134217728 -sSTACK_SIZE=4194304
   )

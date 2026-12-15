@@ -174,8 +174,8 @@ La curva resultante es $k=2u^3/(u^2-1)$ y $r=2u^3/(1+u^2)^2$ para $u>1$.
 Repite las dos simulaciones en el [cuaderno de la figura](../../gallery/notebooks/budworm.ipynb)
 y acerca las condiciones iniciales al umbral.
 
-[Localiza ambos pliegues en el navegador](../../lab/continuation.md?lesson=budworm).
-Pulsa **Continue equilibria** y selecciona los dos puntos **LP**.
+[Localiza ambos pliegues en el navegador](bifurcaciones.md?lesson=budworm).
+Pulsa **Continuar equilibrios** y selecciona los dos puntos **LP**.
 El navegador usa $v=u/10$ y multiplica la ecuación de $v$ por $1+100v^2$.
 Este factor positivo permite trabajar con un polinomio y conserva los
 equilibrios y su estabilidad. Multiplica **V** por diez para comparar las

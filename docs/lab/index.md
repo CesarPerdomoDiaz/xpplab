@@ -43,6 +43,15 @@ and method for ODEs or the iteration count for maps.
 The downloaded model includes those settings, and the CSV includes all
 output columns.
 
+To repeat a downloaded run, open the file and press **Apply file settings**.
+This copies its `total`, `dt` and `meth` options into the controls. For maps,
+`total` sets the number of iterations and `dt` must be one. Missing options
+keep their current values. Check the controls before running. A repeated
+option, an unsupported directive or a run outside the limits leaves the
+settings unchanged. For example, try saving a harmonic oscillator run with
+a time step of 0.02 and an end time of 10. Reopen it as a local model and
+compare all 501 CSV rows.
+
 Local models support scalar differential equations or discrete maps, numeric `par` and
 `init` declarations, fixed quantities and `aux` outputs. Finish the
 source with `done`. The worker uses a fresh in-memory filesystem for

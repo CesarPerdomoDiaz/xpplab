@@ -1,3 +1,5 @@
+import { problem } from "./diagnostics.mjs";
+
 export const MODELS = {
     harmonic: {
         title: "Harmonic oscillator", states: { X: 1, Y: 0 }, parameters: { omega: [1, 0.1, 10] },
@@ -71,26 +73,31 @@ export function isMapModel(name, source) {
 
 function localSource(raw, integration, map) {
     if (typeof raw !== "string" || raw.length > MAX_SOURCE_BYTES ||
-        new TextEncoder().encode(raw).length > MAX_SOURCE_BYTES) throw Error("The model exceeds 16 KiB.");
+        new TextEncoder().encode(raw).length > MAX_SOURCE_BYTES) throw problem("size", "The model exceeds 16 KiB.", "El modelo supera los 16 KiB.");
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(raw) || /\r(?!\n)/u.test(raw)) {
-        throw Error("The model must be plain text with Windows or Unix line endings.");
+        throw problem("text", "The model must be plain text with Windows or Unix line endings.",
+            "Usa texto sin formato con saltos de línea de Windows o Unix.");
     }
     const lines = raw.split(/\r?\n/);
-    if (lines.length > 160) throw Error("Use at most 160 lines.");
+    if (lines.length > 160) throw problem("lines", "Use at most 160 lines.", "Usa como máximo 160 líneas.");
     const stateEquation = map ? mapEquation : differential;
     const option = map ? mapOption : localOption;
     let states = 0, end = false;
     const output = [];
     for (const [index, line] of lines.entries()) {
         const trimmed = line.trim();
-        const error = reason => Error(`Line ${index + 1}: ${reason}`);
-        if (line.length > 480) throw error("Use at most 480 characters per line.");
-        if (line.includes("\\")) throw error("Line continuations and paths are unavailable in the browser.");
-        if (/^#\s*include\b/i.test(trimmed)) throw error("Includes are unavailable in the browser.");
+        const error = (code, message, es) => problem(code, message, es, index + 1);
+        if (line.length > 480) throw error("length", "Use at most 480 characters per line.",
+                "Usa como máximo 480 caracteres por línea.");
+        if (line.includes("\\")) throw error("path", "Line continuations and paths are unavailable in the browser.",
+                "No se admiten rutas ni líneas continuadas en el navegador.");
+        if (/^#\s*include\b/i.test(trimmed)) throw error("include", "Includes are unavailable in the browser.",
+                "No se admiten inclusiones de archivos en el navegador.");
         if (!trimmed || trimmed.startsWith("#")) {
             output.push(line);
         } else if (end) {
-            throw error("Use only comments or blank lines after DONE.");
+            throw error("done", "Use only comments or blank lines after DONE.",
+                "Después de DONE solo se admiten comentarios y líneas en blanco.");
         } else if (/^done$/i.test(trimmed)) {
             end = true;
             output.push(integration, line);
@@ -98,13 +105,16 @@ function localSource(raw, integration, map) {
             const settings = trimmed.slice(1).trim().split(/[\s,]+/);
             const tolerances = map ? [] : settings.filter(setting => toleranceOption.test(setting));
             if (!settings.every(setting => option.test(setting) || tolerances.includes(setting))) {
-                if (map) throw error("Use discrete map settings or axis limits and names. The Iterations control sets the run length.");
-                throw error("Only browser integration settings may appear in an option line. Use the controls below the source.");
+                if (map) throw error("map_options", "Use discrete map settings or axis limits and names. The Iterations control sets the run length.",
+                "Usa los ajustes de mapas discretos o los nombres y límites de los ejes. El control Iteraciones fija la duración.");
+                throw error("ode_options", "Only browser integration settings may appear in an option line. Use the controls below the source.",
+                "Solo se admiten los ajustes de integración del navegador en una línea de opciones. Usa los controles que hay debajo del código.");
             }
             if (tolerances.length) {
                 for (const setting of tolerances) {
                     const value = Number(setting.split("=")[1]);
-                    if (!Number.isFinite(value) || value < 0) throw error("Tolerances must be finite and nonnegative.");
+                    if (!Number.isFinite(value) || value < 0) throw error("tolerance", "Tolerances must be finite and nonnegative.",
+                "Las tolerancias deben ser finitas y no negativas.");
                 }
                 output.push("@ " + tolerances.join(","));
             }
@@ -112,46 +122,59 @@ function localSource(raw, integration, map) {
             states++;
             output.push(line);
         } else if (map && differential.test(trimmed)) {
-            throw error("Use either map equations or differential equations in a model. Mixed systems are unavailable.");
+            throw error("mixed", "Use either map equations or differential equations in a model. Mixed systems are unavailable.",
+                "Usa mapas o ecuaciones diferenciales en un mismo modelo. No se admiten sistemas mixtos.");
         } else if (values.test(trimmed) || initial.test(trimmed) || formula.test(trimmed)) {
             output.push(line);
         } else {
-            throw error("Use scalar ODEs or x(t+1) map equations, numeric parameters and initial values, fixed expressions or auxiliary outputs. Supporting files and other directives are unavailable.");
+            throw error("syntax", "Use scalar ODEs or x(t+1) map equations, numeric parameters and initial values, fixed expressions or auxiliary outputs. Supporting files and other directives are unavailable.",
+                "Usa ecuaciones diferenciales escalares o mapas x(t+1), parámetros e inicializaciones numéricos, expresiones fijas o salidas auxiliares. No se admiten archivos adicionales ni otras directivas.");
         }
     }
-    if (!end) throw Error("End the model with DONE.");
-    if (!states || states > MAX_STATES) throw Error(`Use between one and ${MAX_STATES} ${map ? "map" : "differential"} equations.`);
-    return output.join("\n");
+    if (!end) throw problem("done", "End the model with DONE.", "Termina el modelo con DONE.");
+    if (!states || states > MAX_STATES) throw problem("states",
+        `Use between one and ${MAX_STATES} ${map ? "map" : "differential"} equations.`,
+        `Usa entre una y ${MAX_STATES} ecuaciones ${map ? "de mapa" : "diferenciales"}.`);
+    // The exported model must still fit when the user opens it again.
+    const normalized = output.join("\n");
+    if (output.length > 160 || new TextEncoder().encode(normalized).length > MAX_SOURCE_BYTES)
+        throw problem("export_size", "Leave room for the run settings within 160 lines and 16 KiB.",
+            "Reserva espacio para los ajustes de ejecución dentro del límite de 160 líneas y 16 KiB.");
+    return normalized;
 }
 
-function number(text, min, max, label) {
-    if (typeof text !== "string" || !text.trim()) throw Error(`Enter ${label}.`);
+function number(text, min, max, label, labelEs = label) {
+    if (typeof text !== "string" || !text.trim()) throw problem("number", `Enter ${label}.`, `Introduce un valor para ${labelEs}.`);
     const value = Number(text);
     if (!Number.isFinite(value) || value < min || value > max) {
-        throw Error(`${label} must be between ${min} and ${max}.`);
+        throw problem("range", `${label} must be between ${min} and ${max}.`,
+            `${labelEs} debe estar entre ${min} y ${max}.`);
     }
     return value;
 }
 
 function integrationFor(inputs, map) {
     if (map) {
-        const iterations = number(inputs.iterations, 1, MAX_STEPS, "Iterations");
-        if (!Number.isInteger(iterations)) throw Error("Iterations must be a whole number.");
+        const iterations = number(inputs.iterations, 1, MAX_STEPS, "Iterations", "Iteraciones");
+        if (!Number.isInteger(iterations)) throw problem("iterations", "Iterations must be a whole number.",
+            "El número de iteraciones debe ser entero.");
         return `@ total=${iterations},dt=1,meth=discrete,nout=1,maxstor=${MAX_STEPS + 2}`;
     }
     const { method } = inputs;
-    if (method !== "rungekutta" && method !== "cvode") throw Error("Choose an integration method.");
-    const total = number(inputs.total, 0.01, 1000, "End time");
-    const dt = number(inputs.dt, 0.0001, 1, "Time step");
+    if (method !== "rungekutta" && method !== "cvode") throw problem("method", "Choose an integration method.",
+        "Elige un método de integración.");
+    const total = number(inputs.total, 0.01, 1000, "End time", "Tiempo final");
+    const dt = number(inputs.dt, 0.0001, 1, "Time step", "Paso de tiempo");
     if (dt > total || Math.ceil(total / dt) > MAX_STEPS) {
-        throw Error(`Use at least one and at most ${MAX_STEPS.toLocaleString()} steps.`);
+        throw problem("steps", `Use at least one and at most ${MAX_STEPS.toLocaleString()} steps.`,
+            `Usa entre uno y ${MAX_STEPS} pasos. Aumenta el paso de tiempo o reduce el tiempo final.`);
     }
     return `@ total=${total},dt=${dt},meth=${method},nout=1,maxstor=${MAX_STEPS + 2}`;
 }
 
 export function sourceFor(inputs) {
     const name = inputs.model;
-    if (name !== "custom" && !Object.hasOwn(MODELS, name)) throw Error("Choose a model.");
+    if (name !== "custom" && !Object.hasOwn(MODELS, name)) throw problem("model", "Choose a model.", "Elige un modelo.");
     const map = isMapModel(name, inputs.source);
     const integration = integrationFor(inputs, map);
     if (name === "custom") return localSource(inputs.source, integration, map);
@@ -159,8 +182,48 @@ export function sourceFor(inputs) {
     const par = Object.entries(model.parameters).map(([key, [, min, max]]) =>
         `${key}=${number(inputs[`par_${key}`], min, max, key)}`);
     const init = Object.keys(model.states).map(key =>
-        `${key}=${number(inputs[`init_${key}`], -10, 10, `${key} at t=0`)}`);
+        `${key}=${number(inputs[`init_${key}`], -10, 10, `${key} at t=0`, `${key} en t=0`)}`);
     return ["# " + model.title, ...model.equations, "par " + par.join(","),
         "init " + init.join(","), integration,
         "done", ""].join("\n");
+}
+
+// Explicit opt-in. Opening a local file keeps the current controls until the
+// user asks to copy the run settings. Parsing still goes through sourceFor,
+// including the same state, size, method, step and iteration constraints.
+export function fileSettings(inputs) {
+    if (inputs.model !== "custom" || typeof inputs.source !== "string" || inputs.source.length > MAX_SOURCE_BYTES)
+        throw problem("source", "Open a local model of up to 16 KiB.", "Abre un modelo local de hasta 16 KiB.");
+    const map = isMapModel("custom", inputs.source), selected = {};
+    for (const [index, raw] of inputs.source.split(/\r?\n/).entries()) {
+        const text = raw.trim().toLowerCase();
+        if (!text.startsWith("@")) continue;
+        for (const option of text.slice(1).trim().split(/[\s,]+/)) {
+            const [name, value] = option.split("=");
+            if (!["total", "dt", "meth"].includes(name)) continue;
+            if (Object.hasOwn(selected, name))
+                throw problem("duplicate", "Keep a single value for " + name + ".",
+                    "Conserva un único valor de " + name + ".", index + 1);
+            selected[name] = value;
+        }
+    }
+    const settings = {};
+    if (map) {
+        if (selected.dt !== undefined && Number(selected.dt) !== 1)
+            throw problem("map_step", "Discrete maps require dt=1.", "Los mapas discretos requieren dt=1.");
+        if (selected.total !== undefined) settings.iterations = selected.total;
+    } else {
+        if (selected.total !== undefined) settings.total = selected.total;
+        if (selected.dt !== undefined) settings.dt = selected.dt;
+        if (selected.meth !== undefined) settings.method = selected.meth;
+    }
+    if (!Object.keys(settings).length)
+        throw problem("settings", "No run length or integration settings found. Use the controls below.",
+            "No se encontró la duración ni los ajustes de integración. Usa los controles que hay debajo del código.");
+    sourceFor({ ...inputs, ...settings });
+    // HTML number inputs do not accept every XPPAUT spelling, such as +2.
+    for (const key of ["total", "dt", "iterations"]) {
+        if (key in settings) settings[key] = String(Number(settings[key]));
+    }
+    return settings;
 }

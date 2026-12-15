@@ -1,0 +1,92 @@
+// Fast, deterministic checks. Run independently with Node or as the first
+// part of the browser acceptance command. No solver or DOM is mocked here.
+import assert from "node:assert/strict";
+import { analysis, readAnalysis, verifyReplay } from "../../docs/lab/assets/continuation-analysis.mjs";
+import { validateRequest } from "../../docs/lab/assets/continuation-models.mjs";
+import { importedModel, scalarExample } from "../../docs/lab/assets/continuation-scalar.mjs";
+import { stability } from "../../docs/lab/assets/continuation-plot.mjs";
+import { summary } from "../../docs/lab/assets/continuation-text.mjs";
+import { fileSettings, sourceFor } from "../../docs/lab/assets/models.mjs";
+
+const settings = { model: "scalar", parameter: "a", source: scalarExample, seed: 0,
+    lower: -.5, upper: .5, step: .012, limit: 50, hopf: 0, doubling: 0 };
+const model = validateRequest(settings);
+const rejected = (code, line) => error => error.code === code && error.line === line &&
+    typeof error.es === "string" && error.es !== error.message;
+assert.throws(() => validateRequest({ ...settings, model: ["hopf"] }), rejected("lesson"));
+assert.throws(() => validateRequest({ ...settings, upper: -.2 }), rejected("bounds"));
+for (const [invalid, code, line] of [
+    ["#include local.ode\n" + scalarExample, "external", 1],
+    ["# include local.ode\n" + scalarExample, "external", 1],
+    ["# a comment ending in \\\n" + scalarExample, "external", 1],
+    [scalarExample.replace("-.16", "1e-500"), "constant", 1],
+    [scalarExample.replace("^2", "^9"), "power", 2],
+    [scalarExample.replace("x-b", "q-b"), "expression", 2],
+    [scalarExample + "par c=0", "after_done", 5],
+    [scalarExample.replace("\n", "\r"), "source", undefined],
+]) assert.throws(() => importedModel(invalid, "scalar"), rejected(code, line));
+
+const measured = { branch: 1, point: -2, type: "", label: 0, parameter: -.16, periodic: 0, period: 0,
+    low: [-.3], high: [-.3], real: [.45], imag: [0], nativeStability: "stable", termination: "" };
+assert.equal(stability(measured), "stable");
+for (const change of [{ type: "MX" }, { nativeStability: "unknown" }, { nativeStability: "unstable" },
+    { real: [NaN] }, { imag: [NaN] }, { periodic: 1, real: [1] }]) {
+    assert.equal(stability({ ...measured, ...change }), "unknown");
+}
+assert.equal(stability({ ...measured, real: [1.000002] }), "marginal");
+const result = { settings, model, source: scalarExample, engineSha256: "a".repeat(64), initial: { X: -.25 },
+    equilibrium: { state: [-.3], real: [-.8], imag: [0], residual: 0 }, parameters: model.values,
+    numerics: { NMAX: settings.limit }, terminations: [{ action: "s", reason: "step_limit", points: 2 }],
+    points: [{ ...measured, point: -1, real: [NaN], imag: [NaN] },
+        { ...measured, type: "EP", label: 2, termination: "step_limit" }] };
+const view = { index: 0, variable: "X", branch: 1, orbitVariable: "X" };
+for (const choice of [undefined, view]) {
+    const record = analysis(result, choice);
+    const parsed = readAnalysis(JSON.stringify(record));
+    assert.deepEqual(parsed.settings, settings);
+    assert.equal(parsed.saved.version, choice ? 2 : 1);
+    verifyReplay(parsed.saved, analysis(result, parsed.saved.view));
+}
+const saved = analysis(result, view);
+assert.deepEqual(saved.selected.real, [null]);
+assert.equal(saved.endpoints.length, 1);
+for (const mutate of [
+    record => { record.selected.high[0] += .01; },
+    record => { record.endpoints[0].termination = "corrector_failure"; },
+    record => { record.equilibrium.real[0] = 0; },
+    record => { record.selected.real = [1]; },
+]) {
+    const altered = structuredClone(saved);
+    mutate(altered);
+    assert.throws(() => verifyReplay(altered, saved), rejected("mismatch"));
+}
+for (const change of [{ index: 5 }, { index: "0" }, { variable: "Y" }, { variable: "period" },
+    { orbitVariable: "Q" }, { branch: -1 }]) {
+    assert.throws(() => analysis(result, { ...view, ...change }), rejected("analysis"));
+}
+for (const reason of ["unknown", "corrector_failure", "cancelled", "numerical_failure", "new_reason"]) {
+    const partial = { ...result, terminations: [{ reason }] };
+    assert.match(summary(partial, false, saved), /^Partial result/);
+    assert.doesNotMatch(summary(partial, false, saved), /reproduced/);
+    assert.match(summary(partial, true, saved), /^Resultado parcial/);
+}
+assert.match(summary({ ...result, points: [{ ...measured, type: "MX" }] }, true), /^Resultado parcial/);
+
+const ode = { model: "custom", source: "x'=-x\n@ total=+2,dt=.01,meth=cvode\ndone\n" };
+assert.deepEqual(fileSettings(ode), { total: "2", dt: "0.01", method: "cvode" });
+const discrete = { model: "custom", source: "x(t+1)=1-x\n@ total=30,meth=discrete,dt=1\ndone\n" };
+assert.deepEqual(fileSettings(discrete), { iterations: "30" });
+for (const input of [ode, discrete]) {
+    const normalized = sourceFor({ ...input, ...fileSettings(input) });
+    const reopened = { ...input, source: normalized };
+    assert.equal(sourceFor({ ...reopened, ...fileSettings(reopened) }), normalized);
+}
+assert.throws(() => fileSettings({ ...ode, source: ode.source.replace("dt=.01", "dt=.01,dt=.02") }),
+    rejected("duplicate", 2));
+assert.throws(() => fileSettings({ ...ode, source: ode.source.replace("dt=.01", "dt=.0001") }),
+    rejected("steps"));
+assert.throws(() => fileSettings({ ...discrete, source: discrete.source.replace("dt=1", "dt=2") }),
+    rejected("map_step"));
+assert.throws(() => sourceFor({ ...ode, ...fileSettings(ode), source: "#\n".repeat(157) + "x'=-x\ndone\n" }),
+    rejected("export_size"));
+console.log("Passed local model, localized diagnostic, uncertainty, endpoint and replay contracts.");

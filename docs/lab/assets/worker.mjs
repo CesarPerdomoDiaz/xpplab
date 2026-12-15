@@ -1,15 +1,20 @@
+import { problem, failure } from "./diagnostics.mjs";
 import makeEngine from "./lab_engine.mjs";
 import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
-    let diagnostics = null;
+    let diagnostics = null, operation = "load";
     try {
         const source = sourceFor(data);
-        if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw Error("The model is too large.");
+        if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw problem("size", "The model is too large.",
+            "El modelo es demasiado grande.");
         const wasm = await makeEngine({ print: () => {}, printErr: () => {} });
         wasm.FS.writeFile("/model.ode", source);
         function checked(value, context = "") {
-            if (value < 0) throw Error(context + (wasm.ccall("xppe_error", "string", [], []) || "The engine stopped."));
+            if (value < 0) {
+                const error = Error(context + (wasm.ccall("xppe_error", "string", [], []) || "The engine stopped."));
+                throw Object.assign(error, { code: operation });
+            }
             return value;
         }
         checked(wasm.ccall("xppe_load", "number", ["string", "number", "number"], ["/model.ode", 0, 0]));
@@ -18,7 +23,8 @@ self.onmessage = async ({ data }) => {
             wasm.ccall("xppe_name", "string", ["number", "number"], [kind, i]));
         if (wasm._xppe_count(0) < 1 || wasm._xppe_count(0) > MAX_STATES ||
             wasm._xppe_count(1) > 32 || wasm._xppe_count(2) > MAX_COLUMNS) {
-            throw Error("Use at most 8 states, 32 parameters and 16 model output columns.");
+            throw problem("dimension", "Use at most 8 states, 32 parameters and 16 model output columns.",
+            "Usa como máximo 8 estados, 32 parámetros y 16 columnas de salida del modelo.");
         }
         const states = list(0), names = list(2);
         const values = data.model === "custom" ? readValues(wasm, checked, states, list(1)) : null;
@@ -26,6 +32,7 @@ self.onmessage = async ({ data }) => {
             self.postMessage({ values });
             return;
         }
+        operation = "integration";
         const runCode = wasm._xppe_run();
         const info = wasm.ccall("xppe_run_diagnostics", "string", ["number"], [0]);
         diagnostics = info ? JSON.parse(info) : null;
@@ -34,18 +41,27 @@ self.onmessage = async ({ data }) => {
         const mapStop = !intentional && isMapModel(data.model, data.source) && count !== Number(data.iterations) + 1
             ? `The map stopped after ${Math.max(0, count - 1)} of ${data.iterations} iterations.` : "";
         checked(runCode, mapStop ? mapStop + " " : "");
-        if (mapStop) throw Error(mapStop);
-        if (intentional && !count) throw Error(diagnostics.status === "event"
-            ? `Global event ${diagnostics.event} stopped the integration before a sample was saved.`
-            : "The requested section was reached before a sample was saved.");
-        if (count < (intentional ? 1 : 2) || count > MAX_STEPS + 1) throw Error("The engine returned an unexpected number of samples.");
+        if (mapStop) throw problem("map_stop", mapStop,
+            `El mapa se detuvo tras ${Math.max(0, count - 1)} de ${data.iterations} iteraciones.`);
+        if (intentional && !count) {
+            if (diagnostics.status === "event") throw problem("event",
+                `Global event ${diagnostics.event} stopped the integration before a sample was saved.`,
+                `El evento global ${diagnostics.event} detuvo la integración antes de guardar una muestra.`);
+            throw problem("section", "The requested section was reached before a sample was saved.",
+                "Se alcanzó la sección solicitada antes de guardar una muestra.");
+        }
+        if (count < (intentional ? 1 : 2) || count > MAX_STEPS + 1) throw problem("count", "The engine returned an unexpected number of samples.",
+            "El motor devolvió un número de muestras inesperado.");
         const dest = wasm._malloc(count * 8);
-        if (!dest) throw Error("The browser engine ran out of memory.");
+        if (!dest) throw problem("memory", "The browser engine ran out of memory.",
+            "El motor del navegador se quedó sin memoria.");
         try {
             const columns = names.map((_, col) => {
-                if (checked(wasm._xppe_column(col, dest, count)) !== count) throw Error("The trajectory is incomplete.");
+                if (checked(wasm._xppe_column(col, dest, count)) !== count) throw problem("trajectory", "The trajectory is incomplete.",
+            "La trayectoria está incompleta.");
                 const values = wasm.HEAPF64.slice(dest / 8, dest / 8 + count);
-                if (!values.every(Number.isFinite)) throw Error("The trajectory has non-finite values.");
+                if (!values.every(Number.isFinite)) throw problem("nonfinite", "The trajectory has non-finite values.",
+            "La trayectoria contiene valores no finitos. Revisa las ecuaciones y el paso de tiempo.");
                 return values;
             });
             let mapCurve;
@@ -63,13 +79,14 @@ self.onmessage = async ({ data }) => {
             wasm._free(dest);
         }
     } catch (error) {
-        self.postMessage({ error: error.message || String(error), diagnostics });
+        self.postMessage({ ...failure(error), diagnostics });
     }
 };
 
 function readValues(wasm, checked, states, parameters) {
     const dest = wasm._malloc(8);
-    if (!dest) throw Error("The browser engine ran out of memory.");
+    if (!dest) throw problem("memory", "The browser engine ran out of memory.",
+            "El motor del navegador se quedó sin memoria.");
     try {
         const value = name => {
             checked(wasm.ccall("xppe_get", "number", ["string", "number"], [name, dest]));

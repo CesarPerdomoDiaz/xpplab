@@ -158,7 +158,25 @@ the doubled orbit, and results from both real browser workers.
 
 ## Bifurcation laboratory
 
-The [experimental bifurcation laboratory](../lab/continuation.md) runs
+The [English](../lab/continuation.md) and [Spanish](../learn/es/bifurcaciones.md)
+pages share one form template, one set of request bounds and one worker.
+The language link carries a public lesson name. Model text, edited values
+and results stay out of the URL and browser storage. Save an analysis to
+transfer those values. Static instructions and the physical forest model
+remain available without scripts.
+
+Three checks govern the interface.
+
+- A click or tap on either extremum selects a computed sample. Keyboard
+  selection must reach the same values. Changing the view must not call AUTO.
+- A failed file read, cancelled worker or rejected replay leaves the last
+  verified diagram and its exports intact. Marks of nonconvergence (MX)
+  carry no measured stability. Partial runs must say why they stopped.
+- Loading an analysis in the other language checks the same engine, model,
+  settings and physical restart points. The CSV headers, numbers and
+  stability keys stay independent of the language.
+
+The experimental bifurcation laboratory runs
 one-parameter continuation for five embedded smooth autonomous ODEs. Its
 point budget applies independently to each branch. The fold lesson offers
 two initial steps. The model supplies the mesh and tolerances. The UI
@@ -180,18 +198,29 @@ and planar polynomial models through a restricted declaration reader. It checks
 the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
 
-The point selector provides the diagram values, extrema and spectra using
-the keyboard. The stability labels use the measured spectrum. At the
-starting equilibrium the independent Newton solve
-supplies the Jacobian eigenvalues and stability. AUTO's remaining steady
-spectra store $\exp(\lambda)$, while periodic spectra are Floquet
-multipliers. A measured bifurcation marker is displayed as marginal.
-A restart with no measured spectrum is unknown for both equilibrium and
-periodic branches. A measured equilibrium mode or transverse cycle mode
-within $10^{-5}$ of unit modulus is displayed as marginal when no other
-mode is clearly unstable. The cycle classification excludes the neutral
-phase multiplier. Download the raw spectra
-and inspect neighboring samples when a classification is sensitive.
+Use the point selector or step through the visible samples with the previous
+and next buttons. Click or tap near a plotted sample to select it. All three
+methods show the same extrema and spectra without rerunning the solver.
+
+The diagram CSV keeps the signed AUTO point number, the API 32
+`native_stability` flag and each endpoint's `termination` code. A separate
+`stability` column applies the browser's spectral checks. At the starting
+equilibrium an independent Newton solve can supply the Jacobian eigenvalues
+when the coordinates agree. AUTO's remaining steady spectra store
+$\exp(\lambda)$, while periodic spectra are Floquet multipliers.
+
+- An MX row or an unmeasured restart is unknown. A conflict between a
+  decisive spectrum and AUTO's flag also yields unknown.
+- For a cycle, one multiplier must be within $10^{-4}$ of 1. The test
+  removes the closest such multiplier to account for the phase shift.
+  Without a remaining transverse mode the result is unknown.
+- A measured bifurcation marker is marginal. For ordinary samples, a
+  mode within $10^{-5}$ of unit modulus is marginal when no other mode
+  is clearly unstable.
+
+Inspect the raw spectra and adjacent samples when the classification is
+sensitive. A run can stop before writing a terminal point. Its overall
+termination reason appears in the run summary and saved analysis.
 
 ### Imported planar equilibria and radial Hopf orbits
 
@@ -249,15 +278,23 @@ at the fold. Then vary `b` at fixed `a` and inspect the translation of the
 lower branch. Try a different initial guess to start on the upper branch.
 
 **Save replayable analysis** records the source, initial state, parameter
-values, effective AUTO numerics, ordered restart points and SHA-256 digest
-of the WebAssembly binary that ran. **Reopen saved analysis** computes the
-diagram again and checks those fields before displaying it. To reproduce it
-with native XPPAUT, save the model and the Python workflow in one directory
-and run the script with XPP Lab installed.
+values, effective AUTO numerics, ordered restarts, stop reasons and SHA-256
+digest of the WebAssembly binary that ran. Version 2 also records the solved
+equilibrium, selected solution and endpoints with their spectra, branch
+filter and axes. **Reopen saved analysis** computes the diagram again and
+checks those fields before displaying it. Numeric checkpoints allow a
+difference of $10^{-10}\max(1, |x|)$ for a recomputed value $x$.
+Version 1 files retain their original checks. Both formats require the
+same engine digest. Download the CSV files separately to archive every
+sample and the selected periodic orbit.
 
-The public-interface acceptance suite runs all five lessons and the imported fold in Chrome and
-Firefox and checks the exported numeric data, positive and negative controls,
-bounded requests, cancellation and keyboard operation. A native Python
+To reproduce the calculation with native XPPAUT, save the model and
+Python workflow in one directory and run the script with XPP Lab installed.
+
+The public-interface acceptance suite runs all five lessons and imported
+scalar and planar models in Chrome and Firefox. It checks numeric exports,
+bounded requests, rejected files, cancellation, keyboard and pointer
+selection, and English–Spanish replay in both directions. A native Python
 replay compares physical event locations and branch periods across both
 browsers. Each Pages deployment repeats the UI suite against the served
 development URL. Run the same suite against a

@@ -17,6 +17,7 @@
       <textarea id="lab-model-source" name="source" rows="10" maxlength="16384" spellcheck="false" aria-describedby="lab-local-policy"></textarea>
       <p id="lab-local-policy">{{ 'Usa un modelo autocontenido. Los controles fijan el tiempo de integración o el número de iteraciones del mapa tanto en la simulación como en el archivo exportado.' if es else 'Use a self-contained model. The controls below set the integration time or number of map iterations for the run and the exported source.' }}</p>
       <button type="button" name="inspect" class="md-button">{{ 'Inspeccionar modelo' if es else 'Inspect model' }}</button>
+      <button type="button" name="restore" class="md-button">{{ 'Aplicar ajustes del archivo' if es else 'Apply file settings' }}</button>
       <dl data-model-values hidden></dl>
     </div>
     <div class="lab-fields" data-model-inputs></div>
@@ -36,6 +37,7 @@
     </div>
   </form>
   <p role="status" data-status aria-live="polite">{{ 'Elige un modelo y pulsa Simular.' if es else 'Choose a model and run it.' }}</p>
+  <details data-engine-log hidden><summary>{{ 'Diagnóstico original de XPPAUT' if es else 'Original XPPAUT diagnostic' }}</summary><pre lang="en"></pre></details>
   <div class="lab-plots" data-plots hidden>
     <figure><figcaption>{{ 'Serie temporal' if es else 'Time series' }}<span id="lab-series" data-series></span></figcaption>
       <div class="lab-axes" data-series-controls>

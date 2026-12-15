@@ -100,7 +100,16 @@ export async function checkBilingualContinuation({
     assert.equal(filtered.view.branch, radialBranches.at(-1).branch);
     assert.equal(filtered.view.orbitVariable, "Y");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-    await panel.screenshot({ path: path.join(output, name + "-es-planar.png") });
+    // The true period here is constant. Do not autoscale roundoff into
+    // an apparent jump with every tick bearing the same label.
+    const ticks = await diagram.locator("text[text-anchor=end]").allTextContents();
+    assert.ok(ticks.length >= 3);
+    assert.equal(new Set(ticks).size, ticks.length);
+    assert.match(await status.textContent(), /equilibrios .*órbitas periódicas/);
+    await panel.screenshot({
+        path: path.join(output, name + "-es-planar.png"),
+        style: ".md-header, .md-tabs, .md-top { visibility: hidden !important }",
+    });
 
     await page.addScriptTag({ content: axe });
     await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });

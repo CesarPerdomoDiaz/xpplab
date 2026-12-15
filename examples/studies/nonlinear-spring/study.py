@@ -31,12 +31,44 @@ def exact(amplitude, times, alpha, beta):
     return amplitude * ellipj(np.sqrt(omega2) * times, parameter)[1]
 
 
+def check_tangents(amplitudes, coefficients, estimate):
+    """Compare every fitted tangent to central differences of the exact solution."""
+    widths = np.array(estimate.identifiability["parameter_widths"])
+    weighted = estimate.weighted_jacobian * widths
+    scale = np.linalg.norm(weighted, ord=2)
+    if not scale:
+        raise RuntimeError("The engine returned an all-zero tangent matrix")
+
+    def reference(values):
+        return np.concatenate([exact(a, TIMES, *values) for a in amplitudes])
+
+    steps = [1e-4, 1e-5]
+    checks = []
+    previous = None
+    for step in steps:
+        # Derivative in interval-scaled coordinates. Dividing by 2*step
+        # rather than 2*step*width incorporates column scaling directly.
+        columns = [(reference(coefficients + delta) - reference(coefficients - delta)) / (2 * step)
+                   for delta in np.diag(step * widths)]
+        matrix = np.column_stack(columns)
+        change = None if previous is None else float(np.linalg.norm(matrix - previous, ord=2) / scale)
+        checks.append({
+            "step_fraction_of_width": step,
+            "relative_operator_error": float(np.linalg.norm(matrix - weighted, ord=2) / scale),
+            "relative_reference_change": change,
+            "reference_singular_values": np.linalg.svd(matrix, compute_uv=False).tolist(),
+        })
+        previous = matrix
+    return checks
+
+
 def prediction(model, amplitudes, coefficients, dt):
     result = []
     for amplitude in amplitudes:
         run = model.run(alpha=coefficients[0], beta=coefficients[1], x=amplitude,
                         v=0, dt=dt, total=TIMES[-1])
-        if (len(run.t) < 2 or not np.all(np.diff(run.t) > 0) or
+        if (not run.diagnostics or run.diagnostics["status"] != "completed"
+                or len(run.t) < 2 or not np.all(np.diff(run.t) > 0) or
                 abs(run.t[0]) > 1e-6 or abs(run.t[-1] - TIMES[-1]) > 1e-6 or
                 not np.all(np.isfinite(run["X"]))):
             raise RuntimeError("The simulation did not cover the observation interval")
@@ -123,6 +155,8 @@ def study(output, noise_std, seed):
                      "validation_amplitude_m": AMPLITUDES[2], "measured_variable": "X",
                      "objective": "unweighted displacement least squares",
                      "jacobian": "forward variational equations with fixed initial states"},
+        "interval_scaled_identifiability": estimate.identifiability,
+        "independent_tangent_check": check_tangents(amplitudes, np.asarray(best), estimate),
         "fits": estimate.attempts, "parameter_correlation": (
             estimate.correlation.tolist() if estimate.correlation is not None else None),
         "best_coefficients": best, "relative_parameter_singular_values": singular,

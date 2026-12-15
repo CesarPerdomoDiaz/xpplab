@@ -82,6 +82,17 @@ the same files with [MCP](../agents.md#explore-two-parameters).
 
 ::: xpplab.basins.BasinStudy
 
+## Parameter estimation
+
+[Bounded least squares and local conditioning](analysis.md#fitting-a-model-to-data)
+require SciPy for optimization.
+
+::: xpplab.identification.Observation
+
+::: xpplab.identification.estimate_parameters
+
+::: xpplab.identification.Estimate
+
 ## Equilibria
 
 ::: xpplab.Equilibrium

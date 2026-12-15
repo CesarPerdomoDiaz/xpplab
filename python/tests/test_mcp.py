@@ -46,7 +46,7 @@ done
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "ensemble", "equilibria", "find_equilibria", "sweep", "continuation", "spectrum", "lyapunov",
          "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
-         "phase_model", "phase_locks", "fit", "bvp", "linearize",
+         "phase_model", "phase_locks", "fit", "estimate_parameters", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
          "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid", "grid_study",
          "equilibrium_basins", "basin_study", "app_status", "app_command", "app_run"}

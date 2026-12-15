@@ -1731,6 +1731,27 @@ class Session:
         return out
 
     @_guarded
+    def estimate_parameters(self, model: str, observations: list[dict], bounds: dict,
+                            starts: list[dict], settings: dict | None = None,
+                            held_out: list[dict] | None = None, loss: str = "linear",
+                            f_scale: float = 1., perturbation: float = 0.) -> dict:
+        """Fit smooth forward RK4 records with optional SciPy and inspect local rank."""
+        from ._estimate import publish
+
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                if isinstance(model, str) and "\n" in model:
+                    path = Path(folder) / "model.ode"
+                    path.write_bytes(model.encode("utf-8"))
+                else:
+                    path, _ = self._resolve(model)
+                return publish(self.workdir, path, observations, [] if held_out is None else held_out,
+                               bounds=bounds, starts=starts, settings={} if settings is None else settings,
+                               loss=loss, f_scale=f_scale, perturbation=perturbation)
+        except (ImportError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
+            raise ToolError(str(err)) from None
+
+    @_guarded
     def bvp(self, model: str, values: dict | None = None,
             parameter_set: str | None = None, backend: str = "c") -> dict:
         """Solve the model's boundary-value problem (shooting)."""

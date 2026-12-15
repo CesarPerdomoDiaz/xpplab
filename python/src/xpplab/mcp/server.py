@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 try:  # mcp >= 2
     from mcp.server.mcpserver import Image, MCPServer as _Server
@@ -57,6 +57,15 @@ and plot_bifurcation. Check stable branches against simulation with sweep.
 """
 
 # -- argument types (their descriptions become the tools' JSON schemas) -------
+
+class _ObservationRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    times: List[float] = Field(description="Strictly increasing physical times.")
+    values: Dict[str, List[float]] = Field(description="Measured state series, one value per time.")
+    initial: Dict[str, float] = Field(default_factory=dict, description="Known initial states at t0.")
+    sigma: Dict[str, Union[float, List[float]]] = Field(
+        default_factory=dict, description="Positive standard deviations per state or per measurement.")
+
 
 ModelArg = Annotated[str, Field(description=(
     "A path to an .ode file (relative to the server's folder), the name of an "
@@ -631,6 +640,34 @@ def create_server(session: Optional[Session] = None):
                     fit_parameters=fit_parameters, columns=columns,
                     values=values, parameter_set=parameter_set,
                     tolerance=tolerance, max_iterations=max_iterations)
+
+    @tool
+    def estimate_parameters(
+            model: ModelArg,
+            observations: Annotated[List[_ObservationRecord], Field(
+                description="Training records with times and state values, optional initial and sigma.")],
+            bounds: Annotated[Dict[str, List[float]], Field(
+                description="Fitted parameter names mapped to finite increasing [lower, upper] pairs.")],
+            starts: Annotated[List[Dict[str, float]], Field(
+                description="Initial guesses with one value for each fitted parameter.")],
+            settings: Annotated[Optional[Dict[str, Union[float, str]]], Field(
+                description="Forward RK4 options, e.g. dt, nout and total.")] = None,
+            held_out: Annotated[Optional[List[_ObservationRecord]], Field(
+                description="Independent records evaluated only after choosing the fit.")] = None,
+            loss: Annotated[Literal["linear", "huber", "soft_l1"], Field(
+                description="Least-squares or robust objective.")] = "linear",
+            f_scale: Annotated[float, Field(gt=0, description="Positive standardized loss scale.")] = 1.,
+            perturbation: Annotated[float, Field(ge=0, description=(
+                "Additional relative Jacobian uncertainty for local rank reporting only."))] = 0.,
+    ) -> str:
+        """Fit a self-contained smooth RK4 model with optional SciPy. Returns
+        all starts, local ranks with a storage precision check, validation errors,
+        CSV predictions, a portable JSON record and Python replay. A full local
+        rank cannot establish uniqueness. Use fit for XPPAUT Levenberg-Marquardt."""
+        return call("estimate_parameters", model=model, observations=[r.model_dump() for r in observations],
+                    bounds=bounds, starts=starts, settings=settings,
+                    held_out=[r.model_dump() for r in (held_out or [])],
+                    loss=loss, f_scale=f_scale, perturbation=perturbation)
 
     @tool
     def bvp(model: ModelArg, values: Values = None,

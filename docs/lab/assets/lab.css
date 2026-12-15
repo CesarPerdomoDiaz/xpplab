@@ -42,11 +42,13 @@
   background: var(--md-default-bg-color);
 }
 #xpplab-browser .lab-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#xpplab-browser .field-steps .md-button,
 #xpplab-browser .lab-actions .md-button:not(.md-button--primary) {
   color: var(--md-typeset-a-color);
   background: var(--md-default-bg-color);
   border-color: currentColor;
 }
+#xpplab-browser .field-steps .md-button:hover,
 #xpplab-browser .lab-actions .md-button:not(.md-button--primary):hover {
   border-color: var(--md-accent-fg-color);
 }
@@ -77,3 +79,48 @@
 [data-web-plot] .web-diagonal { stroke-dasharray: 4 3; }
 [data-web-plot] .web-steps { stroke: var(--md-typeset-a-color); stroke-width: 2; }
 [data-web-plot] .web-return { fill: var(--md-typeset-a-color); }
+
+#xpplab-browser canvas.field-active {
+  aspect-ratio: 1;
+  max-height: 24rem;
+  height: auto;
+  cursor: crosshair;
+}
+#xpplab-browser .phase-field { text-align: left; font-size: 0.83em; }
+#xpplab-browser .phase-field label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#xpplab-browser .phase-field input[type=checkbox] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--md-primary-fg-color);
+}
+#xpplab-browser .phase-field p { margin: 0.5rem 0; }
+#xpplab-browser .field-probe {
+  display: grid;
+  padding: 0.4rem 0.55rem;
+  background: var(--md-code-bg-color);
+  border-left: 3px solid var(--md-typeset-a-color);
+  border-radius: 0.15rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#xpplab-browser .field-steps {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+#xpplab-browser .field-steps .md-button {
+  flex: 1;
+  padding: 0;
+  min-height: 2.1rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+#xpplab-browser .phase-field .lab-actions button { padding: 0.35rem 0.55rem; }

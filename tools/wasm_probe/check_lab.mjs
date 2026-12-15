@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkPhaseField } from "./check_phase_field.mjs";
 import { checkSimulationReplay } from "./check_simulation_replay.mjs";
 import { checkAxisImport } from "./check_axis_import.mjs";
 import { checkWilsonCowan } from "./check_wilson_cowan.mjs";
@@ -50,6 +51,8 @@ for (const [name, engine, options, viewport] of [
         // Give both tabs the same viewport and download settings.
         const context = await browser.newContext({ viewport, acceptDownloads: true });
         context.setDefaultTimeout(12000);
+        if (scope !== "cobweb") await checkPhaseField(context, url, artifacts, name, downloadText, setPalette, axe);
+        if (scope === "field") continue;
         const page = await context.newPage();
         await checkCobweb(page, url, artifacts, name, downloadText);
         if (scope === "cobweb") continue;

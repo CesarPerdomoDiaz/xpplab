@@ -62,12 +62,32 @@ def compare_original(artifacts, browser, name, original, expected_rows):
     print(f"{prefix.name} matched the original and reopened model at all {expected_rows} rows")
 
 
+def compare_phase_fields(artifacts, browser):
+    """Use the downloaded parameters, model order and unreduced grid."""
+    for name in ("harmonic", "pendulum", "hoop", "clock", "wilson_cowan"):
+        prefix = artifacts / f"{browser}-field-{name}"
+        with prefix.with_suffix(".csv").open(newline="", encoding="utf-8") as file:
+            table = csv.reader(file)
+            header = next(table)
+            grid = np.array(list(table), dtype=float)
+        assert grid.shape == (289, 4)
+        assert np.isfinite(grid).all()
+        with xpplab.load(prefix.with_suffix(".ode")) as model:
+            x, y = model.variables
+            assert header == [x, y, f"d{x}_dt", f"d{y}_dt"]
+            native = np.array([model.rhs(point) for point in grid[:, :2]])
+        # Allow only a few last-place differences in native and WASM libm.
+        np.testing.assert_allclose(grid[:, 2:], native, rtol=2e-15, atol=2e-15)
+        print(f"{prefix.name} matched 289 native RHS evaluations")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     lesson = Path(__file__).resolve().parents[2] / "docs" / "learn" / "files"
     for browser in ("chrome", "firefox"):
+        compare_phase_fields(args.artifacts, browser)
         compare_original(args.artifacts, browser, "wilson-cowan", lesson / "wilson-cowan-browser.ode", 6401)
         compare_original(args.artifacts, browser, "axes-pendulum-builder", lesson / "pendulum-builder.ode", 361)
         for label, rows in (("oscillator", 5001), ("brusselator", 6001), ("fitzhugh_nagumo", 4001),

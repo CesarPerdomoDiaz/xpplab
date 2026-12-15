@@ -109,6 +109,51 @@ same-origin URLs. Deployment runs on the public repository's main branch.
 Pull requests can run the build and acceptance tests with read-only
 repository permissions.
 
+## Direction fields for planar lessons
+
+The [English](../lab/index.md?lesson=direction-field) and
+[Spanish](../learn/es/laboratorio.md?lesson=direction-field) exercises
+use the same XPPAUT worker and saved trajectory. Each run of a reviewed
+autonomous, two-state preset also evaluates `xppe_rhs` at $t=0$ on a
+$17 \times 17$ grid. A failure at any point withholds the entire field.
+The completed trajectory remains available. Maps, local sources and
+projections of higher-dimensional systems do not acquire a planar field.
+
+The default square is $[-2,2]^2$ for the harmonic oscillator and radial
+clock, $[-\pi,\pi]^2$ for the pendulum and rotating hoop, and $[0,1]^2$
+for Wilson–Cowan. When the trajectory exceeds this square, the half-width
+expands to 1.05 times the largest absolute displacement of any saved
+state coordinate from the center. The grid CSV keeps both coordinates
+and both unscaled derivatives in model order, including points omitted
+from a narrow display. Switching axes swaps both the displayed coordinates
+and the components of each vector. The worker does not reintegrate.
+
+Arrows use equal physical axis scales and equal screen lengths. They
+indicate the local direction of motion. A circle replaces an arrow when
+both absolute derivatives are at most $10^{-10}\max(1,M)$, where $M$
+is the largest absolute component sampled on the grid. The readout
+distinguishes a computed zero from a small derivative. A separate cue
+identifies identical saved states or a maximum peak-to-peak span below
+$10^{-6}$ of the grid width. These are display safeguards. They cannot
+certify an equilibrium or stability, or resolve motion between samples.
+
+`check_phase_field.mjs` compares every component against direct equations,
+including a double-angle identity for the hoop and an exponential
+sigmoid for Wilson–Cowan. It checks all five fields in English and
+Spanish in Chrome and Firefox, tests the painted arrow direction after
+an axis swap, checks keyboard and touch, and audits accessibility in both
+palettes. The classroom sequence transfers $(0,1)$, sets $\omega=2$ and
+compares all 401 trajectory samples with the exact oscillator solution.
+`compare_map_exports.py` reopens each downloaded model and evaluates
+all 289 coordinates with native XPPAUT.
+
+In the local Windows qualification, the largest component discrepancy
+among 1,445 vectors per browser was $3.56\times10^{-15}$ or less
+against the independent formulas and $4.45\times10^{-16}$ or less
+against native XPPAUT. The latter maximum occurred for the rotating
+hoop. Both harmonic and radial clock fields matched the native values
+exactly. These observations apply to the tested grids and parameters.
+
 ## Replaying a downloadable desktop model
 
 `Apply file settings` validates the entire file before changing the

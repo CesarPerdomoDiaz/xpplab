@@ -2,6 +2,7 @@ import { problem } from "./diagnostics.mjs";
 
 export const MODELS = {
     harmonic: {
+        phaseBounds: [-2, 2],
         title: "Harmonic oscillator", states: { X: 1, Y: 0 }, parameters: { omega: [1, 0.1, 10] },
         equations: ["x'=y", "y'=-omega^2*x"],
     },
@@ -11,10 +12,12 @@ export const MODELS = {
         equations: ["x'=rate*x*(1-x/carrying)"],
     },
     pendulum: {
+        phaseBounds: [-Math.PI, Math.PI],
         title: "Nonlinear pendulum", states: { Theta: 1.5, V: 0 }, parameters: { damping: [0.1, 0, 5] },
         equations: ["theta'=v", "v'=-sin(theta)-damping*v"],
     },
     hoop: {
+        phaseBounds: [-Math.PI, Math.PI],
         title: "Bead on a rotating hoop", states: { TH: 0.1, V: 0 },
         parameters: { spin: [2, 0, 4], drag: [0.8, 0, 3] },
         equations: ["th'=v", "v'=sin(th)*(spin*cos(th)-1)-drag*v"],
@@ -29,10 +32,12 @@ export const MODELS = {
         equations: ["x(t+1)=r*x*(1-x)"],
     },
     clock: {
+        phaseBounds: [-2, 2],
         title: "Radial clock", states: { X: 0.5, Y: 0 }, parameters: { rate: [1, 0.1, 5] },
         equations: ["x'=rate*x*(1-x^2-y^2)-y", "y'=rate*y*(1-x^2-y^2)+x"],
     },
     wilson_cowan: {
+        phaseBounds: [0, 1],
         title: "Wilson-Cowan population rhythms", states: { U: 0.27, V: 0.25 },
         parameters: { drive: [0.08, -1, 1], bias: [0, -1, 1] },
         // Inline the sigmoid so the downloaded model also fits the local file profile.
@@ -55,6 +60,33 @@ export const MODELS = {
             `${u}'=r*${u}*(1-${u}/k)-${u}*${u}/(1+${u}*${u})`),
     },
 };
+
+// Only reviewed autonomous planar presets have phaseBounds. A planar projection
+// or a local model might have hidden state, explicit time or a map recurrence.
+// Rows are in model order, with the first state varying fastest.
+export function samplePhaseField(model, columns, rhs) {
+    const bounds = MODELS[model]?.phaseBounds;
+    if (!bounds) return null;
+    if (columns.length !== 3) throw Error("Unexpected phase coordinates.");
+    const center = (bounds[0] + bounds[1]) / 2;
+    let radius = bounds[1] - center, extent = 0, excursion = 0;
+    for (const column of columns.slice(1)) {
+        const lo = Math.min(...column), hi = Math.max(...column);
+        extent = Math.max(extent, center - lo, hi - center);
+        excursion = Math.max(excursion, hi - lo);
+    }
+    if (extent > radius) radius = 1.05 * extent;
+    const coordinates = Array.from({ length: 17 }, (_, i) => center + (i - 8) * radius / 8);
+    const vectors = [];
+    let scale = 1;
+    for (const y of coordinates) for (const x of coordinates) {
+        const [u, v] = rhs(x, y);
+        if (!Number.isFinite(u) || !Number.isFinite(v)) throw Error("Non-finite derivative.");
+        scale = Math.max(scale, Math.abs(u), Math.abs(v));
+        vectors.push([u, v]);
+    }
+    return { coordinates, vectors, threshold: 1e-10 * scale, relativeSpan: excursion / (2 * radius) };
+}
 
 export const MAX_STEPS = 8000;
 export const MAX_SOURCE_BYTES = 16 * 1024;

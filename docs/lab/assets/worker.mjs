@@ -1,6 +1,6 @@
 import { problem, failure } from "./diagnostics.mjs";
 import makeEngine from "./lab_engine.mjs";
-import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, sourceFor } from "./models.mjs";
+import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, samplePhaseField, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
     let diagnostics = null, operation = "load";
@@ -52,7 +52,8 @@ self.onmessage = async ({ data }) => {
         }
         if (count < (intentional ? 1 : 2) || count > MAX_STEPS + 1) throw problem("count", "The engine returned an unexpected number of samples.",
             "El motor devolvió un número de muestras inesperado.");
-        const dest = wasm._malloc(count * 8);
+        // Planar RHS work needs two inputs followed by two outputs, even on a short run.
+        const dest = wasm._malloc(Math.max(count, 4) * 8);
         if (!dest) throw problem("memory", "The browser engine ran out of memory.",
             "El motor del navegador se quedó sin memoria.");
         try {
@@ -74,7 +75,19 @@ self.onmessage = async ({ data }) => {
                     return [i / 128, wasm.HEAPF64[dest / 8 + 1]];
                 });
             }
-            self.postMessage({ columns, names, states, values, mapCurve, diagnostics }, columns.map(column => column.buffer));
+            let phaseField;
+            try {
+                phaseField = samplePhaseField(data.model, columns, (x, y) => {
+                    wasm.HEAPF64.set([x, y], dest / 8);
+                    checked(wasm._xppe_rhs(0, dest, dest + 16));
+                    return [wasm.HEAPF64[dest / 8 + 2], wasm.HEAPF64[dest / 8 + 3]];
+                });
+            } catch {
+                // Refuse the entire overlay but preserve the completed integration.
+                phaseField = { failed: true };
+            }
+            self.postMessage({ columns, names, states, values, mapCurve, diagnostics, phaseField },
+                columns.map(column => column.buffer));
         } finally {
             wasm._free(dest);
         }

@@ -34,6 +34,26 @@ step to $(x_n,x_{n+1})$ followed by a horizontal step to the diagonal.
 Set the first iteration and the number of steps to inspect early or late
 behavior. [One-dimensional maps laboratory](../learn/cobweb.md)
 
+## Read a direction field
+
+[Open the harmonic oscillator with its field](index.md?lesson=direction-field).
+The equations are $X'=Y$ and $Y'=-\omega^2 X$. With $\omega=1$, the
+arrows at $(1,0)$ and $(0,1)$ should point down and right. Tap the
+portrait to check the derivatives. You can also focus the plot and press
+**Home**, then press **Right** or **Up** four times.
+
+1. Select $(0,1)$, choose **Use as start** and set `omega` to 2.
+2. Run the model. The quantity $\omega^2 X^2+Y^2$ is constant because
+   the two terms in its derivative cancel. Predict the largest $|X|$
+   and $|Y|$ and check the trajectory. You should find $1/2$ and $1$.
+3. Compare the derivatives at $(0,1)$ and $(1,0)$. Their magnitudes are
+   now 1 and 4. Arrows have equal length so you can read the direction.
+   Use **Field CSV** for all 289 sampled velocities in model order.
+
+You can also turn on **Show direction field** for the pendulum, rotating
+hoop, radial clock and Wilson–Cowan models. Choose distinct axes.
+A small derivative at one grid point cannot establish stability.
+
 ## Open your own model
 
 Choose **Local .ode file or source** and open a UTF-8 `.ode` file or paste source.

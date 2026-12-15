@@ -11,6 +11,7 @@ modelos del canal. Empieza por el [atractor de Lorenz](lorenz.md).
 | --- | --- | --- |
 | [Tu primera simulación](primera-simulacion.md) | Crecimiento logístico | ¿Cómo cambia la trayectoria al variar la población inicial? |
 | [Construye tu primer modelo](primer-modelo.md) | Ecuación logística | ¿Cómo se compara la solución numérica con la exacta? |
+| [Campo de direcciones](laboratorio.md?lesson=direction-field) | Oscilador armónico | ¿Cómo cambia la amplitud al duplicar la frecuencia angular? |
 | [Mapas y diagramas de telaraña](mapas.md) | Mapa logístico | ¿Cuándo aparece un ciclo de periodo dos? |
 | [Laboratorio de bifurcaciones](bifurcaciones.md?lesson=planar) | Oscilador radial | ¿Qué ocurre al cruzar el punto de Hopf? |
 | [Neurociencia](neurociencia.md) | Membrana pasiva, neurona theta y FitzHugh–Nagumo | ¿Por qué una neurona empieza a disparar? |

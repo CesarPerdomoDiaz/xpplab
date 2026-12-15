@@ -1,6 +1,7 @@
 import { clearReport, problem, report } from "./diagnostics.mjs";
 import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource } from "./models.mjs";
 import { cobweb } from "./cobweb.mjs";
+import { bindPhaseField } from "./phase-field.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
@@ -18,6 +19,17 @@ let worker, timer, result;
 let plotSchema;
 
 const es = document.documentElement.lang === "es";
+const prepareField = bindPhaseField(panel, {
+    es, refresh: render, download,
+    useStart(state) {
+        const inputs = Object.keys(MODELS[result.model].states).map(name => form.elements[`init_${name}`]);
+        inputs.forEach((input, i) => { input.value = state[i]; });
+        discardRun();
+        status.textContent = es ? "Punto inicial actualizado. Pulsa Simular para trazar la nueva trayectoria." :
+            "Starting point updated. Run the model to draw the new trajectory.";
+        inputs[0].focus();
+    },
+});
 const modelNames = {
     harmonic: "Oscilador armónico", logistic: "Crecimiento logístico",
     pendulum: "Péndulo no lineal", henon: "Mapa de Hénon", logistic_map: "Mapa logístico",
@@ -80,12 +92,13 @@ function finish(message) {
 const fields = () => Object.fromEntries([...new FormData(form)]
     .filter(([name]) => name !== "model_file"));
 
-function draw(canvas, x, series, equalScale = false) {
+function draw(canvas, x, series, equalScale = false, overlay) {
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(rect.width * dpr);
     canvas.height = Math.round(rect.height * dpr);
     const width = rect.width, height = rect.height;
+    if (width <= 90 || height <= 90) return;
     const ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
     const dark = document.body.dataset.mdColorScheme === "slate";
@@ -95,7 +108,13 @@ function draw(canvas, x, series, equalScale = false) {
     let ymin = Math.min(...series.map(y => Math.min(...y)));
     let ymax = Math.max(...series.map(y => Math.max(...y)));
     const singlePoint = equalScale && xmin === xmax && ymin === ymax;
-    if (equalScale) {
+    if (overlay) {
+        const [lo, hi] = overlay.bounds;
+        const center = (lo + hi) / 2;
+        const unit = (hi - lo) / (Math.min(w, h) - 30);
+        [xmin, xmax] = [center - unit * w / 2, center + unit * w / 2];
+        [ymin, ymax] = [center - unit * h / 2, center + unit * h / 2];
+    } else if (equalScale) {
         const unit = Math.max((xmax - xmin) / w, (ymax - ymin) / h) || 1 / w;
         const cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
         [xmin, xmax] = [cx - unit * w / 2, cx + unit * w / 2];
@@ -116,11 +135,14 @@ function draw(canvas, x, series, equalScale = false) {
         ctx.textAlign = i === 4 ? "right" : "center";
         ctx.fillText(tick(xmin + fraction * (xmax - xmin), xmax - xmin), gx, 24 + h);
     }
+    const pixelX = value => pad + (value - xmin) * w / (xmax - xmin || 1);
+    const pixelY = value => 10 + h - (ymax === ymin ? h / 2 : (value - ymin) * h / (ymax - ymin));
+    overlay?.background(ctx, pixelX, pixelY, dark);
     for (const [index, values] of series.entries()) {
         if (singlePoint) {
             ctx.fillStyle = colors[index];
             ctx.beginPath();
-            ctx.arc(pad + w / 2, 10 + h / 2, 3, 0, 2 * Math.PI);
+            ctx.arc(pixelX(x[0]), pixelY(values[0]), 3, 0, 2 * Math.PI);
             ctx.fill();
             continue;
         }
@@ -129,14 +151,14 @@ function draw(canvas, x, series, equalScale = false) {
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let i = 0; i < x.length; ++i) {
-            const px = pad + (x[i] - xmin) * w / (xmax - xmin || 1);
-            const py = 10 + h - (ymax === ymin ? h / 2 : (values[i] - ymin) * h / (ymax - ymin));
+            const px = pixelX(x[i]), py = pixelY(values[i]);
             if (result.discrete) ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
             else if (i) ctx.lineTo(px, py);
             else ctx.moveTo(px, py);
         }
         ctx.stroke();
     }
+    overlay?.foreground(ctx, pixelX, pixelY, dark);
 }
 
 function configurePlots({ model, names, states }) {
@@ -174,7 +196,7 @@ function render() {
         panel.querySelector("[data-phase]").textContent = es
             ? `${names[x]} en horizontal, ${names[y]} en vertical`
             : `${names[x]} horizontal, ${names[y]} vertical`;
-        draw(orbit, columns[x], [columns[y]], true);
+        draw(orbit, columns[x], [columns[y]], true, prepareField(result, x, y));
     }
 }
 
@@ -248,7 +270,8 @@ function evaluateModel(inspect) {
                 finish((es ? "El modelo se ha cargado correctamente." : "The model loaded successfully.") + notice);
                 return;
             }
-            result = { model: settings.model, names: data.names, states: data.states, columns: data.columns, mapCurve: data.mapCurve };
+            result = { model: settings.model, names: data.names, states: data.states,
+                columns: data.columns, mapCurve: data.mapCurve, phaseField: data.phaseField };
             plots.querySelector("[data-web-start]").value = 0;
             plots.querySelector("[data-web-count]").value = 12;
             configurePlots(result);
@@ -333,6 +356,10 @@ form.elements.csv.addEventListener("click", () => {
 
 const lesson = new URLSearchParams(window.location.search).get("lesson");
 const firstModelLesson = lesson === "first-model";
+if (lesson === "direction-field") {
+    picker.value = "harmonic";
+    panel.querySelector("[data-field-toggle]").checked = true;
+}
 if (lesson === "hoop") {
     picker.value = "hoop";
     form.elements.total.value = "64";
@@ -369,6 +396,6 @@ if (lesson === "cobweb") {
 }
 selectModel();
 panel.hidden = false;
-if (firstModelLesson || ["cobweb", "lorenz", "budworm", "hoop", "wilson-cowan"].includes(lesson)) evaluateModel(false);
+if (firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

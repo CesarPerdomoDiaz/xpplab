@@ -52,6 +52,34 @@
         <label>{{ 'Eje vertical' if es else 'Vertical axis' }} <select data-vertical></select></label>
       </div>
       <canvas data-orbit aria-label="{{ 'Retrato de fases' if es else 'Phase portrait' }}" aria-describedby="lab-phase" role="img"></canvas>
+      <div class="phase-field" data-field hidden>
+        <label><input type="checkbox" data-field-toggle aria-controls="field-inspector">
+          {{ 'Mostrar campo de direcciones' if es else 'Show direction field' }}</label>
+        <p data-field-error hidden></p>
+        <div id="field-inspector" hidden>
+          <div class="field-probe" aria-live="polite" aria-atomic="true">
+            <strong data-field-point></strong>
+            <span data-field-derivative></span>
+            <span data-field-cue></span>
+          </div>
+          <div class="field-steps" role="group" aria-label="{{ 'Mover el punto de consulta' if es else 'Move the sample point' }}">
+            {% for key, icon, english, spanish in [
+              ('ArrowLeft', '←', 'Left', 'Izquierda'), ('ArrowDown', '↓', 'Down', 'Abajo'),
+              ('Home', '◎', 'Center', 'Centro'), ('ArrowUp', '↑', 'Up', 'Arriba'),
+              ('ArrowRight', '→', 'Right', 'Derecha')] %}
+              <button type="button" class="md-button" data-field-key="{{ key }}" aria-label="{{ spanish if es else english }}">{{ icon }}</button>
+            {% endfor %}
+          </div>
+          <p id="field-guide">{{ 'Toca la gráfica o usa las teclas de flecha para mover el cuadrado. Inicio vuelve al centro. Las flechas muestran la dirección del movimiento y tienen la misma longitud.' if es else 'Tap the plot or use the arrow keys to move the square. Home returns to the center. Equal-length arrows show the direction of motion.' }}</p>
+          <p data-field-scale></p>
+          <p data-field-resolution hidden></p>
+          <p data-field-range hidden>{{ 'El punto está fuera del intervalo inicial permitido de −10 a 10. Elige otro punto.' if es else 'This point is outside the initial range of −10 to 10. Choose a different point.' }}</p>
+          <div class="lab-actions">
+            <button type="button" class="md-button" data-field-use>{{ 'Usar como inicio' if es else 'Use as start' }}</button>
+            <button type="button" class="md-button" data-field-csv>{{ 'CSV del campo' if es else 'Field CSV' }}</button>
+          </div>
+        </div>
+      </div>
     </figure>
     <figure data-cobweb hidden>
       <figcaption>{{ 'Diagrama de telaraña' if es else 'Map cobweb' }}<span>{{ 'En horizontal, el estado actual. En vertical, el siguiente. La diagonal discontinua indica estados iguales.' if es else 'Horizontal axis: current state. Vertical axis: next state. Dashed line: equal states.' }}</span></figcaption>

@@ -30,6 +30,28 @@ rápida, reduce el paso de salida y acorta el intervalo. En un modelo local,
 `cvodeold=1` reproduce la asignación histórica invertida. Comprueba los
 valores efectivos en el mensaje de la simulación.
 
+## Lee un campo de direcciones
+
+[Abre el oscilador armónico con su campo](laboratorio.md?lesson=direction-field).
+Sus ecuaciones son $X'=Y$ e $Y'=-\omega^2 X$. Con $\omega=1$, las flechas
+en $(1,0)$ y $(0,1)$ deben apuntar hacia abajo y hacia la derecha,
+respectivamente. Toca la gráfica para comprobar las derivadas. También
+puedes enfocar la gráfica, pulsar **Inicio** y después pulsar cuatro
+veces **Derecha** o **Arriba**.
+
+1. Selecciona $(0,1)$, pulsa **Usar como inicio** y fija `omega` en 2.
+2. Pulsa **Simular**. La cantidad $\omega^2 X^2+Y^2$ se conserva porque
+   los dos términos de su derivada se cancelan. Predice los máximos de
+   $|X|$ e $|Y|$ y compruébalos en la trayectoria. Deben ser $1/2$ y $1$.
+3. Compara las derivadas en $(0,1)$ y $(1,0)$. Sus magnitudes son ahora
+   1 y 4. Las flechas tienen igual longitud para mostrar la dirección.
+   **CSV del campo** guarda las 289 velocidades en el orden del modelo.
+
+También puedes activar **Mostrar campo de direcciones** en el péndulo,
+el aro giratorio, el oscilador radial y el modelo de Wilson y Cowan.
+Elige dos ejes distintos. Una derivada pequeña en un punto de la malla
+no basta para determinar la estabilidad.
+
 ## Mide un periodo
 
 En el oscilador armónico, con $X(0)=1$ e $Y(0)=0$, la solución es

@@ -916,7 +916,88 @@ def test_ensemble_via_sdk_matches_python_and_restarts_stream(session, tmp_path):
         scope["m"].close()
 
 
+def test_checked_ensemble_sdk_preserves_sample_uncertainty_and_replay(session, tmp_path):
+    pytest.importorskip("mcp")
+    from xpplab.mcp import create_server
+
+    source = ("par s=.2\nwiener w\nx'=-x+s*w\naux twice=2*x\n"
+              "init x=1\nset loud {s=.7}\n@ meth=euler,total=.3,dt=.1\ndone\n")
+    model = write(tmp_path, "three.ode", source)
+    server = create_server(session)
+
+    def estimate(seed):
+        options = dict(model=model, trials=13, checked=True, seed=seed,
+                       parameter_set="loud", values={"x": 2})
+        return json.loads(_text(asyncio.run(server.call_tool("ensemble", options))))
+
+    first = estimate(17)
+    assert first["checked"] and first["complete"] and first["variance"] == "sample"
+    assert first["trials"] == first["requested_trials"] == 13
+    assert first["last_diagnostics"]["status"] == "completed"
+    assert first["points"] == 4 and first["t"][-1] == pytest.approx(.3)
+    assert first["columns"] == ["T", "trials", "requested", "X_mean", "X_sample_var", "X_se",
+                                "TWICE_mean", "TWICE_sample_var", "TWICE_se"]
+    with xs.load(model) as m:
+        m.apply_set("loud")
+        expected = m.estimate_ensemble(13, seed=17, x=2).to_table()
+    data = np.loadtxt(first["csv"], delimiter=",", skiprows=1)
+    replay = {}
+    exec(first["python"], replay)
+    try:
+        for i, name in enumerate(expected.columns):
+            np.testing.assert_array_equal(data[:, i], expected[name])
+            np.testing.assert_array_equal(replay["table"][name], expected[name])
+    finally:
+        replay["m"].close()
+    original = Path(first["csv"]).read_bytes()
+    assert original != Path(estimate(18)["csv"]).read_bytes()
+    assert original == Path(estimate(17)["csv"]).read_bytes()
+
+
+def test_checked_ensemble_failure_has_separate_prefix_and_rejected_run(session):
+    src = "x'=ran(1)\n@ meth=discrete,total=1\ndone\n"
+    failed = session.ensemble(src, 200, seed=17, checked=True, values={"bound": .99})
+    assert not failed["complete"] and failed["csv"] is None
+    assert failed["requested_trials"] == 200 and failed["trials"] == 75
+    assert failed["failed_trial"] == 76 and failed["kind"] == "bound"
+    assert failed["diagnostics"]["status"] == "bound" and "biased" in failed["warnings"][0]
+    prefix = np.loadtxt(failed["partial_csv"], delimiter=",", skiprows=1)
+    np.testing.assert_array_equal(prefix[:, 1], 75)
+    np.testing.assert_array_equal(prefix[:, 2], 200)
+    rejected = np.loadtxt(failed["rejected_csv"], delimiter=",", skiprows=1)
+    np.testing.assert_array_equal(rejected, [0, 0])
+    replay = {}
+    exec(failed["python"], replay)
+    try:
+        assert replay["failure"].trial == 76 and not replay["prefix"].complete
+        np.testing.assert_array_equal(replay["prefix"].mean["X"], prefix[:, 3])
+        np.testing.assert_array_equal(replay["rejected"]["X"], [0])
+    finally:
+        replay["m"].close()
+    first = session.ensemble(src, 200, seed=17, checked=True, values={"bound": .01})
+    assert first["partial_csv"] is None and first["trials"] == 0
+    assert first["failed_trial"] == 1 and Path(first["rejected_csv"]).is_file()
+    complete = session.ensemble(src, 200, seed=17, checked=True)
+    assert complete["complete"] and Path(complete["csv"]).is_file()
+
+
+def test_native_ensemble_mcp_keeps_raw_variance_and_warnings(session):
+    source = "x'=0\ninit x=1000\n@ total=.25,dt=.125,bound=1e30\ndone\n"
+    with pytest.warns(RuntimeWarning, match="negative variances"):
+        result = session.ensemble(source, 30)
+    assert not result["checked"] and result["variance"] == "population"
+    assert any("negative variances" in note for note in result["warnings"])
+    data = np.loadtxt(result["csv"], delimiter=",", skiprows=1)
+    assert np.all(data[:, -1] < 0)
+
+
 def test_ensemble_rejects_bad_values_and_shadowed_seed(session):
+    with pytest.raises(ToolError, match="explicit integer seed"):
+        session.ensemble(CLOCK, 5, checked=True)
+    with pytest.raises(ToolError, match="checked"):
+        session.ensemble(CLOCK, 5, checked=1)
+    with pytest.raises(ToolError, match="SEED"):
+        session.ensemble("par seed=2\nx'=seed-x\ndone\n", 4, seed=3, checked=True)
     with pytest.raises(ToolError, match="trials"):
         session.ensemble(CLOCK, 1)
     with pytest.raises(ToolError, match="seed"):
@@ -1042,6 +1123,14 @@ def test_stdio_round_trip(tmp_path):
                 out = json.loads(_text(r))
                 assert [p["type"] for p in out["special_points"]] == ["HB", "HB"]
                 assert Path(out["csv"]).parent == tmp_path / "out"
+                r = await client.call_tool("ensemble", {
+                    "model": "x'=ran(1)\n@ meth=discrete,total=1\ndone\n",
+                    "trials": 4, "checked": True, "seed": 17, "values": {"bound": .9}})
+                prefix = json.loads(_text(r))
+                assert not prefix["complete"] and prefix["csv"] is None
+                assert prefix["failed_trial"] == 2 and prefix["trials"] == 1
+                assert Path(prefix["partial_csv"]).read_text().splitlines()[0] == "T,trials,requested,X_mean"
+                assert Path(prefix["rejected_csv"]).is_file()
                 r = await client.call_tool("simulate", {"model": "nope.ode"})
                 assert getattr(r, "is_error", None) or getattr(r, "isError", None)
                 assert "find_examples" in _text(r)

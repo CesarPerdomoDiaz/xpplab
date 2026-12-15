@@ -39,6 +39,7 @@ from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
+from ..stochastic import EnsembleError
 from ..studies import MAX_GRID_RUNS, MEASURES, _write_grid, grid_measure
 from .diagnose import diagnose, lint
 
@@ -704,24 +705,67 @@ class Session:
 
     @_guarded
     def ensemble(self, model: str, trials: int, seed: int | None = None,
-                 values: dict | None = None, parameter_set: str | None = None) -> dict:
-        """Return XPPAUT stochastic means and variances from a fresh engine."""
+                 values: dict | None = None, parameter_set: str | None = None,
+                 checked: bool = False) -> dict:
+        """Return native population moments or checked fixed-horizon uncertainty."""
         if type(trials) is not int or not 2 <= trials <= 2147483647:
             raise ToolError("trials must be an integer from 2 through 2147483647")
+        if type(checked) is not bool:
+            raise ToolError("checked must be true or false")
+        if checked and seed is None:
+            raise ToolError("checked ensembles require an explicit integer seed")
         entry, _ = self._entry(model, fresh=True)
         with entry.model as m:
             self._apply(entry, values, parameter_set)
-            code = _set_seed(entry, seed)
-            result = m.ensemble(trials)
+            base = {"model": entry.name, "seed": seed, "requested_trials": trials,
+                    "checked": checked, **entry.provenance}
+            if not checked:
+                code = _set_seed(entry, seed)
+                result = m.ensemble(trials)
+                table = result.to_table()
+                path = self._output(entry, "ensemble", "csv")
+                result.to_csv(path)
+                return {**base, "trials": result.trials, "variance": "population",
+                        "warnings": list(result.diagnostics), "points": len(result.t),
+                        "t": [float(result.t[0]), float(result.t[-1])],
+                        "columns": table.columns, "csv": str(path),
+                        "python": self._snippet(entry, values, parameter_set, *code,
+                                                f"result = m.ensemble({trials})",
+                                                "table = result.to_table()")}
+            call = f"result = m.estimate_ensemble({trials}, seed={seed!r})"
+            try:
+                result = m.estimate_ensemble(trials, seed=seed)
+            except EnsembleError as exc:
+                prefix, rejected = exc.partial, exc.trajectory
+                partial_csv = rejected_csv = None
+                if prefix is not None:
+                    path = self._output(entry, "ensemble-prefix", "csv")
+                    prefix.to_table().to_csv(path)
+                    partial_csv = str(path)
+                if rejected is not None:
+                    rejected_csv = self._write_csv(entry, "rejected-trial",
+                                                   {k: rejected[k] for k in rejected.columns})
+                # Never place a selected prefix in the full experiment's CSV field.
+                return {**base, "complete": False, "failed_trial": exc.trial,
+                        "trials": prefix.trials if prefix is not None else 0,
+                        "failure": exc.args[0], "kind": exc.kind, "diagnostics": exc.diagnostics,
+                        "csv": None, "partial_csv": partial_csv, "rejected_csv": rejected_csv,
+                        "warnings": ["The accepted prefix can be biased by the stopping condition."],
+                        "python": self._snippet(entry, values, parameter_set,
+                                                "try:", "    " + call,
+                                                "except xs.EnsembleError as exc:",
+                                                "    failure = exc",
+                                                "    prefix, rejected = exc.partial, exc.trajectory")}
             table = result.to_table()
-            path = self._output(entry, "ensemble", "csv")
-            result.to_csv(path)
-            return {"model": entry.name, "trials": result.trials, "seed": seed,
-                    "points": len(result.t), "t": [float(result.t[0]), float(result.t[-1])],
+            path = self._output(entry, "ensemble-estimate", "csv")
+            table.to_csv(path)
+            return {**base, "complete": True, "trials": result.trials, "variance": "sample",
+                    "uncertainty": "Standard error of the mean assuming independent trials. "
+                                   "Excludes integration and storage error.",
+                    "last_diagnostics": result.last_diagnostics, "points": len(table),
+                    "t": [float(result.mean.t[0]), float(result.mean.t[-1])],
                     "columns": table.columns, "csv": str(path),
-                    "python": self._snippet(entry, values, parameter_set, *code,
-                                            f"result = m.ensemble({trials})",
-                                            "table = result.to_table()")}
+                    "python": self._snippet(entry, values, parameter_set, call, "table = result.to_table()")}
 
     @_guarded
     def find_equilibria(self, model: str, guesses: int = 100, box: dict | None = None,

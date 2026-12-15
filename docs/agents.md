@@ -323,7 +323,12 @@ See the [analytical control and interpretation](python/analysis.md#finite-time-a
 ## How calls work
 
 - **Models** are given by path, by example name (`lecar.ode`), or by text.
-  A model is loaded once and reloaded when its file changes.
+  A model is loaded once and reloaded when its file changes. Inline
+  C models use Latin-1. Rust uses UTF-8. Pass an existing `.ode` path to
+  retain exact file bytes. The server checks cached text before reuse,
+  including older Windows files with translated line endings. If someone
+  edited a cached model, its path still opens that edit. Reusing the
+  original text creates a separate copy.
 - **Values for one call.** `values` sets parameters, initial conditions and
   options (`{"iapp": 0.1, "total": 500, "meth": "stiff"}`) for that call
   only; afterwards the model's own values are restored. Names the model
@@ -340,7 +345,10 @@ See the [analytical control and interpretation](python/analysis.md#finite-time-a
 - **Compact results, full data in files.** Results are one line of JSON.
   Whole runs, spectra, sweeps and diagrams go to CSV files in the work
   folder: `--workdir`, else `$XPPLAB_WORKDIR`, else `./xpplab-out`.
-- **Reproducible.** Each result has a `python` entry. For AUTO it repeats
+- **Reproducible.** Each result has a `python` entry. A script that
+  reopens the original model checks its SHA-256 digest before loading.
+  This check covers the model file. Keep any external dependencies too.
+  For AUTO the script repeats
   every step of the diagram in order, so pasting it into Python rebuilds
   the same diagram, labels included.
 - **Errors say what to do**, for example "iapp = 3 lies outside AUTO's

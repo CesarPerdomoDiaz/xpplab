@@ -285,7 +285,70 @@ fn segment_guard_preserves_a_valid_prefix_at_the_grid_limit_and_guides_recovery(
         )
         .unwrap();
         compare(&finer, &renewed, 0);
+        // A 96-step grid permits 48 intervals but not 64.
+        let automatic = saved
+            .resume_guarded(2, MeshChange::TargetDefect(3e-5), 1e-4, &GO)
+            .unwrap();
+        compare(&finer, &automatic, 0);
     }
+}
+
+#[test]
+fn segment_guard_checks_the_corrected_turn_inside_an_accepted_bracket() {
+    // Radial fold at s=.5, a=-.25. Changing angular speed produces a
+    // resolution peak between two well-resolved endpoints of this mesh.
+    let model=Model::parse("par a=-.2\ns=x*x+y*y\ng=a+s-s*s\nw=1+.55*x*exp(-12*(s-.5)^2-1.6*(s-.5))\nx'=g*x-w*y\ny'=w*x+g*y\ninit x=.85065080835204,y=0\ndone").unwrap();
+    let mut exp = Experiment::new(Arc::new(model));
+    let mut trace = |target| {
+        let options = BranchOptions {
+            points: 12,
+            ds: -0.055,
+            shooting: ShootingOptions {
+                steps: 128,
+                tolerance: 1e-11,
+                ..Default::default()
+            },
+        };
+        continue_mesh(
+            &mut exp,
+            "a",
+            TAU,
+            Method::Collocation,
+            32,
+            TraceOptions {
+                options,
+                guard_defect: Some(target),
+            },
+            &GO,
+        )
+        .unwrap()
+    };
+    let mut b = trace(8.4e-5);
+    assert_eq!(b.termination, "completed");
+    assert_eq!(b.fold_brackets, [[8, 9]]);
+    let saved = b.checkpoint.as_ref().unwrap().to_bytes();
+    let report = b.localize_turns(1e-6, &GO).unwrap();
+    assert!(report.turns.is_empty());
+    assert_eq!(report.unresolved_bracket, Some([8, 9]));
+    assert!(report.message.unwrap().contains("corrected turn"));
+    assert_eq!(report.defect_checks.len(), 1);
+    let rejected = report.defect_checks[0];
+    assert!(!rejected.accepted && rejected.scaled_defect > 8.4e-5);
+    assert_eq!(saved, b.checkpoint.as_ref().unwrap().to_bytes());
+    let resolved = trace(9e-5).localize_turns(1e-6, &GO).unwrap();
+    assert_eq!(resolved.turns.len(), 1);
+    assert_eq!(resolved.defect_checks.len(), 1);
+    let accepted = resolved.defect_checks[0];
+    assert!(accepted.accepted && accepted.scaled_defect < 9e-5);
+    assert_eq!(accepted.parameter, resolved.turns[0].point.parameter);
+    assert_eq!(accepted.scaled_defect, rejected.scaled_defect);
+    assert!((accepted.parameter + 0.25).abs() < 2e-5);
+    assert!(accepted.scaled_integrated_defect < 9e-5);
+
+    // Revalidation must fail cleanly if public report data was edited.
+    b.defect_guard.as_mut().unwrap().scales.clear();
+    let bad = b.localize_turns(1e-6, &GO).unwrap();
+    assert!(bad.turns.is_empty() && bad.message.unwrap().contains("settings"));
 }
 
 fn rejected(exp: &Experiment, bytes: &[u8]) -> String {

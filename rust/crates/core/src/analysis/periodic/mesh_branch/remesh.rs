@@ -26,12 +26,12 @@ pub struct MeshCheck {
     pub scaled_integrated_defect: f64,
     pub correction_norm: f64,
     pub tangent_alignment: f64,
-    /// False for a trial coarsening that failed the requested screen.
+    /// False for a rejected coarsening, branch point or corrected turn.
     pub accepted: bool,
 }
 
 impl MeshCheck {
-    fn score(&self) -> f64 {
+    pub(super) fn score(&self) -> f64 {
         self.scaled_defect.max(self.scaled_integrated_defect)
     }
 }
@@ -60,6 +60,27 @@ impl DefectGuard {
         })
     }
 
+    pub(super) fn check(
+        &self,
+        start: &Checkpoint,
+        exp: &super::Experiment,
+        z: &[f64],
+        work: &mut Work<'_>,
+    ) -> Result<MeshCheck, Error> {
+        // A public Branch can be edited before localize_turns is called.
+        if self.scales.len() != start.phase.seed.len()
+            || self.scales.iter().any(|s| !s.is_finite() || *s < 1.)
+            || !self.target.is_finite()
+            || self.target <= 0.
+            || start.method == Method::Multiple
+        {
+            return Err(Error::new("invalid collocation segment defect settings"));
+        }
+        let (_, _, mut check) = start.measure(exp, z, &self.scales, work)?;
+        check.accepted = check.score() <= self.target;
+        Ok(check)
+    }
+
     pub(super) fn screen(
         &mut self,
         start: &Checkpoint,
@@ -67,9 +88,7 @@ impl DefectGuard {
         z: &[f64],
         work: &mut Work<'_>,
     ) -> Result<Option<String>, Error> {
-        let (_, _, mut check) = start.measure(exp, z, &self.scales, work)?;
-        check.accepted = check.score() <= self.target;
-        let index = self.checks.len();
+        let check = self.check(start, exp, z, work)?;
         self.checks.push(check);
         if check.accepted {
             return Ok(None);
@@ -79,7 +98,10 @@ impl DefectGuard {
             Some(m) => format!("try {m} intervals"),
             None => "no finer mesh fits the saved grid and dimension limits".to_owned(),
         };
-        Ok(Some(format!("candidate {index} has scaled defect {:.6e} above the segment limit {:e} at {} intervals, {recovery}",check.score(),self.target,check.intervals)))
+        Ok(Some(format!(
+            "candidate point {} has scaled defect {:.6e} above the segment limit {:e} at {} intervals, {recovery}",
+            self.checks.len(), check.score(), self.target, check.intervals
+        )))
     }
 }
 

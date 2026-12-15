@@ -343,6 +343,31 @@ this cost. A failed search retains the original points, checkpoint and
 A null localization means the analysis was not requested or the trace
 did not complete.
 
+With `guard_defect`, the solver checks each corrected turn against the
+same scales as the rest of the segment. Inspect
+`turn_localization.defect_checks`. An under-resolved turn is excluded
+and its bracket reported as unresolved. The original points, trace status
+and checkpoint remain available. On a radial fold with varying angular
+speed, the [regression test](../crates/core/tests/mesh_restart.rs)
+finds a maximum sampled defect of 8.34e-5 along the trace and 8.50e-5
+at the corrected turn between points 9 and 10. A limit of 8.4e-5
+admits the trace and rejects the turn. Recheck on a finer mesh before
+interpreting such a reversal.
+
+On this model the exact fold has radius $1/\sqrt{2}$ and angular speed
+$1+(0.55/\sqrt{2})\cos\theta$. The
+[Python regression](../../python/tests/test_periodic_restart.py)
+checks each corrected turn against the exact clock solution above,
+with coordinates multiplied by the radius. The 32-interval comparison
+uses a separate 9e-5 run to inspect the solution that missed the
+original target. Both finer meshes meet the original 8.4e-5 limit.
+
+| Intervals | Corrected turn defect | Period error | Largest node error |
+| --- | ---: | ---: | ---: |
+| 32 | 8.50e-5 | 2.64e-7 | 5.68e-6 |
+| 64 | 5.54e-6 | 2.13e-8 | 3.57e-7 |
+| 128 | 3.50e-7 | 1.61e-9 | 2.24e-8 |
+
 The same qualification driver checks both prism turns with a bracket
 width of 1e-6 and Newton tolerance of 1e-12. Each row shows the larger
 error over the maximum and minimum. The final column compares all nodes

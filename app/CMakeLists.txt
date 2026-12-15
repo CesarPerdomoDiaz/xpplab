@@ -55,10 +55,12 @@ function(embed_file input symbol output)
   string(LENGTH "${hex}" hexlen)
   math(EXPR len "${hexlen} / 2")
   string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
-  file(WRITE ${output}
-    "/* Generated from ${input}. */\n"
-    "const unsigned char ${symbol}[] = {${bytes} 0};\n"
-    "const unsigned int ${symbol}_size = ${len};\n")
+  # Preserve the timestamp of every unchanged page, font and icon. A
+  # configure triggered by editing one page must not rebuild them all.
+  file(CONFIGURE OUTPUT "${output}" CONTENT [=[/* Generated from @input@. */
+const unsigned char @symbol@[] = {@bytes@ 0};
+const unsigned int @symbol@_size = @len@;
+]=] @ONLY)
 endfunction()
 embed_file(${TP}/imgui/fonts/Roboto-Medium.ttf font_roboto ${GEN}/font_roboto.c)
 embed_file(${TP}/imgui/fonts/Cousine-Regular.ttf font_cousine ${GEN}/font_cousine.c)
@@ -109,10 +111,14 @@ embed_file(${PROJECT_SOURCE_DIR}/docs/whats-new.md doc_whats_new ${GEN}/doc_what
 list(APPEND DOC_SOURCES ${GEN}/doc_whats_new.c)
 string(APPEND DOC_DECLS "extern const unsigned char doc_whats_new[];\n")
 string(APPEND DOC_TABLE "  {\"whats-new\", \"\", (const char *)doc_whats_new},\n")
-file(WRITE ${GEN}/docs_index.c
-  "/* Generated: the embedded manual pages. */\n"
-  "#include \"docs.h\"\n${DOC_DECLS}"
-  "const doc_page doc_pages[] = {\n${DOC_TABLE}  {0, 0, 0}};\n")
+file(CONFIGURE OUTPUT "${GEN}/docs_index.c" CONTENT [=[/* Generated: the embedded manual pages. */
+#include "docs.h"
+@DOC_DECLS@const doc_page doc_pages[] = {
+@DOC_TABLE@  {0, 0, 0}};
+]=] @ONLY)
+# Both executables present the same manual. Compile each embedded page once.
+add_library(xpps_help STATIC ${GEN}/docs_index.c ${DOC_SOURCES})
+target_include_directories(xpps_help PRIVATE src)
 
 embed_file(${CMAKE_CURRENT_SOURCE_DIR}/resources/icon_rgba.bin icon_rgba ${GEN}/icon_rgba.c)
 
@@ -160,8 +166,6 @@ set(APP_SOURCES
   ${GEN}/font_roboto.c
   ${GEN}/font_cousine.c
   ${GEN}/icon_rgba.c
-  ${GEN}/docs_index.c
-  ${DOC_SOURCES}
   ${PROJECT_SOURCE_DIR}/engine/api/xpp_instance.c
 )
 if(WIN32)
@@ -193,7 +197,7 @@ set_target_properties(xpplab PROPERTIES
   INSTALL_RPATH "$ORIGIN"
   BUILD_RPATH "$ORIGIN")
 target_include_directories(xpplab PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api ${PROJECT_SOURCE_DIR}/engine/source ${TP})
-target_link_libraries(xpplab PRIVATE xpps_gui xpps_fig SDL3::SDL3)
+target_link_libraries(xpplab PRIVATE xpps_gui xpps_fig xpps_help SDL3::SDL3)
 
 if(XPPS_BUILD_TESTS)
   add_executable(keyboard_check ${PROJECT_SOURCE_DIR}/tests/keyboard_check.c src/ui_keyboard.c)
@@ -241,10 +245,9 @@ add_executable(xpplab-batch
   src/batch.c src/python_env.c src/study.c src/rust_native.c src/app.c src/run_report.c
   src/app_analysis.c src/app_builder.c src/app_kinescope.c src/app_notes.c src/echo.c
   src/commands.c src/actions.c src/export.c src/app_figure.c src/docs.c
-  ${GEN}/docs_index.c ${DOC_SOURCES}
   ${PROJECT_SOURCE_DIR}/engine/api/xpp_instance.c)
 target_include_directories(xpplab-batch PRIVATE src ${PROJECT_SOURCE_DIR}/engine/api ${TP})
-target_link_libraries(xpplab-batch PRIVATE xpps_fig SDL3::SDL3)
+target_link_libraries(xpplab-batch PRIVATE xpps_fig xpps_help SDL3::SDL3)
 if(NOT WIN32)
   target_link_libraries(xpplab-batch PRIVATE ${CMAKE_DL_LIBS} m)
 endif()

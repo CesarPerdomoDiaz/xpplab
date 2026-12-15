@@ -40,7 +40,7 @@ from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
 from .._grid import execute as execute_grid, settings_for
-from ..studies import MAX_GRID_RUNS, MEASURES, _grid_record, _scalar, read_grid
+from ..studies import MAX_GRID_RUNS, MEASURES, _digest, _grid_record, _scalar, read_grid
 from ..stochastic import EnsembleError
 from .diagnose import diagnose, lint
 
@@ -74,6 +74,51 @@ class _LoadError(ToolError):
 
 
 # -- where things are ---------------------------------------------------------
+
+def _inline_bytes(text: str, backend: str) -> bytes:
+    if "\x00" in text:
+        raise ToolError("Inline models cannot contain null bytes.")
+    encoding = "utf-8" if backend == "rust" else "latin-1"
+    try:
+        return text.encode(encoding)
+    except UnicodeEncodeError as error:
+        label = "UTF-8" if backend == "rust" else "Latin-1"
+        raise ToolError(f"Inline {backend.upper()} models require {label} text. "
+                        "Pass an .ode file path to keep the original file bytes.") from error
+
+
+def _cached_model(directory: Path, text: str, backend: str) -> Path:
+    """Reuse exact bytes or a previous Windows text-mode translation.
+
+    The legacy ten-character key locates an existing file. Always compare
+    its contents. Keep user edits and fall back to a second, independent name.
+    """
+    payload = _inline_bytes(text, backend)
+    legacy = hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
+    prefix = "rust-model" if backend == "rust" else "model"
+    directory.mkdir(parents=True, exist_ok=True)
+    for digest in (legacy, hashlib.sha256(payload).hexdigest()):
+        path = directory / f"{prefix}-{digest}.ode"
+        try:
+            with path.open("xb") as stream:
+                stream.write(payload)
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file():
+                continue
+            existing = path.read_bytes()
+            if existing != payload and not (
+                    digest == legacy and existing == payload.replace(b"\n", b"\r\n")):
+                continue
+        return path
+    raise ToolError("Both saved copies of this inline model have changed. They were preserved. "
+                    "Pass the intended .ode path or choose another work directory.")
+
+
+def _source_guard(path: Path, digest: str) -> str:
+    return ("from pathlib import Path\nfrom hashlib import sha256\n"
+            f"if sha256(Path({path.as_posix()!r}).read_bytes()).hexdigest() != {digest!r}:\n"
+            "    raise ValueError('Model source has changed.')\n")
+
 
 def _package_dir() -> Path:
     return Path(__file__).resolve().parents[1]
@@ -281,10 +326,13 @@ class _Entry:
 
     @property
     def load_code(self) -> str:
+        guard = _source_guard(self.path, self.digest)
         if self.model.backend == "rust":
-            return (f"m = xs.load({self.path.as_posix()!r}, backend='rust', transport={self.model.transport!r})\n"
-                    f"assert m.source_sha256 == {self.model.source_sha256!r}")
-        return f"m = xs.load({self.path.as_posix()!r})"
+            return (guard + f"m = xs.load({self.path.as_posix()!r}, backend='rust', "
+                    f"transport={self.model.transport!r})\n"
+                    f"if m.source_sha256 != {self.model.source_sha256!r}:\n"
+                    "    raise ValueError('Rust model source has changed.')")
+        return guard + f"m = xs.load({self.path.as_posix()!r})"
 
     @property
     def provenance(self) -> dict:
@@ -354,13 +402,10 @@ class Session:
                             "text of a model")
         if "\n" in model:
             text = model if model.endswith("\n") else model + "\n"
-            digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
-            prefix = "rust-model" if backend == "rust" else "model"
-            path = self.workdir / "models" / f"{prefix}-{digest}.ode"
-            if not path.exists():
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding="utf-8" if backend == "rust" else "latin-1", errors="replace")
-            return path, "text"
+            try:
+                return _cached_model(self.workdir / "models", text, backend), "text"
+            except OSError as error:
+                raise ToolError(f"Cannot save the inline model: {error}") from error
         p = Path(model.strip()).expanduser()
         if not p.is_absolute():
             p = self.cwd / p
@@ -400,7 +445,7 @@ class Session:
             raise ToolError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
         path, origin = self._resolve(model, backend)
         data = path.read_bytes()
-        digest = hashlib.sha1(data).hexdigest()
+        digest = hashlib.sha256(data).hexdigest()
         key = (backend, os.path.normcase(str(path)))
         notes = []
         old = self._models.get(key)
@@ -408,6 +453,12 @@ class Session:
             self._models.move_to_end(key)
             return old, notes
         m = self._load(path) if backend == "c" else load(path, backend="rust")
+        try:
+            if path.read_bytes() != data:
+                raise ToolError("Model source changed while it was loading. Check the source and retry.")
+        except (OSError, ToolError):
+            m.close()
+            raise
         entry = _Entry(
             model=m, path=path, digest=digest,
             text=data.decode("utf-8" if backend == "rust" else "latin-1"), origin=origin,
@@ -540,8 +591,10 @@ class Session:
     def check_model(self, model: str) -> dict:
         """Load a model and report parse errors with line numbers."""
         path, origin = self._resolve(model)
-        text = path.read_text(encoding="latin-1")
-        snippet = f"import xpplab as xs\nm = xs.load({path.as_posix()!r})"
+        payload = path.read_bytes()
+        text = payload.decode("latin-1")
+        snippet = ("import xpplab as xs\n" + _source_guard(path, hashlib.sha256(payload).hexdigest())
+                   + f"m = xs.load({path.as_posix()!r})")
         try:
             entry, notes = self._entry(str(path))
         except _LoadError as err:
@@ -1051,15 +1104,12 @@ class Session:
             replay = (f"points = [(u, v) for v in y for u in x][:{study.completed}]\n"
                       f"measurements, snapshots = m.sweep(({a!r}, {b!r}), points, "
                       "measure=observe, with_diagnostics=True)")
-        out["python"] = (
-            "from pathlib import Path\nfrom hashlib import sha256\n"
-            f"if sha256(Path({entry.path.as_posix()!r}).read_bytes()).hexdigest() != "
-            f"{record['source_sha256']!r}:\n    raise ValueError('Grid model source has changed.')\n"
-            + self._snippet(entry, values, parameter_set, "import numpy as np",
-                            "from xpplab.studies import grid_measure",
-                            f"x = np.array({x.tolist()!r})", f"y = np.array({y.tolist()!r})",
-                            f"def observe(run):\n    return grid_measure(run, {variable!r}, "
-                            f"{measure!r}, {float(transient)!r})", replay))
+        out["python"] = self._snippet(
+            entry, values, parameter_set, "import numpy as np",
+            "from xpplab.studies import grid_measure",
+            f"x = np.array({x.tolist()!r})", f"y = np.array({y.tolist()!r})",
+            f"def observe(run):\n    return grid_measure(run, {variable!r}, "
+            f"{measure!r}, {float(transient)!r})", replay)
         if notes:
             out["notes"] = notes
         return out
@@ -1083,6 +1133,7 @@ class Session:
                "runs": n, "requested_runs": study.values.size, "complete": study.complete,
                "stop": study.stop, "unrun": int(np.count_nonzero(study.status == "unrun")),
                "source_sha256": record["source_sha256"], "record_sha256": record.get("record_sha256"),
+               "fingerprint": _digest(record), "failed": int(record["failed_trial"] is not None),
                "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
         if "execution" in record:
             out["execution"] = record["execution"]
@@ -1104,9 +1155,17 @@ class Session:
 
     @staticmethod
     def _read_study_code(study, name, reader):
-        key = "record_sha256" if "record_sha256" in study.record else "source_sha256"
-        return (f"{name} = {reader}({study.path.as_posix()!r})\n"
-                f"if {name}.record.get({key!r}) != {study.record[key]!r}:\n"
+        code = f"{name} = {reader}({study.path.as_posix()!r})\n"
+        if "record_sha256" in study.record:
+            check = f"{name}.record.get('record_sha256')"
+        else:
+            # Legacy archives have only a model digest. Pin the observed
+            # coordinates, options, values and failure record as well.
+            code += ("import json\nfrom hashlib import sha256\n"
+                     f"payload = json.dumps({name}.record, sort_keys=True, "
+                     "separators=(',', ':'), allow_nan=False)\n")
+            check = "sha256(payload.encode('ascii')).hexdigest()"
+        return (code + f"if {check} != {_digest(study.record)!r}:\n"
                 "    raise ValueError('Study archive has changed.')")
 
     def _study_action(self, path, action, other, reader, summarize, **limits):
@@ -1803,6 +1862,27 @@ class Session:
         if notes:
             out["notes"] = notes
         return out
+
+    @_guarded
+    def estimate_parameters(self, model: str, observations: list[dict], bounds: dict,
+                            starts: list[dict], settings: dict | None = None,
+                            held_out: list[dict] | None = None, loss: str = "linear",
+                            f_scale: float = 1., perturbation: float = 0.) -> dict:
+        """Fit smooth forward RK4 records with optional SciPy and inspect local rank."""
+        from ._estimate import publish
+
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                if isinstance(model, str) and "\n" in model:
+                    path = Path(folder) / "model.ode"
+                    path.write_bytes(_inline_bytes(model, "c"))
+                else:
+                    path, _ = self._resolve(model)
+                return publish(self.workdir, path, observations, [] if held_out is None else held_out,
+                               bounds=bounds, starts=starts, settings={} if settings is None else settings,
+                               loss=loss, f_scale=f_scale, perturbation=perturbation)
+        except (ImportError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
+            raise ToolError(str(err)) from None
 
     @_guarded
     def bvp(self, model: str, values: dict | None = None,

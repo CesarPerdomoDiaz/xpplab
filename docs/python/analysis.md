@@ -307,10 +307,10 @@ fits two stiffness coefficients from several release amplitudes using bounded
 least squares and the shared engine. It includes independent exact observations,
 a held-out displacement record, sensitivity diagnostics, a figure and replay.
 
-For several records with known initial conditions, the development Python
-interface uses SciPy's bounded least squares and XPP Lab's forward sensitivity
-equations. Supply a self-contained smooth RK4 model with measured state
-variables. The estimator rejects conditionals, comparisons and nonsmooth
+Install SciPy (`python -m pip install scipy`) to fit several records with
+known initial conditions. The [bounded estimator](reference.md#parameter-estimation)
+uses SciPy's least squares with XPP Lab's forward sensitivity equations.
+Supply a self-contained smooth RK4 model with measured state variables. The estimator rejects conditionals, comparisons and nonsmooth
 functions such as `heav` and `abs` in the dynamics. Their branchwise
 derivatives can miss how the time of a switch changes with a parameter.
 All records must fit within the stored forward simulation interval. Endpoint
@@ -336,16 +336,98 @@ objective uses the difference divided by those deviations. The default loss is
 ordinary least squares. `loss="huber"` and `loss="soft_l1"` accept `f_scale` in
 standardized residual units. Inspect the result of every starting guess in
 `fit.attempts`. A held-out record influences neither optimization nor selection
-of the best fit.
+of the best fit. The validation run integrates the original state equations.
+A large unused sensitivity cannot stop that run. If a state crosses the
+integration bound or the stored data ends too early, validation fails.
 
-`scaled_singular_values` describes the weighted Jacobian after multiplying
-its columns by the supplied parameter interval widths. For a full-rank
-interior linear-loss solution, `correlation` gives the local parameter
-correlation implied by independent measurement errors. A robust fit, an
-active parameter bound or a rank-deficient Jacobian leaves this field empty.
-These diagnostics depend on the observation times, weighting and experiment.
-Use a smaller integration step to check numerical error before interpreting
-small residuals.
+### Local parameter rank
+
+Start with the noise-free model $x'=a+b$, $y'=a-b$ at the origin.
+Measuring $x(1)=2$ constrains the sum. A second measurement of $y(1)$
+can distinguish the two rates. Holding that measurement out shows how
+well the first experiment predicts something it could not constrain.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xpplab.identification import Observation, estimate_parameters
+
+options = dict(bounds={"a": (0, 2), "b": (0, 2)},
+               starts=[{"a": 1.5, "b": .5}, {"a": .5, "b": 1.5}])
+x = Observation([1], {"x": [2]})
+y = Observation([1], {"y": [-1]})
+with TemporaryDirectory() as folder:
+    model = Path(folder) / "rates.ode"
+    model.write_text("x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=1,dt=.125\ndone\n")
+    first = estimate_parameters(model, [x], held_out=[y], **options)
+    both = estimate_parameters(model, [x, y], **options)
+
+assert first.identifiability["resolved_rank"] == 1
+assert first.attempts[1]["cost_delta"] == 0
+assert first.attempts[1]["scaled_distance"] > .7
+assert first.held_out[0]["y"][0] == 1
+assert both.identifiability["resolved_rank"] == 2
+assert abs(both.parameters["a"] - .5) < 1e-6
+```
+
+Both starts have zero training cost in the first experiment. The
+first predicts $+1$ for the held-out measurement of $-1$. The second
+experiment uses both records for training, so an independent prediction
+check would require new data.
+
+`fit.weighted_jacobian` stacks training derivatives by record, state and
+then time, dividing each row by the observation standard deviation
+(default 1). Let $d_j$ be parameter $j$'s interval width and $A$ this
+Jacobian multiplied columnwise by $d_j$. `fit.scaled_singular_values`
+contains the reduced spectrum. `fit.identifiability["scaled_spectrum"]`
+also includes the missing zeros when there are fewer observations than
+parameters.
+
+Read three counts in `fit.identifiability`. For $m$ measurements, $p$
+parameters and largest singular value $s_1$ of $A$,
+
+- `numerical_rank` counts singular values above
+  $\tau=\max(m,p)\,\epsilon_{64}\,s_1$.
+- `storage_rank` counts those above $\tau+\|E\|_F$. The matrix $E$
+  estimates the effect of storing tangent samples in binary32.
+- `resolved_rank` also adds `perturbation` times $s_1$ to the threshold.
+  For example, `perturbation=0.01` asks which directions clear an extra
+  uncertainty of 1% in operator norm. This leaves the fitted values
+  unchanged.
+
+For stored tangent samples $q_j$, let $I_i$ evaluate the same linear
+interpolation as the fit at observation $i$, holding stored times fixed.
+With round-to-nearest and $u=2^{-24}$, use the componentwise allowance
+
+$$
+E_{ij}=\frac{d_j}{\sigma_i}
+\left[\frac{u}{1-u} I_i(|q_j|)+2^{-150}\right].
+$$
+
+The final term covers subnormal rounding. Absolute values before
+interpolation account for cancellation across output samples. The
+Frobenius norm bounds the operator norm of this storage perturbation,
+so each singular value can shift by at most that amount from storage
+alone. This conservative screen omits time rounding, integration,
+interpolation and model errors. Check the step and stored output spacing
+separately. Varying bounds, weights or measurement times changes the
+experiment and can change these ranks.
+
+`weak_directions` reports the poorly resolved right singular vectors
+in scaled coordinates and their changes in parameter units. Signs and
+bases of repeated modes can differ across platforms. `active_bounds`
+reports SciPy's bound flags. `correlation` is available for an interior
+linear-loss solution with full resolved rank under the assumption of
+independent errors. Otherwise `correlation_withheld` gives the reasons.
+
+These are local diagnostics of the observation map. Low rank can reflect
+the data, operating point or finite precision. Full rank still allows
+distant alternatives, such as opposite signs in $x'=a^2$. Inspect each
+successful start's `cost_delta` and `scaled_distance` from the best fit. Compare
+held-out predictions and check solver refinement before interpreting a
+small residual.
+
+### Fitting with XPPAUT
 
 ```python
 fitted = m.fit("recording.dat", variables="V", parameters=["gca", "gk"])

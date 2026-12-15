@@ -124,6 +124,7 @@ the server saves it under the work folder.
 | `phase_model` | The phase locks of a weakly coupled identical pair and their stability for positive coupling. The CSV contains the adjoint and the interaction function. |
 | `phase_locks` | The isolated locks for signed coupling and detuning, with stability and phase difference in cycles. Also identifies drift and the all-neutral case. |
 | `spectrum`, `lyapunov` | Welch spectra with their peaks; the largest Liapunov exponent. |
+| `estimate_parameters` | Bounded fits from multiple starts with SciPy, held-out checks, local rank at two precisions, CSV and a portable Python replay. |
 | `fit`, `bvp` | Parameter fitting to data; boundary-value problems by shooting. |
 | `linearize` | A and B at an equilibrium (the parameters in `inputs` are the controls), eigenvalues, stability, controllability matrix and rank. |
 | `place_poles`, `lqr` | A feedback gain K from wanted poles, or from the weights `q` and `r` (with the Riccati solution). Both return the closed-loop eigenvalues and the closed-loop model as `.ode` text, also saved in the work folder. |
@@ -145,11 +146,51 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 | Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box and `equilibrium_basins` for planar attraction | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
 | Parameter and initial-condition grids | `sweep` for a line or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
 | Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
-| Parameter identification | `fit` invokes XPPAUT's data-fitting routine | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. |
+| Parameter identification | `fit` invokes XPPAUT's data-fitting routine. [`estimate_parameters`](#check-a-parameter-estimate) uses SciPy for bounded fits. | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. |
 
 Use the returned Python and exact exports to retain settings and data
 when moving between interfaces. The native `app_command` tool can also run
 a supported command in a connected desktop session.
+
+## Check a parameter estimate
+
+`estimate_parameters` needs SciPy in the server's environment
+(`python -m pip install scipy`). It fits smooth, self-contained forward
+RK4 models with known initial conditions. Use `fit` for XPPAUT's own
+Levenberg-Marquardt routine.
+
+Here one measurement constrains only the sum of two rates. The second
+start fits equally well and predicts a different value of `y`.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    result = session.estimate_parameters(
+        model="x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=1,dt=.125\ndone\n",
+        observations=[{"times": [1], "values": {"x": [2]}}],
+        held_out=[{"times": [1], "values": {"y": [-1]}}],
+        bounds={"a": [0, 2], "b": [0, 2]},
+        starts=[{"a": 1.5, "b": .5}, {"a": .5, "b": 1.5}])
+    assert result["identifiability"]["resolved_rank"] == 1
+    assert result["attempts"][1]["cost_delta"] == 0
+    assert result["held_out"]["standardized_rms"] == 2
+finally:
+    session.close()
+```
+
+Report each start and the [local rank checks](python/analysis.md#local-parameter-rank).
+Training and held-out records can include `initial` state values and a
+`sigma` mapping of states to positive standard deviations. The CSV keeps
+all measured and predicted values. Weighted derivative columns are blank
+for held-out rows. Record and starting-guess indices begin at zero.
+
+Keep the JSON `study` and Python `script` together. They contain model
+source, observations and software provenance. Running the script checks
+the JSON bytes before refitting, then reports parameter changes, start
+outcomes and rank. Review the source and replay only trusted records.
+The returned `python` snippet uses the original JSON path.
 
 ## Explore two parameters
 
@@ -282,7 +323,12 @@ See the [analytical control and interpretation](python/analysis.md#finite-time-a
 ## How calls work
 
 - **Models** are given by path, by example name (`lecar.ode`), or by text.
-  A model is loaded once and reloaded when its file changes.
+  A model is loaded once and reloaded when its file changes. Inline
+  C models use Latin-1. Rust uses UTF-8. Pass an existing `.ode` path to
+  retain exact file bytes. The server checks cached text before reuse,
+  including older Windows files with translated line endings. If someone
+  edited a cached model, its path still opens that edit. Reusing the
+  original text creates a separate copy.
 - **Values for one call.** `values` sets parameters, initial conditions and
   options (`{"iapp": 0.1, "total": 500, "meth": "stiff"}`) for that call
   only; afterwards the model's own values are restored. Names the model
@@ -299,7 +345,10 @@ See the [analytical control and interpretation](python/analysis.md#finite-time-a
 - **Compact results, full data in files.** Results are one line of JSON.
   Whole runs, spectra, sweeps and diagrams go to CSV files in the work
   folder: `--workdir`, else `$XPPLAB_WORKDIR`, else `./xpplab-out`.
-- **Reproducible.** Each result has a `python` entry. For AUTO it repeats
+- **Reproducible.** Each result has a `python` entry. A script that
+  reopens the original model checks its SHA-256 digest before loading.
+  This check covers the model file. Keep any external dependencies too.
+  For AUTO the script repeats
   every step of the diagram in order, so pasting it into Python rebuilds
   the same diagram, labels included.
 - **Errors say what to do**, for example "iapp = 3 lies outside AUTO's

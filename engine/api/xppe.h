@@ -798,12 +798,28 @@ enum {
   XPPE_AUTO_EIG_RE = 4, /* eigenvalues or Floquet multipliers, real part */
   XPPE_AUTO_EIG_IM = 5, /* ... imaginary part */
   XPPE_AUTO_PARAMS = 6, /* the values of all AUTO parameter slots */
-  XPPE_AUTO_HOPF = 7   /* planar HB projection at the point's saved parameters */
+  XPPE_AUTO_HOPF = 7,  /* planar HB projection at the point's saved parameters */
+  XPPE_AUTO_DOUBLE_ZERO = 8 /* local planar Hopf-curve refinement */
 };
 
 enum {
   XPPE_AUTO_HOPF_CURVE = 3  /* two_parameter field for XPPAUT's HB2 curve */
 };
+/* Double-zero refinement for a labelled point on a planar two-parameter
+   Hopf curve. The first four entries are the two state components and two
+   active parameters in AUTO order. The estimate is separate from the diagram.
+   A nonzero CANDIDATE means the regularity and quadratic checks resolved
+   numerically. It does not certify the bifurcation or a homoclinic branch. */
+enum {
+  XPPE_DZ_X, XPPE_DZ_Y, XPPE_DZ_PAR1, XPPE_DZ_PAR2,
+  XPPE_DZ_SEED_X, XPPE_DZ_SEED_Y, XPPE_DZ_SEED_PAR1, XPPE_DZ_SEED_PAR2,
+  XPPE_DZ_OMEGA, XPPE_DZ_ROWS, XPPE_DZ_PREDICTION_SPREAD, XPPE_DZ_CORRECTION,
+  XPPE_DZ_STEP_SPREAD, XPPE_DZ_RESIDUAL, XPPE_DZ_TRACE, XPPE_DZ_DETERMINANT,
+  XPPE_DZ_J_NORM, XPPE_DZ_REGULARITY, XPPE_DZ_QX, XPPE_DZ_QY,
+  XPPE_DZ_A, XPPE_DZ_B, XPPE_DZ_A_RESOLUTION, XPPE_DZ_B_RESOLUTION,
+  XPPE_DZ_CANDIDATE, XPPE_DZ_COUNT
+};
+
 /* XPPE_AUTO_HOPF result indices. L1 is the finest of three directional
    difference estimates. SIGN is -1, 0 (unresolved), or +1. Each real or
    imaginary part of an eigenvector is a pair of state components. */

@@ -47,6 +47,8 @@ AUTO_EIG_RE = 4
 AUTO_EIG_IM = 5
 AUTO_PARAMS = 6
 AUTO_HOPF = 7
+AUTO_DOUBLE_ZERO = 8
+AUTO_HOPF_CURVE = 3  # xppe_auto_point_info.two_parameter for a Hopf curve
 
 _ERROR_NAMES = {
     ERR_STATE: "state",

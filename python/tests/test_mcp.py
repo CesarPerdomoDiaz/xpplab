@@ -1012,6 +1012,14 @@ def test_server_calls_tools_in_process(tmp_path, monkeypatch):
         assert "The .ode file format" in list(text)[0].content
         ex = await server.read_resource("xpplab://examples/lecar.ode")
         assert "Morris-Lecar" in list(ex)[0].content
+        classic = await server.read_resource("xpplab://examples/classics/wilson_cowan.ode")
+        assert "Wilson-Cowan" in list(classic)[0].content
+        # FastMCP wraps the handler's ValueError in a template exception.
+        import traceback
+        with pytest.raises(Exception) as missing:
+            await server.read_resource("xpplab://examples/classics/nope.ode")
+        chain = "".join(traceback.format_exception(missing.value))
+        assert "no classic example named 'nope.ode'" in chain
     asyncio.run(go())
 
 

@@ -90,6 +90,15 @@ def examples_dir() -> Path | None:
     return dirs[0] if dirs else None
 
 
+def _example_paths() -> dict[str, Path]:
+    """The same explicit classic names in a checkout, package or desktop install."""
+    from ..examples import classics
+    ex = examples_dir()
+    names = {p.name: p for p in ex.glob("*.ode") if p.is_file()} if ex else {}
+    names.update(("classics/" + p.name, p) for p in classics() if p.is_file())
+    return names
+
+
 def doc_path(name: str) -> Path | None:
     """A page of the manual (``odefile.md``, ``auto.md``, ...), from the
     installed package or the source checkout's docs/manual."""
@@ -361,6 +370,12 @@ class Session:
             for cand in (ex / model.strip(), ex / (model.strip() + ".ode")):
                 if cand.is_file():
                     return cand.resolve(), "example"
+        key = model.strip().replace("\\", "/")
+        if key.startswith("classics/"):
+            names = _example_paths()
+            found = names.get(key) or names.get(key + ".ode")
+            if found:
+                return found.resolve(), "example"
         where = f"{self.cwd}" + (" or among the examples" if ex else "")
         raise ToolError(f"no model file {model!r} in {where}. Pass a path to "
                         f"an .ode file, the name of an example (find_examples "
@@ -594,11 +609,11 @@ class Session:
                             "a folder of .ode files (XPPAUT's ode/ folder)")
         words = [w.lower() for w in query.split()]
         hits = []
-        for p in sorted(ex.glob("*.ode"), key=lambda p: p.name.lower()):
+        for name, p in sorted(_example_paths().items(), key=lambda item: item[0].lower()):
             about = describe_file(p)
-            hay = (p.name + " " + about).lower()
+            hay = (name + " " + about).lower()
             if all(w in hay for w in words):
-                hits.append({"name": p.name, "about": about})
+                hits.append({"name": name, "about": about})
         limit = max(1, int(limit))
         out = {"folder": str(ex), "matches": len(hits), "examples": hits[:limit]}
         if len(hits) > limit:
@@ -1204,6 +1219,21 @@ class Session:
                 result["notes"] = notes
             return result
         auto = m.auto
+        if action == "double-zero":
+            if (isinstance(from_label, bool) or not isinstance(from_label, int)
+                    or from_label <= 0 or reset or parameter or second_parameter
+                    or values or parameter_set or settings):
+                raise ToolError("double-zero needs only from_label on an existing planar Hopf curve")
+            try:
+                point = auto.diagram.label(from_label)
+            except LookupError:
+                raise ToolError(f"no point with label {from_label} in the current diagram") from None
+            result = auto.double_zero(point)
+            from dataclasses import asdict
+            return dict(model=entry.name, source_label=point.label, source_termination=point.termination,
+                        **asdict(result),
+                        notes=[*(notes or []), "Local estimate only. No AUTO label or new branch was created."],
+                        python=self._chain(entry, f"estimate = m.auto.double_zero({point.label})"))
         if reset:
             auto.reset()
             entry.steps.clear()
@@ -2581,9 +2611,14 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
                 (p.type == "EP" and abs(p.point) > 1 and p.label)):
             continue
         code = p.termination or ("corrector_failure" if p.type == "MX" else None)
-        endings.append({"label": p.label, "type": p.type, par: _r(p.value, 8),
-                        "branch": p.branch, "point": p.point, "termination": code,
-                        "reason": reasons.get(code, "endpoint reason unavailable")})
+        end = {"label": p.label, "type": p.type, par: _r(p.value, 8),
+               "branch": p.branch, "point": p.point, "termination": code,
+               "reason": reasons.get(code, "endpoint reason unavailable")}
+        if p.two_parameter and p.parameter2:
+            end[p.parameter2] = _r(p.value2, 8)
+        if (p.periodic or p.hopf_curve) and p.period > 0:
+            end["period"] = _r(p.period, 8)
+        endings.append(end)
     report["ends"] = endings
     regular = [p.label for p in d.labelled() if p.type == ""]
     if regular:
@@ -2594,6 +2629,12 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         advice.append(f"AUTO went round a closed loop of orbits (special points "
                       f"repeat up to {repeats} times) until nmax: set a smaller "
                       f"nmax in settings")
+    last = pts[-1]
+    if (len(variables) == 2 and last.hopf_curve and last.label and last.type != "MX"
+            and len(pts) >= 7 and last.period >= 2 * pts[0].period > 0):
+        advice.append(f"continuation(model, from_label={last.label}, action='double-zero') "
+                      "checks for a local double-zero limit as the frequency falls. "
+                      "A long period alone does not establish a bifurcation.")
     if any(e["type"] == "MX" for e in endings):
         advice.append("the branch stopped on a convergence failure (MX)")
     if start and not two and len(pts) > 1:

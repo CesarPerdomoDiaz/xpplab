@@ -104,6 +104,7 @@ class Point:
             `stability_description` to distinguish these points.
         periodic (bool): a periodic orbit rather than a steady state.
         two_parameter (bool): a point of a two-parameter curve.
+        hopf_curve (bool): specifically the two-parameter Hopf curve.
         parameter (str): the continuation parameter.
         value (float): its value.
         parameter2 (str | None): the second parameter, on a two-parameter
@@ -165,6 +166,7 @@ class Point:
     multipliers: np.ndarray = field(repr=False)
     termination: str | None = None
     _native_stability: str | None = field(default=None, repr=False)
+    hopf_curve: bool = False
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -619,6 +621,38 @@ class HopfCriticality:
     classification: str
 
 
+@dataclass(frozen=True)
+class DoubleZeroEstimate:
+    """A local planar double-zero calculation, separate from the AUTO diagram.
+
+    The predicted tuple contains the two states followed by the two active
+    parameters in AUTO order. Distances use the larger of one and the absolute
+    anchor value in each coordinate. The reciprocal condition estimate refers
+    to the scaled equilibrium, trace and determinant equations. Resolutions
+    are numerical sensitivity indicators, without confidence levels.
+    """
+
+    classification: str
+    state: dict[str, float]
+    parameters: dict[str, float]
+    predicted: tuple[float, float, float, float]
+    source_omega: float
+    source_rows: int
+    prediction_spread: float
+    correction: float
+    step_spread: float
+    equilibrium_residual: float
+    trace: float
+    determinant: float
+    jacobian_norm: float
+    reciprocal_condition: float
+    null_vector: tuple[float, float]
+    a: float
+    b: float
+    a_resolution: float
+    b_resolution: float
+
+
 class Auto:
     """AUTO's continuation of a model: ``m.auto``.
 
@@ -842,6 +876,66 @@ class Auto:
         """
         self._eng.call("xppe_auto_load", os.fsencode(Path(path).resolve()))
         return self.diagram
+
+    def double_zero(self, point: Point | int) -> DoubleZeroEstimate:
+        """Refine a possible double-zero limit of a planar AUTO Hopf curve.
+
+        The preceding rows must show decreasing frequency. XPPAUT solves
+        the equilibrium, trace and determinant equations at three difference
+        scales. The resulting estimate has no AUTO label. A BT candidate
+        still needs independent verification of the model and unfolding.
+
+        Args:
+            point: labelled point or label on a two-parameter Hopf curve.
+
+        Returns:
+            A local estimate with state, parameter values, two quadratic
+            coefficients, a regularity diagnostic and residuals. The
+            classification is "BT candidate" or "unresolved". An insufficient
+            approach or failed correction raises an engine error.
+
+        Examples:
+            >>> m = xs.load(xs.example("classics/wilson_cowan"))
+            >>> _ = m.set(drive=-.08)
+            >>> d = m.auto.equilibria("drive", epsl=1e-9, epsu=1e-9, epss=1e-9)
+            >>> c = m.auto.continue_from(d.first("HB"), "two-parameter", second="bias",
+            ...                          ds=-.02, dsmax=.08, nmax=160, parmin=-1.05, parmax=1)
+            >>> result = m.auto.double_zero(c[-1])
+            >>> result.classification, round(result.parameters["drive"], 5)
+            ('BT candidate', -0.82725)
+
+        See also:
+            [auto doublezero](../reference/auto-doublezero.md) for the derivation
+            and limits of this local estimate.
+        """
+        if self._eng.api_version < 32:
+            raise E.EngineError("double-zero refinement requires engine API 32")
+        label = point.label if isinstance(point, Point) else point
+        if isinstance(label, bool) or not isinstance(label, (int, np.integer)) or label <= 0:
+            raise ValueError("the double-zero estimate requires a labelled point")
+        current = self.diagram.label(int(label))
+        if isinstance(point, Point) and (
+            point.index != current.index or point.type_code != current.type_code
+            or point.branch != current.branch or point.point != current.point
+            or point.u0 != current.u0 or point.parameters != current.parameters
+            or point.parameter != current.parameter or point.parameter2 != current.parameter2
+            or point.period != current.period
+        ):
+            raise ValueError("the supplied point differs from the current diagram")
+        raw = (ctypes.c_double * 25)()
+        count = self._eng.call("xppe_auto_point_data", current.index, E.AUTO_DOUBLE_ZERO, raw, len(raw))
+        if count != len(raw) or not current.parameter2 or not np.isfinite(raw).all():
+            raise E.EngineError("incomplete double-zero estimate")
+        return DoubleZeroEstimate(
+            classification="BT candidate" if raw[24] else "unresolved",
+            state=dict(zip(current.u0, raw[:2])),
+            parameters={current.parameter: raw[2], current.parameter2: raw[3]},
+            predicted=tuple(raw[4:8]), source_omega=raw[8], source_rows=int(raw[9]),
+            prediction_spread=raw[10], correction=raw[11], step_spread=raw[12],
+            equilibrium_residual=raw[13], trace=raw[14], determinant=raw[15],
+            jacobian_norm=raw[16], reciprocal_condition=raw[17], null_vector=tuple(raw[18:20]),
+            a=raw[20], b=raw[21], a_resolution=raw[22], b_resolution=raw[23],
+        )
 
     def hopf_criticality(self, point: Point | int) -> HopfCriticality:
         """Inspect a labelled HB or a labelled point on a planar Hopf curve.
@@ -1320,6 +1414,7 @@ class Auto:
                     label=info.label, stable=bool(info.stable),
                     periodic=bool(info.periodic),
                     two_parameter=bool(info.two_parameter),
+                    hopf_curve=info.two_parameter == E.AUTO_HOPF_CURVE,
                     parameter=slots[info.par1_slot], value=info.par1,
                     parameter2=p2, value2=info.par2 if p2 else None,
                     norm=info.norm, period=info.period, parameters=Values(pars),

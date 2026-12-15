@@ -492,6 +492,7 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
   }
   switch (what) {
   case XPPE_AUTO_HOPF: return planar_hopf_data(d, out, n);
+  case XPPE_AUTO_DOUBLE_ZERO: return xpps_refine_double_zero(d, out, n);
   case XPPE_AUTO_U0: src = d->u0; break;
   case XPPE_AUTO_UMAX: src = d->uhi; break;
   case XPPE_AUTO_UMIN: src = d->ulo; break;

@@ -24,7 +24,7 @@ except ImportError:  # mcp 1.x
 
 from .. import __version__
 from ..studies import MAX_GRID_WORKERS
-from .session import Session, ToolError, describe_file, doc_path, examples_dir
+from .session import Session, ToolError, _example_paths, describe_file, doc_path, examples_dir
 
 Backend = Annotated[Literal["c", "rust"], Field(description="Numerical backend. C is the default; Rust runs the experimental native model subset.")]
 
@@ -403,7 +403,9 @@ def create_server(session: Optional[Session] = None):
                 "the other branch), 'extend', 'new', "
                 "'two-parameter'. From PD: 'doubling', 'two-parameter', "
                 "'fixed-period', 'extend'. From TR: 'two-parameter', "
-                "'fixed-period', 'extend'. From a regular point: 'extend'."))] = None,
+                "'fixed-period', 'extend'. From a regular point: 'extend'. For a labelled "
+                "point on a planar Hopf curve with falling frequency use 'double-zero', "
+                "with from_label alone, to inspect a local BT candidate."))] = None,
             second_parameter: Annotated[Optional[str], Field(description=(
                 "The second parameter of a two-parameter continuation."))] = None,
             values: Values = None, parameter_set: ParameterSet = None,
@@ -424,7 +426,8 @@ def create_server(session: Optional[Session] = None):
         doubling, TR torus) with their labels, parameter values, stability
         and possible actions. Check termination for the whole run and ends
         for individual branches. Stability can be null when unmeasured.
-        MX marks a correction failure. The CSV includes all rows. Labels
+        MX marks a correction failure. The CSV includes all rows. A double-zero
+        query returns a separate estimate, residuals and resolution without changing the diagram. Labels
         stay valid until the model file changes or reset=true. With backend=rust,
         action=periodic follows a shooting branch from the initial state using
         settings period (required), ds, nmax, grid and tol."""
@@ -845,10 +848,20 @@ def create_server(session: Optional[Session] = None):
         lines = [f"# Example models ({ex})", "",
                  "Pass a name as `model` to any tool; read one with "
                  "xpplab://examples/<name>.", ""]
-        for p in sorted(ex.glob("*.ode"), key=lambda p: p.name.lower()):
+        for name, p in sorted(_example_paths().items(), key=lambda item: item[0].lower()):
             about = describe_file(p)
-            lines.append(f"- {p.name}" + (f": {about}" if about else ""))
+            lines.append(f"- {name}" + (f": {about}" if about else ""))
         return "\n".join(lines) + "\n"
+
+    @server.resource("xpplab://examples/classics/{name}", name="classic-model",
+                     title="A classic model",
+                     description="The text of one supplied classic .ode file.",
+                     mime_type="text/plain")
+    def classic_model(name: str) -> str:
+        path = _example_paths().get("classics/" + name)
+        if path is None:
+            raise ValueError(f"no classic example named {name!r}")
+        return path.read_text(encoding="utf-8")
 
     @server.resource("xpplab://examples/{name}", name="example-model",
                      title="An example model",

@@ -11,6 +11,8 @@ int xppe_loaded(void);
 int xppe_require_model(void);
 /* Require a model whose equations fit the selected XPPAUT method. */
 int xppe_require_integrator(void);
+struct diagram;
+int xpps_refine_double_zero(const struct diagram *point, double *out, int n);
 int xppe_integration_result(int status);
 void xppe_set_error(const char *fmt, const char *arg);
 /* A source handle owns its variable-length diagnostic until its next edit or free. */

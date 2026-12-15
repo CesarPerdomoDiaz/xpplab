@@ -2,9 +2,9 @@
 //! retained as unknowns. The arclength metric averages state displacement
 //! over mesh nodes and uses physical period and parameter coordinates.
 use super::{
-    collocation::{collocate, Lobatto, MeshPlan},
+    collocation::{collocate_from, Lobatto, MeshPlan},
     dot, magnitude,
-    multiple::{shoot_multiple, MeshEquations, MeshSystem, Shooting},
+    multiple::{shoot_from, MeshEquations, MeshInput, MeshSystem, Shooting},
     norm,
     sparse::{put, Factor, Row},
     BranchOptions, Error, Experiment, Phase, Work,
@@ -465,10 +465,61 @@ pub fn continue_mesh(
     options: impl Into<TraceOptions>,
     cancel: &AtomicBool,
 ) -> Result<Branch, Error> {
+    continue_mesh_with(
+        exp,
+        parameter,
+        period,
+        MeshStart {
+            method,
+            segments,
+            nodes: None,
+            knots: None,
+        },
+        options,
+        cancel,
+    )
+}
+
+/// Optional state guesses at each left boundary. Collocation can use a
+/// nonuniform grid of normalized times, including both endpoints 0 and 1.
+/// The last endpoint shares the first state. Omit knots for uniform times.
+#[derive(Clone, Copy)]
+pub struct MeshStart<'a> {
+    pub method: Method,
+    pub segments: usize,
+    pub nodes: Option<&'a [Vec<f64>]>,
+    pub knots: Option<&'a [f64]>,
+}
+
+/// Empirical screen for newly node-seeded collocation. A small algebraic
+/// residual alone can accompany order-one interval or integration defects.
+pub const DEFAULT_SEEDED_DEFECT: f64 = 1e-3;
+
+/// Correct a fresh branch on the supplied mesh. The phase section remains
+/// anchored at the experiment's initial state, including on portable restart.
+/// Supplied guesses never replace the closure, tangent or resolution checks.
+/// With supplied collocation nodes, guard_defect defaults to 1e-3. Explicit
+/// limits override this screen. As with all guards, repeat it on restart.
+pub fn continue_mesh_with(
+    exp: &mut Experiment,
+    parameter: &str,
+    period: f64,
+    start: MeshStart<'_>,
+    options: impl Into<TraceOptions>,
+    cancel: &AtomicBool,
+) -> Result<Branch, Error> {
+    let MeshStart {
+        method,
+        segments,
+        nodes,
+        knots,
+    } = start;
     let TraceOptions {
         options,
         guard_defect,
     } = options.into();
+    let guard_defect = guard_defect
+        .or((nodes.is_some() && method != Method::Multiple).then_some(DEFAULT_SEEDED_DEFECT));
     let seed = exp.initial_values().to_vec();
     let method = match method {
         Method::Redistributed(0) => Method::Collocation,
@@ -490,17 +541,28 @@ pub fn continue_mesh(
         .ok_or_else(|| Error::new("unknown mesh continuation parameter"))?;
     let p = exp.parameter_values()[i];
     let mut edges = Arc::default();
+    let input = MeshInput {
+        phase_at: &seed,
+        nodes,
+        knots,
+    };
     let orbit = match method {
-        Method::Multiple => {
-            shoot_multiple(exp, &seed, period, options.shooting, segments, None, cancel)?
-        }
+        Method::Multiple => shoot_from(
+            exp,
+            &seed,
+            period,
+            options.shooting,
+            segments,
+            input,
+            cancel,
+        )?,
         Method::Collocation | Method::Redistributed(_) => {
             let redistributions = if let Method::Redistributed(passes) = method {
                 passes
             } else {
                 0
             };
-            let orbit = collocate(
+            let orbit = collocate_from(
                 exp,
                 &seed,
                 period,
@@ -510,10 +572,10 @@ pub fn continue_mesh(
                     refinements: 0,
                     redistributions,
                 },
-                None,
+                input,
                 cancel,
             )?;
-            if redistributions > 0 {
+            if redistributions > 0 || knots.is_some() {
                 edges = orbit.edges.into();
             }
             orbit.solution

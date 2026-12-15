@@ -6,8 +6,8 @@ use std::{
 use xpplab_core::{
     analysis::periodic::{
         mesh_branch::{
-            continue_mesh, Branch, Checkpoint, MeshChange, Method, TraceOptions,
-            MAX_CHECKPOINT_BYTES,
+            continue_mesh, continue_mesh_with, Branch, Checkpoint, MeshChange, MeshStart, Method,
+            TraceOptions, MAX_CHECKPOINT_BYTES,
         },
         BranchOptions, ShootingOptions,
     },
@@ -106,6 +106,175 @@ fn binary_restarts_reproduce_the_nodes_and_border_on_both_sides_of_the_turn() {
                 .is_err());
             }
         }
+    }
+}
+
+#[test]
+fn supplied_nodes_start_a_repelling_orbit_and_keep_the_experiment_phase_on_restart() {
+    // r' = a r (r² - 1), theta' = 1. The radial multiplier exceeds 4e13.
+    let source = "par a=2.5\ng=a*(x*x+y*y-1)\nx'=g*x-y\ny'=x+g*y\ninit x=1.001,y=0\ndone";
+    let mut exp = Experiment::new(Arc::new(Model::parse(source).unwrap()));
+    let options = BranchOptions {
+        points: 4,
+        ds: 0.02,
+        shooting: ShootingOptions {
+            steps: 1024,
+            tolerance: 1e-10,
+            ..Default::default()
+        },
+    };
+    for (method, count, custom, limit) in [
+        (Method::Multiple, 16, false, 2e-9),
+        (Method::Collocation, 32, false, 2e-5),
+        (Method::Collocation, 32, true, 2e-5),
+        (Method::Redistributed(1), 32, true, 2e-5),
+    ] {
+        let err = continue_mesh(&mut exp, "a", 6.24, method, count, options, &GO)
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("nonfinite"));
+        let times = (0..=count)
+            .map(|k| {
+                let t = k as f64 / count as f64;
+                if custom {
+                    t + 0.05 * (TAU * t).sin()
+                } else {
+                    t
+                }
+            })
+            .collect::<Vec<_>>();
+        // The supplied first point deliberately differs from the phase anchor.
+        let nodes = times[..count]
+            .iter()
+            .map(|t| {
+                let (s, c) = (TAU * t + 0.001).sin_cos();
+                vec![1.001 * c, 1.001 * s]
+            })
+            .collect::<Vec<_>>();
+        let start = MeshStart {
+            method,
+            segments: count,
+            nodes: Some(&nodes),
+            knots: custom.then_some(&times),
+        };
+        let whole = continue_mesh_with(&mut exp, "a", 6.24, start, options, &GO).unwrap();
+        assert_eq!(whole.termination, "completed");
+        if custom && method == Method::Collocation {
+            assert_eq!(whole.normalized_edges, times);
+        }
+        for p in &whole.points {
+            assert!((p.period - TAU).abs() < limit);
+            let phi = p.nodes[0][1].atan2(p.nodes[0][0]);
+            for (row, t) in p.nodes.iter().zip(&whole.normalized_edges) {
+                let (s, c) = (TAU * t + phi).sin_cos();
+                assert!((row[0] - c).hypot(row[1] - s) < limit);
+            }
+        }
+        let first = continue_mesh_with(
+            &mut exp,
+            "a",
+            6.24,
+            start,
+            BranchOptions {
+                points: 2,
+                ..options
+            },
+            &GO,
+        )
+        .unwrap();
+        let bytes = first.checkpoint.unwrap().to_bytes();
+        let tail = Checkpoint::resume_from_bytes(&exp, &bytes, 3, MeshChange::Keep, &GO).unwrap();
+        compare(&tail, &whole, 1);
+        if custom && method == Method::Collocation {
+            let fine =
+                Checkpoint::resume_from_bytes(&exp, &bytes, 2, MeshChange::Intervals(64), &GO)
+                    .unwrap();
+            assert_eq!(fine.termination, "completed");
+            assert_eq!(fine.normalized_edges.len(), 65);
+            assert!((fine.points[0].period - TAU).abs() < limit / 8.);
+            let mut corrupted = bytes[..bytes.len() - 64].to_vec();
+            // Change the second normalized boundary to zero and regenerate the checksum.
+            corrupted[72 + 16 * 8..72 + 17 * 8].fill(0);
+            corrupted.extend_from_slice(source_fingerprint(&corrupted).as_bytes());
+            assert!(rejected(&exp, &corrupted).contains("boundaries"));
+        }
+    }
+}
+
+#[test]
+fn invalid_node_guesses_and_time_boundaries_cannot_create_a_restart() {
+    let mut exp = experiment(Model::parse(SOURCE).unwrap());
+    let nodes = vec![vec![1., 0.]; 4];
+    let times = [0., 0.25, 0.5, 0.75, 1.];
+    let start = MeshStart {
+        method: Method::Collocation,
+        segments: 4,
+        nodes: Some(&nodes),
+        knots: Some(&times),
+    };
+    let mut bad = nodes.clone();
+    bad[3][1] = f64::NAN;
+    for input in [
+        MeshStart {
+            method: Method::Multiple,
+            ..start
+        },
+        MeshStart {
+            nodes: None,
+            ..start
+        },
+        MeshStart {
+            nodes: Some(&bad),
+            ..start
+        },
+        MeshStart {
+            nodes: Some(&nodes[..3]),
+            ..start
+        },
+        MeshStart {
+            knots: Some(&times[..4]),
+            ..start
+        },
+        MeshStart {
+            knots: Some(&[0., 0., 0.5, 0.75, 1.]),
+            ..start
+        },
+        MeshStart {
+            knots: Some(&[0., f64::EPSILON, 0.5, 0.75, 1.]),
+            ..start
+        },
+        MeshStart {
+            knots: Some(&[0., f64::NAN, 0.5, 0.75, 1.]),
+            ..start
+        },
+        MeshStart {
+            knots: Some(&[0., 0.5, 0.25, 0.75, 1.]),
+            ..start
+        },
+        MeshStart {
+            knots: Some(&[0., 0.25, 0.5, 0.75, 0.95]),
+            ..start
+        },
+    ] {
+        let err = continue_mesh_with(
+            &mut exp,
+            "a",
+            TAU,
+            input,
+            BranchOptions {
+                points: 3,
+                ds: 0.01,
+                shooting: ShootingOptions::default(),
+            },
+            &GO,
+        )
+        .err()
+        .unwrap();
+        let message = err.to_string();
+        assert!(
+            message.contains("seed matrix") || message.contains("knots"),
+            "{message}"
+        );
     }
 }
 

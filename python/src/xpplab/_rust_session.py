@@ -3,11 +3,30 @@ import copy
 import hashlib
 import json
 import re
+from collections.abc import Mapping, Set
+from itertools import islice
+from numbers import Real
 from pathlib import Path
 
 
 def _encoded(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _mesh_values(values, count, label, *, numeric=True):
+    """Bound even generator input before formatting it for a native or CLI call."""
+    error = f"{label} must contain exactly {count} ordered values"
+    if isinstance(values, (str, bytes, bytearray, Mapping, Set)):
+        raise ValueError(error)
+    try:
+        row = list(islice(values, count + 1))
+    except TypeError as exc:
+        raise ValueError(error) from exc
+    if len(row) != count:
+        raise ValueError(error)
+    if numeric and any(isinstance(v, bool) or not isinstance(v, Real) for v in row):
+        raise ValueError(f"{label} must contain finite real numbers")
+    return row
 
 
 class RustSessionMixin:
@@ -83,11 +102,19 @@ class RustSessionMixin:
     def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
                              method=None, segments=None, redistributions=None, grid=None,
                              tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
-                             turn_tol=None, guard_defect=None, stability_grid=None):
+                             turn_tol=None, guard_defect=None, stability_grid=None,
+                             nodes=None, knots=None):
         """Continue collocation or multiple shooting, retaining the oriented full mesh.
 
         For a new branch supply parameter, period, ds and points. Defaults are
         collocation, 16 intervals, zero redistributions, grid 256 and tol 1e-9.
+        Optional nodes supply one state vector per interval in model order.
+        Omit the repeated endpoint. For nonuniform collocation also supply
+        knots as increasing time fractions including 0 and 1. The phase
+        section uses the model's initial state or its explicit at override.
+        For fresh collocation with nodes, guard_defect defaults to 1e-3.
+        Inspect the corrected mesh and defects before accepting the branch.
+
         For a restart supply points and the report's hexadecimal checkpoint
         using the original model, parameter values, evaluator and initial state
         (repeat any at overrides). The saved method and settings are reused.
@@ -113,7 +140,7 @@ class RustSessionMixin:
         least four steps per interval. Inspect planar_stability for each
         point and corrected turn, including unresolved classifications.
         """
-        from .rust import _finite
+        from .rust import _finite, _matrix, _numbers
         if points is None:
             raise ValueError("supply the number of mesh points including the anchor")
         controls = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
@@ -122,7 +149,8 @@ class RustSessionMixin:
         if stability_grid is not None:
             controls.extend(["--stability-grid", str(stability_grid)])
         if checkpoint is not None:
-            if any(v is not None for v in (parameter, period, ds, method, segments, redistributions, grid, tol)):
+            if any(v is not None for v in (parameter, period, ds, method, segments,
+                                           redistributions, grid, tol, nodes, knots)):
                 raise ValueError("a mesh checkpoint supplies its own continuation settings")
             if (not isinstance(checkpoint, str) or not 272 <= len(checkpoint) <= 2 * 11 * 1024
                     or len(checkpoint) % 2 or not re.fullmatch("[0-9A-Fa-f]+", checkpoint)):
@@ -144,6 +172,16 @@ class RustSessionMixin:
         redistributions = 0 if redistributions is None else redistributions
         grid = 256 if grid is None else grid
         tol = 1e-9 if tol is None else tol
+        if knots is not None and (method != "collocation" or nodes is None):
+            raise ValueError("knots require collocation with supplied nodes")
+        if nodes is not None:
+            width = len(self.variables)
+            if type(segments) is not int or not 2 <= segments <= 256 or width * segments > 511:
+                raise ValueError("supply a valid segment count with at most 511 nodal values")
+            rows = _mesh_values(nodes, segments, "nodes", numeric=False)
+            controls.extend(["--nodes", _matrix(_mesh_values(row, width, "each node") for row in rows)])
+            if knots is not None:
+                controls.extend(["--knots", _numbers(_mesh_values(knots, segments + 1, "knots"))])
         return self._science("mesh-branch", [
             "--redistributions", str(redistributions), "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
             "--ds", repr(_finite(ds)), "--steps", str(points), "--segments", str(segments),

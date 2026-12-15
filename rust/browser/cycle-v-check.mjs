@@ -154,6 +154,36 @@ async function checkRestarts(page, run) {
             planarTurn:neutral.stability,logMultiplier:neutral.fine.log_multiplier};
 }
 
+async function checkOrbitGuess(page,run,orbit,method) {
+    await page.getByRole("button",{name:"Use orbit as a branch guess"}).click();
+    assert.equal(await page.locator("#analysis").inputValue(),"mesh-branch");
+    assert.equal(await page.locator("#science-method").inputValue(),method);
+    assert.equal(await page.locator("#science-vary").evaluate(e=>e===document.activeElement),true);
+    assert.ok(await page.locator("#mesh-seed-help").isVisible());
+    const nodes=orbit.science.nodes;
+    assert.equal(await page.locator("#science-nodes").inputValue(),nodes.map(row=>row.join(",")).join(";"));
+    const times=method==="collocation"?orbit.science.normalized_edges:null;
+    assert.equal(await page.locator("#science-knots").inputValue(),times?.join(",")??"");
+    if (method==="collocation" && process.env.AXE_MODULE) {
+        const axe=createRequire(import.meta.url)(process.env.AXE_MODULE);
+        await page.evaluate(axe.source);
+        const violations=await page.evaluate(async ()=>(await window.axe.run(document)).violations);
+        assert.deepEqual(violations.map(v=>[v.id,v.nodes.map(n=>n.target)]),[]);
+    }
+    const branch=await run();
+    assert.deepEqual(branch.science.mesh_seed.nodes,nodes);
+    assert.deepEqual(branch.science.mesh_seed.knots,times);
+    assert.ok(branch.science.points.every(p=>Math.abs(p.period-2*Math.PI)<3e-5));
+    assert.match(await page.locator("#measurement").textContent(),/supplied nodes/);
+    if (times) {
+        await page.getByRole("button",{name:"Prepare restart from point 4"}).click();
+        const replay=await run();
+        assert.deepEqual(replay.science.points[0],branch.science.points.at(-1));
+        assert.deepEqual(replay.science.normalized_edges,times);
+    }
+    return nodes.length;
+}
+
 export async function checkCycleV(page) {
     const run = async (analysis,termination="completed") => {
         if (analysis) await page.locator("#analysis").selectOption(analysis);
@@ -175,6 +205,10 @@ export async function checkCycleV(page) {
     assert.ok(mesh.science.orbit.samples.length>10);
     await page.locator("#axis").selectOption("1");
     assert.match(await page.locator("#plot").getAttribute("aria-label"),/versus x/);
+    restart.shootingGuess=await checkOrbitGuess(page,run,mesh,"multiple");
+    await page.locator("#analysis").selectOption("periodic-collocation");
+    await page.locator("#science-redistributions").fill("1");
+    restart.collocationGuess=await checkOrbitGuess(page,run,await run(),"collocation");
     const section=await run("section");
     assert.ok(Math.abs(section.science.mean_period-2*Math.PI)<1e-5);
     const adjoint=await run("phase-response");

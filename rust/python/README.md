@@ -7,6 +7,8 @@ The experimental wheel contains the existing C reference engine, the Rust shared
 The development branch also supports [full-state periodic mesh checkpoints](../qualification/mesh-restart.md)
 through `periodic_mesh_branch` on both transports and the MCP `scientific_report`
 tool. Keep the original inputs and the hexadecimal checkpoint with your report.
+For a fresh solve with distributed guesses, see the
+[nodes and time fractions examples](../qualification/mesh-seed.md).
 
 The `+rust.5` wheel runs these analyses on a persistent native model. Pass `transport="cli"` to replay the same report through the reference executable. The native library retains the model and any parameter-dependent tables across requests. Explicit `evaluator="register"` prepares the checked RHS evaluator when the model is opened. Its forks share that plan. Automatic differentiation evaluates the model derivatives independently.
 

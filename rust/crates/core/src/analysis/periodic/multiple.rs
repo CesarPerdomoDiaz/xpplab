@@ -468,6 +468,25 @@ pub(super) fn seed(
     Ok(values)
 }
 
+/// A separate phase anchor lets continuation use the original experiment's
+/// section even when all Newton guesses come from another orbit.
+#[derive(Clone, Copy)]
+pub(super) struct MeshInput<'a> {
+    pub phase_at: &'a [f64],
+    pub nodes: Option<&'a [Vec<f64>]>,
+    pub knots: Option<&'a [f64]>,
+}
+
+impl<'a> MeshInput<'a> {
+    pub fn single(initial: &'a [f64], nodes: Option<&'a [Vec<f64>]>) -> Self {
+        Self {
+            phase_at: nodes.and_then(|v| v.first()).map_or(initial, Vec::as_slice),
+            nodes,
+            knots: None,
+        }
+    }
+}
+
 pub fn shoot_multiple(
     exp: &Experiment,
     initial: &[f64],
@@ -477,6 +496,29 @@ pub fn shoot_multiple(
     nodes: Option<&[Vec<f64>]>,
     cancel: &AtomicBool,
 ) -> Result<MeshOrbit, Error> {
+    shoot_from(
+        exp,
+        initial,
+        period,
+        options,
+        segments,
+        MeshInput::single(initial, nodes),
+        cancel,
+    )
+}
+
+pub(super) fn shoot_from(
+    exp: &Experiment,
+    initial: &[f64],
+    period: f64,
+    options: ShootingOptions,
+    segments: usize,
+    input: MeshInput<'_>,
+    cancel: &AtomicBool,
+) -> Result<MeshOrbit, Error> {
+    if input.knots.is_some() {
+        return Err(Error::new("mesh knots require collocation"));
+    }
     if !(2..=32).contains(&segments)
         || !options.steps.is_multiple_of(segments)
         || options.steps / segments < 2
@@ -484,14 +526,16 @@ pub fn shoot_multiple(
         return Err(Error::new("multiple shooting needs 2..32 segments and a divisible total grid with at least two steps per segment"));
     }
     let mut work = Work::new(cancel);
-    let phase = Phase::new(
+    let phase = Phase::new(exp, input.phase_at, period, options, &mut work)?;
+    let nodes = seed(
         exp,
-        nodes.and_then(|v| v.first()).map_or(initial, Vec::as_slice),
+        initial,
         period,
         options,
+        segments,
+        input.nodes,
         &mut work,
     )?;
-    let nodes = seed(exp, initial, period, options, segments, nodes, &mut work)?;
     let (sys, mut out) = start(exp, nodes, period, options, phase);
     let result = sys
         .correct(

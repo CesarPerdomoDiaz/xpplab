@@ -15,6 +15,13 @@ Open [the local experiment](http://127.0.0.1:8765). The controls support up to 1
 
 ## Periodic orbits and adaptive events
 
+After a successful **Multiple shooting** or **Periodic collocation** solve
+with a model parameter, choose **Use orbit as a branch guess** to fill
+the node fields for a new solve. Check the parameter and initial state
+before running. With supplied collocation nodes the segment defect limit
+defaults to 0.001. The [orbit samples guide](../qualification/mesh-seed.md)
+shows the data layout and the limits of this screen.
+
 For a full-state branch, choose **Hopf normal form**, then **Periodic
 continuation on a corrected mesh**. Run with the defaults and download
 the experiment JSON. **Prepare restart** copies the last oriented point

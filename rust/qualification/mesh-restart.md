@@ -240,3 +240,6 @@ model. Changing only the Newton tolerance to the default 1e-9 gave
 maximum wind errors of 8.95e-7 and 3.63e-7 on 32 and 64 uniform intervals.
 The bracket width measures localization on a mesh and provides no bound
 on the underlying discretization or algebraic error.
+
+The [native timing study](../bench/periodic.md) checks the cost and
+full report digest before and after derivative workspace reuse.

@@ -1,18 +1,13 @@
 //! Fourth-order Lobatto IIIA (Hermite–Simpson) collocation on a bounded periodic mesh.
 //! Algebraically eliminating the midpoint stages leaves two adjacent state blocks per interval.
 use super::{
-    dual_jacobian, integrate,
+    integrate,
     multiple::{self, Interval, MeshEquations, MeshOrbit, MeshSystem},
     Error, Experiment, Phase, ShootingOptions, Work,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) struct Lobatto;
-fn midpoint(x: &[f64], y: &[f64], a: &[f64], b: &[f64], h: f64) -> Vec<f64> {
-    (0..x.len())
-        .map(|i| 0.5 * x[i] + 0.5 * y[i] + h * (a[i] - b[i]) / 8.)
-        .collect()
-}
 
 impl MeshEquations for Lobatto {
     fn interval(
@@ -26,17 +21,24 @@ impl MeshEquations for Lobatto {
     ) -> Result<Interval, Error> {
         let n = x.len();
         work.charge(exp, 3 * (if derivative { n + 1 } else { 1 }))?;
-        let a = exp.rhs(0., x)?;
-        let b = exp.rhs(0., y)?;
-        let mid = midpoint(x, y, &a, &b, h);
-        let c = exp.rhs(0., &mid)?;
+        // Phase::new checks the eight-state bound before any mesh work.
+        // These four stage vectors never outlive a single interval.
+        let mut stages = [[0.; 8]; 4];
+        let [a, b, mid, c] = &mut stages;
+        work.autonomous_rhs(exp, x, &mut a[..n])?;
+        work.autonomous_rhs(exp, y, &mut b[..n])?;
+        for i in 0..n {
+            mid[i] = 0.5 * x[i] + 0.5 * y[i] + h * (a[i] - b[i]) / 8.;
+        }
+        work.autonomous_rhs(exp, &mid[..n], &mut c[..n])?;
         let quadrature: Vec<_> = (0..n).map(|i| (a[i] + 4. * c[i] + b[i]) / 6.).collect();
         let defect = (0..n).map(|i| x[i] - y[i] + h * quadrature[i]).collect();
         let (mut left, mut right, mut duration) = (vec![], vec![], vec![]);
         if derivative {
-            let jx = dual_jacobian(exp, 0., x)?;
-            let jy = dual_jacobian(exp, 0., y)?;
-            let jm = dual_jacobian(exp, 0., &mid)?;
+            let [start, end, center] = &mut work.jacobians;
+            let jx = start.evaluate(exp, 0., x)?;
+            let jy = end.evaluate(exp, 0., y)?;
+            let jm = center.evaluate(exp, 0., &mid[..n])?;
             left = vec![vec![0.; n]; n];
             right = left.clone();
             duration = quadrature;

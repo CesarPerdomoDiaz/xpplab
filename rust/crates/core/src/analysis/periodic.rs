@@ -7,7 +7,6 @@ use std::sync::atomic::AtomicBool;
 mod branch;
 pub mod collocation;
 pub mod doubling;
-use super::dual::jacobian as dual_jacobian;
 mod flow;
 pub mod hopf;
 pub mod mesh_branch;

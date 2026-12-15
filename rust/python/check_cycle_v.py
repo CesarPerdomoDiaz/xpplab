@@ -74,7 +74,9 @@ def main():
             assert abs(r["rows"][-1]["rates"][0] + .5) < 1e-9
         server = create_server(Session(workdir=temp))
         async def invoke(name, **kwargs):
-            response = await server.call_tool(name, {"model": str(path), **kwargs})
+            if name != "grid_study":
+                kwargs["model"] = str(path)
+            response = await server.call_tool(name, kwargs)
             content = response[0] if isinstance(response, tuple) else response
             blocks = content if isinstance(content, list) else content.content
             return json.loads(blocks[0].text)
@@ -85,6 +87,15 @@ def main():
             grid = await invoke("sweep_grid", parameter="mu", start=.25, stop=.5,
                                 parameter2="x", start2=1, stop2=2, steps=3, steps2=2,
                                 variable="x", values={"total": .125, "dt": .015625})
+            paused = await invoke("sweep_grid", parameter="mu", start=.25, stop=.5,
+                                  parameter2="x", start2=1, stop2=2, steps=3, steps2=2,
+                                  variable="x", values={"total": .125, "dt": .015625}, max_trials=2)
+            assert paused["stop"] == "budget" and paused["unrun"] == 4
+            resumed = await invoke("grid_study", path=paused["study"], action="resume")
+            comparison = await invoke("grid_study", path=grid["study"], action="compare",
+                                      other=resumed["study"])
+            assert comparison["comparison"]["same_results"]
+            assert Path(grid["csv"]).read_bytes() == Path(resumed["csv"]).read_bytes()
             last = await invoke("scientific_report", **opts)
             assert first["report"] == last["report"]
             assert abs(last["report"]["mean_period"] - 2*math.pi) < 1e-5
@@ -114,7 +125,7 @@ def main():
             assert namespace["report"] == result["report"] == json.loads(Path(result["file"]).read_text())
         finally:
             namespace["m"].close()
-        print("10 report families agree across native and CLI. Both MCP tools replayed in one session.")
+        print("10 report families agree across native and CLI. MCP replay and grid recovery passed in one session.")
 
 
 if __name__ == "__main__":

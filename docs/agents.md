@@ -113,7 +113,8 @@ the server saves it under the work folder.
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
-| `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. |
+| `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. Use `max_trials` for a bounded batch. |
+| `grid_study` | Inspect a saved grid or compare two studies without running the model. Resume or replay a trusted, self-contained experiment in a new file. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
 | `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
@@ -169,8 +170,9 @@ The limits include both endpoints. Choose at least two samples per axis and
 at most 400 trials in total. The result previews 30 rows and writes all
 completed trials to CSV in row order, including solver times. The Python
 replay returns `measurements` with shape `(steps2, steps)` for a complete
-grid. If the run stops, check `failed_trial` before plotting. The replay
-retains a flat sequence of valid measurements and the failed coordinates.
+grid. If the run stops early, check `stop` and `failed_trial` before
+plotting. The replay retains a flat sequence of completed measurements
+and, on failure, the failed coordinates.
 
 Use `measure="min"` for minima. Both extrema use stored samples after the
 specified elapsed time. A coarse output interval may miss a peak between
@@ -184,8 +186,51 @@ blank CSV cell with status `unresolved`. It does not stop the next trial.
 `complete` indicates that all simulations ran. Inspect `unresolved` before
 interpreting the measurements.
 
+Check the CSV's `last_sample_time` against `requested_end_time`. For
+example, a fixed step of 1/8 with output every three steps can store at
+9/8 for a requested end time of 1. A final measurement uses that stored
+time. Include it when comparing the result with an analytical solution.
+
 Reopen `result["study"]` with `xpplab.studies.read_grid` to see the
 [measurement map and missing cells](python/simulation.md#reopen-a-grid-study).
+
+### Recover a saved grid
+
+For a long investigation, return control to the client after each batch.
+The next call uses only the saved JSON file. The source path may have
+moved. Check the termination reason and counts after every request.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    part = session.sweep_grid("lecar.ode", "iapp", 0, 0.3, "gca", 0.9, 1.2, "V",
+                              steps=9, steps2=5, transient=100, values={"total": 200},
+                              parameter_set="hopf", measure="max", max_trials=9)
+    info = session.grid_study(part["study"])
+    assert info["stop"] == "budget" and info["unrun"] == 36
+    whole = session.grid_study(part["study"], "resume")
+    assert whole["complete"]
+    repeat = session.grid_study(whole["study"], "replay")
+    diff = session.grid_study(whole["study"], "compare", other=repeat["study"])
+    assert diff["comparison"]["same_results"]
+finally:
+    session.close()
+```
+
+`runs` includes measured and unresolved cells. A failed trial is
+reported separately, followed by any unrun cells. A paused or cancelled
+study can resume from its completed prefix. A failed trial requires
+diagnosis and a new study. An exact replay can reproduce a failure or
+an unresolved measurement. Inspect `comparison["coverage"]` and
+`comparison["measured_pairs"]` before reporting scientific agreement.
+
+The default `inspect` action and `compare` read JSON without running a
+model. Only request `resume` and `replay` for trusted archives. These
+actions load the original bytes into a fresh C engine, check effective
+settings and require independent, deterministic trials. See the
+[eligibility and version checks](python/simulation.md#pause-recover-and-verify).
 
 ## How calls work
 

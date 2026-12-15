@@ -48,7 +48,7 @@ TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simul
          "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
-         "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid",
+         "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid", "grid_study",
          "app_status", "app_command", "app_run"}
 
 
@@ -1042,6 +1042,16 @@ def test_stdio_round_trip(tmp_path):
                 out = json.loads(_text(r))
                 assert [p["type"] for p in out["special_points"]] == ["HB", "HB"]
                 assert Path(out["csv"]).parent == tmp_path / "out"
+                first = await client.call_tool("sweep_grid", {
+                    "model": "lecar.ode", "parameter": "iapp", "start": .2, "stop": 0.,
+                    "parameter2": "V", "start2": -.2, "stop2": -.1, "variable": "cur",
+                    "steps": 3, "steps2": 2, "max_trials": 2, "values": {"total": .5}})
+                part = json.loads(_text(first))
+                assert part["runs"] == 2 and part["stop"] == "budget"
+                resumed = await client.call_tool("grid_study", {"path": part["study"], "action": "resume"})
+                study = read_grid(json.loads(_text(resumed))["study"])
+                assert study.complete and study.completed == 6
+                np.testing.assert_array_equal(study.values, np.tile(np.array([.2, .1, 0.], dtype="f4"), (2, 1)))
                 r = await client.call_tool("simulate", {"model": "nope.ode"})
                 assert getattr(r, "is_error", None) or getattr(r, "isError", None)
                 assert "find_examples" in _text(r)

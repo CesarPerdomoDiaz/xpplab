@@ -1,6 +1,7 @@
 /* The application's actions; see app.h. */
 #include "file_utf8.h"
 #include "app.h"
+#include "study.h"
 #include "rust_experiment.h"
 #include "export.h"
 
@@ -251,6 +252,7 @@ void app_init(App *a, const char *base_dir, bool ephemeral) {
 }
 
 void app_shutdown(App *a) {
+  study_close(a);
   if (!a->ephemeral) app_save_settings(a);
   while (a->slider_ranges) {
     SliderRange *next = a->slider_ranges->next;

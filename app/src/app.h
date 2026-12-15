@@ -458,6 +458,12 @@ typedef struct {
 } CmdPalette;
 
 typedef struct App {
+  /* The archive and its decoder live outside the current model. */
+  struct StudyView *study;
+  struct StudyReader *study_reader;
+  bool reveal_study;
+  char study_message[512];
+
   /* engine */
   char engine_path[1024];
   char base_dir[1024];

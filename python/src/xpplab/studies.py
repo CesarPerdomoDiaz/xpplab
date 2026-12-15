@@ -168,6 +168,60 @@ class GridStudy:
     path: Path | None = None
 
     @property
+    def fingerprint(self):
+        r"""SHA-256 of the entire canonical record, including the measured prefix.
+
+        Check this before replaying an export from a file that someone may have
+        resumed. It identifies the data and settings. It cannot verify authorship.
+
+        Examples:
+            >>> from xpplab.studies import read_grid, run_grid
+            >>> study = run_grid("par k=0\nx'=k\ndone\n",
+            ...                  ("k", 0, 1, 2), ("X", 0, 1, 2), "X", max_trials=1)
+            >>> read_grid(study.path).fingerprint == study.fingerprint
+            True
+
+        See also:
+            [range](../reference/range.md) and [read_grid][xpplab.studies.read_grid].
+        """
+        return _digest(self.record)
+
+    def to_csv(self, path=None):
+        r"""Export every grid cell with its coordinates, status and measurement.
+
+        The first trial is row 1, column 1. The first parameter varies across
+        columns. A blank number always has an explicit status. This exports the
+        archived results, including the unrun part of a partial study.
+
+        Args:
+            path: optional path for a new UTF-8 file. Existing files are protected.
+
+        Returns:
+            CSV text if path is omitted, otherwise None.
+
+        Examples:
+            >>> from xpplab.studies import run_grid
+            >>> study = run_grid("par k=0\nx'=k\ndone\n",
+            ...                  ("k", 0, 1, 2), ("X", 0, 1, 2), "X", max_trials=1)
+            >>> print(study.to_csv().splitlines()[-1])
+            2,2,1,1,unrun,,0
+
+        See also:
+            [Study viewer](../reference/study.md) and [export](../reference/export.md).
+        """
+        from ._study_view import render_csv
+
+        validated = _checked_grid(self.record, self.path)
+        if (not np.array_equal(validated.values, self.values, equal_nan=True)
+                or not np.array_equal(validated.status, self.status)):
+            raise ValueError("The study arrays have been edited since the archive was read")
+        text = render_csv(validated)
+        if path is None:
+            return text
+        with Path(path).open("xb") as output:
+            output.write(text.encode("utf-8"))
+
+    @property
     def source(self):
         r"""Return the original .ode file as bytes. External resources remain separate.
 

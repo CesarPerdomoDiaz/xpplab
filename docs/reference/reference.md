@@ -37,6 +37,7 @@ short summary of a command instead.
 | [freeze](freeze.md) | Keep the current run on the plots, so that the next one is drawn beside it. |
 | [erase](erase.md) | Remove the kept curves and the marked equilibria from the plots. |
 | [range](range.md) | Run once for each value of a parameter or initial value: a brute-force diagram, hysteresis, Liapunov exponents. |
+| [study](study.md) | Inspect a saved two-axis grid, select a cell and export all values and statuses. |
 | [many](many.md) | Run from many initial values drawn at random in a box. |
 | [ensemble](ensemble.md) | Run a noisy model many times and keep the mean and variance. |
 | [bvp](bvp.md) | Solve the boundary-value problem: the run that meets conditions at both ends. |

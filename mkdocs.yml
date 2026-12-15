@@ -220,6 +220,7 @@ nav:
       - use: reference/use.md
       - sets: reference/sets.md
       - range: reference/range.md
+      - study: reference/study.md
       - view3d: reference/view3d.md
       - ani: reference/ani.md
       - kinescope capture: reference/kinescope-capture.md

@@ -13,6 +13,7 @@
 #include "actions.h"
 #include "app.h"
 #include "toolboxes.h"
+#include "study.h"
 #include "channel.h"
 #include "docs.h"
 #include "export.h"
@@ -28,6 +29,8 @@ const CommandInfo app_command_table[] = {
     {"run", "[backend c|rust]", "Integrate from current values, or select the Run button backend.", "I G", NEED_MODEL},
     {"rust", "[open | set NAME=VALUE | run | wait | cancel | export FILE]", "Open or control the native Rust experiment window.", NULL, NEED_MODEL},
     {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
+    {"study", "open FILE | cell R C | export FILE | close", "Inspect a saved grid and export every cell.", NULL, NEED_NONE,
+     "Use a grid JSON archive. Rows and columns start at 1."},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
     {"set", "NAME=VALUE ...", "Set parameters, initial values or options (total, meth, ...).", NULL, NEED_MODEL, "e.g.  set I=0.5 total=200 meth=stiff"},
     {"get", "NAME", "Show the value of a variable, parameter or option.", NULL, NEED_MODEL},
@@ -1502,6 +1505,27 @@ void app_command(App *a, const char *line_in) {
     app_continue(a, w ? atof(w) : 0.0);
   } else if (!strcmp(cmd, "toolbox")) {
     toolbox_command(a, rest);
+  } else if (!strcmp(cmd, "study")) {
+    char *action = next_word(&rest);
+    char *arg = skip_space(rest);
+    if (action && !strcmp(action, "open") && *arg) {
+      study_open(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "export") && *arg) {
+      study_export(a, arg);
+    } else if (action && !strcmp(action, "close") && !*arg) {
+      study_close(a);
+    } else if (action && !strcmp(action, "cell")) {
+      char *end;
+      long r = strtol(arg, &end, 10);
+      char *column = skip_space(end);
+      long c = strtol(column, &end, 10);
+      if (r > 0 && c > 0 && r <= STUDY_MAX && c <= STUDY_MAX && !*skip_space(end))
+        study_select(a, (int)r, (int)c);
+      else
+        app_log(a, "error: study cell ROW COLUMN (positive integers)");
+    } else {
+      app_log(a, "error: study open FILE | cell R C | export FILE | close");
+    }
   } else if (!strcmp(cmd, "rust")) {
     rust_experiment_command(a, rest);
   } else if (!strcmp(cmd, "set")) {

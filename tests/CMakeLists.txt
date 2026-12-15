@@ -140,6 +140,9 @@ if(Python3_FOUND AND TARGET xpplab-batch)
             ${XPPS_BATCH} $<TARGET_FILE:xppaut-headless>
             ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
   set_tests_properties(batch_cli PROPERTIES TIMEOUT 600)
+  add_test(NAME study_archive
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/study_check.py ${XPPS_BATCH})
+  set_tests_properties(study_archive PROPERTIES TIMEOUT 300)
   add_test(NAME gillespie_batch
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py ${XPPS_BATCH})
   # The command palette: its table covers the menus and the commands, and

@@ -6,6 +6,7 @@
 
 #include "export.h"
 #include "ui.h"
+#include "study.h"
 #include "sbml_import.h"
 
 UiFonts g_fonts;
@@ -167,7 +168,8 @@ void ui_apply_theme(App *a) {
 enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
-       DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE };
+       DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE,
+       DLG_STUDY, DLG_STUDY_EXPORT };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -253,6 +255,17 @@ void ui_dialog_export_csv(App *a) {
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_EXPORT,
                          (SDL_Window *)a->window, csv_filters, 3, NULL);
+}
+
+void ui_dialog_study(App *a, bool save) {
+  static const SDL_DialogFileFilter grids[] = {{"Grid study", "json"}, {"All files", "*"}};
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  if (save)
+    SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_STUDY_EXPORT,
+                           (SDL_Window *)a->window, csv_filters, 3, NULL);
+  else
+    SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_STUDY,
+                           (SDL_Window *)a->window, grids, 2, NULL, false);
 }
 
 void ui_dialog_analysis_table(App *a) {
@@ -346,6 +359,8 @@ void ui_dialog_poll(App *a) {
   dlg_ready = false;
   SDL_UnlockMutex(dlg_lock);
   if (kind == DLG_OPEN) app_open(a, path);
+  if (kind == DLG_STUDY) study_open(a, path, false);
+  if (kind == DLG_STUDY_EXPORT) study_export(a, path);
   if (kind == DLG_SBML || kind == DLG_POINT_CELL) {
     snprintf(dlg_import_source, sizeof dlg_import_source, "%s", path);
     int save_kind = kind == DLG_POINT_CELL ? DLG_POINT_CELL_SAVE : DLG_SBML_SAVE;

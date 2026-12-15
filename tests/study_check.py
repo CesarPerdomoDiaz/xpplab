@@ -1,0 +1,92 @@
+"""Independent, windowless exercise of the desktop archive reader and echo."""
+import csv
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = ROOT / "examples" / "classics" / "oscillator.ode"
+SOURCE = ROOT / "python" / "src"
+
+
+def fixture(path, message="test stop"):
+    """Deliberately nonsensical source. Opening a study must never load it."""
+    sys.path.insert(0, str(SOURCE))
+    try:
+        from xpplab.studies import _write_grid
+    finally:
+        sys.path.pop(0)
+    settings = dict(model="archived.ode", parameters={"drive": 1.}, initial_conditions={"X": 1.},
+                    backend="c", engine="test", api=30, options={"DT": .1},
+                    parameter_set=None, overrides={})
+    axes = [dict(name="drive", values=[3., math.nextafter(1., 2.), -4.25]),
+            dict(name="X", values=[0., .125])]
+    failure = dict(index=4, values={"drive": 3., "X": .125}, message=message)
+    _write_grid(path, "This is intentionally not an ODE file", settings, axes,
+                "X", "period", .125, [0., None, math.pi], [{}] * 3, failure)
+
+
+def check_table(path):
+    with path.open(newline="", encoding="utf-8") as file:
+        header, *rows = csv.reader(file)
+    assert header == ["row", "column", "x(drive)", "y(X)", "status", "period(X)", "transient"]
+    assert [r[4] for r in rows] == ["measured", "unresolved", "measured", "failed", "unrun", "unrun"]
+    assert [float(r[2]) for r in rows] == [3., math.nextafter(1., 2.), -4.25] * 2
+    assert [float(r[3]) for r in rows] == [0.] * 3 + [.125] * 3
+    assert [float(r[6]) for r in rows] == [.125] * 6
+    assert [(int(r[0]), int(r[1])) for r in rows] == [(r, c) for r in (1, 2) for c in (1, 2, 3)]
+    assert [float(r[5]) if r[5] else None for r in rows] == [0., None, math.pi, None, None, None]
+
+
+def main(batch):
+    env = dict(os.environ, XPPLAB_PYTHON=sys.executable, PYTHONPATH=str(SOURCE),
+               PYTHONUTF8="1", MPLBACKEND="Agg")
+    env["XPPLAB_ENGINE"] = str(next(
+        p for folder in (batch.parent, batch.parent.parent / "Frameworks")
+        for p in folder.glob("libxppe.*") if p.suffix in (".dll", ".so", ".dylib")))
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        path, out, script = root / "estudio á.json", root / "all cells.csv", root / "session.py"
+        fixture(path)
+        # A local Python file beside the working archive is not the package.
+        (root / "xpplab.py").write_text("raise RuntimeError('wrong package')", encoding="utf-8")
+        env["XPPLAB_DOCUMENTS"] = str(root)
+
+        def run(*cmds, ok=True):
+            result = subprocess.run(cmds, cwd=root, env=env, encoding="utf-8",
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    errors="replace", timeout=90)
+            assert (result.returncode == 0) == ok, result.stdout
+            return result.stdout
+
+        command = (str(batch), str(MODEL), "-c", f"study open {path}")
+        output = run(*command, "-c", "study cell 2 1", "-c", f"study export {out}",
+                     "-c", "study close", "--script", str(script))
+        assert "2 measured, 1 unresolved, 1 failed, 2 unrun" in output, output
+        assert "Study [2,1] drive=3 X=0.125 failed" in output, output
+        check_table(out)
+        original = out.read_bytes()
+        run(*command, "-c", f"study export {out}", ok=False)
+        assert out.read_bytes() == original
+        # The viewer has already proved that it ignored the shadow module.
+        (root / "xpplab.py").unlink()
+        out.unlink()
+        run(sys.executable, str(script))
+        assert out.read_bytes() == original
+        out.unlink()
+        fixture(path, "different valid checkpoint")
+        assert "grid study changed" in run(sys.executable, "-O", str(script), ok=False)
+        assert not out.exists()
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["values"][0] = 100
+        path.write_text(json.dumps(record), encoding="utf-8")
+        assert "hash mismatch" in run(*command, ok=False)
+    print("study: all statuses, exact coordinates, byte-identical replay and changed-file refusals")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve())

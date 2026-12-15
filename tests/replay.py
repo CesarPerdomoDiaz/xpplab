@@ -56,6 +56,9 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("study", "examples/classics/oscillator.ode", [
+        "study open {out}/two axes.json", "study cell 2 1",
+        "study export {out}/study-cells.csv"]),
     ("lyapunov_spectrum", "tests/models/radial_clock.ode", [
         "lyap_spectrum 12.5 8 0.4 1e-9", "export {out}/spectrum.csv analysis"]),
     ("runs", "lecar.ode", [
@@ -457,7 +460,7 @@ def cells_equal(x, y):
 
 def compare(app_csv, py_csv):
     """None if the files hold the same numbers, else what differs."""
-    if py_csv.suffix in (".mat", ".ode"):
+    if py_csv.suffix in (".mat", ".ode") or py_csv.name == "study-cells.csv":
         if not py_csv.exists():
             return "%s: the script did not write it" % py_csv.name
         if py_csv.read_bytes() != app_csv.read_bytes():
@@ -545,6 +548,9 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     d.mkdir(parents=True)
     (d / UNICODE_DIR).mkdir()
     script, log, shot = d / "session.py", d / "app.log", d / "shot.png"
+    if name == "study":
+        from study_check import check_table, fixture
+        fixture(d / "two axes.json")
     if model.startswith("learn:"):
         # a model of a Learn page, taken from the page itself
         _, page, ode = model.split(":")
@@ -571,6 +577,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     problems = []
     try:
         env = dict(os.environ, XPPLAB_DOCUMENTS=str(d))
+        if name == "study":
+            env["XPPLAB_PYTHON"] = sys.executable
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            errors="replace", env=env)
         if r.returncode != 0:
@@ -580,6 +588,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    if name == "study":
+        if "Study [2,1] drive=3 X=0.125 failed" not in text:
+            problems.append("the failed cell and its coordinates must be identifiable")
+        try:
+            check_table(d / "study-cells.csv")
+        except (AssertionError, OSError, ValueError) as error:
+            problems.append(f"unexpected grid export: {error}")
     # These automatic previews reach BOUND before the requested integration.
     # Match the triggering action too. The explicit runs, the BVP and all
     # exported values below must still succeed and replay bit for bit.

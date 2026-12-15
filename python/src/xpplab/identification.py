@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 from functools import lru_cache
 import hashlib
+from numbers import Real
 from pathlib import Path
 import re
 
@@ -54,6 +55,9 @@ class Estimate:
     retains missing zero modes, weak directions, rank thresholds and reasons
     for withholding a local linear-loss parameter `correlation`. `provenance`
     records software versions and hashes of the input file and engine.
+    Requesting known independent noise gives an `uncertainty` report with
+    a local covariance in physical units or reasons for withholding it.
+    Without that request `uncertainty` remains `None`.
 
     Examples:
         >>> from pathlib import Path
@@ -81,10 +85,94 @@ class Estimate:
     weighted_jacobian: np.ndarray
     identifiability: dict = field(default_factory=dict)
     provenance: dict = field(default_factory=dict)
+    uncertainty: dict | None = None
+
+
+def _known_uncertainty(u, singular, vt, diagnostics, limits, theta, residual, output_error):
+    """Assess a local linear approximation with known independent noise."""
+    reasons = list(diagnostics["correlation_withheld"])
+    report = dict(
+        method="local_linear_known_independent_sigma",
+        parameter_order=diagnostics["parameter_order"],
+        withheld=reasons, covariance=None, standard_errors=None,
+        threshold_fraction=None, max_threshold_fraction=.05,
+        correction_norm=None, max_correction_norm=.05,
+        output_error_bound=output_error if np.isfinite(output_error) else None,
+        max_output_error_bound=.05, residual_rms_dof=None, max_residual_rms_dof=10.,
+        near_bounds={}, min_bound_distance=3.,
+    )
+    if reasons:
+        return report
+
+    # A full resolved rank alone allows the smallest singular value to
+    # differ from the estimated perturbation by an arbitrarily small amount.
+    fraction = float(diagnostics["resolved_threshold"] / singular[-1])
+    report["threshold_fraction"] = fraction
+    if fraction > report["max_threshold_fraction"]:
+        reasons.append("ill_conditioned")
+
+    # The Gauss-Newton correction measured in its joint standard-error
+    # metric has length ||U.T r||. Check stationarity independently of
+    # which stopping criterion the optimizer used.
+    with np.errstate(over="ignore", invalid="ignore"):
+        correction = float(np.hypot.reduce(u.T @ residual))
+    if np.isfinite(correction):
+        report["correction_norm"] = correction
+    if not np.isfinite(correction) or correction > report["max_correction_norm"]:
+        reasons.append("nonstationary")
+    # Too much unexplained variation is evidence against the assumed
+    # errors or observation model. For m=p no residual degrees remain.
+    dof = len(residual) - len(theta)
+    if dof > 0:
+        with np.errstate(over="ignore"):
+            rms = float(np.hypot.reduce(residual) / np.sqrt(dof))
+        if np.isfinite(rms):
+            report["residual_rms_dof"] = rms
+        if not np.isfinite(rms) or rms > report["max_residual_rms_dof"]:
+            reasons.append("large_residual")
+    if reasons:
+        return report
+
+    # A = J diag(widths) = U S V.T, with J already divided by the known
+    # observation errors. The local parameter covariance is B B.T where
+    # B = diag(widths) V S^-1. No normal equations or fitted variance.
+    widths = np.array(diagnostics["parameter_widths"])
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        factor = (widths[:, None] * vt.T) / singular
+        covariance = factor @ factor.T
+    if not np.all(np.isfinite(covariance)) or np.any(np.diag(covariance) <= 0):
+        reasons.append("covariance_range")
+        return report
+    try:
+        np.linalg.cholesky(covariance)
+    except np.linalg.LinAlgError:
+        reasons.append("covariance_range")
+        return report
+    # Even zero residuals can hide uncertainty below one stored state
+    # increment. Bound the total standardized error of interpolated outputs.
+    if not np.isfinite(output_error) or output_error > report["max_output_error_bound"]:
+        reasons.append("output_precision")
+        return report
+    errors = np.sqrt(np.diag(covariance))
+    names = diagnostics["parameter_order"]
+    for name, value, (lower, upper), error in zip(names, theta, limits, errors):
+        margin = report["min_bound_distance"] * error
+        nearby = []
+        if value - lower < margin:
+            nearby.append("lower")
+        if upper - value < margin:
+            nearby.append("upper")
+        if nearby:
+            report["near_bounds"][name] = nearby
+    if report["near_bounds"]:
+        reasons.append("near_bounds")
+        return report
+    report.update(covariance=covariance.tolist(), standard_errors=dict(zip(names, errors.tolist())))
+    return report
 
 
 def _local_diagnostics(jac, widths, names, active, loss, storage_error,
-                       perturbation, best_index):
+                       perturbation, best_index, known_noise_inputs=None):
     """Count singular values separated from three explicit local thresholds."""
     with np.errstate(over="ignore"):
         scaled = jac * widths
@@ -93,7 +181,7 @@ def _local_diagnostics(jac, widths, names, active, loss, storage_error,
     m, p = scaled.shape
     # Keep a complete right basis, including p-m null directions for m < p.
     # A full left basis for m >> p would needlessly allocate an m by m array.
-    _, singular, vt = np.linalg.svd(scaled, full_matrices=m < p)
+    u, singular, vt = np.linalg.svd(scaled, full_matrices=m < p)
     spectrum = np.pad(singular, (0, p - len(singular)))
     largest = float(spectrum[0])
     machine = float(np.finfo(float).eps) * max(m, p) * largest
@@ -136,7 +224,7 @@ def _local_diagnostics(jac, widths, names, active, loss, storage_error,
         covariance = (vt.T * (singular[-1] / singular)**2) @ vt
         scale = np.sqrt(np.diag(covariance))
         correlation = covariance / np.outer(scale, scale)
-    return singular, correlation, {
+    diagnostics = {
         "parameter_order": names,
         "parameter_widths": widths.tolist(),
         "measurement_count": m,
@@ -155,10 +243,14 @@ def _local_diagnostics(jac, widths, names, active, loss, storage_error,
         "weak_directions": weak,
         "correlation_withheld": reasons,
     }
+    uncertainty = (_known_uncertainty(u, singular, vt, diagnostics, *known_noise_inputs)
+                   if known_noise_inputs is not None else None)
+    return singular, correlation, diagnostics, uncertainty
 
 
 def estimate_parameters(path, observations, *, bounds, starts, settings=None,
-                        held_out=(), loss="linear", f_scale=1.0, perturbation=0.0):
+                        held_out=(), loss="linear", f_scale=1.0, perturbation=0.0,
+                        known_noise=False):
     r"""Fit a self-contained smooth RK4 model using SciPy and XPP Lab sensitivities.
 
     Linear interpolation supplies predictions and derivatives at interior
@@ -179,7 +271,16 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
         f_scale: Positive scale in standardized residual units.
         perturbation: Extra nonnegative uncertainty in the weighted and
             scaled Jacobian, relative to its largest singular value. This
-            affects rank and correlation reporting only.
+            affects rank, correlation and uncertainty reporting only.
+        known_noise: Set True only for independent zero-mean additive errors
+            with known absolute standard deviations. Explicit sigma is then
+            required for every measured training state. Request a local
+            covariance and standard errors for the selected optimum. The
+            report withholds them for reduced rank, inadequate precision,
+            active or nearby bounds, robust losses, large standardized
+            residuals and a remaining large first-order correction.
+            Assumes fixed model inputs and adequate
+            local linearization. This setting never changes the objective.
 
     Returns:
         An [Estimate][xpplab.identification.Estimate] with every start,
@@ -208,6 +309,8 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
     except ImportError as exc:
         raise ImportError("estimate_parameters requires SciPy. Install scipy to fit a model.") from exc
 
+    if type(known_noise) is not bool:
+        raise ValueError("known_noise must be True or False")
     names = [name.lower() for name in bounds]
     limits = np.array(list(bounds.values()), dtype=float)
     if (not names or len(set(names)) != len(names) or limits.shape != (len(names), 2)
@@ -285,6 +388,13 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
             raise ValueError("observation times must be finite and strictly increasing")
         if not record.values or not set(record.sigma) <= set(record.values):
             raise ValueError("give state observations and weights only for measured states")
+        if train and known_noise:
+            if set(record.sigma) != set(record.values):
+                raise ValueError("known_noise requires explicit sigma for every training state")
+            for raw in record.sigma.values():
+                if any(isinstance(v, (bool, np.bool_)) or not isinstance(v, Real)
+                       for v in np.asarray(raw, dtype=object).ravel()):
+                    raise ValueError("known_noise requires numeric standard deviations")
         if (len({name.upper() for name in record.values}) != len(record.values)
                 or len({name.upper() for name in record.initial}) != len(record.initial)):
             raise ValueError("each measured or initialized state must be named once, ignoring case")
@@ -311,7 +421,7 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
         return model, t, series, train
 
     def evaluate(prepared, x, precision=False):
-        storage_error = 0.0
+        storage_error = output_error = 0.0
         residuals, jacobians, predictions = [], [], []
         for model, t, series, train in prepared:
             run = model.run(**dict(zip(names, x)))
@@ -350,9 +460,14 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
                     # The Frobenius norm bounds the operator norm. Use hypot
                     # so a large but finite column does not overflow a square.
                     storage_error = float(np.hypot(storage_error, np.hypot.reduce(errors.ravel())))
+                    if known_noise:
+                        size = np.interp(t, run.t, np.abs(run[col]))
+                        with np.errstate(over="ignore"):
+                            error = (size * (u / (1 - u)) + 2.0**-150) / sigma
+                            output_error = float(np.hypot(output_error, np.hypot.reduce(error)))
             predictions.append(curves)
         jac = np.vstack(jacobians) if jacobians else None
-        return np.concatenate(residuals), jac, predictions, storage_error
+        return np.concatenate(residuals), jac, predictions, storage_error, output_error
 
     with ExitStack() as stack:
         prepared = [prepare(r, stack, train=True) for r in training]
@@ -382,7 +497,7 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
             attempts.append(attempt)
         if best is None:
             raise RuntimeError(f"no starting guess completed the fit: {attempts}")
-        _, jac, predictions, storage_error = evaluate(prepared, best.x, precision=True)
+        residual, jac, predictions, storage_error, output_error = evaluate(prepared, best.x, precision=True)
     # Only the physical states are needed on validation runs. A large
     # unmeasured sensitivity can hit BOUND even on a constant trajectory.
     held = []
@@ -396,7 +511,8 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
             attempt["cost_delta"] = float(attempt["cost"] - best.cost)
             distance = (np.array(attempt["coefficients"]) - best.x) / widths
             attempt["scaled_distance"] = float(np.linalg.norm(distance))
-    s, correlation, diagnostics = _local_diagnostics(
-        jac, widths, names, best.active_mask, loss, storage_error, perturbation, best_index)
+    s, correlation, diagnostics, uncertainty = _local_diagnostics(
+        jac, widths, names, best.active_mask, loss, storage_error, perturbation, best_index,
+        (limits, best.x, residual, output_error) if known_noise else None)
     return Estimate(dict(zip(names, best.x.tolist())), attempts, predictions, held, s, correlation,
-                    jac, diagnostics, provenance)
+                    jac, diagnostics, provenance, uncertainty)

@@ -1892,7 +1892,8 @@ class Session:
     def estimate_parameters(self, model: str, observations: list[dict], bounds: dict,
                             starts: list[dict], settings: dict | None = None,
                             held_out: list[dict] | None = None, loss: str = "linear",
-                            f_scale: float = 1., perturbation: float = 0.) -> dict:
+                            f_scale: float = 1., perturbation: float = 0.,
+                            known_noise: bool = False) -> dict:
         """Fit smooth forward RK4 records with optional SciPy and inspect local rank."""
         from ._estimate import publish
 
@@ -1905,7 +1906,8 @@ class Session:
                     path, _ = self._resolve(model)
                 return publish(self.workdir, path, observations, [] if held_out is None else held_out,
                                bounds=bounds, starts=starts, settings={} if settings is None else settings,
-                               loss=loss, f_scale=f_scale, perturbation=perturbation)
+                               loss=loss, f_scale=f_scale, perturbation=perturbation,
+                               known_noise=known_noise)
         except (ImportError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
             raise ToolError(str(err)) from None
 

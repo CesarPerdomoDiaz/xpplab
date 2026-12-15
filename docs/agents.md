@@ -124,7 +124,7 @@ the server saves it under the work folder.
 | `phase_model` | The phase locks of a weakly coupled identical pair and their stability for positive coupling. The CSV contains the adjoint and the interaction function. |
 | `phase_locks` | The isolated locks for signed coupling and detuning, with stability and phase difference in cycles. Also identifies drift and the all-neutral case. |
 | `spectrum`, `lyapunov` | Welch spectra with their peaks; the largest Liapunov exponent. |
-| `estimate_parameters` | Bounded fits from multiple starts with SciPy, held-out checks, local rank at two precisions, CSV and a portable Python replay. |
+| `estimate_parameters` | Bounded SciPy fits, held-out checks, local rank, optional known-noise covariance, CSV and a portable Python replay. |
 | `fit`, `bvp` | Parameter fitting to data; boundary-value problems by shooting. |
 | `linearize` | A and B at an equilibrium (the parameters in `inputs` are the controls), eigenvalues, stability, controllability matrix and rank. |
 | `place_poles`, `lqr` | A feedback gain K from wanted poles, or from the weights `q` and `r` (with the Riccati solution). Both return the closed-loop eigenvalues and the closed-loop model as `.ode` text, also saved in the work folder. |
@@ -186,10 +186,19 @@ Training and held-out records can include `initial` state values and a
 all measured and predicted values. Weighted derivative columns are blank
 for held-out rows. Record and starting-guess indices begin at zero.
 
+With `known_noise=True` the caller asserts independent additive
+zero-mean errors and supplies absolute standard deviations for every
+training state. Read `uncertainty.withheld` before reporting results.
+If empty, the matrix in `uncertainty.covariance` and the per-parameter
+standard errors describe only the selected optimum. If nonempty,
+explain the [blocking checks](python/analysis.md#known-measurement-uncertainty)
+and leave the uncertainties unreported. The default omits this request.
+
 Keep the JSON `study` and Python `script` together. They contain model
 source, observations and software provenance. Running the script checks
 the JSON bytes before refitting, then reports parameter changes, start
-outcomes and rank. Review the source and replay only trusted records.
+outcomes and rank. For known noise it also compares exclusions and any
+issued standard errors. Review the source and replay only trusted records.
 The returned `python` snippet uses the original JSON path.
 
 ## Explore two parameters

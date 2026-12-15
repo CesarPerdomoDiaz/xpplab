@@ -427,6 +427,80 @@ successful start's `cost_delta` and `scaled_distance` from the best fit. Compare
 held-out predictions and check solver refinement before interpreting a
 small residual.
 
+### Known measurement uncertainty
+
+Set `known_noise=True` only if the observation errors are independent,
+additive and mean zero, with known absolute standard deviations. Give an
+explicit `sigma` for every measured training state. Keep the default
+when using relative weights, or when several samples share an unknown
+calibration error. Held-out observations never enter the covariance.
+
+Consider two independent estimates of the slopes $u=a+b$ and $v=a-b$.
+The transformed parameter $a=(u+v)/2$ has variance one quarter of the
+sum of the two slope variances. Known measurement noise gives a finite
+uncertainty even when both residuals happen to vanish.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import numpy as np
+from xpplab.identification import Observation, estimate_parameters
+
+data = Observation([1], {"x": [2], "y": [1]}, sigma={"x": .02, "y": .04})
+with TemporaryDirectory() as folder:
+    model = Path(folder) / "rates.ode"
+    model.write_text("x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=1,dt=.125\ndone\n")
+    result = estimate_parameters(
+        model, [data], bounds={"a": (0, 2), "b": (0, 2)},
+        starts=[{"a": 1.5, "b": .5}], known_noise=True)
+
+report = result.uncertainty
+assert not report["withheld"]
+assert report["parameter_order"] == ["a", "b"]
+np.testing.assert_allclose(report["covariance"],
+                           [[.0005, -.0003], [-.0003, .0005]])
+assert np.isclose(report["standard_errors"]["a"], np.sqrt(.0005))
+```
+
+Write $J$ for the training Jacobian divided row by row by the known
+standard deviations, and $D$ for the diagonal matrix of parameter
+widths. With $JD=USV^\top$, the local covariance is $BB^\top$, where
+$B=DVS^{-1}$. The diagonal gives variances in squared parameter units.
+This calculation uses singular values directly and leaves out any
+rescaling by the fitted residual variance. It describes uncertainty near
+the selected optimum, conditional on the model, initial conditions and
+measurement design. Other optima can predict different outcomes.
+
+The report uses conservative checks before showing any standard errors.
+
+- A robust loss, an active bound or reduced resolved rank already rules
+  out the unconstrained linear calculation. The report lists the same
+  reasons used for withholding the correlation.
+- `ill_conditioned` means the rank threshold exceeds 5% of the smallest
+  singular value. A direction can clear that threshold by too little
+  for a stable reciprocal.
+- `nonstationary` means the first-order correction remains above 0.05 in
+  joint standard-error units, even if the optimizer stopped. Its norm is
+  $\lVert U^\top r\rVert_2$ for the standardized training residuals $r$.
+  `large_residual` flags $\lVert r\rVert_2/\sqrt{m-p}>10$ when $m>p$.
+  This last check detects gross incompatibility with the assumed errors.
+- `output_precision` means the bound on standardized error from binary32
+  state storage exceeds 0.05 in Euclidean norm. The bound uses the same
+  interpolation rule as the tangent check above, now applied to the
+  predicted state without a parameter width. `covariance_range` means
+  the covariance could not be represented as a finite positive definite
+  matrix.
+- `near_bounds` lists parameter limits closer than three local standard
+  errors. A hard constraint can strongly distort the sampling distribution
+  even at an interior optimum.
+
+These thresholds screen numerical and modeling assumptions. They do
+not establish confidence coverage or test independence. Check the
+measurement procedure, integration accuracy and model choice separately.
+If a check fails, `covariance` and `standard_errors` are `None` and
+`withheld` identifies the blocking checks. With `known_noise=False` the
+entire `uncertainty` field remains `None`.
+
 ### Fitting with XPPAUT
 
 ```python

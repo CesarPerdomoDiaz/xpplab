@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat
 
 try:  # mcp >= 2
     from mcp.server.mcpserver import Image, MCPServer as _Server
@@ -63,7 +63,7 @@ class _ObservationRecord(BaseModel):
     times: List[float] = Field(description="Strictly increasing physical times.")
     values: Dict[str, List[float]] = Field(description="Measured state series, one value per time.")
     initial: Dict[str, float] = Field(default_factory=dict, description="Known initial states at t0.")
-    sigma: Dict[str, Union[float, List[float]]] = Field(
+    sigma: Dict[str, Union[StrictFloat, List[StrictFloat]]] = Field(
         default_factory=dict, description="Positive standard deviations per state or per measurement.")
 
 
@@ -667,7 +667,10 @@ def create_server(session: Optional[Session] = None):
                 description="Least-squares or robust objective.")] = "linear",
             f_scale: Annotated[float, Field(gt=0, description="Positive standardized loss scale.")] = 1.,
             perturbation: Annotated[float, Field(ge=0, description=(
-                "Additional relative Jacobian uncertainty for local rank reporting only."))] = 0.,
+                "Additional relative Jacobian uncertainty for local diagnostics only."))] = 0.,
+            known_noise: Annotated[bool, Field(strict=True, description=(
+                "Request local covariance only with independent additive errors of known absolute "
+                "standard deviation. Supply sigma for every training state."))] = False,
     ) -> str:
         """Fit a self-contained smooth RK4 model with optional SciPy. Returns
         all starts, local ranks with a storage precision check, validation errors,
@@ -676,7 +679,7 @@ def create_server(session: Optional[Session] = None):
         return call("estimate_parameters", model=model, observations=[r.model_dump() for r in observations],
                     bounds=bounds, starts=starts, settings=settings,
                     held_out=[r.model_dump() for r in (held_out or [])],
-                    loss=loss, f_scale=f_scale, perturbation=perturbation)
+                    loss=loss, f_scale=f_scale, perturbation=perturbation, known_noise=known_noise)
 
     @tool
     def bvp(model: ModelArg, values: Values = None,

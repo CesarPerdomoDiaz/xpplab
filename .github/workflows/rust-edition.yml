@@ -275,7 +275,7 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           emcmake cmake -S tools/wasm_probe -B build/lab -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/lab --target lab_engine
-          cp docs/lab/assets/{worker,models}.mjs build/lab/
+          cp docs/lab/assets/{worker,models,diagnostics}.mjs build/lab/
           npm install --prefix build/browser playwright@1.58.0
           build/browser/node_modules/.bin/playwright install --with-deps chromium firefox
           export PLAYWRIGHT_MODULE="$PWD/build/browser/node_modules/playwright"

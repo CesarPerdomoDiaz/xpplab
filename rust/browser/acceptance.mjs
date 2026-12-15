@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { checkCycleII } from "./cycle-ii-check.mjs";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,8 +21,13 @@ const files = new Map(["index.html", "lab.css", "lab.mjs", "worker.mjs", "engine
 files.set("/xpplab_web.wasm", binary);
 if (cAssets) {
     for (const name of ["worker.mjs", "models.mjs", "diagnostics.mjs", "lab_engine.mjs", "lab_engine.wasm"]) {
-        files.set("/baseline/" + name, path.join(cAssets, name));
-        files.set("/lab/assets/" + name, path.join(cAssets, name));
+        // A module import failure otherwise arrives from a worker as a
+        // location-free error. Name the absent artifact before launch.
+        const file = path.join(cAssets, name);
+        const info = await stat(file);
+        assert.ok(info.isFile() && info.size > 0, "Empty or invalid staged asset: " + name);
+        files.set("/baseline/" + name, file);
+        files.set("/lab/assets/" + name, file);
     }
 }
 const types = { ".wasm": "application/wasm", ".mjs": "text/javascript", ".html": "text/html", ".css": "text/css" };

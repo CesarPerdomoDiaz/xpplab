@@ -74,7 +74,50 @@ The Python block gives the app's table exactly, number for number: it
 runs the model once first, as the app does when it opens a model, so the
 random numbers are at the same place when the ensemble starts.
 
-## Fixed-horizon sampling uncertainty in Python
+## Settings
+
+| Setting | Where | Meaning | Advice |
+|---|---|---|---|
+| `N` | the command; `trials` in Python | The number of runs (at least 2). | 50 in the app at first, then the number given last. Hundreds for a smooth mean, thousands for a variance to a few per cent. |
+| **The method and step** | `set meth=... dt=...` | How each run is integrated. | Euler with a small step, as XPPAUT's noise needs. |
+
+## Results
+
+- **The Analysis window** draws each column's mean with a band of one
+  standard deviation; *Show* switches to another column, or to a
+  variance. The other windows keep the last of the runs. The mean and the
+  variance equal what XPPAUT's batch mode writes with `@ stoch=1` and
+  `@ stoch=2`.
+- **The table** has `T`, `X_mean` and `X_var` for each column;
+  `export FILE.csv analysis` writes it.
+- **In Python** `m.ensemble()` returns an `Ensemble`: `mean` and
+  `variance` as runs, and `std`.
+
+## More about
+
+**Noise in XPPAUT.** A `wiener w` statement makes `w` a normal random
+number divided by √dt at each step, so that `sigma*w` in an equation with
+Euler's method gives the increments of a Wiener process. Each run draws
+new numbers; the sequence starts from the same seed when the model is
+opened, so a session repeats exactly.
+
+**Single precision.** XPPAUT computes the population variance by
+subtracting the squared mean from the mean square in single precision.
+Cancellation can remove every meaningful digit. For example, 30 identical
+runs of $x'=0$ starting at 1000, 100000 and $10^{20}$ yielded raw
+variances −0.0625, 2048 and NaN respectively on a Windows release build.
+All three exact values are zero. `m.ensemble` preserves the raw results,
+warns on invalid moments and returns NaN for an invalid standard deviation.
+`ens.diagnostics` also flags small positive variances no larger than
+$n\epsilon_{32}$ times the squared mean. This screen can miss errors,
+including spurious zeros. A positive flag warrants a separate calculation.
+
+**Parameter changes.** A global event can change a parameter between
+runs of the native batch range. The engine reports differences at the
+end of the range. A parameter that changes and changes back can escape
+that check. Use `estimate_ensemble` to reset inputs after each run.
+
+### Fixed-horizon sampling uncertainty in Python
 
 Use `estimate_ensemble` with an explicit integer seed and engine API 32
 or later when you need the sampling uncertainty of the mean. Every run
@@ -132,7 +175,7 @@ trial has a mean and no variance or standard error. A stopped prefix
 can be biased by the stopping condition. Report the reason and the trial
 counts, then correct the model or settings and rerun the full experiment.
 
-### Separating sampling error from step error
+#### Separating sampling error from step error
 
 For the example above with $\sigma=0.25$ and time step $h$, the Euler
 recursion is $X_{j+1}=(1-h)X_j+\sigma\sqrt h Z_j$. At $t=1$ the mean
@@ -153,49 +196,6 @@ seven sampling standard errors. Reducing the step addresses that bias.
 `python/tests/test_stochastic.py` checks each moment against its analytic
 Euler sampling uncertainty and compares the online estimates with a
 separate two-pass calculation.
-
-## Settings
-
-| Setting | Where | Meaning | Advice |
-|---|---|---|---|
-| `N` | the command; `trials` in Python | The number of runs (at least 2). | 50 in the app at first, then the number given last. Hundreds for a smooth mean, thousands for a variance to a few per cent. |
-| **The method and step** | `set meth=... dt=...` | How each run is integrated. | Euler with a small step, as XPPAUT's noise needs. |
-
-## Results
-
-- **The Analysis window** draws each column's mean with a band of one
-  standard deviation; *Show* switches to another column, or to a
-  variance. The other windows keep the last of the runs. The mean and the
-  variance equal what XPPAUT's batch mode writes with `@ stoch=1` and
-  `@ stoch=2`.
-- **The table** has `T`, `X_mean` and `X_var` for each column;
-  `export FILE.csv analysis` writes it.
-- **In Python** `m.ensemble()` returns an `Ensemble`: `mean` and
-  `variance` as runs, and `std`.
-
-## More about
-
-**Noise in XPPAUT.** A `wiener w` statement makes `w` a normal random
-number divided by √dt at each step, so that `sigma*w` in an equation with
-Euler's method gives the increments of a Wiener process. Each run draws
-new numbers; the sequence starts from the same seed when the model is
-opened, so a session repeats exactly.
-
-**Single precision.** XPPAUT computes the population variance by
-subtracting the squared mean from the mean square in single precision.
-Cancellation can remove every meaningful digit. For example, 30 identical
-runs of $x'=0$ starting at 1000, 100000 and $10^{20}$ yielded raw
-variances −0.0625, 2048 and NaN respectively on a Windows release build.
-All three exact values are zero. `m.ensemble` preserves the raw results,
-warns on invalid moments and returns NaN for an invalid standard deviation.
-`ens.diagnostics` also flags small positive variances no larger than
-$n\epsilon_{32}$ times the squared mean. This screen can miss errors,
-including spurious zeros. A positive flag warrants a separate calculation.
-
-**Parameter changes.** A global event can change a parameter between
-runs of the native batch range. The engine reports differences at the
-end of the range. A parameter that changes and changes back can escape
-that check. Use `estimate_ensemble` to reset inputs after each run.
 
 ## Tips
 

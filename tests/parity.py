@@ -17,6 +17,7 @@ used; a C compiler (cc, gcc or clang) is needed for the user-library case.
 """
 import argparse
 import json
+import math
 import os
 import platform
 import re
@@ -70,6 +71,28 @@ def csv_rows(min_rows, last_t=None):
             return "ends at t = %g, expected %g" % (rows[-1][0], last_t)
         return None
     return check
+
+
+def volterra_cosh(path):
+    problem = csv_rows(129, 2)(path)
+    if problem:
+        return problem
+    rows = [list(map(float, s.split(","))) for s in path.read_text().splitlines()[1:] if s.strip()]
+    if len(rows) != 129 or any(len(row) != 2 or abs(row[0] - i/64) > 1e-7
+                               for i, row in enumerate(rows)):
+        return "unexpected Volterra output times"
+    # x'=integral_0^t x(s) ds implies x''=x with x(0)=1 and x'(0)=0.
+    # At h=1/64 the trapezoidal approximation to cosh(2) errs by 1.48e-4.
+    if max(abs(x - math.cosh(t)) for t, x in rows) > 1.6e-4:
+        return "Volterra solution differs from cosh(t)"
+
+
+def volterra_prefix(path):
+    problem = csv_rows(167, 8.3)(path)
+    if problem:
+        return problem
+    if len([line for line in path.read_text().splitlines()[1:] if line.strip()]) != 167:
+        return "expected only the 167 retained samples"
 
 
 def svg_ok(path):
@@ -136,6 +159,8 @@ def prepare(out):
     odd.mkdir(parents=True)
     shutil.copy(EXAMPLES / "lecar.ode", odd / "lecar copia.ode")
     shutil.copy(EXAMPLES / "lecar.ode", fx / "tosave.ode")
+    (fx / "cosh.ode").write_text(
+        "x'=int{x}\ninit x=1\n@ total=2,dt=.015625,meth=volterra\ndone\n", encoding="ascii")
     dll = fx / "dll"
     dll.mkdir()
     shutil.copy(EXAMPLES / "tstdll.ode", dll / "tstdll.ode")
@@ -333,12 +358,22 @@ def cases(fx, shipped):
             "state,at,A_V,A_W,B_iapp,B_gca,eig_re,eig_im,rank,residual")
             else "not the linearisation's columns"})
 
+    # Keep both the shipped, bounded trajectory and a complete analytic run.
+    # The model runs once on load and again on request. Only its exact
+    # diagnostic is allowed, and all 167 retained samples must be exported.
+    bound = r"error: Integration incomplete at t=8\.35: X out of bounds \(167 retained points\)"
+    add("type_volterra", "Volterra bound and retained prefix", "gausvolt.ode",
+        ["run", "export {out}/type_volterra.csv"], expect=[bound], allow_errors=bound,
+        files={"type_volterra.csv": volterra_prefix})
+    add("type_volterra_cosh", "complete Volterra integral with exact cosh solution",
+        fx / "cosh.ode", ["run", "export {out}/type_volterra_cosh.csv"],
+        files={"type_volterra_cosh.csv": volterra_cosh})
+
     # Model types
     for name, model, what in [
             ("dde", "delay.ode", "delay equation"),
             ("map", "cobweb2.ode", "map (discrete)"),
             ("sde", "fhn_noise.ode", "stochastic (wiener)"),
-            ("volterra", "gausvolt.ode", "Volterra integral equation"),
             ("dae", "dae_ex1.ode", "differential-algebraic"),
             ("table", "amari.ode", "tables from files"),
             ("markov", "kepler.ode", "Markov chain"),
@@ -437,7 +472,9 @@ def run_case(app, out, case, timeout):
     if not log.exists():
         problems.append("no log")
     errors = [l for l in text.splitlines() if l.lstrip().startswith(("error:", "AUTO: error"))]
-    if errors and not case["allow_errors"]:
+    if isinstance(case["allow_errors"], str):
+        problems += [line for line in errors if not re.fullmatch(case["allow_errors"], line.strip())][:3]
+    elif errors and not case["allow_errors"]:
         problems += errors[:3]
     for pat in case["expect"]:
         if not re.search(pat, text):

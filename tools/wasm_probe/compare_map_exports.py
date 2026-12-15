@@ -9,11 +9,71 @@ import numpy as np
 import xpplab
 
 
+def check_grid_and_invariants(name, columns, samples, step):
+    """Use physical grid times before the native single-precision storage round."""
+    t = step * np.arange(len(samples))
+    np.testing.assert_array_equal(samples[:, 0], t.astype(np.float32))
+    eps = np.finfo(np.float32).eps
+    if name == "axes-oscillator":
+        assert columns == ["T", "X", "V"]
+        # x'' + 0.2 x' + x = 0, x(0)=1, v(0)=0.
+        q = np.sqrt(.99)
+        decay = np.exp(-.1*t)
+        x = decay * (np.cos(q*t) + .1/q * np.sin(q*t))
+        v = -decay * np.sin(q*t) / q
+        np.testing.assert_allclose(samples[:, 1], x, rtol=0, atol=eps)
+        np.testing.assert_allclose(samples[:, 2], v, rtol=0, atol=eps)
+    elif name in ("axes-pendulum", "axes-pendulum-builder"):
+        # With positive drag and no forcing, energy cannot increase.
+        energy = .5 * samples[:, 2]**2 + 1 - np.cos(samples[:, 1])
+        assert energy[-1] < energy[0] and np.max(np.diff(energy)) <= 4 * eps
+    elif name == "axes-lotka_volterra":
+        x, y = samples[:, 1], samples[:, 2]
+        assert np.all(x > 0) and np.all(y > 0)
+        integral = x + y - np.log(x) - np.log(y)
+        np.testing.assert_allclose(integral, 3 - np.log(2), rtol=0, atol=2 * eps)
+    elif name == "axes-sir":
+        assert np.min(samples[:, 1:]) >= 0
+        np.testing.assert_allclose(samples[:, 1:].sum(axis=1), 1, rtol=0, atol=eps)
+
+
+def compare_original(artifacts, browser, name, original, expected_rows):
+    """Check all columns on the same clock, including the rewritten model."""
+    prefix = artifacts / f"{browser}-{name}"
+    with xpplab.load(original) as model:
+        step = model.get('dt')
+        reference = model.run()
+    with xpplab.load(prefix.with_suffix(".ode")) as model:
+        replay = model.run()
+    assert reference.diagnostics["status"] == replay.diagnostics["status"] == "completed"
+    assert len(reference) == len(replay) == expected_rows
+    with prefix.with_suffix(".csv").open(newline="", encoding="utf-8") as file:
+        data = csv.reader(file)
+        columns = next(data)
+        samples = np.array(list(data), dtype=float)
+    assert samples.shape == (expected_rows, len(columns))
+    assert reference.columns == replay.columns == columns
+    assert np.isfinite(samples).all()
+    check_grid_and_invariants(name, columns, samples, step)
+    for col, key in enumerate(columns):
+        message = f"{prefix.name} {key}"
+        np.testing.assert_array_equal(reference[key], replay[key], err_msg=message)
+        np.testing.assert_array_equal(samples[:, col], reference[key], err_msg=message)
+    print(f"{prefix.name} matched the original and reopened model at all {expected_rows} rows")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
+    lesson = Path(__file__).resolve().parents[2] / "docs" / "learn" / "files"
     for browser in ("chrome", "firefox"):
+        compare_original(args.artifacts, browser, "wilson-cowan", lesson / "wilson-cowan-browser.ode", 6401)
+        compare_original(args.artifacts, browser, "axes-pendulum-builder", lesson / "pendulum-builder.ode", 361)
+        for label, rows in (("oscillator", 5001), ("brusselator", 6001), ("fitzhugh_nagumo", 4001),
+                            ("lotka_volterra", 6001), ("pendulum", 8001), ("selkov", 4001),
+                            ("sir", 2001), ("vanderpol", 6001)):
+            compare_original(args.artifacts, browser, "axes-" + label, xpplab.example("classics/" + label), rows)
         with xpplab.load(xpplab.example("classics/wilson_cowan")) as rate:
             for suffix, drive in (("", .08), ("-rest", -.08)):
                 samples = np.loadtxt(args.artifacts / f"{browser}-wilson-cowan{suffix}.csv",

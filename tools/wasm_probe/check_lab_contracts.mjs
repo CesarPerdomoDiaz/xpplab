@@ -6,7 +6,7 @@ import { validateRequest } from "../../docs/lab/assets/continuation-models.mjs";
 import { importedModel, scalarExample } from "../../docs/lab/assets/continuation-scalar.mjs";
 import { stability } from "../../docs/lab/assets/continuation-plot.mjs";
 import { summary } from "../../docs/lab/assets/continuation-text.mjs";
-import { fileSettings, sourceFor } from "../../docs/lab/assets/models.mjs";
+import { fileSettings, prepareFile, prepareSource, sourceFor } from "../../docs/lab/assets/models.mjs";
 
 const settings = { model: "scalar", parameter: "a", source: scalarExample, seed: 0,
     lower: -.5, upper: .5, step: .012, limit: 50, hopf: 0, doubling: 0 };
@@ -89,4 +89,31 @@ assert.throws(() => fileSettings({ ...discrete, source: discrete.source.replace(
     rejected("map_step"));
 assert.throws(() => sourceFor({ ...ode, ...fileSettings(ode), source: "#\n".repeat(157) + "x'=-x\ndone\n" }),
     rejected("export_size"));
-console.log("Passed local model, localized diagnostic, uncertainty, endpoint and replay contracts.");
+// Desktop plot options may describe the view without changing the model.
+// Check mixed option lines, both input profiles and exact round trips.
+const display = ["xp", "yp", "xlo", "xhi", "ylo", "yhi"];
+for (const input of [ode, discrete]) {
+    const source = input.source.replace("total=", "XP=t,yp=x,total=")
+        .replace("done", "@ xlo=-.5,xhi=1e2,ylo=0,yhi=+3\ndone");
+    const hinted = { ...input, source };
+    const plan = prepareFile(hinted);
+    assert.deepEqual(plan.settings, fileSettings(input));
+    assert.deepEqual(plan.omittedAxes, display);
+    const prepared = prepareSource({ ...hinted, ...plan.settings });
+    assert.deepEqual(prepared.omittedAxes, display);
+    assert.equal(prepared.source, sourceFor({ ...input, ...plan.settings }));
+}
+const mixed = { ...ode, source: ode.source.replace("done", "@ xp=t,yp=x,tol=1e-8,atol=1e-10\ndone") };
+assert.match(sourceFor({ ...mixed, ...fileSettings(mixed) }), /^@ tol=1e-8,atol=1e-10$/m);
+for (const [option, code] of [
+    ["xP=x,xp=t","duplicate"], ["xlo=3,XLO=5","duplicate"], ["xp=x+1","axis"],
+    ["yp=x(t)","axis"], ["xlo=NaN","axis"], ["yhi=1e309","axis"], ["yp=","axis"],
+    ["xp=t,ds=.1","ode_options"], ["xp=t,bound=10","ode_options"],
+    ["zp=x","ode_options"], ["yhi=1,maxstor=24001","ode_options"],
+    ["yp=x,nout=2","ode_options"], ["xlo=0,parmin=-1","ode_options"],
+]) {
+    const input = { ...ode, source: ode.source.replace("done", "@ " + option + "\ndone") };
+    assert.throws(() => fileSettings(input), rejected(code, 3));
+    assert.throws(() => sourceFor({ ...input, ...fileSettings(ode) }), rejected(code, 3));
+}
+console.log("Passed local model, desktop axis, localized diagnostic, uncertainty, endpoint and replay contracts.");

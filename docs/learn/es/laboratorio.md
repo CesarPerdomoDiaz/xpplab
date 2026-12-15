@@ -68,6 +68,15 @@ límite o aparece una directiva no admitida, los ajustes no cambian.
 Prueba a guardar el oscilador armónico con un paso de 0.02 y un tiempo
 final de 10. Ábrelo como modelo local y compara las 501 filas del CSV.
 
+Prueba el [oscilador amortiguado](../../gallery/models/oscillator.ode){ download="oscillator.ode" }
+con **Aplicar ajustes del archivo**. La simulación llega a 50 con un paso
+de 0,01 y guarda 5001 muestras. Las opciones de escritorio `xp`, `yp`,
+`xlo`, `xhi`, `ylo` e `yhi` solo definen la vista. El mensaje indica
+cuáles se omiten en la simulación y el archivo descargado. Elige los
+ejes en las gráficas. Para [Wilson y Cowan](neurociencia.md), usa el
+[archivo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" }
+para respetar el límite de pasos.
+
 Usa ecuaciones diferenciales explícitas o mapas discretos, declaraciones
 numéricas `par` e `init`, cantidades fijas y salidas `aux`. Termina con
 `done`. En mapas, escribe cada actualización como `x(t+1)=...`. Todas

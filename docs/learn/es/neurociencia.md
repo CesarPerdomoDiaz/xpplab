@@ -360,13 +360,20 @@ se han elegido para que puedas comprobar el cálculo a mano.
    unidades de tiempo. ¿Por qué difiere del que has medido? Has medido
    una oscilación de amplitud finita a cierta distancia del punto de Hopf.
 
-[Descarga el modelo](../../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" }
-o [reproduce la figura en un cuaderno](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }.
+[Descarga el modelo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
+[Descarga el modelo de escritorio con ajustes de AUTO](../../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
+[Reproduce la figura en un cuaderno](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }
+
+Los dos modelos usan la misma función de respuesta. El archivo para el
+navegador la escribe dentro de cada ecuación y guarda 6401 muestras
+desde 0 hasta 200 a intervalos de 0,03125. Ábrelo como modelo local y
+pulsa **Aplicar ajustes del archivo** para repetir el primer experimento.
+El archivo de escritorio llega a 120 con 12 000 pasos de 0,01. Esa cifra
+supera el límite del navegador.
+
 En la aplicación de escritorio, inicia la rama de equilibrios con
 `drive = -0.08` y aumenta este parámetro en [AUTO](../../manual/auto.md).
-Compara la primera etiqueta HB con tu predicción. El modelo descargado
-guarda las muestras a intervalos más cortos y simula menos tiempo que el
-experimento del navegador.
+Compara la primera etiqueta HB con tu predicción.
 
 ## Para continuar
 

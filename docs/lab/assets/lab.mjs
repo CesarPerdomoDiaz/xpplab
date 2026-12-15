@@ -1,5 +1,5 @@
 import { clearReport, problem, report } from "./diagnostics.mjs";
-import { fileSettings, isMapModel, MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
+import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource } from "./models.mjs";
 import { cobweb } from "./cobweb.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
@@ -203,12 +203,20 @@ function download(name, content, type) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function axisNotice(keys) {
+    if (!keys.length) return "";
+    const names = keys.join(", ");
+    return es
+        ? ` · Se omiten los ajustes de ejes del escritorio (${names}) en la simulación y el archivo descargado. Elige los ejes en las gráficas.`
+        : ` · Desktop axis settings (${names}) are omitted from the run and its download. Choose axes in the plots.`;
+}
+
 function evaluateModel(inspect) {
     if (worker) return;
     clearReport(panel);
     const settings = { ...fields(), inspect };
     try {
-        sourceFor(settings);
+        const notice = axisNotice(prepareSource(settings).omittedAxes);
         result = undefined;
         plots.hidden = true;
         information.hidden = true;
@@ -237,7 +245,7 @@ function evaluateModel(inspect) {
             }
             showValues(data.values);
             if (inspect) {
-                finish(es ? "El modelo se ha cargado correctamente." : "The model loaded successfully.");
+                finish((es ? "El modelo se ha cargado correctamente." : "The model loaded successfully.") + notice);
                 return;
             }
             result = { model: settings.model, names: data.names, states: data.states, columns: data.columns, mapCurve: data.mapCurve };
@@ -249,7 +257,7 @@ function evaluateModel(inspect) {
             render();
             const stop = info?.status === "event" ? ` · ${es ? "evento global" : "global event"} ${info.event}` :
                 info?.status === "section" ? (es ? " · sección alcanzada" : " · section reached") : "";
-            finish(`${result.columns[0].length} ${es ? "muestras" : "samples"} · ${title(settings.model)}${stop}${coverage}${tolerances}`);
+            finish(`${result.columns[0].length} ${es ? "muestras" : "samples"} · ${title(settings.model)}${stop}${coverage}${tolerances}${notice}`);
         };
         current.postMessage(settings);
     } catch (error) {
@@ -282,12 +290,12 @@ function discardRun() {
 
 form.elements.restore.addEventListener("click", () => {
     try {
-        const settings = fileSettings(fields());
+        const { settings, omittedAxes } = prepareFile(fields());
         for (const [name, value] of Object.entries(settings)) form.elements[name].value = value;
         discardRun();
-        status.textContent = es ?
+        status.textContent = (es ?
             "Ajustes del archivo aplicados. Comprueba los controles antes de simular." :
-            "File settings applied. Check the controls before running.";
+            "File settings applied. Check the controls before running.") + axisNotice(omittedAxes);
     } catch (error) { report(panel, error, es); }
 });
 form.elements.model_file.addEventListener("change", async () => {
@@ -308,8 +316,12 @@ form.elements.model_file.addEventListener("change", async () => {
 form.elements.cancel.addEventListener("click", () => finish(es ? "Simulación cancelada." : "Simulation cancelled."));
 form.elements.ode.addEventListener("click", () => {
     const settings = fields();
-    try { download(`${settings.model}.ode`, sourceFor(settings), "text/plain"); }
-    catch (error) { report(panel, error, es); }
+    try {
+        const { source, omittedAxes } = prepareSource(settings);
+        const notice = axisNotice(omittedAxes);
+        if (notice && !status.textContent.endsWith(notice)) status.textContent += notice;
+        download(`${settings.model}.ode`, source, "text/plain");
+    } catch (error) { report(panel, error, es); }
 });
 form.elements.csv.addEventListener("click", () => {
     if (!result) return;

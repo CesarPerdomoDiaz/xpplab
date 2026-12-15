@@ -444,12 +444,19 @@ for a calculation you can check by hand.
    $8\pi/\sqrt{11}$, about 7.58. Why is your measured period different?
    The measurement is on a finite oscillation away from the Hopf point.
 
-[Download the model](../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" }
-or [reproduce the figure in a notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }.
+[Download the browser model](files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
+[Download the desktop model with AUTO settings](../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
+[Reproduce the figure in a notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }
+
+Both models use the same response function. The browser file writes it
+inside each equation and records 6,401 samples from 0 to 200 at intervals
+of 0.03125. Open it as a local model and press **Apply file settings** to
+repeat the first experiment. The desktop file uses 12,000 steps of 0.01
+to reach 120. That grid exceeds the browser limit.
+
 In the desktop app, start the steady branch at `drive = -0.08` and follow
 increasing drive in [AUTO](../manual/auto.md). Compare the first HB label
-with your prediction. The downloaded model uses a finer recording grid
-and a shorter time interval than the browser experiment.
+with your prediction.
 
 ## Where to go next
 

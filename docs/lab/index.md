@@ -52,6 +52,15 @@ settings unchanged. For example, try saving a harmonic oscillator run with
 a time step of 0.02 and an end time of 10. Reopen it as a local model and
 compare all 501 CSV rows.
 
+Try the [damped oscillator](../gallery/models/oscillator.ode){ download="oscillator.ode" }
+with **Apply file settings**. The simulation runs to 50 at steps of 0.01
+and stores 5,001 samples. Desktop plot options `xp`, `yp`, `xlo`, `xhi`,
+`ylo` and `yhi` describe the view only. The status identifies which ones
+the lab omits from the run and its download. Choose the axes in the plots.
+For [Wilson–Cowan](../learn/neuroscience.md), use the
+[browser file](../learn/files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" }
+to stay within the step limit.
+
 Local models support scalar differential equations or discrete maps, numeric `par` and
 `init` declarations, fixed quantities and `aux` outputs. Finish the
 source with `done`. The worker uses a fresh in-memory filesystem for

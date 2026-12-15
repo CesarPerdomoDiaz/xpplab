@@ -109,6 +109,54 @@ same-origin URLs. Deployment runs on the public repository's main branch.
 Pull requests can run the build and acceptance tests with read-only
 repository permissions.
 
+## Replaying a downloadable desktop model
+
+`Apply file settings` validates the entire file before changing the
+controls. Only `total`, `dt` and `meth` transfer to the run controls.
+The six desktop display options `xp`, `yp`, `xlo`, `xhi`, `ylo` and `yhi`
+are checked separately. Names must be scalar identifiers and limits must
+be finite numbers. The status identifies the omitted options in English
+or Spanish. Neither the simulation nor its exported source receives
+them. An invalid or repeated axis option fails at the source line.
+Additional solver settings such as `nout=2` and AUTO directives remain
+outside the simulation profile.
+
+`check_axis_import.mjs` opens the pendulum builder lesson and eight
+gallery files in Chrome and Firefox, exercises both languages and keeps
+a model and CSV for each case. `compare_map_exports.py` compares all
+41,369 rows per browser with the original file and a native replay of
+the exported file. It checks the complete time grids against the expected
+step times rounded to XPPAUT's binary32 storage. Independent controls
+guard against an error shared between the two engines.
+
+| Model | Final time | Step | Additional check |
+|---|---|---|---|
+| Pendulum builder | 18 | 0.05 | Damping decreases mechanical energy |
+| Damped oscillator | 50 | 0.01 | Exact position and velocity |
+| Brusselator | 60 | 0.01 | All output columns |
+| FitzHugh–Nagumo | 200 | 0.05 | All output columns |
+| Lotka–Volterra | 30 | 0.005 | Positive states and constant $x+y-\log x-\log y$ |
+| Pendulum | 80 | 0.01 | Energy decay at the 8,000-step limit |
+| Selkov | 200 | 0.05 | All output columns |
+| SIR | 100 | 0.05 | Nonnegative fractions with sum one |
+| Van der Pol | 60 | 0.01 | All output columns |
+
+For the damped oscillator $x''+0.2x'+x=0$ with $x(0)=1$ and $x'(0)=0$,
+write $q=\sqrt{0.99}$. The exact displacement is
+$e^{-0.1t}(\cos(qt)+0.1\sin(qt)/q)$ and velocity is
+$-e^{-0.1t}\sin(qt)/q$. Evaluating these at $t_j=0.01j$, before rounding
+the time column, gave maximum absolute errors below $3.0\times10^{-8}$
+for both columns on the Windows release build.
+
+The [Wilson–Cowan lesson](../learn/neuroscience.md) provides a separate
+6,401-row browser experiment. The download must match the generated
+model and reproduces the same samples in a fresh worker. The full
+desktop model contains a named sigmoid and AUTO settings, and requests
+12,000 steps. The browser checks that the original file cannot silently
+replace the bounded run settings. The native comparison also runs the
+desktop model with the browser grid and checks both sides of the Hopf
+point against the inlined response.
+
 ## Periodic-orbit stability
 
 The experimental AUTO worker runs the native continuation code compiled

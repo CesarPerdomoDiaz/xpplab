@@ -72,7 +72,10 @@ const initial = new RegExp(`^${identifier}\\(0\\)\\s*=\\s*${decimal}$`, "i");
 const formula = new RegExp(`^(?:aux\\s+)?${identifier}\\s*=\\s*${expression}$`, "i");
 const localOption = new RegExp(`^(?:(?:total|dt)=${decimal}|meth=(?:rungekutta|cvode)|nout=1|maxstor=${MAX_STEPS + 2})$`, "i");
 const toleranceOption = new RegExp(`^(?:a?tol(?:er)?=${decimal}|cvodeold=[01])$`, "i");
-const mapOption = new RegExp(`^(?:(?:total|dt|xlo|xhi|ylo|yhi)=${decimal}|(?:xp|yp)=${identifier}|meth=discrete|nout=1|maxstor=[1-9][0-9]*)$`, "i");
+const mapOption = new RegExp(`^(?:(?:total|dt)=${decimal}|meth=discrete|nout=1|maxstor=[1-9][0-9]*)$`, "i");
+const axisColumn = new RegExp(`^(?:xp|yp)=${identifier}$`, "i");
+const axisLimit = new RegExp(`^(?:xlo|xhi|ylo|yhi)=${decimal}$`, "i");
+const axisNames = new Set(["xp", "yp", "xlo", "xhi", "ylo", "yhi"]);
 
 export function isMapModel(name, source) {
     if (name !== "custom") return MODELS[name]?.kind === "map";
@@ -91,6 +94,7 @@ function localSource(raw, integration, map) {
     if (lines.length > 160) throw problem("lines", "Use at most 160 lines.", "Usa como máximo 160 líneas.");
     const stateEquation = map ? mapEquation : differential;
     const option = map ? mapOption : localOption;
+    const omitted = new Set();
     let states = 0, end = false;
     const output = [];
     for (const [index, line] of lines.entries()) {
@@ -112,12 +116,29 @@ function localSource(raw, integration, map) {
             output.push(integration, line);
         } else if (trimmed.startsWith("@")) {
             const settings = trimmed.slice(1).trim().split(/[\s,]+/);
-            const tolerances = map ? [] : settings.filter(setting => toleranceOption.test(setting));
-            if (!settings.every(setting => option.test(setting) || tolerances.includes(setting))) {
+            const tolerances = [];
+            for (const setting of settings) {
+                if (option.test(setting)) continue;
+                if (!map && toleranceOption.test(setting)) {
+                    tolerances.push(setting);
+                    continue;
+                }
+                // Validate the six desktop display options individually. Never
+                // pass their text or any other unrecognized directive to XPPAUT.
+                const [key, value] = setting.toLowerCase().split("=");
+                if (axisNames.has(key)) {
+                    if (!axisColumn.test(setting) && !(axisLimit.test(setting) && Number.isFinite(Number(value))))
+                        throw error("axis", "Use a column name for xp and yp and a finite number for each axis limit.",
+                            "Usa nombres de columna para xp e yp y números finitos para los límites de los ejes.");
+                    if (omitted.has(key)) throw error("duplicate", "Keep a single value for " + key + ".",
+                        "Conserva un único valor de " + key + ".");
+                    omitted.add(key);
+                    continue;
+                }
                 if (map) throw error("map_options", "Use discrete map settings or axis limits and names. The Iterations control sets the run length.",
-                "Usa los ajustes de mapas discretos o los nombres y límites de los ejes. El control Iteraciones fija la duración.");
-                throw error("ode_options", "Only browser integration settings may appear in an option line. Use the controls below the source.",
-                "Solo se admiten los ajustes de integración del navegador en una línea de opciones. Usa los controles que hay debajo del código.");
+                    "Usa los ajustes de mapas discretos o los nombres y límites de los ejes. El control Iteraciones fija la duración.");
+                throw error("ode_options", "Use browser integration settings or desktop axis names and limits only.",
+                    "Usa solo ajustes de integración del navegador o nombres y límites de los ejes de escritorio.");
             }
             if (tolerances.length) {
                 for (const setting of tolerances) {
@@ -149,7 +170,7 @@ function localSource(raw, integration, map) {
     if (output.length > 160 || new TextEncoder().encode(normalized).length > MAX_SOURCE_BYTES)
         throw problem("export_size", "Leave room for the run settings within 160 lines and 16 KiB.",
             "Reserva espacio para los ajustes de ejecución dentro del límite de 160 líneas y 16 KiB.");
-    return normalized;
+    return { source: normalized, omittedAxes: [...omitted] };
 }
 
 function number(text, min, max, label, labelEs = label) {
@@ -182,6 +203,10 @@ function integrationFor(inputs, map) {
 }
 
 export function sourceFor(inputs) {
+    return prepareSource(inputs).source;
+}
+
+export function prepareSource(inputs) {
     const name = inputs.model;
     if (name !== "custom" && !Object.hasOwn(MODELS, name)) throw problem("model", "Choose a model.", "Elige un modelo.");
     const map = isMapModel(name, inputs.source);
@@ -192,15 +217,20 @@ export function sourceFor(inputs) {
         `${key}=${number(inputs[`par_${key}`], min, max, key)}`);
     const init = Object.keys(model.states).map(key =>
         `${key}=${number(inputs[`init_${key}`], -10, 10, `${key} at t=0`, `${key} en t=0`)}`);
-    return ["# " + model.title, ...model.equations, "par " + par.join(","),
+    const source = ["# " + model.title, ...model.equations, "par " + par.join(","),
         "init " + init.join(","), integration,
         "done", ""].join("\n");
+    return { source, omittedAxes: [] };
 }
 
 // Explicit opt-in. Opening a local file keeps the current controls until the
-// user asks to copy the run settings. Parsing still goes through sourceFor,
+// user asks to copy the run settings. Parsing still goes through prepareSource,
 // including the same state, size, method, step and iteration constraints.
 export function fileSettings(inputs) {
+    return prepareFile(inputs).settings;
+}
+
+export function prepareFile(inputs) {
     if (inputs.model !== "custom" || typeof inputs.source !== "string" || inputs.source.length > MAX_SOURCE_BYTES)
         throw problem("source", "Open a local model of up to 16 KiB.", "Abre un modelo local de hasta 16 KiB.");
     const map = isMapModel("custom", inputs.source), selected = {};
@@ -229,10 +259,10 @@ export function fileSettings(inputs) {
     if (!Object.keys(settings).length)
         throw problem("settings", "No run length or integration settings found. Use the controls below.",
             "No se encontró la duración ni los ajustes de integración. Usa los controles que hay debajo del código.");
-    sourceFor({ ...inputs, ...settings });
+    const { omittedAxes } = prepareSource({ ...inputs, ...settings });
     // HTML number inputs do not accept every XPPAUT spelling, such as +2.
     for (const key of ["total", "dt", "iterations"]) {
         if (key in settings) settings[key] = String(Number(settings[key]));
     }
-    return settings;
+    return { settings, omittedAxes };
 }

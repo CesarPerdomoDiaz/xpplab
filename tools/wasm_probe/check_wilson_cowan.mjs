@@ -6,6 +6,12 @@ import path from "node:path";
 
 export async function checkWilsonCowan(page, url, artifacts, name, download) {
     for (const es of [false, true]) {
+        const lesson = es ? "../learn/es/neurociencia/" : "../learn/neuroscience/";
+        await page.goto(new URL(lesson, url).href);
+        const browserFile = await download(page, page.locator('a[download="wilson-cowan-browser.ode"]'));
+        const desktopFile = await download(page, page.locator('a[download="wilson_cowan.ode"]'));
+        assert.match(desktopFile, /resp\(z\)=/);
+        assert.match(desktopFile, /@ total=120,dt=\.01,maxstor=24001/);
         const route = es ? "../learn/es/laboratorio/" : "";
         await page.goto(new URL(route + "?lesson=wilson-cowan", url).href);
         const panel = page.locator("#xpplab-browser");
@@ -21,6 +27,7 @@ export async function checkWilsonCowan(page, url, artifacts, name, download) {
         assert.match(await field("model").locator("option:checked").textContent(),
             es ? /Ritmos poblacionales/ : /population rhythms/);
         const source = await download(page, field("ode"));
+        assert.equal(browserFile.replaceAll("\r\n", "\n"), source);
         const oscillation = await download(page, field("csv"));
         const samples = csv => {
             const [labels, ...rows] = csv.trim().split(/\r?\n/);
@@ -72,8 +79,20 @@ export async function checkWilsonCowan(page, url, artifacts, name, download) {
             for (const j of [1, 2]) assert.ok(Math.abs(row[j] - coarse[i][j]) < 6e-8);
         }
         await field("model").selectOption("custom");
+        const restore = field("restore");
         await field("model_file").setInputFiles({
-            name: "wilson_cowan.ode", mimeType: "text/plain", buffer: Buffer.from(source),
+            name: "wilson_cowan.ode", mimeType: "text/plain", buffer: Buffer.from(desktopFile),
+        });
+        await panel.getByRole("status").filter({
+            hasText: es ? "Archivo local abierto." : "The file is open locally.",
+        }).waitFor();
+        await restore.click();
+        await panel.getByRole("status").filter({ hasText: es ? /Aumenta el paso/ : /Use at least one/ }).waitFor();
+        assert.equal(await field("total").inputValue(), "100");
+        assert.equal(await field("dt").inputValue(), "0.015625");
+        assert.ok(await field("csv").isDisabled());
+        await field("model_file").setInputFiles({
+            name: "wilson-cowan-browser.ode", mimeType: "text/plain", buffer: Buffer.from(browserFile),
         });
         await panel.getByRole("status").filter({
             hasText: es ? "Archivo local abierto." : "The file is open locally.",

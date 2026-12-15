@@ -71,7 +71,7 @@ int xppe_equilibrium_sweep(const char *parameter, const double *values, int n,
   double x[MAXODE], re[MAXODE], im[MAXODE], old = 0;
   int rc, i, j, ierr, unstable, stable;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  if (n < 1 || !values || !guess) {
+  if (!parameter || n < 1 || !values || !guess) {
     xppe_set_error("give at least one value and a starting guess", NULL);
     return XPPE_ERR_RANGE;
   }
@@ -84,10 +84,20 @@ int xppe_equilibrium_sweep(const char *parameter, const double *values, int n,
     xppe_set_error("no parameter named %s", parameter);
     return XPPE_ERR_NAME;
   }
+  for (j = 0; j < NODE; ++j)
+    if (!isfinite(guess[j])) {
+      xppe_set_error("equilibrium search needs a finite guess", NULL);
+      return XPPE_ERR_RANGE;
+    }
   names[0] = parameter;
   for (j = 0; j < NODE; j++) names[j + 1] = uvar_names[j];
   names[NODE + 1] = "unstable";
   names[NODE + 2] = "stable";
+  for (i = 0; i < n; ++i)
+    if (!isfinite(values[i])) {
+      xppe_set_error("equilibrium sweep needs finite parameter values", NULL);
+      return XPPE_ERR_RANGE;
+    }
   if ((rc = xppe_result_start(n, NODE + 3, names)) != XPPE_OK) return rc;
   get_val(name, &old);
   for (j = 0; j < NODE; j++) x[j] = guess[j];
@@ -101,7 +111,7 @@ int xppe_equilibrium_sweep(const char *parameter, const double *values, int n,
     /* Each search starts where the last one ended, or after a failure
        from the last equilibrium found, as in do_eq_range(). */
     do_sing_info(x, NEWT_ERR, EVEC_ERR, BOUND, EVEC_ITER, NODE, re, im, &ierr);
-    count_stability(re, im, NODE, &unstable, &stable);
+    if (!ierr) count_stability(re, im, NODE, &unstable, &stable);
     xppe_result_put(0, i, values[i]);
     for (j = 0; j < NODE; j++) xppe_result_put(j + 1, i, ierr ? NAN : x[j]);
     xppe_result_put(NODE + 1, i, ierr ? NAN : (double)unstable);
@@ -127,7 +137,7 @@ int xppe_parameter_locus(const char *parameter, double from, double to, int step
   double x[MAXODE], re[MAXODE], im[MAXODE], old = 0;
   int rc, i, j, ierr, have_prev = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  if (steps < 1 || !guess || !isfinite(from) || !isfinite(to)) {
+  if (!parameter || steps < 1 || !guess || !isfinite(from) || !isfinite(to)) {
     xppe_set_error("give finite ends, at least one step and a starting guess", NULL);
     return XPPE_ERR_RANGE;
   }
@@ -140,6 +150,11 @@ int xppe_parameter_locus(const char *parameter, double from, double to, int step
     xppe_set_error("no parameter named %s", parameter);
     return XPPE_ERR_NAME;
   }
+  for (j = 0; j < NODE; ++j)
+    if (!isfinite(guess[j])) {
+      xppe_set_error("equilibrium search needs a finite guess", NULL);
+      return XPPE_ERR_RANGE;
+    }
   names[0] = parameter;
   for (j = 0; j < NODE; j++) {
     names[j + 1] = uvar_names[j];
@@ -186,11 +201,16 @@ int xppe_find_equilibria(int guesses, double tolerance, const double *lo,
                          const double *hi) {
   int rc, j;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  if (guesses < 1 || tolerance < 0 || !lo || !hi) {
+  if (guesses < 1 || !isfinite(tolerance) || tolerance < 0 || !lo || !hi) {
     xppe_set_error("give at least one guess, a tolerance of 0 or more, and "
                    "the box", NULL);
     return XPPE_ERR_RANGE;
   }
+  for (j = 0; j < NODE; j++)
+    if (!isfinite(lo[j]) || !isfinite(hi[j]) || !isfinite(hi[j] - lo[j])) {
+      xppe_set_error("equilibrium search needs a finite box", NULL);
+      return XPPE_ERR_RANGE;
+    }
   fixptguess.n = guesses;
   fixptguess.tol = tolerance;
   for (j = 0; j < NODE; j++) {
@@ -210,7 +230,7 @@ int xppe_find_equilibria(int guesses, double tolerance, const double *lo,
 int xppe_found_equilibrium(int i, double *x, double *re, double *im) {
   int rc, j;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  if (!fixptlist.flag || i < 0 || i >= fixptlist.n || i >= MAXFP) {
+  if (!x || !re || !im || !fixptlist.flag || i < 0 || i >= fixptlist.n || i >= MAXFP) {
     xppe_set_error("no such equilibrium (see xppe_find_equilibria)", NULL);
     return XPPE_ERR_RANGE;
   }

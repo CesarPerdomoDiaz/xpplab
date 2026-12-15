@@ -62,6 +62,11 @@ static void check_control_known(void) {
   const double A2[4] = {-1, 0, 0, -2}, B2[2] = {1, 0};
   double re[2], im[2], C[4], sv[2];
   int rank;
+  const double invalid[4] = {0, 1, NAN, -0.5};
+  re[0] = 17;
+  im[1] = -23;
+  CHECK(xppe_eigenvalues(2, invalid, re, im) == XPPE_ERR_NUMERIC &&
+        re[0] == 17 && im[1] == -23, "failed spectrum copied to output");
   CHECK(xppe_eigenvalues(2, A, re, im) == XPPE_OK, "eigenvalues");
   CHECK(fabs(re[0] + 0.25) < 1e-9 && fabs(re[1] + 0.25) < 1e-9 &&
             fabs(fabs(im[0]) - sqrt(3.9375)) < 1e-9 && im[0] == -im[1],
@@ -341,9 +346,16 @@ int main(int argc, char **argv) {
   n = xppe_count(XPPE_VARIABLES);
   if (n <= 64) {
     for (i = 0; i < n; i++) xppe_get(xppe_name(XPPE_VARIABLES, i), &x[i]);
+    CHECK(xppe_equilibrium(NULL, re, im) == XPPE_ERR_RANGE, "rejected missing equilibrium guess");
+    if (n > 0) {
+      double original = x[0];
+      x[0] = NAN;
+      CHECK(xppe_equilibrium(x, re, im) == XPPE_ERR_RANGE, "rejected nonfinite guess");
+      x[0] = original;
+    }
     rc = xppe_equilibrium(x, re, im);
     printf("equilibrium rc=%d:", rc);
-    for (i = 0; i < n; i++)
+    for (i = 0; rc == XPPE_OK && i < n; i++)
       printf(" %s=%.6g (eig %.4g%+.4gi)", xppe_name(XPPE_VARIABLES, i), x[i],
              re[i], im[i]);
     printf("\n");

@@ -945,6 +945,15 @@ int xppe_ensemble_column(int col, int which, double *out, int n) {
 int xppe_equilibrium(double *x, double *re, double *im) {
   int rc, ierr = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if (!x || !re || !im) {
+    xppe_set_error("give a guess and two eigenvalue buffers", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int j = 0; j < NODE; ++j)
+    if (!isfinite(x[j])) {
+      xppe_set_error("equilibrium search needs a finite guess", NULL);
+      return XPPE_ERR_RANGE;
+    }
   xppe_begin_call();
   XPPE_GUARD_BEGIN((void)0);
   do_sing_info(x, NEWT_ERR, EVEC_ERR, BOUND, EVEC_ITER, NODE, re, im, &ierr);

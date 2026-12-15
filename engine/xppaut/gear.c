@@ -453,7 +453,8 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
  kmem=n*(2*n+5)+50;
  if((work=(double *)malloc(sizeof(double)*kmem))==NULL)
  {
-   /* printf("Insufficient core \n");  */
+   /* XPP Lab fix: an untouched spectrum must not count as a solution. */
+   *ierr=1;
   return;
  }
 
@@ -477,6 +478,13 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
  /* for(i=0;i<n;i++)xl[i]=(float)x[i]; */
  
  for(i=0;i<n*n;i++){
+  /* XPP Lab fix: reject nonfinite roots and Jacobians before eigen(). */
+  if(!isfinite(work[i]) || (i<n && !isfinite(x[i]))){
+   *ierr=1;
+   for(j=0;j<n;j++)x[j]=old_x[j];
+   free(work);
+   return;
+  }
   oldwork[i]=work[i];
   /* plintf("dm=%g\n",oldwork[i]); */
  }
@@ -491,9 +499,12 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
   }
  }
  eigen(n,work,eval,ework,ierr);
+ /* XPP Lab fix: never publish a failed or nonfinite eigensolution. */
+ if(!*ierr)
+  for(i=0;i<2*n;i++)if(!isfinite(eval[i]))*ierr=1;
  if(*ierr!=0)
  {
- 
+  for(i=0;i<n;i++)x[i]=old_x[i];
   free(work);
   return;
  }

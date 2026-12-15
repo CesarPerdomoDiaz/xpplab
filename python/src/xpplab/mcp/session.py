@@ -39,7 +39,8 @@ from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
-from ..studies import MAX_GRID_RUNS, MEASURES, _write_grid, grid_measure
+from .._grid import execute as execute_grid, settings_for
+from ..studies import MAX_GRID_RUNS, MEASURES, _grid_record, read_grid
 from .diagnose import diagnose, lint
 
 __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
@@ -929,7 +930,8 @@ class Session:
                    parameter2: str, start2: float, stop2: float, variable: str,
                    steps: int = 11, steps2: int = 11, measure: str = "max",
                    transient: float = 0., values: dict | None = None,
-                   parameter_set: str | None = None) -> dict:
+                   parameter_set: str | None = None, max_trials: int | None = None, *,
+                   progress=None, cancelled=None, checkpoint_every=20) -> dict:
         """Measure one stored column over XPPAUT's two-parameter Range."""
         if any(type(n) is not int or n < 2 for n in (steps, steps2)):
             raise ToolError("steps and steps2 must be integers of at least 2")
@@ -937,84 +939,148 @@ class Session:
             raise ToolError(f"the grid exceeds {MAX_GRID_RUNS} runs: reduce steps or steps2")
         if measure not in MEASURES:
             raise ToolError("measure must be one of " + ", ".join(MEASURES))
-        if not math.isfinite(transient) or transient < 0:
+        if (isinstance(transient, bool) or not isinstance(transient, (int, float))
+                or not math.isfinite(transient) or transient < 0):
             raise ToolError("transient must be a finite, nonnegative elapsed time")
         if _key(parameter) == _key(parameter2):
             raise ToolError("the two axes must have different names")
 
+        if values is not None:
+            if not isinstance(values, dict):
+                raise ToolError("values must be a mapping of model inputs")
+            for name, value in values.items():
+                if not isinstance(name, str) or not name.strip():
+                    raise ToolError("values must name model inputs")
+                if isinstance(value, (int, float)) and not math.isfinite(value):
+                    raise ToolError(f"the value of {name} must be finite")
+
         def axis(first, last, count):
+            if isinstance(first, bool) or isinstance(last, bool):
+                raise ToolError("grid endpoints must be numbers")
             first, last = float(first), float(last)
             if not math.isfinite(last - first):
                 raise ToolError("grid endpoints and their difference must be finite")
             return np.linspace(first, last, count)
 
         x, y = axis(start, stop, steps), axis(start2, stop2, steps2)
-        entry, notes = self._entry(model)
-        m = entry.model
-        choices = list(m.parameters) + m.variables
-        a, b = [_match(name, choices, "parameter or initial condition")
-                for name in (parameter, parameter2)]
-        variable = _match(variable, m.columns[1:], "output variable")
-        key = f"{variable}_{measure}"
-        column = key
+        entry, notes = self._entry(model, fresh=True)
+        with entry.model as m:
+            choices = list(m.parameters) + m.variables
+            a, b = [_match(name, choices, "parameter or initial condition")
+                    for name in (parameter, parameter2)]
+            variable = _match(variable, m.columns[1:], "output variable")
+            axes = [dict(name=a, values=x.tolist()), dict(name=b, values=y.tolist())]
+            self._apply(entry, values, parameter_set)
+            settings = settings_for(m, values, parameter_set)
+            record = _grid_record(entry.text, settings, axes, variable, measure, float(transient))
+            study = execute_grid(m, record, self.workdir, progress=progress, cancelled=cancelled,
+                                 max_trials=max_trials, checkpoint_every=checkpoint_every)
+
+        out = self._grid_result(study)
+        call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
+        if study.stop == "failed":
+            replay = (_stopped_sweep_replay(call) +
+                      f"\nif failed_coordinates != {record['failed_trial']['values']!r} "
+                      f"or len(measurements) != {study.completed}:\n"
+                      "    raise RuntimeError('The failed grid trial has changed.')")
+        elif study.complete:
+            replay = f"measurements, snapshots = {call}"
+        else:
+            replay = (f"points = [(u, v) for v in y for u in x][:{study.completed}]\n"
+                      f"measurements, snapshots = m.sweep(({a!r}, {b!r}), points, "
+                      "measure=observe, with_diagnostics=True)")
+        out["python"] = (
+            "from pathlib import Path\nfrom hashlib import sha256\n"
+            f"if sha256(Path({entry.path.as_posix()!r}).read_bytes()).hexdigest() != "
+            f"{record['source_sha256']!r}:\n    raise ValueError('Grid model source has changed.')\n"
+            + self._snippet(entry, values, parameter_set, "import numpy as np",
+                            "from xpplab.studies import grid_measure",
+                            f"x = np.array({x.tolist()!r})", f"y = np.array({y.tolist()!r})",
+                            f"def observe(run):\n    return grid_measure(run, {variable!r}, "
+                            f"{measure!r}, {float(transient)!r})", replay))
+        if notes:
+            out["notes"] = notes
+        return out
+
+    def _grid_result(self, study, *, write_csv=True):
+        record = study.record
+        a, b = (axis["name"] for axis in record["axes"])
+        x, y = (axis["values"] for axis in record["axes"])
+        variable, measure = record["variable"], record["measure"]
+        column = f"{variable}_{measure}"
         while _key(column) in (_key(a), _key(b)):
             column += "_value"
-
-        def observe(run):
-            return grid_measure(run, variable, measure, transient)
-
-        failure = None
-        with self._using(entry, values, parameter_set):
-            settings = dict(model=entry.name, backend=m.backend, engine=m._engine.version,
-                            api=m._engine.api_version, parameters=dict(m.parameters),
-                            initial_conditions=dict(m.initial_conditions), options=m.options,
-                            parameter_set=parameter_set, overrides=values or {})
-            try:
-                grid, info = m.sweep_grid(a, x, b, y, measure=observe, with_diagnostics=True)
-                observed = grid.ravel()
-                snapshots = [item for row in info for item in row]
-            except SweepError as error:
-                observed = error.measurements
-                snapshots = error.completed_diagnostics
-                failure = {"index": len(observed) + 1, "values": error.coordinates,
-                           "message": str(error), "diagnostics": error.diagnostics}
-
-        n = len(observed)
-        measured = [float(v) if math.isfinite(v) else None for v in observed]
-        columns = {a: np.tile(x, steps2)[:n], b: np.repeat(y, steps)[:n], column: measured}
+        n, measured = study.completed, record["values"]
+        columns = {a: np.tile(x, len(y))[:n], b: np.repeat(y, len(x))[:n], column: measured}
         rows = [[float(u), float(v), z] for u, v, z in zip(*columns.values())]
-        study = self._output(entry, "sweep_grid", "json")
-        _write_grid(study, entry.text, settings, [dict(name=a, values=x.tolist()), dict(name=b, values=y.tolist())],
-                    variable, measure, transient, measured, snapshots, failure)
-        out = {"model": entry.name, "parameters": [a, b], "variable": variable,
-               "measure": measure, "transient": transient, "shape": [steps2, steps],
-               "study": str(study), "unresolved": measured.count(None),
-               "runs": n, "requested_runs": steps * steps2, "complete": failure is None,
+        model = record["settings"]["model"]
+        out = {"model": model, "parameters": [a, b], "variable": variable,
+               "measure": measure, "transient": record["transient"], "shape": [len(y), len(x)],
+               "study": str(study.path), "unresolved": measured.count(None),
+               "measured": n - measured.count(None),
+               "runs": n, "requested_runs": study.values.size, "complete": study.complete,
+               "stop": study.stop, "unrun": int(np.count_nonzero(study.status == "unrun")),
+               "source_sha256": record["source_sha256"], "record_sha256": record.get("record_sha256"),
                "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
-        if failure is not None:
-            out["failed_trial"] = failure
+        if record["failed_trial"] is not None:
+            out["failed_trial"] = record["failed_trial"]
+        if not write_csv:
+            return out
         for field in ("status", "requested_end_time", "solver_time", "last_sample_time", "samples"):
             name = field
             while _key(name) in {_key(c) for c in columns}:
                 name = "run_" + name
-            columns[name] = [(snapshot or {}).get(field) for snapshot in snapshots]
+            columns[name] = [(snapshot or {}).get(field) for snapshot in record["diagnostics"]]
         name = "measurement_status"
         while _key(name) in {_key(c) for c in columns}:
             name = "grid_" + name
         columns[name] = ["unresolved" if v is None else "measured" for v in measured]
-        out["csv"] = self._write_csv(entry, "sweep_grid", columns)
-
-        call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
-        replay = (_stopped_sweep_replay(call) if failure else
-                  f"measurements, snapshots = {call}")
-        out["python"] = self._snippet(
-            entry, values, parameter_set, "import numpy as np", "from xpplab.studies import grid_measure",
-            f"x = np.linspace({float(start)!r}, {float(stop)!r}, {steps})",
-            f"y = np.linspace({float(start2)!r}, {float(stop2)!r}, {steps2})",
-            f"def observe(run):\n    return grid_measure(run, {variable!r}, {measure!r}, {float(transient)!r})", replay)
-        if notes:
-            out["notes"] = notes
+        out["csv"] = self._write_csv(model, "sweep_grid", columns)
         return out
+
+    @staticmethod
+    def _read_grid_code(study, name):
+        key = "record_sha256" if "record_sha256" in study.record else "source_sha256"
+        return (f"{name} = read_grid({study.path.as_posix()!r})\n"
+                f"if {name}.record.get({key!r}) != {study.record[key]!r}:\n"
+                "    raise ValueError('Grid archive has changed.')")
+
+    @_guarded
+    def grid_study(self, path: str, action: str = "inspect", other: str | None = None,
+                   max_trials: int | None = None) -> dict:
+        """Read or compare grid files, or explicitly resume or replay a trusted study."""
+        if action not in ("inspect", "compare", "replay", "resume"):
+            raise ToolError("action must be inspect, compare, replay or resume")
+        if (action == "compare") != (other is not None):
+            raise ToolError("supply other only when comparing two grid studies")
+        if action != "resume" and max_trials is not None:
+            raise ToolError("max_trials applies only to resume")
+        try:
+            original = read_grid(self.cwd / Path(path).expanduser())
+            code = "from xpplab.studies import read_grid\n" + self._read_grid_code(original, "study")
+            if action in ("resume", "replay"):
+                code += "\noriginal = study"
+                destination = self.workdir.as_posix()
+                if action == "resume":
+                    study = original.resume(workdir=self.workdir, max_trials=max_trials)
+                    code += f"\nstudy = original.resume(workdir={destination!r}, max_trials={max_trials!r})"
+                else:
+                    study = original.replay(workdir=self.workdir)
+                    code += f"\nstudy = original.replay(workdir={destination!r})"
+                code += "\ncomparison = original.compare(study)"
+                out = self._grid_result(study)
+                out["comparison"] = original.compare(study)
+            else:
+                out = self._grid_result(original, write_csv=False)
+                if action == "compare":
+                    second = read_grid(self.cwd / Path(other).expanduser())
+                    out["comparison"] = original.compare(second)
+                    code += "\n" + self._read_grid_code(second, "second")
+                    code += "\ncomparison = study.compare(second)"
+            out.update(action=action, python=code)
+            return out
+        except OSError as error:
+            raise ToolError(str(error)) from error
 
     # -- tools: AUTO ------------------------------------------------------------------
 

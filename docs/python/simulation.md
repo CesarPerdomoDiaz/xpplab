@@ -180,6 +180,69 @@ All missing measurements remain NaN in `study.values`. The plot uses
 one tile per grid index with the requested coordinate labels in the
 original order, including for descending axes.
 
+### Pause, recover and verify
+
+To work in batches, set `max_trials`. A callback can record progress or
+signal cancellation between trials. Here we pause after entering the
+second row and resume using only the JSON file.
+
+```python
+events = []
+part = run_grid(source, ("w", 1, 2, 5), ("X", 0, 1, 3), "X",
+                measure="period", workdir="oscillator",
+                progress=events.append, cancelled=lambda: len(events) == 7,
+                checkpoint_every=2)
+assert (part.stop, part.completed) == ("cancelled", 7)
+assert part.status[0].tolist() == ["unresolved"] * 5
+assert events[-1].index == 7 and events[-1].path == part.path
+
+saved = read_grid(part.path)
+next_part = saved.resume(max_trials=3)
+assert (next_part.stop, next_part.completed) == ("budget", 10)
+final = next_part.resume()
+report = final.compare(study)
+assert report["same_results"] and report["measured_pairs"] == 10
+assert report["coverage"][0]["unresolved"] == 5
+verified = final.replay()
+assert final.compare(verified)["same_results"]
+```
+
+Each progress event has the attempted cell's one-based index, total,
+zero-based row and column, coordinates, status and value. The checkpoint
+path is stable during a run. The file is atomically replaced every 20
+completed trials by default and when the run stops. A process interruption
+can lose work since the last replacement. A callback exception saves the
+latest completed prefix before propagating. Look for `stop="checkpoint"`
+when reopening an interrupted run. Wait for the original process to stop
+before resuming if you want to avoid duplicate work.
+
+A resume writes a new JSON file in the same directory by default and
+preserves the original. It runs only the missing suffix and refuses a
+solver failure. Examine `record["failed_trial"]` and begin a new study
+with revised inputs if appropriate. Fresh runs and MCP resume and replay
+actions also export a CSV. A Python resume or replay returns the new
+`GridStudy` directly. Use `workdir` to choose its destination.
+
+Only use `resume` and `replay` with model source you trust. Both load the
+archived bytes into a fresh C engine. Automatic recovery accepts a
+conservative subset of deterministic, self-contained ODEs and maps
+with independent trials and literal initial values. It rejects external
+files, delay histories, random draws, state-changing events and ambiguous
+syntax. A serial result from an unsupported model can still be inspected,
+plotted and compared. The study retains the original SHA-256 model
+digest and adds a digest of the complete record. These checks detect
+accidental changes. They cannot establish who created a file.
+
+Resuming also requires the same engine binary, API, XPP Lab and NumPy
+versions and the same effective settings. Earlier studies with no record
+digest remain readable. Replay repeats the saved prefix, including the
+first failed trial where present. It raises a mismatch with the new file
+path if any measured value, cell status, solver diagnostic or failure
+differs. Compare studies only on matching axes, variable, measure and
+transient. Check `same_source`, `changed_settings` and `changed_software`
+alongside `same_results`. The maximum absolute difference uses paired
+measurements alone. It is `None` if there are no pairs.
+
 ## Many initial values, and how each run ended
 
 ```python

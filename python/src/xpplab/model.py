@@ -71,10 +71,15 @@ class SweepError(E.EngineError):
         self.measurements = tuple(measurements)
         self.completed_diagnostics = tuple(snapshots)
         self.trajectory = trajectory
-        location = ", ".join(f"{key}={value:g}" for key, value in self.coordinates.items())
-        super().__init__(f"Sweep trial {len(previous) + 1} ({location}) stopped after "
-                         f"{len(previous)} measured trials: {reason}", code)
+        self._reason = reason
+        super().__init__(self._message(len(previous)), code)
         self.diagnostics = diagnostics
+
+    def _message(self, completed):
+        """Format the position in the full experiment, including restored trials."""
+        location = ", ".join(f"{key}={value:g}" for key, value in self.coordinates.items())
+        return (f"Sweep trial {completed + 1} ({location}) stopped after "
+                f"{completed} measured trials: {self._reason}")
 
 # Numerical options readable through the engine (see xppe_get).
 OPTIONS = ["TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",

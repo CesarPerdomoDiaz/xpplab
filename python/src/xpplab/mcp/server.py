@@ -304,6 +304,8 @@ def create_server(session: Optional[Session] = None):
                                Field(description="Stored extrema, range, estimated period or final sample.")] = "max",
             transient: Annotated[float, Field(ge=0, description="Elapsed time to exclude from each run.")] = 0.,
             values: Values = None, parameter_set: ParameterSet = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "Pause after this many trials. Continue an eligible checkpoint with grid_study."))] = None,
     ) -> str:
         """Run a two-dimensional Range of at most 400 independent simulations.
         Returns up to 30 rows, a CSV, a JSON study, Python replay and any
@@ -311,7 +313,22 @@ def create_server(session: Optional[Session] = None):
         return call("sweep_grid", model=model, parameter=parameter, start=start, stop=stop,
                     parameter2=parameter2, start2=start2, stop2=stop2, variable=variable,
                     steps=steps, steps2=steps2, measure=measure, transient=transient,
-                    values=values, parameter_set=parameter_set)
+                    values=values, parameter_set=parameter_set, max_trials=max_trials)
+
+    @tool
+    def grid_study(
+            path: Annotated[str, Field(description="Path to the JSON study returned by sweep_grid.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Inspect or compare without executing a model, replay a trusted study exactly, "
+                "or resume an eligible paused grid in a new file."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second JSON study path for compare.")] = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "For resume only, pause after this many additional trials."))] = None,
+    ) -> str:
+        """Inspect, compare, replay or resume a two-axis Range archive.
+        Replay and resume run the archived model. Use trusted, self-contained,
+        deterministic ODEs or maps. Resume never skips a failed cell."""
+        return call("grid_study", path=path, action=action, other=other, max_trials=max_trials)
 
     # -- AUTO ---------------------------------------------------------------------
 

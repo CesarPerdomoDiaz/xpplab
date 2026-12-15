@@ -57,6 +57,21 @@ The experimental native wheels also provide a byte-preserving editor. Open it as
 
 ::: xpplab.Sensitivity
 
+## Grid studies
+
+[Run, pause and reopen a study](simulation.md#reopen-a-grid-study) or use
+the same files with [MCP](../agents.md#explore-two-parameters).
+
+::: xpplab.studies.grid_measure
+
+::: xpplab.studies.run_grid
+
+::: xpplab.studies.read_grid
+
+::: xpplab.studies.GridProgress
+
+::: xpplab.studies.GridStudy
+
 ## Equilibria
 
 ::: xpplab.Equilibrium

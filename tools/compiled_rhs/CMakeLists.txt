@@ -17,6 +17,6 @@ target_link_libraries(rhs_probe PRIVATE xppengine ${CMAKE_DL_LIBS})
 if(WIN32)
   target_compile_definitions(rhs_probe PRIVATE NOMINMAX)
   target_compile_options(rhs_probe PRIVATE
-    "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h")
+    "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/../../engine/platform/compat/win/compat.h\"")
   target_link_libraries(rhs_probe PRIVATE psapi)
 endif()

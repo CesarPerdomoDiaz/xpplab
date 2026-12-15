@@ -434,36 +434,36 @@ static void svg_auto(App *a, Svg *s, bool two) {
   while (i < n) {
     const xppe_auto_point_info *p0 = &u->info[i];
     int j = i, m = 0;
-    bool per = p0->periodic, st = p0->stable;
+    int status = app_auto_stability(u, i);
+    bool per = p0->periodic, st = status == 1;
     const char *c;
     if ((p0->two_parameter != 0) != two) {
       i++;
       continue;
     }
-    if (i > 0 && u->info[i - 1].branch == p0->branch &&
-        (u->info[i - 1].two_parameter != 0) == two) {
+    if (app_auto_follows(u, i)) {
       xs[m] = u->info[i - 1].par1;
       ys[m] = two ? u->info[i - 1].par2 : auto_y(a, i - 1, 0);
       ys2[m] = two ? 0 : auto_y(a, i - 1, 1);
       m++;
     }
-    while (j < n && u->info[j].branch == p0->branch &&
-           (u->info[j].stable != 0) == st && (u->info[j].two_parameter != 0) == two &&
-           (j == i || abs(u->info[j].point) == abs(u->info[j - 1].point) + 1)) {
+    while (j < n && app_auto_stability(u, j) == status &&
+           (j == i || app_auto_follows(u, j))) {
       xs[m] = u->info[j].par1;
       ys[m] = two ? u->info[j].par2 : auto_y(a, j, 0);
       ys2[m] = two ? 0 : auto_y(a, j, 1);
       m++;
       j++;
     }
-    c = two ? "#9467bd" : per ? (st ? "#2ca02c" : "#1f77b4") : (st ? "#d62728" : "#333333");
-    polyline(s, xs, ys, m, 1, c, st || two ? 2.2 : 1.4, !st && !two, 1);
-    if (per && !two && u->yvar >= 0) polyline(s, xs, ys2, m, 1, c, st ? 2.2 : 1.4, !st, 1);
-    if (!two)
-      legend_add(s,
+    c = two ? "#9467bd" : status < 0 ? "#808080"
+      : per ? (st ? "#2ca02c" : "#1f77b4") : (st ? "#d62728" : "#333333");
+    polyline(s, xs, ys, m, 1, c, st || two ? 2.2 : 1.4, status == 0 && !two, 1);
+    if (per && !two && u->yvar >= 0) polyline(s, xs, ys2, m, 1, c, st ? 2.2 : 1.4, status == 0, 1);
+    if (!two && m > 1)
+      legend_add(s, status < 0 ? "stability unknown" :
                  per ? (st ? "stable periodic orbits" : "unstable periodic orbits")
                      : (st ? "stable steady states" : "unstable steady states"),
-                 c, !st);
+                 c, status == 0);
     i = j > i ? j : i + 1;
   }
   for (i = 0; i < n; i++) {

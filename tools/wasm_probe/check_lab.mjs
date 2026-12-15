@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkPhaseField } from "./check_phase_field.mjs";
+import { checkSimulationReplay } from "./check_simulation_replay.mjs";
+import { checkAxisImport } from "./check_axis_import.mjs";
+import { checkWilsonCowan } from "./check_wilson_cowan.mjs";
 import { checkFirstModel } from "./check_first_model.mjs";
 import { checkGeneLesson } from "./check_gene_lab.mjs";
 import { checkStationary } from "./check_stationary.mjs";
@@ -28,10 +32,19 @@ async function setPalette(page, scheme) {
     }, scheme);
 }
 
-async function downloadText(page, button) {
-    const downloaded = page.waitForEvent("download");
-    await button.click();
-    return fs.readFile(await (await downloaded).path(), "utf8");
+async function downloadText(page, button, mark = () => {}) {
+    // Observe both outcomes immediately. An unhandled event timeout can
+    // otherwise mask a failed click before its actionable target is known.
+    const [download] = await Promise.all([
+        page.waitForEvent("download").then(item => {
+            mark("download", item.suggestedFilename());
+            return item;
+        }),
+        button.click().then(() => mark("click")),
+    ]);
+    const file = await download.path();
+    mark("saved");
+    return fs.readFile(file, "utf8");
 }
 
 const selectedLabel = select => select.locator("option:checked").textContent();
@@ -43,12 +56,63 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ viewport, acceptDownloads: true });
-        page.setDefaultTimeout(12000);
+        // The paired cobweb lesson compares downloads in two tabs.
+        // Give both tabs the same viewport and download settings.
+        const context = await browser.newContext({ viewport, acceptDownloads: true });
+        context.setDefaultTimeout(12000);
+        if (scope !== "cobweb") await checkPhaseField(context, url, artifacts, name, downloadText, setPalette, axe);
+        if (scope === "field") continue;
+        const page = await context.newPage();
         await checkCobweb(page, url, artifacts, name, downloadText);
         if (scope === "cobweb") continue;
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
+        await checkSimulationReplay(page, url, name, downloadText);
+        await checkAxisImport(browser, viewport, url, artifacts, name, downloadText);
+        await checkWilsonCowan(page, url, artifacts, name, downloadText);
+        for (const [prefix, samples] of [["", "samples"], ["../learn/es/laboratorio/", "muestras"]]) {
+            await page.goto(new URL(prefix + "?lesson=hoop", url).href);
+            const hoop = page.locator("#xpplab-browser");
+            const done = hoop.getByRole("status").filter({ hasText: "4097 " + samples });
+            await done.waitFor();
+            for (const [start, angle] of [[.1, Math.PI/3], [-.1, -Math.PI/3], [0, 0]]) {
+                if (start !== .1) {
+                    await hoop.locator('[name="init_TH"]').fill(String(start));
+                    await hoop.locator('button[type="submit"]').click();
+                    await done.waitFor();
+                }
+                const text = await downloadText(page, hoop.locator('[name="csv"]'));
+                const rows = text.trim().split(/\r?\n/);
+                assert.equal(rows[0], "T,TH,V");
+                assert.equal(rows.length, 4098);
+                const [time, th, velocity] = rows.at(-1).split(",").map(Number);
+                assert.ok(time === 64 && Math.abs(th - angle) < 2e-6 && Math.abs(velocity) < 2e-6);
+            }
+        }
+        await page.goto(new URL("?lesson=budworm", url).href);
+        const budworm = page.locator("#xpplab-browser");
+        await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();
+        assert.equal(await selectedLabel(budworm.locator("[data-first]")), "UA");
+        assert.equal(await selectedLabel(budworm.locator("[data-second]")), "UB");
+        const series = await downloadText(page, budworm.locator('[name="csv"]'));
+        const [labels, ...times] = series.trim().split("\n");
+        assert.equal(labels, "T,UA,UB,UC");
+        assert.equal(times.length, 2561);
+        const [end, low, high] = times.at(-1).split(",").map(Number);
+        assert.equal(end, 160);
+        assert.ok(Math.abs(low - (4 - Math.sqrt(11))) < 5e-7);
+        assert.ok(Math.abs(high - (4 + Math.sqrt(11))) < 5e-7);
+        assert.ok(times.every(row => Number(row.split(",")[3]) === 2));
+        await budworm.locator("[data-second]").selectOption({ label: "UC" });
+        assert.match(await budworm.locator("[data-series]").textContent(), /UA.*UC/);
+        await fs.writeFile(path.join(artifacts, name + "-budworm.csv"), series);
+        await fs.writeFile(path.join(artifacts, name + "-budworm.ode"),
+            await downloadText(page, budworm.locator('[name="ode"]')));
+        await budworm.locator('[name="init_UA"]').fill("1.999");
+        assert.ok(await budworm.locator('[name="csv"]').isDisabled());
+        await budworm.getByRole("button", { name: "Run simulation" }).click();
+        await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();
+        assert.equal(await selectedLabel(budworm.locator("[data-second]")), "UC");
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
         let workers = 0;

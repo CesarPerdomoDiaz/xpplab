@@ -28,6 +28,10 @@
   nullclines move, the rest state gives way to repetitive firing, and back.</sub>
 </p>
 
+[Explore XPP Lab on YouTube](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+for visual explanations of dynamical systems, applied mathematics and physics.
+Try the [Lorenz experiment](docs/learn/lorenz.md) alongside the equations.
+
 ## Download
 
 | Your computer | Download | Then |

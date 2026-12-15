@@ -1,14 +1,17 @@
 import { lessons, restart, validateRequest } from "./continuation-models.mjs";
 import { diagram, fmt, orbit, stability } from "./continuation-plot.mjs";
-import { scalarExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
+import { scalarExample, budwormExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
+import { lessonGuide, description, stateText, stopText, summary } from "./continuation-text.mjs";
+import { clearReport, problem, report } from "./diagnostics.mjs";
 
 const panel = document.querySelector(".continuation-lab");
 const get = selector => panel.querySelector(selector);
 const form = get("form"), controls = form.elements;
 const status = get("[role=status]"), results = get("#auto-results");
 const sample = get("[data-sample]"), special = get("[data-special]"), variable = get("[data-variable]");
-const orbitVariable = get("[data-orbit-variable]"), restartButton = get("[data-restart]");
+const branch = get("[data-branch]"), orbitVariable = get("[data-orbit-variable]"), restartButton = get("[data-restart]");
+const es = document.documentElement.lang === "es";
 let active, timer, result;
 const importSources = { scalar: scalarExample, planar: planarExample };
 
@@ -25,66 +28,57 @@ function readSettings() {
 function clearResult() {
     result = null;
     results.hidden = true;
-    status.textContent = "Choose a lesson and continue its equilibria.";
+    clearReport(panel);
+    status.textContent = es ? "Elige una práctica y continúa sus equilibrios." : "Choose a lesson and continue its equilibria.";
 }
-function changeModel() {
+
+function shareLesson(id) {
+    // Only the public lesson identifier can travel in a URL. Never share
+    // an imported source, an edited parameter or an analysis implicitly.
+    const url = new URL(location.href);
+    if (url.searchParams.get("lesson") === id) return;
+    url.searchParams.set("lesson", id);
+    history.replaceState(history.state, "", url);
+    document.dispatchEvent(new Event("xpplab:lesson"));
+}
+
+function changeModel(updateLink = true) {
     clearResult();
     const id = controls.model.value, imported = isImported(id);
+    const budworm = id === "scalar" && importSources.scalar === budwormExample;
+    if (updateLink) shareLesson(budworm ? "budworm" : id);
     get("[data-planar-guide]").hidden = id !== "planar";
     get("[data-import]").hidden = get("[data-import]").disabled = !imported;
     if (imported) {
-        controls.source.value = importSources[id];
-        get("[data-source-label]").textContent = id === "planar" ? "Planar model source (.ode)" : "Scalar model source (.ode)";
-        get("[data-file-label]").textContent = "Open " + id + " .ode";
-        get("[data-dimension]").textContent = id === "planar" ? "two distinct states" : "one state";
+        const planar = id === "planar";
+        if (controls.source.value !== importSources[id]) controls.source.value = importSources[id];
+        get("[data-source-label]").textContent = es ?
+            (planar ? "Código del modelo plano (.ode)" : "Código del modelo escalar (.ode)") :
+            (planar ? "Planar model source (.ode)" : "Scalar model source (.ode)");
+        get("[data-file-label]").textContent = es ?
+            (planar ? "Abrir .ode plano" : "Abrir .ode escalar") : "Open " + id + " .ode";
+        get("[data-dimension]").textContent = es ?
+            (planar ? "dos estados distintos" : "un estado") : (planar ? "two distinct states" : "one state");
     }
-    get("#lesson-guide").textContent = !imported ? lessons[id].instructions : id === "scalar" ?
-        "Newton starts at the initial state. Continue in either direction and inspect the state and stability across a fold." :
-        "Continue a planar polynomial model through folds and Hopf points. The radial example also supports periodic restart in its growth parameter. Inspect the cycle radius and period after the Hopf point.";
+    get("#lesson-guide").textContent = lessonGuide(lessons[id], id, budworm, es);
     let model;
     try { model = imported ? importedModel(controls.source.value, id) : lessons[id]; }
-    catch (error) { options(controls.parameter, []); status.textContent = error.message; return; }
+    catch (error) {
+        options(controls.parameter, []);
+        options(controls.seed, []);
+        report(panel, error, es);
+        return;
+    }
     options(controls.parameter, model.parameters.map(p => [p, p]));
-    options(controls.seed, (model.seeds ?? ["Model's equilibrium (Newton solve)"]).map((name, i) => [i, name]));
+    const seeds = (es ? model.seedsEs : model.seeds) ??
+        [es ? "Equilibrio del modelo (Newton)" : "Model's equilibrium (Newton solve)"];
+    options(controls.seed, seeds.map((name, i) => [i, name]));
     controls.limit.value = controls.limit.max = model.max;
-    options(controls.step, model.steps?.map(step => [step, String(step)]) ?? [["", "Model default"]]);
+    options(controls.step, model.steps?.map(step => [step, String(step)]) ??
+        [["", es ? "Predeterminado del modelo" : "Model default"]]);
 }
-controls.source.value = scalarExample;
-options(controls.model, [...Object.entries(lessons).map(([id, model]) => [id, model.title]), ["scalar", "Your scalar model"], ["planar", "Your planar model"]]);
-const linked = new URL(location.href).searchParams.get("lesson");
-if (Object.hasOwn(lessons, linked) || isImported(linked)) controls.model.value = linked;
-changeModel();
-controls.model.addEventListener("change", changeModel);
-controls.source.oninput = () => {
-    const { parameter, step, limit } = readSettings();
-    importSources[controls.model.value] = controls.source.value;
-    changeModel();
-    if ([...controls.parameter.options].some(o => o.value === parameter)) controls.parameter.value = parameter;
-    if (step !== null) controls.step.value = String(step);
-    if (Number.isFinite(limit)) controls.limit.value = limit;
-};
-for (const input of [controls.seed, controls.limit, controls.parameter, controls.step, controls.lower, controls.upper])
-    input.addEventListener("input", clearResult);
 
-async function loadFile(input, size, accept) {
-    const file = input.files[0], selectedModel = controls.model.value;
-    if (!file) return;
-    stop();
-    clearResult();
-    try {
-        if (file.size > size) throw Error("File exceeds the " + size / 1024 + " KiB limit.");
-        const text = await file.text();
-        if (input.files[0] !== file || active || (input === controls.modelFile && controls.model.value !== selectedModel)) return;
-        accept(text);
-    } catch (error) { status.textContent = error.message; }
-    finally { input.value = ""; }
-}
-controls.modelFile.onchange = () => loadFile(controls.modelFile, 4096, source => {
-    importSources[controls.model.value] = source;
-    changeModel();
-});
-controls.analysisFile.onchange = () => loadFile(controls.analysisFile, 65536, text => {
-    const { saved, settings } = readAnalysis(text);
+function restoreSettings(settings) {
     controls.model.value = settings.model;
     if (isImported(settings.model)) {
         importSources[settings.model] = settings.source;
@@ -96,95 +90,192 @@ controls.analysisFile.onchange = () => loadFile(controls.analysisFile, 65536, te
     controls.seed.value = settings.seed;
     controls.step.value = settings.step ?? "";
     controls.limit.value = settings.limit;
-    compute(settings, saved);
-});
+}
 
+controls.source.value = scalarExample;
+options(controls.model, [...Object.entries(lessons).map(([id, model]) => [id, es ? model.titleEs : model.title]),
+    ["scalar", es ? "Tu modelo escalar" : "Your scalar model"], ["planar", es ? "Tu modelo plano" : "Your planar model"]]);
+const linked = new URL(location.href).searchParams.get("lesson");
+if (Object.hasOwn(lessons, linked) || isImported(linked)) controls.model.value = linked;
+if (linked === "budworm") {
+    controls.model.value = "scalar";
+    importSources.scalar = budwormExample;
+    controls.upper.value = "0.65";
+}
+changeModel(false);
+panel.hidden = false;
+controls.model.addEventListener("change", () => changeModel());
+controls.source.oninput = () => {
+    const { parameter, step, limit } = readSettings();
+    importSources[controls.model.value] = controls.source.value;
+    changeModel();
+    if ([...controls.parameter.options].some(o => o.value === parameter)) controls.parameter.value = parameter;
+    if (step !== null) controls.step.value = String(step);
+    if (Number.isFinite(limit)) controls.limit.value = limit;
+};
+for (const input of [controls.seed, controls.limit, controls.parameter, controls.step, controls.lower, controls.upper])
+    input.addEventListener("input", clearResult);
+
+function start(job) {
+    active = job;
+    clearReport(panel);
+    for (const element of form.querySelectorAll("input,select,textarea,button")) element.disabled = true;
+    get("[data-cancel]").disabled = false;
+    restartButton.disabled = true;
+}
 function stop() {
     clearTimeout(timer);
-    active?.terminate();
+    active?.worker?.terminate();
     active = null;
     for (const element of form.querySelectorAll("input,select,textarea,button")) element.disabled = false;
     get("[data-cancel]").disabled = true;
     restartButton.disabled = false;
 }
-get("[data-cancel]").onclick = () => { stop(); status.textContent = "Continuation cancelled."; };
+get("[data-cancel]").onclick = () => {
+    stop();
+    status.textContent = es ? "Continuación cancelada." : "Continuation cancelled.";
+};
 window.addEventListener("pagehide", stop);
 
+async function loadFile(input, size, accept) {
+    const file = input.files[0];
+    if (!file || active) return;
+    input.value = "";
+    const job = {};
+    start(job);
+    status.textContent = es ? "Leyendo el archivo…" : "Reading the file…";
+    let text;
+    try {
+        if (file.size > size) throw problem("size", "File exceeds the " + size / 1024 + " KiB limit.",
+            "El archivo supera el límite de " + size / 1024 + " KiB.");
+        const bytes = await file.arrayBuffer();
+        if (active !== job) return;
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (error) {
+        if (active !== job) return;
+        stop();
+        report(panel, error.es ? error : { error: error.message, code: "read" }, es);
+        return;
+    }
+    stop();
+    try { accept(text); }
+    catch (error) { report(panel, error, es); }
+}
+controls.modelFile.onchange = () => loadFile(controls.modelFile, 4096, source => {
+    importedModel(source, controls.model.value);
+    importSources[controls.model.value] = source;
+    changeModel();
+});
+controls.analysisFile.onchange = () => loadFile(controls.analysisFile, 65536, text => {
+    const { saved, settings } = readAnalysis(text);
+    compute(settings, saved);
+});
+
 function compute(settings, saved = null) {
+    if (active) return;
     try {
         const model = validateRequest(settings);
         const worker = new Worker(new URL("./continuation-worker.mjs", import.meta.url), { type: "module" });
-        active = worker;
-        const previousCount = (settings.hopf && result) ? result.points.length : 0;
-        for (const element of form.querySelectorAll("input,select,textarea,button")) element.disabled = true;
-        get("[data-cancel]").disabled = false;
-        restartButton.disabled = true;
-        status.textContent = "Computing continuation…";
-        function fail(message) {
-            if (worker !== active) return;
+        const job = { worker };
+        start(job);
+        const previousCount = (!saved && settings.hopf && result) ? result.points.length : 0;
+        status.textContent = es ? "Calculando la continuación…" : "Computing continuation…";
+        function fail(error) {
+            if (job !== active) return;
             stop();
-            status.textContent = message;
+            report(panel, error, es);
         }
-        timer = setTimeout(() => fail("Continuation exceeded the 45-second limit. Try a smaller point budget."), 45000);
-        worker.onerror = () => fail("The continuation worker could not finish. Check that the engine is available and try again.");
+        timer = setTimeout(() => fail(problem("deadline", "Continuation exceeded the 45-second limit. Try a smaller point budget.",
+            "La continuación superó el límite de 45 segundos. Reduce el máximo de puntos.")), 45000);
+        worker.onerror = () => fail(problem("worker", "The continuation worker could not finish. Check that the engine is available and try again.",
+            "No se pudo completar la continuación. Comprueba que el motor esté disponible y vuelve a intentarlo."));
         worker.onmessage = ({ data }) => {
-            if (worker !== active) return;
-            if (data.error) { fail(data.error); return; }
+            if (job !== active) return;
+            if (data.error) { fail(data); return; }
             const completed = { ...data, settings, model };
-            try { if (saved) verifyReplay(saved, analysis(completed)); }
-            catch (error) { fail(error.message); return; }
+            // Commit the form and the plotted result together. Until verification
+            // succeeds, a cancellation or a corrupt file must leave both intact.
+            try { if (saved) verifyReplay(saved, analysis(completed, saved.view)); }
+            catch (error) { fail(error); return; }
             stop();
+            if (saved) restoreSettings(settings);
             result = completed;
-            showResult(previousCount);
-            if (saved) status.textContent += " Saved analysis reproduced.";
+            showResult(previousCount, saved);
         };
         worker.postMessage(settings);
     } catch (error) {
         stop();
-        status.textContent = error.message;
+        report(panel, error, es);
     }
 }
 form.onsubmit = event => { event.preventDefault(); compute(readSettings()); };
 
 function pointName(p) {
-    return [p.type || (p.label ? "Saved" : "Sample"), p.label ? "#" + p.label : "",
-        "· branch " + p.branch, "· step " + Math.abs(p.point), "· " + fmt(p.parameter)].filter(Boolean).join(" ");
+    const name = p.type || (p.label ? (es ? "Guardado" : "Saved") : (es ? "Muestra" : "Sample"));
+    return [name, p.label ? "#" + p.label : "", (es ? "· rama " : "· branch ") + p.branch,
+        (es ? "· paso " : "· step ") + Math.abs(p.point), "· " + fmt(p.parameter)].filter(Boolean).join(" ");
 }
 
-function showResult(firstNew) {
+function selectedView() {
+    const variables = result.model.variables;
+    return { variable: variable.value === "period" ? "period" : variables[Number(variable.value)],
+        branch: branch.value ? Number(branch.value) : null, orbitVariable: variables[Number(orbitVariable.value)],
+        index: Number(sample.value) };
+}
+
+function showResult(firstNew, saved) {
     results.hidden = false;
     const { points, equilibrium, settings } = result;
     const vars = result.model.variables;
-    get("[data-seed]").textContent = "Starting equilibrium: " + vars.map((v, i) => v + " = " + fmt(equilibrium.state[i])).join(", ") +
-        ". Jacobian eigenvalues: " + equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + "." +
-        (equilibrium.residual !== undefined ? " Absolute residual: " + fmt(equilibrium.residual) + "." : "");
-    options(variable, [...vars.map((name, i) => [i, name]), ...(points.some(p => p.periodic) ? [["period", "Period"]] : [])]);
-    options(get("[data-branch]"), [["", "All branches"], ...[...new Set(points.map(p => p.branch))].map(id => [id, "Branch " + id])]);
+    get("[data-seed]").textContent = (es ? "Equilibrio inicial · " : "Starting equilibrium · ") +
+        vars.map((v, i) => v + " = " + fmt(equilibrium.state[i])).join(", ") +
+        (es ? ". Autovalores del jacobiano · " : ". Jacobian eigenvalues · ") +
+        equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + "." +
+        (equilibrium.residual !== undefined ? (es ? " Residuo absoluto · " : " Absolute residual · ") +
+            fmt(equilibrium.residual) + "." : "");
+    options(variable, [...vars.map((name, i) => [i, name]),
+        ...(points.some(p => p.periodic) ? [["period", es ? "Periodo" : "Period"]] : [])]);
+    options(branch, [["", es ? "Todas las ramas" : "All branches"],
+        ...[...new Set(points.map(p => p.branch))].map(id => [id, (es ? "Rama " : "Branch ") + id])]);
     options(orbitVariable, vars.map((name, i) => [i, name]));
-    if (settings.doubling) orbitVariable.value = "2";
+    const view = saved?.view;
+    if (view) {
+        branch.value = view.branch ?? "";
+        variable.value = view.variable === "period" ? "period" : vars.indexOf(view.variable);
+        orbitVariable.value = vars.indexOf(view.orbitVariable);
+    } else if (settings.doubling) orbitVariable.value = "2";
     filterSamples();
     const next = points.findIndex((p, i) => i >= firstNew && restart(p, points, settings, result.model));
     const crossing = points.findIndex((p, i) => i >= firstNew && ["LP", "TR"].includes(p.type));
-    sample.value = String(next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1);
-    const branches = new Set(points.map(p => p.branch)).size;
-    status.textContent = points.length + " diagram samples on " + branches +
-        (branches === 1 ? " branch." : " branches.") + " Choose a sample to inspect.";
+    sample.value = String(view?.index ?? (next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1));
+    status.textContent = summary(result, es, saved);
     showPoint();
 }
 function visible(point) {
-    const branch = get("[data-branch]").value;
-    return (!branch || String(point.branch) === branch) && (variable.value !== "period" || point.periodic);
+    return (!branch.value || String(point.branch) === branch.value) && (variable.value !== "period" || point.periodic);
 }
 function filterSamples() {
     const current = sample.value;
     const rows = result.points.map((p, i) => [i, p]).filter(([, p]) => visible(p));
     options(sample, rows.map(([i, p]) => [i, pointName(p)]));
-    options(special, [["", "Choose a saved point"], ...rows.filter(([, p]) => p.label).map(([i, p]) => [i, pointName(p)])]);
+    options(special, [["", es ? "Elige un punto guardado" : "Choose a saved point"],
+        ...rows.filter(([, p]) => p.label).map(([i, p]) => [i, pointName(p)])]);
     if (rows.some(([i]) => String(i) === current)) sample.value = current;
 }
 function complex(re, im) {
-    if (!Number.isFinite(re) || !Number.isFinite(im)) return "unmeasured";
+    if (!Number.isFinite(re) || !Number.isFinite(im)) return es ? "sin medir" : "unmeasured";
     return fmt(re) + (im < 0 ? " − " : " + ") + fmt(Math.abs(im)) + "i";
+}
+function spectrum(p) {
+    if (p.type === "MX") return es ? "MX marca una parada sin una solución nueva. Comprueba la muestra anterior." :
+        "MX marks a stop without a new solution. Check the preceding sample.";
+    if (p.newtonReal) return es ? "El equilibrio inicial usa el espectro de Newton." :
+        "The starting equilibrium uses the Newton spectrum.";
+    const title = p.periodic ? (es ? "Multiplicadores de Floquet" : "Floquet multipliers") : "AUTO exp(λ)";
+    const measured = [...p.real, ...p.imag].every(Number.isFinite);
+    return title + " · " + (measured ? p.real.map((re, i) => complex(re, p.imag[i]) +
+        (es ? " (módulo " : " (modulus ") + fmt(Math.hypot(re, p.imag[i])) + ")").join(", ") :
+        (es ? "sin medir en esta muestra" : "unmeasured at this sample")) + ".";
 }
 function showPoint() {
     const { points, settings, orbits } = result;
@@ -192,27 +283,45 @@ function showPoint() {
     const index = Number(sample.value), p = points[index];
     const period = variable.value === "period", axis = period ? 0 : Number(variable.value), state = stability(p);
     special.value = p.label ? sample.value : "";
+    get("[data-back]").disabled = sample.selectedIndex === 0;
+    get("[data-forward]").disabled = sample.selectedIndex === sample.options.length - 1;
     const shown = points.filter(visible);
-    diagram(get("[data-diagram]"), shown, shown.indexOf(p), axis, period);
-    get("[data-diagram-caption]").textContent = (period ? "Period" : vars[axis]) + " versus " + settings.parameter;
-    const amplitude = p.periodic ? ", " + vars[axis] + " minimum " + fmt(p.low[axis]) + ", maximum " + fmt(p.high[axis]) + ", period " + fmt(p.period) :
+    diagram(get("[data-diagram]"), shown, shown.indexOf(p), axis, period, point => {
+        sample.value = String(points.indexOf(point));
+        showPoint();
+    });
+    get("[data-diagram-caption]").textContent = (period ? (es ? "Periodo" : "Period") : vars[axis]) +
+        (es ? " frente a " : " versus ") + settings.parameter;
+    const amplitude = p.periodic ? ", " + vars[axis] + (es ? " mínimo " : " minimum ") + fmt(p.low[axis]) +
+        (es ? ", máximo " : ", maximum ") + fmt(p.high[axis]) + (es ? ", periodo " : ", period ") + fmt(p.period) :
         ", " + vars[axis] + " = " + fmt(p.high[axis]);
-    get("[data-detail]").textContent = pointName(p) + ". " + (p.periodic ? "Periodic orbit" : "Equilibrium") + amplitude +
-        ". Stability: " + state + (state === "marginal" ? " (inspect neighboring samples)." : ".");
-    get("[data-spectrum]").textContent = (p.periodic ? "Floquet multipliers" : "AUTO exp(λ)") + ": " +
-        (p.real.every(Number.isFinite) ? p.real.map((re, i) => complex(re, p.imag[i]) +
-            " (modulus " + fmt(Math.hypot(re, p.imag[i])) + ")").join(", ") : "unmeasured at this sample") + ".";
+    const kind = p.periodic ? (es ? "Órbita periódica" : "Periodic orbit") : (es ? "Equilibrio" : "Equilibrium");
+    const detail = get("[data-detail]");
+    detail.toggleAttribute("data-unresolved", state === "unknown" || state === "marginal");
+    detail.textContent = pointName(p) + description(p, es) + ". " + (p.type === "MX" ? "" : kind + amplitude + ". ") +
+        (es ? "Estabilidad · " : "Stability · ") + stateText(state, es) +
+        (state === "marginal" ? (es ? " (examina las muestras cercanas)." : " (inspect neighboring samples).") : ".") +
+        (p.termination ? (es ? " Parada de la rama · " : " Branch stopped at ") + stopText(p.termination, es) + "." : "");
+    get("[data-spectrum]").textContent = spectrum(p);
     const action = restart(p, points, settings, result.model);
     restartButton.hidden = !action;
-    if (action) restartButton.textContent = action === "hopf" ? "Continue periodic orbits from HB" : "Switch to doubled branch from PD";
+    if (action) restartButton.textContent = action === "hopf" ?
+        (es ? "Continuar órbitas periódicas desde HB" : "Continue periodic orbits from HB") :
+        (es ? "Cambiar a la rama de periodo doble desde PD" : "Switch to doubled branch from PD");
     const mesh = orbits[p.label];
     get("[data-orbit-panel]").hidden = !mesh;
     if (mesh) {
         const col = Number(orbitVariable.value);
         orbit(get("[data-orbit]"), mesh, col);
-        get("[data-orbit-caption]").textContent = vars[col] + " versus time at label " + p.label;
+        get("[data-orbit-caption]").textContent = vars[col] + (es ? " frente al tiempo en la etiqueta " : " versus time at label ") + p.label;
     }
     reproduction(p);
+}
+for (const [selector, direction] of [["[data-back]", -1], ["[data-forward]", 1]]) {
+    get(selector).onclick = () => {
+        sample.selectedIndex += direction;
+        showPoint();
+    };
 }
 function reproduction(point) {
     const { settings: s, points } = result;
@@ -233,7 +342,7 @@ function reproduction(point) {
         desktop.push("auto from " + s.doubling + " doubling");
         python.push('doubled = m.auto.continue_from(primary.first("PD"), "doubling")');
     }
-    if (point.periodic && point.label) {
+    if (point.periodic && point.label && point.type !== "MX") {
         desktop.push("auto orbit " + point.label);
         const branch = s.doubling && point.branch === points.at(-1).branch ? "doubled" : "primary";
         python.push("# Select the corresponding saved point on this branch.", "cycle = m.auto.orbit(" + branch + ".label(" + point.label + "))");
@@ -245,11 +354,11 @@ function reproduction(point) {
 special.onchange = () => { if (special.value !== "") { sample.value = special.value; showPoint(); } };
 for (const select of [sample, orbitVariable]) select.onchange = showPoint;
 variable.onchange = () => {
-    if (!result.points.some(visible)) get("[data-branch]").value = "";
+    if (!result.points.some(visible)) branch.value = "";
     filterSamples();
     showPoint();
 };
-get("[data-branch]").onchange = () => {
+branch.onchange = () => {
     if (!result.points.some(visible)) variable.value = "0";
     filterSamples();
     showPoint();
@@ -265,19 +374,21 @@ function download(kind) {
     const model = result.model, vars = model.variables;
     let suffix, text, mime;
     if (kind === "model") { suffix = ".ode"; text = source; mime = "text/plain"; }
-    if (kind === "analysis") { suffix = "-analysis.json"; text = JSON.stringify(analysis(result), null, 2) + "\n"; mime = "application/json"; }
+    if (kind === "analysis") { suffix = "-analysis.json"; text = JSON.stringify(analysis(result, selectedView()), null, 2) + "\n"; mime = "application/json"; }
     if (kind === "python") { suffix = "-replay.py"; text = get("[data-python]").textContent + "\n"; mime = "text/plain"; }
     if (kind === "settings") {
         suffix = "-settings.json"; mime = "application/json";
-        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium }, null, 2) + "\n";
+        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
+            terminations: result.terminations }, null, 2) + "\n";
     }
     if (kind === "diagram") {
         suffix = "-diagram.csv"; mime = "text/csv";
         text = asCsv([["branch", "point", "type", "label", settings.parameter, "period", "stability",
             ...vars.map(v => "min_" + v), ...vars.map(v => "max_" + v),
-            ...vars.map((_, i) => "spectrum_real_" + (i + 1)), ...vars.map((_, i) => "spectrum_imag_" + (i + 1))],
+            ...vars.map((_, i) => "spectrum_real_" + (i + 1)), ...vars.map((_, i) => "spectrum_imag_" + (i + 1)),
+            "termination", "native_stability"],
             ...points.map(p => [p.branch, p.point, p.type, p.label, p.parameter, p.period, stability(p),
-                ...p.low, ...p.high, ...p.real, ...p.imag])]);
+                ...p.low, ...p.high, ...p.real, ...p.imag, p.termination, p.nativeStability])]);
     }
     if (kind === "orbit") {
         const p = points[Number(sample.value)], cols = orbits[p.label];

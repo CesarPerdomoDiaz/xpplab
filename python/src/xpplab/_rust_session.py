@@ -1,0 +1,188 @@
+"""Versioned continuation checkpoints for native shooting and collocation."""
+import copy
+import hashlib
+import json
+import re
+from collections.abc import Mapping, Set
+from itertools import islice
+from numbers import Real
+from pathlib import Path
+
+
+def _encoded(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _mesh_values(values, count, label, *, numeric=True):
+    """Bound even generator input before formatting it for a native or CLI call."""
+    error = f"{label} must contain exactly {count} ordered values"
+    if isinstance(values, (str, bytes, bytearray, Mapping, Set)):
+        raise ValueError(error)
+    try:
+        row = list(islice(values, count + 1))
+    except TypeError as exc:
+        raise ValueError(error) from exc
+    if len(row) != count:
+        raise ValueError(error)
+    if numeric and any(isinstance(v, bool) or not isinstance(v, Real) for v in row):
+        raise ValueError(f"{label} must contain finite real numbers")
+    return row
+
+
+class RustSessionMixin:
+    def periodic_session(self, branch, *, path=None):
+        """Freeze a corrected single-shooting branch and its next arclength predictor."""
+        if (branch.get("analysis") != "periodic_branch" or branch.get("source_sha256") != self.source_sha256
+                or branch.get("dependencies") != self.dependencies or branch.get("backend") != "rust"
+                or branch.get("method") != "pseudo_arclength_single_shooting_rk4"):
+            raise ValueError("the periodic branch must belong to this Rust model and its current resources")
+        if not 1 <= len(branch["points"]) <= 4096 or not branch["points"][-1].get("tangent"):
+            raise ValueError("cannot restart a branch without a resolved terminal tangent")
+        payload = copy.deepcopy(branch)
+        envelope = dict(format="xpplab-periodic-session", version=1, branch=payload,
+                        sha256=hashlib.sha256(_encoded(payload)).hexdigest())
+        if path is not None:
+            Path(path).write_bytes(_encoded(envelope) + b"\n")
+        return envelope
+
+    def resume_periodic_session(self, session, additional_points):
+        """Resume from the saved point, phase section, tangent and next predictor step.
+
+        Supply the saved JSON path or its decoded envelope. The returned branch
+        includes the previous points. Source, resources and parameters must match.
+        """
+        if isinstance(session, (str, Path)):
+            with Path(session).open("rb") as stream:
+                raw = stream.read(8 * 1024**2 + 1)
+            if len(raw) > 8 * 1024**2:
+                raise ValueError("periodic session exceeds 8 MiB")
+            session = json.loads(raw)
+        if session.get("format") != "xpplab-periodic-session" or session.get("version") != 1:
+            raise ValueError("unsupported periodic continuation session")
+        b = session["branch"]
+        if hashlib.sha256(_encoded(b)).hexdigest() != session.get("sha256"):
+            raise ValueError("periodic continuation session checksum mismatch")
+        if type(additional_points) is not int or not 1 <= additional_points <= 511:
+            raise ValueError("request 1..511 additional periodic points at a time")
+        if len(b["points"]) + additional_points > 4096:
+            raise ValueError("periodic session exceeds 4096 stored points")
+        with self._lock:
+            self._require_open()
+            if (self.source_sha256 != b["source_sha256"] or self.dependencies != b["dependencies"]
+                    or list(self._parameters.values()) != b["parameter_values"]
+                    or [k.casefold() for k in self._parameters] != [k.casefold() for k in b["parameters"]]
+                    or [k.casefold() for k in self._initial] != [k.casefold() for k in b["states"]]
+                    or b.get("method") != "pseudo_arclength_single_shooting_rk4"):
+                raise ValueError("periodic restart source, parameters, resources or state order changed")
+            last = b["points"][-1]
+            def vector(values):
+                return ",".join(repr(float(v)) for v in values)
+            suffix = self._science("periodic-restart", [
+                "--vary", b["parameter"], "--ds", repr(b["ds"]), "--grid", str(b["grid"]),
+                "--tol", repr(b["tolerance"]), "--steps", str(additional_points + 1),
+                "--period", repr(last["period"]), "--entry", vector(last["state"]),
+                "--value", repr(last["parameter"]), "--anchor", vector(b["phase_anchor"]),
+                "--normal", vector(b["phase_normal"]), "--next-step", repr(last["next_step"]),
+                "--tangent", vector(last["tangent"])], dict(zip(b["states"], b["initial"], strict=True)))
+        if not suffix["points"] or any(suffix["points"][0][k] != last[k]
+                                       for k in ("state", "period", "parameter", "tangent", "next_step")):
+            raise ValueError("periodic solver did not verify the saved terminal point")
+        result = copy.deepcopy(b)
+        offset = len(result["points"]) - 1
+        result["points"].extend(suffix["points"][1:])
+        for pair in suffix["fold_brackets"]:
+            result["fold_brackets"].append([i + offset for i in pair])
+        for kind in ("special_points", "localized_folds"):
+            for record in suffix[kind]:
+                result[kind].append({**record, "bracket": [i + offset for i in record["bracket"]]})
+        result.update(termination=suffix["termination"], message=suffix["message"],
+                      requested_points=offset+1+additional_points, transport=self.transport)
+        return result
+
+    def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
+                             method=None, segments=None, redistributions=None, grid=None,
+                             tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
+                             turn_tol=None, guard_defect=None, stability_grid=None,
+                             nodes=None, knots=None):
+        """Continue collocation or multiple shooting, retaining the oriented full mesh.
+
+        For a new branch supply parameter, period, ds and points. Defaults are
+        collocation, 16 intervals, zero redistributions, grid 256 and tol 1e-9.
+        Optional nodes supply one state vector per interval in model order.
+        Omit the repeated endpoint. For nonuniform collocation also supply
+        knots as increasing time fractions including 0 and 1. The phase
+        section uses the model's initial state or its explicit at override.
+        For fresh collocation with nodes, guard_defect defaults to 1e-3.
+        Inspect the corrected mesh and defects before accepting the branch.
+
+        For a restart supply points and the report's hexadecimal checkpoint
+        using the original model, parameter values, evaluator and initial state
+        (repeat any at overrides). The saved method and settings are reused.
+
+        The returned segment starts at the saved point. For collocation only,
+        remesh selects a new interval count or target_defect requests automatic
+        resolution at that anchor. This can change the anchor's period and
+        parameter. Inspect mesh_checks, normalized_edges and termination.
+
+        For collocation, guard_defect checks each candidate and corrected turn
+        in this segment. An under-resolved turn is reported as turn_unresolved.
+        A defect_limit stop retains the valid prefix and its checkpoint.
+        Inspect defect_guard and repeat the guard on subsequent calls.
+
+        For either call, turn_tol requests corrected geometric parameter
+        extrema within that chord width in the arclength metric. Inspect
+        turn_localization and termination before using these extrema.
+        No Floquet classification is implied by a geometric reversal.
+
+        For a smooth planar autonomous ODE, stability_grid requests two
+        independent integration grids on the corrected mesh. Supply the
+        finer step count, divisible by twice the interval count, with at
+        least four steps per interval. Inspect planar_stability for each
+        point and corrected turn, including unresolved classifications.
+        """
+        from .rust import _finite, _matrix, _numbers
+        if points is None:
+            raise ValueError("supply the number of mesh points including the anchor")
+        controls = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
+        if guard_defect is not None:
+            controls.extend(["--guard-defect", repr(_finite(guard_defect))])
+        if stability_grid is not None:
+            controls.extend(["--stability-grid", str(stability_grid)])
+        if checkpoint is not None:
+            if any(v is not None for v in (parameter, period, ds, method, segments,
+                                           redistributions, grid, tol, nodes, knots)):
+                raise ValueError("a mesh checkpoint supplies its own continuation settings")
+            if (not isinstance(checkpoint, str) or not 272 <= len(checkpoint) <= 2 * 11 * 1024
+                    or len(checkpoint) % 2 or not re.fullmatch("[0-9A-Fa-f]+", checkpoint)):
+                raise ValueError("expected a bounded hexadecimal mesh checkpoint")
+            if remesh is not None and target_defect is not None:
+                raise ValueError("choose either remesh or target_defect")
+            args = ["--checkpoint", checkpoint, "--steps", str(points), *controls]
+            if remesh is not None:
+                args.extend(["--remesh", str(remesh)])
+            if target_defect is not None:
+                args.extend(["--target-defect", repr(_finite(target_defect))])
+            return self._science("mesh-branch", args, at)
+        if remesh is not None or target_defect is not None:
+            raise ValueError("changing the mesh requires a checkpoint")
+        if parameter is None or period is None or ds is None:
+            raise ValueError("supply parameter, period and ds for a new mesh branch")
+        method = "collocation" if method is None else method
+        segments = 16 if segments is None else segments
+        redistributions = 0 if redistributions is None else redistributions
+        grid = 256 if grid is None else grid
+        tol = 1e-9 if tol is None else tol
+        if knots is not None and (method != "collocation" or nodes is None):
+            raise ValueError("knots require collocation with supplied nodes")
+        if nodes is not None:
+            width = len(self.variables)
+            if type(segments) is not int or not 2 <= segments <= 256 or width * segments > 511:
+                raise ValueError("supply a valid segment count with at most 511 nodal values")
+            rows = _mesh_values(nodes, segments, "nodes", numeric=False)
+            controls.extend(["--nodes", _matrix(_mesh_values(row, width, "each node") for row in rows)])
+            if knots is not None:
+                controls.extend(["--knots", _numbers(_mesh_values(knots, segments + 1, "knots"))])
+        return self._science("mesh-branch", [
+            "--redistributions", str(redistributions), "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
+            "--ds", repr(_finite(ds)), "--steps", str(points), "--segments", str(segments),
+            "--grid", str(grid), "--tol", repr(_finite(tol)), *controls], at)

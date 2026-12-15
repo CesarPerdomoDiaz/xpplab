@@ -13,6 +13,7 @@
 #include "actions.h"
 #include "app.h"
 #include "toolboxes.h"
+#include "study.h"
 #include "channel.h"
 #include "docs.h"
 #include "export.h"
@@ -28,6 +29,8 @@ const CommandInfo app_command_table[] = {
     {"run", "[backend c|rust]", "Integrate from current values, or select the Run button backend.", "I G", NEED_MODEL},
     {"rust", "[open | set NAME=VALUE | run | wait | cancel | export FILE]", "Open or control the native Rust experiment window.", NULL, NEED_MODEL},
     {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
+    {"study", "open FILE | compare FILE | back | cell R C | export FILE | close", "Inspect a saved grid or basin study and export every cell.", NULL, NEED_NONE,
+     "Open grid and basin studies from JSON. Rows and columns start at 1."},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
     {"set", "NAME=VALUE ...", "Set parameters, initial values or options (total, meth, ...).", NULL, NEED_MODEL, "e.g.  set I=0.5 total=200 meth=stiff"},
     {"get", "NAME", "Show the value of a variable, parameter or option.", NULL, NEED_MODEL},
@@ -52,11 +55,12 @@ const CommandInfo app_command_table[] = {
     {"sets", NULL, "List the model's named parameter sets.", NULL, NEED_MODEL},
     {"auto steady", NULL, "Follow steady states as a parameter varies (AUTO).", NULL, NEED_MODEL},
     {"auto from", "LABEL ACTION [PAR2]", "Continue from a labelled point of the diagram: periodic, two, extend, switch, doubling.", NULL, NEED_BRANCH},
-    {"auto set", "DS=0.01 ...", "Set AUTO's numerics (ds, dsmin, dsmax, nmax, npr, parmin, parmax, ntst).", NULL, NEED_MODEL},
+    {"auto set", "DS=0.01 ...", "Set AUTO steps, limits, mesh and precision. See help auto set.", NULL, NEED_MODEL},
     {"auto reset", NULL, "Clear the bifurcation diagram.", NULL, NEED_NONE},
     {"auto save", "FILE.auto", "Save the diagram, AUTO's settings and restart data.", NULL, NEED_BRANCH},
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
+    {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
     {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows the equilibrium (Sing pts > Range). NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
@@ -997,7 +1001,8 @@ static void cmd_auto(App *a, char *rest) {
       app_auto_save(a, p);
     else
       app_auto_load(a, p);
-  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") || !strcmp(w, "criticality")) {
+  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") ||
+             !strcmp(w, "criticality") || !strcmp(w, "doublezero")) {
     char *lab = next_word(&rest);
     int i, label = lab ? atoi(lab) : 0, point = -1;
     for (i = 0; i < a->au.count; i++)
@@ -1010,6 +1015,8 @@ static void cmd_auto(App *a, char *rest) {
         app_auto_orbit(a, point);
       } else if (!strcmp(w, "criticality")) {
         app_auto_hopf_criticality(a, point);
+      } else if (!strcmp(w, "doublezero")) {
+        app_auto_double_zero(a, point);
       } else {
         char *count = next_word(&rest), *end;
         long intervals = count ? strtol(count, &end, 10) : 400;
@@ -1021,24 +1028,7 @@ static void cmd_auto(App *a, char *rest) {
       }
     }
   } else if (!strcmp(w, "set")) {
-    char *tok = strtok(rest, " ,;");
-    while (tok) {
-      char *eq = strchr(tok, '=');
-      if (eq) {
-        double v = atof(eq + 1);
-        *eq = '\0';
-        if (!SDL_strcasecmp(tok, "ds")) a->au.ds = v;
-        else if (!SDL_strcasecmp(tok, "dsmin")) a->au.dsmin = v;
-        else if (!SDL_strcasecmp(tok, "dsmax")) a->au.dsmax = v;
-        else if (!SDL_strcasecmp(tok, "nmax")) a->au.nmax = (int)v;
-        else if (!SDL_strcasecmp(tok, "npr")) a->au.npr = (int)v;
-        else if (!SDL_strcasecmp(tok, "ntst")) a->au.ntst = (int)v;
-        else if (!SDL_strcasecmp(tok, "parmin")) a->au.parmin = v;
-        else if (!SDL_strcasecmp(tok, "parmax")) a->au.parmax = v;
-        else app_log(a, "error: unknown AUTO setting %s", tok);
-      }
-      tok = strtok(NULL, " ,;");
-    }
+    app_auto_configure(a, rest);
   } else {
     app_log(a, "error: unknown auto command '%s'; try 'help'", w);
   }
@@ -1502,6 +1492,31 @@ void app_command(App *a, const char *line_in) {
     app_continue(a, w ? atof(w) : 0.0);
   } else if (!strcmp(cmd, "toolbox")) {
     toolbox_command(a, rest);
+  } else if (!strcmp(cmd, "study")) {
+    char *action = next_word(&rest);
+    char *arg = skip_space(rest);
+    if (action && !strcmp(action, "open") && *arg) {
+      study_open(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "compare") && *arg) {
+      study_compare(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "back") && !*arg) {
+      study_back(a);
+    } else if (action && !strcmp(action, "export") && *arg) {
+      study_export(a, arg);
+    } else if (action && !strcmp(action, "close") && !*arg) {
+      study_close(a);
+    } else if (action && !strcmp(action, "cell")) {
+      char *end;
+      long r = strtol(arg, &end, 10);
+      char *column = skip_space(end);
+      long c = strtol(column, &end, 10);
+      if (r > 0 && c > 0 && r <= STUDY_MAX && c <= STUDY_MAX && !*skip_space(end))
+        study_select(a, (int)r, (int)c);
+      else
+        app_log(a, "error: study cell ROW COLUMN (positive integers)");
+    } else {
+      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close");
+    }
   } else if (!strcmp(cmd, "rust")) {
     rust_experiment_command(a, rest);
   } else if (!strcmp(cmd, "set")) {

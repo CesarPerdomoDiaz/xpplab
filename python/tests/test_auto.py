@@ -28,6 +28,7 @@ def test_periodic_orbits_from_hopf(lecar_hopf):
     d = lecar_hopf.auto.equilibria("iapp")
     orbits = lecar_hopf.auto.continue_from(d.first("HB"), "periodic", nmax=150)
     assert len(orbits) == 150
+    assert orbits.termination == "step_limit"
     assert all(p.periodic for p in orbits)
     folds = orbits.special("LP")
     assert folds and folds[0].value == pytest.approx(0.2484, abs=1e-3)
@@ -75,6 +76,33 @@ def test_periodic_restart_has_no_spectrum_and_roundtrips(lecar_hopf, tmp_path):
     for point in suppressed:
         assert np.isnan(point.multipliers.real).all()
         assert np.isnan(point.multipliers.imag).all()
+
+
+@pytest.mark.parametrize("key, value", [
+    ("npr", -1), ("nmax", 1.5), ("ntst", 2**31), ("itmx", 0), ("itnw", -2),
+    ("epss", 0), ("epsl", -1e-8), ("epsu", np.inf), ("dsmax", 0),
+    ("ds", np.nan), ("ncol", 1), ("ncol", 8), ("nwtn", 3.125),
+])
+def test_bad_precision_group_is_atomic_and_engine_also_refuses(lecar_hopf, key, value):
+    a = lecar_hopf.auto
+    before = a.settings
+    with pytest.raises(ValueError, match=key):
+        a.set(parmin=-27, **{key: value})
+    assert a.settings == before
+    with pytest.raises(xs.EngineError, match=key.upper()):
+        a._eng.call("xppe_auto_set", key.encode(), float(value))
+    assert a.settings == before
+
+
+def test_recover_after_bad_mesh_order_in_model():
+    source = "par p=0\nx'=p-x\n@ ncol=8\ndone\n"
+    with xs.Model.from_text(source) as model:
+        a = model.auto
+        assert a.get("ncol") == 8
+        with pytest.raises(xs.EngineError, match="NCOL"):
+            a.equilibria("p")
+        d = a.equilibria("p", ncol=4, ds=.01, dsmax=.025, npr=0, nmax=15)
+        assert len(d) == 15 and d[-1].termination == "step_limit"
 
 
 def test_settings_roundtrip(lecar_hopf):
@@ -206,7 +234,22 @@ def test_dataframe_and_plot(lecar_hopf):
     assert ax.get_xlabel() == "iapp"
 
 
-def test_a_failed_continuation_leaves_the_parameters_usable():
+def test_auto_disambiguates_endpoints_and_clears_the_reason(lecar_hopf):
+    a = lecar_hopf.auto
+    capped = a.equilibria("iapp", nmax=5)
+    assert capped[-1].type == "EP" and capped.termination == "step_limit"
+    bounded = a.equilibria("iapp", nmax=200, parmax=.1)
+    assert bounded[-1].type == "EP" and bounded.termination == "parameter_max"
+    assert bounded[-1].value > .1
+    by_norm = a.equilibria("iapp", normmax=.01, parmax=.5)
+    assert by_norm.termination == "norm_max"
+    assert capped.termination == "step_limit"
+    assert a.diagram.termination is None and capped[:2].termination is None
+    a.reset()
+    assert a._eng.call("xppe_auto_termination") == b"not_run"
+
+
+def test_a_failed_continuation_leaves_the_parameters_usable(tmp_path):
     # coaster2D's steady states are not isolated (X, Z and L can rest at any
     # value), so AUTO's first Newton steps diverge and it stops with MX. It
     # used to leave the parameter at its last trial value, NaN, which broke
@@ -214,6 +257,10 @@ def test_a_failed_continuation_leaves_the_parameters_usable():
     with xs.load(ODE / "coaster2D.ode") as m:
         d = m.auto.equilibria("drag")
         assert d.special("MX"), d
+        assert d.termination == "corrector_failure"
+        path = tmp_path / "partial.csv"
+        d.to_csv(path)
+        assert len(path.read_text().splitlines()) == len(d) + 1
         assert m.parameters["drag"] == pytest.approx(1.2)
         d = m.auto.equilibria("drag")          # again, from where it stopped
         assert m.parameters["drag"] == pytest.approx(1.2)
@@ -240,9 +287,15 @@ def test_a_singular_matrix_stops_only_the_continuation():
         d = m.auto.equilibria("f")
         assert d.special("BP")
         assert "AUTO stopped here" in m.log
+        assert d.termination == "numerical_failure"
         assert m.parameters["f"] == pytest.approx(0.1)
         d = m.auto.equilibria("w")                  # the same engine, again
         assert len(m.run(total=10)["t"]) > 10
+        # Move off the singular forcing amplitude. At t=0, x=asin(a)
+        # is a simple root for a=.4 and every value of the damping.
+        m.set(a=.4, x=np.arcsin(.4), y=0)
+        recovery = m.auto.equilibria("f", nmax=5)
+        assert recovery.termination == "step_limit"
 
 
 KITE = """

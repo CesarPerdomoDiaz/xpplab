@@ -138,10 +138,54 @@ right-half-plane roots have been found. Repeated or tightly clustered
 roots can merge under the tagged relative deduplication tolerance of
 approximately 1e−7. Far-left roots are particularly sensitive to mesh size.
 
+Read `result.resolution` and `result.real_part_sign` alongside the roots.
+`positive_candidates` is the native count, including unverified candidates
+and entries beyond `count`. For example, with $k=10^6$ a raw collocation
+candidate may have real part above 300. Such a value cannot be a root of
+$\lambda+k\exp(-\lambda)=0$. Taking magnitudes gives
+$|\lambda|=k\exp(-\mathrm{Re}\,\lambda)$, so a real part above
+$\log k$ is impossible for this $k$. Unpolished candidates keep their
+numerical values in the result and receive an uncertain sign.
+
+For unit singular vectors $u,v$ associated with the smallest singular
+value $\sigma$ of $\Delta$, let $d=|u^*\Delta'(\lambda)v|$ and let $s$
+be the residual denominator above. Two dimensionless screening tests
+and a first-order error estimate help distinguish close roots.
+
+- `derivative_ratio` divides $d$ by
+  $1+\sum\tau_k e^{-\mathrm{Re}(\lambda)\tau_k}\|A_k\|_2$.
+  The ratio and, for multiple states, the second-smallest singular value
+  divided by $s$ must exceed $\sqrt{\epsilon}$ in binary64.
+- `error_estimate` is $\max(\sigma,\epsilon s)/d$, in inverse time units.
+  A nonfinite estimate or a relative residual above $10^{-8}$ fails
+  the screen. This local estimate can understate errors near a multiple
+  root. At $k=1/e$ the exact root $-1$ is double. Its computed residual
+  can round to zero while the derivative check correctly flags it.
+- Delayed systems also require polished roots passing both grids, within
+  $10^{-7}(1+|\lambda|)$ of each other. Use `mesh` above 10 for this
+  comparison. Plain matrices use the single-grid conditioning tests.
+  A sign requires all applicable checks and an absolute real part above
+  the largest of the estimated error, mesh change and $10^{-9}$. The
+  Hopf pair therefore has sign `uncertain` even on agreeing grids.
+
+The independent history test in `python/tests/test_stage_delay.py` uses
+$x(t)=e^{0.7t}$ from the prescribed history through $t=4$, with
+$x'=ax+1.1x(t-\tau)$ and $a=0.7-1.1e^{-0.7\tau}$. For lags 0.37, 0.8
+and 1.3, the maximum relative errors over all stored rows with Runge–Kutta
+and `ddehist=1` decrease as follows. The finest grid approaches the
+rounding scale of the binary32 output.
+
+| Step | Lag 0.37 | Lag 0.8 | Lag 1.3 |
+|---|---|---|---|
+| 1/4 | 1.16e−5 | 2.86e−5 | 2.05e−5 |
+| 1/8 | 2.43e−6 | 1.27e−6 | 9.24e−7 |
+| 1/16 | 1.79e−7 | 1.38e−7 | 1.12e−7 |
+| 1/32 | 5.59e−8 | 5.59e−8 | 5.59e−8 |
+
 The bounded dense solver accepts 1–16 states, up to 32 constant
 discrete lags, 10–40 Chebyshev intervals and up to 256 total collocation
-unknowns. This operation is available with engine API 30. The current
-Python and native loaders also accept API 28 and 29 libraries for the
+unknowns. This operation requires engine API 30 or later. The current
+Python and native loaders accept APIs 28 through 32 for the
 operations those versions provide. [Python reference](reference.md#xpplab.delay_spectrum)
 
 ## Phase response curves
@@ -263,10 +307,10 @@ fits two stiffness coefficients from several release amplitudes using bounded
 least squares and the shared engine. It includes independent exact observations,
 a held-out displacement record, sensitivity diagnostics, a figure and replay.
 
-For several records with known initial conditions, the development Python
-interface uses SciPy's bounded least squares and XPP Lab's forward sensitivity
-equations. Supply a self-contained smooth RK4 model with measured state
-variables. The estimator rejects conditionals, comparisons and nonsmooth
+Install SciPy (`python -m pip install scipy`) to fit several records with
+known initial conditions. The [bounded estimator](reference.md#parameter-estimation)
+uses SciPy's least squares with XPP Lab's forward sensitivity equations.
+Supply a self-contained smooth RK4 model with measured state variables. The estimator rejects conditionals, comparisons and nonsmooth
 functions such as `heav` and `abs` in the dynamics. Their branchwise
 derivatives can miss how the time of a switch changes with a parameter.
 All records must fit within the stored forward simulation interval. Endpoint
@@ -292,16 +336,180 @@ objective uses the difference divided by those deviations. The default loss is
 ordinary least squares. `loss="huber"` and `loss="soft_l1"` accept `f_scale` in
 standardized residual units. Inspect the result of every starting guess in
 `fit.attempts`. A held-out record influences neither optimization nor selection
-of the best fit.
+of the best fit. The validation run integrates the original state equations.
+A large unused sensitivity cannot stop that run. If a state crosses the
+integration bound or the stored data ends too early, validation fails.
 
-`scaled_singular_values` describes the weighted Jacobian after multiplying
-its columns by the supplied parameter interval widths. For a full-rank
-interior linear-loss solution, `correlation` gives the local parameter
-correlation implied by independent measurement errors. A robust fit, an
-active parameter bound or a rank-deficient Jacobian leaves this field empty.
-These diagnostics depend on the observation times, weighting and experiment.
-Use a smaller integration step to check numerical error before interpreting
-small residuals.
+### Local parameter rank
+
+Start with the noise-free model $x'=a+b$, $y'=a-b$ at the origin.
+Measuring $x(1)=2$ constrains the sum. A second measurement of $y(1)$
+can distinguish the two rates. Holding that measurement out shows how
+well the first experiment predicts something it could not constrain.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xpplab.identification import Observation, estimate_parameters
+
+options = dict(bounds={"a": (0, 2), "b": (0, 2)},
+               starts=[{"a": 1.5, "b": .5}, {"a": .5, "b": 1.5}])
+x = Observation([1], {"x": [2]})
+y = Observation([1], {"y": [-1]})
+with TemporaryDirectory() as folder:
+    model = Path(folder) / "rates.ode"
+    model.write_text("x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=1,dt=.125\ndone\n")
+    first = estimate_parameters(model, [x], held_out=[y], **options)
+    both = estimate_parameters(model, [x, y], **options)
+
+assert first.identifiability["resolved_rank"] == 1
+assert first.attempts[1]["cost_delta"] == 0
+assert first.attempts[1]["scaled_distance"] > .7
+assert first.held_out[0]["y"][0] == 1
+assert both.identifiability["resolved_rank"] == 2
+assert abs(both.parameters["a"] - .5) < 1e-6
+```
+
+Both starts have zero training cost in the first experiment. The
+first predicts $+1$ for the held-out measurement of $-1$. The second
+experiment uses both records for training, so an independent prediction
+check would require new data.
+
+`fit.weighted_jacobian` stacks training derivatives by record, state and
+then time, dividing each row by the observation standard deviation
+(default 1). Let $d_j$ be parameter $j$'s interval width and $A$ this
+Jacobian multiplied columnwise by $d_j$. `fit.scaled_singular_values`
+contains the reduced spectrum. `fit.identifiability["scaled_spectrum"]`
+also includes the missing zeros when there are fewer observations than
+parameters.
+
+Read three counts in `fit.identifiability`. For $m$ measurements, $p$
+parameters and largest singular value $s_1$ of $A$,
+
+- `numerical_rank` counts singular values above
+  $\tau=\max(m,p)\,\epsilon_{64}\,s_1$.
+- `storage_rank` counts those above $\tau+\|E\|_F$. The matrix $E$
+  estimates the effect of storing tangent samples in binary32.
+- `resolved_rank` also adds `perturbation` times $s_1$ to the threshold.
+  For example, `perturbation=0.01` asks which directions clear an extra
+  uncertainty of 1% in operator norm. This leaves the fitted values
+  unchanged.
+
+For stored tangent samples $q_j$, let $I_i$ evaluate the same linear
+interpolation as the fit at observation $i$, holding stored times fixed.
+With round-to-nearest and $u=2^{-24}$, use the componentwise allowance
+
+$$
+E_{ij}=\frac{d_j}{\sigma_i}
+\left[\frac{u}{1-u} I_i(|q_j|)+2^{-150}\right].
+$$
+
+The final term covers subnormal rounding. Absolute values before
+interpolation account for cancellation across output samples. The
+Frobenius norm bounds the operator norm of this storage perturbation,
+so each singular value can shift by at most that amount from storage
+alone. This conservative screen omits time rounding, integration,
+interpolation and model errors. Check the step and stored output spacing
+separately. Varying bounds, weights or measurement times changes the
+experiment and can change these ranks.
+
+`weak_directions` reports the poorly resolved right singular vectors
+in scaled coordinates and their changes in parameter units. Signs and
+bases of repeated modes can differ across platforms. `active_bounds`
+reports SciPy's bound flags. `correlation` is available for an interior
+linear-loss solution with full resolved rank under the assumption of
+independent errors. Otherwise `correlation_withheld` gives the reasons.
+
+These are local diagnostics of the observation map. Low rank can reflect
+the data, operating point or finite precision. Full rank still allows
+distant alternatives, such as opposite signs in $x'=a^2$. Inspect each
+successful start's `cost_delta` and `scaled_distance` from the best fit. Compare
+held-out predictions and check solver refinement before interpreting a
+small residual.
+
+### Known measurement uncertainty
+
+Set `known_noise=True` only if the observation errors are independent,
+additive and mean zero, with known absolute standard deviations. Give an
+explicit `sigma` for every measured training state. Keep the default
+when using relative weights, or when several samples share an unknown
+calibration error. Held-out observations never enter the covariance.
+
+Consider two independent estimates of the slopes $u=a+b$ and $v=a-b$.
+The transformed parameter $a=(u+v)/2$ has variance one quarter of the
+sum of the two slope variances. Known measurement noise gives a finite
+uncertainty even when both residuals happen to vanish.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import numpy as np
+from xpplab.identification import Observation, estimate_parameters
+
+data = Observation([1], {"x": [2], "y": [1]}, sigma={"x": .02, "y": .04})
+with TemporaryDirectory() as folder:
+    model = Path(folder) / "rates.ode"
+    model.write_text("x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=1,dt=.125\ndone\n")
+    result = estimate_parameters(
+        model, [data], bounds={"a": (0, 2), "b": (0, 2)},
+        starts=[{"a": 1.5, "b": .5}], known_noise=True)
+
+report = result.uncertainty
+assert not report["withheld"]
+assert report["parameter_order"] == ["a", "b"]
+np.testing.assert_allclose(report["covariance"],
+                           [[.0005, -.0003], [-.0003, .0005]])
+assert np.isclose(report["standard_errors"]["a"], np.sqrt(.0005))
+```
+
+Write $J$ for the training Jacobian divided row by row by the known
+standard deviations, and $D$ for the diagonal matrix of parameter
+widths. With $JD=USV^\top$, the local covariance is $BB^\top$, where
+$B=DVS^{-1}$. The diagonal gives variances in squared parameter units.
+This calculation uses singular values directly and leaves out any
+rescaling by the fitted residual variance. It describes uncertainty near
+the selected optimum, conditional on the model, initial conditions and
+measurement design. Other optima can predict different outcomes.
+
+The report uses conservative checks before showing any standard errors.
+
+- A robust loss, an active bound or reduced resolved rank already rules
+  out the unconstrained linear calculation. The report lists the same
+  reasons used for withholding the correlation.
+- `ill_conditioned` means the rank threshold exceeds 5% of the smallest
+  singular value. A direction can clear that threshold by too little
+  for a stable reciprocal.
+- `nonstationary` means the first-order correction remains above 0.05 in
+  joint standard-error units, even if the optimizer stopped. Its norm is
+  $\lVert U^\top r\rVert_2$ for the standardized training residuals $r$.
+  `large_residual` flags $\lVert r\rVert_2/\sqrt{m-p}>10$ when $m>p$.
+  This last check detects gross incompatibility with the assumed errors.
+- `output_precision` means the bound on standardized error from binary32
+  state storage exceeds 0.05 in Euclidean norm. The bound uses the same
+  interpolation rule as the tangent check above, now applied to the
+  predicted state without a parameter width. `covariance_range` means
+  the covariance could not be represented as a finite positive definite
+  matrix.
+- `near_bounds` lists parameter limits closer than three local standard
+  errors. A hard constraint can strongly distort the sampling distribution
+  even at an interior optimum.
+
+These thresholds screen numerical and modeling assumptions. They do
+not establish confidence coverage or test independence. Check the
+measurement procedure, integration accuracy and model choice separately.
+If a check fails, `covariance` and `standard_errors` are `None` and
+`withheld` identifies the blocking checks. With `known_noise=False` the
+entire `uncertainty` field remains `None`.
+
+The [known-force experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/known-force-identification)
+compares 24 paired noise draws on a damped oscillator. Free release alone
+cannot identify mass. A 1.2 mN load restored full local rank, yet the
+median error predicting an independent load was 7.44 mm. At 1.2 N the
+rank stayed the same and that error fell to 0.010 mm. The study also
+checks local covariance against exact derivatives and the observed
+variation across repeated experiments.
+
+### Fitting with XPPAUT
 
 ```python
 fitted = m.fit("recording.dat", variables="V", parameters=["gca", "gk"])
@@ -372,7 +580,17 @@ For models with noise (`wiener`, `ran()`): the runs start from the same
 initial conditions while the random numbers go on, so each is different.
 The mean and variance are computed by XPPAUT, in single precision, and
 equal what its batch mode writes with `@ stoch=1` and `@ stoch=2`. The
-last run stays as `m.last_run()`.
+last run stays as `m.last_run()`. Inspect `ens.diagnostics` for negative
+or nonfinite moments, positive values at risk of cancellation, and model
+parameters left changed by events.
+
+For a fixed-horizon uncertainty estimate, use
+`result = m.estimate_ensemble(400, seed=17)`. The estimator resets
+event-modified inputs after each trial. Its `sample_variance` uses the
+$n-1$ denominator and `standard_error` describes the sampling error in
+the mean. An `xs.EnsembleError` retains the rejected run and a separately
+labelled prefix of accepted trials, if any. See the [seeded examples
+and convergence study](../reference/ensemble.md#fixed-horizon-sampling-uncertainty-in-python).
 
 ## Range: many runs over a parameter
 
@@ -416,6 +634,114 @@ sampling with `refine=True` leaves unvisited points at -1. The
 compares both grids and their endpoints with a closed-form solution.
 
 ![Full and refined grids show two stable basins and an unresolved diagonal boundary](../images/bistable-basins.png)
+
+### Finite-time attraction basins
+
+A Newton start can converge to a saddle even when the trajectory from
+that initial condition approaches a sink. Use `run_basins` to keep a
+record of each Newton attempt and check physical attraction separately.
+Here the substitution $u=x-y^2$ gives $u'=u-u^3$. The sign of $u(0)$
+selects a sink. Initial conditions exactly on the parabola approach a
+saddle instead.
+
+```python
+import numpy as np
+from xpplab.basins import read_basins, run_basins
+
+model = """u=x-y*y
+x'=u-u^3-2*y*y
+y'=-y
+@ total=5,dt=.03125,nout=2,meth=rungekutta
+done
+"""
+part = run_basins(model, {"x": np.linspace(-1, 1, 17), "y": np.linspace(-1, 1, 9)},
+                  starts=16, seed=17, radii={"x": .02, "y": .02},
+                  dwell=1, max_stages=1, workdir="curved")
+assert part.stop == "budget" and part.counts["pending"] == 153
+study = read_basins(part.path).resume()
+print(study.counts)
+assert study.counts["consistent"] == 140
+assert study.counts["unresolved"] == 13
+assert study.step_changed.sum() == 0
+assert study.horizon_changed.sum() == 8
+study.plot().figure.savefig("basins.png", bbox_inches="tight")
+```
+
+The first stage integrates at the model's RK4 step and duration.
+The second halves the step and doubles `nout`, preserving the physical
+interval between stored samples. The third uses this finer step and a
+longer duration, twice the original by default. Each completed trajectory
+must reach its requested time at stored precision. For a positive final
+label, every stored sample bracketing the final `dwell` interval must
+belong to the same sink box at all three stages. Short excursions between
+stored samples can go undetected.
+
+The longer run resolves eight additional cells. Their final classification
+remains `unresolved` because the earlier windows give a different result.
+All five sampled points on the exact boundary also remain unresolved.
+Use `step_checked` and `horizon_checked` to select paired completed
+integrations before interpreting the corresponding `*_changed` flags.
+A missing comparison is blank in the all-cell CSV.
+
+For each completed trajectory, the JSON and CSV keep a count of the
+samples in the final window, the two timestamps bracketing its left
+edge, and the minimum and maximum of each coordinate. A point may end
+inside the sink box yet fail the dwell test. Reopening checks both
+extrema against the box, along with the times and counts. This check
+covers the stored samples. It cannot exclude an excursion between them.
+
+`study.dwell_evidence` counts completed trajectories over all stages.
+Earlier records without these bounds report `unavailable`. A resume
+preserves each earlier stage. A replay recomputes all recorded stages
+and saves new bounds for the completed trajectories.
+
+| Status | Label | Interpretation |
+|---|---:|---|
+| `consistent` | Positive | Same candidate sink in all three windows |
+| `unresolved` | 0 | No common assignment, including insufficient dwell |
+| `failed` or `incomplete_output` | 0 | An integration failed or the stored data cannot support a classification |
+| `unsampled` | -1 | Spatial refinement omitted this point in at least one stage |
+| `pending` | -1 | Further stages are required |
+| `no_targets` | -1 | The supplied search located no qualifying sinks |
+
+**Finding targets.** Provide full starting states in `guesses` or sample
+a box uniformly using `starts` and a SplitMix64 `seed`. By default the
+search uses 32 draws when there are no guesses and zero extra draws when
+there are guesses. The search accepts at most 400 starts. Inspect
+`record["search"]` for the initial states, failed Newton solves, unstable
+and unresolved candidates, repeated roots, eigenvalues and residuals.
+The Newton tolerance is $10^{-10}$. A candidate needs a residual infinity
+norm at most that small, every eigenvalue's real part below
+`-stability_tol`, and a local Newton correction of at most one percent
+of the smallest classification radius in infinity norm. In each
+coordinate the duplicate tolerance is the smaller of one thousandth of
+the radius and $10^{-8}\max(1,|x|)$. Distinct sink boxes must be disjoint.
+The default `stability_tol` is $10^{-6}$ in inverse model time.
+
+The model must be a self-contained, planar, autonomous polynomial ODE.
+The axes contain at most 400 initial states per stage. With `refine=True`
+both lengths must be odd. Each stage refines mixed or unresolved corners
+independently. A homogeneous set of corners can miss a small basin.
+A search can also miss sinks. In particular, `no_targets` cannot rule
+out a periodic attractor. This experiment assesses only attraction to
+the selected equilibria within the observed windows.
+
+**Recovery and comparison.** Every completed stage publishes a verified
+JSON checkpoint. On interruption `resume()` repeats the unfinished stage.
+Each new file preserves its predecessor. Inspect and compare with
+`read_basins` without executing the model. Resume and replay require
+trusted source. Resuming requires the same effective settings, engine
+binary, API, XPP Lab and NumPy versions. `replay()` repeats the recorded
+search and stages and checks the shared outcomes exactly, including
+dwell bounds when both stages contain them. `compare()` counts changes
+to numeric labels only among `classified_pairs` with consistent
+assignments and identical ordered targets. Use `changed_status` to
+check changes in coverage separately.
+
+The [curved-boundary example](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/curved-basins)
+checks every endpoint and label against the closed form.
+The [MCP tools](../agents.md#explore-attraction-to-equilibria) read and
+write the same archives.
 
 ## Boundary-value problems
 

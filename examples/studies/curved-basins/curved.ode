@@ -1,0 +1,6 @@
+# u = x - y^2, u' = u - u^3
+u=x-y*y
+x'=u-u^3-2*y*y
+y'=-y
+@ total=5,dt=.03125,nout=2,meth=rungekutta
+done

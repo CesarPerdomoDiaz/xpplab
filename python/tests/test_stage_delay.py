@@ -101,3 +101,26 @@ def test_legacy_library_without_history_option_can_continue(monkeypatch):
         monkeypatch.setattr(model, "get", older_get)
         with pytest.warns(RuntimeWarning, match="older engine"):
             assert model.continue_run(initial, 1)["X"][-1] == pytest.approx(2)
+
+
+@pytest.mark.parametrize("lag", [.37, .8, 1.3])
+def test_stage_history_refinement_with_non_grid_lag_and_instantaneous_feedback(lag):
+    # Choose a so that x(t)=exp(qt) solves the entire retarded problem,
+    # including the prescribed history. Compare all stored binary32 rows.
+    q, b = .7, 1.1
+    a = q - b * np.exp(-q * lag)
+    source = f"""par tau={lag},a={a:.17g},b={b}
+x'=a*x+b*delay(x,tau)
+x(0)=exp(.7*t)
+init x=1
+@ delay=2,total=4,dt=.25,ddehist=1,meth=rungekutta
+done
+"""
+    errors = []
+    with xs.Model.from_text(source) as model:
+        for dt in [.25, .125, .0625, .03125]:
+            run = model.run(dt=dt)
+            assert run.diagnostics["status"] == "completed" and run.t[-1] == 4
+            errors.append(np.max(np.abs(run["X"] / np.exp(q * run.t) - 1)))
+    assert errors[1] < errors[0]/3 and errors[2] < errors[1]/4
+    assert errors[3] < 7e-8 and errors[3] < errors[2]

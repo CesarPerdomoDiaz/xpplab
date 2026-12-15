@@ -99,15 +99,20 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
 
 
 def _segments(points):
-    """Split points into runs of the same branch, kind and stability. Each
-    run starts at the previous run's last point so the curve is unbroken."""
+    """Keep adjacent points connected, never join two traversals of a branch."""
     runs, cur = [], []
     for p in points:
-        key = (p.branch, p.periodic, p.stable, p.two_parameter)
-        if cur and (cur[-1][0] != key or abs(cur[-1][1].point) + 1 != abs(p.point)):
-            same_branch = cur[-1][0][0] == key[0]
+        stable = None if p.stability_description == "unknown" else p.stable
+        key = (p.branch, p.periodic, stable, p.two_parameter)
+        adjacent = False
+        if cur:
+            prev = cur[-1][1]
+            adjacent = (prev.branch == p.branch and prev.periodic == p.periodic
+                        and prev.two_parameter == p.two_parameter and not prev.termination
+                        and abs(prev.point) + 1 == abs(p.point))
+        if cur and (cur[-1][0] != key or not adjacent):
             runs.append(cur)
-            cur = [cur[-1]] if same_branch else []
+            cur = [cur[-1]] if adjacent else []
         cur.append((key, p))
     if cur:
         runs.append(cur)
@@ -139,9 +144,12 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
         raise KeyError(f"no variable {var!r}")
 
     for (branch, periodic, stable, _), run in _segments(one_par):
-        style = dict(color=COLORS[(periodic, stable)],
-                     linestyle="-" if stable else "--",
-                     linewidth=2.0 if stable else 1.2)
+        if stable is None:
+            style = dict(color="#808080", linestyle=":", linewidth=1.2)
+        else:
+            style = dict(color=COLORS[(periodic, stable)],
+                         linestyle="-" if stable else "--",
+                         linewidth=2.0 if stable else 1.2)
         style.update(kw)
         xs = [p.value for p in run]
         ax.plot(xs, [yval(p, "max") for p in run], **style)

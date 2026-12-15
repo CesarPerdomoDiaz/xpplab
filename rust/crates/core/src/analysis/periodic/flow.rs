@@ -1,11 +1,5 @@
 use super::{Error, Experiment};
-use crate::{
-    analysis::{
-        dual,
-        tangent::{Rk4, Work},
-    },
-    expression::Workspace,
-};
+use crate::analysis::tangent::{Rk4, Work};
 
 pub(super) struct Flow {
     pub end: Vec<f64>,
@@ -24,7 +18,6 @@ struct Field<'a, 'b> {
     n: usize,
     variational: bool,
     budget: &'a mut Work<'b>,
-    evaluator: Workspace,
 }
 
 impl Field<'_, '_> {
@@ -32,10 +25,10 @@ impl Field<'_, '_> {
         let n = self.n;
         self.budget
             .charge(self.exp, if self.variational { n + 1 } else { 1 })?;
-        self.exp
-            .evaluate(0., &y[..n], &mut out[..n], &mut self.evaluator)?;
+        self.budget
+            .autonomous_rhs(self.exp, &y[..n], &mut out[..n])?;
         if self.variational {
-            let jac = dual::jacobian(self.exp, 0., &y[..n])?;
+            let jac = self.budget.jacobians[0].evaluate(self.exp, 0., &y[..n])?;
             let stride = n + 1;
             for (i, row) in jac.iter().enumerate() {
                 for col in 0..stride {
@@ -69,6 +62,29 @@ pub(super) fn integrate(
     variational: bool,
     budget: &mut Work<'_>,
 ) -> Result<Flow, Error> {
+    advance(exp, state, period, steps, variational, variational, budget)
+}
+
+/// Variational flow at the interval endpoint, without a sample table.
+pub(super) fn propagate_segment(
+    exp: &Experiment,
+    state: &[f64],
+    period: f64,
+    steps: usize,
+    budget: &mut Work<'_>,
+) -> Result<Flow, Error> {
+    advance(exp, state, period, steps, true, false, budget)
+}
+
+fn advance(
+    exp: &Experiment,
+    state: &[f64],
+    period: f64,
+    steps: usize,
+    variational: bool,
+    retain_samples: bool,
+    budget: &mut Work<'_>,
+) -> Result<Flow, Error> {
     if !period.is_finite() || period <= 0. || state.iter().any(|v| !v.is_finite()) {
         return Err(Error::new(
             "periodic integration needs finite coordinates and a positive period",
@@ -88,18 +104,17 @@ pub(super) fn integrate(
         n,
         variational,
         budget,
-        evaluator: Workspace::default(),
     };
     let mut rk = Rk4::new(y.len());
     let mut samples = Vec::new();
-    if variational {
+    if retain_samples {
         samples.reserve(steps + 1);
         samples.push(state.to_vec());
     }
     let h = 1. / steps as f64;
     for _ in 0..steps {
         rk.step(0., h, &mut y, |_, y, out| field.stage(y, out))?;
-        if variational {
+        if retain_samples {
             samples.push(y[..n].to_vec());
         }
     }

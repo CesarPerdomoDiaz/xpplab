@@ -72,23 +72,21 @@ static void draw_branches(App *a, bool two_param) {
   while (i < n) {
     const xppe_auto_point_info *p0 = &u->info[i];
     int j = i, m = 0;
-    bool per = p0->periodic, st = p0->stable;
+    int status = app_auto_stability(u, i);
+    bool per = p0->periodic, st = status == 1;
     if ((p0->two_parameter != 0) != two_param) {
       i++;
       continue;
     }
     /* Start with the previous point of the same branch, so runs join up. */
-    if (i > 0 && u->info[i - 1].branch == p0->branch &&
-        (u->info[i - 1].two_parameter != 0) == two_param) {
+    if (app_auto_follows(u, i)) {
       xs[m] = u->info[i - 1].par1;
       ys[m] = two_param ? u->info[i - 1].par2 : yvalue(a, i - 1, 0);
       ys2[m] = two_param ? 0 : yvalue(a, i - 1, 1);
       m++;
     }
-    while (j < n && u->info[j].branch == p0->branch &&
-           (u->info[j].stable != 0) == st &&
-           (u->info[j].two_parameter != 0) == two_param &&
-           (j == i || abs(u->info[j].point) == abs(u->info[j - 1].point) + 1)) {
+    while (j < n && app_auto_stability(u, j) == status &&
+           (j == i || app_auto_follows(u, j))) {
       xs[m] = u->info[j].par1;
       ys[m] = two_param ? u->info[j].par2 : yvalue(a, j, 0);
       ys2[m] = two_param ? 0 : yvalue(a, j, 1);
@@ -97,11 +95,12 @@ static void draw_branches(App *a, bool two_param) {
     }
     {
       ImVec4_c c = two_param ? HEX(0x9467bd)
+                             : status < 0 ? HEX(0x808080)
                              : per ? (st ? COL_STABLE_PER : COL_UNSTABLE_PER)
                                    : (st ? COL_STABLE_EQ : COL_UNSTABLE_EQ);
       bool both = per && !two_param && a->au.yvar >= 0;
-      if (st || two_param) {
-        ImPlotSpec_c s = Spec(c, 2.2f);
+      if (st || two_param || status < 0) {
+        ImPlotSpec_c s = Spec(c, status < 0 && !two_param ? 1.2f : 2.2f);
         ImPlot_PlotLine_doublePtrdoublePtr("##br", xs, ys, m, s);
         if (both) ImPlot_PlotLine_doublePtrdoublePtr("##br2", xs, ys2, m, s);
       } else {
@@ -228,11 +227,11 @@ static int nearby_point(App *a, bool two_param, double radius_squared) {
 static bool in_window(App *a, int i, bool two_param) {
   const AutoUI *u = &a->au;
   const xppe_auto_point_info *p = &u->info[i];
-  double margin = 0.1 * (u->parmax - u->parmin);
-  if (u->parmax > u->parmin &&
-      (p->par1 < u->parmin - margin || p->par1 > u->parmax + margin))
+  double margin = 0.1 * (u->num.parmax - u->num.parmin);
+  if (u->num.parmax > u->num.parmin &&
+      (p->par1 < u->num.parmin - margin || p->par1 > u->num.parmax + margin))
     return false;
-  return two_param || !(u->normmax > 0) || p->norm <= u->normmax;
+  return two_param || !(u->num.normmax > 0) || p->norm <= u->num.normmax;
 }
 
 /* The finite extent of the diagram's points along x and y: those inside
@@ -378,7 +377,7 @@ static void diagram_plot(App *a, bool two_param) {
 
 static void controls(App *a) {
   AutoUI *u = &a->au;
-  int nmax = u->nmax, npr = u->npr, ntst = u->ntst;
+  int nmax = u->num.nmax, npr = u->num.npr, ntst = u->num.ntst;
   bool numerics;
   igSeparatorText("What to vary");
   igSetNextItemWidth(-90);
@@ -408,30 +407,56 @@ static void controls(App *a) {
   DocButton(a, "auto set");
   if (numerics) {
     igSetNextItemWidth(-90);
-    igInputDouble("Step DS", &u->ds, 0, 0, "%.4g", 0);
+    igInputDouble("Step DS", &u->num.ds, 0, 0, "%.4g", 0);
     Tooltip("The first step. Its sign sets the direction: make it negative "
             "to go towards smaller parameter values.");
     igSetNextItemWidth(-90);
-    igInputDouble("DS min", &u->dsmin, 0, 0, "%.4g", 0);
+    igInputDouble("DS min", &u->num.dsmin, 0, 0, "%.4g", 0);
     igSetNextItemWidth(-90);
-    igInputDouble("DS max", &u->dsmax, 0, 0, "%.4g", 0);
+    igInputDouble("DS max", &u->num.dsmax, 0, 0, "%.4g", 0);
     Tooltip("Largest step. Smaller values give smoother, slower curves.");
     igSetNextItemWidth(-90);
-    igInputDouble("Par min", &u->parmin, 0, 0, "%.4g", 0);
+    igInputDouble("Par min", &u->num.parmin, 0, 0, "%.4g", 0);
     igSetNextItemWidth(-90);
-    igInputDouble("Par max", &u->parmax, 0, 0, "%.4g", 0);
+    igInputDouble("Par max", &u->num.parmax, 0, 0, "%.4g", 0);
     Tooltip("AUTO stops when the parameter leaves [Par min, Par max].");
     igSetNextItemWidth(-90);
-    if (igInputInt("Max steps", &nmax, 10, 100, 0)) u->nmax = nmax < 1 ? 1 : nmax;
+    if (igInputInt("Max steps", &nmax, 10, 100, 0)) u->num.nmax = nmax < 1 ? 1 : nmax;
     Tooltip("NMAX: the most steps along one branch.");
     igSetNextItemWidth(-90);
-    if (igInputInt("Label every", &npr, 10, 100, 0)) u->npr = npr < 1 ? 1 : npr;
+    if (igInputInt("Label every", &npr, 10, 100, 0)) u->num.npr = npr < 0 ? 0 : npr;
     Tooltip("NPR: also save a labelled point every N steps, so you can restart "
             "from there.");
     igSetNextItemWidth(-90);
-    if (igInputInt("Mesh NTST", &ntst, 1, 5, 0)) u->ntst = ntst < 2 ? 2 : ntst;
+    if (igInputInt("Mesh NTST", &ntst, 1, 5, 0)) u->num.ntst = ntst < 2 ? 2 : ntst;
     Tooltip("Mesh intervals for periodic orbits. Increase it for orbits with "
             "sharp features.");
+    if (igTreeNode_Str("Precision and limits")) {
+      igSetNextItemWidth(-90);
+      igInputDouble("Norm min", &u->num.normmin, 0, 0, "%.6g", 0);
+      igSetNextItemWidth(-90);
+      igInputDouble("Norm max", &u->num.normmax, 0, 0, "%.6g", 0);
+      Tooltip("Stop if the solution norm goes outside these bounds.");
+      igSetNextItemWidth(-90);
+      igInputInt("NCOL", &u->num.ncol, 1, 1, 0);
+      Tooltip("Collocation points per mesh interval, from 2 to 7.");
+      igSetNextItemWidth(-90);
+      igInputDouble("EPSL", &u->num.epsl, 0, 0, "%.6g", 0);
+      Tooltip("Relative tolerance for the free parameter correction.");
+      igSetNextItemWidth(-90);
+      igInputDouble("EPSU", &u->num.epsu, 0, 0, "%.6g", 0);
+      Tooltip("Relative tolerance for the solution correction.");
+      igSetNextItemWidth(-90);
+      igInputDouble("EPSS", &u->num.epss, 0, 0, "%.6g", 0);
+      Tooltip("Tolerance used to locate a special point. Compare with a smaller DS max.");
+      igSetNextItemWidth(-90);
+      igInputInt("ITMX", &u->num.itmx, 1, 5, 0);
+      Tooltip("Maximum iterations to locate a special point.");
+      igSetNextItemWidth(-90);
+      igInputInt("ITNW", &u->num.itnw, 1, 5, 0);
+      Tooltip("Maximum Newton iterations per correction.");
+      igTreePop();
+    }
   }
 
   igSpacing();
@@ -482,10 +507,10 @@ static void points_table(App *a) {
   }
   if (!igBeginTable("pts", 4, tf, V2(0, igGetTextLineHeightWithSpacing() * 9), 0))
     return;
-  igTableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 28, 0);
-  igTableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 34, 0);
+  igTableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 2.8f * igGetFontSize(), 0);
+  igTableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 2.6f * igGetFontSize(), 0);
   igTableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 0, 0);
-  igTableSetupColumn("Stab.", ImGuiTableColumnFlags_WidthFixed, 40, 0);
+  igTableSetupColumn("Stable", ImGuiTableColumnFlags_WidthFixed, 4.5f * igGetFontSize(), 0);
   igTableSetupScrollFreeze(0, 1);
   igTableHeadersRow();
   for (i = 0; i < u->count; i++) {
@@ -510,8 +535,11 @@ static void points_table(App *a) {
     igTableSetColumnIndex(2);
     igText("%.6g", p->par1);
     igTableSetColumnIndex(3);
-    igTextColored(p->stable ? HEX(0x2e7d32) : HEX(0xc62828), "%s",
-                  p->stable ? "yes" : "no");
+    if (!strcmp(u->diagnostics[i].stability, "unknown"))
+      igTextDisabled("unknown");
+    else
+      igTextColored(p->stable ? HEX(0x2e7d32) : HEX(0xc62828), "%s",
+                    p->stable ? "yes" : "no");
   }
   igEndTable();
   if (!shown) igTextDisabled("No special points on this diagram.");
@@ -530,13 +558,28 @@ static void selected_actions(App *a) {
   igTextDisabled("%s", describe(p));
   DocButton(a, "auto from");
   igText("%s = %.8g", a->eng->api.xppe_auto_parameter_name(p->par1_slot), p->par1);
-  if (p->periodic) igText("period = %.6g", p->period);
+  const AutoDiagnostic *row = &u->diagnostics[u->selected];
+  igText("Branch %d    Stability: %s", p->branch, row->stability);
+  if (row->stop[0]) igText("Stop: %s", row->stop);
+  if (!strcmp(p->type_name, "MX")) {
+    TextWrapped("The corrector failed. This marker is not a new converged solution. "
+                "Select an earlier label and reduce the step size.");
+    return;
+  }
+  if (p->two_parameter) {
+    const char *second = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
+    if (second) igText("%s = %.8g", second, p->par2);
+  }
+  if (p->periodic || p->two_parameter == XPPE_AUTO_HOPF_CURVE)
+    igText("period = %.8g", p->period);
   n = app_auto_actions(a, u->selected, labels, keys, 8);
   for (i = 0; i < n; i++) {
     igPushID_Int(i);
     if (ButtonW(labels[i], -1)) {
       int sel = u->selected;
+      igPopID();
       app_auto_continue(a, sel, keys[i]);
+      return; /* Continuation rebuilds the point and diagnostic arrays. */
     }
     DocHover("auto from");
     igPopID();
@@ -548,6 +591,16 @@ static void selected_actions(App *a) {
       a->show_console = true;
     }
     DocButton(a, "auto criticality");
+    if (p->two_parameter == XPPE_AUTO_HOPF_CURVE && strcmp(p->type_name, "MX")) {
+      if (ButtonW("Estimate double-zero limit", -DocWidth())) {
+        app_auto_double_zero(a, u->selected);
+        a->show_console = true;
+      }
+      Tooltip("Use the preceding curve where frequency is falling. "
+              "Report a separate candidate and residuals in the command window. "
+              "This leaves AUTO labels and stopping conditions unchanged.");
+      DocButton(a, "auto doublezero");
+    }
   }
   if (p->periodic && p->label) {
     if (ButtonW("Show this orbit as the run", -DocWidth())) app_auto_orbit(a, u->selected);
@@ -556,7 +609,7 @@ static void selected_actions(App *a) {
             "or analyse it (XPPAUT's AUTO > File > Import orbit).");
     DocHover("auto orbit");
     DocButton(a, "auto orbit");
-    if (p->stable && !p->two_parameter) {
+    if (!strcmp(row->stability, "stable")) {
       if (ButtonW("Prepare for phase analysis", -DocWidth()))
         app_auto_prepare_cycle(a, u->selected, 400);
       Tooltip("Integrate one period on an even grid. The selected branch "

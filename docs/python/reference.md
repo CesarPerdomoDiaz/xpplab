@@ -55,7 +55,51 @@ The experimental native wheels also provide a byte-preserving editor. Open it as
 
 ::: xpplab.Ensemble
 
+::: xpplab.EnsembleEstimate
+
+::: xpplab.EnsembleError
+
 ::: xpplab.Sensitivity
+
+## Grid studies
+
+[Run, pause and reopen a study](simulation.md#reopen-a-grid-study) or use
+the same files with [MCP](../agents.md#explore-two-parameters).
+
+::: xpplab.studies.grid_measure
+
+::: xpplab.studies.run_grid
+
+::: xpplab.studies.read_grid
+
+::: xpplab.studies.GridProgress
+
+::: xpplab.studies.compare_cells
+
+::: xpplab.studies.CellComparison
+
+::: xpplab.studies.GridStudy
+
+## Attraction basins
+
+[Check physical attraction at two steps and two durations](analysis.md#finite-time-attraction-basins).
+
+::: xpplab.basins.run_basins
+
+::: xpplab.basins.read_basins
+
+::: xpplab.basins.BasinStudy
+
+## Parameter estimation
+
+[Bounded least squares and local conditioning](analysis.md#fitting-a-model-to-data)
+require SciPy for optimization.
+
+::: xpplab.identification.Observation
+
+::: xpplab.identification.estimate_parameters
+
+::: xpplab.identification.Estimate
 
 ## Equilibria
 

@@ -18,6 +18,7 @@ import pytest
 import xpplab as xs
 from xpplab.mcp import Session, ToolError
 from xpplab.mcp.diagnose import definition_line, diagnose
+from xpplab.studies import read_grid, run_grid
 
 ROOT = Path(__file__).resolve().parents[2]
 ODE = ROOT / "engine" / "xppaut" / "ode"
@@ -44,11 +45,11 @@ done
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "ensemble", "equilibria", "find_equilibria", "sweep", "continuation", "spectrum", "lyapunov",
-         "lyapunov_spectrum", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
-         "phase_model", "phase_locks", "fit", "bvp", "linearize",
+         "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
+         "phase_model", "phase_locks", "fit", "estimate_parameters", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
-         "plot_phase_plane", "plot_bifurcation", "plot_table",
-         "app_status", "app_command", "app_run"}
+         "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid", "grid_study",
+         "equilibrium_basins", "basin_study", "app_status", "app_command", "app_run"}
 
 
 @pytest.fixture
@@ -248,6 +249,121 @@ def test_equilibria_match_the_package(session):
     assert e["stable"] == eq.stable
 
 
+@pytest.mark.parametrize("meth,measure", [("euler", "min"), ("rungekutta", "max")])
+def test_sweep_grid_matches_model_and_replay(session, meth, measure):
+    options = {"total": 3, "dt": .03125, "meth": meth}
+    result = session.sweep_grid("lecar.ode", "IAPP", .2, .05, "v", -.2, -.1, "v",
+                                steps=3, steps2=2, transient=.5, values=options,
+                                parameter_set="hopf", measure=measure)
+    assert result["complete"] and result["runs"] == result["requested_runs"] == 6
+    assert result["shape"] == [2, 3] and not result["table"]["truncated"]
+    x, y = np.linspace(.2, .05, 3), np.linspace(-.2, -.1, 2)
+    with xs.load(ODE / "lecar.ode") as m:
+        m.apply_set("hopf")
+        m.set(**options)
+        expected = m.sweep_grid("iapp", x, "V", y,
+                                measure=lambda s: getattr(s["V"][s.t >= .5], measure)())
+    rows = np.column_stack((np.tile(x, 2), np.repeat(y, 3), expected.ravel()))
+    study = read_grid(result["study"])
+    assert study.source == (ODE / "lecar.ode").read_bytes()
+    assert study.record["settings"]["options"]["METH"] == meth
+    assert study.record["settings"]["parameter_set"] == "hopf"
+    np.testing.assert_array_equal(study.values, expected)
+    assert (study.status == "measured").all()
+    assert result["table"]["columns"] == ["iapp", "V", "V_" + measure]
+    np.testing.assert_array_equal(result["table"]["rows"], rows)
+    exported = np.loadtxt(result["csv"], delimiter=",", skiprows=1, usecols=(0, 1, 2))
+    np.testing.assert_array_equal(exported, rows)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        np.testing.assert_array_equal(replay["measurements"], expected)
+    finally:
+        replay["m"].close()
+    cached = session._entry("lecar.ode")[0].model
+    with xs.load(ODE / "lecar.ode") as clean:
+        for name in ("iapp", "V", "phi", "meth", "dt", "total"):
+            assert cached.get(name) == clean.get(name)
+
+
+def test_sweep_grid_preserves_only_completed_cells(session, tmp_path):
+    path = write(tmp_path, "range.ode", "par k=1\nx'=k\n@ total=2,dt=.125,bound=3\ndone\n")
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        result = session.sweep_grid(path, "k", 0, 1, "x", 0, 2, "X", steps=2, steps2=2)
+    assert not result["complete"] and result["runs"] == 3 and result["requested_runs"] == 4
+    assert result["table"]["rows"] == [[0, 0, 0], [1, 0, 2], [0, 2, 2]]
+    assert result["failed_trial"]["values"] == {"k": 1, "X": 2}
+    assert result["failed_trial"]["diagnostics"]["status"] == "bound"
+    study = read_grid(result["study"])
+    assert study.status.tolist() == [["measured", "measured"], ["measured", "failed"]]
+    assert np.isnan(study.values[-1, -1])
+    assert len(Path(result["csv"]).read_text().splitlines()) == 4
+    replay = {}
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        exec(result["python"], replay)
+    try:
+        assert replay["measurements"] == (0, 2, 2)
+        assert replay["failed_coordinates"] == result["failed_trial"]["values"]
+    finally:
+        replay["m"].close()
+    empty = session.sweep_grid(path, "k", 0, 1, "x", 0, 1, "X", transient=3, steps=2, steps2=2)
+    assert empty["runs"] == 0 and not empty["table"]["rows"]
+    assert "excludes all stored samples" in empty["failed_trial"]["message"]
+    assert read_grid(empty["study"]).status.tolist() == [["failed", "unrun"], ["unrun", "unrun"]]
+
+
+def test_period_grid_distinguishes_a_rest_state_and_replays(session, tmp_path):
+    oscillator = "par w=1\nx'=y\ny'=-w*w*x\ninit x=1,y=0\n@ total=32,dt=.01,meth=rungekutta\ndone\n"
+    result = session.sweep_grid(oscillator, "w", 1, 2, "X", 0, 1, "X",
+                                steps=2, steps2=2, measure="period")
+    json.dumps(result, allow_nan=False)
+    study = read_grid(result["study"])
+    assert result["complete"] and result["unresolved"] == 2
+    assert result["table"]["rows"][0][-1] is None
+    assert study.status.tolist() == [["unresolved"] * 2, ["measured"] * 2]
+    np.testing.assert_allclose(study.values[1], [2*np.pi, np.pi], atol=2e-5, rtol=0)
+    replay = {}
+    exec(result["python"], replay)
+    try:
+        np.testing.assert_array_equal(replay["measurements"], study.values)
+    finally:
+        replay["m"].close()
+    spans = run_grid(oscillator, ("w", 1, 2, 2), ("X", 0, 1, 2), "X",
+                     measure="peak_to_peak", workdir=tmp_path)
+    np.testing.assert_allclose(spans.values, [[0, 0], [2, 2]], atol=2e-4, rtol=0)
+
+
+@pytest.mark.parametrize("kwargs,message", [
+    ({"steps": 21, "steps2": 20}, "400"), ({"steps": 1}, "at least 2"),
+    ({"steps2": 2.5}, "integers"), ({"start": np.nan}, "finite"),
+    ({"stop2": np.inf}, "finite"), ({"transient": -1}, "nonnegative"),
+    ({"measure": "other"}, "measure"), ({"parameter2": "IAPP"}, "different"),
+    ({"parameter": "missing"}, "initial condition"), ({"variable": "missing"}, "output variable"),
+])
+def test_sweep_grid_rejects_bad_requests(session, kwargs, message):
+    args = dict(model="lecar.ode", parameter="iapp", start=0, stop=1, parameter2="gca",
+                start2=1, stop2=2, variable="V")
+    with pytest.raises(ToolError, match=message):
+        session.sweep_grid(**{**args, **kwargs})
+
+
+def test_sweep_grid(session):
+    pytest.importorskip("mcp")
+    from xpplab.mcp import create_server
+    server = create_server(session)
+    request = dict(model="lecar.ode", parameter="iapp", start=0, stop=.2, parameter2="gca",
+                   start2=.9, stop2=1, variable="cur", steps=8, steps2=4,
+                   values={"total": 1, "meth": "euler"})
+    result = json.loads(_text(asyncio.run(server.call_tool("sweep_grid", request))))
+    assert result["runs"] == 32 and result["table"]["truncated"]
+    assert len(result["table"]["rows"]) == 30
+    with xs.load(ODE / "lecar.ode") as m:
+        expected = m.sweep_grid("iapp", np.linspace(0, .2, 8), "gca", np.linspace(.9, 1, 4),
+                                measure=lambda s: s["CUR"].max(), **request["values"])
+    actual = np.loadtxt(result["csv"], delimiter=",", skiprows=1, usecols=2)
+    np.testing.assert_array_equal(actual, expected.ravel())
+
+
 def test_sweep(session):
     r = session.sweep("lecar.ode", "iapp", 0.0, 0.5, steps=6,
                       parameter_set="hopf", values={"total": 300},
@@ -416,6 +532,7 @@ def test_continuation_hopf_to_periodic(session):
     assert o["branch"]["kind"] == "periodic orbits"
     assert {p["type"] for p in o["special_points"]} >= {"LP"}
     assert o["ends"][-1]["reason"] == "reached nmax steps"
+    assert o["termination"] == "step_limit" and o["partial"] is False
     # The snippet repeats both steps with the package and gets the same.
     ns = {}
     exec(o["python"], ns)
@@ -799,7 +916,88 @@ def test_ensemble_via_sdk_matches_python_and_restarts_stream(session, tmp_path):
         scope["m"].close()
 
 
+def test_checked_ensemble_sdk_preserves_sample_uncertainty_and_replay(session, tmp_path):
+    pytest.importorskip("mcp")
+    from xpplab.mcp import create_server
+
+    source = ("par s=.2\nwiener w\nx'=-x+s*w\naux twice=2*x\n"
+              "init x=1\nset loud {s=.7}\n@ meth=euler,total=.3,dt=.1\ndone\n")
+    model = write(tmp_path, "three.ode", source)
+    server = create_server(session)
+
+    def estimate(seed):
+        options = dict(model=model, trials=13, checked=True, seed=seed,
+                       parameter_set="loud", values={"x": 2})
+        return json.loads(_text(asyncio.run(server.call_tool("ensemble", options))))
+
+    first = estimate(17)
+    assert first["checked"] and first["complete"] and first["variance"] == "sample"
+    assert first["trials"] == first["requested_trials"] == 13
+    assert first["last_diagnostics"]["status"] == "completed"
+    assert first["points"] == 4 and first["t"][-1] == pytest.approx(.3)
+    assert first["columns"] == ["T", "trials", "requested", "X_mean", "X_sample_var", "X_se",
+                                "TWICE_mean", "TWICE_sample_var", "TWICE_se"]
+    with xs.load(model) as m:
+        m.apply_set("loud")
+        expected = m.estimate_ensemble(13, seed=17, x=2).to_table()
+    data = np.loadtxt(first["csv"], delimiter=",", skiprows=1)
+    replay = {}
+    exec(first["python"], replay)
+    try:
+        for i, name in enumerate(expected.columns):
+            np.testing.assert_array_equal(data[:, i], expected[name])
+            np.testing.assert_array_equal(replay["table"][name], expected[name])
+    finally:
+        replay["m"].close()
+    original = Path(first["csv"]).read_bytes()
+    assert original != Path(estimate(18)["csv"]).read_bytes()
+    assert original == Path(estimate(17)["csv"]).read_bytes()
+
+
+def test_checked_ensemble_failure_has_separate_prefix_and_rejected_run(session):
+    src = "x'=ran(1)\n@ meth=discrete,total=1\ndone\n"
+    failed = session.ensemble(src, 200, seed=17, checked=True, values={"bound": .99})
+    assert not failed["complete"] and failed["csv"] is None
+    assert failed["requested_trials"] == 200 and failed["trials"] == 75
+    assert failed["failed_trial"] == 76 and failed["kind"] == "bound"
+    assert failed["diagnostics"]["status"] == "bound" and "biased" in failed["warnings"][0]
+    prefix = np.loadtxt(failed["partial_csv"], delimiter=",", skiprows=1)
+    np.testing.assert_array_equal(prefix[:, 1], 75)
+    np.testing.assert_array_equal(prefix[:, 2], 200)
+    rejected = np.loadtxt(failed["rejected_csv"], delimiter=",", skiprows=1)
+    np.testing.assert_array_equal(rejected, [0, 0])
+    replay = {}
+    exec(failed["python"], replay)
+    try:
+        assert replay["failure"].trial == 76 and not replay["prefix"].complete
+        np.testing.assert_array_equal(replay["prefix"].mean["X"], prefix[:, 3])
+        np.testing.assert_array_equal(replay["rejected"]["X"], [0])
+    finally:
+        replay["m"].close()
+    first = session.ensemble(src, 200, seed=17, checked=True, values={"bound": .01})
+    assert first["partial_csv"] is None and first["trials"] == 0
+    assert first["failed_trial"] == 1 and Path(first["rejected_csv"]).is_file()
+    complete = session.ensemble(src, 200, seed=17, checked=True)
+    assert complete["complete"] and Path(complete["csv"]).is_file()
+
+
+def test_native_ensemble_mcp_keeps_raw_variance_and_warnings(session):
+    source = "x'=0\ninit x=1000\n@ total=.25,dt=.125,bound=1e30\ndone\n"
+    with pytest.warns(RuntimeWarning, match="negative variances"):
+        result = session.ensemble(source, 30)
+    assert not result["checked"] and result["variance"] == "population"
+    assert any("negative variances" in note for note in result["warnings"])
+    data = np.loadtxt(result["csv"], delimiter=",", skiprows=1)
+    assert np.all(data[:, -1] < 0)
+
+
 def test_ensemble_rejects_bad_values_and_shadowed_seed(session):
+    with pytest.raises(ToolError, match="explicit integer seed"):
+        session.ensemble(CLOCK, 5, checked=True)
+    with pytest.raises(ToolError, match="checked"):
+        session.ensemble(CLOCK, 5, checked=1)
+    with pytest.raises(ToolError, match="SEED"):
+        session.ensemble("par seed=2\nx'=seed-x\ndone\n", 4, seed=3, checked=True)
     with pytest.raises(ToolError, match="trials"):
         session.ensemble(CLOCK, 1)
     with pytest.raises(ToolError, match="seed"):
@@ -895,6 +1093,15 @@ def test_server_calls_tools_in_process(tmp_path, monkeypatch):
         assert "The .ode file format" in list(text)[0].content
         ex = await server.read_resource("xpplab://examples/lecar.ode")
         assert "Morris-Lecar" in list(ex)[0].content
+        classic = await server.read_resource("xpplab://examples/classics/wilson_cowan.ode")
+        assert "Wilson-Cowan" in list(classic)[0].content
+        # FastMCP wraps the handler's ValueError in a template exception.
+        import traceback
+        with pytest.raises(Exception) as missing:
+            await server.read_resource("xpplab://examples/classics/nope.ode")
+        exc = missing.value
+        chain = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        assert "no classic example named 'nope.ode'" in chain
     asyncio.run(go())
 
 
@@ -925,6 +1132,35 @@ def test_stdio_round_trip(tmp_path):
                 out = json.loads(_text(r))
                 assert [p["type"] for p in out["special_points"]] == ["HB", "HB"]
                 assert Path(out["csv"]).parent == tmp_path / "out"
+                first = await client.call_tool("sweep_grid", {
+                    "model": "lecar.ode", "parameter": "iapp", "start": .2, "stop": 0.,
+                    "parameter2": "V", "start2": -.2, "stop2": -.1, "variable": "cur",
+                    "steps": 3, "steps2": 2, "max_trials": 2, "values": {"total": .5}})
+                part = json.loads(_text(first))
+                assert part["runs"] == 2 and part["stop"] == "budget"
+                resumed = await client.call_tool("grid_study", {
+                    "path": part["study"], "action": "resume", "workers": 2})
+                assert json.loads(_text(resumed))["execution"]["workers"] == 2
+                study = read_grid(json.loads(_text(resumed))["study"])
+                assert study.complete and study.completed == 6
+                np.testing.assert_array_equal(study.values, np.tile(np.array([.2, .1, 0.], dtype="f4"), (2, 1)))
+                basin = await client.call_tool("equilibrium_basins", {
+                    "model": "x'=-x\ny'=-y\n@ total=4,dt=.125\ndone\n",
+                    "axes": {"x": [-1, 1], "y": [-1, 1]}, "radii": {"x": .1, "y": .1},
+                    "dwell": 1, "starts": 1, "seed": 17, "max_stages": 1})
+                early = json.loads(_text(basin))
+                assert early["stop"] == "budget" and early["counts"]["pending"] == 4
+                done = await client.call_tool("basin_study", {"path": early["study"], "action": "resume"})
+                complete = json.loads(_text(done))
+                assert complete["complete"] and complete["counts"]["consistent"] == 4
+                r = await client.call_tool("ensemble", {
+                    "model": "x'=ran(1)\n@ meth=discrete,total=1\ndone\n",
+                    "trials": 4, "checked": True, "seed": 17, "values": {"bound": .9}})
+                prefix = json.loads(_text(r))
+                assert not prefix["complete"] and prefix["csv"] is None
+                assert prefix["failed_trial"] == 2 and prefix["trials"] == 1
+                assert Path(prefix["partial_csv"]).read_text().splitlines()[0] == "T,trials,requested,X_mean"
+                assert Path(prefix["rejected_csv"]).is_file()
                 r = await client.call_tool("simulate", {"model": "nope.ode"})
                 assert getattr(r, "is_error", None) or getattr(r, "isError", None)
                 assert "find_examples" in _text(r)

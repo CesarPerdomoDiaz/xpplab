@@ -13,7 +13,8 @@ ensemble N
 - **In the app:** Run > Analyse the run > **Ensemble of noisy runs** (XPPAUT's
   *Numerics > stocHastic > Compute*).
 - **In Python:** `ens = m.ensemble(400)`; `ens.mean`, `ens.variance` and
-  `ens.std` are runs.
+  `ens.std` are runs. For checked fixed-horizon sampling, use
+  `result = m.estimate_ensemble(400, seed=17)`.
 
 ## Description
 
@@ -100,9 +101,101 @@ Euler's method gives the increments of a Wiener process. Each run draws
 new numbers; the sequence starts from the same seed when the model is
 opened, so a session repeats exactly.
 
-**Single precision.** XPPAUT accumulates the sums in single precision, as
-in its batch mode; the mean and the variance are exact to about seven
-digits.
+**Single precision.** XPPAUT computes the population variance by
+subtracting the squared mean from the mean square in single precision.
+Cancellation can remove every meaningful digit. For example, 30 identical
+runs of $x'=0$ starting at 1000, 100000 and $10^{20}$ yielded raw
+variances −0.0625, 2048 and NaN respectively on a Windows release build.
+All three exact values are zero. `m.ensemble` preserves the raw results,
+warns on invalid moments and returns NaN for an invalid standard deviation.
+`ens.diagnostics` also flags small positive variances no larger than
+$n\epsilon_{32}$ times the squared mean. This screen can miss errors,
+including spurious zeros. A positive flag warrants a separate calculation.
+
+**Parameter changes.** A global event can change a parameter between
+runs of the native batch range. The engine reports differences at the
+end of the range. A parameter that changes and changes back can escape
+that check. Use `estimate_ensemble` to reset inputs after each run.
+
+### Fixed-horizon sampling uncertainty in Python
+
+Use `estimate_ensemble` with an explicit integer seed and engine API 32
+or later when you need the sampling uncertainty of the mean. Every run
+uses the model's parameter values and initial conditions from the start
+of the experiment. The random generator is initialized once and advances
+between trials. Explicitly reseeding discards the spare Box–Muller
+Gaussian from the earlier stream, even after an odd number of draws.
+Valid seeds run from 0 to 2147483646. Zero and one select the same
+stream. Invalid options raise an error at model load, on explicit
+assignment or when applying the named set. A model parameter or state named `seed` retains its ordinary
+meaning when set directly. Rename that input to use this estimator.
+
+```python
+import xpplab as xs
+
+source = "x'=-x+.25*w\nwiener w\ninit x=2\n@ meth=euler,total=1,dt=.0625\ndone"
+with xs.Model.from_text(source) as model:
+    result = model.estimate_ensemble(2048, seed=17)
+    print(result.mean["X"][-1], result.standard_error["X"][-1])
+    table = result.to_table()
+    table.to_csv("ou-sampling.csv")
+```
+
+Each output row gives the accepted and requested counts, the mean, the
+sample variance with denominator $n-1$, and the standard error
+$\sqrt{s^2/n}$. Welford's online updates use binary64 on XPPAUT's
+binary32 samples. This avoids subtracting two large nearly equal raw
+moments. It cannot recover digits already lost in storage. The standard
+error assumes independent trials and measures Monte Carlo sampling
+variability. It excludes time-stepping bias, uncertain model inputs and
+correlations between different output times.
+
+Only complete finite ordinary runs at the requested horizon, with
+identical strictly ordered output grids, enter the estimator. The
+solver must advance. Clock differences must agree within a binary64
+roundoff allowance capped at one eighth of the step. Choose a
+duration compatible with the method, step and output stride. Poincaré
+samples and terminal events need a statistic appropriate to the
+stopping rule. If one trial fails, inspect the stopped run separately.
+
+```python
+source = "x'=ran(1)\n@ meth=discrete,total=1\ndone"
+with xs.Model.from_text(source) as model:
+    try:
+        result = model.estimate_ensemble(200, seed=17, bound=.99)
+    except xs.EnsembleError as exc:
+        print(exc.trial, exc.kind)       # 76 bound
+        print(exc.partial.trials)        # 75
+        print(exc.partial.complete)      # False
+        print(exc.trajectory["X"])       # rejected run, initial value only
+```
+
+`partial` is `None` before the first accepted trial. A single accepted
+trial has a mean and no variance or standard error. A stopped prefix
+can be biased by the stopping condition. Report the reason and the trial
+counts, then correct the model or settings and rerun the full experiment.
+
+#### Separating sampling error from step error
+
+For the example above with $\sigma=0.25$ and time step $h$, the Euler
+recursion is $X_{j+1}=(1-h)X_j+\sigma\sqrt h Z_j$. At $t=1$ the mean
+is $2r^{1/h}$ and the variance is
+$\sigma^2h(1-r^{2/h})/(1-r^2)$ with $r=1-h$. Compare the sampled values
+with these finite-step expectations first. The exact continuous-time
+mean is $2/e\approx0.73576$.
+
+| Step | Mean | Euler mean | Standard error | Sample variance | Euler variance |
+|---|---|---|---|---|---|
+| 1/4 | 0.63560 | 0.63281 | 0.00399 | 0.03260 | 0.03214 |
+| 1/8 | 0.68642 | 0.68722 | 0.00387 | 0.03064 | 0.02940 |
+| 1/16 | 0.71099 | 0.71215 | 0.00371 | 0.02818 | 0.02817 |
+
+These results use 2,048 trials starting at seed 17 at each resolution.
+The finest mean still differs from the continuous-time limit by nearly
+seven sampling standard errors. Reducing the step addresses that bias.
+`python/tests/test_stochastic.py` checks each moment against its analytic
+Euler sampling uncertainty and compares the online estimates with a
+separate two-pass calculation.
 
 ## Tips
 
@@ -121,6 +214,8 @@ mean and the variance taken from them.
 | Message | Why | What to do |
 |---|---|---|
 | `an ensemble needs at least 2 runs` | `N` is less than 2. | Give 2 or more. |
+| `Ensemble accumulated ...` | The native range failed or produced different time grids. | Inspect the stopped trial and verify the bound, events and integration settings. |
+| `Ensemble trial ... failed` | A checked trial failed, stopped early or missed the requested end. | Inspect the error diagnostics, the rejected trajectory and the accepted count. |
 
 ## References
 

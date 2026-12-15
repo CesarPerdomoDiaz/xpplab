@@ -332,6 +332,49 @@ for eps in (0.08, 0.04, 0.02, 0.01):
 3. El pulso aparta la trayectoria del ciclo. El tren de disparos vuelve a él con un desplazamiento temporal que depende de la fase de llegada del pulso. La curva de respuesta de fase describe esa dependencia [DSN cap. 10].
 4. El pliegue izquierdo es un mínimo de la cúbica en $v=-1$. La intersección llega allí con $I=(-1+0.7)/0.8+1-1/3=0.2917$. En ese punto la traza aún es negativa. Se anula a $I=0.3313$, cuando $(v^*)^2$ ha disminuido hasta $1-\varepsilon b$.
 
+## Ampliación · Cómo generan un ritmo dos poblaciones
+
+La interacción de dos poblaciones puede producir un ritmo. En este
+[modelo de tipo Wilson y Cowan](https://pmc.ncbi.nlm.nih.gov/articles/PMC6682846/),
+las tasas adimensionales $u$ y $v$ representan la actividad excitadora e
+inhibidora. Al subir $u$ se activan los dos grupos. El aumento posterior
+de $v$ frena a ambos y permite que se repita el ciclo. Los coeficientes
+se han elegido para que puedas comprobar el cálculo a mano.
+
+1. [Simula las dos poblaciones](laboratorio.md?lesson=wilson-cowan).
+   Mantén `bias` en cero. Con `drive = 0.08`, descarga el CSV y examina
+   las últimas 50 unidades de tiempo. La tasa excitadora oscila entre 0,148 y 0,459
+   aproximadamente. Mide el intervalo entre dos cruces **ascendentes**
+   consecutivos de $u=0.25$. El periodo ronda las 7,41 unidades de tiempo.
+2. Cambia `drive` a `-0.08` y vuelve a simular. Las oscilaciones se
+   amortiguan y el punto final se acerca a $(0.22137,0.21694)$.
+   Fija el tiempo final en 100 y compara los puntos finales para pasos
+   de 0,03125 y 0,015625. Ambas simulaciones caben en el límite de 8000 pasos.
+   Una espiral amortiguada puede parecer periódica si la observas poco tiempo.
+3. Predice el periodo al comenzar la oscilación. Cada tasa tiende a una
+   función sigmoide $S(z)=1/(1+3e^{-z})$ de sus entradas ponderadas.
+   Con `drive` y `bias` nulos, ambas entradas se anulan en $u=v=1/4$.
+   La pendiente $S'(0)=3/16$ da las filas $(5/4,-3/2)$ y $(3/2,-5/4)$
+   del jacobiano. La traza es cero y el determinante vale $11/16$.
+   El periodo para amplitudes pequeñas es $8\pi/\sqrt{11}$, unas 7,58
+   unidades de tiempo. ¿Por qué difiere del que has medido? Has medido
+   una oscilación de amplitud finita a cierta distancia del punto de Hopf.
+
+[Descarga el modelo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
+[Descarga el modelo de escritorio con ajustes de AUTO](../../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
+[Reproduce la figura en un cuaderno](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }
+
+Los dos modelos usan la misma función de respuesta. El archivo para el
+navegador la escribe dentro de cada ecuación y guarda 6401 muestras
+desde 0 hasta 200 a intervalos de 0,03125. Ábrelo como modelo local y
+pulsa **Aplicar ajustes del archivo** para repetir el primer experimento.
+El archivo de escritorio llega a 120 con 12 000 pasos de 0,01. Esa cifra
+supera el límite del navegador.
+
+En la aplicación de escritorio, inicia la rama de equilibrios con
+`drive = -0.08` y aumenta este parámetro en [AUTO](../../manual/auto.md).
+Compara la primera etiqueta HB con tu predicción.
+
 ## Para continuar
 
 El [tutorial de Morris y Lecar](../../manual/neuron-tutorial.md) estudia un modelo

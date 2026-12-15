@@ -22,6 +22,11 @@ class DelaySpectrum:
     NaN. `polished` records successful bordered Newton iterations.
     `positive_candidates` includes distinct retained candidates with real
     part above 1e-9, including candidates outside the requested output.
+    This count includes unverified roots. Inspect `resolution` and
+    `real_part_sign` before using any candidate. `derivative_ratio`
+    measures the relative slope in the left and right singular directions.
+    `error_estimate` is a first-order residual correction with a floating
+    point floor. It is not a rigorous bound.
 
     Examples:
         >>> result = xs.delay_spectrum([[0]], [1], [[[-1]]], count=2)
@@ -40,6 +45,45 @@ class DelaySpectrum:
     mesh: int
     coarse_mesh: int | None
     positive_candidates: int
+    derivative_ratio: np.ndarray
+    error_estimate: np.ndarray
+    resolution: np.ndarray
+
+    @property
+    def resolved(self) -> np.ndarray:
+        """Which returned roots pass the residual, conditioning and applicable mesh checks.
+
+        Examples:
+            >>> r = xs.delay_spectrum([[0]], [1], [[[-1]]], count=2)
+            >>> r.resolved.tolist()
+            [True, True]
+
+        See also:
+            [real_part_sign][xpplab.DelaySpectrum.real_part_sign].
+        """
+        return self.resolution == "resolved"
+
+    @property
+    def real_part_sign(self) -> np.ndarray:
+        """Report a sign only outside the error, mesh and 1e-9 real-part margins.
+
+        These checks concern individual returned candidates. A finite list
+        of negative roots cannot establish stability of a delay equation.
+
+        Examples:
+            >>> r = xs.delay_spectrum([[0]], [1], [[[-np.pi/2]]], count=2)
+            >>> r.real_part_sign.tolist()
+            ['uncertain', 'uncertain']
+
+        See also:
+            [resolved][xpplab.DelaySpectrum.resolved].
+        """
+        margin = np.maximum(1e-9, self.error_estimate)
+        margin = np.fmax(margin, self.mesh_change)
+        result = np.full(len(self.roots), "uncertain", dtype="U9")
+        result[self.resolved & (self.roots.real > margin)] = "positive"
+        result[self.resolved & (self.roots.real < -margin)] = "negative"
+        return result
 
 
 def _solve(engine, matrices, lags, mesh, count):
@@ -55,11 +99,15 @@ def _solve(engine, matrices, lags, mesh, count):
     return pairs[:, 0]+1j*pairs[:, 1], flags[:found.value].astype(bool), positive.value
 
 
-def _diagnostics(matrices, lags, roots):
+def _diagnostics(matrices, lags, roots, polished):
     n = matrices.shape[1]
+    eps = np.finfo(float).eps
     norms = np.linalg.norm(matrices, ord=2, axis=(1, 2))
     vectors = np.full((len(roots), n), np.nan+0j)
     residuals = np.full(len(roots), np.inf)
+    ratio = np.full(len(roots), np.nan)
+    error = np.full(len(roots), np.inf)
+    quality = np.full(len(roots), "unmeasured", dtype="U24")
     identity = np.eye(n)
     for j, root in enumerate(roots):
         # A common positive factor leaves the normalized residual and
@@ -68,18 +116,42 @@ def _diagnostics(matrices, lags, roots):
             arguments = -root*np.r_[0., lags]
         if not np.all(np.isfinite(arguments)):
             continue
-        weights = np.exp(arguments-np.max(arguments.real))
-        delta = (root*weights[0])*identity - np.sum(weights[:, None, None]*matrices, axis=0)
-        scale = abs(root*weights[0])+np.sum(abs(weights)*norms)
+        with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+            weights = np.exp(arguments-np.max(arguments.real))
+            delta = root * weights[0] * identity - np.sum(weights[:, None, None] * matrices, axis=0)
+            scale = abs(root * weights[0]) + np.sum(abs(weights) * norms)
+            # Scale the analytic derivative by the same frozen factor.
+            # Differentiating the scaling would change the correction.
+            delayed = weights[1:] * lags
+            derivative = weights[0] * identity + np.sum(delayed[:, None, None] * matrices[1:], axis=0)
+            derivative_bound = abs(weights[0]) + np.sum(abs(delayed) * norms[1:])
         if not np.all(np.isfinite(delta)) or not np.isfinite(scale):
             continue
         try:
-            _, singular, vh = np.linalg.svd(delta)
+            u, singular, vh = np.linalg.svd(delta)
         except np.linalg.LinAlgError:
             continue
         vectors[j] = vh[-1].conj()
         residuals[j] = singular[-1]/scale if scale else 0
-    return vectors, residuals
+        if not np.all(np.isfinite(derivative)) or not np.isfinite(derivative_bound):
+            continue
+        slope = abs(np.vdot(u[:, -1], derivative @ vectors[j]))
+        if not np.isfinite(slope):
+            continue
+        ratio[j] = slope / derivative_bound if derivative_bound else 0
+        if slope > 0:
+            with np.errstate(over="ignore"):
+                error[j] = max(singular[-1], eps * scale) / slope
+        if len(lags) and not polished[j]:
+            quality[j] = "unpolished"
+        elif not np.isfinite(residuals[j]) or residuals[j] > 1e-8:
+            quality[j] = "large_residual"
+        elif (ratio[j] <= np.sqrt(eps) or (n > 1 and singular[-2] <= np.sqrt(eps) * scale)
+              or not np.isfinite(error[j])):
+            quality[j] = "ill_conditioned"
+        else:
+            quality[j] = "resolved"
+    return vectors, residuals, ratio, error, quality
 
 
 def delay_spectrum(instantaneous, lags, delayed, *, count=6, mesh=None) -> DelaySpectrum:
@@ -136,11 +208,24 @@ def delay_spectrum(instantaneous, lags, delayed, *, count=6, mesh=None) -> Delay
     try:
         roots, polished, positive = _solve(engine, matrices, lags, mesh, count)
         change = np.full(len(roots), np.nan)
+        vectors, residuals, ratio, error, quality = _diagnostics(matrices, lags, roots, polished)
         if coarse_mesh is not None:
-            coarse, _, _ = _solve(engine, matrices, lags, coarse_mesh, count)
+            # Include a spare conjugate pair. Truncating a near-tie at the
+            # output count should not turn its conjugate into a mesh error.
+            coarse, flags, _ = _solve(engine, matrices, lags, coarse_mesh, min(256, count + 2))
             if len(coarse):
-                change = np.min(abs(roots[:, None]-coarse), axis=1)
+                coarse_quality = _diagnostics(matrices, lags, coarse, flags)[-1]
+                distances = abs(roots[:, None] - coarse)
+                nearest = np.argmin(distances, axis=1)
+                change = distances[np.arange(len(roots)), nearest]
+                quality[(quality == "resolved") & (coarse_quality[nearest] != "resolved")] = "coarse_unresolved"
+                mismatch = change > 1e-7 * (1 + abs(roots))
+                quality[(quality == "resolved") & mismatch] = "mesh_difference"
+            else:
+                quality[quality == "resolved"] = "coarse_unresolved"
+        elif len(lags):
+            quality[quality == "resolved"] = "no_coarse_mesh"
     finally:
         engine.close()
-    vectors, residuals = _diagnostics(matrices, lags, roots)
-    return DelaySpectrum(roots, vectors, residuals, polished, change, mesh, coarse_mesh, positive)
+    return DelaySpectrum(roots, vectors, residuals, polished, change, mesh, coarse_mesh, positive,
+                         ratio, error, quality)

@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import venv
 from pathlib import Path
 
 app_exe = str(Path(sys.argv[1]).resolve())
@@ -90,10 +91,17 @@ with tempfile.TemporaryDirectory() as t:
     sha = make_archive(tmp / "python.tar.gz")
 
     # A Python without NumPy: the console says so and offers XPP Lab's.
-    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(tmp / "bare")],
-                   check=True, capture_output=True)
-    bare = next(p for p in [tmp / "bare" / "Scripts" / "python.exe",
-                            tmp / "bare" / "bin" / "python"] if p.exists())
+    class BareEnvironment(venv.EnvBuilder):
+        def post_setup(self, context):
+            # CPython and MSYS2 put the executable in different directories
+            # and can choose different basenames. Use the actual venv path.
+            self.python = Path(context.env_exec_cmd)
+
+    builder = BareEnvironment(with_pip=False)
+    builder.create(tmp / "bare")
+    bare = builder.python
+    if not bare.is_file():
+        raise FileNotFoundError(f"missing test interpreter at {bare}")
     text = run_app(tmp, sha, ["py"], 600, python=bare)
     check("it needs a Python 3 with NumPy" in text and "python fetch      download" in text,
           "a Python without NumPy brings the offer of XPP Lab's")

@@ -18,6 +18,7 @@
 
 #include "xppe.h"
 #include "xppe_internal.h"
+#include "xppe_auto_rules.h"
 #include "xpps_embed_internal.h"
 #include "auto_scope.h"
 #include "hopf_projection.h"
@@ -94,6 +95,15 @@ int xppe_auto_get(const char *name, double *value) {
   return XPPE_OK;
 }
 
+static int check_auto_value(const auto_option *o, double value) {
+  const char *why = xppe_auto_setting_issue(o->name, value, o->i != NULL);
+  if (!why) return XPPE_OK;
+  char problem[128];
+  snprintf(problem, sizeof problem, "AUTO %s %s", o->name, why);
+  xppe_set_error("%s", problem);
+  return XPPE_ERR_RANGE;
+}
+
 int xppe_auto_set(const char *name, double value) {
   const auto_option *o;
   int rc;
@@ -102,6 +112,7 @@ int xppe_auto_set(const char *name, double value) {
     xppe_set_error("unknown AUTO setting %s", name);
     return XPPE_ERR_NAME;
   }
+  if ((rc = check_auto_value(o, value)) != XPPE_OK) return rc;
   if (o->d)
     *o->d = value;
   else
@@ -205,8 +216,23 @@ static void pop_workdir(void) {
 
 /* ---- Running ------------------------------------------------------------ */
 
+extern const char *xpplab_auto_stop;
+extern const char *xpplab_auto_row_stop;
+extern int xpplab_auto_partial;
+
+const char *xppe_auto_termination(void) {
+  return xpplab_auto_stop ? xpplab_auto_stop : "not_run";
+}
+
+static void clear_termination(void) {
+  xpplab_auto_stop = NULL;
+  xpplab_auto_row_stop = NULL;
+  xpplab_auto_partial = 0;
+}
+
 int xppe_auto_reset(void) {
   int rc;
+  clear_termination();
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   xppe_begin_call();
   push_workdir();
@@ -242,7 +268,14 @@ static void restore_parameters(const double *before) {
 int xppe_auto_run_form(const char *choice, const char *form) {
   int rc, before, i;
   double *saved;
+  clear_termination();
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  /* A model option or saved diagram may have bypassed xppe_auto_set. */
+  for (i = 0; i < N_AUTO_OPTIONS; i++) {
+    const auto_option *o = &auto_options[i];
+    rc = check_auto_value(o, o->d ? *o->d : (double)*o->i);
+    if (rc != XPPE_OK) return rc;
+  }
   xppe_begin_call();
   xpps_answers_clear();
   if (choice && choice[0]) xpps_answers_push(choice);
@@ -265,7 +298,7 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   saved = calloc(MAXPAR, sizeof *saved);
   for (i = 0; saved && i < NUPAR && i < MAXPAR; i++) get_val(upar_names[i], &saved[i]);
   push_workdir();
-  XPPE_GUARD_BEGIN((pop_workdir(), free(saved)));
+  XPPE_GUARD_BEGIN((pop_workdir(), free(saved), xpplab_auto_stop = "numerical_failure"));
   auto_run();
   XPPE_GUARD_END;
   {
@@ -280,9 +313,11 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   xpps_answers_clear();
   xppe_end_call();
   if (xppe_auto_count() == before) {
+    if (!xpplab_auto_stop) xpplab_auto_stop = "no_points";
     xppe_set_error("AUTO computed no points; see the log", NULL);
     return XPPE_ERR_NUMERIC;
   }
+  if (!xpplab_auto_stop) xpplab_auto_stop = "unknown";
   return XPPE_OK;
 }
 
@@ -298,6 +333,24 @@ static DIAGRAM *nth_point(int i) {
     i--;
   }
   return d;
+}
+
+const char *xppe_auto_point_termination(int i) {
+  const DIAGRAM *d = nth_point(i);
+  if (!d) return NULL;
+  return d->termination ? d->termination : "";
+}
+
+static const char *point_stability(const DIAGRAM *d) {
+  if (!d) return NULL;
+  if (d->itp % 10 == -9 || d->flag2 || NODE <= 0) return "unknown";
+  for (int j = 0; j < NODE; ++j)
+    if (!isfinite(d->evr[j]) || !isfinite(d->evi[j])) return "unknown";
+  return d->ntot < 0 ? "stable" : "unstable";
+}
+
+const char *xppe_auto_point_stability(int i) {
+  return point_stability(nth_point(i));
 }
 
 int xppe_auto_count(void) {
@@ -456,6 +509,7 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
   }
   switch (what) {
   case XPPE_AUTO_HOPF: return planar_hopf_data(d, out, n);
+  case XPPE_AUTO_DOUBLE_ZERO: return xpps_refine_double_zero(d, out, n);
   case XPPE_AUTO_U0: src = d->u0; break;
   case XPPE_AUTO_UMAX: src = d->uhi; break;
   case XPPE_AUTO_UMIN: src = d->ulo; break;
@@ -551,12 +605,20 @@ void create_auto_file_name(void);
    its readers (findlb(), newlab()) stop at the first line that is not a
    record, so it still reads the file. */
 #define MODEL_RECORD "# XPP Lab model:"
+#define STOP_RECORD "# XPP Lab stop:"
 extern char uvar_names[MAXODE][12];
 extern char this_auto_file[];
 
 static void write_model_record(FILE *fp) {
   int i;
-  fprintf(fp, "\n%s variables", MODEL_RECORD);
+  /* The restart reader stops at a comment. Keep the existing model
+     record last so earlier versions still check the model identity. */
+  fputc('\n', fp);
+  for (const DIAGRAM *d = bifd; d; d = d->next)
+    if (d->termination)
+      fprintf(fp, STOP_RECORD " %d %d %d %d %d %s\n", d->index, d->ibr,
+              d->ntot, d->itp, d->lab, d->termination);
+  fprintf(fp, "%s variables", MODEL_RECORD);
   for (i = 0; i < NODE; i++) fprintf(fp, " %s", uvar_names[i]);
   fprintf(fp, "; parameters");
   for (i = 0; i < NAutoPar; i++)
@@ -612,10 +674,37 @@ static int model_record_matches(FILE *fp, char *why, size_t len) {
   return 0;
 }
 
-/* The model record is not restart data: keep the .s file as AUTO wrote it. */
+/* Match an ordered, optional annotation by complete row identity. Never put
+   a file-supplied string or an inferred reason in the API. */
+static void restore_stop(DIAGRAM **next, const char *line) {
+  static const char *const codes[] = {
+    "parameter_min", "parameter_max", "norm_min", "norm_max",
+    "step_limit", "user_target", "cancelled", "corrector_failure"
+  };
+  char code[32], extra;
+  int index, branch, point, type, label;
+  if (sscanf(line, STOP_RECORD " %9d %9d %9d %9d %9d %31s %c",
+             &index, &branch, &point, &type, &label, code, &extra) != 6)
+    return;
+  DIAGRAM *d = *next;
+  while (d && d->index < index) d = d->next;
+  if (!d || d->index != index || d->ibr != branch || d->ntot != point ||
+      d->itp != type || d->lab != label || !label ||
+      type % 10 != (strcmp(code, "corrector_failure") == 0 ? -9 : 9))
+    return;
+  for (size_t j = 0; j < sizeof codes / sizeof codes[0]; ++j)
+    if (strcmp(code, codes[j]) == 0) {
+      d->termination = codes[j];
+      *next = d->next;
+      return;
+    }
+}
+
+/* The model and stop records are not restart data. */
 static void strip_model_record(void) {
   char path[1100], tmp[1110], line[4096];
   FILE *in, *out;
+  DIAGRAM *next = bifd;
   snprintf(path, sizeof path, "%s.s", this_auto_file);
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
   if ((in = fopen(path, "r")) == NULL) return;
@@ -623,8 +712,10 @@ static void strip_model_record(void) {
     fclose(in);
     return;
   }
-  while (fgets(line, sizeof line, in))
-    if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD)) != 0) fputs(line, out);
+  while (fgets(line, sizeof line, in)) {
+    if (!strncmp(line, STOP_RECORD, strlen(STOP_RECORD))) restore_stop(&next, line);
+    else if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD))) fputs(line, out);
+  }
   fclose(in);
   fclose(out);
   remove(path);
@@ -686,6 +777,7 @@ int xppe_auto_load(const char *path) {
   }
   xppe_begin_call();
   push_workdir();
+  clear_termination();
   XPPE_GUARD_BEGIN((pop_workdir(), fclose(fp)));
   create_auto_file_name();
   if (NBifs > 1) yes_reset_auto();
@@ -752,7 +844,8 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     xppe_set_error("no point with that label", NULL);
     return XPPE_ERR_NAME;
   }
-  if (d->ibr >= 0 || d->ntot >= 0 || d->flag2 || !isfinite(d->per) || d->per <= 0) {
+  if (d->ibr >= 0 || strcmp(point_stability(d), "stable") != 0 ||
+      !isfinite(d->per) || d->per <= 0) {
     xppe_set_error("choose a stable labelled orbit on a one-parameter branch", NULL);
     return XPPE_ERR_STATE;
   }

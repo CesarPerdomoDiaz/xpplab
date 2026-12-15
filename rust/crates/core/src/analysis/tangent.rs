@@ -6,6 +6,10 @@ pub(super) struct Work<'a> {
     cancel: &'a AtomicBool,
     remaining: u64,
     pub evaluations: usize,
+    /// Simultaneous endpoint and midpoint derivative buffers for Lobatto.
+    /// Variational shooting reuses the first one for every RK4 stage.
+    pub(super) jacobians: [super::dual::Jacobian; 3],
+    evaluator: Option<Box<crate::RhsWorkspace>>,
 }
 impl<'a> Work<'a> {
     pub fn new(cancel: &'a AtomicBool) -> Self {
@@ -13,6 +17,8 @@ impl<'a> Work<'a> {
             cancel,
             remaining: MAX_INSTRUCTIONS,
             evaluations: 0,
+            jacobians: Default::default(),
+            evaluator: None,
         }
     }
     pub fn check(&self) -> Result<(), Error> {
@@ -23,6 +29,21 @@ impl<'a> Work<'a> {
             return Err(Error::new("variational analysis work budget exceeded"));
         }
         Ok(())
+    }
+    /// The caller charges the whole interval or stage, including any
+    /// derivatives. Keep scalar scratch private to this variational solve.
+    pub(super) fn autonomous_rhs(
+        &mut self,
+        exp: &Experiment,
+        state: &[f64],
+        out: &mut [f64],
+    ) -> Result<(), Error> {
+        let workspace = self.evaluator.get_or_insert_with(Default::default);
+        exp.rhs_with_workspace(0., state, out, workspace)
+    }
+    /// Cost of all charged field operations, including directional derivatives.
+    pub fn units(&self) -> u64 {
+        MAX_INSTRUCTIONS - self.remaining
     }
     pub fn charge(&mut self, exp: &Experiment, cost: usize) -> Result<(), Error> {
         self.check()?;

@@ -39,20 +39,30 @@ impl Dual {
     }
 }
 struct Context<'a> {
-    exp: &'a Experiment,
+    model: &'a Model,
+    parameters: &'a [f64],
+    algebraic: &'a [f64],
+    algebraic_axis: Option<usize>,
     state: &'a [f64],
     time: f64,
     direction: &'a [f64],
-    fixed: Vec<Dual>,
+    fixed: &'a mut Vec<Dual>,
 }
 impl Context<'_> {
-    fn evaluate(&self, code: &[Op], args: &[Dual]) -> Result<Dual, Error> {
-        let mut stack: Vec<Dual> = Vec::with_capacity(code.len());
+    // Arguments remain below the callee's frame on the same value stack.
+    // Store their offset so stack growth cannot invalidate the caller.
+    fn evaluate(&self, code: &[Op], args: usize, stack: &mut Vec<Dual>) -> Result<Dual, Error> {
+        let frame = stack.len();
         for &op in code {
             let result = match op {
                 Op::Time => Dual::constant(self.time),
                 Op::Literal(v) => Dual::constant(v),
-                Op::Parameter(i) => Dual::constant(self.exp.parameter_values()[i]),
+                Op::Parameter(i) => Dual::constant(self.parameters[i]),
+                Op::Algebraic(i) => Dual {
+                    value: self.algebraic[i],
+                    derivative: f64::from(self.algebraic_axis == Some(i)),
+                    variable: self.algebraic_axis == Some(i),
+                },
                 Op::State(i) => Dual {
                     value: self.state[i],
                     derivative: self.direction[i],
@@ -62,10 +72,10 @@ impl Context<'_> {
                     .fixed
                     .get(i)
                     .ok_or_else(|| Error::new("unresolved fixed dependency"))?,
-                Op::Argument(i) => args[i],
+                Op::Argument(i) => stack[args + i],
                 Op::Call(i, argc) => {
                     let first = stack.len() - argc;
-                    let result = self.evaluate(&self.exp.model().functions[i], &stack[first..])?;
+                    let result = self.evaluate(&self.model.functions[i], first, stack)?;
                     stack.truncate(first);
                     result
                 }
@@ -120,37 +130,86 @@ impl Context<'_> {
             }
             stack.push(result);
         }
-        Ok(stack[0])
+        debug_assert_eq!(stack.len(), frame + 1);
+        Ok(stack.pop().expect("compiled expression produces one value"))
     }
 }
 
 /// Compute a local state Jacobian for up to eight smooth states. Each column
 /// receives a unit perturbation in derivative space, with no numerical step size.
 pub fn jacobian(exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<Vec<f64>>, Error> {
-    let model = exp.model();
-    let n = state.len();
-    if !(1..=8).contains(&n)
-        || n != model.states().len()
-        || model.dynamics() != Dynamics::Ordinary
-        || !time.is_finite()
-        || state.iter().any(|v| !v.is_finite())
-    {
-        return Err(Error::new(
-            "AD requires a finite ordinary model state of dimension 1 through 8",
-        ));
+    bounded_jacobian(exp, time, state, 8)
+}
+
+pub(super) fn bounded_jacobian(
+    exp: &Experiment,
+    time: f64,
+    state: &[f64],
+    limit: usize,
+) -> Result<Vec<Vec<f64>>, Error> {
+    let mut jac = Jacobian::default();
+    jac.fill(exp, time, state, limit)?;
+    Ok(jac.matrix)
+}
+
+/// Reuse allocation across columns, stages and Newton iterations. Every
+/// evaluation resets its direction and recomputes all numerical values.
+#[derive(Default)]
+pub(super) struct Jacobian {
+    scratch: Scratch,
+    matrix: Vec<Vec<f64>>,
+    direction: Vec<f64>,
+    product: Vec<f64>,
+}
+
+impl Jacobian {
+    pub(super) fn evaluate(
+        &mut self,
+        exp: &Experiment,
+        time: f64,
+        state: &[f64],
+    ) -> Result<&[Vec<f64>], Error> {
+        self.fill(exp, time, state, 8)?;
+        Ok(&self.matrix)
     }
-    let mut jac = vec![vec![0.; n]; n];
-    let mut direction = vec![0.; n];
-    let mut product = vec![0.; n];
-    for column in 0..n {
-        direction[column] = 1.;
-        jacobian_vector(exp, time, state, &direction, &mut product)?;
-        for (row, value) in jac.iter_mut().zip(&product) {
-            row[column] = *value;
+
+    fn fill(
+        &mut self,
+        exp: &Experiment,
+        time: f64,
+        state: &[f64],
+        limit: usize,
+    ) -> Result<(), Error> {
+        let model = exp.model();
+        let n = state.len();
+        if !(1..=limit).contains(&n)
+            || n != model.states().len()
+            || model.dynamics() != Dynamics::Ordinary
+            || !time.is_finite()
+            || state.iter().any(|v| !v.is_finite())
+        {
+            return Err(Error::new(format!(
+                "AD requires a finite ordinary model state of dimension 1 through {limit}"
+            )));
         }
-        direction[column] = 0.;
+        if self.matrix.len() != n {
+            self.matrix = vec![vec![0.; n]; n];
+            self.direction.resize(n, 0.);
+            self.product.resize(n, 0.);
+        }
+        // A previous solve may have stopped on a domain error mid-column.
+        self.direction.fill(0.);
+        for column in 0..n {
+            self.direction[column] = 1.;
+            self.scratch
+                .apply(exp, time, state, &self.direction, &mut self.product)?;
+            for (row, value) in self.matrix.iter_mut().zip(&self.product) {
+                row[column] = *value;
+            }
+            self.direction[column] = 0.;
+        }
+        Ok(())
     }
-    Ok(jac)
 }
 
 /// Apply the smooth state Jacobian in a single forward pass. Variables,
@@ -163,36 +222,59 @@ pub fn jacobian_vector(
     direction: &[f64],
     out: &mut [f64],
 ) -> Result<(), Error> {
-    let model = exp.model();
-    let n = model.states().len();
-    if model.dynamics() != Dynamics::Ordinary
-        || !(1..=512).contains(&n)
-        || state.len() != n
-        || direction.len() != n
-        || out.len() != n
-        || !time.is_finite()
-        || state.iter().chain(direction).any(|x| !x.is_finite())
-    {
-        return Err(Error::new("Jacobian product requires finite ordinary states and a matching direction of dimension 1 through 512"));
+    Scratch::default().apply(exp, time, state, direction, out)
+}
+
+#[derive(Default)]
+struct Scratch {
+    stack: Vec<Dual>,
+    fixed: Vec<Dual>,
+}
+impl Scratch {
+    fn apply(
+        &mut self,
+        exp: &Experiment,
+        time: f64,
+        state: &[f64],
+        direction: &[f64],
+        out: &mut [f64],
+    ) -> Result<(), Error> {
+        let model = exp.model();
+        let n = model.states().len();
+        if model.dynamics() != Dynamics::Ordinary
+            || !(1..=512).contains(&n)
+            || state.len() != n
+            || direction.len() != n
+            || out.len() != n
+            || !time.is_finite()
+            || state.iter().chain(direction).any(|x| !x.is_finite())
+        {
+            return Err(Error::new("Jacobian product requires finite ordinary states and a matching direction of dimension 1 through 512"));
+        }
+        self.stack.clear();
+        self.fixed.clear();
+        let ctx = Context {
+            model,
+            parameters: exp.parameter_values(),
+            algebraic: &[],
+            algebraic_axis: None,
+            state,
+            time,
+            direction,
+            fixed: &mut self.fixed,
+        };
+        for code in &model.fixed {
+            let val = ctx.evaluate(code, 0, &mut self.stack)?;
+            ctx.fixed.push(val);
+        }
+        for (row, code) in model.equations.iter().enumerate() {
+            out[row] = ctx
+                .evaluate(code, 0, &mut self.stack)
+                .map_err(|e| Error::new(format!("{} in '{}' at t={time}", e, model.states()[row])))?
+                .derivative;
+        }
+        Ok(())
     }
-    let mut ctx = Context {
-        exp,
-        state,
-        time,
-        direction,
-        fixed: Vec::with_capacity(model.fixed.len()),
-    };
-    for code in &model.fixed {
-        let val = ctx.evaluate(code, &[])?;
-        ctx.fixed.push(val);
-    }
-    for (row, code) in model.equations.iter().enumerate() {
-        out[row] = ctx
-            .evaluate(code, &[])
-            .map_err(|e| Error::new(format!("{} in '{}' at t={time}", e, model.states()[row])))?
-            .derivative;
-    }
-    Ok(())
 }
 
 /// Conservative, state-independent Jacobian structure, one sorted column list
@@ -240,4 +322,73 @@ pub fn jacobian_structure(model: &Model) -> Result<Vec<Vec<usize>>, Error> {
                 .collect())
         })
         .collect()
+}
+
+/// Local algebraic constraint Jacobian shares the ordinary smooth dual rules.
+pub(crate) fn algebraic_jacobian(
+    model: &Model,
+    state: &[f64],
+    parameters: &[f64],
+    time: f64,
+    algebraic: &[f64],
+    constraints: &[Vec<Op>],
+) -> Result<Vec<Vec<f64>>, Error> {
+    let n = algebraic.len();
+    let mut matrix = vec![vec![0.; n]; n];
+    let direction = [0.; 16];
+    let mut fixed = Vec::with_capacity(model.fixed.len());
+    let mut stack = Vec::new();
+    for column in 0..n {
+        fixed.clear();
+        let ctx = Context {
+            model,
+            parameters,
+            algebraic,
+            algebraic_axis: Some(column),
+            state,
+            time,
+            direction: &direction[..state.len()],
+            fixed: &mut fixed,
+        };
+        for code in &model.fixed {
+            let value = ctx.evaluate(code, 0, &mut stack)?;
+            ctx.fixed.push(value);
+        }
+        for (row, code) in matrix.iter_mut().zip(constraints) {
+            row[column] = ctx.evaluate(code, 0, &mut stack)?.derivative;
+        }
+    }
+    Ok(matrix)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn experiment(source: &str) -> Experiment {
+        Experiment::new(Arc::new(Model::parse(source).unwrap()))
+    }
+
+    #[test]
+    fn repeated_columns_survive_nested_calls_a_failed_direction_and_dimension_changes() {
+        let mut jac = Jacobian::default();
+        let mut model=experiment("par a=2\nf(u,v)=u*u+v\nh(u,v)=f(u,v)*f(v,u)+u\nq=a*(x+y)\nx'=h(x,y)\ny'=q+h(y,x)\ndone");
+        let power = experiment("x'=x^y\ny'=x+y\ndone");
+        let scalar = experiment("z'=z*z\ndone");
+        for (x, y, a) in [(2., -3., 2.), (-1., 4., 0.5), (0., -2., -1.)] {
+            model.set_parameter("a", a).unwrap();
+            let p = x * x + y;
+            let r = y * y + x;
+            let dx = 2. * x * r + p;
+            let dy = r + 2. * y * p;
+            let exact = vec![vec![dx + 1., dy], vec![dx + a, dy + a + 1.]];
+            assert_eq!(jac.evaluate(&model, 0., &[x, y]).unwrap(), exact);
+            // Column one is valid. Column two tries to vary the exponent
+            // of a negative base and leaves stack and direction work in use.
+            assert!(jac.evaluate(&power, 0., &[-1., 2.]).is_err());
+            assert_eq!(jac.evaluate(&model, 0., &[x, y]).unwrap(), exact);
+            assert_eq!(jac.evaluate(&scalar, 0., &[3.]).unwrap(), [vec![6.]]);
+        }
+    }
 }

@@ -10,9 +10,30 @@ The [development handover](docs/development/handover.md) identifies the
 published release, the qualified development source and its test results.
 The [project vision](docs/vision.md) describes the longer-term goals.
 
-The experimental Rust route has its own [measured feature-parity matrix and migration priorities](rust/cycle-ii.md). C remains the reference and the default for the maintained application.
+## Scientific integration for 0.4.0 and later, 15 December 2026
 
-The [Rust Edition Cycle IV handover](rust/cycle-iv.md) records native scientific comparisons, retained C dependencies and experimental distribution.
+The [development log and acceptance matrix](docs/development/scientific-integration.md)
+track the next cycle from #357. The first priorities are per-branch
+AUTO diagnostics, interrupted studies, reusable orbit checkpoints and a
+bilingual continuation lab. Each needs an independent numerical check or
+a full interface replay. Preserve the C default and stock XPPAUT results.
+
+## Integration baseline, 13 December 2026
+
+[Integration review #357](https://github.com/CesarPerdomoDiaz/xpplab/pull/357)
+combines #356 and #346. Keep C as the default. The
+[Cycle V matrix](rust/cycle-v.md) records measured Rust coverage and
+remaining C dependencies. See the [handover](docs/development/handover.md)
+for test revisions, qualification gaps and the frozen candidate boundary.
+
+| Area | In review | Next acceptance test |
+| --- | --- | --- |
+| Scientific outreach | [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md) share eleven topics and three reproducible studies. The catalogue has no published entries. | After a recording is verified, [add it once](CONTRIBUTING.md) and check the matching guide, direct watch link, captions and keyboard-operated player in its audio language. |
+| Bilingual laboratory | Fifteen paired pages, language-scoped search and shared simulation controls. Lorenz, the rotating hoop and the physical budworm equation link to model and notebook downloads. | Extend localization to the continuation interface and technical errors. Preserve lesson URLs on phones and desktops, with storage refused and with scripts disabled where applicable. |
+| Computational studies | Python and MCP can save, reopen and plot two-axis studies. Partial runs distinguish failed, unresolved and unrun cells. | Reuse the same archive for desktop maps. Check cancellation and ordered progress before adding adaptive sampling. Compare attractors using independent long integrations. |
+| Native AUTO | API 31 reports why a run ended while preserving the original diagram and labels. | Check each endpoint of multi-branch runs separately and the behavior of process cancellation. Keep MX markers distinct from new converged points. |
+| Periodic orbits | [Defect-based redistribution](rust/qualification/redistribution.md) and full-node restarts use fixed counts. The benefit varies across models. | Compare refinement, coarsening and portable checkpoints across a fold against AUTO and independent trajectories at equal work. |
+| Bifurcations | [Forced delay response](rust/qualification/delay-forced.md) and scalar crossing controls reproduce numerical false positives. | Qualify delayed branch switching with a known daughter and a separate spectrum. Require independent criticality and crossing tests before generalizing higher-dimensional or codimension-two methods. |
 
 ## Release boundary and development milestones
 

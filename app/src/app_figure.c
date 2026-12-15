@@ -1160,13 +1160,10 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
     /* as diagram_xy() in xpplab.figure */
 #define KEEP(j)                                                                         \
   ((j) >= lo && (j) <= hi && (!wv || (wv[j] >= d->where_lo && wv[j] <= d->where_hi)) && \
-   (d->stable < 0 || a->au.info[j].stable == d->stable) &&                              \
+   (d->stable < 0 || app_auto_stability(&a->au, j) == d->stable) &&                     \
    (d->periodic < 0 || a->au.info[j].periodic == d->periodic) &&                        \
    (d->any_branch || a->au.info[j].branch == d->branch))
-#define FOLLOWS(j)                                                                      \
-  ((j) > 0 && a->au.info[j].branch == a->au.info[(j) - 1].branch &&                     \
-   a->au.info[j].periodic == a->au.info[(j) - 1].periodic &&                            \
-   abs(a->au.info[j].point) == abs(a->au.info[(j) - 1].point) + 1)
+#define FOLLOWS(j) app_auto_follows(&a->au, (j))
 #define XV(j) (d->x[0] ? app_auto_quantity(a, j, d->x, d->which, NULL) : a->au.info[j].par1)
 #define YV(j) app_auto_quantity(a, j, d->y, d->which, along)
     for (i = 0; i < n; i++) {
@@ -1445,7 +1442,7 @@ bool app_fig_from_plot(App *a, int figure) {
           int i;
           for (i = 0; i < a->au.count; i++)
             if (!a->au.info[i].two_parameter && a->au.info[i].periodic == per &&
-                a->au.info[i].stable == st)
+                app_auto_stability(&a->au, i) == st)
               have = true;
           if (!have) continue;
           d.stable = st;

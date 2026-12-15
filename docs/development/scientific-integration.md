@@ -1,0 +1,167 @@
+# Scientific integration for 0.4.0 and later
+
+This is a development and validation record. Keep the C engine as the production
+default. Leave [the frozen candidate](https://github.com/CesarPerdomoDiaz/xpplab/pull/343),
+published packages and deployment unchanged.
+
+## Starting revision
+
+The 15 December 2026 inspection found [#357](https://github.com/CesarPerdomoDiaz/xpplab/pull/357)
+open and mergeable. Its head `fb3e665f532d18ca98d3491e51a2dec3ef232975`
+contains 72 commits beyond main `27cc3a89a09fef91790b1f419d1acbee2477e6bb`.
+Git ancestry confirms #346, #352, #353, #354, #355 and #356. These contain
+the existing spruce budworm, bilingual lessons, two-axis Range, scalar
+localization and Rust Cycle V work. Preserve their history. All nine pull
+request workflows succeeded at that head. The manual Miri job was skipped.
+The [earlier measurements](handover.md) are baseline evidence only.
+
+## Acceptance matrix
+
+The entries below define the gates for this iteration. A measurement is
+pending until a dated result identifies its source. Distinguish a missing
+capability, an unrun test, a dependency skip and an infrastructure failure.
+A successful CI workflow can include skipped cases.
+
+| Area | Acceptance test | Starting gap |
+| --- | --- | --- |
+| 1. Numerical reliability | Keep all 187 XPPAUT trajectories and ten expected empty results. Check analytical equilibria, complex eigenvalues, time integration and failed or partial output independently. | A missing spectrum can still appear as a stability decision in a client. |
+| 2. Bifurcations | Follow both directions through a branch point. Match each endpoint to the native stopping condition, including MX. Test a periodic restart after a change of mesh against independent orbits and reject incompatible checkpoints. | API 31 reports one reason for all branches. Rust stores full nodes in memory at a fixed count. |
+| 3. Computational experiments | Run, interrupt, reopen and resume the same two-axis study. Compare against a fresh run, retain failed, unresolved and unrun cells, and refuse mismatched inputs. | No interruption checkpoint for Python grids. |
+| 4. Desktop | Inspect a saved grid and AUTO endpoint from the app. Preserve coordinates and missing values through data export and Python replay. Exercise the enlarged desktop on hosted Windows and Linux. | Desktop Range and archived Python grids have different representations. |
+| 5. Python and MCP | Replay a multi-branch investigation and a partially completed grid from the generated scripts. Check the transport and full-precision values. | MCP estimates endpoint causes from coordinates and drops all but two. |
+| 6. Browser and education | Open the continuation lab in English and Spanish, select points by keyboard, exercise diagnostics, restore a saved experiment and check exports in Chrome and Firefox. Derive and verify the Wilson–Cowan Hopf example from [#348](https://github.com/CesarPerdomoDiaz/xpplab/issues/348). | The continuation controls are English only. The video catalogue must use verified published recordings. |
+| 7. Experimental Rust | Run the pinned workspace, both restart transports, C worker and cross-backend checks. Report refinement, cost and stability evidence without changing defaults. | The effect of fixed-count mesh redistribution depends on the system. |
+| 8. Interoperability | Validate supported amounts, concentrations and units, guard ambiguous imports and retain the independent SBML and NeuroML comparisons. | Restricted model profiles require explicit diagnostics. |
+| 9. Engineering | Build from a path with spaces. Check native tests, docs, notebooks, replay, memory tools, installed artifacts and recovery on the integration revision. | Previous platform jobs omit different optional tests. |
+
+## Development log
+
+### 15 December 2026
+
+- Verified the remote main and integration refs, restored missing local Git
+  history for stock comparisons and checked the open issues and branches.
+  The original contributor branches remain intact. The weekly dependency
+  review, intermittent uninstall report and upstream version comparison
+  are separate from adoption or release decisions.
+- Started the integration branch from #357. Isolated the periodic mesh,
+  browser and computational study work. Use the original reference corpus,
+  hosted desktop sessions and isolated test environments.
+- Opened [draft #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359).
+  API 32 adds per-point AUTO stops and stability availability without changing
+  the older point structure. Branch endpoints now survive save and reopen.
+  The original ABI 31 wheel still opens with explicit unknowns. Run the
+  [continuation reference](../manual/auto.md) and check every branch,
+  including a failed correction.
+- The [first hosted run at 9e44a5f](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49662035918)
+  passed the native Windows, macOS and Linux jobs, ASan and four Valgrind
+  partitions. Separate Python runs skipped 69, 47 and 48 cases respectively.
+  The [Rust run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49662035938)
+  identified a formatting failure and an omitted browser module. Commits
+  `a394085` and `5727ed3` address those two failures. Require a new run.
+- Integrated the resizable mesh and full-node periodic checkpoint, the
+  crash-recoverable parameter grid with optional isolated workers, the
+  [desktop archive reader](../reference/study.md), bilingual continuation
+  and stricter import handling. The grid viewer verifies an archive digest
+  on replay. A moved or changed input cannot silently produce a different
+  table. Desktop help now recompiles only edited pages.
+- A scalar `ymp` run previously returned success and 101 copies of its initial
+  value despite a unit derivative. With `b631342` it returns exit 3 and the
+  initial row. The old two-variable Morris–Lecar bound still occurs at 7.55
+  with 151 rows in the legacy driver. The API checks the equation structure
+  before stepping. The Windows check still reports 187 identical trajectories
+  and 10 expected no-output cases. No reference file changed.
+- Replayed 28 classic and 141 upstream gallery notebooks against a fixed copy
+  of the DLL. Reproduced 90 reference summaries and 13 desktop or session
+  outcomes. In local headless Chrome and Firefox, both languages reproduced
+  both Wilson–Cowan drive settings. Each 6,401-row table agreed with native
+  C within `6e-8` in both rates, with equal time coordinates.
+- Added a combined virtual-display job that fails if the native or Python
+  result file contains skipped tests. The hosted Windows build now selects
+  the interpreter with its installed scientific dependencies and builds a
+  test installer before CTest. The Linux native oracle remains the unmodified
+  XPPAUT source built on the runner. These checks await integrated results.
+
+### 16 December 2026 · first combined desktop investigation
+
+- At `eaf1479`, the [Linux combined run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668214147)
+  executed 31 native tests and 1,695 Python tests without skips. The
+  unmodified XPPAUT comparison, every session replay and opening 153 models
+  completed. Full desktop parity failed on the Volterra case. The supplied
+  model crosses its bound at 8.35 and retains 167 samples through 8.30.
+  Test that exact diagnostic and prefix. Independently test a complete
+  129-row integral equation against the hyperbolic cosine.
+- [Windows](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668214055)
+  passed 31 of 33 native tests. Corrected how the test locates a virtual
+  environment interpreter and passes an NSIS path under MSYS2. The
+  [isolated installer recovery test](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668390366)
+  and the [Miri and C memory checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668433459)
+  passed at this revision.
+- The [SBML checkout](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668213967)
+  used LF where the archived XML used CRLF. Verified the exact Git blobs
+  and all 292 generated model hashes before accepting that sole conversion.
+  Preserve the observed raw digest and reject other byte changes. Fixed
+  missing assets in the [Rust comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668213959)
+  and the [browser reference](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668214032).
+  Each hosted failure needs another run.
+- Added fixed-horizon uncertainty and explicit seed replay checks, including
+  the spare normal draw, partial results and independent WebAssembly streams.
+  Combined the recoverable grid, equilibrium basin, sensitivity and
+  identifiability workflows. On Windows, 149 tests of the combined MCP
+  session, calibration and double-zero calculation passed with three
+  warnings about retained trajectories.
+- The [Wilson–Cowan investigation](../reference/auto-doublezero.md)
+  uncovered missing precision controls in the desktop command. Validating
+  the complete group before applying settings prevents a malformed later
+  assignment from changing the first. The batch investigation and Python
+  replay gave equal numeric values for all 204 diagram rows. A separate
+  local calculation gave drive −0.827253522757 and bias −0.799085045583.
+  The original endpoint retained its step limit. A completed branch and
+  numerical evidence for a double zero are separate observations.
+- Both headless browsers matched the native output across 47,770 samples
+  per browser for nine additional documented teaching grids and the
+  Wilson–Cowan download. The importer identifies omitted display hints
+  and continues to reject unsupported model settings.
+- Rechecked the [independent Wilson–Cowan investigation](https://github.com/CesarPerdomoDiaz/xpplab/tree/codex/xpp-scientific-integration/examples/studies/wilson-cowan).
+  At 60 mesh intervals the transverse multiplier differed from the
+  divergence integral by 1.81e-11. The peak errors did not improve
+  monotonically. Require separate checks for period, stability and extrema.
+  The Linux combined workflow now also verifies the experimental planar
+  Rust diagnostics against 342 independently closed prism orbits and
+  stiff controls. The 27 local non-interactive native checks succeeded,
+  including the original trajectories. The 49 focused Python tests and
+  four desktop command and documentation checks passed after adding the
+  regularity threshold to the estimate.
+
+### 16 December 2026 · archive comparisons and independent validation
+
+- At `c962fd3`, all 33 [Windows native checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49674274331)
+  passed, including installation and creation of a Python environment.
+  The combined Linux run reached 1,936 passing tests, one failed command
+  index lookup and no skips. Registered the new command. Windows also
+  exposed mixed separators in directory comparisons and a missing SciPy
+  dependency for the published calibration examples. Check exact directory
+  entries and install SciPy in the scientific and memory test jobs.
+- A [browser download](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49674274212)
+  timed out at the language change. A local stress run reproduced all
+  228 downloads without the failure. Isolate each language in a separate
+  context. Keep the existing timeout and capture event, file and click
+  evidence on failure. A successful local rerun cannot identify the
+  original cause.
+- The desktop viewer now opens finite-time basin evidence and compares
+  two grids or basin studies. Batch replay reproduced a 153-cell basin
+  table, a comparison with an unfinished stage, grid status changes and
+  the original table after returning from the comparison. Changing
+  either record blocked replay even with Python assertions disabled.
+  The 13 unresolved cells in the curved example remain unresolved.
+- The paired load experiment distinguishes algebraic rank from useful
+  information. With a 1.2 N calibrated load, 24 noise draws placed the
+  inferred 1.25 kg mass between 1.24941 and 1.25082 kg. At 1.2 mN the
+  derivative matrix retained rank three, yet the estimates spanned
+  roughly 0.88 to 2.10 kg. See the saved study for design and units.
+- Sampled periodic starts now retain their phase knots. On twelve test
+  orbits, the independent DOP853 and Radau reference periods differed by
+  at most 3.1e-12. One 64-node orbit passed a local defect test despite a
+  nodal discrepancy of 0.0664. Keep independent and refined solutions in
+  the acceptance test. The complete Linux job now runs each scientific,
+  replay and parity step after a successful build, even if an earlier
+  test failed. The earlier failure still fails the job.

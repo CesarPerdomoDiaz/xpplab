@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include "pyconsole.h"
+#include "study.h"
 #include "ui.h"
 
 static char filter[64];
@@ -231,8 +232,12 @@ static void numerics_tab(App *a) {
   HelpMarker("rungekutta: fixed-step RK4, a good default.\n"
              "5dp / 83dp: adaptive Dormand-Prince, accurate.\n"
              "stiff / cvode / 2rb: for stiff systems.\n"
+             "ymp: position/velocity pairs with position-only forces.\n"
              "discrete: the equations are a map x(n+1) = f(x(n)).\n"
              "See Help > Numerical methods.");
+  if (a->meth == 14)
+    TextWrapped("Use q'=v, v'=F(q) in consecutive pairs. The symplectic method "
+                "assumes unit mass and a force from a potential.");
   option_double(a, "Rel. tolerance", "TOL", a->tol,
                 "Relative error tolerance of adaptive methods (TOL).");
   option_double(a, "Abs. tolerance", "ATOL", a->atol,
@@ -690,7 +695,8 @@ static void many_tab(App *a) {
 }
 
 enum {
-  WS_PARAMETERS, WS_INITIAL, WS_NUMERICS, WS_SETS, WS_RANGE, WS_MANY, WS_PYTHON, WS_COUNT
+  WS_PARAMETERS, WS_INITIAL, WS_NUMERICS, WS_SETS, WS_RANGE, WS_STUDIES, WS_MANY,
+  WS_PYTHON, WS_COUNT
 };
 
 static const struct {
@@ -702,6 +708,7 @@ static const struct {
     {"Numerics", numerics_tab},
     {"Sets", sets_tab},
     {"Range", sweep_tab},
+    {"Studies", study_controls},
     {"Many runs", many_tab},
     {"Python", python_tab},
 };
@@ -718,7 +725,8 @@ void ui_workspace(App *a) {
     return;
   }
   if (!a->model_ok) {
-    igTextDisabled("No model loaded.");
+    igTextDisabled("No model loaded. You can inspect a saved grid.");
+    study_controls(a);
     igEnd();
     return;
   }
@@ -727,10 +735,11 @@ void ui_workspace(App *a) {
     tabs_width += igCalcTextSize(workspace_sections[i].label, NULL, true, -1).x +
                   2 * style->FramePadding.x + 1;
   compact = tabs_width > igGetContentRegionAvail().x;
-  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python;
+  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python || a->reveal_study;
   if (a->reveal_ics) selected = WS_INITIAL;
   if (a->sw.reveal) selected = WS_RANGE;
   if (a->reveal_python) selected = WS_PYTHON;
+  if (a->reveal_study) selected = WS_STUDIES;
 
   if (compact) {
     igSetNextItemWidth(-1);
@@ -759,5 +768,6 @@ void ui_workspace(App *a) {
   a->sw.reveal = false;
   a->reveal_ics = false;
   a->reveal_python = false;
+  a->reveal_study = false;
   igEnd();
 }

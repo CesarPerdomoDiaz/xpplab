@@ -5,6 +5,38 @@ extern XAUTO xAuto;
 extern int NODE;
 extern int RestartLabel;
 int restart_flag=0;
+/* XPP Lab: preserve the cause before AUTO folds several stops into EP.
+   One Run command can follow several branches. Keep a failure across
+   later successful endpoints, otherwise retain the last endpoint. */
+const char *xpplab_auto_stop = NULL;
+/* XPP Lab: one-shot metadata for the row about to be written by addbif.
+   The run summary may retain a failure from an earlier branch. */
+const char *xpplab_auto_row_stop = NULL;
+int xpplab_auto_partial = 0;
+static void xpplab_record_stop(int stop, int cancel, double p, double lo,
+                               double hi, double amp, double amin, double amax,
+                               int at_limit)
+{
+  const char *reason = NULL;
+  if (stop == 1) {
+    reason = "corrector_failure";
+  } else if (stop == -1) {
+    reason = "user_target";
+  } else if (cancel == 1) {
+    reason = "cancelled";
+  } else if (p < lo || p > hi) {
+    reason = p < lo ? "parameter_min" : "parameter_max";
+  } else if (amp < amin || amp > amax) {
+    reason = amp < amin ? "norm_min" : "norm_max";
+  } else if (at_limit) {
+    reason = "step_limit";
+  }
+  xpplab_auto_row_stop = reason;
+  if (reason && !xpplab_auto_partial) {
+    xpplab_auto_stop = reason;
+    xpplab_auto_partial = stop == 1 || (stop != -1 && cancel == 1);
+  }
+}
 /* The memory for these are taken care of in main, and setubv for the
    mpi parallel case.  These are global since the they are used many times
    in the wrapper functions in autlib3.c (and autlib5.c) and the cost
@@ -2821,6 +2853,8 @@ stplae(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
   rap->amp = amp;
   byeauto_(&iflag); 
   istop = iap->istop;
+  /* XPP Lab: record the steady-state stop with AUTO's exact comparisons. */
+  xpplab_record_stop(istop, iflag, rlcur[0], rl0, rl1, amp, a0, a1, ntot == nmx);
   if (istop == 1) {
     /*        Maximum number of iterations reached somewhere. */
     itp = -9 - itpst * 10;
@@ -7124,6 +7158,8 @@ stplbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
    call with iflag  */
   byeauto_(&iflag);
   istop = iap->istop;
+  /* XPP Lab: the boundary-value driver also stops above NMX. */
+  xpplab_record_stop(istop, iflag, par[icp[0]], rl0, rl1, amp, a0, a1, ntot >= nmx);
   if (istop == 1) {
     /*        ** Maximum number of iterations reached somewhere. */
     itp = -9 - itpst * 10;

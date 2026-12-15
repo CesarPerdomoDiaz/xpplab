@@ -19,6 +19,9 @@ if(Python3_FOUND)
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/golden.py check
             --exe $<TARGET_FILE:xppaut-headless>)
   set_tests_properties(golden_examples PROPERTIES TIMEOUT 1800)
+  add_test(NAME symplectic_headless
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/symplectic_check.py
+            $<TARGET_FILE:xppaut-headless>)
   add_test(NAME gillespie_headless
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py
             $<TARGET_FILE:xppaut-headless>)
@@ -39,7 +42,7 @@ add_test(NAME delay_workspace COMMAND delay_workspace)
 add_executable(engine_compat engine_compat.c ${PROJECT_SOURCE_DIR}/engine/api/xpp_instance.c)
 target_include_directories(engine_compat PRIVATE ${PROJECT_SOURCE_DIR}/engine/api)
 target_link_libraries(engine_compat PRIVATE ${CMAKE_DL_LIBS})
-add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 30)
+add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 32)
 
 if(Python3_FOUND)
   foreach(model ode/lecar ode/lorenz ode/fhn tstauto/bob)
@@ -140,6 +143,9 @@ if(Python3_FOUND AND TARGET xpplab-batch)
             ${XPPS_BATCH} $<TARGET_FILE:xppaut-headless>
             ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
   set_tests_properties(batch_cli PROPERTIES TIMEOUT 600)
+  add_test(NAME study_archive
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/study_check.py ${XPPS_BATCH})
+  set_tests_properties(study_archive PROPERTIES TIMEOUT 300)
   add_test(NAME gillespie_batch
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py ${XPPS_BATCH})
   # The command palette: its table covers the menus and the commands, and

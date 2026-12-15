@@ -38,6 +38,47 @@ positive step increases the parameter at first, a negative one decreases it.
 It stops at **Par min** or **Par max**, after **Max steps** points, or when
 AUTO cannot continue.
 
+### Why did the branch stop?
+
+With engine API 31, the command log and Python's `d.termination` report
+the native stopping condition. The same EP label can mean a parameter
+limit (`parameter_min`, `parameter_max`), a monitored amplitude limit
+(`norm_min`, `norm_max`), a target (`user_target`) or the point cap
+(`step_limit`). AUTO checks the range at the computed point, so the last
+value can lie just outside it. A step cap gives no evidence that the whole
+requested interval was covered.
+
+After `corrector_failure` (MX), `numerical_failure` or `cancelled`, inspect
+the partial diagram before interpreting it. Export with `export branch.csv auto`
+or `d.to_csv("branch.csv")`. A partial run can include an MX marker at the
+last retained state. With no points, the existing error path still applies.
+A run with several branches keeps a failure in preference to a later
+ordinary endpoint. Otherwise it reports the last stop. If the driver did
+not identify a cause, the result is `unknown`.
+
+The MCP continuation response includes `termination` and `partial`.
+Older engines provide no run-specific reason. A slice, a reloaded diagram
+or the combined history also has no single run-specific reason. The
+browser saves the stop and point count for each completed stage. Stopping
+a running browser worker discards the in-flight calculation.
+
+With engine API 32, select an endpoint in the desktop AUTO table to
+see its branch number and stop code. In Python, inspect `d.endpoints`
+in diagram order. A continuation can return several endpoints with the
+same branch number. The same information is in MCP's `ends` list and its
+CSV columns `auto_termination` and `auto_stability`. The original `stable`
+column retains AUTO's signed flag. A missing spectrum, a two-parameter
+curve or an MX marker gives `unknown` in the stability description.
+
+For example, start at $x=0$ in $x'=x(a-x)$ with $a=-1$. Follow $a$
+towards 1. AUTO goes past 1, then follows both arms of $x=a$ from the
+branch point. One arm stops at the upper bound and one at the lower
+bound. The initial EP has no stop code. Saving and reopening the
+`.auto` file retains the three stop codes. Files without these optional
+records cannot supply the reasons. An intercepted numerical failure
+can also stop the run without creating a row. Check `d.termination`
+even when the list is empty.
+
 ## Examples
 
 ### Two Hopf bifurcations in a neuron model
@@ -198,9 +239,9 @@ part.
   settles, then follow that.
 - Set **Par min** and **Par max** around the range you care about before the
   first run. The defaults suit few models.
-- If the diagram shows only a short line, look at the last point: an EP at
-  **Par min** or **Par max** means the range ended it, and an EP elsewhere
-  means **Max steps** did.
+- If the diagram shows only a short line, select the last point and read
+  the recorded stop. The EP label alone cannot distinguish the start, a
+  parameter limit, an amplitude limit and the maximum step count.
 - Follow the branch both ways: run once with a positive `ds` and once with a
   negative one. The second run adds to the diagram.
 - Check a diagram against simulations where it matters: **Workspace >

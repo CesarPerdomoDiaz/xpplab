@@ -16,7 +16,7 @@ as a library. Its MCP server, `xpplab`, gives you these tools:
 | Equilibria | `equilibria` (Newton, eigenvalues, stability) |
 | Search a box for equilibria | `find_equilibria(model, guesses=100, box={"x": [0, 4]}, seed=17)` starts Newton at uniformly sampled points. Read the residuals, stability and exact CSV. A finite search can miss roots. |
 | Bifurcations | `continuation` (AUTO), `plot_bifurcation` |
-| Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value) |
+| Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value), `sweep_grid` (two axes, sampled minimum or maximum, up to 400 trials) |
 | Oscillations | `limit_cycle`, `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `phase_locks`, `spectrum`, `lyapunov` |
 | Data | `fit` (Levenberg-Marquardt), `bvp` (shooting), `plot_table` |
 | Control design | `linearize`, `place_poles`, `lqr`, `root_locus`, `sensitivity` |
@@ -146,8 +146,14 @@ The control-design tools treat chosen parameters as inputs. Pass them as
   (small amplitude growing from zero), **subcritical** when the cycles near
   it are unstable and turn back at an LP of cycles. Read `stability` of the
   periodic branch near the HB.
-- Stability of orbits comes from Floquet multipliers. `stable` on a
-  special point refers to the branch there; trust the `stability` segments.
+- Check every entry of `ends`, including both directions of switched
+  branches, and the run-level `termination`. An MX marks a correction
+  failure. A guarded abort can leave no endpoint. Use `d.endpoints` in
+  Python to inspect the branch, label and stop code on engine API 32.
+- Read `auto_stability` in the MCP CSV or `Point.stability_description`.
+  The original `stable` flag can precede its spectrum. A JSON null or
+  `unknown` withholds the classification. Inspect the Floquet multipliers
+  and repeat near-unit results at finer resolution before reporting stability.
 - A period that grows without bound along a branch signals a homoclinic
   orbit or a SNIC (saddle-node on an invariant circle).
 - A phase response curve of type I only advances the cycle (typical near a
@@ -169,7 +175,7 @@ The control-design tools treat chosen parameters as inputs. Pass them as
   Use `meth: "stiff"` or `"cvode"`, or a smaller `dt`. A run that stops
   early may also have hit `bound` (default 100): raise it if the values are
   real.
-- **Transients**: `simulate`, `sweep`, `spectrum` and `lyapunov` see the
+- **Transients**: `simulate`, `sweep`, `sweep_grid`, `spectrum` and `lyapunov` see the
   whole run unless you skip the start: `trans` in values, or `transient`
   for `sweep`.
 - **Maps** need `meth=discrete`; their equilibria are stable when every

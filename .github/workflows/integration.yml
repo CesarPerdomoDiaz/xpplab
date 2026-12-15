@@ -1,0 +1,105 @@
+name: Integrated scientific workflows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrated-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  combined:
+    name: Python, C, Rust and desktop on a virtual display
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MPLBACKEND: Agg
+      XPPLAB_REQUIRE_SCIPY: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the dependencies together
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev xvfb
+          python -m pip install numpy pytest matplotlib pandas mcp nbclient nbformat ipykernel scipy python-libsbml
+          python -m pip check
+      - name: Build the complete application and the separate Rust backend
+        id: build
+        run: |
+          cmake -S . -B build -G Ninja -DXPPS_FETCH_SDL3=ON -DXPPS_BUILD_TESTS=ON \
+            -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --build build --parallel 4
+          (cd rust && cargo build --locked --offline --workspace --release)
+          mkdir -p build/validation
+          git rev-parse HEAD > build/validation/revision
+          python -m pip freeze > build/validation/environment.txt
+          {
+            echo "PYTHONPATH=$PWD/python/src"
+            echo "XPPLAB_ENGINE=$PWD/build/engine/libxppe.so"
+            echo "XPPLAB_APP=$PWD/build/app/xpplab"
+            echo "XPPLAB_RUST_LIBRARY=$PWD/rust/target/release/libxpplab_native.so"
+            echo "XPPLAB_RUST_CLI=$PWD/rust/target/release/xpplab-rs"
+          } >> "$GITHUB_ENV"
+      - name: Native and desktop tests with a platform-local XPPAUT oracle
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          xvfb-run -a ctest --test-dir build --output-on-failure -E '^golden_examples$' \
+            --output-junit validation/ctest.xml
+          python tests/require_results.py build/validation/ctest.xml \
+            app_console app_channel app_toolbox_workflow app_python_fetch app_exit_status study_archive
+      - name: Compare every reference trajectory with a local build of XPPAUT
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          sh tests/build_reference.sh build-reference
+          python tests/golden.py compare --exe build/cli/xppaut-headless \
+            --reference build-reference/xppaut-reference | tee build/validation/golden.txt
+      - name: Complete Python suite with desktop, SBML, MCP and Rust
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xvfb-run -a python -m pytest -ra -q python/tests --junitxml=build/validation/pytest.xml
+          python tests/require_results.py build/validation/pytest.xml
+      - name: Check time integration, equilibria, Hopf curves, periodic orbits and stability independently
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python examples/studies/wilson-cowan/verify.py --out build/validation/wilson-cowan.json
+      - name: Check both periodic solvers against independent reference orbits
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python rust/qualification/mesh_stability.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-stability.json
+          python -W error rust/qualification/mesh_seed.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-seed.json
+      - name: Repeat desktop exports through generated Python
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a python tests/replay.py --app "$XPPLAB_APP"
+      - name: Desktop parity and every shipped XPPAUT example
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a python tests/parity.py --app "$XPPLAB_APP" --out build/parity --all-examples
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integrated-measurements
+          path: |
+            build/validation/
+            build/Testing/Temporary/LastTest.log
+            build/parity/parity.json
+            build/replay/*.json
+            build/replay/study*/shot.png
+            build/replay/doublezero/shot.png
+          if-no-files-found: warn

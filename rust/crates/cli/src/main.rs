@@ -1,12 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod adaptive;
+mod delay_checkpoint;
 mod editor;
-mod hopf;
-mod mimo;
-mod nonlinear;
+mod periodic_mesh;
+mod reports;
 mod scientific;
-mod section;
 mod sweep;
 
 use std::env;
@@ -22,6 +21,8 @@ use xpplab_core::{Experiment, Method, Model, Settings, Termination, MAX_SOURCE_B
 
 const USAGE: &str = "\
 xpplab-rs inspect MODEL
+xpplab-rs bvp MODEL [--t0 T --end T --grid STEPS --tol R --iterations N --initial NAME=GUESS --param NAME=VALUE --cancel-file PATH]
+xpplab-rs delay-checkpoint MODEL --steps N [--restore FILE --save NEW_FILE --dt DT --t0 T --initial NAME=VALUE --param NAME=VALUE]
 xpplab-rs configure MODEL [--param NAME=VALUE] [--initial NAME=VALUE]
 xpplab-rs source MODEL copy|items|refs NAME|set parameter/initial/setting NAME VALUE|expression NAME EXPR|rename OLD NEW|remove NAME
 xpplab-rs rhs MODEL [--time T] [--param NAME=VALUE] [--initial NAME=VALUE]
@@ -33,17 +34,21 @@ xpplab-rs spectrum MODEL --duration T --interval Q [--transient T --dt H]
 xpplab-rs phase-response MODEL --period T [--grid N --tol R]
 xpplab-rs phase-interaction MODEL --period T --matrix 'A,B;C,D' [--lags N --detuning V]
 xpplab-rs branch MODEL --vary PARAMETER --ds DS --steps N
-xpplab-rs field|nullclines MODEL --x MIN,MAX [--y MIN,MAX] [--cells N]
+xpplab-rs field MODEL --x MIN,MAX --y MIN,MAX [--cells N]
+xpplab-rs nullclines MODEL --x MIN,MAX [--y MIN,MAX] [--cells N] [--tol TOL (scalar)] [--param NAME=VALUE]
 xpplab-rs branch-report MODEL --vary NAME --ds H --steps N [--tangent X,Y,...]
 xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--values LIST] [--r WEIGHT]
 xpplab-rs mimo MODEL --inputs P,Q --outputs X,Y [--omega W0,W1,...]
 xpplab-rs section MODEL --axis X [--level V --direction rising|falling --dt DT --total T]
 xpplab-rs periodic MODEL --period T [--grid N --tol R --initial X=V]
 xpplab-rs periodic-branch MODEL --period T --vary PARAM --ds H --steps N [--grid N --tol R]
+xpplab-rs mesh-branch MODEL --method multiple|collocation --period T --vary PARAM --ds H --steps N [--segments M --nodes MATRIX --knots 0,...,1 --grid N --tol R --redistributions K --turn-tol W --guard-defect G --stability-grid N]
+xpplab-rs mesh-branch MODEL --checkpoint HEX --steps N [--remesh M | --target-defect D] [--turn-tol W --guard-defect G --stability-grid N]
 xpplab-rs cobweb MODEL --steps N
 xpplab-rs run MODEL [--evaluator stack|register] [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--tol QUALRK_TOL --dtmin MIN_STEP] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]
 xpplab-rs sweep MODEL --dt DT --steps N (--vary PARAMETER | --vary-initial STATE) --values V1,V2,... [--jobs N] [--param NAME=VALUE] [--initial NAME=VALUE] [--cancel-file PATH]
 
+For large ordinary fixed-grid runs, --research-work UNITS selects a bounded native work allowance.
 run prints trajectory CSV on stdout and JSON diagnostics on stderr. sweep prints
 one CSV row per input value in input order. Create the cancellation file to stop
 an active run or sweep. Each override option may be repeated for distinct names.";
@@ -54,6 +59,7 @@ type Overrides = Vec<(String, f64)>;
 #[derive(Default)]
 struct Options {
     evaluator: Option<String>,
+    research_work: Option<u64>,
     dt: Option<f64>,
     total: Option<f64>,
     t0: Option<f64>,
@@ -128,6 +134,14 @@ fn options(cmd: &str, mut args: impl Iterator<Item = String>) -> CliResult<Optio
         let periodic = matches!(cmd, "periodic" | "periodic-branch");
         let control = matches!(cmd, "linearize" | "place-poles" | "lqr" | "root-locus");
         match flag.as_str() {
+            #[cfg(not(target_arch = "wasm32"))]
+            "--research-work" if cmd == "run" => unique(
+                &mut opt.research_work,
+                value
+                    .parse()
+                    .map_err(|_| "expected positive integer work budget")?,
+                &flag,
+            )?,
             "--evaluator"
                 if matches!(cmd, "run" | "rhs")
                     && matches!(value.as_str(), "stack" | "register") =>
@@ -436,20 +450,14 @@ fn execute() -> CliResult<bool> {
         println!("{USAGE}");
         return Ok(true);
     }
-    if matches!(cmd.as_str(), "hopf" | "hopf-orbit") {
-        return hopf::execute(&cmd, raw);
+    if cmd == "delay-checkpoint" {
+        return delay_checkpoint::execute(raw);
     }
-    if cmd == "mimo" {
-        return mimo::execute(raw);
+    if xpplab_core::scientific_report::supports(&cmd) {
+        return reports::execute(&cmd, raw);
     }
-    if cmd == "section" {
-        return section::execute(raw);
-    }
-    if matches!(
-        cmd.as_str(),
-        "spectrum" | "phase-response" | "phase-interaction"
-    ) {
-        return nonlinear::execute(&cmd, raw);
+    if matches!(cmd.as_str(), "periodic-multiple" | "periodic-collocation") {
+        return periodic_mesh::execute(&cmd, raw);
     }
     if !matches!(
         cmd.as_str(),
@@ -556,6 +564,14 @@ fn execute() -> CliResult<bool> {
             let convention=xpplab_core::EventMode::select(model.dynamics(),method,opt.event_mode.as_deref()).map_err(|e|e.to_string())?;
             let event_mode=convention.map_or_else(||"null".to_owned(),|v|json_string(v.name()));
             let (run,extra)=cancellable(opt.cancel_file.as_deref(),|cancel|{
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(limit) = opt.research_work {
+                    if is_adaptive || convention.is_some() {
+                        return Err("--research-work requires an ordinary fixed-grid run".into());
+                    }
+                    let run = exp.run_with_work_limit(settings, opt.steps, cancel, limit).map_err(|e|e.to_string())?;
+                    return Ok((run,format!(",\"work_limit\":{limit},\"work_units_per_rhs\":{}",model.rhs_work_units())));
+                }
                 if convention==Some(xpplab_core::EventMode::Xppaut8) {
                     let mut s=settings;
                     if let Some(steps)=opt.steps {
@@ -573,7 +589,9 @@ fn execute() -> CliResult<bool> {
                     return Ok((adaptive.outcome,meta));
                 }
                 let run=match opt.steps {Some(n)=>exp.run_steps(settings,n,cancel),None=>exp.run(settings,cancel)}.map_err(|e|e.to_string())?;
-                let meta=if method=="qualrk" {format!(",\"tol\":{},\"dtmin\":{}",settings.tol,settings.dtmin)} else {String::new()};
+                let meta=if method=="qualrk" {format!(",\"tol\":{},\"dtmin\":{}",settings.tol,settings.dtmin)} else if method=="volterra" {
+                    format!(",\"history_convention\":\"xppaut8-full\",\"source_lag_dt\":{}",model.volterra_lag_dt().map_or_else(||"null".to_owned(),|v|v.to_string()))
+                }else{String::new()};
                 Ok((run,meta))
             })?;
             let tr=&run.trajectory;

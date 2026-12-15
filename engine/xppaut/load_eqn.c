@@ -184,6 +184,8 @@ extern int (*solver)();
  double POIPLN;
 
  extern int RandSeed;
+ /* XPP Lab fix: return invalid forced SEED options to the embedding API. */
+ const char *xpplab_seed_error;
  int MaxEulIter;
 double EulTol;
 extern int cv_bandflag,cv_bandupper,cv_bandlower;
@@ -1330,12 +1332,19 @@ if(msc("UMC",s1)){
   if(msc("SEED",s1)){ 
      if ((notAlreadySet.RandSeed||force) || ((mask!=NULL)&&(mask->RandSeed==1)))
      {
-	    i=atoi(s2);
-	    if(i>=0){
-	      RandSeed=i;
-	      nsrand48(RandSeed);  
-	      notAlreadySet.RandSeed=0;
-	    }
+       /* XPP Lab fix: the ran1 modulus gives a zero variate, then
+          restarts at seed one. Never silently truncate a malformed seed. */
+       char *end;
+       long seed = strtol(s2, &end, 10);
+       if(end == s2 || end[strspn(end, " \t\r\n")] || seed < 0 || seed >= 2147483647L){
+         xpplab_seed_error = "SEED must be an integer from 0 through 2147483646";
+         plintf("Error: %s\n", xpplab_seed_error);
+         if(!force || !xpps_embedded) exit(-1);
+         return;
+       }
+       RandSeed=(int)seed;
+       nsrand48(RandSeed);
+       notAlreadySet.RandSeed=0;
      }
     return;
   }

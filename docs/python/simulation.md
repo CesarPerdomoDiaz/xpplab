@@ -135,6 +135,174 @@ measure, `sweep_grid` returns the trajectories as a list of rows.
 `continue_runs=True` starts each run where the previous one ended, going
 through the grid row by row. Both parameters are restored afterwards.
 
+## Reopen a grid study
+
+How does a change of frequency affect the period of a harmonic oscillator?
+Vary the angular frequency along the rows and the initial displacement
+between rows. The oscillator at rest has no measurable period.
+
+```python
+from xpplab.studies import run_grid, read_grid
+
+source = """par w=1
+x'=y
+y'=-w*w*x
+init x=1,y=0
+@ total=32,dt=.01,meth=rungekutta
+done
+"""
+study = run_grid(source, ("w", 1, 2, 5), ("X", 0, 1, 3), "X",
+                 measure="period", workdir="oscillator")
+print(study.status)
+study.plot().figure.savefig("periods.png", bbox_inches="tight")
+```
+
+The two moving rows should agree with $2\pi/w$. The first row is
+`unresolved`. The estimator needs three upward midrange crossings and
+checks the spread of up to five consecutive periods. A finite observation
+window cannot establish asymptotic periodicity. Shorten the integration
+step and repeat before interpreting changes near a transition.
+
+The directory holds a CSV and a versioned JSON study. Pass the JSON
+filename to `read_grid` to reconstruct the map without executing any code
+from the file. The same file is available from the
+[two-axis tool](../agents.md#explore-two-parameters). `study.record`
+includes the axes, initial state, parameters, solver options, software
+versions, diagnostics and measured prefix. `study.source` contains the
+original model bytes with a checked SHA-256 digest. Archive any external
+tables and includes separately. The study does not capture random stream
+state. The model source may contain private comments, so inspect it
+before sharing.
+
+The grid has at most 400 trials. A failure stops the sweep. The first
+failed cell and subsequent unrun cells have separate hatch patterns.
+All missing measurements remain NaN in `study.values`. The plot uses
+one tile per grid index with the requested coordinate labels in the
+original order, including for descending axes.
+
+Each new measurement must have a successful trial diagnostic with the
+recorded controls, a valid output coordinate, samples and finite times.
+The final stored time can differ from the requested end. A period needs
+strictly ordered timestamps. Repeated timestamps can arise at large
+origins with small steps because XPPAUT stores times in binary32. Such
+a period is unresolved. A malformed new checkpoint cannot replace an
+earlier valid one. Inspect older files without per-run diagnostics
+cautiously.
+
+### Pause, recover and verify
+
+To work in batches, set `max_trials`. A callback can record progress or
+signal cancellation between trials. Here we pause after entering the
+second row and resume using only the JSON file.
+
+```python
+events = []
+part = run_grid(source, ("w", 1, 2, 5), ("X", 0, 1, 3), "X",
+                measure="period", workdir="oscillator",
+                progress=events.append, cancelled=lambda: len(events) == 7,
+                checkpoint_every=2)
+assert (part.stop, part.completed) == ("cancelled", 7)
+assert part.status[0].tolist() == ["unresolved"] * 5
+assert events[-1].index == 7 and events[-1].path == part.path
+
+saved = read_grid(part.path)
+next_part = saved.resume(max_trials=3)
+assert (next_part.stop, next_part.completed) == ("budget", 10)
+final = next_part.resume()
+report = final.compare(study)
+assert report["same_results"] and report["measured_pairs"] == 10
+assert report["coverage"][0]["unresolved"] == 5
+verified = final.replay()
+assert final.compare(verified)["same_results"]
+
+from xpplab.studies import compare_cells
+changes = compare_cells(saved, final)
+assert changes.rows[0][-2] == "no_pair"   # zero amplitude in both runs
+assert changes.rows[7][-2] == "status_changed"
+print(changes.to_csv().splitlines()[8])
+```
+
+Compare two checked archives in their original row and column order.
+Both axes must match, even when coordinates occur more than once.
+The CSV reports B minus A for two measured values. A blank value can
+mean a missing measurement, a changed status or a categorical label.
+Read the relation and both statuses before interpreting the difference.
+For two basin maps, labels can be compared only with identical ordered
+sink coordinates. The [desktop viewer](../reference/study.md) uses the
+same rows and the same checks.
+
+Each progress event has the attempted cell's one-based index, total,
+zero-based row and column, coordinates, status and value. The checkpoint
+path is stable during a run. The file is atomically replaced every 20
+completed trials by default and when the run stops. A process interruption
+can lose work since the last replacement. A callback exception saves the
+latest completed prefix before propagating. Look for `stop="checkpoint"`
+when reopening an interrupted run. Wait for the original process to stop
+before resuming if you want to avoid duplicate work.
+
+A resume writes a new JSON file in the same directory by default and
+preserves the original. It runs only the missing suffix and refuses a
+solver failure. Examine `record["failed_trial"]` and begin a new study
+with revised inputs if appropriate. Fresh runs and MCP resume and replay
+actions also export a CSV. A Python resume or replay returns the new
+`GridStudy` directly. Use `workdir` to choose its destination.
+
+Only use `resume` and `replay` with model source you trust. Both load the
+archived bytes into a fresh C engine. Automatic recovery accepts a
+conservative subset of deterministic, self-contained ODEs and maps
+with independent trials and literal initial values. It rejects external
+files, delay histories, random draws, state-changing events and ambiguous
+syntax. A serial result from an unsupported model can still be inspected,
+plotted and compared. The study retains the original SHA-256 model
+digest and adds a digest of the complete record. These checks detect
+accidental changes. They cannot establish who created a file.
+
+Resuming also requires the same engine binary, API, XPP Lab and NumPy
+versions and the same effective settings. Earlier studies with no record
+digest remain readable. Replay repeats the saved prefix, including the
+first failed trial where present. It raises a mismatch with the new file
+path if any measured value, cell status, solver diagnostic or failure
+differs. Compare studies only on matching axes, variable, measure and
+transient. Check `same_source`, `changed_settings` and `changed_software`
+alongside `same_results`. The maximum absolute difference uses paired
+measurements alone. It is `None` if there are no pairs.
+
+### Parallel trials
+
+For expensive independent simulations, test `workers=2` on your own
+model. One is the default and eight is the upper limit. Each worker
+starts a private C engine in a newly spawned process and verifies the
+source settings and binary. The same source restrictions apply as for
+resuming. Process startup and independent engine loads can dominate a
+short study. Run the
+[analytical timing example](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/recoverable-grid)
+to compare both costs on your computer.
+
+Run parallel code from an importable Python script. Guard the entry
+point so a worker can import the script without starting another pool.
+
+```python
+from xpplab.studies import run_grid
+
+if __name__ == "__main__":
+    oscillator = "par w=1\nx'=y\ny'=-w*w*x\ninit x=1\n@ total=32,dt=.01\ndone\n"
+    result = run_grid(oscillator, ("w", 1, 2, 5), ("X", 0, 1, 3), "X",
+                      measure="period", workers=2)
+    assert result.compare(result.replay())["same_results"]
+```
+
+Only the parent writes the archive, invokes callbacks and accepts
+results, always in row order. It queues at most one outstanding trial
+per worker. After cancellation or a failure it discards later results
+and waits for active calls to finish. A cell marked `unrun` has no
+accepted outcome, even if a worker started it. A resume computes that
+cell again. The `execution` record gives the process limit for this
+batch, the number restored, the number submitted and the number
+accepted. The last count includes the first failed attempt. Subtract
+accepted from submitted to count outstanding or discarded work. The
+serial `replay()` independently checks the accepted prefix, regardless
+of which process ran each trial.
+
 ## Many initial values, and how each run ended
 
 ```python

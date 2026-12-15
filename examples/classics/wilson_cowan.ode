@@ -1,0 +1,17 @@
+# Wilson-Cowan population rhythms
+# An excitatory rate u recruits an inhibitory rate v. Vary drive to start oscillations.
+# This dimensionless teaching model uses S(z)=1/(1+3*exp(-z)).
+# The equivalent tanh form below uses ln(3) and exposes a smooth field to AUTO.
+# At equilibrium, S' is a=u*(1-u) or b=v*(1-v). The Jacobian has rows
+# (12*a-1, -8*a) and (8*b, -1-4*b/3), hence trace=12*a-4*b/3-2.
+# With bias=drive=0, u=v=1/4, trace=0 and determinant=11/16.
+# Along the equilibrium branch d(trace)/d(drive)=39/22 at this point.
+# The Hopf period is 8*pi/sqrt(11). Start at drive=-.08 and follow drive up.
+par drive=.08,bias=0
+resp(z)=.5+.5*tanh((z-1.0986122886681098)/2)
+u'=-u+resp(12*(u-.25)-8*(v-.25)+drive)
+v'=-v+resp(8*(u-.25)-(4/3)*(v-.25)+bias)
+init u=.27,v=.25
+@ total=120,dt=.01,maxstor=24001,meth=rungekutta
+@ parmin=-.12,parmax=.2,ds=.002,dsmax=.008,nmax=240,ntst=60
+done

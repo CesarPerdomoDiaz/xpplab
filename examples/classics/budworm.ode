@@ -1,0 +1,13 @@
+# Spruce budworm outbreaks
+# Logistic growth and saturating predation give two stable densities at the same growth rate.
+# In the nondimensional Ludwig model a positive equilibrium solves
+# g(u) = r*(1-u/k)-u/(1+u^2) = 0. At a fold g'(u) = 0, so
+# r/k = (u^2-1)/(1+u^2)^2. Substitution gives the fold curve
+# r = 2*u^3/(1+u^2)^2 and k = 2*u^3/(u^2-1), u > 1.
+# At k=10 and r=0.5 the positive roots are 4-sqrt(11), 2 and 4+sqrt(11).
+# Try u=1.99 and u=2.01. Follow the low-density state in r to see both folds.
+par r=.5,k=10
+u'=r*u*(1-u/k)-u*u/(1+u*u)
+init u=.7
+@ total=160,dt=.0625,meth=rungekutta
+done

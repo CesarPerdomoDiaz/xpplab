@@ -109,10 +109,14 @@ the server saves it under the work folder.
 | `find_examples` | Searches the example models that ship with XPPAUT. |
 | `import_sbml` | Converts a supported SBML reaction model to a new `.ode` file in the work folder. Install `xpplab[mcp,sbml]` to use it. |
 | `simulate` | One integration: min, max, mean and final value of each column, what the run does in the end (steady, periodic with its period, damped, not settled), warnings, and a CSV file. |
-| `ensemble` | Run a noisy model from the same initial conditions for each trial. The CSV stores the full time grid and every state and auxiliary's mean and population variance. Each call opens a fresh engine. Set `seed` for repeatable results on the same engine/platform or omit it to use the model's initialization. |
+| `ensemble` | Each call opens a fresh engine. The default CSV contains native population moments. Inspect `warnings` for unreliable values. With `checked=true` and an integer `seed`, each trial starts from the same model inputs. The CSV includes accepted and requested counts, means, sample variances and standard errors. Verify `complete` before using `csv`. A failed trial sets `csv` to null and reports `failed_trial`, `diagnostics` and separate paths for any accepted prefix (`partial_csv`) and rejected trajectory (`rejected_csv`). A stopped prefix can be biased. See [ensemble uncertainty](reference/ensemble.md#fixed-horizon-sampling-uncertainty-in-python). |
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
+| `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. Use `max_trials` for a bounded batch. |
+| `grid_study` | Inspect a saved grid or compare two studies without running the model. Resume or replay a trusted, self-contained experiment in a new file. |
+| `equilibrium_basins` | Find candidate sinks and assess finite-time attraction in three stages. Exports all-cell CSV, JSON with Newton attempts and diagnostics, and Python replay. |
+| `basin_study` | Inspect or compare basin studies. Resume at the next stage or replay the recorded search and stages from trusted source. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
 | `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
@@ -120,6 +124,7 @@ the server saves it under the work folder.
 | `phase_model` | The phase locks of a weakly coupled identical pair and their stability for positive coupling. The CSV contains the adjoint and the interaction function. |
 | `phase_locks` | The isolated locks for signed coupling and detuning, with stability and phase difference in cycles. Also identifies drift and the all-neutral case. |
 | `spectrum`, `lyapunov` | Welch spectra with their peaks; the largest Liapunov exponent. |
+| `estimate_parameters` | Bounded SciPy fits, held-out checks, local rank, optional known-noise covariance, CSV and a portable Python replay. |
 | `fit`, `bvp` | Parameter fitting to data; boundary-value problems by shooting. |
 | `linearize` | A and B at an equilibrium (the parameters in `inputs` are the controls), eigenvalues, stability, controllability matrix and rank. |
 | `place_poles`, `lqr` | A feedback gain K from wanted poles, or from the weights `q` and `r` (with the Riccati solution). Both return the closed-loop eigenvalues and the closed-loop model as `.ode` text, also saved in the work folder. |
@@ -138,19 +143,218 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 
 | Study | Direct MCP entry point | Python operations for a larger study |
 |---|---|---|
-| Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
-| Parameter and initial-condition grids | `sweep` returns the one-dimensional range summary | `Model.sweep_grid` varies two quantities. `Model.sample_initial` and `Model.run_many` support initial-condition studies. These have no dedicated MCP tools. |
+| Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box and `equilibrium_basins` for planar attraction | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
+| Parameter and initial-condition grids | `sweep` for a line or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
 | Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
-| Parameter identification | `fit` invokes XPPAUT's data-fitting routine | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. |
+| Parameter identification | `fit` invokes XPPAUT's data-fitting routine. [`estimate_parameters`](#check-a-parameter-estimate) uses SciPy for bounded fits. | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. The [known-force study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/known-force-identification) tests uncertainty and full-rank fits with little information about mass. |
 
 Use the returned Python and exact exports to retain settings and data
 when moving between interfaces. The native `app_command` tool can also run
 a supported command in a connected desktop session.
 
+## Check a parameter estimate
+
+`estimate_parameters` needs SciPy in the server's environment
+(`python -m pip install scipy`). It fits smooth, self-contained forward
+RK4 models with known initial conditions. Use `fit` for XPPAUT's own
+Levenberg-Marquardt routine.
+
+Here one measurement constrains only the sum of two rates. The second
+start fits equally well and predicts a different value of `y`.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    result = session.estimate_parameters(
+        model="x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=1,dt=.125\ndone\n",
+        observations=[{"times": [1], "values": {"x": [2]}}],
+        held_out=[{"times": [1], "values": {"y": [-1]}}],
+        bounds={"a": [0, 2], "b": [0, 2]},
+        starts=[{"a": 1.5, "b": .5}, {"a": .5, "b": 1.5}])
+    assert result["identifiability"]["resolved_rank"] == 1
+    assert result["attempts"][1]["cost_delta"] == 0
+    assert result["held_out"]["standardized_rms"] == 2
+finally:
+    session.close()
+```
+
+Report each start and the [local rank checks](python/analysis.md#local-parameter-rank).
+Training and held-out records can include `initial` state values and a
+`sigma` mapping of states to positive standard deviations. The CSV keeps
+all measured and predicted values. Weighted derivative columns are blank
+for held-out rows. Record and starting-guess indices begin at zero.
+
+With `known_noise=True` the caller asserts independent additive
+zero-mean errors and supplies absolute standard deviations for every
+training state. Read `uncertainty.withheld` before reporting results.
+If empty, the matrix in `uncertainty.covariance` and the per-parameter
+standard errors describe only the selected optimum. If nonempty,
+explain the [blocking checks](python/analysis.md#known-measurement-uncertainty)
+and leave the uncertainties unreported. The default omits this request.
+
+Keep the JSON `study` and Python `script` together. They contain model
+source, observations and software provenance. Running the script checks
+the JSON bytes before refitting, then reports parameter changes, start
+outcomes and rank. For known noise it also compares exclusions and any
+issued standard errors. Review the source and replay only trusted records.
+The returned `python` snippet uses the original JSON path.
+
+## Explore two parameters
+
+To map the largest voltage recorded after a transient, vary the applied
+current along each row and calcium conductance between rows.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+result = session.sweep_grid("lecar.ode", "iapp", 0, 0.3, "gca", 0.9, 1.2, "V",
+                            steps=9, steps2=5, transient=100, values={"total": 200},
+                            parameter_set="hopf", measure="max")
+session.close()
+print(result["csv"])
+```
+
+Each axis can also name an initial condition. Each trial starts independently.
+The limits include both endpoints. Choose at least two samples per axis and
+at most 400 trials in total. The result previews 30 rows and writes all
+completed trials to CSV in row order, including solver times. The Python
+replay returns `measurements` with shape `(steps2, steps)` for a complete
+grid. If the run stops early, check `stop` and `failed_trial` before
+plotting. The replay retains a flat sequence of completed measurements
+and, on failure, the failed coordinates.
+
+Use `measure="min"` for minima. Both extrema use stored samples after the
+specified elapsed time. A coarse output interval may miss a peak between
+samples. Compare a finer interval before interpreting a narrow feature.
+
+Use `measure="peak_to_peak"` for the difference between extrema, or
+`"final"` for the last stored value in integration order. The `"period"`
+estimate uses interpolated upward midrange crossings in increasing
+physical time. An unresolved period appears as a null measurement and a
+blank CSV cell with status `unresolved`. It does not stop the next trial.
+`complete` indicates that all simulations ran. Inspect `unresolved` before
+interpreting the measurements.
+
+Check the CSV's `last_sample_time` against `requested_end_time`. For
+example, a fixed step of 1/8 with output every three steps can store at
+9/8 for a requested end time of 1. A final measurement uses that stored
+time. Include it when comparing the result with an analytical solution.
+
+Reopen `result["study"]` with `xpplab.studies.read_grid` to see the
+[measurement map and missing cells](python/simulation.md#reopen-a-grid-study).
+
+### Recover a saved grid
+
+For a long investigation, return control to the client after each batch.
+The next call uses only the saved JSON file. The source path may have
+moved. Check the termination reason and counts after every request.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    part = session.sweep_grid("lecar.ode", "iapp", 0, 0.3, "gca", 0.9, 1.2, "V",
+                              steps=9, steps2=5, transient=100, values={"total": 200},
+                              parameter_set="hopf", measure="max", max_trials=9)
+    info = session.grid_study(part["study"])
+    assert info["stop"] == "budget" and info["unrun"] == 36
+    whole = session.grid_study(part["study"], "resume")
+    assert whole["complete"]
+    repeat = session.grid_study(whole["study"], "replay")
+    diff = session.grid_study(whole["study"], "compare", other=repeat["study"])
+    assert diff["comparison"]["same_results"]
+    print(diff["comparison_csv"])
+finally:
+    session.close()
+```
+
+`runs` includes measured and unresolved cells. A failed trial is
+reported separately, followed by any unrun cells. A paused or cancelled
+study can resume from its completed prefix. A failed trial requires
+diagnosis and a new study. An exact replay can reproduce a failure or
+an unresolved measurement. Inspect `comparison["coverage"]` and
+`comparison["measured_pairs"]` before reporting scientific agreement.
+
+The two comparison tools also return a local `comparison_csv` path.
+Read the table in axis order to find the cells behind an aggregate
+change. A blank difference marks a missing measurement or a categorical
+comparison. Check `relation` for the cause. Basin labels have meaning
+only against the same ordered list of sinks. The generated script checks
+both archive fingerprints and rebuilds the same table in memory.
+
+A legacy record can have only a model checksum. Its `record_sha256`
+is null. The response's `fingerprint` covers all fields at inspection
+time. Generated Python verifies the whole observed record before reuse,
+including legacy values and failure information.
+
+The default `inspect` action and `compare` read JSON without running a
+model. Only request `resume` and `replay` for trusted archives. These
+actions load the original bytes into a fresh C engine, check effective
+settings and require independent, deterministic trials. See the
+[eligibility and version checks](python/simulation.md#pause-recover-and-verify).
+
+Set `workers=2` on `sweep_grid` or a `resume` request for expensive
+independent simulations. The default is serial and the limit is eight
+processes. Results are accepted in row order. A failure can discard
+already queued work. Check `execution` for restored, submitted and
+accepted counts. Generated Python uses the serial path for independent
+reproduction. See [parallel trials](python/simulation.md#parallel-trials).
+
+## Explore attraction to equilibria
+
+For planar polynomial ODEs, `equilibrium_basins` checks a physical
+trajectory against the same candidate sink under three numerical
+settings. First locate candidates with supplied or sampled Newton
+starts. Then compare a baseline integration, a half step with the
+same output spacing, and an extended duration. Request one stage at
+a time with `max_stages=1` or omit it to run all remaining stages.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    part = session.equilibrium_basins(
+        "x'=x-x^3\ny'=-y\n@ total=8,dt=.03125\ndone\n",
+        axes={"x": [-1, 0, 1], "y": [-1, 1]}, radii={"x": .02, "y": .02},
+        guesses=[{"x": -1, "y": 0}, {"x": 1, "y": 0}], dwell=1, max_stages=1)
+    whole = session.basin_study(part["study"], "resume")
+    assert whole["counts"]["consistent"] == 4
+    assert whole["counts"]["unresolved"] == 2
+    verified = session.basin_study(whole["study"], "replay")
+    assert verified["comparison"]["same_results"]
+finally:
+    session.close()
+```
+
+Check `search_counts` separately from `counts`. The former describes
+Newton attempts. The latter accounts for every requested initial state.
+A search returning `no_targets` gives no evidence about other attractors.
+For temporal comparisons report `step_changed` out of `step_pairs` and
+`horizon_changed` out of `horizon_pairs`. These counts include only pairs
+of completed integrations. The CSV retains all requested cells, including
+unsampled and unresolved ones. The JSON includes every Newton attempt and
+solver snapshot. `dwell_evidence` reports completed trajectories with
+checked bounds and older trajectories whose bounds are unavailable.
+Only `classified_pairs` with consistent assignments to the same ordered
+targets enter label comparisons. The default `inspect` action and
+`compare` read archives
+without running a model. Use `resume` and `replay` only on trusted files.
+See the [analytical control and interpretation](python/analysis.md#finite-time-attraction-basins).
+
 ## How calls work
 
 - **Models** are given by path, by example name (`lecar.ode`), or by text.
-  A model is loaded once and reloaded when its file changes.
+  A model is loaded once and reloaded when its file changes. Inline
+  C models use Latin-1. Rust uses UTF-8. Pass an existing `.ode` path to
+  retain exact file bytes. The server checks cached text before reuse,
+  including older Windows files with translated line endings. If someone
+  edited a cached model, its path still opens that edit. Reusing the
+  original text creates a separate copy.
 - **Values for one call.** `values` sets parameters, initial conditions and
   options (`{"iapp": 0.1, "total": 500, "meth": "stiff"}`) for that call
   only; afterwards the model's own values are restored. Names the model
@@ -167,7 +371,10 @@ a supported command in a connected desktop session.
 - **Compact results, full data in files.** Results are one line of JSON.
   Whole runs, spectra, sweeps and diagrams go to CSV files in the work
   folder: `--workdir`, else `$XPPLAB_WORKDIR`, else `./xpplab-out`.
-- **Reproducible.** Each result has a `python` entry. For AUTO it repeats
+- **Reproducible.** Each result has a `python` entry. A script that
+  reopens the original model checks its SHA-256 digest before loading.
+  This check covers the model file. Keep any external dependencies too.
+  For AUTO the script repeats
   every step of the diagram in order, so pasting it into Python rebuilds
   the same diagram, labels included.
 - **Errors say what to do**, for example "iapp = 3 lies outside AUTO's

@@ -421,6 +421,7 @@ int xppe_lyapunov(double *exponent) {
   int rc, ok = 0;
   double z = 0;
   if ((rc = require_run()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   xppe_begin_call();
   XPPE_GUARD_BEGIN((void)0);
   ok = hrw_liapunov(&z, 1, NEWT_ERR);
@@ -487,7 +488,7 @@ int xppe_lyapunov_integrate(double eps, double *exponent) {
   double h, t, t1, nrm, sum = 0, span = 0;
   int rc, i, k, nsteps, istart, fixed, ok = 1, out = 0;
   const char *why = NULL;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (DelayFlag || NKernel > 0) {
     xppe_set_error("the Liapunov exponent needs a model without delays or "
                    "integrals: the perturbed copy would need a history of "
@@ -1375,7 +1376,7 @@ static double cycle_nearest(const double *y, double *pos, double *gam,
    and *period the period of the stored cycle. */
 int xppe_require_phase_model(const char *what) {
   int rc;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (DelayFlag || NKernel > 0) {
     xppe_set_error("%s needs a model without delays or integrals", what);
     return XPPE_ERR_STATE;
@@ -2048,7 +2049,7 @@ int xppe_fit(const char *file, int npts, int ncols, const char *variables,
   char varlist[256], collist[256], parlist[512], plain[1200];
   double a[1000], y0[1000], *yfit;
   int nvars = 0, npars = 0, i, ok, rc, rows, cols, shape;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (!file || !variables || !columns || !parameters) {
     xppe_set_error("give the data file, the variables, their columns and the "
                    "parameters", NULL);

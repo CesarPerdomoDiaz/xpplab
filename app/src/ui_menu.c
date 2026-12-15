@@ -93,6 +93,14 @@ void ui_menu_bar(App *a) {
       igEndMenu();
     }
     draw_menu(a, "Run");
+    if (igBeginMenu("Scientific analysis with Rust", a->model_ok)) {
+      static const char *const names[]={"Lyapunov spectrum","Periodic adjoint","Multiple shooting","Periodic collocation","Poincaré section","Hopf criticality","MIMO frequency response","Two-point boundary shooting"};
+      static const char *const operations[]={"spectrum","phase-response","periodic-multiple","periodic-collocation","section","hopf","mimo","bvp"};
+      for (size_t i=0;i<SDL_arraysize(names);i++) if (igMenuItem_Bool(names[i],NULL,false,true)) {
+        char command[96];snprintf(command,sizeof command,"rust science-current %s",operations[i]);app_command(a,command);
+      }
+      igEndMenu();
+    }
     if (igMenuItem_Bool("Rust experiment…", NULL, false, a->model_ok))
       app_command(a, "rust open");
     if (igMenuItem_Bool("Add Rust run to workspace plots", NULL, false, a->model_ok))

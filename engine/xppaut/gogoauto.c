@@ -127,7 +127,12 @@ int go_go_auto() /* this is the entry  at this point, xAuto has been set */
    stay in the diagram. */
 int go_go_auto_guarded(void)
 {
+  /* XPP Lab: report an intercepted numerical abort independently of MX. */
+  extern const char *xpplab_auto_stop;
+  extern int xpplab_auto_partial;
   if(xpps_call_guarded(go_go_auto)) return 1;
+  xpplab_auto_stop = "numerical_failure";
+  xpplab_auto_partial = 1;
   if(fp3) fclose(fp3);
   if(fp7) fclose(fp7);
   if(fp9) fclose(fp9);

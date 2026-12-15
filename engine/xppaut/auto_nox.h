@@ -62,6 +62,7 @@ typedef struct diagram {
   int icp1,icp2,icp3,icp4,icp5,flag2;
   struct diagram *prev;
   struct diagram *next;
+  const char *termination; /* XPP Lab: native stop on this row, if recorded. */
 } DIAGRAM;
 
 typedef struct {

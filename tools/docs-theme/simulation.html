@@ -1,0 +1,99 @@
+{% extends "main.html" %}
+{% block content %}
+  {% set es = locale == 'es' %}
+  {% set simulator %}
+<noscript>{{ 'Para simular, activa JavaScript o descarga el modelo de la guía y ejecútalo en el escritorio.' if es else 'Enable JavaScript to simulate here or download the model from the guide and run it on the desktop.' }}</noscript>
+<section hidden id="xpplab-browser" aria-label="{{ 'Simulador de XPP Lab' if es else 'XPP Lab simulator' }}">
+  <form class="lab-controls">
+    <label for="lab-model">{{ 'Modelo' if es else 'Model' }}</label>
+    <select id="lab-model" name="model"></select>
+    <div data-model-equations role="group" aria-label="{{ 'Ecuaciones del modelo' if es else 'Model equations' }}">
+      <pre data-equations></pre>
+    </div>
+    <div class="lab-editor" data-model-editor hidden>
+      <label for="lab-model-file">{{ 'Abrir un archivo ODE local' if es else 'Open a local ODE file' }}</label>
+      <input id="lab-model-file" name="model_file" type="file" accept=".ode,text/plain">
+      <label for="lab-model-source">{{ 'Código del modelo ODE' if es else 'ODE source' }}</label>
+      <textarea id="lab-model-source" name="source" rows="10" maxlength="16384" spellcheck="false" aria-describedby="lab-local-policy"></textarea>
+      <p id="lab-local-policy">{{ 'Usa un modelo autocontenido. Los controles fijan el tiempo de integración o el número de iteraciones del mapa tanto en la simulación como en el archivo exportado.' if es else 'Use a self-contained model. The controls below set the integration time or number of map iterations for the run and the exported source.' }}</p>
+      <button type="button" name="inspect" class="md-button">{{ 'Inspeccionar modelo' if es else 'Inspect model' }}</button>
+      <button type="button" name="restore" class="md-button">{{ 'Aplicar ajustes del archivo' if es else 'Apply file settings' }}</button>
+      <dl data-model-values hidden></dl>
+    </div>
+    <div class="lab-fields" data-model-inputs></div>
+    <fieldset class="lab-fields" name="ode_settings" aria-label="{{ 'Ajustes de integración' if es else 'Integration settings' }}">
+      <label>{{ 'Tiempo final' if es else 'End time' }} <input name="total" type="number" value="20" min="0.01" max="1000" step="any" required></label>
+      <label>{{ 'Paso de tiempo' if es else 'Time step' }} <input name="dt" type="number" value="0.05" min="0.0001" max="1" step="any" required></label>
+      <label>{{ 'Método' if es else 'Method' }} <select name="method"><option value="rungekutta">Runge–Kutta (RK4)</option><option value="cvode">CVODE</option></select></label>
+    </fieldset>
+    <fieldset class="lab-fields" name="map_settings" aria-label="{{ 'Ajustes del mapa' if es else 'Map settings' }}" hidden disabled>
+      <label>{{ 'Iteraciones' if es else 'Iterations' }} <input name="iterations" type="number" value="100" min="1" max="8000" step="1" required></label>
+    </fieldset>
+    <div class="lab-actions">
+      <button type="submit" class="md-button md-button--primary">{{ 'Simular' if es else 'Run simulation' }}</button>
+      <button type="button" name="cancel" class="md-button" disabled>{{ 'Cancelar' if es else 'Cancel' }}</button>
+      <button type="button" name="ode" class="md-button">{{ 'Descargar modelo' if es else 'Download model' }}</button>
+      <button type="button" name="csv" class="md-button" disabled>{{ 'Exportar CSV' if es else 'Export CSV' }}</button>
+    </div>
+  </form>
+  <p role="status" data-status aria-live="polite">{{ 'Elige un modelo y pulsa Simular.' if es else 'Choose a model and run it.' }}</p>
+  <details data-engine-log hidden><summary>{{ 'Diagnóstico original de XPPAUT' if es else 'Original XPPAUT diagnostic' }}</summary><pre lang="en"></pre></details>
+  <div class="lab-plots" data-plots hidden>
+    <figure><figcaption>{{ 'Serie temporal' if es else 'Time series' }}<span id="lab-series" data-series></span></figcaption>
+      <div class="lab-axes" data-series-controls>
+        <label>{{ 'Primera serie temporal' if es else 'First time series' }} <select data-first></select></label>
+        <label>{{ 'Segunda serie temporal' if es else 'Second time series' }} <select data-second></select></label>
+      </div>
+      <canvas data-time aria-label="{{ 'Serie temporal' if es else 'Time series' }}" aria-describedby="lab-series" role="img"></canvas>
+    </figure>
+    <figure><figcaption>{{ 'Retrato de fases' if es else 'Phase portrait' }}<span id="lab-phase" data-phase></span></figcaption>
+      <div class="lab-axes">
+        <label>{{ 'Eje horizontal' if es else 'Horizontal axis' }} <select data-horizontal></select></label>
+        <label>{{ 'Eje vertical' if es else 'Vertical axis' }} <select data-vertical></select></label>
+      </div>
+      <canvas data-orbit aria-label="{{ 'Retrato de fases' if es else 'Phase portrait' }}" aria-describedby="lab-phase" role="img"></canvas>
+      <div class="phase-field" data-field hidden>
+        <label><input type="checkbox" data-field-toggle aria-controls="field-inspector">
+          {{ 'Mostrar campo de direcciones' if es else 'Show direction field' }}</label>
+        <p data-field-error hidden></p>
+        <div id="field-inspector" hidden>
+          <div class="field-probe" aria-live="polite" aria-atomic="true">
+            <strong data-field-point></strong>
+            <span data-field-derivative></span>
+            <span data-field-cue></span>
+          </div>
+          <div class="field-steps" role="group" aria-label="{{ 'Mover el punto de consulta' if es else 'Move the sample point' }}">
+            {% for key, icon, english, spanish in [
+              ('ArrowLeft', '←', 'Left', 'Izquierda'), ('ArrowDown', '↓', 'Down', 'Abajo'),
+              ('Home', '◎', 'Center', 'Centro'), ('ArrowUp', '↑', 'Up', 'Arriba'),
+              ('ArrowRight', '→', 'Right', 'Derecha')] %}
+              <button type="button" class="md-button" data-field-key="{{ key }}" aria-label="{{ spanish if es else english }}">{{ icon }}</button>
+            {% endfor %}
+          </div>
+          <p id="field-guide">{{ 'Toca la gráfica o usa las teclas de flecha para mover el cuadrado. Inicio vuelve al centro. Las flechas muestran la dirección del movimiento y tienen la misma longitud.' if es else 'Tap the plot or use the arrow keys to move the square. Home returns to the center. Equal-length arrows show the direction of motion.' }}</p>
+          <p data-field-scale></p>
+          <p data-field-resolution hidden></p>
+          <p data-field-range hidden>{{ 'El punto está fuera del intervalo inicial permitido de −10 a 10. Elige otro punto.' if es else 'This point is outside the initial range of −10 to 10. Choose a different point.' }}</p>
+          <div class="lab-actions">
+            <button type="button" class="md-button" data-field-use>{{ 'Usar como inicio' if es else 'Use as start' }}</button>
+            <button type="button" class="md-button" data-field-csv>{{ 'CSV del campo' if es else 'Field CSV' }}</button>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <figure data-cobweb hidden>
+      <figcaption>{{ 'Diagrama de telaraña' if es else 'Map cobweb' }}<span>{{ 'En horizontal, el estado actual. En vertical, el siguiente. La diagonal discontinua indica estados iguales.' if es else 'Horizontal axis: current state. Vertical axis: next state. Dashed line: equal states.' }}</span></figcaption>
+      <div class="lab-axes">
+        <label>{{ 'Primera iteración' if es else 'First iteration' }} <input data-web-start type="number" step="1" min="0" value="0"></label>
+        <label>{{ 'Pasos visibles' if es else 'Steps to show' }} <input data-web-count type="number" step="1" min="1" max="64" value="12"></label>
+      </div>
+      <svg data-web-plot viewBox="0 0 320 320" role="img" aria-label="{{ 'Diagrama de telaraña del mapa' if es else 'Map cobweb diagram' }}" aria-describedby="web-readout"></svg>
+      <p id="web-readout" data-web-readout></p>
+    </figure>
+  </div>
+</section>
+<link rel="stylesheet" href="{{ 'lab/assets/lab.css' | url }}">
+<script type="module" src="{{ 'lab/assets/lab.mjs' | url }}"></script>
+  {% endset %}
+  {{ super() | replace("<!-- simulation panel -->", simulator) }}
+{% endblock %}

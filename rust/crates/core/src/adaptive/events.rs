@@ -1,5 +1,5 @@
-//! A bounded sign scan of an accepted Dopri5 extension. Eight panels can
-//! bracket interior crossings but cannot certify grazing or closely spaced roots.
+//! Bounded crossing search on the accepted Dopri5 extension. A quadratic
+//! extremum proposes an extra guard evaluation inside same-sign panels.
 use super::Stages;
 use crate::hybrid::{crosses, Event, Hit};
 use crate::Error;
@@ -67,18 +67,59 @@ impl Stages {
             let mut roots = [f64::INFINITY; 64];
             let mut earliest = f64::INFINITY;
             for (i, event) in events.iter().enumerate() {
-                if !crosses(event.direction, before[i], after[i]) {
-                    continue;
-                }
-                let (mut lo, mut hi) = (left, right);
-                if after[i] != 0. {
+                let (mut lo, mut hi, start_value, end_value) =
+                    if crosses(event.direction, before[i], after[i]) {
+                        (left, right, before[i], after[i])
+                    } else if before[i] != 0.
+                        && after[i] != 0.
+                        && before[i].is_sign_positive() == after[i].is_sign_positive()
+                    {
+                        let mid = left + 0.5 * (right - left);
+                        if mid == left || mid == right {
+                            continue;
+                        }
+                        let middle = guard(event, mid, self.dense_state(y, t, end, mid))?;
+                        let opposite = |v: f64| {
+                            v != 0. && v.is_sign_positive() != before[i].is_sign_positive()
+                        };
+                        let (at, value) = if opposite(middle) {
+                            (mid, middle)
+                        } else {
+                            let scale = before[i].abs().max(after[i].abs()).max(middle.abs());
+                            let (a, b, c) = (before[i] / scale, middle / scale, after[i] / scale);
+                            let curvature = a - 2. * b + c;
+                            if curvature == 0. {
+                                continue;
+                            }
+                            let offset = 0.25 * (a - c) / curvature;
+                            // An interior vertex must predict a change of side. Confirm
+                            // it with the original guard before accepting any bracket.
+                            if offset.abs() >= 0.5 || !opposite(b + 0.5 * (c - a) * offset) {
+                                continue;
+                            }
+                            let at = mid + offset * (right - left);
+                            let v = guard(event, at, self.dense_state(y, t, end, at))?;
+                            if !opposite(v) {
+                                continue;
+                            }
+                            (at, v)
+                        };
+                        if crosses(event.direction, before[i], value) {
+                            (left, at, before[i], value)
+                        } else {
+                            (at, right, value, after[i])
+                        }
+                    } else {
+                        continue;
+                    };
+                if end_value != 0. {
                     for _ in 0..64 {
                         let mid = lo + (hi - lo) * 0.5;
                         if mid == lo || mid == hi {
                             break;
                         }
                         let value = guard(event, mid, self.dense_state(y, t, end, mid))?;
-                        if crosses(event.direction, before[i], value) {
+                        if crosses(event.direction, start_value, value) {
                             hi = mid;
                         } else {
                             lo = mid;

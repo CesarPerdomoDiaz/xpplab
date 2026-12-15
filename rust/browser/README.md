@@ -15,6 +15,55 @@ Open [the local experiment](http://127.0.0.1:8765). The controls support up to 1
 
 ## Periodic orbits and adaptive events
 
+After a successful **Multiple shooting** or **Periodic collocation** solve
+with a model parameter, choose **Use orbit as a branch guess** to fill
+the node fields for a new solve. Check the parameter and initial state
+before running. With supplied collocation nodes the segment defect limit
+defaults to 0.001. The [orbit samples guide](../qualification/mesh-seed.md)
+shows the data layout and the limits of this screen.
+
+For a full-state branch, choose **Hopf normal form**, then **Periodic
+continuation on a corrected mesh**. Run with the defaults and download
+the experiment JSON. **Prepare restart** copies the last oriented point
+into the restart form. You can also choose **Restart a periodic mesh**
+and load the JSON after reopening the original model and its inputs.
+Loading the file only fills the checkpoint field. The next run validates
+it against the model, resources, parameters and evaluator.
+
+Leave both mesh fields blank for a replay of the saved point and a new
+segment. For collocation, try **New intervals** of 32 or an **Anchor
+defect target** of 1e-6. Check the change in period and parameter before
+combining segments. The anchor target applies at the corrected first
+point only. **Segment defect limit** checks every traced point and stops
+before accepting a candidate above the limit. **Prepare restart** retains
+this limit and suggests a finer mesh when one fits. Review the suggestion
+and run to correct the last accepted point. If even the first candidate
+fails, keep the input checkpoint. It remains usable for a new attempt.
+A segment includes its initial point and allows up to twelve points.
+Use at most 64 intervals and a compatible grid of at most 1,024 steps.
+The [restart guide](../qualification/mesh-restart.md) explains the
+diagnostics, refusal conditions and independent checks.
+
+Enter a **Turn bracket width** such as 1e-6 to correct detected parameter
+reversals on the full mesh. A successful result lists the period,
+parameter and final bracket width. This geometric test alone gives no
+stability classification. Repeat on a finer mesh and check the reported
+residuals before interpreting a turning value.
+
+For two-state smooth autonomous models, try **Planar stability grid**
+of 512. The solver compares 256 and 512 RK4 steps over the same period
+and reports counts of stable, unstable and unresolved points. Each
+corrected turn has a separate diagnostic. **Inspect stability by point**
+lists individual estimates and reasons for withholding a classification.
+If every traced point has a finite log estimate and margin, the plot
+and CSV include both columns. The plot initially shows log multiplier
+against parameter, with open circles for unresolved points. A dashed
+line marks zero when estimates straddle it. Inspect the exported JSON
+for both grids, the resolution margin and individual reasons. The
+[planar guide](../qualification/mesh-stability.md) explains the limits.
+Choose a fine grid up to 1,024, divisible by twice the interval count
+and with at least four steps per interval.
+
 Select **Hopf normal form** to correct a period guess with phase-fixed RK4 shooting. The phase plane opens with the two state axes selected. The experiment JSON records source hashes, period, residual, monodromy, Floquet multipliers and the neutral index. Select **Periodic orbit continuation** to follow the sustained oscillation in a parameter. Its plot can show period or state extrema against the parameter. The worker allows 32 to 1024 shooting intervals and up to 64 periodic branch points. The existing worker deadline and cancellation controls apply.
 
 For a source-defined crossing or reset, **Dormand–Prince 5(4)** produces adaptive integration diagnostics including the event count. A terminal event exports its retained prefix and achieved time. Under **Events, random seed and local resources**, select **Historical XPPAUT 8.0 RK4** for a qualified directed nonterminal event model. The JSON reports `xppaut8_secant` and reset count. Refined runs identify `rk4_refined` or `dopri5_dense`. All three conventions preserve the chosen integrator's identity. Browser runs always enforce the bounded observation capacity.

@@ -7,10 +7,11 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 import numpy as np
 
-from xpplab import import_model
+from xpplab import _neuroml, import_model
 
 
 JAR_SHA256 = "45ee565a65a66008a3b41935358d11b7c19cb6b5a67bbec22481d519f53db931"
@@ -22,6 +23,29 @@ RS = dict(v0="-60mV", C="100pF", k="0.7nS_per_mV", vr="-60mV", vt="-40mV",
           vpeak="35mV", a="0.03per_ms", b="-2nS", c="-50mV", d="100pA")
 IB = dict(v0="-75mV", C="150pF", k="1.2nS_per_mV", vr="-75mV", vt="-45mV",
           vpeak="50mV", a="0.01per_ms", b="5nS", c="-56mV", d="130pA")
+
+
+def check_units(jar):
+    """Check every accepted symbol and SI scale against the actual reference library."""
+    with ZipFile(jar) as archive:
+        root = ET.fromstring(archive.read("NeuroML2CoreTypes/NeuroMLCoreDimensions.xml"))
+    units = {unit.get("symbol"): unit for unit in root if unit.get("symbol")}
+    checked = {}
+    for dimension, table, per_si in [
+        ("time", _neuroml.TIME, 1e3), ("per_time", _neuroml.PER_TIME, 1e-3),
+        ("voltage", _neuroml.VOLTAGE, 1e3), ("current", _neuroml.CURRENT, 1e12),
+        ("conductance", _neuroml.CONDUCTANCE, 1e9), ("capacitance", _neuroml.CAPACITANCE, 1e12),
+        ("conductance_per_voltage", _neuroml.CONDUCTANCE_PER_VOLTAGE, 1e6),
+    ]:
+        for symbol, scale in table.items():
+            unit = units.get(symbol)
+            if unit is None or unit.get("dimension") != dimension:
+                raise ValueError(f"{symbol} is not a NeuroML unit of {dimension}")
+            reference = float(unit.get("scale", 1)) * 10.0 ** int(unit.get("power")) * per_si
+            if float(unit.get("offset", 0)) or not np.isclose(reference, scale, rtol=1e-14, atol=0):
+                raise ValueError(f"{symbol} has an incompatible scale or offset")
+        checked[dimension] = sorted(table)
+    return checked
 
 
 def check_trace(times, voltage, name, start_tol, end_tol):
@@ -127,6 +151,7 @@ def main():
     jar = args.jar.resolve()
     if hashlib.sha256(jar.read_bytes()).hexdigest() != JAR_SHA256:
         parser.error("jNeuroML JAR does not match the pinned 0.14.0 SHA-256")
+    units = check_units(jar)
     cases = [
         ("slow-depolarizing", SLOW, 80, 0, {}), ("slow-spiking", SLOW, 250, 5, {}),
         ("fast-hyperpolarizing", FAST, -100, 0, {}), ("fast-deep-reset", FAST, 450, 13, {}),
@@ -147,6 +172,16 @@ def main():
         ("ib-single", IB, 350, 1, dict(component="izhikevich2007Cell")),
         ("ib-burst", IB, 550, 3, dict(component="izhikevich2007Cell")),
     ]
+    # Keep the original nineteen profiles and six refinement pairs. The
+    # two extra runs check physical-unit conversions through jLEMS itself.
+    cases.extend([
+        ("ref-equivalent-units", dict(REF, leakReversal="-0.065V", thresh="-0.05V",
+                                     reset="-0.068V", refract="5ms", C="2e-10 F", leakConductance="10000pS"),
+         250, 4, dict(component="iafRefCell", plateau=(5, -68))),
+        ("rs-equivalent-units", dict(RS, v0="-0.055V", C="0.1nF", k="7e-7S_per_V", a="30per_s",
+                                    b="-0.002uS", d="0.1nA"),
+         200, 4, dict(component="izhikevich2007Cell")),
+    ])
     results = []
     for name, cell, current, count, options in cases:
         if args.only and args.only not in name:
@@ -167,8 +202,10 @@ def main():
                     raise ValueError(f"{name}: refining jLEMS did not reduce {key}")
     if not results:
         parser.error("no matching case")
+    if not args.only and (len(results) != 27 or len({r["case"] for r in results}) != 21):
+        raise ValueError("the reference matrix must contain 21 distinct cases and 27 runs")
     if args.report:
-        args.report.write_text(json.dumps({"jNeuroML_jar_sha256": JAR_SHA256, "cases": results},
+        args.report.write_text(json.dumps({"jNeuroML_jar_sha256": JAR_SHA256, "units": units, "cases": results},
                                          indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 

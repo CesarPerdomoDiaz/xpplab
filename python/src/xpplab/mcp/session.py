@@ -39,6 +39,9 @@ from ..analysis import _period, sweep_observables
 from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
+from .._grid import execute as execute_grid, settings_for
+from ..studies import MAX_GRID_RUNS, MEASURES, _digest, _grid_record, _scalar, compare_cells, read_grid
+from ..stochastic import EnsembleError
 from .diagnose import diagnose, lint
 
 __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
@@ -72,6 +75,51 @@ class _LoadError(ToolError):
 
 # -- where things are ---------------------------------------------------------
 
+def _inline_bytes(text: str, backend: str) -> bytes:
+    if "\x00" in text:
+        raise ToolError("Inline models cannot contain null bytes.")
+    encoding = "utf-8" if backend == "rust" else "latin-1"
+    try:
+        return text.encode(encoding)
+    except UnicodeEncodeError as error:
+        label = "UTF-8" if backend == "rust" else "Latin-1"
+        raise ToolError(f"Inline {backend.upper()} models require {label} text. "
+                        "Pass an .ode file path to keep the original file bytes.") from error
+
+
+def _cached_model(directory: Path, text: str, backend: str) -> Path:
+    """Reuse exact bytes or a previous Windows text-mode translation.
+
+    The legacy ten-character key locates an existing file. Always compare
+    its contents. Keep user edits and fall back to a second, independent name.
+    """
+    payload = _inline_bytes(text, backend)
+    legacy = hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
+    prefix = "rust-model" if backend == "rust" else "model"
+    directory.mkdir(parents=True, exist_ok=True)
+    for digest in (legacy, hashlib.sha256(payload).hexdigest()):
+        path = directory / f"{prefix}-{digest}.ode"
+        try:
+            with path.open("xb") as stream:
+                stream.write(payload)
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file():
+                continue
+            existing = path.read_bytes()
+            if existing != payload and not (
+                    digest == legacy and existing == payload.replace(b"\n", b"\r\n")):
+                continue
+        return path
+    raise ToolError("Both saved copies of this inline model have changed. They were preserved. "
+                    "Pass the intended .ode path or choose another work directory.")
+
+
+def _source_guard(path: Path, digest: str) -> str:
+    return ("from pathlib import Path\nfrom hashlib import sha256\n"
+            f"if sha256(Path({path.as_posix()!r}).read_bytes()).hexdigest() != {digest!r}:\n"
+            "    raise ValueError('Model source has changed.')\n")
+
+
 def _package_dir() -> Path:
     return Path(__file__).resolve().parents[1]
 
@@ -86,6 +134,15 @@ def examples_dir() -> Path | None:
     from ..examples import example_dirs
     dirs = example_dirs()
     return dirs[0] if dirs else None
+
+
+def _example_paths() -> dict[str, Path]:
+    """The same explicit classic names in a checkout, package or desktop install."""
+    from ..examples import classics
+    ex = examples_dir()
+    names = {p.name: p for p in ex.glob("*.ode") if p.is_file()} if ex else {}
+    names.update(("classics/" + p.name, p) for p in classics() if p.is_file())
+    return names
 
 
 def doc_path(name: str) -> Path | None:
@@ -269,10 +326,13 @@ class _Entry:
 
     @property
     def load_code(self) -> str:
+        guard = _source_guard(self.path, self.digest)
         if self.model.backend == "rust":
-            return (f"m = xs.load({self.path.as_posix()!r}, backend='rust', transport={self.model.transport!r})\n"
-                    f"assert m.source_sha256 == {self.model.source_sha256!r}")
-        return f"m = xs.load({self.path.as_posix()!r})"
+            return (guard + f"m = xs.load({self.path.as_posix()!r}, backend='rust', "
+                    f"transport={self.model.transport!r})\n"
+                    f"if m.source_sha256 != {self.model.source_sha256!r}:\n"
+                    "    raise ValueError('Rust model source has changed.')")
+        return guard + f"m = xs.load({self.path.as_posix()!r})"
 
     @property
     def provenance(self) -> dict:
@@ -342,13 +402,10 @@ class Session:
                             "text of a model")
         if "\n" in model:
             text = model if model.endswith("\n") else model + "\n"
-            digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
-            prefix = "rust-model" if backend == "rust" else "model"
-            path = self.workdir / "models" / f"{prefix}-{digest}.ode"
-            if not path.exists():
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding="utf-8" if backend == "rust" else "latin-1", errors="replace")
-            return path, "text"
+            try:
+                return _cached_model(self.workdir / "models", text, backend), "text"
+            except OSError as error:
+                raise ToolError(f"Cannot save the inline model: {error}") from error
         p = Path(model.strip()).expanduser()
         if not p.is_absolute():
             p = self.cwd / p
@@ -359,6 +416,12 @@ class Session:
             for cand in (ex / model.strip(), ex / (model.strip() + ".ode")):
                 if cand.is_file():
                     return cand.resolve(), "example"
+        key = model.strip().replace("\\", "/")
+        if key.startswith("classics/"):
+            names = _example_paths()
+            found = names.get(key) or names.get(key + ".ode")
+            if found:
+                return found.resolve(), "example"
         where = f"{self.cwd}" + (" or among the examples" if ex else "")
         raise ToolError(f"no model file {model!r} in {where}. Pass a path to "
                         f"an .ode file, the name of an example (find_examples "
@@ -382,7 +445,7 @@ class Session:
             raise ToolError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
         path, origin = self._resolve(model, backend)
         data = path.read_bytes()
-        digest = hashlib.sha1(data).hexdigest()
+        digest = hashlib.sha256(data).hexdigest()
         key = (backend, os.path.normcase(str(path)))
         notes = []
         old = self._models.get(key)
@@ -390,6 +453,12 @@ class Session:
             self._models.move_to_end(key)
             return old, notes
         m = self._load(path) if backend == "c" else load(path, backend="rust")
+        try:
+            if path.read_bytes() != data:
+                raise ToolError("Model source changed while it was loading. Check the source and retry.")
+        except (OSError, ToolError):
+            m.close()
+            raise
         entry = _Entry(
             model=m, path=path, digest=digest,
             text=data.decode("utf-8" if backend == "rust" else "latin-1"), origin=origin,
@@ -522,8 +591,10 @@ class Session:
     def check_model(self, model: str) -> dict:
         """Load a model and report parse errors with line numbers."""
         path, origin = self._resolve(model)
-        text = path.read_text(encoding="latin-1")
-        snippet = f"import xpplab as xs\nm = xs.load({path.as_posix()!r})"
+        payload = path.read_bytes()
+        text = payload.decode("latin-1")
+        snippet = ("import xpplab as xs\n" + _source_guard(path, hashlib.sha256(payload).hexdigest())
+                   + f"m = xs.load({path.as_posix()!r})")
         try:
             entry, notes = self._entry(str(path))
         except _LoadError as err:
@@ -592,11 +663,11 @@ class Session:
                             "a folder of .ode files (XPPAUT's ode/ folder)")
         words = [w.lower() for w in query.split()]
         hits = []
-        for p in sorted(ex.glob("*.ode"), key=lambda p: p.name.lower()):
+        for name, p in sorted(_example_paths().items(), key=lambda item: item[0].lower()):
             about = describe_file(p)
-            hay = (p.name + " " + about).lower()
+            hay = (name + " " + about).lower()
             if all(w in hay for w in words):
-                hits.append({"name": p.name, "about": about})
+                hits.append({"name": name, "about": about})
         limit = max(1, int(limit))
         out = {"folder": str(ex), "matches": len(hits), "examples": hits[:limit]}
         if len(hits) > limit:
@@ -703,24 +774,67 @@ class Session:
 
     @_guarded
     def ensemble(self, model: str, trials: int, seed: int | None = None,
-                 values: dict | None = None, parameter_set: str | None = None) -> dict:
-        """Return XPPAUT stochastic means and variances from a fresh engine."""
+                 values: dict | None = None, parameter_set: str | None = None,
+                 checked: bool = False) -> dict:
+        """Return native population moments or checked fixed-horizon uncertainty."""
         if type(trials) is not int or not 2 <= trials <= 2147483647:
             raise ToolError("trials must be an integer from 2 through 2147483647")
+        if type(checked) is not bool:
+            raise ToolError("checked must be true or false")
+        if checked and seed is None:
+            raise ToolError("checked ensembles require an explicit integer seed")
         entry, _ = self._entry(model, fresh=True)
         with entry.model as m:
             self._apply(entry, values, parameter_set)
-            code = _set_seed(entry, seed)
-            result = m.ensemble(trials)
+            base = {"model": entry.name, "seed": seed, "requested_trials": trials,
+                    "checked": checked, **entry.provenance}
+            if not checked:
+                code = _set_seed(entry, seed)
+                result = m.ensemble(trials)
+                table = result.to_table()
+                path = self._output(entry, "ensemble", "csv")
+                result.to_csv(path)
+                return {**base, "trials": result.trials, "variance": "population",
+                        "warnings": list(result.diagnostics), "points": len(result.t),
+                        "t": [float(result.t[0]), float(result.t[-1])],
+                        "columns": table.columns, "csv": str(path),
+                        "python": self._snippet(entry, values, parameter_set, *code,
+                                                f"result = m.ensemble({trials})",
+                                                "table = result.to_table()")}
+            call = f"result = m.estimate_ensemble({trials}, seed={seed!r})"
+            try:
+                result = m.estimate_ensemble(trials, seed=seed)
+            except EnsembleError as exc:
+                prefix, rejected = exc.partial, exc.trajectory
+                partial_csv = rejected_csv = None
+                if prefix is not None:
+                    path = self._output(entry, "ensemble-prefix", "csv")
+                    prefix.to_table().to_csv(path)
+                    partial_csv = str(path)
+                if rejected is not None:
+                    rejected_csv = self._write_csv(entry, "rejected-trial",
+                                                   {k: rejected[k] for k in rejected.columns})
+                # Never place a selected prefix in the full experiment's CSV field.
+                return {**base, "complete": False, "failed_trial": exc.trial,
+                        "trials": prefix.trials if prefix is not None else 0,
+                        "failure": exc.args[0], "kind": exc.kind, "diagnostics": exc.diagnostics,
+                        "csv": None, "partial_csv": partial_csv, "rejected_csv": rejected_csv,
+                        "warnings": ["The accepted prefix can be biased by the stopping condition."],
+                        "python": self._snippet(entry, values, parameter_set,
+                                                "try:", "    " + call,
+                                                "except xs.EnsembleError as exc:",
+                                                "    failure = exc",
+                                                "    prefix, rejected = exc.partial, exc.trajectory")}
             table = result.to_table()
-            path = self._output(entry, "ensemble", "csv")
-            result.to_csv(path)
-            return {"model": entry.name, "trials": result.trials, "seed": seed,
-                    "points": len(result.t), "t": [float(result.t[0]), float(result.t[-1])],
+            path = self._output(entry, "ensemble-estimate", "csv")
+            table.to_csv(path)
+            return {**base, "complete": True, "trials": result.trials, "variance": "sample",
+                    "uncertainty": "Standard error of the mean assuming independent trials. "
+                                   "Excludes integration and storage error.",
+                    "last_diagnostics": result.last_diagnostics, "points": len(table),
+                    "t": [float(result.mean.t[0]), float(result.mean.t[-1])],
                     "columns": table.columns, "csv": str(path),
-                    "python": self._snippet(entry, values, parameter_set, *code,
-                                            f"result = m.ensemble({trials})",
-                                            "table = result.to_table()")}
+                    "python": self._snippet(entry, values, parameter_set, call, "table = result.to_table()")}
 
     @_guarded
     def find_equilibria(self, model: str, guesses: int = 100, box: dict | None = None,
@@ -909,15 +1023,7 @@ class Session:
         if failed is None:
             replay = f"measurements, snapshots = {call}\ncompleted_coordinates = tuple((v,) for v in grid)"
         else:
-            replay = (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
-                      "    measurements = stopped.measurements\n"
-                      "    snapshots = stopped.completed_diagnostics\n"
-                      "    completed_coordinates = stopped.completed_coordinates\n"
-                      "    failed_coordinates = stopped.coordinates\n"
-                      "    failed_diagnostics = stopped.diagnostics\n"
-                      "    failed_trajectory = stopped.trajectory\n"
-                      "    failure_reason = str(stopped)\n"
-                      "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+            replay = _stopped_sweep_replay(call)
         replay += (f"\ntable = {{{parameter_column!r}: np.array([v[0] for v in completed_coordinates])}}\n"
                    f"for column in {names!r}:\n"
                    "    table[column] = np.array([row[column] for row in measurements], dtype=float)\n"
@@ -930,6 +1036,272 @@ class Session:
         if notes:
             out["notes"] = notes
         return out
+
+    @_guarded
+    def sweep_grid(self, model: str, parameter: str, start: float, stop: float,
+                   parameter2: str, start2: float, stop2: float, variable: str,
+                   steps: int = 11, steps2: int = 11, measure: str = "max",
+                   transient: float = 0., values: dict | None = None,
+                   parameter_set: str | None = None, max_trials: int | None = None,
+                   workers: int = 1, *, progress=None, cancelled=None, checkpoint_every=20) -> dict:
+        """Measure one stored column over XPPAUT's two-parameter Range."""
+        steps, steps2, transient, parameter_set = map(_scalar, (steps, steps2, transient, parameter_set))
+        if any(type(n) is not int or n < 2 for n in (steps, steps2)):
+            raise ToolError("steps and steps2 must be integers of at least 2")
+        if steps * steps2 > MAX_GRID_RUNS:
+            raise ToolError(f"the grid exceeds {MAX_GRID_RUNS} runs: reduce steps or steps2")
+        if measure not in MEASURES:
+            raise ToolError("measure must be one of " + ", ".join(MEASURES))
+        if (isinstance(transient, bool) or not isinstance(transient, (int, float))
+                or not math.isfinite(transient) or transient < 0):
+            raise ToolError("transient must be a finite, nonnegative elapsed time")
+        if (any(not isinstance(name, str) or not name.strip() or "\x00" in name
+                for name in (parameter, parameter2, variable))
+                or parameter_set is not None and (
+                    not isinstance(parameter_set, str) or not parameter_set.strip() or "\x00" in parameter_set)):
+            raise ToolError("Use nonempty grid names without null bytes")
+        if _key(parameter) == _key(parameter2):
+            raise ToolError("the two axes must have different names")
+
+        if values is not None:
+            if not isinstance(values, dict):
+                raise ToolError("values must be a mapping of model inputs")
+            values = {_scalar(name): _scalar(value) for name, value in values.items()}
+            seen = set()
+            for name, value in values.items():
+                if (not isinstance(name, str) or not name.strip() or name.strip() != name
+                        or "\x00" in name or _key(name) in seen):
+                    raise ToolError("values must use distinct model inputs without surrounding spaces")
+                seen.add(_key(name))
+                if isinstance(value, str) and _key(name) in ("METH", "METHOD"):
+                    if not value.strip() or "\x00" in value:
+                        raise ToolError("provide a valid method name")
+                    continue
+                try:
+                    valid = not isinstance(value, bool) and math.isfinite(float(value))
+                except (TypeError, ValueError, OverflowError):
+                    valid = False
+                if not valid:
+                    raise ToolError(f"the value of {name} must be finite")
+                if _key(name) in ("NOUT", "MAXSTOR") and (
+                        not float(value).is_integer() or not 1 <= float(value) < 2**31):
+                    raise ToolError(f"{name} must be a positive integer in the supported range")
+            if {"METH", "METHOD"} <= seen:
+                raise ToolError("Use a single method override")
+
+        def axis(first, last, count):
+            first, last = _scalar(first), _scalar(last)
+            if isinstance(first, bool) or isinstance(last, bool):
+                raise ToolError("grid endpoints must be numbers")
+            try:
+                first, last = float(first), float(last)
+            except (TypeError, ValueError, OverflowError):
+                raise ToolError("grid endpoints must be finite numbers") from None
+            if not math.isfinite(last - first):
+                raise ToolError("grid endpoints and their difference must be finite")
+            return np.linspace(first, last, count)
+
+        x, y = axis(start, stop, steps), axis(start2, stop2, steps2)
+        entry, notes = self._entry(model, fresh=True)
+        with entry.model as m:
+            choices = list(m.parameters) + m.variables
+            a, b = [_match(name, choices, "parameter or initial condition")
+                    for name in (parameter, parameter2)]
+            variable = _match(variable, m.columns[1:], "output variable")
+            axes = [dict(name=a, values=x.tolist()), dict(name=b, values=y.tolist())]
+            self._apply(entry, values, parameter_set)
+            settings = settings_for(m, values, parameter_set)
+            record = _grid_record(entry.text, settings, axes, variable, measure, float(transient))
+            study = execute_grid(m, record, self.workdir, progress=progress, cancelled=cancelled,
+                                 max_trials=max_trials, checkpoint_every=checkpoint_every, workers=workers)
+
+        out = self._grid_result(study)
+        call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
+        if study.stop == "failed":
+            replay = (_stopped_sweep_replay(call) +
+                      f"\nif failed_coordinates != {record['failed_trial']['values']!r} "
+                      f"or len(measurements) != {study.completed}:\n"
+                      "    raise RuntimeError('The failed grid trial has changed.')")
+        elif study.complete:
+            replay = f"measurements, snapshots = {call}"
+        else:
+            replay = (f"points = [(u, v) for v in y for u in x][:{study.completed}]\n"
+                      f"measurements, snapshots = m.sweep(({a!r}, {b!r}), points, "
+                      "measure=observe, with_diagnostics=True)")
+        out["python"] = self._snippet(
+            entry, values, parameter_set, "import numpy as np",
+            "from xpplab.studies import grid_measure",
+            f"x = np.array({x.tolist()!r})", f"y = np.array({y.tolist()!r})",
+            f"def observe(run):\n    return grid_measure(run, {variable!r}, "
+            f"{measure!r}, {float(transient)!r})", replay)
+        if notes:
+            out["notes"] = notes
+        return out
+
+    def _grid_result(self, study, *, write_csv=True):
+        record = study.record
+        a, b = (axis["name"] for axis in record["axes"])
+        x, y = (axis["values"] for axis in record["axes"])
+        variable, measure = record["variable"], record["measure"]
+        column = f"{variable}_{measure}"
+        while _key(column) in (_key(a), _key(b)):
+            column += "_value"
+        n, measured = study.completed, record["values"]
+        columns = {a: np.tile(x, len(y))[:n], b: np.repeat(y, len(x))[:n], column: measured}
+        rows = [[float(u), float(v), z] for u, v, z in zip(*columns.values())]
+        model = record["settings"]["model"]
+        out = {"model": model, "parameters": [a, b], "variable": variable,
+               "measure": measure, "transient": record["transient"], "shape": [len(y), len(x)],
+               "study": str(study.path), "unresolved": measured.count(None),
+               "measured": n - measured.count(None),
+               "runs": n, "requested_runs": study.values.size, "complete": study.complete,
+               "stop": study.stop, "unrun": int(np.count_nonzero(study.status == "unrun")),
+               "source_sha256": record["source_sha256"], "record_sha256": record.get("record_sha256"),
+               "fingerprint": _digest(record), "failed": int(record["failed_trial"] is not None),
+               "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
+        if "execution" in record:
+            out["execution"] = record["execution"]
+        if record["failed_trial"] is not None:
+            out["failed_trial"] = record["failed_trial"]
+        if not write_csv:
+            return out
+        for field in ("status", "requested_end_time", "solver_time", "last_sample_time", "samples"):
+            name = field
+            while _key(name) in {_key(c) for c in columns}:
+                name = "run_" + name
+            columns[name] = [(snapshot or {}).get(field) for snapshot in record["diagnostics"]]
+        name = "measurement_status"
+        while _key(name) in {_key(c) for c in columns}:
+            name = "grid_" + name
+        columns[name] = ["unresolved" if v is None else "measured" for v in measured]
+        out["csv"] = self._write_csv(model, "sweep_grid", columns)
+        return out
+
+    @staticmethod
+    def _read_study_code(study, name, reader):
+        code = f"{name} = {reader}({study.path.as_posix()!r})\n"
+        if "record_sha256" in study.record:
+            check = f"{name}.record.get('record_sha256')"
+        else:
+            # Legacy archives have only a model digest. Pin the observed
+            # coordinates, options, values and failure record as well.
+            code += ("import json\nfrom hashlib import sha256\n"
+                     f"payload = json.dumps({name}.record, sort_keys=True, "
+                     "separators=(',', ':'), allow_nan=False)\n")
+            check = "sha256(payload.encode('ascii')).hexdigest()"
+        return (code + f"if {check} != {_digest(study.record)!r}:\n"
+                "    raise ValueError('Study archive has changed.')")
+
+    def _study_action(self, path, action, other, reader, summarize, **limits):
+        if action not in ("inspect", "compare", "replay", "resume"):
+            raise ToolError("action must be inspect, compare, replay or resume")
+        if (action == "compare") != (other is not None):
+            raise ToolError("supply other only when comparing two studies")
+        limits = {key: _scalar(value) for key, value in limits.items()}
+        for key, value in limits.items():
+            if action != "resume" and value != (1 if key == "workers" else None):
+                raise ToolError(f"{key} applies only to resume")
+        try:
+            original = reader(self.cwd / Path(path).expanduser())
+            code = (f"from {reader.__module__} import {reader.__name__}\n"
+                    + self._read_study_code(original, "study", reader.__name__))
+            if action in ("resume", "replay"):
+                code += "\noriginal = study"
+                destination = self.workdir.as_posix()
+                if action == "resume":
+                    study = original.resume(workdir=self.workdir, **limits)
+                    # Verify accepted measurements independently in serial.
+                    args = ", ".join(f"{key}={value!r}" for key, value in limits.items() if key != "workers")
+                    code += f"\nstudy = original.resume(workdir={destination!r}, {args})"
+                else:
+                    study = original.replay(workdir=self.workdir)
+                    code += f"\nstudy = original.replay(workdir={destination!r})"
+                out = summarize(study)
+                out["comparison"] = original.compare(study)
+                code += "\ncomparison = original.compare(study)"
+            else:
+                out = summarize(original, write_csv=False)
+                if action == "compare":
+                    from ..basins import read_basins
+                    second = reader(self.cwd / Path(other).expanduser())
+                    code += "\n" + self._read_study_code(second, "second", reader.__name__)
+                    if reader in (read_grid, read_basins):
+                        cells = compare_cells(original, second)
+                        out["comparison"] = cells.summary
+                        csv = self._output(original.path, "comparison", "csv")
+                        out["comparison_csv"] = str(cells.to_csv(csv))
+                        code += "\nfrom xpplab.studies import compare_cells"
+                        code += "\ncells = compare_cells(study, second)\ncomparison = cells.summary"
+                        code += "\ncomparison_csv = cells.to_csv()"
+                    else:
+                        out["comparison"] = original.compare(second)
+                        code += "\ncomparison = study.compare(second)"
+            out.update(action=action, python=code)
+            return out
+        except OSError as error:
+            raise ToolError(str(error)) from error
+
+    @_guarded
+    def grid_study(self, path: str, action: str = "inspect", other: str | None = None,
+                   max_trials: int | None = None, workers: int = 1) -> dict:
+        """Read or compare grid files, or explicitly resume or replay a trusted study."""
+        return self._study_action(path, action, other, read_grid, self._grid_result,
+                                  max_trials=max_trials, workers=workers)
+
+    @staticmethod
+    def _basin_result(study, *, write_csv=True):
+        record = study.record
+        a, b = record["axes"]
+        labels, status = study.labels, study.status
+        rows = [[x, y, int(labels[j, i]), status[j, i]]
+                for j, y in enumerate(b["values"]) for i, x in enumerate(a["values"])]
+        attempts = record["search"]
+        targets = [row for row in attempts if row["status"] == "sink"]
+        outcomes = {key: sum(row["status"] == key for row in attempts)
+                    for key in ("sink", "duplicate", "unstable", "unresolved", "failed")}
+        out = dict(model=record["settings"]["model"], study=str(study.path),
+                   source_sha256=record["source_sha256"], record_sha256=record["record_sha256"],
+                   shape=list(labels.shape), requested_cells=labels.size, stop=study.stop,
+                   complete=study.complete, counts=study.counts, seed=record["recipe"]["seed"],
+                   dwell_evidence=study.dwell_evidence,
+                   completed_stages=len(record["stages"]), newton_starts=len(attempts), search_counts=outcomes,
+                   targets=targets[:30], targets_truncated=len(targets) > 30,
+                   step_pairs=int(study.step_checked.sum()), horizon_pairs=int(study.horizon_checked.sum()),
+                   step_changed=int(study.step_changed.sum()), horizon_changed=int(study.horizon_changed.sum()),
+                   table=dict(columns=[a["name"], b["name"], "label", "status"],
+                              rows=rows[:30], truncated=len(rows) > 30))
+        if write_csv:
+            out["csv"] = str(study.path.with_suffix(".csv"))
+        return out
+
+    @_guarded
+    def equilibrium_basins(self, model: str, axes: dict, radii, dwell: float, guesses=None,
+                           starts: int | None = None, seed: int = 1, values: dict | None = None,
+                           refine: bool = False, extended_total: float | None = None,
+                           stability_tol: float = 1e-6, max_stages: int | None = None) -> dict:
+        """Find candidate sinks and check finite-time attraction in three stages."""
+        from ..basins import run_basins
+
+        try:
+            path, _ = self._resolve(model)
+            study = run_basins(path, axes, radii=radii, dwell=dwell, guesses=guesses, starts=starts,
+                               seed=seed, values=values, refine=refine, extended_total=extended_total,
+                               stability_tol=stability_tol, max_stages=max_stages, workdir=self.workdir)
+        except OSError as error:
+            raise ToolError(str(error)) from error
+        out = self._basin_result(study)
+        out["python"] = ("from xpplab.basins import read_basins\n"
+                         + self._read_study_code(study, "original", "read_basins")
+                         + "\nstudy = original.replay()")
+        return out
+
+    @_guarded
+    def basin_study(self, path: str, action: str = "inspect", other: str | None = None,
+                    max_stages: int | None = None) -> dict:
+        """Read or compare basin studies, or explicitly execute a trusted archive."""
+        from ..basins import read_basins
+
+        return self._study_action(path, action, other, read_basins, self._basin_result, max_stages=max_stages)
 
     # -- tools: AUTO ------------------------------------------------------------------
 
@@ -985,6 +1357,21 @@ class Session:
                 result["notes"] = notes
             return result
         auto = m.auto
+        if action == "double-zero":
+            if (isinstance(from_label, bool) or not isinstance(from_label, int)
+                    or from_label <= 0 or reset or parameter or second_parameter
+                    or values or parameter_set or settings):
+                raise ToolError("double-zero needs only from_label on an existing planar Hopf curve")
+            try:
+                point = auto.diagram.label(from_label)
+            except LookupError:
+                raise ToolError(f"no point with label {from_label} in the current diagram") from None
+            result = auto.double_zero(point)
+            from dataclasses import asdict
+            return dict(model=entry.name, source_label=point.label, source_termination=point.termination,
+                        **asdict(result),
+                        notes=[*(notes or []), "Local estimate only. No AUTO label or new branch was created."],
+                        python=self._chain(entry, f"estimate = m.auto.double_zero({point.label})"))
         if reset:
             auto.reset()
             entry.steps.clear()
@@ -1089,6 +1476,9 @@ class Session:
         entry.steps.append(step)
         out = _branch_report(d, m.variables, used, start)
         out = {"model": entry.name, **out}
+        out["termination"] = d.termination
+        out["partial"] = (None if d.termination in (None, "unknown") else
+                          d.termination in ("corrector_failure", "numerical_failure", "cancelled"))
         out["csv"] = self._write_csv(entry, "continuation", _diagram_columns(d, m.variables))
         out["python"] = self._chain(entry)
         if notes:
@@ -1173,10 +1563,43 @@ class Session:
         return out
 
     @_guarded
+    def scientific_report(self, model: str, operation: str, options: dict | None = None,
+                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+        """Run a named Rust analysis and save its source-identified report and replay."""
+        methods = {"bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
+                   "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
+                   "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                   "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
+                   "periodic_mesh_branch", "periodic_session", "resume_periodic_session"}
+        if operation not in methods:
+            raise ToolError("Unknown scientific operation. Choose one of " + ", ".join(sorted(methods)))
+        entry, notes = self._entry(model, backend="rust")
+        options = dict(options or {})
+        if operation == "periodic_session" and options.get("path") is not None:
+            raise ToolError("The MCP session saves its periodic checkpoint in the work folder")
+        if operation == "resume_periodic_session" and not isinstance(options.get("session"), dict):
+            raise ToolError("Supply the saved checkpoint object to resume this periodic session")
+        with self._using(entry, values, parameter_set):
+            report = getattr(entry.model, operation)(**options)
+        path = self._output(entry.path, operation, "json")
+        path.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf-8")
+        return {"model": entry.name, "report": report, "file": str(path), "notes": notes,
+                "python": self._snippet(entry, values, parameter_set,
+                                        f"report = m.{operation}(**{options!r})")}
+
+    @_guarded
     def lyapunov_spectrum(self, model: str, duration: float = 100, transient: float = 20,
                           interval: float = 1, tolerance: float = 1e-9,
-                          values: dict | None = None, parameter_set: str | None = None) -> dict:
+                          values: dict | None = None, parameter_set: str | None = None,
+                          backend: str = "c", dt: float | None = None) -> dict:
         """Full finite-time Lyapunov spectrum and a CSV of cumulative estimates."""
+        if backend == "rust":
+            if tolerance != 1e-9:
+                raise ToolError("Rust uses fixed-step tangent RK4; choose dt for its step size")
+            return self.scientific_report(model, "lyapunov_spectrum", dict(duration=duration,
+                                          interval=interval, transient=transient, dt=dt), values, parameter_set)
+        if dt is not None or backend != "c":
+            raise ToolError("Use backend='rust' for a fixed Lyapunov time step")
         entry, notes = self._entry(model)
         with self._using(entry, values, parameter_set):
             tab = entry.model.lyapunov_spectrum(duration, transient=transient,
@@ -1476,10 +1899,35 @@ class Session:
         return out
 
     @_guarded
+    def estimate_parameters(self, model: str, observations: list[dict], bounds: dict,
+                            starts: list[dict], settings: dict | None = None,
+                            held_out: list[dict] | None = None, loss: str = "linear",
+                            f_scale: float = 1., perturbation: float = 0.,
+                            known_noise: bool = False) -> dict:
+        """Fit smooth forward RK4 records with optional SciPy and inspect local rank."""
+        from ._estimate import publish
+
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                if isinstance(model, str) and "\n" in model:
+                    path = Path(folder) / "model.ode"
+                    path.write_bytes(_inline_bytes(model, "c"))
+                else:
+                    path, _ = self._resolve(model)
+                return publish(self.workdir, path, observations, [] if held_out is None else held_out,
+                               bounds=bounds, starts=starts, settings={} if settings is None else settings,
+                               loss=loss, f_scale=f_scale, perturbation=perturbation,
+                               known_noise=known_noise)
+        except (ImportError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
+            raise ToolError(str(err)) from None
+
+    @_guarded
     def bvp(self, model: str, values: dict | None = None,
-            parameter_set: str | None = None) -> dict:
+            parameter_set: str | None = None, backend: str = "c") -> dict:
         """Solve the model's boundary-value problem (shooting)."""
-        entry, notes = self._entry(model)
+        if backend == "rust":
+            return self.scientific_report(model,"bvp_report",{},values,parameter_set)
+        entry, notes = self._entry(model, backend=backend)
         m = entry.model
         with self._using(entry, values, parameter_set):
             try:
@@ -1931,6 +2379,19 @@ class Session:
 
 # -- helpers for the tools ---------------------------------------------------------
 
+def _stopped_sweep_replay(call):
+    """Preserve the measured prefix and the failed trial in both Range modes."""
+    return (f"try:\n    measurements, snapshots = {call}\nexcept xs.SweepError as stopped:\n"
+            "    measurements = stopped.measurements\n"
+            "    snapshots = stopped.completed_diagnostics\n"
+            "    completed_coordinates = stopped.completed_coordinates\n"
+            "    failed_coordinates = stopped.coordinates\n"
+            "    failed_diagnostics = stopped.diagnostics\n"
+            "    failed_trajectory = stopped.trajectory\n"
+            "    failure_reason = str(stopped)\n"
+            "else:\n    raise RuntimeError('The replay completed a sweep that originally stopped early.')")
+
+
 def _csv_cell(v):
     try:
         f = float(v)
@@ -2165,7 +2626,9 @@ def _diagram_columns(d, variables: list[str]) -> dict:
         "label": [p.label for p in pts], "type": [p.type for p in pts],
         "branch": [p.branch for p in pts], "point": [p.point for p in pts],
         "stable": [int(p.stable) for p in pts],
-        "periodic": [int(p.periodic) for p in pts]}
+        "periodic": [int(p.periodic) for p in pts],
+        "auto_stability": [p.stability_description for p in pts],
+        "auto_termination": [p.termination or "" for p in pts]}
     par = pts[0].parameter
     cols[par] = [p.value for p in pts]
     p2 = next((p.parameter2 for p in pts if p.two_parameter and p.parameter2), None)
@@ -2239,7 +2702,7 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
              par: _r(p.value, 8)}
         if p.two_parameter and p.parameter2:
             e[p.parameter2] = _r(p.value2, 8)
-        e["stable"] = bool(p.stable)
+        e["stable"] = None if p.stability_description == "unknown" else bool(p.stable)
         if p.periodic:
             e["period"] = _r(p.period)
         elif p.type == "HB" and p.period > 0:
@@ -2265,26 +2728,24 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
     else:
         report["special_points"] = groups
 
-    # Where the branch is stable. AUTO does not report the stability of the
-    # starting point, so a branch's first point joins the segment after it.
+    # Do not borrow the next point's spectrum at a restart. AUTO can
+    # traverse both directions of a switched branch with the same number.
     if not two:
         segs = []
         for k, p in enumerate(pts):
-            if k == 1 and len(segs) == 1 and len(pts) > 2 and segs[0]["_b"] == p.branch:
-                segs[0]["stable"] = bool(p.stable)
-            if segs and segs[-1]["stable"] == p.stable and segs[-1]["_b"] == p.branch:
+            stable = None if p.stability_description == "unknown" else bool(p.stable)
+            adjacent = (k > 0 and pts[k - 1].branch == p.branch and
+                        abs(pts[k - 1].point) + 1 == abs(p.point) and
+                        not pts[k - 1].termination)
+            if adjacent and segs[-1]["stable"] == stable:
                 segs[-1]["to"] = _r(p.value)
                 if p.periodic:
                     segs[-1]["_per"].append(p.period)
             else:
-                # A change of stability happens between two points: start the
-                # new segment where the last one ended.
-                begin = segs[-1]["to"] if segs and segs[-1]["_b"] == p.branch else _r(p.value)
-                segs.append({"_b": p.branch, "from": begin, "to": _r(p.value),
-                             "stable": bool(p.stable),
+                segs.append({"branch": p.branch, "from": _r(p.value), "to": _r(p.value),
+                             "stable": stable,
                              "_per": [p.period] if p.periodic else []})
         for s in segs:
-            s.pop("_b")
             per = s.pop("_per")
             if per:
                 s["period"] = [_r(min(per)), _r(max(per))]
@@ -2294,27 +2755,31 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         else:
             report["stability"] = segs
 
-    # How it ended (the first point is where it started, often an EP too).
+    # An EP is also used for starts. Only the native driver knows which
+    # condition fired, particularly when several limits coincide.
     report["branch"]["start"] = _r(pts[0].value, 8)
-    ends = [p for p in pts[1:] if p.type in ("EP", "MX") and p.label]
+    reasons = {
+        "parameter_min": "reached parmin", "parameter_max": "reached parmax",
+        "norm_min": "reached normmin", "norm_max": "reached normmax",
+        "step_limit": "reached nmax steps", "user_target": "reached a user target",
+        "corrector_failure": ("AUTO failed to converge here: reduce ds and dsmax, or "
+                              "raise ntst for periodic orbits"),
+        "cancelled": "cancelled",
+    }
     endings = []
-    for p in ends[-2:]:
-        e = {"label": p.label, "type": p.type, par: _r(p.value, 8)}
-        if p.type == "MX":
-            e["reason"] = ("AUTO failed to converge here: reduce ds and dsmax, or "
-                           "raise ntst for periodic orbits")
-        # AUTO stops on the first step past the range.
-        elif p.value >= used["PARMAX"] - 1e-6 * max(1, abs(used["PARMAX"])):
-            e["reason"] = "reached parmax"
-        elif p.value <= used["PARMIN"] + 1e-6 * max(1, abs(used["PARMIN"])):
-            e["reason"] = "reached parmin"
-        elif p.norm >= used["NORMMAX"] * (1 - 1e-6):
-            e["reason"] = "reached normmax"
-        elif len(pts) >= used["NMAX"] - 1:
-            e["reason"] = "reached nmax steps"
-        else:
-            e["reason"] = "end of the branch"
-        endings.append(e)
+    for p in pts:
+        if not (p.termination or p.type == "MX" or
+                (p.type == "EP" and abs(p.point) > 1 and p.label)):
+            continue
+        code = p.termination or ("corrector_failure" if p.type == "MX" else None)
+        end = {"label": p.label, "type": p.type, par: _r(p.value, 8),
+               "branch": p.branch, "point": p.point, "termination": code,
+               "reason": reasons.get(code, "endpoint reason unavailable")}
+        if p.two_parameter and p.parameter2:
+            end[p.parameter2] = _r(p.value2, 8)
+        if (p.periodic or p.hopf_curve) and p.period > 0:
+            end["period"] = _r(p.period, 8)
+        endings.append(end)
     report["ends"] = endings
     regular = [p.label for p in d.labelled() if p.type == ""]
     if regular:
@@ -2325,6 +2790,12 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         advice.append(f"AUTO went round a closed loop of orbits (special points "
                       f"repeat up to {repeats} times) until nmax: set a smaller "
                       f"nmax in settings")
+    last = pts[-1]
+    if (len(variables) == 2 and last.hopf_curve and last.label and last.type != "MX"
+            and len(pts) >= 7 and last.period >= 2 * pts[0].period > 0):
+        advice.append(f"continuation(model, from_label={last.label}, action='double-zero') "
+                      "checks for a local double-zero limit as the frequency falls. "
+                      "A long period alone does not establish a bifurcation.")
     if any(e["type"] == "MX" for e in endings):
         advice.append("the branch stopped on a convergence failure (MX)")
     if start and not two and len(pts) > 1:

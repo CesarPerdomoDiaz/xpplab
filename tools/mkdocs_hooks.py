@@ -24,7 +24,63 @@ ISSUES = "https://github.com/CesarPerdomoDiaz/xpplab/issues/new"
 def on_config(config):
     manifest = Path(__file__).with_name("docs_versions.json")
     config.extra["docs_releases"] = [version for version, _ in json.loads(manifest.read_text(encoding="utf-8"))]
+    spanish = config.extra["spanish"]
+
+    def translated(items):
+        result = []
+        for item in items:
+            (label, target), = item.items()
+            if isinstance(target, list):
+                children = translated(target)
+                if children:
+                    result.append({spanish["sections"][label]: children})
+            elif target in spanish["pages"]:
+                path, title = spanish["pages"][target]
+                result.append({title: path})
+        return result
+
+    # Let MkDocs build real Page objects and validate every tracked path.
+    config.nav = [*config.nav, {"Español": translated(config.nav)}]
     return config
+
+
+def on_nav(nav, config, files):
+    """Split before rendering any templates, including the 404 page."""
+    from mkdocs.structure.nav import Navigation
+
+    pages = {p.file.src_uri: p for p in nav.pages}
+    pairs = config.extra["spanish"]["pages"]
+    reverse = {path: source for source, (path, _) in pairs.items()}
+    sources = {f.src_uri for f in files.documentation_pages() if f.src_uri.startswith("learn/es/")}
+    if len(reverse) != len(pairs) or set(reverse) != sources:
+        raise ValueError("Each Spanish page needs exactly one English counterpart")
+    for source, (path, _) in pairs.items():
+        pages[source].translation = pages[path]
+        pages[path].translation = pages[source]
+
+    # The synthetic parent groups pages for MkDocs only. Remove it from
+    # breadcrumbs, active tabs and both ends of the previous/next chain.
+    items = nav.items[-1].children
+    for item in items:
+        item.parent = None
+    english = Navigation(nav.items[:-1], [p for p in nav.pages if p.file.src_uri not in reverse])
+    spanish = Navigation(items, [p for p in nav.pages if p.file.src_uri in reverse])
+    spanish.homepage = pages["index.md"].translation
+    english.pages[-1].next_page = spanish.pages[0].previous_page = None
+    english.spanish = spanish
+    return english
+
+
+def on_page_context(context, page, config, nav):
+    """Localize the Material UI without changing the next page's settings."""
+    es = page.file.src_uri.startswith("learn/es/")
+    context["locale"] = "es" if es else "en"
+    context["translation"] = getattr(page, "translation", None)
+    context["spanish_index"] = nav.spanish.homepage.url
+    if es:
+        context["nav"] = nav.spanish
+        context["config"] = dict(config, theme=dict(config["theme"], language="es"))
+    return context
 
 
 def on_post_build(config):
@@ -33,6 +89,25 @@ def on_post_build(config):
     target = Path(config.site_dir) / "toolboxes/index.json"
     target.parent.mkdir(exist_ok=True)
     shutil.copyfile(source, target)
+    build_search_workers(Path(config.site_dir))
+
+
+def build_search_workers(site):
+    """Keep the original Material index and worker intact for other consumers.
+
+    Material sends a structured clone of the index in its setup message.
+    Scope that copy before indexing, so counts, suggestions and keyboard
+    results use the same documents. Preserve the worker's hashed suffix
+    and path relative to the language plugins.
+    """
+    directory = site / "assets/javascripts/workers"
+    prelude = Path(__file__).with_name("search-scope.js").read_text(encoding="utf-8")
+    for worker in directory.glob("search.*js"):
+        source = worker.read_bytes()
+        for language in ("en", "es"):
+            target = worker.with_name(worker.name.replace("search.", f"search-{language}.", 1))
+            setup = prelude.replace("__XPPLAB_LOCALE__", language)
+            target.write_bytes(setup.encode("utf-8") + b"\n" + source)
 
 _example = re.compile(r"\[([^\]]+)\]\(example:([^)]+)\)")
 _command = re.compile(r"\[([^\]]+)\]\(cmd:([^)]+)\)")
@@ -80,7 +155,6 @@ def on_page_markdown(markdown, page, config, files):
                              f"· [Cuaderno {key}](../worked/{key}/{key}.ipynb)")
         markdown = "\n\n".join(('<div lang="es" markdown>', markdown.rstrip(),
                                 "## Modelos y cuadernos", "\n".join(downloads),
-                                '[Versión en inglés](../neuroscience.md){ lang=en hreflang=en }',
                                 "</div>"))
     prompt = "¿Te ha resultado útil esta página?" if spanish else "Was this page helpful?"
     feedback = "Enviar comentarios" if spanish else "Give feedback"

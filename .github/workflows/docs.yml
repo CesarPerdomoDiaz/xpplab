@@ -38,6 +38,13 @@ jobs:
             node browser/acceptance.mjs "$module" ../build/site/lab/assets
           mkdir -p ../build/site/dev/rust-lab
           cp browser/{index.html,lab.css,lab.mjs,worker.mjs,engine.mjs} "$module" ../build/site/dev/rust-lab/
+      - name: Record the deployed scientific module
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib
+          lab = pathlib.Path("build/site/dev/rust-lab")
+          digest = hashlib.sha256((lab / "xpplab_web.wasm").read_bytes()).hexdigest()
+          (lab / "build.json").write_text(json.dumps({"revision": os.environ["GITHUB_SHA"], "wasm_sha256": digest}) + "\n")
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/site
@@ -74,6 +81,15 @@ jobs:
           node tools/wasm_probe/check_continuation_lab.mjs "$url" build/lab-test build/hosted-continuation
           node tools/wasm_probe/check_lab.mjs "${url%continuation/}" build/lab-test build/hosted-continuation cobweb
           export PLAYWRIGHT_MODULE="$PWD/build/lab-test/node_modules/playwright"
+          lab="${url%lab/continuation/}rust-lab/"
+          curl --fail --retry 8 --retry-all-errors --retry-delay 4 "${lab}build.json?revision=$GITHUB_SHA" -o build/hosted-continuation/rust-build.json
+          curl --fail --retry 8 --retry-all-errors --retry-delay 4 "${lab}xpplab_web.wasm?revision=$GITHUB_SHA" -o build/deployed-rust-module.wasm
+          python - <<'PY'
+          import hashlib, json, os, pathlib
+          record = json.loads(pathlib.Path("build/hosted-continuation/rust-build.json").read_text())
+          assert record["revision"] == os.environ["GITHUB_SHA"]
+          assert record["wasm_sha256"] == hashlib.sha256(pathlib.Path("build/deployed-rust-module.wasm").read_bytes()).hexdigest()
+          PY
           for browser in chromium firefox; do
             BROWSER_ENGINE="$browser" node rust/browser/cycle-ii-check.mjs "${url%lab/continuation/}rust-lab/" > "build/hosted-continuation/rust-$browser.json"
           done

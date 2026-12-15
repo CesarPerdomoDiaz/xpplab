@@ -1,0 +1,1381 @@
+{
+  "cli_sha256": "49476cf24f50d28e034fa4384729335f1f7144836fb5fe3baceb80b86aca7113",
+  "previous_cli_sha256": "158d4103c434fff0e52bdcf6ab69cdf2822334ff8e4e09ed27faeb2be3169f72",
+  "equal_originals": 106,
+  "previous_register_equal": 92,
+  "originals": [
+    {
+      "path": "examples/classics/bouncing_ball.ode",
+      "source_sha256": "7ac6a8ad67e18d2bd8096cbd3a74ff61051a4c6570dafa9e3378326d8125723d",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "f2e1141ae6c2e22824a47a9add19a3bfa3e5f84b84dfbead872764ae75f0cc1c"
+    },
+    {
+      "path": "examples/classics/brusselator.ode",
+      "source_sha256": "a9bc9bf874415532fdb4c779129ca842e5117a141543506c1e1db7e43619fb39",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "327e62a2a6efde39c5658041df5267c49046d8db2a2e128f50b2372a4ec1d742",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/chua.ode",
+      "source_sha256": "cc3cb91be3a19658030821c03b9f3358d080c714d387f00d014ac31890215791",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "examples/classics/duffing.ode",
+      "source_sha256": "964597f3f8d60e1c5028ddba675771adb9f3714a77bf2aed1839148681df8dad",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "d5b90eab9d8d3c7312bb3d00cb43fb3af5e90b325a8b286f5a861e6a13eee03e",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/fisher_wave.ode",
+      "source_sha256": "420d4e4d58503db166e48b157ea573fef52211b1102891311b03fb7c85e6d445",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "5b459ff88d1dd9b09378e16432541d105ca7685e441de62d1eafc878aae02022",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/fitzhugh_nagumo.ode",
+      "source_sha256": "8a9c71a1e2e300dd8872eb6686a74002cccb6fee6f7dff5e6c6fb9a3e1109587",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "691c7695db883380b78037455c83e59143830b8cd215b890ad73fbce165469f2",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/heat.ode",
+      "source_sha256": "61df0b5d9526dd6ea6143d09e29e14334f87d3f88da9291a6a4949f13254f581",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "065bea73c82489681dd61f883d218562883f19aa6eaa826d06e20b4d673f890f",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/henon.ode",
+      "source_sha256": "2e813b57bcb33eee803be5e2da2da528419c12c6e0143109bee812579c444aa5",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "94f2b1f6b35ccf0183f4bf2fa2afda7153f14f0d17f17e2f6e8f36158d7fd45b",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/hindmarsh_rose.ode",
+      "source_sha256": "1c613df3455226080d0a1645aa79224a174d217fdec63bc31a0024291d9cb8b9",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "02bc216e3c4abeb77c7aef2d84777d882d3697cfbfa1049933d93562982637bf",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/hodgkin_huxley.ode",
+      "source_sha256": "ca3919ac4ad726b78a1791a68a612b4b76fca319b83644f2756040c2edb92b29",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "4a9acf6d1d55796e50509cd98c549bbea932a86b5a4f3f49e8e016ebbfe27f27",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/kepler.ode",
+      "source_sha256": "79b2367954ec4bcb5dd191b2da94e809920e82252e8607ae3ab83add6822ca5c",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "13d15ce856114f4a008beea273e1663c01405eb1e1ebcdab4b9a4594b2532d30",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/kuramoto.ode",
+      "source_sha256": "f1e7e225622342cd358bd217d0a63df3f1f4ed177d6f7c58be918fa7a2d653e1",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "d6cd7867d34d237e38405688204aa41e5ca94b89e15c381bec91ed7941d9335b",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/logistic_map.ode",
+      "source_sha256": "fc54d395c717f1d5fde1feec2977972e16aacea4c834369340468af1f0e87c9a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "3bf09aaceea1f6978b3935ef6488b81de99d9e6e244e0eea56c48572356961c9",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/lorenz.ode",
+      "source_sha256": "810d941e2635b4dff81a9069add369252ca8036e9766d9abca2b1b5e988f3494",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "74f51852a3f687234cc40f893102937cbf833ec3ccbce54a01112836f2b963b3",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/lotka_volterra.ode",
+      "source_sha256": "962b72eb78ea33aac5c73026e6c0ebfa430194e989beaa71f043f4970f1c2be0",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "b76b8773d764a03f9a15e3e43a5843c721e6a499232cc4a28701d52cbc473b6e",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/mackey_glass.ode",
+      "source_sha256": "446eb1ae8523869a2faa089146b600990a42b171004147c4a413f6d3a67042cf",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "examples/classics/ornstein_uhlenbeck.ode",
+      "source_sha256": "1652542170d52b8d363d5a9d3417f2dea9e24c3229bcde725e2fe6ab1551b0e8",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "examples/classics/oscillator.ode",
+      "source_sha256": "31ff73f85814eb75ec8635971ecb2efa2221ad767d99a73af874776f0e615e7b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "578955f7bfcb0c88fe03163d3fbfe8964296db8661f0e112a96f3224a2fad2af",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/pendulum.ode",
+      "source_sha256": "db7d8ca438c9039156879eb10e119dd93644755634979fb5950db4d21934dfb7",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "b118e7c6e78c597aa6f8dcaf04e3db96cc851b34b18f14e844b73a17e33a6ef9",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/repressilator.ode",
+      "source_sha256": "87adf49496b4cb9a13985cd99c085d2cd516042500ec69204569078c269ea511",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "d21f52214a5115328cea8d8031c063e0b1a348f20d8557ae2ddeceb0e65e67a0",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/rossler.ode",
+      "source_sha256": "9a501ad88ad577396dacc28cb1765ce379611738a4858ee662a0986fa7b3d34a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "90d44527488b49575008d01d901cb03561150e700fba35c73de8c58fcd64a46d",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/selkov.ode",
+      "source_sha256": "201996663e3b8b6713b5c600c29eec8afcd33e7722e8ee014a26356eb73aef7a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "c303c29f2635ae0ed1c4429c0487e172f4e5c5a611a3ecc1db79f07018baa293",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/sir.ode",
+      "source_sha256": "d060141cd7c5da672d843a2e91bd5a9b452374cee1818f02d40ce8ecb8e30b15",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "f568fd328d60f0ab50ddc14080def33363070b0524bbbb4a49b2a46f979f8ee4",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/toggle_switch.ode",
+      "source_sha256": "6e1661501a88cba5ce76ca0029b502b32c1e170576bd2370ad323c7f6bf174b1",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "348061d08c2a3bed312d131d4daa37b5902aa9848b857270507a428dbb772f03",
+      "previous_register_equal": true
+    },
+    {
+      "path": "examples/classics/vanderpol.ode",
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "6ade357e956dde1106af709ce0a4789efd4853f3c26debab50a71c52c87135bb",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/6x6.ode",
+      "source_sha256": "e5be1fe7f59529151f1412c6055cf6dda3e220a4eb80b887639d5013e481e2bd",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "c679eca5de301eb5c6c04b5f2ecbf32ca330e13929479b8480d9a2e3a5d30e42",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/acoaster.ode",
+      "source_sha256": "c5f19119f63e0bf01241443caafa7d91254f489ec221015fc1c9088c03c87641",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "fef977339d850a12a9729b2befaf82da4260ba4137e3d1051a74b2a0d341278c",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/ai.ode",
+      "source_sha256": "fe79f8f6b249e0f0e9ec241b8ae2e99c7058abf3adfb4ac2e16ed26d96690698",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "43be8a301f9ff8d6ec224dbb7ad466a296763cff91b298430e3c324275401ad3",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/amari.ode",
+      "source_sha256": "f296295311801e19da1c81185ce63a8379561357c23e6225ae68f6c9d690684f",
+      "status": "ineligible",
+      "reason": "direct convolution requires the stack evaluator"
+    },
+    {
+      "path": "engine/xppaut/ode/amari2.ode",
+      "source_sha256": "7a04d70afe69dce5c2e367ab519d33c399d2e88486208211cc8436551910f5d8",
+      "status": "ineligible",
+      "reason": "direct convolution requires the stack evaluator"
+    },
+    {
+      "path": "engine/xppaut/ode/amarig.ode",
+      "source_sha256": "2ee02130316004b412f07666a8d2ecdb9cf2a53b1bd8f5e0808865e55ade1c10",
+      "status": "ineligible",
+      "reason": "direct convolution requires the stack evaluator"
+    },
+    {
+      "path": "engine/xppaut/ode/angela.ode",
+      "source_sha256": "cab6f6dda1670325ea4c1105362b6a4cd4b57b9ab005688326e9a2ddf3163414",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/atcoaster.ode",
+      "source_sha256": "15970bcf7c75bf6043cd72291783e0559459a136453c7de92d0148b16ae5d090",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/bnn.ode",
+      "source_sha256": "825e4f49b55f5cb8d9d1fb5d5329674672465209c55fac92dde6278af7589912",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "5d0e816d3d0dd755d1190cab04b5c0bb5b40622d72c2fd574d6ea4f6d9484a4e",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/bob.ode",
+      "source_sha256": "4953a946af90282ab5eaa6957a3165e97565ce418ea64a4319d7cec9fe642d23",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/borcol.ode",
+      "source_sha256": "4d3493aad89024d97dc65ab1ae696eaa28c5106a457f71ffd72d9288011daa81",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "e9035b32ef7593835ce6e823fcea3b38b9406e34f4fe1583f54293eeab63fa6b",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/cable.ode",
+      "source_sha256": "626573f7f8680071df5578db1863ee6628a381d529327544ca08b080314bff88",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "4623dc53b4d56d85c6d8c75b48316cfd030f62b6ad26ae7419c84f3bb41c4df8"
+    },
+    {
+      "path": "engine/xppaut/ode/candelator.ode",
+      "source_sha256": "f790d52a256814d868d23fdd57ee844e42d206c412607a419cd8d9dbafd27778",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/chemotax.ode",
+      "source_sha256": "0ee9915cd4d82b494e72fab77247eb2efaf819fa270fc611d8c6b28e5950ea5a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "bcbb798b3c826282be034ab0a4d2afca526e82f02172fa22707a28fe83086816",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/clustor.ode",
+      "source_sha256": "a2de5beaba3a4dda0fa93f10e0d034b0992528cb4d6eb49de1dbf80802b32d31",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/coaster2D.ode",
+      "source_sha256": "e92bbe0b72ac81eda865bb7f6ad3eccd0e75e076bd0e89f7f9696999a051b8be",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "e7f39a2a5066f3688df9b1c0569b4d4e8d36792287b74ec886e84d592f202b82",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/cobweb2.ode",
+      "source_sha256": "db2dd56ebc3e18474a0cabdb2bdf086f5a10ce44e0c43febd29c4f703d6b55d2",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/ode/crazy.ode",
+      "source_sha256": "57a0d761bff2867a3d025af836fcb78169f4c3cfad0bfc62c00b1fca99ec0504",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/cuplamdif.ode",
+      "source_sha256": "8fadcb92f704ba06d4273ea6ad182331cd1553fc3b7743cf08e59cf8c800a5b4",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/dae.ode",
+      "source_sha256": "a285d9186d8c7c1d67211efadcd6b82e720c10036b402b1a3ac924b8de0a0be3",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex1.ode",
+      "source_sha256": "d5d29f9f74f2c421a0781d12a50fd98d6756f4ace0ab3374efafc5b3678c6f4d",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex2.ode",
+      "source_sha256": "f7917f932252cdf8f47840d22496bf881f252ada5c1a7219db780f5360aed64a",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex3.ode",
+      "source_sha256": "f803fe7b75949250f663197b14d327566789f4a3a93bce583e7f27260c70ca75",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/dde.ode",
+      "source_sha256": "8a1c3d10972be679ed1c7565891ec85228a532d9dcec6b8c41e8c34c5dcbd945",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/del_log.ode",
+      "source_sha256": "25dd6eb95c2034c16299d375906e0ec91d93921b1fcaccd7922ca4c01f8b75f9",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "1f47f5fa44032890ce00cc457bd770ab173df4c5e0938fa2cac3b9f0e314ea73",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/delay.ode",
+      "source_sha256": "2eb3c8ed86b4bc353393154a00f7d957f9849c9b87b618875a5eeb578359d87d",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/delta.ode",
+      "source_sha256": "7d4ab9845f6a7dbe9933da0f3db3fe4c2ffdf4e27de3cc999dc1d6ec3f90cf06",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c6aad75925234965ced306008f766824232419ec4e09f9dbc8f74876261b28a"
+    },
+    {
+      "path": "engine/xppaut/ode/dlog.ode",
+      "source_sha256": "9ea29a11ff00d6c409153d7d87f4d09400dafe15c1ce58be54d6f78644909b1f",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/doubpend.ode",
+      "source_sha256": "cda26b63555ea4a6413b0808e4bdd329e60551029e5df8a50baef7dcf3027bd0",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "cfff9cc36db6bacb9e5b9c0062660c24321dfa7f118638b217305602217cee6f",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/duck.ode",
+      "source_sha256": "23687d6759b20fe6697a5890cb711053dd822005386887889ca9aea7e371d514",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/duckx.ode",
+      "source_sha256": "3355f93160cb5a63c996dc795fbff0130d303dc40ac666a0427c2bcffadb52c3",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/dumbbvp.ode",
+      "source_sha256": "804996aee752bc509bc164d02b7d29daabb785610309a5c7cae163b6f6cfd56e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7"
+    },
+    {
+      "path": "engine/xppaut/ode/ecofilip.ode",
+      "source_sha256": "9da62540a656cfdfee9fe927d2283445359b7c040d0d45eea3e0ee47cec632c3",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/ode/efm.ode",
+      "source_sha256": "5e641cbaa1b06fb4271e32d77114ecfb67da2393d2003541af4bb5410a17fb45",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/efmplot.ode",
+      "source_sha256": "702ea979ed600163afcb1e12f7e2aa76911a4088d6ac75a5f128e421c5cbf3ff",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/efmx.ode",
+      "source_sha256": "89518d2a42e1031069e3d6bd132eb65a71f8b80aa105e0cfce5f73884b1b59bd",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/efmxfb.ode",
+      "source_sha256": "e48022651bb30f2faa52a269d9be6981fd494dd989b37adeae032302c975f5f6",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/efmxplot.ode",
+      "source_sha256": "18397cf05e7c735ba4b3d58be50c127208724f44638e1422bded210e7aff47b0",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/efmxplott.ode",
+      "source_sha256": "25bc18ba554403452be83cf84114df63b95efccc4cc797c7b6582e6e6ce82fea",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/efmxrun.ode",
+      "source_sha256": "1d3fadb38020e3d3d7de7f5baaf1018190b39f311466c987e05ab5862cb4c590",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/elaspen.ode",
+      "source_sha256": "5ea06a2d56fd6ed87fdffd22a17c88fe95c780fe048b7ee8a5f33e73e613e9b0",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "d984b21066e1c8042bfa4f5bad4744d0dbb2beab6d4345d5f709f167a3646e24",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/ev1.ode",
+      "source_sha256": "01716c67dda6ba55007c4cb0e2184ef34afdd579e0d08b76fb85572a05c1cab5",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "441ddc28be329f78f75ea0bebe640cdf560ef04619b6651026af5eda57c2cb6f",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/evelyn.ode",
+      "source_sha256": "9b129f44fb32987386a863337b48c525d244e3c60b6a32dbd3bffe7a31e6d8c6",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "16eac53875d0185f884b1c6b43924541f7d44bd92e47fed7a17404cafb3d27cb",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/fancylorenz.ode",
+      "source_sha256": "d35e5d23279aee7e024051b3b5cf61ebdcde90d314ac7e10a45851ccd5a06af0",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "882387c01aab46039d8f36281a5628662c5820c71a0acae797b12239a21399cf",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/fhn.ode",
+      "source_sha256": "69b9d11141a3de4fca972bdfaf33dd16a18aebfa00851a35943d057c75509f4d",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "bb0b293963fbf7e60073972b8ba5f136c14d4ba4b2db096b3fd821629bfc6726",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/fhn3d.ode",
+      "source_sha256": "49116825f2df30150c90bd696fed6726d2f3a88e99facec9e353bc656c20ab40",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "b70918500dab03c3493624e8ede945d68d272ef60e6cf7e42937f3de34c0c41b",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/fhn_noise.ode",
+      "source_sha256": "387c641c1c85dc0b0fe15bddaff2962130e942209b966d44247f0e3770be8108",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/fieldnoy.ode",
+      "source_sha256": "efc074402a5ce4b801b8da58cc514e0d5591879df002a4fa0fdd8f7e3ab1eaf4",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/forcpend.ode",
+      "source_sha256": "c1cd5d8c71426bfda818c3330b0229e7406dfc7151c45a134570893591c659b8",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "fc5142ffb935d0a7a952238ad8ff38b141fc6cbd7c98193916aaf25ab95ad7d8",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/fr.ode",
+      "source_sha256": "d96d6240f4011d4e6c96aa9c03e93bce7ec6f4d8a55799ccb9ae5a25709567b7",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/gausvolt.ode",
+      "source_sha256": "2d7e1f9deb20a884f0a8433f93e4714ccf6fb5e4a0d3cad061d7cdce5d2b1b0a",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/geisel.ode",
+      "source_sha256": "a493e2cf1fc0bad4b7bb11b7d11dcd10edb50a136a192409f6c6951269469a33",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "b76d3712e56fddbe619aad88ee5919d0e329e32b8279f96e6f34e199fa981842",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/getfrefm.ode",
+      "source_sha256": "e1de990988daea30e733af11a0379a0d497dffe906de1d3e3b7ed180d5a89760",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/gill_bruss.ode",
+      "source_sha256": "45300192d3ec09c9f754aeb12d8cffac844fc606d6268117525b6be8bbb34935",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/greg.ode",
+      "source_sha256": "ebeb5d00fc89d6207a5d439c60ac6ed18ee164caa551ebf947abbe70817ce43e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "c76a340f64ded5614400fd428d23e2098e1230ef48df7a811871753949eab195",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/hedge.ode",
+      "source_sha256": "7bd7caf78fbd22d60ec4e39422a1c56596d41973dafc29056a54e52d94c8c398",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/henhei.ode",
+      "source_sha256": "238b33368015710d97b2badd29536486c084c03fb413d02634f8c68619b9e083",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/hhred.ode",
+      "source_sha256": "d62b49cca39541157c42deb04eed4dfcb396ca3290c3a07d5f36dc27c66957ef",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/iaf.ode",
+      "source_sha256": "25258052aadfef42fe89965fcaac164520341d7ad62bcd39b9e4dc7b662cf0c6",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "8bb9c12db7c656e003a57c8eb8eaeb4c2977e263b721c056b9b8a3999d285268"
+    },
+    {
+      "path": "engine/xppaut/ode/idoubpend.ode",
+      "source_sha256": "cd6bee695c49c3f279921a8b9549b6f7d6ada539651b6a88c97ff7b8f6cc83a5",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "cfff9cc36db6bacb9e5b9c0062660c24321dfa7f118638b217305602217cee6f",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/ielaspen.ode",
+      "source_sha256": "acb642678f6d3211d51cb13a6addd8e0269ff3e55e5faff24737065e0850105c",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "5c1938573f4ef0a58032cf54a5e4209a4f4a2119165e7aaf9d3d2dce279fc4ed",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/invpend.ode",
+      "source_sha256": "35cda01533a25d0f996756eb0d7cb55efffe0d7e8f854a2361ba93373b9da977",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "77b605bd9f36c72a2e0a14f3b0c265ef7f32e3e2e2fe850685302b2844ed18ff",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/itoy.ode",
+      "source_sha256": "f2b63297b9e0c8917e66936419c19152656c606e7e5fa01b54a3b89991ebdf6a",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/jcoaster.ode",
+      "source_sha256": "a9e1e054bf7a097d398868080ffca4a5e16d9d08ebf625adc7f954131635b143",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/ode/jcoaster1.ode",
+      "source_sha256": "a9e1e054bf7a097d398868080ffca4a5e16d9d08ebf625adc7f954131635b143",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/ode/julia.ode",
+      "source_sha256": "1e934e808203ff404839dad72db533f7d931fd18e52a68ef9750a844ded257fd",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/junk.ode",
+      "source_sha256": "51cabf2dec52b047a38b331ed46289b1ecc3af476b847987430d0dc02c2cb565",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/junk2.ode",
+      "source_sha256": "5259df92fc9ca023472615ae619e24fc0c17b3e3786389a25eef5ccd98a5bc92",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/kepler.ode",
+      "source_sha256": "602127160008e0a55b8cacf78fd9a0b362be94c62a57739b83b35fa4719e8b09",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/koho.ode",
+      "source_sha256": "e63b98f264c9677caf81259dc9f056fe0460017abff0056b66d65ee6f1dcba3d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/koho2.ode",
+      "source_sha256": "5f7b78e80684bb79897b155a92d30b9287f122e751ec0259cdc8e829646d5b2d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/koho3.ode",
+      "source_sha256": "6ccdad88efc6c50d853591b8d5c945bc513ca21c866f9e15afa48fbf6954448b",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/kohonen.ode",
+      "source_sha256": "b058390af75fce0402364b7ed7bdd0c90168f5b2c75d312114786f0027011b95",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/kohox.ode",
+      "source_sha256": "702edd20302a4905095d993fb4b89597146fea075cea6af4add68331a5c94e68",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/kuramot100.ode",
+      "source_sha256": "f20cd582a8cf7350d108d5ed1a451dfd9d5aae54f101a5d65f002f99533e87ef",
+      "status": "ineligible",
+      "reason": "register evaluator exceeds its scratch-space limit"
+    },
+    {
+      "path": "engine/xppaut/ode/kuramot100m.ode",
+      "source_sha256": "d559d86eda7250ad7fc44786e60892c7e08b6b660bcba91a123a361bba83f9f1",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/kuramot100w.ode",
+      "source_sha256": "e57602a98a9a76f7a421bd5a282917e0aa0d53f1f464a36fa8cc79fa74877ff7",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/lamomeg.ode",
+      "source_sha256": "05d8fe2af6687a751743b8a6e036c643499b6828773752f940b787f2ba520330",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "43295ac8ba55cb2977486fb40f9c4998eb1aed76215484ab120b7e9ae4dccb7a"
+    },
+    {
+      "path": "engine/xppaut/ode/lamprey.ode",
+      "source_sha256": "74516da2e8d6cc6b02eca47b89d03edbcaf8ab8d9ad58d66d26492e456dfb40e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "2169dfe402b85bd7abaea0137b98246996651e22b9c180bf3dd6b58a015ea5b7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lamvolt.ode",
+      "source_sha256": "47aa04c7e971ed78592e37338ba8e0b9ca8fe8974273ee7c9f49530ca5f20e4d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/lecar (Dan Dougherty's conflicted copy 2017-01-01).ode",
+      "source_sha256": "bfdba3a2a3d11938d9e67f30e546980a4a180ae1115b7a684e123cf54aee8a8b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "0e5edad10b366ba5ce43fe8ebcc0b59885bbbf55c061db969f22eb4727dd6197",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lecar (Dan Dougherty's conflicted copy 2017-06-03).ode",
+      "source_sha256": "bfdba3a2a3d11938d9e67f30e546980a4a180ae1115b7a684e123cf54aee8a8b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "0e5edad10b366ba5ce43fe8ebcc0b59885bbbf55c061db969f22eb4727dd6197",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lecar.ode",
+      "source_sha256": "90a0ee9ac6412cc2f61be5fa9346da0f3b32e3f111699f56a17bdde4ebbc8f85",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "48059617e75bff2bcf9d3d3edfb63d3ce5fdfc481f31ae692f5ded4b0bf49474",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lecdiff200.ode",
+      "source_sha256": "216543c7c14b77d56af0b9b255b83297a7b84ddf33e09ecfb2c3e6fdc008f5db",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "92df85d5004a4ad1c9bb535db540c8b507db81e955ffa0ae1f809bcfede626e7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lecsimp2.ode",
+      "source_sha256": "a1533e3ca5968a61ca97f95da7f821f0f2de4733d8f7a4b29a70d79d4a3d0f4c",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "421893afe8e084182e93219b37b42d399336d07084d7be111606e7d4d9b431e6",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lecwave.ode",
+      "source_sha256": "e765e5c29bf56d181ab2ec13672ee7ecd9e7dd8f338b35563d101b7b13a60ff2",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "b8113b01bc330577088dbce1ec3ab847063ef9fb43aa598709be670abbc8f94e",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lin.ode",
+      "source_sha256": "b16fd1e31292ace238527112d85c99d9e9b242eca6377fdc62e8dd476960c516",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/linc.ode",
+      "source_sha256": "47225f97cdeee25e4aece13968833bbb31c55a38caef6cbe43b6fe76a391f40a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "14c531ac807e61ca0c4f4ecc0e8c9f6a6b507ce10fda826f56cf1c679b422377",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lo.ode",
+      "source_sha256": "9ab1a543bcfd33569cdaf4fe642f7f3ef6cf235a2d02ffbe685ddec10258be9a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/logbif.ode",
+      "source_sha256": "ff937fdbe6c6212dab2314f834c034c73d5e5b7cc27c9ff50e0fcc576d425065",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/lor2.ode",
+      "source_sha256": "a4362dca5334a5c36c08417fd94df91b4388d33b07c3cbbfad77d39d8e48f64e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "f04a4901ea1a818bee58f941ee1a9584434b83d90bcb629f5c89a570ee7f1678",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lorenz.ode",
+      "source_sha256": "14d52ab9e0298444111adf2b8cd786204d4920e0d6d8b0ecf92eeaa593f8ae5b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "6baf0dafb32f2572da7f5613412aee53e190f197c1d4d9e930771019d20c1b63",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lorenz2.ode",
+      "source_sha256": "795d14dff7a8a93d9ce5b4986d9d6146fe15c945772b6bb3bf84e4f6124a4f5b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "1e42526e2fea9fd3b196e0a6a7a6105b10843180d60b3c65e9f6762a75ba78a5",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/lorknead.ode",
+      "source_sha256": "5a53cb01e27ff64e121927b551dd9188b3c7c4f2e49e0de60f93e9fd3bbce5b6",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/lorliap.ode",
+      "source_sha256": "62e4bfeb79c747b9510651229aed625f2cd54a04c58f4b3121f6b894d55be833",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "ecc85319fcb2067eee813db20181616e94903c5f73bc1e5ecf6a5a4915a7582c"
+    },
+    {
+      "path": "engine/xppaut/ode/lorpecor.ode",
+      "source_sha256": "730c6cd9c176d8e72f4fe102a3abeb8769af11bcc069c802f000f03e579bc370",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9b9df01dc7a0f76cc7943a0b390ad6c1ca1969205ea36d6c41865184cc97f72a"
+    },
+    {
+      "path": "engine/xppaut/ode/minode.ode",
+      "source_sha256": "7d916f40d722191d302ffae263d1548b55a54ef250a555a6e002a73d2d485e91",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/ml-range.ode",
+      "source_sha256": "ebb052ad8cf7dae84df0249ece9edc53d273c6e0c19556de24ef73f5cb6ce35c",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/ml1.ode",
+      "source_sha256": "785796b0769b80cefb748e7c5c17721f574dcea143383c361e23a7b56d26e3d8",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "991810b1f7482e7dc4b73153478d0117c7210eceb45ab3235be70751aee82fdb",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/mlvolt.ode",
+      "source_sha256": "64a4b303b54cefddd89529f31b5cdc49a07475c4d70f0b0fd1f96fcb6475b76f",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/myret.ode",
+      "source_sha256": "bde5f7bc1424978e90690671e065df8ea6eeb0a34b2e597fb98e9ab0bc4ac2d0",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/nf3.ode",
+      "source_sha256": "e892a0c3c7d6941d1a988ed34b7414f01cdb09a5f433afe5164e8cf4b4b2225e",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/nnet.ode",
+      "source_sha256": "a5280dae2fa49e29f57b07b6a06807575331da72e662adb6d70d7a9e596df2eb",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "80426ecbcd9ec788d57ba7adc85af1ac52e1652604bf8c522d88435b7b7fd7bb",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/nnet2.ode",
+      "source_sha256": "f54d2f4524a86b44a9a22db3be6a484cbae6c25452d8931b9fe26895331ca556",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/nochaos.ode",
+      "source_sha256": "546b5a629b563b2e2361514818c2d665f027fbfeb95c46b29693634304401363",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/ode/nthet.ode",
+      "source_sha256": "7895ffe31933921b62533422e8f15a6e46d6470f882765c77715012030f4e7eb",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/osc.ode",
+      "source_sha256": "30db2b467a748fd091c1647c7bb80c36d66ddb2fc7575d521f6c96e07a577d41",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/pend-cart1-kick.ode",
+      "source_sha256": "9a9846bd71c02630e00468055a27c88e3579d4a689c4c77e552175eb98807151",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/pend-cart1.ode",
+      "source_sha256": "103ba049db1584b14c3bafd344e603e2b20df22ff6e2e385252099dd4e043f4a",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/pend.ode",
+      "source_sha256": "a2b046c8ba41a1890b1cf0dad331abc180b7d93b15a25fb11f5fd7b37a56622c",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "f85253f5478244dc177c23fb1a6c917b29997583d8da0a951ef8d753dc1e7037",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/pendx.ode",
+      "source_sha256": "76f91baa7831178ac33063b085f1711dac8a37046a4fd609df6090e898e40eaf",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "a9ecc4215eb68f0f8ea0b77f0e50d91c1ed42187269afd545c0f9882768dbc3d",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/phs.ode",
+      "source_sha256": "e03e7bd6b0bbbcf0acadcc0c339934c1e5faa2a1ddc7024b423a048103b17c58",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c6aad75925234965ced306008f766824232419ec4e09f9dbc8f74876261b28a",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_ml.ode",
+      "source_sha256": "d27ab27da79d398fcf4b1944f0eae9d9231be9b7c86a5d271cecffad523402ba",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_sillen.ode",
+      "source_sha256": "8096703ee95b624c86b438ace663cd74c7e9702c554683a9e8aeceb676492263",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/pHtools_simple.ode",
+      "source_sha256": "2b881ec7a60fa7c9fd9b3064695a880af025b0284d576bd9dc773d4f2c90d23e",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/pp.ode",
+      "source_sha256": "1383ba0b7565c4ddd89b1353b392d8934b0da6071167a2540d4377398b8c4094",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "ed574d85eb21d7543b4ea7b07ce1b0b20188ab5356f6a2881db7ccd767e6b6d2",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/r3b.ode",
+      "source_sha256": "802a9c1e778597397dc131314ba26f2a3f330fbdbaf3dd3b0506c81d1dd0b145",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/ross-orbit.ode",
+      "source_sha256": "ac2f2faa2902d625979a75db4aeddf22b920fa7c89f1dec0646ec2b1ec8850a7",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "20836e68286e21083bfe5ef29f753077e1198f5c28a8a1ae1b4cdc0f34154a81",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/rosscmpliap.ode",
+      "source_sha256": "5027b87a792d0fc7c7d973e786d7c431d9261a995dde59f1000c09cba3518675",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/rossler-pecora.ode",
+      "source_sha256": "64f496bf9ad6a30a9e1e7559fcb4998e951291adc403adbd9934ae911ec2051a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "fe953c4f955380114fdbfc886fdc94f9479bec4663fd3cc29886877db58678ea"
+    },
+    {
+      "path": "engine/xppaut/ode/rossler.ode",
+      "source_sha256": "a253958200e7a2fb87582dc0fa4461a89bf49a54e3bd71f204196eb25ca826ef",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "45b4fb8a089d1c7edfb8450c03a9546ce4d9a758a8c39d6d53b6f30b161abb80",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/simplecube.ode",
+      "source_sha256": "ac9f147a6b53824f51f32c75ba6e9ec5fc3c1fad8773581ca979df4a4c40ee48",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "0a94223c514c2722c18493fe9a47654c17e6afd63d016f3022f607274768ac11",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/sine-circel.ode",
+      "source_sha256": "3c672bc026efc1fd16289124a79cccb259842eb3ef4f181fe1a97e2edca26a6e",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/test.ode",
+      "source_sha256": "b0c7d6a727ad166c8afb9308fd6c4c6183b192b5c137ce25e629d687e3b1d158",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/testdll.ode",
+      "source_sha256": "058ecca9bd82f2a71c6f99ffaa6bee7f6ae658872995eb8def264ad8e982d70d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/torus.ode",
+      "source_sha256": "23deaf4d0d80528b7c7814a8c454a8583dc4504e74ec6fb09aec5f4281804491",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/toy_ok.ode",
+      "source_sha256": "1d2e05f80081e3633231386202d6588be9a8f15fd05bf46aff1da42c5440e345",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/transient.ode",
+      "source_sha256": "0a28b6502d4951216235a93d3cb0220f7829b08f1382747d347ad963f8cbd66f",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "83e290fcbc746d7fddf437f8fbb0d8ba343c8da1bd6ca5e354a833a849b808bc",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/triple.ode",
+      "source_sha256": "067048c9a5366f67a5a9056b07524e175aca990304fa3233d22606b87d2502d9",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "7c389fa38a79ddc7fe3e6bf4b07e37062b01f6887c7a7164af0930ea239e1e13",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/tst.ode",
+      "source_sha256": "82cb55748fa2878a49c06310cf576aad265c4fad96792597e70e39a1097f2e3d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstar.ode",
+      "source_sha256": "3cca67269ab2e241dd8eb2d9828c77ac49478dcf929f45f747625f83d2c51ce6",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstdel.ode",
+      "source_sha256": "0c72f51c9e30aa31631872dd5d9c2537271f2eeac50d8df5be9eee13bb1db93e",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstdelsp.ode",
+      "source_sha256": "ba2862eb828bf10fcefeda1cb2e0fa43f8fea70e32e3f9cec8abc0bcc5b5df7d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstdll.ode",
+      "source_sha256": "4c977fdbe3fce879385c63eac64fe04d65a01ba9ecf0a3a94d6ecf3f972a4b20",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstdll2.ode",
+      "source_sha256": "202bdf4ee3900c85f05a127baab74369870a6d896d9616728e94bb2243190b0d",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstset.ode",
+      "source_sha256": "0f2aa91ac89260bbd460d4090fdefba56afe84cdd9d87c82f8a50a9acee054fe",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstvol2.ode",
+      "source_sha256": "46d453f64244cf3bb6ef4602bee75cab21d81a3d52c514c9595519de7a171322",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/tstvol3.ode",
+      "source_sha256": "b000904d4ea0b70eea4b4e1c934de9f552fab39d30ea37f2f6da31b3dbaf31a5",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/vanderpol.ode",
+      "source_sha256": "1ed2d2ac45f683392cd9437a459e08c329ee7b6ede1f41354acbc86100465ee4",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "985591fb6683613c3e7fe016fce72d9f3868d391e5c1f7804730df3bc640219b",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/vdp.ode",
+      "source_sha256": "64ad3885ba3e8568288d9a330dc62c9f36dfa26d85da479a99408343bbe3e482",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "12d258dc8e06021ef9d61fad1e087ebdb10c5348a34fe58fb507976e89e76605"
+    },
+    {
+      "path": "engine/xppaut/ode/vlsi.ode",
+      "source_sha256": "84b8cfe02a1cd3652a68ca8731990c44b46531a94292005590d15c45575ef214",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "4cab0d3e35f56badc5bc7dd54550c445f1c8d94c804175aad7f0d90c79cad2d9",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/voltex1.ode",
+      "source_sha256": "5f8e6c6a216bc531f1f66a4e3aae718f15cc501bd056bec085d7a905fc9a2b75",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/voltex2.ode",
+      "source_sha256": "bfc7ca9ba6cb60f4e8c9548a5bf7dc274b531e0c9bd26a548b0207d468c36548",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/voltex3.ode",
+      "source_sha256": "b27dc2fe0d94817dd6f9e260eda2dbaaaf916c729b1479e8b5d9f0dc97494cc8",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/voltex4.ode",
+      "source_sha256": "fee461d9913028093c9f26d5b8c398ee518a35a31967fb8bcd2ba55b07c9c44c",
+      "status": "ineligible",
+      "reason": "register evaluator requires deterministic ordinary or hybrid equations"
+    },
+    {
+      "path": "engine/xppaut/ode/vtst.ode",
+      "source_sha256": "13415224e5d736aa08015b0c519f67e8580d005d2d63f377f47882f52065b3cd",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/waterwheel.ode",
+      "source_sha256": "1f6ecd7e39cfbed2cd360e2b4ca9cc69aef673f2ea54f3944425bf7272af60a4",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/wave (Dan Dougherty's conflicted copy 2017-01-01).ode",
+      "source_sha256": "ed4fcd69f73c55a341c109198a35fc4f73f3332f5af09bc8df7b780e872eb63a",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/wave (Dan Dougherty's conflicted copy 2017-06-03).ode",
+      "source_sha256": "ed4fcd69f73c55a341c109198a35fc4f73f3332f5af09bc8df7b780e872eb63a",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/wave.ode",
+      "source_sha256": "e3b294aebc7cd4c8fd5aca076dd50bf498a428b40cbff15d68616eb2b7332be3",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/ode/wcring.ode",
+      "source_sha256": "3e523d713e07b5b272db76a8cf643ed62448bf4bb94c50824bf0169d8881e29a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "6769aa1cb5f23379e1b9f11f1184150f126d1dac12155f132fa36863989657c7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/ode/wcstim.ode",
+      "source_sha256": "5f83be835e74f43874dfa17e73d81d813087375d9eeb98febfd28f06aca68088",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/ode/wta.ode",
+      "source_sha256": "8f16856ad46467e45326f2629e231f8cf8016dd03de78279bc4b954e4f0a974f",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "42378f165477720a0c5c18fe7f6085ee57b312907103029b64e850c46a6b9af3",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/ab.ode",
+      "source_sha256": "ea8893a228023ada4ef83a2ea4c7c3ce0b70efc34838df7c1ad8f1a1e11856cd",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "5e6ec11b88b93d499a659dbb9108b462c5ff098cae22460c5ecd6aee2f397031",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/bigaut.ode",
+      "source_sha256": "be6be92345c1b4cd476b75340b2d1207f6fd6c64c73460cf5ea42534b9cf2e4e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "d24a0bbe7f967270c2ef33c717b878c52f568be347af052dcf9f50ca51440563",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/bistable.ode",
+      "source_sha256": "5c6b3f271986d4d6fd5f870bb29503bde1b8a85bd22df67c93cd7888082d1648",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "c53aced438b53779050d1a752ce3b174f0fc75fb6d18b1fe28d9e6e5d4a7330e",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/bob.ode",
+      "source_sha256": "e60acb1d2ece9e60ead7df7cfc5bf0242880104da8ae9906204e211835466b67",
+      "status": "ineligible",
+      "reason": "register evaluator requires straight-line arithmetic and supported smooth functions"
+    },
+    {
+      "path": "engine/xppaut/tstauto/brper.ode",
+      "source_sha256": "8b3748344339b13eeaa369739085081d06c45fa5a0e23f879423a11a705d09ac",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/dumb.ode",
+      "source_sha256": "c2f08ead0ccd412c4aa0e4d1d3e4edb3a06d279b924f017e58a72b911c2cca0e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "651a4ca3129c204c4e5c44a1908fdb125066524acb16317439bb9b29cdabc9f7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/dumbvp.ode",
+      "source_sha256": "977dd8cc355e21c16deea5d5254b097d6dbb790a4e0d6dbe11c84daa442928a0",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7"
+    },
+    {
+      "path": "engine/xppaut/tstauto/eiz-hom.ode",
+      "source_sha256": "48143e5d5d8fa3a2cf31516d112723982dabda396f724377b348e25f996ead95",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/tstauto/exp.ode",
+      "source_sha256": "4e73192c9cc8ee66b4ae45c660aac19df8f825a6f02d57c9478a95884d2523a4",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "6bea3782095ccbecc57a2eb46f0daa44a3b94194811c879b1e81e2cb1cafaec6"
+    },
+    {
+      "path": "engine/xppaut/tstauto/frcp.ode",
+      "source_sha256": "47caebf1a7027a06dc0a885c055419f0dedac429389ecfe1fe18841f46f45396",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "43128babccbd6766bdd5601cdf0fcb9a493937a821ce67681301a0db1ec40bdb",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/lamom.ode",
+      "source_sha256": "c71ce9ada942303ca5a760617984c4de87d0959b3a03b22c33da360f3319ecb3",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "0d2a996dc180d5573b9a14e7c58b8bb16f13487b7a797bb83cda36805a5cf1aa",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/lamom2.ode",
+      "source_sha256": "fdba13dcab673aa8785b956d137ea09254bb6e246806d38983270500680c72c1",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/lecar.ode",
+      "source_sha256": "bfdba3a2a3d11938d9e67f30e546980a4a180ae1115b7a684e123cf54aee8a8b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "0e5edad10b366ba5ce43fe8ebcc0b59885bbbf55c061db969f22eb4727dd6197",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/lo.ode",
+      "source_sha256": "f0401139c58534232e04d2c26ca994c18fd236d0e86687ad4018ea620813bfd3",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/pen.ode",
+      "source_sha256": "f2daebb355763bb72673b11a2b7736b153e59f075cd3fa331104a2158d270354",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "011371fdc3a9e1593e42510aa7e1460c936f8d6ac2feff7d233e9402d076b1c0",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/pf.ode",
+      "source_sha256": "9b452cbc00fad607a52024fed21167d638d3c7bda5b5c4029c3f14b640d6f0f2",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "db92cae362ecdd6931f61aae0e7e32402dd6f06b0b8ca5965494a46c23361366",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/phs2.ode",
+      "source_sha256": "362c45865104d67bbf911a1f9acdc91d9e0fbb53ec91393f8032762a23450898",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "8dbb6589eb03a93dce972010a1606392408e5c06703419c98c59b7ff7f97a5b6",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/phsmod.ode",
+      "source_sha256": "9a79ec49b0a9fb0ddcb3df7a53e73c12eb6808f6636ffda174b6cade1ca4071e",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "4a1130e1c5763aa71b46a0e3a41c828f9f3502b11562fcb2c384b0154489bdd0",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/phssimp.ode",
+      "source_sha256": "fba22459fb55b5f712257a3078f6532ce03c55f7b2d69c9809690a63d9511de3",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "3677f3b20d5887dcf3a312425fd27d6b751e6da7e37474f2b8d1907254c37908",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/pp2.ode",
+      "source_sha256": "49910deaaee712a66a0cc2f037683b46061b973cf008163c6b6b0396e1bc2837",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "6bea3782095ccbecc57a2eb46f0daa44a3b94194811c879b1e81e2cb1cafaec6",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/san.ode",
+      "source_sha256": "6854ed230311da5cf2ddf785d648f4da2b148509473fd7d87803ac2f04ab280a",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "a81b47a1a84c3831b19fc9a91e22cddf7cafcc6c34a6b3df4cb6d00e6ca085d0",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/she.ode",
+      "source_sha256": "0f7328832e15540eb320c21122d8fafc6f69bd5eb70acfe35e9600f06b953b78",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "dd62569a1d9a03873ad409b361cd04ab7c19d9c6a1ae607706b4dd43d9bd3b76",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/simplefold.ode",
+      "source_sha256": "69ece939b59392e14f07f9c4cc797491ab77b8e7888490852c4e1a669b81847c",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "469da6ce99c1ed6bd147814d107f120cbb0cae9f64bd6246a0fc3c7899b9d878",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/torx.ode",
+      "source_sha256": "275cd25da001a93fc90d955a7b6700339535a4e7594b0abb6838aa1c8c65cf1b",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "7c389fa38a79ddc7fe3e6bf4b07e37062b01f6887c7a7164af0930ea239e1e13"
+    },
+    {
+      "path": "engine/xppaut/tstauto/tsthom.ode",
+      "source_sha256": "b2fb0700779052b2aba06046c0e339cf1a267eb61576c79bd92219291a120ebf",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "9c69995cc48906f1403c9dc5d38baa0e3c9d8cc420ecce7dcd7414a4a70bbcb7",
+      "previous_register_equal": true
+    },
+    {
+      "path": "engine/xppaut/tstauto/tsthom2.ode",
+      "source_sha256": "dba119bd58a06df2e418b80d2cfa8cefc0987bd53b9961cbbd58470b35503988",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "03eadcae2c3cf7c03a78e0f262be6c7731e9af40f1aed3d90d55a853029ecf5c"
+    },
+    {
+      "path": "engine/xppaut/tstauto/tsthom3.ode",
+      "source_sha256": "ee7fdf1b9a5c764f1a68b9d6ad4e5e71f4fcb68a7f1042b41bb493deb5af899b",
+      "status": "source refused"
+    },
+    {
+      "path": "engine/xppaut/tstauto/wcbiwave.ode",
+      "source_sha256": "1885b2f50383bca673443903e26e251f14c875e0824aaec9e92eb41bec8f53e1",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "5fef492cca963a8bddf3f009a3e163b64c5ec5caa2db64badea66288706c4996",
+      "previous_register_equal": true
+    }
+  ],
+  "contributed": [
+    {
+      "path": "examples/classics/goodwin.ode",
+      "source_sha256": "78c87c91d6751db579374b02c19b2305b92a8ccc3e9e5eebd0568d15e4819ff4",
+      "status": "binary64 CSV equal",
+      "rows": 33,
+      "csv_sha256": "c0e5b664cd2a168364cfca158adb2029c21f4c39e193147a87ddba36cd56a6d2",
+      "previous_register_equal": true
+    }
+  ]
+}

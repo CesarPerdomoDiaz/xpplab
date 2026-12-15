@@ -1,6 +1,6 @@
 # Legacy C engine binding
 
-`xpplab-legacy` gives a Rust program owned values from the existing XPP Lab API 30. Each `LegacyModel` starts one persistent, single-threaded native worker. The worker uses the repository's `xpp_instance_open` and `xppe_load`. Independent models have different address spaces, copies of the shared library and AUTO scratch directories. The Rust-native engine uses a different ownership model and does not pay these process or copy costs.
+`xpplab-legacy` gives a Rust program owned values from XPP Lab C engine APIs 30 and 31. Each `LegacyModel` starts one persistent, single-threaded native worker. The worker uses the repository's `xpp_instance_open` and `xppe_load`. Independent models have different address spaces, copies of the shared library and AUTO scratch directories. The Rust-native engine uses a different ownership model and does not pay these process or copy costs.
 
 Process isolation matters beyond the model globals. In `engine/api/xppe_auto.c`, AUTO changes the process environment variable `HOME` while it accesses restart data. Python's existing engine adapter also temporarily changes the current directory. Each Rust worker starts in its model's parent directory so relative model inputs resolve there. It reserves private pipe descriptors for the protocol before running C, redirects ordinary output to stderr and gives interactive C reads EOF.
 
@@ -39,7 +39,7 @@ fn simulate(worker: &str, engine: &str, ode: &str) -> Result<(), xpplab_legacy::
 
 | Boundary | Ownership and checks |
 | --- | --- |
-| Dynamic loading | The worker compiles against the checked-in C headers. The existing loader resolves symbols by ABI version. The worker additionally requires exactly API 30 at compile time and at runtime. The Rust side verifies the handshake. Worker and library paths select trusted native executable code. |
+| Dynamic loading | The worker compiles against the checked-in C headers. The existing loader resolves symbols by ABI version. The worker builds with the API 31 headers and accepts engines 30 and 31. The appended AUTO termination query does not change the process protocol. Its result is available through the C and Python interfaces. The Rust side verifies the handshake. Worker and library paths select trusted native executable code. |
 | Calls and callbacks | The C compiler checks the call signatures in `xpp_instance.h`. The client and worker exchange length-delimited values. The native engine never receives a Rust pointer or callback. Rust panics stay within Rust. No structure layout or function-pointer table is mirrored in Rust. |
 | Input buffers | The worker checks field counts, byte lengths and textual NULs before C string calls. RHS input and result buffers contain exactly one double per reported variable. A Markov slot without a deterministic derivative is initialized to NaN. Source parsing uses an explicit byte length. |
 | Results and errors | Engine names, error messages, diagnostics, trajectory columns, scientific result columns and AUTO point metadata are copied while the image is live. A C negative status retains the engine code. The run result represents a BOUND or numeric stop alongside its retained data. Fatal engine status retires the worker. |

@@ -21,6 +21,7 @@ BOX = {"V": (-.6, 1.2), "W": (-.25, 1.2)}
 # Each label describes the arguments of one print call in the authored code.
 # Repeated rows (e.g. one per equilibrium) use the same label.
 PRINTED = {
+    "auto-doublezero/1": ["AUTO stop and separate local assessment", "Estimated drive and bias"],
     "click/1": ["Peak V for the lower and upper initial voltages"],
     "closedloop/1": ["Final angle (radians), feedback and free pendulum"],
     "continue/2": ["Model duration and initial V after continuation"],
@@ -49,6 +50,7 @@ PRINTED = {
     "set/1": ["Saved points, last time and integrator"], "set/2": ["First stored V and W"],
     "sets/1": ["Named parameter sets"], "shoot/1": ["Peak and final V on each outgoing branch"],
     "spectrum/1": ["Peak frequency in cycles per model time"],
+    "study/1": ["Accepted trials and total cells", "Row 2, value in column 1 and status in column 3"],
     "spectrum/2": ["Frequency bins and first nonzero frequency"],
     "use/2": ["Duration and applied current after selecting vvst"],
     "view3d/1": ["Changes of sign of X and fraction of time with X positive"],

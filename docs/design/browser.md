@@ -109,6 +109,99 @@ same-origin URLs. Deployment runs on the public repository's main branch.
 Pull requests can run the build and acceptance tests with read-only
 repository permissions.
 
+## Direction fields for planar lessons
+
+The [English](../lab/index.md?lesson=direction-field) and
+[Spanish](../learn/es/laboratorio.md?lesson=direction-field) exercises
+use the same XPPAUT worker and saved trajectory. Each run of a reviewed
+autonomous, two-state preset also evaluates `xppe_rhs` at $t=0$ on a
+$17 \times 17$ grid. A failure at any point withholds the entire field.
+The completed trajectory remains available. Maps, local sources and
+projections of higher-dimensional systems do not acquire a planar field.
+
+The default square is $[-2,2]^2$ for the harmonic oscillator and radial
+clock, $[-\pi,\pi]^2$ for the pendulum and rotating hoop, and $[0,1]^2$
+for Wilson–Cowan. When the trajectory exceeds this square, the half-width
+expands to 1.05 times the largest absolute displacement of any saved
+state coordinate from the center. The grid CSV keeps both coordinates
+and both unscaled derivatives in model order, including points omitted
+from a narrow display. Switching axes swaps both the displayed coordinates
+and the components of each vector. The worker does not reintegrate.
+
+Arrows use equal physical axis scales and equal screen lengths. They
+indicate the local direction of motion. A circle replaces an arrow when
+both absolute derivatives are at most $10^{-10}\max(1,M)$, where $M$
+is the largest absolute component sampled on the grid. The readout
+distinguishes a computed zero from a small derivative. A separate cue
+identifies identical saved states or a maximum peak-to-peak span below
+$10^{-6}$ of the grid width. These are display safeguards. They cannot
+certify an equilibrium or stability, or resolve motion between samples.
+
+`check_phase_field.mjs` compares every component against direct equations,
+including a double-angle identity for the hoop and an exponential
+sigmoid for Wilson–Cowan. It checks all five fields in English and
+Spanish in Chrome and Firefox, tests the painted arrow direction after
+an axis swap, checks keyboard and touch, and audits accessibility in both
+palettes. The classroom sequence transfers $(0,1)$, sets $\omega=2$ and
+compares all 401 trajectory samples with the exact oscillator solution.
+`compare_map_exports.py` reopens each downloaded model and evaluates
+all 289 coordinates with native XPPAUT.
+
+In the local Windows qualification, the largest component discrepancy
+among 1,445 vectors per browser was $3.56\times10^{-15}$ or less
+against the independent formulas and $4.45\times10^{-16}$ or less
+against native XPPAUT. The latter maximum occurred for the rotating
+hoop. Both harmonic and radial clock fields matched the native values
+exactly. These observations apply to the tested grids and parameters.
+
+## Replaying a downloadable desktop model
+
+`Apply file settings` validates the entire file before changing the
+controls. Only `total`, `dt` and `meth` transfer to the run controls.
+The six desktop display options `xp`, `yp`, `xlo`, `xhi`, `ylo` and `yhi`
+are checked separately. Names must be scalar identifiers and limits must
+be finite numbers. The status identifies the omitted options in English
+or Spanish. Neither the simulation nor its exported source receives
+them. An invalid or repeated axis option fails at the source line.
+Additional solver settings such as `nout=2` and AUTO directives remain
+outside the simulation profile.
+
+`check_axis_import.mjs` opens the pendulum builder lesson and eight
+gallery files in Chrome and Firefox, exercises both languages and keeps
+a model and CSV for each case. `compare_map_exports.py` compares all
+41,369 rows per browser with the original file and a native replay of
+the exported file. It checks the complete time grids against the expected
+step times rounded to XPPAUT's binary32 storage. Independent controls
+guard against an error shared between the two engines.
+
+| Model | Final time | Step | Additional check |
+|---|---|---|---|
+| Pendulum builder | 18 | 0.05 | Damping decreases mechanical energy |
+| Damped oscillator | 50 | 0.01 | Exact position and velocity |
+| Brusselator | 60 | 0.01 | All output columns |
+| FitzHugh–Nagumo | 200 | 0.05 | All output columns |
+| Lotka–Volterra | 30 | 0.005 | Positive states and constant $x+y-\log x-\log y$ |
+| Pendulum | 80 | 0.01 | Energy decay at the 8,000-step limit |
+| Selkov | 200 | 0.05 | All output columns |
+| SIR | 100 | 0.05 | Nonnegative fractions with sum one |
+| Van der Pol | 60 | 0.01 | All output columns |
+
+For the damped oscillator $x''+0.2x'+x=0$ with $x(0)=1$ and $x'(0)=0$,
+write $q=\sqrt{0.99}$. The exact displacement is
+$e^{-0.1t}(\cos(qt)+0.1\sin(qt)/q)$ and velocity is
+$-e^{-0.1t}\sin(qt)/q$. Evaluating these at $t_j=0.01j$, before rounding
+the time column, gave maximum absolute errors below $3.0\times10^{-8}$
+for both columns on the Windows release build.
+
+The [Wilson–Cowan lesson](../learn/neuroscience.md) provides a separate
+6,401-row browser experiment. The download must match the generated
+model and reproduces the same samples in a fresh worker. The full
+desktop model contains a named sigmoid and AUTO settings, and requests
+12,000 steps. The browser checks that the original file cannot silently
+replace the bounded run settings. The native comparison also runs the
+desktop model with the browser grid and checks both sides of the Hopf
+point against the inlined response.
+
 ## Periodic-orbit stability
 
 The experimental AUTO worker runs the native continuation code compiled
@@ -158,7 +251,25 @@ the doubled orbit, and results from both real browser workers.
 
 ## Bifurcation laboratory
 
-The [experimental bifurcation laboratory](../lab/continuation.md) runs
+The [English](../lab/continuation.md) and [Spanish](../learn/es/bifurcaciones.md)
+pages share one form template, one set of request bounds and one worker.
+The language link carries a public lesson name. Model text, edited values
+and results stay out of the URL and browser storage. Save an analysis to
+transfer those values. Static instructions and the physical forest model
+remain available without scripts.
+
+Three checks govern the interface.
+
+- A click or tap on either extremum selects a computed sample. Keyboard
+  selection must reach the same values. Changing the view must not call AUTO.
+- A failed file read, cancelled worker or rejected replay leaves the last
+  verified diagram and its exports intact. Marks of nonconvergence (MX)
+  carry no measured stability. Partial runs must say why they stopped.
+- Loading an analysis in the other language checks the same engine, model,
+  settings and physical restart points. The CSV headers, numbers and
+  stability keys stay independent of the language.
+
+The experimental bifurcation laboratory runs
 one-parameter continuation for five embedded smooth autonomous ODEs. Its
 point budget applies independently to each branch. The fold lesson offers
 two initial steps. The model supplies the mesh and tolerances. The UI
@@ -180,18 +291,29 @@ and planar polynomial models through a restricted declaration reader. It checks
 the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
 
-The point selector provides the diagram values, extrema and spectra using
-the keyboard. The stability labels use the measured spectrum. At the
-starting equilibrium the independent Newton solve
-supplies the Jacobian eigenvalues and stability. AUTO's remaining steady
-spectra store $\exp(\lambda)$, while periodic spectra are Floquet
-multipliers. A measured bifurcation marker is displayed as marginal.
-A restart with no measured spectrum is unknown for both equilibrium and
-periodic branches. A measured equilibrium mode or transverse cycle mode
-within $10^{-5}$ of unit modulus is displayed as marginal when no other
-mode is clearly unstable. The cycle classification excludes the neutral
-phase multiplier. Download the raw spectra
-and inspect neighboring samples when a classification is sensitive.
+Use the point selector or step through the visible samples with the previous
+and next buttons. Click or tap near a plotted sample to select it. All three
+methods show the same extrema and spectra without rerunning the solver.
+
+The diagram CSV keeps the signed AUTO point number, the API 32
+`native_stability` flag and each endpoint's `termination` code. A separate
+`stability` column applies the browser's spectral checks. At the starting
+equilibrium an independent Newton solve can supply the Jacobian eigenvalues
+when the coordinates agree. AUTO's remaining steady spectra store
+$\exp(\lambda)$, while periodic spectra are Floquet multipliers.
+
+- An MX row or an unmeasured restart is unknown. A conflict between a
+  decisive spectrum and AUTO's flag also yields unknown.
+- For a cycle, one multiplier must be within $10^{-4}$ of 1. The test
+  removes the closest such multiplier to account for the phase shift.
+  Without a remaining transverse mode the result is unknown.
+- A measured bifurcation marker is marginal. For ordinary samples, a
+  mode within $10^{-5}$ of unit modulus is marginal when no other mode
+  is clearly unstable.
+
+Inspect the raw spectra and adjacent samples when the classification is
+sensitive. A run can stop before writing a terminal point. Its overall
+termination reason appears in the run summary and saved analysis.
 
 ### Imported planar equilibria and radial Hopf orbits
 
@@ -249,15 +371,23 @@ at the fold. Then vary `b` at fixed `a` and inspect the translation of the
 lower branch. Try a different initial guess to start on the upper branch.
 
 **Save replayable analysis** records the source, initial state, parameter
-values, effective AUTO numerics, ordered restart points and SHA-256 digest
-of the WebAssembly binary that ran. **Reopen saved analysis** computes the
-diagram again and checks those fields before displaying it. To reproduce it
-with native XPPAUT, save the model and the Python workflow in one directory
-and run the script with XPP Lab installed.
+values, effective AUTO numerics, ordered restarts, stop reasons and SHA-256
+digest of the WebAssembly binary that ran. Version 2 also records the solved
+equilibrium, selected solution and endpoints with their spectra, branch
+filter and axes. **Reopen saved analysis** computes the diagram again and
+checks those fields before displaying it. Numeric checkpoints allow a
+difference of $10^{-10}\max(1, |x|)$ for a recomputed value $x$.
+Version 1 files retain their original checks. Both formats require the
+same engine digest. Download the CSV files separately to archive every
+sample and the selected periodic orbit.
 
-The public-interface acceptance suite runs all five lessons and the imported fold in Chrome and
-Firefox and checks the exported numeric data, positive and negative controls,
-bounded requests, cancellation and keyboard operation. A native Python
+To reproduce the calculation with native XPPAUT, save the model and
+Python workflow in one directory and run the script with XPP Lab installed.
+
+The public-interface acceptance suite runs all five lessons and imported
+scalar and planar models in Chrome and Firefox. It checks numeric exports,
+bounded requests, rejected files, cancellation, keyboard and pointer
+selection, and English–Spanish replay in both directions. A native Python
 replay compares physical event locations and branch periods across both
 browsers. Each Pages deployment repeats the UI suite against the served
 development URL. Run the same suite against a

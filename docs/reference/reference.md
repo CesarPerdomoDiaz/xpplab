@@ -37,6 +37,7 @@ short summary of a command instead.
 | [freeze](freeze.md) | Keep the current run on the plots, so that the next one is drawn beside it. |
 | [erase](erase.md) | Remove the kept curves and the marked equilibria from the plots. |
 | [range](range.md) | Run once for each value of a parameter or initial value: a brute-force diagram, hysteresis, Liapunov exponents. |
+| [study](study.md) | Inspect a saved two-axis grid, select a cell and export all values and statuses. |
 | [many](many.md) | Run from many initial values drawn at random in a box. |
 | [ensemble](ensemble.md) | Run a noisy model many times and keep the mean and variance. |
 | [bvp](bvp.md) | Solve the boundary-value problem: the run that meets conditions at both ends. |
@@ -63,6 +64,7 @@ short summary of a command instead.
 | [auto set](auto-set.md) | Set AUTO's numerical settings: the parameter's range, the step along a branch, how far a branch may go. |
 | [auto orbit](auto-orbit.md) | Show the periodic orbit at a labelled point as the run. |
 | [auto prepare](auto-prepare.md) | Sample a stable labelled orbit for phase analysis. |
+| [auto doublezero](auto-doublezero.md) | Estimate a double-zero limit of a planar Hopf curve and check its numerical resolution. |
 | [auto criticality](auto-criticality.md) | Inspect the local coefficient and frequency of a planar Hopf point. |
 | [auto save](auto-save.md) | Save the diagram to a file, with what AUTO needs to continue from it later. |
 | [auto load](auto-load.md) | Bring a saved diagram back, ready to be continued. |

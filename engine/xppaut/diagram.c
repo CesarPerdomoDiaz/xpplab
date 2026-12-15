@@ -45,6 +45,7 @@ void start_diagram(n)
   bifd->evi=DALLOC(n);
   bifd->norm=0;
   bifd->lab=0;
+  bifd->termination=NULL; /* XPP Lab: no AUTO endpoint yet. */
    
   DiagFlag=0;
 }
@@ -109,6 +110,11 @@ void edit_diagram(d,ibr,ntot,itp,lab,nfpar,a,uhi,ulo,u0,ubar,
      double *evr,*evi,tp;
 {
   int i;
+  /* XPP Lab: consume a stop only on the row AUTO just produced. Legacy
+     diagram files carry no per-point reason. */
+  extern const char *xpplab_auto_row_stop;
+  d->termination=xpplab_auto_row_stop;
+  xpplab_auto_row_stop=NULL;
   d->calc=TypeOfCalc;
   d->ibr=ibr;
   d->ntot=ntot;

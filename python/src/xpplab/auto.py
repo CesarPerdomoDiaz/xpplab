@@ -17,6 +17,7 @@ m.auto.diagram.plot()                    # the whole diagram
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ import numpy as np
 from . import _engine as E
 from .model import Values
 
-__all__ = ["Auto", "Diagram", "Point", "SETTINGS", "TYPE_NAMES"]
+__all__ = ["Auto", "Diagram", "Point", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
 
 # AUTO numerical settings (XPPAUT's AutoNum dialog), with what they mean.
 SETTINGS = {
@@ -96,11 +97,15 @@ class Point:
             ``"EP"``, ``"UZ"``, ``"MX"``, or ``""`` for a regular point.
         label (int): AUTO's label, 0 for a point without one. Labels count
             on across runs and identify a point to continue from.
+        termination (str or None): the native reason this branch stopped
+            at this row, if recorded. A starting EP has no reason unless
+            the branch also stopped there.
         stable (bool): AUTO's signed point flag. At a start or branch switch
             AUTO can set this flag before calculating a spectrum. Use
             `stability_description` to distinguish these points.
         periodic (bool): a periodic orbit rather than a steady state.
         two_parameter (bool): a point of a two-parameter curve.
+        hopf_curve (bool): specifically the two-parameter Hopf curve.
         parameter (str): the continuation parameter.
         value (float): its value.
         parameter2 (str | None): the second parameter, on a two-parameter
@@ -160,6 +165,9 @@ class Point:
     #: point is stable when all of them lie inside the unit circle (for
     #: orbits, apart from the trivial multiplier 1).
     multipliers: np.ndarray = field(repr=False)
+    termination: str | None = None
+    _native_stability: str | None = field(default=None, repr=False)
+    hopf_curve: bool = False
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -214,7 +222,10 @@ class Point:
             [Steady-state continuation](../reference/auto-steady.md) and
             [`Point.eigenvalues`][xpplab.Point.eigenvalues].
         """
-        if not len(self.multipliers) or not np.isfinite(self.multipliers).all():
+        if self._native_stability is not None:
+            return self._native_stability
+        if (self.type == "MX" or self.two_parameter or not len(self.multipliers)
+                or not np.isfinite(self.multipliers).all()):
             return "unknown"
         return "stable" if self.stable else "unstable"
 
@@ -239,6 +250,8 @@ class Point:
         if self.two_parameter and self.parameter2:
             rows.append([self.parameter2, H.fmt(self.value2)])
         rows.append(["norm", H.fmt(self.norm)])
+        if self.termination:
+            rows.append(["stop", self.termination])
         if self.periodic:
             rows.append(["period", H.fmt(self.period)])
         return H.block("Diagram point", H.table(None, rows))
@@ -257,6 +270,9 @@ class Diagram:
     Attributes:
         points (list[Point]): the points.
         variables (list[str]): the model's variables.
+        termination (str or None): the native stop reason for a single run
+            with engine API 31 or later. Combined diagrams, slices and older
+            engines have no run-specific reason.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
@@ -273,6 +289,7 @@ class Diagram:
     def __init__(self, points: list[Point], variables: list[str]):
         self.points = points
         self.variables = variables
+        self.termination: str | None = None
 
     def __len__(self) -> int:
         return len(self.points)
@@ -284,6 +301,26 @@ class Diagram:
         if isinstance(i, slice):
             return Diagram(self.points[i], self.variables)
         return self.points[i]
+
+    @property
+    def endpoints(self) -> list[Point]:
+        """Rows with a recorded native stop, in diagram order (engine API 32).
+
+        Inspect each point's ``termination``, ``branch``, ``label`` and ``value``.
+        An MX marks a failed corrector. A guarded abort may leave no new
+        endpoint, so also inspect the run's ``termination``. An older engine
+        or a file without endpoint metadata returns no recorded stops.
+
+        Examples:
+            >>> with xs.load(xs.example("lecar.ode")) as m:
+            ...     d = m.apply_set("hopf").auto.equilibria("iapp", nmax=5)
+            ...     print([p.termination for p in d.endpoints])
+            ['step_limit']
+
+        See also:
+            [AUTO steady states](../reference/auto-steady.md) and `special`.
+        """
+        return [p for p in self.points if p.termination is not None]
 
     def special(self, type: str | None = None) -> list[Point]:
         """The special points: the bifurcations AUTO found (HB, LP, BP, PD,
@@ -431,6 +468,8 @@ class Diagram:
         for p in self.points:
             r = {"branch": p.branch, "point": p.point, "type": p.type,
                  "label": p.label, "stable": p.stable, "periodic": p.periodic,
+                 "auto_stability": p.stability_description,
+                 "auto_termination": p.termination,
                  p.parameter: p.value, "norm": p.norm, "period": p.period}
             if p.two_parameter and p.parameter2:
                 r[p.parameter2] = p.value2
@@ -583,6 +622,39 @@ class HopfCriticality:
     classification: str
 
 
+@dataclass(frozen=True)
+class DoubleZeroEstimate:
+    """A local planar double-zero calculation, separate from the AUTO diagram.
+
+    The predicted tuple contains the two states followed by the two active
+    parameters in AUTO order. Distances use the larger of one and the absolute
+    anchor value in each coordinate. The reciprocal condition estimate refers
+    to the scaled equilibrium, trace and determinant equations. Resolutions
+    are numerical sensitivity indicators, without confidence levels.
+    """
+
+    classification: str
+    state: dict[str, float]
+    parameters: dict[str, float]
+    predicted: tuple[float, float, float, float]
+    source_omega: float
+    source_rows: int
+    prediction_spread: float
+    correction: float
+    step_spread: float
+    equilibrium_residual: float
+    trace: float
+    determinant: float
+    jacobian_norm: float
+    reciprocal_condition: float
+    null_vector: tuple[float, float]
+    a: float
+    b: float
+    a_resolution: float
+    b_resolution: float
+    regularity_resolution: float
+
+
 class Auto:
     """AUTO's continuation of a model: ``m.auto``.
 
@@ -656,6 +728,9 @@ class Auto:
 
         Raises:
             KeyError: no setting has one of the names.
+            ValueError: a value is nonfinite, has the wrong type or lies
+                outside AUTO's supported range. A rejected group leaves
+                all earlier settings in place.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
@@ -668,11 +743,37 @@ class Auto:
             whose page says what each setting does;
             [`get`][xpplab.auto.Auto.get].
         """
-        for k, v in settings.items():
-            if k.lower() not in SETTINGS:
-                raise KeyError(f"unknown AUTO setting {k!r}; choose from "
+        # Validate the full group before calling even an older API (28–31),
+        # where invalid counts were cast directly to int and NCOL > 7 could
+        # stop AUTO. Keep the same rules as engine/api/xppe_auto_rules.h.
+        counts = {"ntst", "nmax", "npr", "ncol", "iad", "mxbf", "iid",
+                  "itmx", "itnw", "nwtn", "iads", "suppbp"}
+        positive = {"ntst", "nmax", "itmx", "itnw", "epsl", "epsu", "epss"}
+        pending = {}
+        for name, value in settings.items():
+            k = name.lower()
+            if k not in SETTINGS:
+                raise KeyError(f"unknown AUTO setting {name!r}; choose from "
                                f"{', '.join(SETTINGS)}")
-            self._eng.call("xppe_auto_set", k.upper().encode(), float(v))
+            try:
+                v = float(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"AUTO {k} needs a finite number") from exc
+            if not math.isfinite(v):
+                raise ValueError(f"AUTO {k} must be finite")
+            if k in counts and (not v.is_integer() or not -(2**31) <= v < 2**31):
+                raise ValueError(f"AUTO {k} must be a signed 32-bit integer")
+            if k == "ncol" and not 2 <= v <= 7:
+                raise ValueError("AUTO ncol must be between 2 and 7")
+            if k in positive and v <= 0:
+                raise ValueError(f"AUTO {k} must be positive")
+            if k == "npr" and v < 0:
+                raise ValueError("AUTO npr must be zero or positive")
+            if k == "dsmax" and v == 0:
+                raise ValueError("AUTO dsmax must be nonzero")
+            pending[k] = v
+        for k, v in pending.items():
+            self._eng.call("xppe_auto_set", k.upper().encode(), v)
         return self
 
     @property
@@ -806,6 +907,67 @@ class Auto:
         """
         self._eng.call("xppe_auto_load", os.fsencode(Path(path).resolve()))
         return self.diagram
+
+    def double_zero(self, point: Point | int) -> DoubleZeroEstimate:
+        """Refine a possible double-zero limit of a planar AUTO Hopf curve.
+
+        The preceding rows must show decreasing frequency. XPPAUT solves
+        the equilibrium, trace and determinant equations at three difference
+        scales. The resulting estimate has no AUTO label. A BT candidate
+        still needs independent verification of the model and unfolding.
+
+        Args:
+            point: labelled point or label on a two-parameter Hopf curve.
+
+        Returns:
+            A local estimate with state, parameter values, two quadratic
+            coefficients, a regularity diagnostic and residuals. The
+            classification is "BT candidate" or "unresolved". An insufficient
+            approach or failed correction raises an engine error.
+
+        Examples:
+            >>> m = xs.load(xs.example("classics/wilson_cowan"))
+            >>> _ = m.set(drive=-.08)
+            >>> d = m.auto.equilibria("drive", epsl=1e-9, epsu=1e-9, epss=1e-9)
+            >>> c = m.auto.continue_from(d.first("HB"), "two-parameter", second="bias",
+            ...                          ds=-.02, dsmax=.08, nmax=160, parmin=-1.05, parmax=1)
+            >>> result = m.auto.double_zero(c[-1])
+            >>> result.classification, round(result.parameters["drive"], 5)
+            ('BT candidate', -0.82725)
+
+        See also:
+            [auto doublezero](../reference/auto-doublezero.md) for the derivation
+            and limits of this local estimate.
+        """
+        if self._eng.api_version < 32:
+            raise E.EngineError("double-zero refinement requires engine API 32")
+        label = point.label if isinstance(point, Point) else point
+        if isinstance(label, bool) or not isinstance(label, (int, np.integer)) or label <= 0:
+            raise ValueError("the double-zero estimate requires a labelled point")
+        current = self.diagram.label(int(label))
+        if isinstance(point, Point) and (
+            point.index != current.index or point.type_code != current.type_code
+            or point.branch != current.branch or point.point != current.point
+            or point.u0 != current.u0 or point.parameters != current.parameters
+            or point.parameter != current.parameter or point.parameter2 != current.parameter2
+            or point.period != current.period
+        ):
+            raise ValueError("the supplied point differs from the current diagram")
+        raw = (ctypes.c_double * 26)()
+        count = self._eng.call("xppe_auto_point_data", current.index, E.AUTO_DOUBLE_ZERO, raw, len(raw))
+        if count != len(raw) or not current.parameter2 or not np.isfinite(raw).all():
+            raise E.EngineError("incomplete double-zero estimate")
+        return DoubleZeroEstimate(
+            classification="BT candidate" if raw[24] else "unresolved",
+            state=dict(zip(current.u0, raw[:2])),
+            parameters={current.parameter: raw[2], current.parameter2: raw[3]},
+            predicted=tuple(raw[4:8]), source_omega=raw[8], source_rows=int(raw[9]),
+            prediction_spread=raw[10], correction=raw[11], step_spread=raw[12],
+            equilibrium_residual=raw[13], trace=raw[14], determinant=raw[15],
+            jacobian_norm=raw[16], reciprocal_condition=raw[17], null_vector=tuple(raw[18:20]),
+            a=raw[20], b=raw[21], a_resolution=raw[22], b_resolution=raw[23],
+            regularity_resolution=raw[25],
+        )
 
     def hopf_criticality(self, point: Point | int) -> HopfCriticality:
         """Inspect a labelled HB or a labelled point on a planar Hopf curve.
@@ -996,7 +1158,10 @@ class Auto:
             self._eng.call("xppe_auto_run", key.encode())
         else:
             self._eng.call("xppe_auto_run_form", key.encode(), form.encode())
-        return self._points(before)
+        diagram = self._points(before)
+        if self._eng.api_version >= 31:
+            diagram.termination = self._eng.call("xppe_auto_termination").decode("ascii")
+        return diagram
 
     def equilibria(self, parameter: str, *, from_equilibrium: bool = True,
                    **settings) -> Diagram:
@@ -1194,7 +1359,7 @@ class Auto:
             [('LP', 5), ('LP', 6)]
             >>> curve = m.auto.continue_from(2, "two-parameter", second="gca", nmax=100)
             >>> curve[5]
-            <point: unstable steady state, iapp=0.280238, gca=1.01067, norm=0.290812>
+            <point: unknown steady state, iapp=0.280238, gca=1.01067, norm=0.290812>
 
         See also:
             [auto from](../reference/auto-from.md) in the command window.
@@ -1271,12 +1436,17 @@ class Auto:
                 ev = (np.array(data(i, E.AUTO_EIG_RE, nvar))
                       + 1j * np.array(data(i, E.AUTO_EIG_IM, nvar)))
                 p2 = slots[info.par2_slot] if 0 <= info.par2_slot < npar else None
+                reason = status = None
+                if eng.api_version >= 32:
+                    reason = eng.call("xppe_auto_point_termination", i).decode("ascii") or None
+                    status = eng.call("xppe_auto_point_stability", i).decode("ascii")
                 pts.append(Point(
                     index=i, branch=info.branch, point=info.point,
                     type_code=info.type, type=info.type_name.decode(),
                     label=info.label, stable=bool(info.stable),
                     periodic=bool(info.periodic),
                     two_parameter=bool(info.two_parameter),
+                    hopf_curve=info.two_parameter == E.AUTO_HOPF_CURVE,
                     parameter=slots[info.par1_slot], value=info.par1,
                     parameter2=p2, value2=info.par2 if p2 else None,
                     norm=info.norm, period=info.period, parameters=Values(pars),
@@ -1284,5 +1454,5 @@ class Auto:
                     umax=Values(zip(var, data(i, E.AUTO_UMAX, nvar))),
                     umin=Values(zip(var, data(i, E.AUTO_UMIN, nvar))),
                     umean=Values(zip(var, data(i, E.AUTO_UMEAN, nvar))),
-                    multipliers=ev))
+                    multipliers=ev, termination=reason, _native_stability=status))
         return Diagram(pts, self._model.variables)

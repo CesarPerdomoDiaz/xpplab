@@ -20,8 +20,10 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 30
-_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30}
+API_VERSION = 32
+_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30,
+             "xppe_auto_termination": 31, "xppe_auto_point_termination": 32,
+             "xppe_auto_point_stability": 32}
 
 OK = 0
 ERR_STATE = -1
@@ -45,6 +47,8 @@ AUTO_EIG_RE = 4
 AUTO_EIG_IM = 5
 AUTO_PARAMS = 6
 AUTO_HOPF = 7
+AUTO_DOUBLE_ZERO = 8
+AUTO_HOPF_CURVE = 3  # xppe_auto_point_info.two_parameter for a Hopf curve
 
 _ERROR_NAMES = {
     ERR_STATE: "state",
@@ -386,6 +390,9 @@ _SIGNATURES = {
     "xppe_auto_reset": ([], ctypes.c_int),
     "xppe_auto_run": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_run_form": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    "xppe_auto_termination": ([], ctypes.c_char_p),
+    "xppe_auto_point_termination": ([ctypes.c_int], ctypes.c_char_p),
+    "xppe_auto_point_stability": ([ctypes.c_int], ctypes.c_char_p),
     "xppe_auto_grab": ([ctypes.c_int], ctypes.c_int),
     "xppe_auto_ungrab": ([], ctypes.c_int),
     "xppe_auto_save": ([ctypes.c_char_p], ctypes.c_int),

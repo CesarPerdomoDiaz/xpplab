@@ -4,6 +4,11 @@ An opt-in Cargo workspace for native XPPAUT experiments and process-isolated acc
 
 ## Current development handover
 
+The [Cycle V handover](cycle-v.md) covers native periodic mesh continuation, bifurcation and phase analysis, new source families and the unified application. It includes the scientific parity matrix, reproducible research cases and links to the measured accuracy and performance.
+
+[Start a periodic branch from orbit samples](qualification/mesh-seed.md) uses distributed state guesses on a repelling orbit and uneven time intervals on a stiff oscillator.
+[Restart a periodic family on a new mesh](qualification/mesh-restart.md) shows how to save a full-node checkpoint, replay it in another process and inspect corrections and resolution diagnostics across two parameter reversals.
+
 The [Cycle IV handover](cycle-iv.md) records the frozen 206-source comparisons, new contributor models, periodic shooting and continuation, full spectra, adjoint phase response, model editing, optional BDF and application interfaces. The [Cycle III handover](cycle-iii.md) preserves the 101-model baseline and the [Cycle II handover](cycle-ii.md) the preceding 65-model baseline.
 
 ## Reproduce the first cycle
@@ -34,6 +39,40 @@ python rust/qualification/compare.py --rust rust/target/release/xpplab-rs --engi
 ```
 
 Supply both `--stock80 PATH` and `--stock842 PATH` for the four-implementation test. Build the first from the original repository import with `tests/build_reference.sh`. The [Rust workflow](../.github/workflows/rust-edition.yml) pins and builds the 8.4.2 reference; the [stock workflow](../.github/workflows/upstream-qualification.yml) includes Windows batch-adapter instructions. The comparison prints source and binary digests, dimensions and errors to standard output. It does not update the historical goldens.
+
+## Check a slow scalar field
+
+The zero of `x'=-rate*x` stays at zero for any positive decay rate.
+Use a single cell with its midpoint away from zero to test localization.
+
+```sh
+cargo run --quiet --release -p xpplab-cli -- nullclines fixtures/decay.ode --x -0.3,0.7 --cells 1 --param rate=1e-14 --tol 1e-10
+```
+
+The CSV should contain one root within `1e-10` of zero. Every sample in this
+cell has a residual below that tolerance. Unless the field evaluates to zero
+exactly, the scalar search also requires a sign bracket of width at most
+`tol * max(1, |x|)`. The scan bisects up to 80 times per crossing and
+requires the two endpoint residuals to fall below 1% of the original
+maximum. Only straight-line expressions passing the smoothness check
+qualify for this approximate test. A conditional or a table requires a
+sample that evaluates to zero.
+
+An exact zero can also occur at a jump. On each available side, the
+scan probes at 1/256 and 1/65536 of a cell, shortening the cell at the
+domain boundary. The inner magnitude must be nonzero and less than half
+the outer magnitude. This excludes a sampled plateau and the isolated
+zero of `sign(x-.5)`. A small residual at a same-sign minimum is only
+a possible contact. For `(x-.3)^2` the local search reaches a zero,
+whereas adding `1e-18` leaves an unconfirmed minimum.
+
+The CLI sends unresolved evidence to stderr. Only accepted coordinates
+go to CSV. Rust callers can inspect `analysis::field::scan_scalar` for
+unresolved brackets, isolated zero samples that failed the decay check,
+and possible contacts with signed residuals. These are finite sampling
+tests. They cannot prove continuity, isolation or multiplicity. Closely
+spaced roots, very flat fields, boundary minima and scales near floating
+point resolution can require a narrower domain or independent analysis.
 
 ## Development handover, 7 December 2026
 

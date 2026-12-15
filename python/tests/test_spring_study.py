@@ -21,6 +21,18 @@ def test_spring_study_recovers_stiffness_and_predicts_held_out_release(tmp_path)
         np.testing.assert_allclose(fit["coefficients"], [2., 1.5], rtol=2e-5)
     assert record["validation_rms_m"] < 2e-6
     assert record["refinement_max_change_m"] < 2e-6
+    conditioning = record["interval_scaled_identifiability"]
+    assert conditioning["parameter_order"] == ["alpha", "beta"]
+    assert conditioning["parameter_widths"] == [3.5, 2.9]
+    assert conditioning["measurement_count"] == 82
+    assert conditioning["numerical_rank"] == conditioning["storage_rank"] == 2
+    assert conditioning["resolved_rank"] == 2 and not conditioning["weak_directions"]
+    coarse, fine = record["independent_tangent_check"]
+    assert [r["step_fraction_of_width"] for r in (coarse, fine)] == [1e-4, 1e-5]
+    assert fine["relative_reference_change"] < 1e-6
+    assert fine["relative_operator_error"] < 1e-6
+    np.testing.assert_allclose(fine["reference_singular_values"],
+                               conditioning["scaled_spectrum"], rtol=2e-6)
     singular = record["relative_parameter_singular_values"]
     def condition(values):
         return values[0] / values[-1]

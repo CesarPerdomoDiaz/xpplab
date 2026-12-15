@@ -1,5 +1,7 @@
-import { isMapModel, MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
+import { clearReport, problem, report } from "./diagnostics.mjs";
+import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource } from "./models.mjs";
 import { cobweb } from "./cobweb.mjs";
+import { bindPhaseField } from "./phase-field.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
@@ -16,8 +18,29 @@ const vertical = plots.querySelector("[data-vertical]");
 let worker, timer, result;
 let plotSchema;
 
-for (const [id, model] of Object.entries(MODELS)) picker.add(new Option(model.title, id));
-picker.add(new Option("Local .ode file or source", "custom"));
+const es = document.documentElement.lang === "es";
+const prepareField = bindPhaseField(panel, {
+    es, refresh: render, download,
+    useStart(state) {
+        const inputs = Object.keys(MODELS[result.model].states).map(name => form.elements[`init_${name}`]);
+        inputs.forEach((input, i) => { input.value = state[i]; });
+        discardRun();
+        status.textContent = es ? "Punto inicial actualizado. Pulsa Simular para trazar la nueva trayectoria." :
+            "Starting point updated. Run the model to draw the new trajectory.";
+        inputs[0].focus();
+    },
+});
+const modelNames = {
+    harmonic: "Oscilador armónico", logistic: "Crecimiento logístico",
+    pendulum: "Péndulo no lineal", henon: "Mapa de Hénon", logistic_map: "Mapa logístico",
+    clock: "Oscilador radial", lorenz: "Atractor de Lorenz",
+    wilson_cowan: "Ritmos poblacionales de Wilson y Cowan",
+    hoop: "Cuenta en un aro giratorio",
+    budworm: "Plaga forestal (tres condiciones iniciales independientes)",
+};
+const title = id => (es && modelNames[id]) || MODELS[id]?.title || (es ? "Modelo local" : "Local model");
+for (const id of Object.keys(MODELS)) picker.add(new Option(title(id), id));
+picker.add(new Option(es ? "Archivo .ode local o código" : "Local .ode file or source", "custom"));
 
 function field(name, title, value, min, max) {
     const label = document.createElement("label");
@@ -51,7 +74,7 @@ function selectModel() {
         ...Object.entries(model?.parameters ?? {}).map(([name, [value, min, max]]) =>
             field(`par_${name}`, name, value, min, max)),
         ...Object.entries(model?.states ?? {}).map(([name, value]) =>
-            field(`init_${name}`, `${name} at t=0`, value, -10, 10)),
+            field(`init_${name}`, `${name} ${es ? "en" : "at"} t=0`, value, -10, 10)),
     );
     updateRunControls();
 }
@@ -69,12 +92,13 @@ function finish(message) {
 const fields = () => Object.fromEntries([...new FormData(form)]
     .filter(([name]) => name !== "model_file"));
 
-function draw(canvas, x, series, equalScale = false) {
+function draw(canvas, x, series, equalScale = false, overlay) {
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(rect.width * dpr);
     canvas.height = Math.round(rect.height * dpr);
     const width = rect.width, height = rect.height;
+    if (width <= 90 || height <= 90) return;
     const ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
     const dark = document.body.dataset.mdColorScheme === "slate";
@@ -84,7 +108,13 @@ function draw(canvas, x, series, equalScale = false) {
     let ymin = Math.min(...series.map(y => Math.min(...y)));
     let ymax = Math.max(...series.map(y => Math.max(...y)));
     const singlePoint = equalScale && xmin === xmax && ymin === ymax;
-    if (equalScale) {
+    if (overlay) {
+        const [lo, hi] = overlay.bounds;
+        const center = (lo + hi) / 2;
+        const unit = (hi - lo) / (Math.min(w, h) - 30);
+        [xmin, xmax] = [center - unit * w / 2, center + unit * w / 2];
+        [ymin, ymax] = [center - unit * h / 2, center + unit * h / 2];
+    } else if (equalScale) {
         const unit = Math.max((xmax - xmin) / w, (ymax - ymin) / h) || 1 / w;
         const cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
         [xmin, xmax] = [cx - unit * w / 2, cx + unit * w / 2];
@@ -105,11 +135,14 @@ function draw(canvas, x, series, equalScale = false) {
         ctx.textAlign = i === 4 ? "right" : "center";
         ctx.fillText(tick(xmin + fraction * (xmax - xmin), xmax - xmin), gx, 24 + h);
     }
+    const pixelX = value => pad + (value - xmin) * w / (xmax - xmin || 1);
+    const pixelY = value => 10 + h - (ymax === ymin ? h / 2 : (value - ymin) * h / (ymax - ymin));
+    overlay?.background(ctx, pixelX, pixelY, dark);
     for (const [index, values] of series.entries()) {
         if (singlePoint) {
             ctx.fillStyle = colors[index];
             ctx.beginPath();
-            ctx.arc(pad + w / 2, 10 + h / 2, 3, 0, 2 * Math.PI);
+            ctx.arc(pixelX(x[0]), pixelY(values[0]), 3, 0, 2 * Math.PI);
             ctx.fill();
             continue;
         }
@@ -118,14 +151,14 @@ function draw(canvas, x, series, equalScale = false) {
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let i = 0; i < x.length; ++i) {
-            const px = pad + (x[i] - xmin) * w / (xmax - xmin || 1);
-            const py = 10 + h - (ymax === ymin ? h / 2 : (values[i] - ymin) * h / (ymax - ymin));
+            const px = pixelX(x[i]), py = pixelY(values[i]);
             if (result.discrete) ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
             else if (i) ctx.lineTo(px, py);
             else ctx.moveTo(px, py);
         }
         ctx.stroke();
     }
+    overlay?.foreground(ctx, pixelX, pixelY, dark);
 }
 
 function configurePlots({ model, names, states }) {
@@ -135,11 +168,11 @@ function configurePlots({ model, names, states }) {
     plotSchema = schema;
     for (const select of [firstSeries, secondSeries, horizontal, vertical]) {
         select.replaceChildren();
-        if (select === secondSeries) select.add(new Option("None", ""));
+        if (select === secondSeries) select.add(new Option(es ? "Ninguna" : "None", ""));
         for (let col = 1; col < names.length; ++col) select.add(new Option(names[col], col));
     }
     secondSeries.value = states.length >= 2 ? "2" : "";
-    vertical.value = "2";
+    vertical.value = lesson === "lorenz" && model === "lorenz" ? "3" : "2";
     plots.querySelector("[data-series-controls]").hidden = names.length <= 2;
     vertical.closest("figure").hidden = names.length <= 2;
 }
@@ -149,26 +182,32 @@ function render() {
     const { names, columns } = result;
     const web = plots.querySelector("[data-cobweb]");
     web.hidden = !(result.discrete && result.states.length === 1);
-    if (!web.hidden) cobweb(web, columns[1], result.mapCurve);
+    if (!web.hidden) cobweb(web, columns[1], result.mapCurve, es);
     const first = firstSeries.value, second = secondSeries.value;
     const showSecond = second !== "" && second !== first;
-    panel.querySelector("[data-series]").textContent = showSecond
-        ? `${names[first]} in blue, ${names[second]} in orange, against time` : `${names[first]} against time`;
+    panel.querySelector("[data-series]").textContent = es ? (showSecond ? `${names[first]} en azul y ${names[second]} en naranja, en función del tiempo`
+                         : `${names[first]} en función del tiempo`)
+        : showSecond ? `${names[first]} in blue, ${names[second]} in orange, against time` : `${names[first]} against time`;
     draw(panel.querySelector("[data-time]"), columns[0],
         showSecond ? [columns[first], columns[second]] : [columns[first]]);
     const orbit = panel.querySelector("[data-orbit]");
     if (!orbit.closest("figure").hidden) {
         const x = horizontal.value, y = vertical.value;
-        panel.querySelector("[data-phase]").textContent = `${names[x]} horizontal, ${names[y]} vertical`;
-        draw(orbit, columns[x], [columns[y]], true);
+        panel.querySelector("[data-phase]").textContent = es
+            ? `${names[x]} en horizontal, ${names[y]} en vertical`
+            : `${names[x]} horizontal, ${names[y]} vertical`;
+        draw(orbit, columns[x], [columns[y]], true, prepareField(result, x, y));
     }
 }
 
 function showValues(values) {
     if (!values) return;
-    const describe = entries => entries.map(([name, value]) => `${name} = ${value}`).join(", ") || "None";
+    const describe = entries => entries.map(([name, value]) => `${name} = ${value}`).join(", ") || (es ? "Ninguna" : "None");
     information.replaceChildren();
-    for (const [label, entries] of [["Initial conditions", values.initial], ["Parameters", values.parameters]]) {
+    for (const [label, entries] of [
+        [es ? "Condiciones iniciales" : "Initial conditions", values.initial],
+        [es ? "Parámetros" : "Parameters", values.parameters],
+    ]) {
         const term = document.createElement("dt"), detail = document.createElement("dd");
         term.textContent = label;
         detail.textContent = describe(entries);
@@ -186,50 +225,67 @@ function download(name, content, type) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function axisNotice(keys) {
+    if (!keys.length) return "";
+    const names = keys.join(", ");
+    return es
+        ? ` · Se omiten los ajustes de ejes del escritorio (${names}) en la simulación y el archivo descargado. Elige los ejes en las gráficas.`
+        : ` · Desktop axis settings (${names}) are omitted from the run and its download. Choose axes in the plots.`;
+}
+
 function evaluateModel(inspect) {
     if (worker) return;
+    clearReport(panel);
     const settings = { ...fields(), inspect };
     try {
-        sourceFor(settings);
+        const notice = axisNotice(prepareSource(settings).omittedAxes);
         result = undefined;
         plots.hidden = true;
         information.hidden = true;
         const current = new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });
         worker = current;
-        status.textContent = inspect ? "Reading the model…" : "Running XPPAUT…";
+        status.textContent = inspect ? (es ? "Leyendo el modelo." : "Reading the model…") : (es ? "Ejecutando XPPAUT." : "Running XPPAUT…");
         for (const control of form.querySelectorAll("input, select, textarea, button")) control.disabled = true;
         form.elements.cancel.disabled = false;
-        timer = setTimeout(() => finish("The run reached its eight-second limit."), 8000);
-        current.onerror = () => { if (worker === current) finish("The browser engine could not start."); };
+        timer = setTimeout(() => finish(es ? "Se ha alcanzado el límite de ocho segundos." : "The run reached its eight-second limit."), 8000);
+        current.onerror = () => { if (worker === current) finish(es ? "No se ha podido iniciar el motor del navegador." : "The browser engine could not start."); };
         current.onmessage = ({ data }) => {
             if (worker !== current) return;
             const info = data.diagnostics;
-            const coverage = info ? ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}` : "";
-            const tolerances = info?.cvode_tolerance_mode ?
-                ` � ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})` : "";
+            const coverage = !info ? "" : es
+                ? ` · tiempo solicitado ${info.requested_end_time}, última muestra ${info.last_sample_time ?? "ninguna"}, tiempo del integrador ${info.solver_time ?? "sin medir"}`
+                : ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}, solver time ${info.solver_time ?? "unmeasured"}`;
+            const modes = { corrected: "corregidas", historical: "históricas" };
+            const tolerances = !info?.cvode_tolerance_mode ? "" : es
+                ? ` · tolerancias CVODE ${modes[info.cvode_tolerance_mode] ?? info.cvode_tolerance_mode} (relativa ${info.effective_rtol}, absoluta ${info.effective_atol})`
+                : ` · ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})`;
             if (data.error) {
-                finish(data.error + coverage + tolerances);
+                finish("");
+                report(panel, data, es);
+                status.textContent += coverage + tolerances;
                 return;
             }
             showValues(data.values);
             if (inspect) {
-                finish("The model loaded successfully.");
+                finish((es ? "El modelo se ha cargado correctamente." : "The model loaded successfully.") + notice);
                 return;
             }
-            result = { model: settings.model, names: data.names, states: data.states, columns: data.columns, mapCurve: data.mapCurve };
+            result = { model: settings.model, names: data.names, states: data.states,
+                columns: data.columns, mapCurve: data.mapCurve, phaseField: data.phaseField };
             plots.querySelector("[data-web-start]").value = 0;
             plots.querySelector("[data-web-count]").value = 12;
             configurePlots(result);
             plots.hidden = false;
             result.discrete = isMapModel(settings.model, settings.source);
             render();
-            const stop = info?.status === "event" ? ` · global event ${info.event}` :
-                info?.status === "section" ? " · section reached" : "";
-            finish(`${result.columns[0].length} samples · ${MODELS[settings.model]?.title ?? "Local model"}${stop}${coverage}${tolerances}`);
+            const stop = info?.status === "event" ? ` · ${es ? "evento global" : "global event"} ${info.event}` :
+                info?.status === "section" ? (es ? " · sección alcanzada" : " · section reached") : "";
+            finish(`${result.columns[0].length} ${es ? "muestras" : "samples"} · ${title(settings.model)}${stop}${coverage}${tolerances}${notice}`);
         };
         current.postMessage(settings);
     } catch (error) {
-        finish(error.message);
+        finish("");
+        report(panel, error, es);
     }
 }
 
@@ -243,31 +299,52 @@ plots.addEventListener("change", render);
 form.addEventListener("input", event => {
     if (event.target === picker) selectModel();
     if (event.target === form.elements.source) updateRunControls();
+    discardRun();
+    status.textContent = (es ? "Los ajustes han cambiado. Pulsa Simular para actualizar las gráficas." : "Settings changed. Run the model to update the plots.");
+});
+
+function discardRun() {
+    clearReport(panel);
     result = undefined;
     plots.hidden = true;
     information.hidden = true;
     form.elements.csv.disabled = true;
-    status.textContent = "Settings changed. Run the model to update the plots.";
+}
+
+form.elements.restore.addEventListener("click", () => {
+    try {
+        const { settings, omittedAxes } = prepareFile(fields());
+        for (const [name, value] of Object.entries(settings)) form.elements[name].value = value;
+        discardRun();
+        status.textContent = (es ?
+            "Ajustes del archivo aplicados. Comprueba los controles antes de simular." :
+            "File settings applied. Check the controls before running.") + axisNotice(omittedAxes);
+    } catch (error) { report(panel, error, es); }
 });
 form.elements.model_file.addEventListener("change", async () => {
     const file = form.elements.model_file.files[0];
     if (!file) return;
     try {
-        if (file.size > MAX_SOURCE_BYTES) throw Error("The model exceeds 16 KiB.");
+        if (file.size > MAX_SOURCE_BYTES)
+            throw problem("size", "The model exceeds 16 KiB.", "El modelo supera los 16 KiB.");
         const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         if (worker || picker.value !== "custom" || form.elements.model_file.files[0] !== file) return;
         form.elements.source.value = source;
         updateRunControls();
-        status.textContent = "The file is open locally. Inspect or run it.";
+        status.textContent = (es ? "Archivo local abierto. Inspecciona el modelo o pulsa Simular." : "The file is open locally. Inspect or run it.");
     } catch (error) {
-        status.textContent = error.message;
+        report(panel, error.es ? error : { error: error.message, code: "read" }, es);
     }
 });
-form.elements.cancel.addEventListener("click", () => finish("Simulation cancelled."));
+form.elements.cancel.addEventListener("click", () => finish(es ? "Simulación cancelada." : "Simulation cancelled."));
 form.elements.ode.addEventListener("click", () => {
     const settings = fields();
-    try { download(`${settings.model}.ode`, sourceFor(settings), "text/plain"); }
-    catch (error) { status.textContent = error.message; }
+    try {
+        const { source, omittedAxes } = prepareSource(settings);
+        const notice = axisNotice(omittedAxes);
+        if (notice && !status.textContent.endsWith(notice)) status.textContent += notice;
+        download(`${settings.model}.ode`, source, "text/plain");
+    } catch (error) { report(panel, error, es); }
 });
 form.elements.csv.addEventListener("click", () => {
     if (!result) return;
@@ -279,6 +356,34 @@ form.elements.csv.addEventListener("click", () => {
 
 const lesson = new URLSearchParams(window.location.search).get("lesson");
 const firstModelLesson = lesson === "first-model";
+if (lesson === "direction-field") {
+    picker.value = "harmonic";
+    panel.querySelector("[data-field-toggle]").checked = true;
+}
+if (lesson === "hoop") {
+    picker.value = "hoop";
+    form.elements.total.value = "64";
+    form.elements.dt.value = "0.015625";
+    form.elements.method.value = "rungekutta";
+}
+if (lesson === "budworm") {
+    picker.value = "budworm";
+    form.elements.total.value = "160";
+    form.elements.dt.value = "0.0625";
+    form.elements.method.value = "rungekutta";
+}
+if (lesson === "wilson-cowan") {
+    picker.value = "wilson_cowan";
+    form.elements.total.value = "200";
+    form.elements.dt.value = "0.03125";
+    form.elements.method.value = "rungekutta";
+}
+if (lesson === "lorenz") {
+    picker.value = "lorenz";
+    form.elements.total.value = "40";
+    form.elements.dt.value = "0.01";
+    form.elements.method.value = "rungekutta";
+}
 if (firstModelLesson) {
     picker.value = "logistic";
     form.elements.total.value = "2";
@@ -290,6 +395,7 @@ if (lesson === "cobweb") {
     form.elements.iterations.value = "30";
 }
 selectModel();
-if (firstModelLesson || lesson === "cobweb") evaluateModel(false);
+panel.hidden = false;
+if (firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

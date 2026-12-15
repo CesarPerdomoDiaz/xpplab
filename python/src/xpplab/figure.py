@@ -558,7 +558,8 @@ class Panel(_Annotated):
             x: what goes along the horizontal axis, any of the same; by
                 default each point's continuation parameter.
             which: a variable's ``"max"`` or ``"min"`` over an orbit.
-            stable: only the stable (``True``) or unstable points.
+            stable: only the stable (``True``) or unstable points with a
+                measured spectrum. Leave unset to include unknowns.
             periodic: only the orbits (``True``) or the steady states.
             branch: only this branch.
             between: two labels: only the points from one to the other, in
@@ -1153,13 +1154,16 @@ def diagram_xy(d, y: str, *, x: str | None = None, which: str = "max",
         p = pts[i]
         return (lo <= i <= hi
                 and (cond is None or bool(cond[i]))
-                and (stable is None or p.stable == stable)
+                and (stable is None or (p.stability_description != "unknown"
+                                        and p.stable == stable))
                 and (periodic is None or p.periodic == periodic)
                 and (branch is None or p.branch == branch))
 
     def follows(i):  # point i continues point i - 1 on the same branch
         return (i > 0 and pts[i].branch == pts[i - 1].branch
                 and pts[i].periodic == pts[i - 1].periodic
+                and pts[i].two_parameter == pts[i - 1].two_parameter
+                and not pts[i - 1].termination
                 and abs(pts[i].point) == abs(pts[i - 1].point) + 1)
 
     def value(i, name, along_table):

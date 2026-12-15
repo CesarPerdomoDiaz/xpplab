@@ -351,8 +351,9 @@ def create_server(session: Optional[Session] = None):
         of folds or Hopf points, branch switching, period doubling. Returns
         the special points (HB Hopf, LP fold, BP branch point, PD period
         doubling, TR torus) with their labels, parameter values, stability
-        and the actions possible from each; where the branch is stable; why
-        it ended; advice for the next step; and a CSV of every point. Labels
+        and possible actions. Check termination for the whole run and ends
+        for individual branches. Stability can be null when unmeasured.
+        MX marks a correction failure. The CSV includes all rows. Labels
         stay valid until the model file changes or reset=true. With backend=rust,
         action=periodic follows a shooting branch from the initial state using
         settings period (required), ds, nmax, grid and tol."""

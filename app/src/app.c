@@ -199,9 +199,11 @@ static void free_model_cache(App *a) {
     echo_end(a);
   }
   free(a->au.info);
+  free(a->au.diagnostics);
   free(a->au.umax);
   free(a->au.umin);
   a->au.info = NULL;
+  a->au.diagnostics = NULL;
   a->au.umax = a->au.umin = NULL;
   a->au.count = 0;
   a->au.selected = -1;
@@ -2424,6 +2426,21 @@ bool app_export_nullclines_csv(App *a, const char *path) {
 
 /* ---- AUTO -------------------------------------------------------------------- */
 
+/* AUTO can traverse both arms of a switch with the same branch number.
+   The restart resets the point counter and is a break in the polyline. */
+bool app_auto_follows(const AutoUI *u, int i) {
+  if (i <= 0 || i >= u->count) return false;
+  const xppe_auto_point_info *p = &u->info[i], *q = p - 1;
+  return p->branch == q->branch && p->periodic == q->periodic &&
+         p->two_parameter == q->two_parameter && !u->diagnostics[i - 1].stop[0] &&
+         llabs(p->point) == llabs(q->point) + 1;
+}
+
+int app_auto_stability(const AutoUI *u, int i) {
+  if (!strcmp(u->diagnostics[i].stability, "unknown")) return -1;
+  return u->info[i].stable != 0;
+}
+
 void app_auto_refresh(App *a) {
   xpp_engine_api *x;
   int i, n;
@@ -2431,14 +2448,39 @@ void app_auto_refresh(App *a) {
   x = &a->eng->api;
   n = x->xppe_auto_count();
   free(a->au.info);
+  free(a->au.diagnostics);
   free(a->au.umax);
   free(a->au.umin);
   a->au.count = n;
   a->au.info = calloc((size_t)n + 1, sizeof *a->au.info);
+  a->au.diagnostics = calloc((size_t)n + 1, sizeof *a->au.diagnostics);
   a->au.umax = calloc((size_t)(n + 1) * (size_t)a->nvars, sizeof(double));
   a->au.umin = calloc((size_t)(n + 1) * (size_t)a->nvars, sizeof(double));
+  if (!a->au.info || !a->au.diagnostics || !a->au.umax || !a->au.umin) {
+    a->au.count = 0;
+    a->au.selected = -1;
+    app_log(a, "Not enough memory to display the AUTO diagram.");
+    return;
+  }
   for (i = 0; i < n; i++) {
+    AutoDiagnostic *row = &a->au.diagnostics[i];
     x->xppe_auto_point(i, &a->au.info[i]);
+    row->stop = x->xppe_auto_point_termination ? x->xppe_auto_point_termination(i) : "";
+    if (x->xppe_auto_point_stability) {
+      row->stability = x->xppe_auto_point_stability(i);
+    } else {
+      /* Older libraries still return the measured spectrum. Use the
+         plot buffers as scratch before filling them with the extrema. */
+      const xppe_auto_point_info *p = &a->au.info[i];
+      double *re = a->au.umax + (size_t)i * a->nvars;
+      double *im = a->au.umin + (size_t)i * a->nvars;
+      bool known = !p->two_parameter && strcmp(p->type_name, "MX") &&
+                   x->xppe_auto_point_data(i, XPPE_AUTO_EIG_RE, re, a->nvars) == a->nvars &&
+                   x->xppe_auto_point_data(i, XPPE_AUTO_EIG_IM, im, a->nvars) == a->nvars;
+      for (int j = 0; known && j < a->nvars; ++j)
+        known = isfinite(re[j]) && isfinite(im[j]);
+      row->stability = known ? (p->stable ? "stable" : "unstable") : "unknown";
+    }
     x->xppe_auto_point_data(i, XPPE_AUTO_UMAX, a->au.umax + (size_t)i * a->nvars,
                             a->nvars);
     x->xppe_auto_point_data(i, XPPE_AUTO_UMIN, a->au.umin + (size_t)i * a->nvars,
@@ -2553,11 +2595,16 @@ static void report_auto(App *a, int before) {
                "XPPAUT itself would have closed. The points so far are kept.");
   for (i = before; i < a->au.count; i++) {
     xppe_auto_point_info *p = &a->au.info[i];
+    const AutoDiagnostic *row = &a->au.diagnostics[i];
+    if (row->stop[0])
+      app_log(a, "  Branch %d, %s #%d at %s = %.9g: %s", p->branch,
+              p->type_name, p->label, a->eng->api.xppe_auto_parameter_name(p->par1_slot),
+              p->par1, row->stop);
     if (p->label && p->type_name[0] && strcmp(p->type_name, "EP") != 0) {
       if (specials < 12)
         app_log(a, "  %-2s #%d at %s = %.6g (%s%s)", p->type_name, p->label,
                 a->eng->api.xppe_auto_parameter_name(p->par1_slot), p->par1,
-                p->stable ? "stable" : "unstable",
+                row->stability,
                 p->periodic ? " periodic orbit" : " steady state");
       specials++;
     }

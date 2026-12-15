@@ -2301,7 +2301,9 @@ def _diagram_columns(d, variables: list[str]) -> dict:
         "label": [p.label for p in pts], "type": [p.type for p in pts],
         "branch": [p.branch for p in pts], "point": [p.point for p in pts],
         "stable": [int(p.stable) for p in pts],
-        "periodic": [int(p.periodic) for p in pts]}
+        "periodic": [int(p.periodic) for p in pts],
+        "auto_stability": [p.stability_description for p in pts],
+        "auto_termination": [p.termination or "" for p in pts]}
     par = pts[0].parameter
     cols[par] = [p.value for p in pts]
     p2 = next((p.parameter2 for p in pts if p.two_parameter and p.parameter2), None)
@@ -2375,7 +2377,7 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
              par: _r(p.value, 8)}
         if p.two_parameter and p.parameter2:
             e[p.parameter2] = _r(p.value2, 8)
-        e["stable"] = bool(p.stable)
+        e["stable"] = None if p.stability_description == "unknown" else bool(p.stable)
         if p.periodic:
             e["period"] = _r(p.period)
         elif p.type == "HB" and p.period > 0:
@@ -2401,26 +2403,24 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
     else:
         report["special_points"] = groups
 
-    # Where the branch is stable. AUTO does not report the stability of the
-    # starting point, so a branch's first point joins the segment after it.
+    # Do not borrow the next point's spectrum at a restart. AUTO can
+    # traverse both directions of a switched branch with the same number.
     if not two:
         segs = []
         for k, p in enumerate(pts):
-            if k == 1 and len(segs) == 1 and len(pts) > 2 and segs[0]["_b"] == p.branch:
-                segs[0]["stable"] = bool(p.stable)
-            if segs and segs[-1]["stable"] == p.stable and segs[-1]["_b"] == p.branch:
+            stable = None if p.stability_description == "unknown" else bool(p.stable)
+            adjacent = (k > 0 and pts[k - 1].branch == p.branch and
+                        abs(pts[k - 1].point) + 1 == abs(p.point) and
+                        not pts[k - 1].termination)
+            if adjacent and segs[-1]["stable"] == stable:
                 segs[-1]["to"] = _r(p.value)
                 if p.periodic:
                     segs[-1]["_per"].append(p.period)
             else:
-                # A change of stability happens between two points: start the
-                # new segment where the last one ended.
-                begin = segs[-1]["to"] if segs and segs[-1]["_b"] == p.branch else _r(p.value)
-                segs.append({"_b": p.branch, "from": begin, "to": _r(p.value),
-                             "stable": bool(p.stable),
+                segs.append({"branch": p.branch, "from": _r(p.value), "to": _r(p.value),
+                             "stable": stable,
                              "_per": [p.period] if p.periodic else []})
         for s in segs:
-            s.pop("_b")
             per = s.pop("_per")
             if per:
                 s["period"] = [_r(min(per)), _r(max(per))]
@@ -2430,27 +2430,26 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         else:
             report["stability"] = segs
 
-    # How it ended (the first point is where it started, often an EP too).
+    # An EP is also used for starts. Only the native driver knows which
+    # condition fired, particularly when several limits coincide.
     report["branch"]["start"] = _r(pts[0].value, 8)
-    ends = [p for p in pts[1:] if p.type in ("EP", "MX") and p.label]
+    reasons = {
+        "parameter_min": "reached parmin", "parameter_max": "reached parmax",
+        "norm_min": "reached normmin", "norm_max": "reached normmax",
+        "step_limit": "reached nmax steps", "user_target": "reached a user target",
+        "corrector_failure": ("AUTO failed to converge here: reduce ds and dsmax, or "
+                              "raise ntst for periodic orbits"),
+        "cancelled": "cancelled",
+    }
     endings = []
-    for p in ends[-2:]:
-        e = {"label": p.label, "type": p.type, par: _r(p.value, 8)}
-        if p.type == "MX":
-            e["reason"] = ("AUTO failed to converge here: reduce ds and dsmax, or "
-                           "raise ntst for periodic orbits")
-        # AUTO stops on the first step past the range.
-        elif p.value >= used["PARMAX"] - 1e-6 * max(1, abs(used["PARMAX"])):
-            e["reason"] = "reached parmax"
-        elif p.value <= used["PARMIN"] + 1e-6 * max(1, abs(used["PARMIN"])):
-            e["reason"] = "reached parmin"
-        elif p.norm >= used["NORMMAX"] * (1 - 1e-6):
-            e["reason"] = "reached normmax"
-        elif len(pts) >= used["NMAX"] - 1:
-            e["reason"] = "reached nmax steps"
-        else:
-            e["reason"] = "end of the branch"
-        endings.append(e)
+    for p in pts:
+        if not (p.termination or p.type == "MX" or
+                (p.type == "EP" and abs(p.point) > 1 and p.label)):
+            continue
+        code = p.termination or ("corrector_failure" if p.type == "MX" else None)
+        endings.append({"label": p.label, "type": p.type, par: _r(p.value, 8),
+                        "branch": p.branch, "point": p.point, "termination": code,
+                        "reason": reasons.get(code, "endpoint reason unavailable")})
     report["ends"] = endings
     regular = [p.label for p in d.labelled() if p.type == ""]
     if regular:

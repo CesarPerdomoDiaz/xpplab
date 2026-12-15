@@ -72,23 +72,21 @@ static void draw_branches(App *a, bool two_param) {
   while (i < n) {
     const xppe_auto_point_info *p0 = &u->info[i];
     int j = i, m = 0;
-    bool per = p0->periodic, st = p0->stable;
+    int status = app_auto_stability(u, i);
+    bool per = p0->periodic, st = status == 1;
     if ((p0->two_parameter != 0) != two_param) {
       i++;
       continue;
     }
     /* Start with the previous point of the same branch, so runs join up. */
-    if (i > 0 && u->info[i - 1].branch == p0->branch &&
-        (u->info[i - 1].two_parameter != 0) == two_param) {
+    if (app_auto_follows(u, i)) {
       xs[m] = u->info[i - 1].par1;
       ys[m] = two_param ? u->info[i - 1].par2 : yvalue(a, i - 1, 0);
       ys2[m] = two_param ? 0 : yvalue(a, i - 1, 1);
       m++;
     }
-    while (j < n && u->info[j].branch == p0->branch &&
-           (u->info[j].stable != 0) == st &&
-           (u->info[j].two_parameter != 0) == two_param &&
-           (j == i || abs(u->info[j].point) == abs(u->info[j - 1].point) + 1)) {
+    while (j < n && app_auto_stability(u, j) == status &&
+           (j == i || app_auto_follows(u, j))) {
       xs[m] = u->info[j].par1;
       ys[m] = two_param ? u->info[j].par2 : yvalue(a, j, 0);
       ys2[m] = two_param ? 0 : yvalue(a, j, 1);
@@ -97,11 +95,12 @@ static void draw_branches(App *a, bool two_param) {
     }
     {
       ImVec4_c c = two_param ? HEX(0x9467bd)
+                             : status < 0 ? HEX(0x808080)
                              : per ? (st ? COL_STABLE_PER : COL_UNSTABLE_PER)
                                    : (st ? COL_STABLE_EQ : COL_UNSTABLE_EQ);
       bool both = per && !two_param && a->au.yvar >= 0;
-      if (st || two_param) {
-        ImPlotSpec_c s = Spec(c, 2.2f);
+      if (st || two_param || status < 0) {
+        ImPlotSpec_c s = Spec(c, status < 0 && !two_param ? 1.2f : 2.2f);
         ImPlot_PlotLine_doublePtrdoublePtr("##br", xs, ys, m, s);
         if (both) ImPlot_PlotLine_doublePtrdoublePtr("##br2", xs, ys2, m, s);
       } else {
@@ -482,10 +481,10 @@ static void points_table(App *a) {
   }
   if (!igBeginTable("pts", 4, tf, V2(0, igGetTextLineHeightWithSpacing() * 9), 0))
     return;
-  igTableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 28, 0);
-  igTableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 34, 0);
+  igTableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 2.8f * igGetFontSize(), 0);
+  igTableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 2.6f * igGetFontSize(), 0);
   igTableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 0, 0);
-  igTableSetupColumn("Stab.", ImGuiTableColumnFlags_WidthFixed, 40, 0);
+  igTableSetupColumn("Stable", ImGuiTableColumnFlags_WidthFixed, 4.5f * igGetFontSize(), 0);
   igTableSetupScrollFreeze(0, 1);
   igTableHeadersRow();
   for (i = 0; i < u->count; i++) {
@@ -510,8 +509,11 @@ static void points_table(App *a) {
     igTableSetColumnIndex(2);
     igText("%.6g", p->par1);
     igTableSetColumnIndex(3);
-    igTextColored(p->stable ? HEX(0x2e7d32) : HEX(0xc62828), "%s",
-                  p->stable ? "yes" : "no");
+    if (!strcmp(u->diagnostics[i].stability, "unknown"))
+      igTextDisabled("unknown");
+    else
+      igTextColored(p->stable ? HEX(0x2e7d32) : HEX(0xc62828), "%s",
+                    p->stable ? "yes" : "no");
   }
   igEndTable();
   if (!shown) igTextDisabled("No special points on this diagram.");
@@ -530,13 +532,23 @@ static void selected_actions(App *a) {
   igTextDisabled("%s", describe(p));
   DocButton(a, "auto from");
   igText("%s = %.8g", a->eng->api.xppe_auto_parameter_name(p->par1_slot), p->par1);
+  const AutoDiagnostic *row = &u->diagnostics[u->selected];
+  igText("Branch %d    Stability: %s", p->branch, row->stability);
+  if (row->stop[0]) igText("Stop: %s", row->stop);
+  if (!strcmp(p->type_name, "MX")) {
+    TextWrapped("The corrector failed. This marker is not a new converged solution. "
+                "Select an earlier label and reduce the step size.");
+    return;
+  }
   if (p->periodic) igText("period = %.6g", p->period);
   n = app_auto_actions(a, u->selected, labels, keys, 8);
   for (i = 0; i < n; i++) {
     igPushID_Int(i);
     if (ButtonW(labels[i], -1)) {
       int sel = u->selected;
+      igPopID();
       app_auto_continue(a, sel, keys[i]);
+      return; /* Continuation rebuilds the point and diagnostic arrays. */
     }
     DocHover("auto from");
     igPopID();
@@ -556,7 +568,7 @@ static void selected_actions(App *a) {
             "or analyse it (XPPAUT's AUTO > File > Import orbit).");
     DocHover("auto orbit");
     DocButton(a, "auto orbit");
-    if (p->stable && !p->two_parameter) {
+    if (!strcmp(row->stability, "stable")) {
       if (ButtonW("Prepare for phase analysis", -DocWidth()))
         app_auto_prepare_cycle(a, u->selected, 400);
       Tooltip("Integrate one period on an even grid. The selected branch "

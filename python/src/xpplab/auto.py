@@ -96,6 +96,9 @@ class Point:
             ``"EP"``, ``"UZ"``, ``"MX"``, or ``""`` for a regular point.
         label (int): AUTO's label, 0 for a point without one. Labels count
             on across runs and identify a point to continue from.
+        termination (str or None): the native reason this branch stopped
+            at this row, if recorded. A starting EP has no reason unless
+            the branch also stopped there.
         stable (bool): AUTO's signed point flag. At a start or branch switch
             AUTO can set this flag before calculating a spectrum. Use
             `stability_description` to distinguish these points.
@@ -160,6 +163,8 @@ class Point:
     #: point is stable when all of them lie inside the unit circle (for
     #: orbits, apart from the trivial multiplier 1).
     multipliers: np.ndarray = field(repr=False)
+    termination: str | None = None
+    _native_stability: str | None = field(default=None, repr=False)
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -214,7 +219,10 @@ class Point:
             [Steady-state continuation](../reference/auto-steady.md) and
             [`Point.eigenvalues`][xpplab.Point.eigenvalues].
         """
-        if not len(self.multipliers) or not np.isfinite(self.multipliers).all():
+        if self._native_stability is not None:
+            return self._native_stability
+        if (self.type == "MX" or self.two_parameter or not len(self.multipliers)
+                or not np.isfinite(self.multipliers).all()):
             return "unknown"
         return "stable" if self.stable else "unstable"
 
@@ -239,6 +247,8 @@ class Point:
         if self.two_parameter and self.parameter2:
             rows.append([self.parameter2, H.fmt(self.value2)])
         rows.append(["norm", H.fmt(self.norm)])
+        if self.termination:
+            rows.append(["stop", self.termination])
         if self.periodic:
             rows.append(["period", H.fmt(self.period)])
         return H.block("Diagram point", H.table(None, rows))
@@ -288,6 +298,26 @@ class Diagram:
         if isinstance(i, slice):
             return Diagram(self.points[i], self.variables)
         return self.points[i]
+
+    @property
+    def endpoints(self) -> list[Point]:
+        """Rows with a recorded native stop, in diagram order (engine API 32).
+
+        Inspect each point's ``termination``, ``branch``, ``label`` and ``value``.
+        An MX marks a failed corrector. A guarded abort may leave no new
+        endpoint, so also inspect the run's ``termination``. An older engine
+        or a file without endpoint metadata returns no recorded stops.
+
+        Examples:
+            >>> with xs.load(xs.example("lecar.ode")) as m:
+            ...     d = m.apply_set("hopf").auto.equilibria("iapp", nmax=5)
+            ...     print([p.termination for p in d.endpoints])
+            ['step_limit']
+
+        See also:
+            [AUTO steady states](../reference/auto-steady.md) and `special`.
+        """
+        return [p for p in self.points if p.termination is not None]
 
     def special(self, type: str | None = None) -> list[Point]:
         """The special points: the bifurcations AUTO found (HB, LP, BP, PD,
@@ -435,6 +465,8 @@ class Diagram:
         for p in self.points:
             r = {"branch": p.branch, "point": p.point, "type": p.type,
                  "label": p.label, "stable": p.stable, "periodic": p.periodic,
+                 "auto_stability": p.stability_description,
+                 "auto_termination": p.termination,
                  p.parameter: p.value, "norm": p.norm, "period": p.period}
             if p.two_parameter and p.parameter2:
                 r[p.parameter2] = p.value2
@@ -1201,7 +1233,7 @@ class Auto:
             [('LP', 5), ('LP', 6)]
             >>> curve = m.auto.continue_from(2, "two-parameter", second="gca", nmax=100)
             >>> curve[5]
-            <point: unstable steady state, iapp=0.280238, gca=1.01067, norm=0.290812>
+            <point: unknown steady state, iapp=0.280238, gca=1.01067, norm=0.290812>
 
         See also:
             [auto from](../reference/auto-from.md) in the command window.
@@ -1278,6 +1310,10 @@ class Auto:
                 ev = (np.array(data(i, E.AUTO_EIG_RE, nvar))
                       + 1j * np.array(data(i, E.AUTO_EIG_IM, nvar)))
                 p2 = slots[info.par2_slot] if 0 <= info.par2_slot < npar else None
+                reason = status = None
+                if eng.api_version >= 32:
+                    reason = eng.call("xppe_auto_point_termination", i).decode("ascii") or None
+                    status = eng.call("xppe_auto_point_stability", i).decode("ascii")
                 pts.append(Point(
                     index=i, branch=info.branch, point=info.point,
                     type_code=info.type, type=info.type_name.decode(),
@@ -1291,5 +1327,5 @@ class Auto:
                     umax=Values(zip(var, data(i, E.AUTO_UMAX, nvar))),
                     umin=Values(zip(var, data(i, E.AUTO_UMIN, nvar))),
                     umean=Values(zip(var, data(i, E.AUTO_UMEAN, nvar))),
-                    multipliers=ev))
+                    multipliers=ev, termination=reason, _native_stability=status))
         return Diagram(pts, self._model.variables)

@@ -92,9 +92,17 @@ typedef struct {
   double fr_from, fr_to;
 } PhasePlane;
 
+/* Static strings owned by the loaded engine. Cache them while the diagram
+   is read so rendering does not traverse its linked list at every frame. */
+typedef struct {
+  const char *stop;
+  const char *stability;
+} AutoDiagnostic;
+
 typedef struct {
   int count;
   xppe_auto_point_info *info;
+  AutoDiagnostic *diagnostics;
   double *umax, *umin; /* count x nvars */
   int selected;        /* index into the points, or -1 */
   int yvar;            /* variable on the vertical axis, -1 = norm */
@@ -783,6 +791,8 @@ bool app_auto_equilibria(App *a);
 bool app_auto_continue(App *a, int point, const char *action);
 void app_auto_reset(App *a);
 void app_auto_refresh(App *a);
+bool app_auto_follows(const AutoUI *u, int i);
+int app_auto_stability(const AutoUI *u, int i); /* -1 unknown, 0 unstable, 1 stable */
 /* The diagram to and from an .auto file (XPPAUT's AUTO > File > Save and
    Load diagram), and the periodic orbit at a point as the run (Import
    orbit). */

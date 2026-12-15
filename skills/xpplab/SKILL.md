@@ -146,8 +146,14 @@ The control-design tools treat chosen parameters as inputs. Pass them as
   (small amplitude growing from zero), **subcritical** when the cycles near
   it are unstable and turn back at an LP of cycles. Read `stability` of the
   periodic branch near the HB.
-- Stability of orbits comes from Floquet multipliers. `stable` on a
-  special point refers to the branch there; trust the `stability` segments.
+- Check every entry of `ends`, including both directions of switched
+  branches, and the run-level `termination`. An MX marks a correction
+  failure. A guarded abort can leave no endpoint. Use `d.endpoints` in
+  Python to inspect the branch, label and stop code on engine API 32.
+- Read `auto_stability` in the MCP CSV or `Point.stability_description`.
+  The original `stable` flag can precede its spectrum. A JSON null or
+  `unknown` withholds the classification. Inspect the Floquet multipliers
+  and repeat near-unit results at finer resolution before reporting stability.
 - A period that grows without bound along a branch signals a homoclinic
   orbit or a SNIC (saddle-node on an invariant circle).
 - A phase response curve of type I only advances the cycle (typical near a

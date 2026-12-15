@@ -324,13 +324,16 @@ const char *xppe_auto_point_termination(int i) {
   return d->termination ? d->termination : "";
 }
 
-const char *xppe_auto_point_stability(int i) {
-  const DIAGRAM *d = nth_point(i);
+static const char *point_stability(const DIAGRAM *d) {
   if (!d) return NULL;
   if (d->itp % 10 == -9 || d->flag2 || NODE <= 0) return "unknown";
   for (int j = 0; j < NODE; ++j)
     if (!isfinite(d->evr[j]) || !isfinite(d->evi[j])) return "unknown";
   return d->ntot < 0 ? "stable" : "unstable";
+}
+
+const char *xppe_auto_point_stability(int i) {
+  return point_stability(nth_point(i));
 }
 
 int xppe_auto_count(void) {
@@ -823,7 +826,8 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     xppe_set_error("no point with that label", NULL);
     return XPPE_ERR_NAME;
   }
-  if (d->ibr >= 0 || d->ntot >= 0 || d->flag2 || !isfinite(d->per) || d->per <= 0) {
+  if (d->ibr >= 0 || strcmp(point_stability(d), "stable") != 0 ||
+      !isfinite(d->per) || d->per <= 0) {
     xppe_set_error("choose a stable labelled orbit on a one-parameter branch", NULL);
     return XPPE_ERR_STATE;
   }

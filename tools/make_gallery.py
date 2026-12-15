@@ -221,6 +221,8 @@ FIGURES = {
     "fitzhugh_nagumo": (partial(series, ["V", "W"], ["v", "w"]), "Repetitive firing at I = 0.5."),
     "hodgkin_huxley": (partial(series, ["V"], ["v (mV)"]), "A train of action potentials at I = 10."),
     "hindmarsh_rose": (partial(series, ["X"], ["x"]), "Bursts of two spikes at I = 2."),
+    "wilson_cowan": (partial(phase, "U", "V", lw=1.0),
+                     "At drive 0.08 the excitatory and inhibitory rates approach a cycle. Try −0.08 for damped oscillations."),
     "brusselator": (partial(phase, "X", "Y", lw=1.0), "The start spirals out to the limit cycle."),
     "selkov": (partial(phase, "X", "Y", lw=1.0), "At b = 0.6 the fixed point is unstable and the start winds out to a cycle."),
     "heat": (partial(space_time, "U", 49, 1.0), "Temperature along the rod as time goes up."),
@@ -298,6 +300,12 @@ C\,\dot v &= I - g_{\mathrm{Na}}\, m^3 h\,(v - E_{\mathrm{Na}})
 \dot z &= r\,(s\,(x - x_R) - z)
 \end{aligned}
 \qquad I = 2,\; r = 0.006""",
+    "wilson_cowan": r"""\begin{aligned}
+\dot u &= -u + S(12(u-1/4)-8(v-1/4)+p)\\
+\dot v &= -v + S(8(u-1/4)-4(v-1/4)/3+q)\\
+S(z) &= 1/(1+3\exp(-z))
+\end{aligned}
+\qquad p = 0.08,\quad q = 0""",
     "brusselator": r"""\begin{aligned}
 \dot x &= a - (b + 1)\,x + x^2 y\\
 \dot y &= b x - x^2 y
@@ -331,7 +339,7 @@ SECTIONS = [
     ("Chaos", ["lorenz", "rossler", "chua", "duffing", "logistic_map", "henon", "mackey_glass"]),
     ("Oscillators", ["oscillator", "pendulum", "vanderpol", "brusselator", "selkov", "kuramoto"]),
     ("Life", ["lotka_volterra", "budworm", "sir", "fitzhugh_nagumo", "hodgkin_huxley",
-              "hindmarsh_rose", "toggle_switch", "repressilator", "goodwin"]),
+              "hindmarsh_rose", "wilson_cowan", "toggle_switch", "repressilator", "goodwin"]),
     ("Mechanics and waves", ["kepler", "bouncing_ball", "heat", "fisher_wave"]),
     ("Noise", ["ornstein_uhlenbeck"]),
 ]

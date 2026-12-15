@@ -25,7 +25,8 @@ def upward(t, x, level=0.0, after=0.0):
 def test_the_classics_are_found():
     sources = Path(__file__).resolve().parents[2] / "examples" / "classics"
     assert sorted(NAMES) == sorted(path.stem for path in sources.glob("*.ode"))
-    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose", "selkov", "goodwin", "budworm"} <= set(NAMES)
+    assert {"lorenz", "heat", "toggle_switch", "repressilator", "hindmarsh_rose",
+            "selkov", "goodwin", "budworm", "wilson_cowan"} <= set(NAMES)
     assert xs.example("classics/lorenz.ode").name == "lorenz.ode"
     assert xs.example("classics/lorenz") != xs.example("lorenz.ode")  # XPPAUT's own
     with pytest.raises(FileNotFoundError, match="classics/lorenz.ode"):
@@ -230,6 +231,45 @@ def test_selkov_hopf_matches_the_closed_form():
             assert eq.eigenvalues.real.sum() == pytest.approx(trace, abs=2e-3)   # finite-difference Jacobian
             late = m.run(x=b + 0.05, y=b / (a + b * b), total=1000)["X"][-2000:]
             assert (np.ptp(late) < 0.01) == stable   # settles, or keeps oscillating
+
+
+def test_wilson_cowan_threshold_and_period():
+    """Analytic sigmoid slopes at the equilibrium, independent of AUTO's Jacobian."""
+    with load("wilson_cowan") as m:
+        m.set(drive=-.08)
+        d = m.auto.equilibria("drive", epsl=1e-9, epsu=1e-9, epss=1e-9)
+        hb, = d.special("HB")
+        u, v = hb.u0["U"], hb.u0["V"]
+        np.testing.assert_allclose([u, v, hb.value], [.25, .25, 0], rtol=0, atol=1e-7)
+        a, b = u*(1-u), v*(1-v)
+        jac = np.array([[12*a-1, -8*a], [8*b, -1-4*b/3]])
+        assert abs(np.trace(jac)) < 1e-7
+        assert np.linalg.det(jac) == pytest.approx(11/16, abs=1e-7)
+        omega = max(np.linalg.eigvals(jac).imag)
+        assert hb.period == pytest.approx(2*math.pi/omega, abs=1e-6)
+        assert hb.period == pytest.approx(8*math.pi/math.sqrt(11), abs=1e-6)
+        # J dx/dp = -df/dp. At the crossing, da/du = db/dv = 1/2.
+        tangent = np.linalg.solve(jac, [-a, 0])
+        assert np.dot([6, -2/3], tangent) == pytest.approx(39/22, abs=1e-6)
+        for side in (-1, 1):
+            point = min(d, key=lambda p: abs(p.value - .04*side))
+            u, v = point.u0["U"], point.u0["V"]
+            trace = 12*u*(1-u) - 4*v*(1-v)/3 - 2
+            assert side*trace > .03
+            assert point.stability_description == ("stable" if side < 0 else "unstable")
+        assert m.auto.hopf_criticality(hb).classification == "supercritical"
+        branch = m.auto.continue_from(hb, "periodic", parmax=.1, nmax=80)
+        assert branch.termination == "parameter_max"
+        cycle = min(branch, key=lambda p: abs(p.value - .08))
+        assert cycle.stability_description == "stable"
+        # A long trajectory from a fresh perturbation independently checks the
+        # period and the collocation extrema at the same physical drive.
+        sol = m.run(drive=cycle.value, u=.27, v=.25, total=220)
+        late = sol["U"][sol.t >= 160]
+        period = np.diff(upward(sol.t, sol["U"], level=.25, after=160)).mean()
+        assert period == pytest.approx(cycle.period, abs=.002)
+        np.testing.assert_allclose([late.min(), late.max()],
+                                   [cycle.umin["U"], cycle.umax["U"]], rtol=0, atol=1e-4)
 
 
 def test_hodgkin_huxley_rests_and_fires():

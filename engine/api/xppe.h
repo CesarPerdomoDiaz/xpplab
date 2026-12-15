@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 31
+#define XPPE_API_VERSION 32
 
 enum {
   XPPE_OK = 0,
@@ -738,6 +738,15 @@ XPPE_API int xppe_auto_run_form(const char *choice, const char *form);
    failure takes precedence over later ordinary stops. XPPE_OK still means
    diagram points are available, even after an early stop. */
 XPPE_API const char *xppe_auto_termination(void);
+/* API 32. Read-only static strings for a zero-based diagram row. Both
+   return NULL on a bad index. The endpoint code uses the run vocabulary
+   above, or "" if no stop was recorded at that row (including old files).
+   A guarded abort can end a run without writing an endpoint. */
+XPPE_API const char *xppe_auto_point_termination(int i);
+/* AUTO's signed flag as "stable" or "unstable" on a measured, one-parameter
+   point. "unknown" for MX, two-parameter curves and missing spectra. This
+   is a report of AUTO's flag, not a resolution test near neutrality. */
+XPPE_API const char *xppe_auto_point_stability(int i);
 /* Select the point with this label as the start of the next run. */
 XPPE_API int xppe_auto_grab(int label);
 XPPE_API int xppe_auto_ungrab(void);

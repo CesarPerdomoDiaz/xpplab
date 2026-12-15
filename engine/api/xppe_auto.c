@@ -206,6 +206,7 @@ static void pop_workdir(void) {
 /* ---- Running ------------------------------------------------------------ */
 
 extern const char *xpplab_auto_stop;
+extern const char *xpplab_auto_row_stop;
 extern int xpplab_auto_partial;
 
 const char *xppe_auto_termination(void) {
@@ -214,6 +215,7 @@ const char *xppe_auto_termination(void) {
 
 static void clear_termination(void) {
   xpplab_auto_stop = NULL;
+  xpplab_auto_row_stop = NULL;
   xpplab_auto_partial = 0;
 }
 
@@ -314,6 +316,21 @@ static DIAGRAM *nth_point(int i) {
     i--;
   }
   return d;
+}
+
+const char *xppe_auto_point_termination(int i) {
+  const DIAGRAM *d = nth_point(i);
+  if (!d) return NULL;
+  return d->termination ? d->termination : "";
+}
+
+const char *xppe_auto_point_stability(int i) {
+  const DIAGRAM *d = nth_point(i);
+  if (!d) return NULL;
+  if (d->itp % 10 == -9 || d->flag2 || NODE <= 0) return "unknown";
+  for (int j = 0; j < NODE; ++j)
+    if (!isfinite(d->evr[j]) || !isfinite(d->evi[j])) return "unknown";
+  return d->ntot < 0 ? "stable" : "unstable";
 }
 
 int xppe_auto_count(void) {
@@ -567,12 +584,20 @@ void create_auto_file_name(void);
    its readers (findlb(), newlab()) stop at the first line that is not a
    record, so it still reads the file. */
 #define MODEL_RECORD "# XPP Lab model:"
+#define STOP_RECORD "# XPP Lab stop:"
 extern char uvar_names[MAXODE][12];
 extern char this_auto_file[];
 
 static void write_model_record(FILE *fp) {
   int i;
-  fprintf(fp, "\n%s variables", MODEL_RECORD);
+  /* The restart reader stops at a comment. Keep the existing model
+     record last so earlier versions still check the model identity. */
+  fputc('\n', fp);
+  for (const DIAGRAM *d = bifd; d; d = d->next)
+    if (d->termination)
+      fprintf(fp, STOP_RECORD " %d %d %d %d %d %s\n", d->index, d->ibr,
+              d->ntot, d->itp, d->lab, d->termination);
+  fprintf(fp, "%s variables", MODEL_RECORD);
   for (i = 0; i < NODE; i++) fprintf(fp, " %s", uvar_names[i]);
   fprintf(fp, "; parameters");
   for (i = 0; i < NAutoPar; i++)
@@ -628,10 +653,37 @@ static int model_record_matches(FILE *fp, char *why, size_t len) {
   return 0;
 }
 
-/* The model record is not restart data: keep the .s file as AUTO wrote it. */
+/* Match an ordered, optional annotation by complete row identity. Never put
+   a file-supplied string or an inferred reason in the API. */
+static void restore_stop(DIAGRAM **next, const char *line) {
+  static const char *const codes[] = {
+    "parameter_min", "parameter_max", "norm_min", "norm_max",
+    "step_limit", "user_target", "cancelled", "corrector_failure"
+  };
+  char code[32], extra;
+  int index, branch, point, type, label;
+  if (sscanf(line, STOP_RECORD " %9d %9d %9d %9d %9d %31s %c",
+             &index, &branch, &point, &type, &label, code, &extra) != 6)
+    return;
+  DIAGRAM *d = *next;
+  while (d && d->index < index) d = d->next;
+  if (!d || d->index != index || d->ibr != branch || d->ntot != point ||
+      d->itp != type || d->lab != label || !label ||
+      type % 10 != (strcmp(code, "corrector_failure") == 0 ? -9 : 9))
+    return;
+  for (size_t j = 0; j < sizeof codes / sizeof codes[0]; ++j)
+    if (strcmp(code, codes[j]) == 0) {
+      d->termination = codes[j];
+      *next = d->next;
+      return;
+    }
+}
+
+/* The model and stop records are not restart data. */
 static void strip_model_record(void) {
   char path[1100], tmp[1110], line[4096];
   FILE *in, *out;
+  DIAGRAM *next = bifd;
   snprintf(path, sizeof path, "%s.s", this_auto_file);
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
   if ((in = fopen(path, "r")) == NULL) return;
@@ -639,8 +691,10 @@ static void strip_model_record(void) {
     fclose(in);
     return;
   }
-  while (fgets(line, sizeof line, in))
-    if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD)) != 0) fputs(line, out);
+  while (fgets(line, sizeof line, in)) {
+    if (!strncmp(line, STOP_RECORD, strlen(STOP_RECORD))) restore_stop(&next, line);
+    else if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD))) fputs(line, out);
+  }
   fclose(in);
   fclose(out);
   remove(path);

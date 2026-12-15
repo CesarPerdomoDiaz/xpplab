@@ -9,26 +9,32 @@ int restart_flag=0;
    One Run command can follow several branches. Keep a failure across
    later successful endpoints, otherwise retain the last endpoint. */
 const char *xpplab_auto_stop = NULL;
+/* XPP Lab: one-shot metadata for the row about to be written by addbif.
+   The run summary may retain a failure from an earlier branch. */
+const char *xpplab_auto_row_stop = NULL;
 int xpplab_auto_partial = 0;
 static void xpplab_record_stop(int stop, int cancel, double p, double lo,
                                double hi, double amp, double amin, double amax,
                                int at_limit)
 {
-  if (xpplab_auto_partial) return;
+  const char *reason = NULL;
   if (stop == 1) {
-    xpplab_auto_stop = "corrector_failure";
-    xpplab_auto_partial = 1;
+    reason = "corrector_failure";
   } else if (stop == -1) {
-    xpplab_auto_stop = "user_target";
+    reason = "user_target";
   } else if (cancel == 1) {
-    xpplab_auto_stop = "cancelled";
-    xpplab_auto_partial = 1;
+    reason = "cancelled";
   } else if (p < lo || p > hi) {
-    xpplab_auto_stop = p < lo ? "parameter_min" : "parameter_max";
+    reason = p < lo ? "parameter_min" : "parameter_max";
   } else if (amp < amin || amp > amax) {
-    xpplab_auto_stop = amp < amin ? "norm_min" : "norm_max";
+    reason = amp < amin ? "norm_min" : "norm_max";
   } else if (at_limit) {
-    xpplab_auto_stop = "step_limit";
+    reason = "step_limit";
+  }
+  xpplab_auto_row_stop = reason;
+  if (reason && !xpplab_auto_partial) {
+    xpplab_auto_stop = reason;
+    xpplab_auto_partial = stop == 1 || (stop != -1 && cancel == 1);
   }
 }
 /* The memory for these are taken care of in main, and setubv for the

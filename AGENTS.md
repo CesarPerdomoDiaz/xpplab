@@ -39,12 +39,14 @@ args = ["-m", "xpplab.mcp"]
 ```
 
 Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
-`ensemble` (stochastic means and variances, optional random seed),
+`ensemble` (use `checked=True` with an explicit seed for fixed-horizon uncertainty),
 `equilibria`, `find_equilibria` (seeded Monte Carlo search from a box),
-`continuation` (AUTO), `sweep`, `sweep_grid`, `grid_study`, `scientific_report`
+`continuation` (AUTO, including read-only `action="double-zero"` on a falling-frequency planar Hopf curve),
+`sweep`, `sweep_grid`, `grid_study`,
+`equilibrium_basins`, `basin_study`, `scientific_report`
 (experimental Rust), `limit_cycle`,
 `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `phase_locks`,
-`spectrum`, `lyapunov`, `fit`, `bvp`, the control-design
+`spectrum`, `lyapunov`, `fit`, `estimate_parameters` (SciPy), `bvp`, the control-design
 tools `linearize`, `place_poles`, `lqr`, `root_locus` and `sensitivity`
 (pass the control parameters as `inputs`), the plots
 `plot_simulation`, `plot_phase_plane`, `plot_bifurcation`, `plot_table`,

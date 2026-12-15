@@ -80,3 +80,54 @@ A successful CI workflow can include skipped cases.
   the interpreter with its installed scientific dependencies and builds a
   test installer before CTest. The Linux native oracle remains the unmodified
   XPPAUT source built on the runner. These checks await integrated results.
+
+### 16 December 2026 · first combined desktop investigation
+
+- At `eaf1479`, the [Linux combined run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668214147)
+  executed 31 native tests and 1,695 Python tests without skips. The
+  unmodified XPPAUT comparison, every session replay and opening 153 models
+  completed. Full desktop parity failed on the Volterra case. The supplied
+  model crosses its bound at 8.35 and retains 167 samples through 8.30.
+  Test that exact diagnostic and prefix. Independently test a complete
+  129-row integral equation against the hyperbolic cosine.
+- [Windows](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668214055)
+  passed 31 of 33 native tests. Corrected how the test locates a virtual
+  environment interpreter and passes an NSIS path under MSYS2. The
+  [isolated installer recovery test](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668390366)
+  and the [Miri and C memory checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668433459)
+  passed at this revision.
+- The [SBML checkout](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668213967)
+  used LF where the archived XML used CRLF. Verified the exact Git blobs
+  and all 292 generated model hashes before accepting that sole conversion.
+  Preserve the observed raw digest and reject other byte changes. Fixed
+  missing assets in the [Rust comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668213959)
+  and the [browser reference](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49668214032).
+  Each hosted failure needs another run.
+- Added fixed-horizon uncertainty and explicit seed replay checks, including
+  the spare normal draw, partial results and independent WebAssembly streams.
+  Combined the recoverable grid, equilibrium basin, sensitivity and
+  identifiability workflows. On Windows, 149 tests of the combined MCP
+  session, calibration and double-zero calculation passed with three
+  warnings about retained trajectories.
+- The [Wilson–Cowan investigation](../reference/auto-doublezero.md)
+  uncovered missing precision controls in the desktop command. Validating
+  the complete group before applying settings prevents a malformed later
+  assignment from changing the first. The batch investigation and Python
+  replay gave equal numeric values for all 204 diagram rows. A separate
+  local calculation gave drive −0.827253522757 and bias −0.799085045583.
+  The original endpoint retained its step limit. A completed branch and
+  numerical evidence for a double zero are separate observations.
+- Both headless browsers matched the native output across 47,770 samples
+  per browser for nine additional documented teaching grids and the
+  Wilson–Cowan download. The importer identifies omitted display hints
+  and continues to reject unsupported model settings.
+- Rechecked the [independent Wilson–Cowan investigation](https://github.com/CesarPerdomoDiaz/xpplab/tree/codex/xpp-scientific-integration/examples/studies/wilson-cowan).
+  At 60 mesh intervals the transverse multiplier differed from the
+  divergence integral by 1.81e-11. The peak errors did not improve
+  monotonically. Require separate checks for period, stability and extrema.
+  The Linux combined workflow now also verifies the experimental planar
+  Rust diagnostics against 342 independently closed prism orbits and
+  stiff controls. The 27 local non-interactive native checks succeeded,
+  including the original trajectories. The 49 focused Python tests and
+  four desktop command and documentation checks passed after adding the
+  regularity threshold to the estimate.

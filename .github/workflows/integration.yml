@@ -67,6 +67,11 @@ jobs:
         run: |
           xvfb-run -a python -m pytest -ra -q python/tests --junitxml=build/validation/pytest.xml
           python tests/require_results.py build/validation/pytest.xml
+      - name: Check time integration, equilibria, Hopf curves, periodic orbits and stability independently
+        run: |
+          python examples/studies/wilson-cowan/verify.py --out build/validation/wilson-cowan.json
+          python rust/qualification/mesh_stability.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-stability.json
       - name: Repeat desktop exports through generated Python
         run: xvfb-run -a python tests/replay.py --app "$XPPLAB_APP"
       - name: Desktop parity and every shipped XPPAUT example

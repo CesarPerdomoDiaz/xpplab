@@ -52,6 +52,9 @@ with xpplab.Model.from_text(source, backend="rust") as model:
   four per mesh interval, divisible by twice the interval count. The
   browser caps the fine grid at 1,024. Choose a compatible grid after
   resizing the mesh.
+- On native hosts only, the [shorter projection option](mesh-projection.md)
+  accepts 2, 4, 8 or 16 blocks per interval and a compatible fine grid
+  of up to 16,384 steps. The comparisons below use one block per interval.
 - `planar_stability.points` and `.turns` follow the order of the trace
   and `turn_localization.turns`. A completed diagnostic can still
   contain unresolved entries. For these, `transverse_multiplier` is null
@@ -198,6 +201,13 @@ recovered the target, but the summed projection discrepancy was still
 0.589. With 16 intervals the normal projection lost numerical resolution.
 A 128-interval collocation trial at damping 12 stalled in the initial
 line search. No stability inference follows from that failed trial.
+
+The [distributed guesses study](mesh-seed.md) subsequently recovered
+collocation orbits at damping 12 with explicit time fractions. The
+[projection study](mesh-projection.md) resolves the sign on the stiff
+shooting control with shorter projections and additional diagnostic
+work. The one-block checks and the 2e-4 accuracy target above remain
+unchanged.
 
 The [Rust tests](../crates/core/tests/mesh_planar.rs) also exercise
 both signs of a near-neutral radial exponent. Log multipliers near

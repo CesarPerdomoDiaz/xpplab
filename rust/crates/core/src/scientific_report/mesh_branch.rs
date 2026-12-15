@@ -160,8 +160,13 @@ fn estimate(p: &PlanarEstimate) -> String {
 }
 
 fn planar(report: &PlanarReport) -> String {
+    let projections = if report.blocks_per_interval == 1 {
+        String::new()
+    } else {
+        format!(r#""blocks_per_interval":{},"#, report.blocks_per_interval)
+    };
     format!(
-        r#"{{"method":"segmented_rk4_divergence","coarse_grid":{},"fine_grid":{},"work_units":{},"termination":{},"message":{},"points":{},"turns":{}}}"#,
+        r#"{{"method":"segmented_rk4_divergence",{projections}"coarse_grid":{},"fine_grid":{},"work_units":{},"termination":{},"message":{},"points":{},"turns":{}}}"#,
         report.fine_grid / 2,
         report.fine_grid,
         report.work_units,
@@ -190,13 +195,15 @@ pub(super) fn compute(
         _ => return Err(Error::new("choose either --remesh or --target-defect")),
     };
     let mut parent = "null".to_owned();
+    if a.0.contains_key("--stability-blocks") && !a.0.contains_key("--stability-grid") {
+        return Err(Error::new(
+            "planar stability blocks require --stability-grid",
+        ));
+    }
+    let blocks = a.count("--stability-blocks", 1)?;
     let stability_grid = if a.0.contains_key("--stability-grid") {
         let grid = a.count("--stability-grid", 0)?;
-        if !(64..=8192).contains(&grid) || !grid.is_multiple_of(2) {
-            return Err(Error::new(
-                "planar stability requires an even fine grid of 64..8192 steps",
-            ));
-        }
+        PlanarReport::validate_grid(grid, blocks, 1)?;
         if exp.initial_values().len() != 2
             || exp.model().dynamics() != crate::Dynamics::Ordinary
             || exp.model().uses_time()
@@ -222,6 +229,7 @@ pub(super) fn compute(
                     | "--target-defect"
                     | "--turn-tol"
                     | "--stability-grid"
+                    | "--stability-blocks"
                     | "--guard-defect"
             )
         }) {
@@ -287,10 +295,12 @@ pub(super) fn compute(
     let mut stability = None;
     if let Some(grid) = stability_grid {
         let report = if matches!(result.termination, "completed" | "turn_unresolved") {
-            result.planar_stability(grid, localized.as_ref(), cancel)?
+            result.planar_stability_with(grid, blocks, localized.as_ref(), cancel)?
         } else {
+            PlanarReport::validate_grid(grid, blocks, result.normalized_edges.len() - 1)?;
             PlanarReport {
                 fine_grid: grid,
+                blocks_per_interval: blocks,
                 points: vec![],
                 turns: vec![],
                 termination: "trace_incomplete",

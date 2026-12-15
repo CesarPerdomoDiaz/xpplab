@@ -103,7 +103,7 @@ class RustSessionMixin:
                              method=None, segments=None, redistributions=None, grid=None,
                              tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
                              turn_tol=None, guard_defect=None, stability_grid=None,
-                             nodes=None, knots=None):
+                             nodes=None, knots=None, stability_blocks=None):
         """Continue collocation or multiple shooting, retaining the oriented full mesh.
 
         For a new branch supply parameter, period, ds and points. Defaults are
@@ -139,6 +139,10 @@ class RustSessionMixin:
         finer step count, divisible by twice the interval count, with at
         least four steps per interval. Inspect planar_stability for each
         point and corrected turn, including unresolved classifications.
+        For strong contraction on native hosts, stability_blocks can split
+        each interval into 2, 4, 8 or 16 transverse projection blocks.
+        The fine stability_grid must then be divisible by twice the total
+        number of blocks with 4 or more steps per block, up to 16384 total.
         """
         from .rust import _finite, _matrix, _numbers
         if points is None:
@@ -148,6 +152,10 @@ class RustSessionMixin:
             controls.extend(["--guard-defect", repr(_finite(guard_defect))])
         if stability_grid is not None:
             controls.extend(["--stability-grid", str(stability_grid)])
+        if stability_blocks is not None:
+            if stability_grid is None:
+                raise ValueError("stability_blocks requires stability_grid")
+            controls.extend(["--stability-blocks", str(stability_blocks)])
         if checkpoint is not None:
             if any(v is not None for v in (parameter, period, ds, method, segments,
                                            redistributions, grid, tol, nodes, knots)):

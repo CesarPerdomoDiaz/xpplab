@@ -297,6 +297,14 @@ def test_two_grid_planar_stability_is_optional_and_bounded(transport, variable):
         assert "planar_stability" not in original
         tested = model.periodic_mesh_branch(**settings, stability_grid=512)
         data = tested["planar_stability"]
+        assert "blocks_per_interval" not in data
+        assert model.periodic_mesh_branch(**settings, stability_grid=512, stability_blocks=1) == tested
+        split = model.periodic_mesh_branch(**settings, stability_grid=512, stability_blocks=4)
+        assert split["checkpoint"] == tested["checkpoint"] and split["points"] == tested["points"]
+        diagnostic = split["planar_stability"]
+        assert diagnostic["blocks_per_interval"] == 4 and diagnostic["work_units"] > data["work_units"]
+        assert diagnostic["turns"][0]["stability"] == "unresolved"
+        assert diagnostic["turns"][0]["transverse_multiplier"] is None
         assert tested["termination"] == data["termination"] == "completed"
         assert data["coarse_grid"] == 256 and data["fine_grid"] == 512
         assert tested["points"] == original["points"] and tested["checkpoint"] == original["checkpoint"]
@@ -308,6 +316,14 @@ def test_two_grid_planar_stability_is_optional_and_bounded(transport, variable):
         assert abs(turn["fine"]["log_multiplier"]) < turn["log_resolution_margin"]
         tail = model.periodic_mesh_branch(points=3, checkpoint=tested["checkpoint"], at=seed, stability_grid=512)
         assert tail["planar_stability"]["points"][0] == data["points"][-1]
+        split_tail = model.periodic_mesh_branch(points=3, checkpoint=tested["checkpoint"], at=seed,
+                                                stability_grid=512, stability_blocks=4)
+        assert split_tail["planar_stability"]["points"][0] == diagnostic["points"][-1]
+        with pytest.raises(ValueError, match="stability_grid"):
+            model.periodic_mesh_branch(**settings, stability_blocks=2)
+        for grid, blocks in [(16384, 1), (1024, 3), (1024, 0), (512, 16), (32768, 4), (512, 32)]:
+            with pytest.raises(xs.EngineError, match="planar stability"):
+                model.periodic_mesh_branch(**settings, stability_grid=grid, stability_blocks=blocks)
         for invalid in [32, 127, 160, 8194]:
             with pytest.raises(xs.EngineError, match="planar stability"):
                 model.periodic_mesh_branch(points=2, checkpoint=tested["checkpoint"], at=seed, stability_grid=invalid)
@@ -320,6 +336,13 @@ def test_two_grid_planar_stability_is_optional_and_bounded(transport, variable):
         assert stopped["termination"] == partial["termination"] == "work_limit"
         assert 0 < len(partial["points"]) < 40 == len(stopped["points"])
         assert "budget" in partial["message"]
+        split = model.periodic_mesh_branch("w", math.tau, .01, 40, grid=128, segments=32,
+                                           stability_grid=16384, stability_blocks=4)
+        assert split["termination"] == "work_limit" and split["checkpoint"] == stopped["checkpoint"]
+        assert split["points"] == stopped["points"]
+        fewer = split["planar_stability"]
+        assert 0 < len(fewer["points"]) < len(partial["points"])
+        assert fewer["blocks_per_interval"] == 4 and "budget" in fewer["message"]
         tail = model.periodic_mesh_branch(points=2, checkpoint=stopped["checkpoint"], stability_grid=512)
         assert tail["termination"] == "completed"
         assert tail["points"][0] == stopped["points"][-1]

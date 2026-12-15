@@ -77,6 +77,19 @@ async function checkRestarts(page, run) {
     assert.ok(turn.kind==="minimum" && turn.width<=1e-6);
     assert.ok(Math.abs(turn.point.parameter+.25)<2e-5);
     assert.match(await page.locator("#measurement").textContent(),/Mesh minimum/);
+    await page.locator("#source").fill("par mu=-.2\ns=x*x+y*y\ng=mu+s-s*s\nw=1+.55*x*exp(-12*(s-.5)^2-1.6*(s-.5))\nx'=g*x-w*y\ny'=w*x+g*y\ninit x=.85065080835204,y=0\ndone");
+    for (const [k,v] of Object.entries({steps:"12",grid:"128",tol:"1e-11",ds:"-.055",period:String(2*Math.PI),"guard-defect":"8.4e-5"}))
+        await page.locator("#science-"+k).fill(v);
+    const unresolved=await run(undefined,"turn_unresolved");
+    assert.equal(unresolved.science.trace_termination,"completed");
+    assert.equal(unresolved.science.turn_localization.turns.length,0);
+    assert.deepEqual(unresolved.science.turn_localization.unresolved_bracket,[8,9]);
+    assert.equal(unresolved.science.turn_localization.defect_checks[0].accepted,false);
+    assert.match(await page.locator("#measurement").textContent(),/corrected turn/);
+    await page.locator("#science-guard-defect").fill("9e-5");
+    const verified=await run();
+    assert.equal(verified.science.checkpoint,unresolved.science.checkpoint);
+    assert.equal(verified.science.turn_localization.defect_checks[0].accepted,true);
     await page.locator("#source").fill("par mu=0\ng=.3*(1-x*x-y*y)\nw=1+mu*x\nx'=g*x-w*y\ny'=g*y+w*x\ninit x=1,y=0\ndone");
     for (const [k,v] of Object.entries({steps:"8",grid:"256",tol:"1e-11",ds:".25","guard-defect":"1e-4"}))
         await page.locator("#science-"+k).fill(v);
@@ -102,7 +115,8 @@ async function checkRestarts(page, run) {
     await page.locator("#example").selectOption("cycle");
     return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals,
             minimum:turn.point.parameter,guardedPrefix:stopped.science.points.length,
-            recoveredIntervals:resumed.science.segments};
+            recoveredIntervals:resumed.science.segments,
+            guardedTurn:verified.science.turn_localization.defect_checks[0].scaled_defect};
 }
 
 export async function checkCycleV(page) {

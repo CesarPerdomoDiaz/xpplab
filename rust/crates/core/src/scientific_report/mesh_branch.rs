@@ -1,8 +1,8 @@
 use super::*;
 use crate::analysis::periodic::{
     mesh_branch::{
-        continue_mesh, Branch, Checkpoint, MeshChange, Method, Point, TraceOptions, TurnReport,
-        MAX_CHECKPOINT_BYTES,
+        continue_mesh, Branch, Checkpoint, MeshChange, MeshCheck, Method, Point, TraceOptions,
+        TurnReport, MAX_CHECKPOINT_BYTES,
     },
     BranchOptions, ShootingOptions,
 };
@@ -79,6 +79,15 @@ fn point(p: &Point) -> String {
     )
 }
 
+fn defect_checks(checks: &[MeshCheck]) -> String {
+    array(checks, |c| {
+        format!(
+            r#"{{"period":{},"parameter":{},"scaled_defect":{},"scaled_integrated_defect":{},"accepted":{}}}"#,
+            c.period, c.parameter, c.scaled_defect, c.scaled_integrated_defect, c.accepted
+        )
+    })
+}
+
 fn turns(report: &TurnReport) -> String {
     let unresolved = report
         .unresolved_bracket
@@ -94,8 +103,16 @@ fn turns(report: &TurnReport) -> String {
             point(&t.point)
         )
     });
+    let checks = if report.defect_checks.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#","defect_checks":{}"#,
+            defect_checks(&report.defect_checks)
+        )
+    };
     format!(
-        r#"{{"requested_width":{},"work_units":{},"unresolved_bracket":{unresolved},"turns":{turns}}}"#,
+        r#"{{"requested_width":{},"work_units":{},"unresolved_bracket":{unresolved},"turns":{turns}{checks}}}"#,
         report.tolerance, report.work_units
     )
 }
@@ -226,13 +243,11 @@ pub(super) fn compute(
         let suggestion = guard
             .suggested_intervals
             .map_or_else(|| "null".to_owned(), |m| m.to_string());
-        let checks = array(&guard.checks, |c| {
-            format!(
-                r#"{{"period":{},"parameter":{},"scaled_defect":{},"scaled_integrated_defect":{},"accepted":{}}}"#,
-                c.period, c.parameter, c.scaled_defect, c.scaled_integrated_defect, c.accepted
-            )
-        });
-        write!(&mut json,r#","defect_guard":{{"target":{},"scales":{},"checks":{checks},"suggested_intervals":{suggestion}}}"#,guard.target,numbers(&guard.scales)).unwrap();
+        let checks = defect_checks(&guard.checks);
+        write!(&mut json,
+            r#","defect_guard":{{"target":{},"scales":{},"checks":{checks},"suggested_intervals":{suggestion}}}"#,
+            guard.target, numbers(&guard.scales)
+        ).unwrap();
     }
     let rows = result
         .points

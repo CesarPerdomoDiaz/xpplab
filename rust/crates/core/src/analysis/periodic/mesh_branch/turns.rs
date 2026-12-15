@@ -1,8 +1,8 @@
 //! Geometric reversals of the parameter along a discretized family.
 //! This does not classify the full continuous orbit's Floquet spectrum.
 use super::{
-    AtomicBool, Branch, Error, Experiment, Family, Lobatto, MeshEquations, Method, Point, Shooting,
-    Work,
+    AtomicBool, Branch, Error, Experiment, Family, Lobatto, MeshCheck, MeshEquations, Method,
+    Point, Shooting, Work,
 };
 
 pub struct LocalizedTurn {
@@ -18,6 +18,9 @@ pub struct LocalizedTurn {
 pub struct TurnReport {
     pub tolerance: f64,
     pub turns: Vec<LocalizedTurn>,
+    /// Optional segment guard applied to the final corrected turns. If
+    /// the last check failed, its turn is absent and the bracket unresolved.
+    pub defect_checks: Vec<MeshCheck>,
     pub unresolved_bracket: Option<[usize; 2]>,
     pub message: Option<String>,
     /// Charged separately from continuation so the base branch remains reusable.
@@ -212,6 +215,7 @@ impl Branch {
         let mut result = TurnReport {
             tolerance,
             turns: vec![],
+            defect_checks: vec![],
             unresolved_bracket: None,
             message: None,
             work_units: 0,
@@ -237,6 +241,23 @@ impl Branch {
                     .family(Lobatto, 1)
                     .localize(&mut exp, pair, bracket, tolerance, &mut work),
             };
+            let turn = turn.and_then(|found| {
+                // A maximum of the defect can fall between two acceptable
+                // endpoints. Use the same physical scales as the segment.
+                if let Some(guard) = &self.defect_guard {
+                    let z = anchor.family(Lobatto, 1).coordinates(&found.point)?;
+                    exp.set_parameter(&anchor.parameter, found.point.parameter)?;
+                    let check = guard.check(anchor, &exp, &z, &mut work)?;
+                    result.defect_checks.push(check);
+                    if !check.accepted {
+                        return Err(Error::new(format!(
+                            "corrected turn has scaled defect {:.6e} above the segment limit {:e} at {} intervals",
+                            check.score(), guard.target, check.intervals
+                        )));
+                    }
+                }
+                Ok(found)
+            });
             match turn {
                 Ok(found) => result.turns.push(found),
                 Err(err) => {

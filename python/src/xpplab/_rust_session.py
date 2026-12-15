@@ -97,7 +97,8 @@ class RustSessionMixin:
         resolution at that anchor. This can change the anchor's period and
         parameter. Inspect mesh_checks, normalized_edges and termination.
 
-        For collocation, guard_defect checks each candidate in this segment.
+        For collocation, guard_defect checks each candidate and corrected turn
+        in this segment. An under-resolved turn is reported as turn_unresolved.
         A defect_limit stop retains the valid prefix and its checkpoint.
         Inspect defect_guard and repeat the guard on subsequent calls.
 

@@ -161,3 +161,61 @@ def test_segment_defect_screen_reports_rejection_and_preserves_a_reusable_prefix
             model.periodic_mesh_branch(**seed, points=2, guard_defect=0.)
         with pytest.raises(xs.EngineError, match="collocation"):
             model.periodic_mesh_branch(**seed, points=2, guard_defect=1e-4, method="multiple")
+
+
+@pytest.mark.parametrize("transport,variable", [("native", "XPPLAB_RUST_LIBRARY"), ("cli", "XPPLAB_RUST_CLI")])
+def test_corrected_turn_must_pass_the_segment_screen(transport, variable):
+    if not os.environ.get(variable):
+        pytest.skip(f"requires {variable}")
+    source = ("par a=-.2\ns=x*x+y*y\ng=a+s-s*s\nw=1+.55*x*exp(-12*(s-.5)^2-1.6*(s-.5))\n"
+              "x'=g*x-w*y\ny'=w*x+g*y\ninit x=.85065080835204,y=0\ndone")
+    with xs.Model.from_text(source, backend="rust", transport=transport) as model:
+        settings = dict(parameter="a", period=math.tau, ds=-.055, points=12, grid=128,
+                        segments=32, tol=1e-11, turn_tol=1e-6)
+        limited = model.periodic_mesh_branch(**settings, guard_defect=8.4e-5)
+        assert limited["trace_termination"] == "completed" and limited["termination"] == "turn_unresolved"
+        assert limited["checkpoint_index"] == 11 and "corrected turn" in limited["message"]
+        assert all(c["accepted"] for c in limited["defect_guard"]["checks"])
+        result = limited["turn_localization"]
+        assert not result["turns"] and result["unresolved_bracket"] == [8, 9]
+        failed, = result["defect_checks"]
+        assert not failed["accepted"] and failed["scaled_defect"] > 8.4e-5
+        full = model.periodic_mesh_branch(**settings, guard_defect=9e-5)
+        assert full["termination"] == "completed"
+        assert full["checkpoint"] == limited["checkpoint"] and full["points"] == limited["points"]
+        check, = full["turn_localization"]["defect_checks"]
+        turn, = full["turn_localization"]["turns"]
+        assert check["accepted"] and check["parameter"] == turn["point"]["parameter"]
+        assert check["scaled_defect"] == failed["scaled_defect"] < 9e-5
+        assert abs(check["parameter"] + .25) < 2e-5
+
+        # On the radial fold, r^2=1/2 and theta'=1+.55*r*cos(theta).
+        # Check the re-corrected turns against the exact nonuniform clock,
+        # then recover the tighter limit by increasing the interval count.
+        radius = math.sqrt(.5)
+        c = .55 * radius
+        s = math.sqrt(1 - c*c)
+        previous = None
+        for intervals in (32, 64, 128):
+            if intervals == 32:
+                branch = full
+            else:
+                fine = dict(settings, segments=intervals, grid=max(128, 2 * intervals))
+                branch = model.periodic_mesh_branch(**fine, guard_defect=8.4e-5)
+                assert branch["termination"] == "completed"
+            result = branch["turn_localization"]
+            point = result["turns"][0]["point"]
+            defect = result["defect_checks"][0]["scaled_defect"]
+            assert len(point["nodes"]) == intervals
+            period_error = abs(point["period"] - math.tau / s)
+            node_error = 0.
+            for u, (x, y) in zip(branch["normalized_edges"], point["nodes"]):
+                phase = math.tau * u
+                factor = radius / (1 - c * math.cos(phase))
+                node_error = max(node_error, abs(x - factor * (math.cos(phase) - c)),
+                                 abs(y - factor * s * math.sin(phase)))
+            errors = (defect, period_error, node_error)
+            if previous:
+                assert all(10 * error < old for error, old in zip(errors, previous))
+            previous = errors
+        assert node_error < 3e-8 and period_error < 3e-9

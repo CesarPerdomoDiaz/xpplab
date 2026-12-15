@@ -30,10 +30,11 @@ from xpplab.studies import run_grid
 study = run_grid("par k=0\nx'=k\n@ total=2,dt=.125\ndone\n",
                  ("k", 1, 0, 3), ("X", 0, 1, 2), "X",
                  measure="final", max_trials=4)
-print(study.path)
+print(study.completed, study.values.size)
+print(float(study.values[1, 0]), str(study.status[1, 2]))
 ```
 
-Use the printed path in place of FILE.json. The path occupies the remainder
+Evaluate `study.path` and use its value in place of FILE.json. The path occupies the remainder
 of the command, so spaces need no quotes. Wait for the reader to finish in
 an interactive window. Batch and screenshot commands wait automatically.
 

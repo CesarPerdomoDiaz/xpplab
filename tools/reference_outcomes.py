@@ -49,6 +49,7 @@ PRINTED = {
     "set/1": ["Saved points, last time and integrator"], "set/2": ["First stored V and W"],
     "sets/1": ["Named parameter sets"], "shoot/1": ["Peak and final V on each outgoing branch"],
     "spectrum/1": ["Peak frequency in cycles per model time"],
+    "study/1": ["Accepted trials and total cells", "Row 2, value in column 1 and status in column 3"],
     "spectrum/2": ["Frequency bins and first nonzero frequency"],
     "use/2": ["Duration and applied current after selecting vvst"],
     "view3d/1": ["Changes of sign of X and fraction of time with X positive"],

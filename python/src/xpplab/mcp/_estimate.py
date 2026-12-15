@@ -87,6 +87,13 @@ comparison = {{
     "resolved_rank": [saved["identifiability"]["resolved_rank"],
                       fit.identifiability["resolved_rank"]],
 }}
+if "uncertainty" in saved:
+    earlier, current = saved["uncertainty"], fit.uncertainty
+    comparison["covariance_withheld"] = [earlier["withheld"], current["withheld"]]
+    if earlier["standard_errors"] is not None and current["standard_errors"] is not None:
+        comparison["standard_error_change"] = {{
+            k: v - earlier["standard_errors"][k] for k, v in current["standard_errors"].items()
+        }}
 '''
 
 
@@ -96,6 +103,8 @@ def publish(workdir, path, observations, held_out, **options):
             or not all(isinstance(start, dict) for start in options["starts"])
             or not isinstance(options["settings"], dict)):
         raise ValueError("supply bounds and settings as objects and starts as a list of objects")
+    if options.get("known_noise") is False:
+        del options["known_noise"]
     rows = _records(observations)
     checks = _records(held_out)
     payload = path.read_bytes()
@@ -115,6 +124,8 @@ def publish(workdir, path, observations, held_out, **options):
         correlation=None if fit.correlation is None else fit.correlation.tolist(),
         provenance=fit.provenance, **_write_rows(table, fit, rows, checks),
     )
+    if fit.uncertainty is not None:
+        result["uncertainty"] = fit.uncertainty
     record.update(result=result, csv_sha256=hashlib.sha256(table.read_bytes()).hexdigest())
     _save_grid(archive, record)
     # Pin the *bytes*, including parameter and state order, in both scripts.

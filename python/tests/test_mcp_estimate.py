@@ -149,6 +149,18 @@ def test_calibration_via_real_stdio_client(tmp_path):
                 assert out["identifiability"]["resolved_rank"] == 0
                 assert out["correlation"] is None
                 assert Path(out["script"]).is_file()
+                timed = dict(REQUEST["observations"][0], sigma={"x": [.01, .01], "y": .01})
+                known = dict(REQUEST, observations=[timed], known_noise=True)
+                reply = await client.call_tool("estimate_parameters", known)
+                assert not getattr(reply, "is_error", None) and not getattr(reply, "isError", None)
+                report = json.loads(reply.content[0].text)["uncertainty"]
+                assert not report["withheld"]
+                np.testing.assert_allclose(report["covariance"], .00004 * np.eye(2), atol=1e-14)
+                invalid = dict(timed, sigma={"x": True, "y": .01})
+                for request in (dict(REQUEST, known_noise=True), dict(known, observations=[invalid]),
+                                dict(known, known_noise="yes")):
+                    refusal = await client.call_tool("estimate_parameters", request)
+                    assert getattr(refusal, "is_error", None) or getattr(refusal, "isError", None)
                 bad = dict(times=[1.], values={"x": [2.]}, sigam={"x": .1})
                 refusal = await client.call_tool("estimate_parameters", dict(REQUEST, observations=[bad]))
                 assert getattr(refusal, "is_error", None) or getattr(refusal, "isError", None)

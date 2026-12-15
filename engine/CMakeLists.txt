@@ -151,11 +151,11 @@ target_compile_definitions(xppengine_obj PRIVATE
 if(WIN32)
   target_include_directories(xppengine_obj BEFORE PRIVATE platform/compat/win)
   target_compile_options(xppengine_obj PRIVATE
-    "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/compat/win/compat.h")
+    "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/platform/compat/win/compat.h\"")
 endif()
 # printf() and exit() go through the embedding layer (see xpps_embed.h).
 target_compile_options(xppengine_obj PRIVATE
-  "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/embed/xpps_embed.h")
+  "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/platform/embed/xpps_embed.h\"")
 
 # The upstream code predates C99 strictness: K&R-style declarations,
 # implicit int, implicit declarations and tentative definitions shared

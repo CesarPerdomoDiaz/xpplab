@@ -1,5 +1,6 @@
 """Engine-independent checks for measurement, provenance and failed-cell display."""
 import json
+import os
 
 import numpy as np
 import pytest
@@ -150,4 +151,4 @@ def test_failed_atomic_publication_preserves_previous_snapshot(partial, monkeypa
     monkeypatch.setattr(studies.os, "replace", interrupted)
     with pytest.raises(OSError, match="interrupted publication"):
         studies._save_grid(partial, record)
-    assert partial.read_bytes() == original and list(partial.parent.iterdir()) == [partial]
+    assert partial.read_bytes() == original and os.listdir(partial.parent) == [partial.name]

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import hashlib
+import os
 
 import numpy as np
 import pytest
@@ -46,7 +47,7 @@ def check_rejected(tmp_path, record, reader, tool):
             getattr(session, tool)(path.name)
     finally:
         session.close()
-    assert list(tmp_path.iterdir()) == [path]
+    assert os.listdir(tmp_path) == [path.name]
 
 
 @pytest.mark.parametrize("change", [
@@ -124,7 +125,7 @@ def test_interrupted_flush_preserves_old_json_and_cleans_temporary_output(
     monkeypatch.setattr(studies.os, "fsync", interrupted)
     with pytest.raises(KeyboardInterrupt):
         _save_grid(path, dict(study.record, xpplab="changed"))
-    assert path.read_bytes() == before and list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == before and os.listdir(tmp_path) == [path.name]
 
 
 def test_nul_bytes_cannot_go_back_to_a_model_parser(grid, basins, tmp_path, no_engine):

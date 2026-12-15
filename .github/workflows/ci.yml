@@ -40,6 +40,7 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pytest
             mingw-w64-ucrt-x86_64-python-matplotlib
             mingw-w64-ucrt-x86_64-python-pandas
+            mingw-w64-ucrt-x86_64-python-scipy
       - name: Build
         run: |
           # Use the same MSYS2 interpreter as pytest. CMake can otherwise
@@ -55,6 +56,7 @@ jobs:
       - name: Python tests
         run: PYTHONPATH=python/src python -m pytest -q python/tests
       - name: Desktop app starts, loads a model and renders
+        id: desktop_start
         run: |
           cd build/app
           ./xpplab.exe examples/lecar.ode --cmd "nullclines" --cmd "auto steady iapp" --screenshot shot.bmp --frames 10 || echo "exit code $?"
@@ -67,7 +69,7 @@ jobs:
       - name: A session saved as Python repeats it bit for bit
         run: python tests/replay.py --app build/app/xpplab.exe
       - name: If the app failed, show where (gdb)
-        if: failure()
+        if: failure() && steps.desktop_start.outcome != 'skipped'
         run: |
           cd build/app
           gdb -batch -ex run -ex bt --args ./xpplab.exe examples/lecar.ode --screenshot dbg.bmp --frames 5
@@ -262,7 +264,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y ninja-build valgrind
-      - run: python -m pip install numpy pytest matplotlib pandas
+      - run: python -m pip install numpy pytest matplotlib pandas scipy
       - name: Build with debug information
         run: |
           cmake -S . -B build -G Ninja -DXPPS_BUILD_APP=OFF -DCMAKE_C_FLAGS=-g

@@ -131,3 +131,37 @@ A successful CI workflow can include skipped cases.
   including the original trajectories. The 49 focused Python tests and
   four desktop command and documentation checks passed after adding the
   regularity threshold to the estimate.
+
+### 16 December 2026 · archive comparisons and independent validation
+
+- At `c962fd3`, all 33 [Windows native checks](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49674274331)
+  passed, including installation and creation of a Python environment.
+  The combined Linux run reached 1,936 passing tests, one failed command
+  index lookup and no skips. Registered the new command. Windows also
+  exposed mixed separators in directory comparisons and a missing SciPy
+  dependency for the published calibration examples. Check exact directory
+  entries and install SciPy in the scientific and memory test jobs.
+- A [browser download](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49674274212)
+  timed out at the language change. A local stress run reproduced all
+  228 downloads without the failure. Isolate each language in a separate
+  context. Keep the existing timeout and capture event, file and click
+  evidence on failure. A successful local rerun cannot identify the
+  original cause.
+- The desktop viewer now opens finite-time basin evidence and compares
+  two grids or basin studies. Batch replay reproduced a 153-cell basin
+  table, a comparison with an unfinished stage, grid status changes and
+  the original table after returning from the comparison. Changing
+  either record blocked replay even with Python assertions disabled.
+  The 13 unresolved cells in the curved example remain unresolved.
+- The paired load experiment distinguishes algebraic rank from useful
+  information. With a 1.2 N calibrated load, 24 noise draws placed the
+  inferred 1.25 kg mass between 1.24941 and 1.25082 kg. At 1.2 mN the
+  derivative matrix retained rank three, yet the estimates spanned
+  roughly 0.88 to 2.10 kg. See the saved study for design and units.
+- Sampled periodic starts now retain their phase knots. On twelve test
+  orbits, the independent DOP853 and Radau reference periods differed by
+  at most 3.1e-12. One 64-node orbit passed a local defect test despite a
+  nodal discrepancy of 0.0664. Keep independent and refined solutions in
+  the acceptance test. The complete Linux job now runs each scientific,
+  replay and parity step after a successful build, even if an earlier
+  test failed. The earlier failure still fails the job.

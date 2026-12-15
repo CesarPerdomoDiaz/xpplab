@@ -62,7 +62,12 @@ saddle from a point whose physical trajectory goes to a sink.
 
 On integration baseline `fb3e665`, C API 31, the 16 Newton starts located
 two distinct sinks, nine repeated sinks and five unstable candidates.
-All 459 trajectories reached the intended sampling times.
+All 459 trajectories reached the intended sampling times. For each
+trajectory the script evaluates the exact solution at the 17 stored
+times in the final dwell window, 7,803 state pairs in total. Every
+label, including the unresolved windows, matched the exact sampled
+criterion. The largest errors in the saved coordinate extrema matched
+the endpoint errors in the table to the precision shown.
 
 | Duration | RK4 step | Output stride | Maximum absolute endpoint error | Unresolved |
 |---:|---:|---:|---:|---:|

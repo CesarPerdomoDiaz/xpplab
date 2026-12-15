@@ -107,7 +107,7 @@ def _inputs(parameters, values):
         name, value = key.lower(), _scalar(value)
         if name not in allowed or (not _number(value) and not (name == "meth" and _name(value))):
             raise ValueError(f"Unsupported basin input {key}")
-        if name in ("nout", "maxstor") and (value < 1 or not float(value).is_integer()):
+        if name in ("nout", "maxstor") and (not 1 <= value < 2**31 or not float(value).is_integer()):
             raise ValueError(f"{name} must be a positive integer")
         if name == "newt_tol" and value != NEWTON_TOL:
             raise ValueError(f"These Newton searches use newt_tol={NEWTON_TOL}")
@@ -154,6 +154,26 @@ def _candidate(model, guess, names, origin, recipe):
     return row
 
 
+def _check_interval(options, recipe):
+    """The refinement and extension must be distinguishable in stored time."""
+    if not all(_number(options.get(key)) for key in ("DT", "NOUT", "T0", "TOTAL")):
+        raise ValueError("Missing or non-finite basin integration options")
+    t0 = options["T0"]
+    end = t0 + options["TOTAL"]
+    longer = t0 + recipe["extended_total"]
+    with np.errstate(over="ignore"):
+        times = np.asarray([t0, end, longer], dtype=np.float32)
+    if (not options["DT"] / 2 > 0 or int(options["NOUT"]) != options["NOUT"]
+            or not 1 <= options["NOUT"] <= (2**31 - 1) // 2
+            or not np.isfinite(times).all() or not times[0] < times[1] < times[2]):
+        raise ValueError("The refined sampling interval or distinct durations are not representable")
+
+
+def _same_candidate(a, b, radii):
+    tolerance = np.minimum(.001 * radii, 1e-8 * np.maximum(1., np.abs(a)))
+    return np.all(np.abs(a - b) <= tolerance)
+
+
 def _discover(model, axes, recipe):
     names = [axis["name"] for axis in axes]
     box = {axis["name"]: (axis["values"][0], axis["values"][-1]) for axis in axes}
@@ -169,10 +189,9 @@ def _discover(model, axes, recipe):
         if row["status"] != "sink":
             continue
         state = np.array(row["state"])
-        tolerance = np.minimum(.001 * radii, 1e-8 * np.maximum(1., np.abs(state)))
         for index, previous in enumerate(targets, 1):
             difference = np.abs(state - previous)
-            if np.all(difference <= tolerance):
+            if _same_candidate(state, previous, radii):
                 row.update(status="duplicate", label=index)
                 break
             if np.all(difference <= 2 * radii):
@@ -208,17 +227,16 @@ def _stage(path, record, index):
         cells.append(dict(label=int(grid.labels[pos]), status=grid.status[pos],
                           time=float(time) if math.isfinite(time) else None,
                           final=endpoint.tolist() if np.isfinite(endpoint).all() else None,
-                          diagnostics=grid.diagnostics[pos]))
+                          diagnostics=grid.diagnostics[pos], dwell=grid.dwell[pos]))
     targets = [{**target, "eigenvalues": [[float(x) for x in z] for z in target["eigenvalues"]]}
                for target in grid.equilibria]
-    return dict(name=STAGES[index], options=grid.options, targets=targets, cells=cells)
+    return dict(name=STAGES[index], options=grid.options, targets=targets, cells=cells,
+                dwell_evidence=1)
 
 
 def _publish(path, record):
     # Check the result before replacing the most recent usable checkpoint.
-    record["record_sha256"] = _digest(record)
-    _validate(record)
-    _save_grid(path, record)
+    _save_grid(path, record, validate=_validate)
 
 
 def _termination(record):
@@ -284,10 +302,7 @@ def _execute(source, name, workdir, axes, request, values, limit, previous=None,
             settings["model"] = name
             options = settings["options"]
             recipe = _recipe(axes, options["TOTAL"], **request)
-            if (options["DT"] / 2 <= 0 or not 1 <= options["NOUT"] <= (2**31 - 1) // 2
-                    or not options["T0"] < options["T0"] + options["TOTAL"]
-                    < options["T0"] + recipe["extended_total"] < math.inf):
-                raise ValueError("The refined sampling interval or duration is not representable")
+            _check_interval(options, recipe)
             record.update(settings=settings, recipe=recipe)
             if previous is not None:
                 original = previous.record
@@ -350,6 +365,8 @@ def _check_search(record):
         label = row["label"]
         if row["status"] in ("failed", "unresolved") and label is None and _name(row["message"]):
             continue
+        if row["message"] is not None:
+            raise ValueError("A rejected Newton candidate cannot have a verified status")
         if row["status"] == "unstable" and label is None:
             eigenvalues = row["eigenvalues"]
             if (not _pair(row["state"]) or not _number(row["rhs_max_abs"])
@@ -368,27 +385,72 @@ def _check_search(record):
                 raise ValueError("Overlapping basin targets")
             targets.append(point)
         elif row["status"] == "duplicate" and 1 <= label <= len(targets):
-            if not np.all(abs(point - targets[label - 1]) <= .001 * radii):
+            if not _same_candidate(point, targets[label - 1], radii):
                 raise ValueError("Different states labelled as duplicate")
         else:
             raise ValueError("Inconsistent Newton search labels")
 
 
+def _check_dwell(cell, centers, radii, dwell, spacing):
+    """Reconstruct the sampled box test from componentwise extrema."""
+    window, diag = cell["dwell"], cell["diagnostics"]
+    if not isinstance(window, dict):
+        raise ValueError("Missing basin dwell evidence")
+    n, total = window["samples"], diag["samples"]
+    first, following = window["first_time"], window["next_time"]
+    threshold = float(np.float32(diag["requested_end_time"] - dwell))
+    if (type(n) is not int or not 2 <= n <= total
+            or not _number(first) or not _number(following)
+            or not first <= threshold < following <= cell["time"]
+            or (n == 2) != (following == cell["time"])
+            or not _pair(window["minimum"]) or not _pair(window["maximum"])):
+        raise ValueError("Invalid basin dwell bracket or sample count")
+    for t, index in ((first, total - n), (following, total - n + 1)):
+        if abs((t - diag["start_time"]) / spacing - index) > .5:
+            raise ValueError("Dwell bracket disagrees with the stored sampling interval")
+    low, high = np.asarray(window["minimum"]), np.asarray(window["maximum"])
+    if np.any(low > cell["final"]) or np.any(high < cell["final"]):
+        raise ValueError("Basin endpoint is outside its recorded dwell bounds")
+    # Use the same subtraction and absolute-value test as the classifier.
+    # This avoids moving the threshold by rounding center +/- radius first.
+    label = 0
+    for index, center in enumerate(centers, 1):
+        if np.all(abs(low - center) <= radii) and np.all(abs(high - center) <= radii):
+            label = index
+            break
+    if label != cell["label"]:
+        raise ValueError("Basin label disagrees with the sampled dwell bounds")
+
+
 def _check_stage(record, index, stage, size, targets):
     recipe = record["recipe"]
     options = _stage_options(record, index)
+    config = record["settings"]["options"]
+    expected = {key: config[key.upper()] for key in _OPTIONS | {"newt_tol"}}
+    expected.update(options)
     cells = stage["cells"]
     if (stage["name"] != STAGES[index] or not isinstance(cells, list) or len(cells) != size
-            or any(stage["options"][key] != value for key, value in options.items())
-            or len(stage["targets"]) != len(targets)):
+            or stage["options"] != expected
+            or any(not _number(v) for key, v in stage["options"].items() if key != "meth")
+            or not isinstance(stage["targets"], list) or len(stage["targets"]) != len(targets)):
         raise ValueError("Incomplete or reordered basin stages")
     radii = np.asarray(recipe["radii"])
+    centers = []
     for candidate, requested in zip(stage["targets"], targets):
         if (not _verified_sink(candidate, recipe)
                 or np.any(abs(np.array(candidate["state"]) - requested) > .01 * radii)):
             raise ValueError("Stage changed the selected basin targets")
+        state = np.asarray(candidate["state"])
+        if any(np.all(abs(state - previous) <= 2 * radii) for previous in centers):
+            raise ValueError("Overlapping stage targets")
+        centers.append(state)
+    windows = "dwell_evidence" in stage
+    if windows and (type(stage["dwell_evidence"]) is not int or stage["dwell_evidence"] != 1):
+        raise ValueError("Unsupported basin dwell evidence")
     for cell in cells:
         status, label, diag = cell["status"], cell["label"], cell["diagnostics"]
+        if windows != ("dwell" in cell) or status != "completed" and cell.get("dwell") is not None:
+            raise ValueError("Inconsistent basin dwell evidence")
         time, endpoint = cell["time"], cell["final"]
         if (type(label) is not int or not -1 <= label <= len(targets)
                 or time is not None and not _number(time)
@@ -399,24 +461,39 @@ def _check_stage(record, index, stage, size, targets):
                     or time is not None or endpoint is not None):
                 raise ValueError("An unsampled cell has apparent data")
             continue
-        expected_end = record["settings"]["options"]["T0"] + options["total"]
+        expected_end = config["T0"] + options["total"]
         if (not isinstance(diag, dict) or diag["method"] != "rungekutta"
-                or diag["dt"] != options["dt"] or diag["nout"] != options["nout"]
-                or not _number(diag["requested_end_time"]) or diag["requested_end_time"] != expected_end):
+                or type(diag.get("samples")) is not int or diag["samples"] < 0
+                or type(diag.get("nout")) is not int or diag["nout"] != options["nout"]
+                or not _number(diag["dt"]) or diag["dt"] != options["dt"]
+                or not _number(diag["start_time"]) or diag["start_time"] != config["T0"]
+                or not _number(diag["requested_end_time"]) or diag["requested_end_time"] != expected_end
+                or diag["output_coordinate"] != "time" or diag["poincare_mode"] != 0
+                or time != diag["last_sample_time"]
+                or time is not None and not _number(diag["last_sample_time"])
+                or not diag["samples"] and (endpoint is not None or time is not None)):
             raise ValueError("Missing or incorrect basin diagnostics")
         if status != "completed":
-            expected = "completed" if status == "incomplete_output" else status
+            expected_status = "completed" if status == "incomplete_output" else status
             if (status not in ("failed", "bound", "event", "section", "incomplete_output")
-                    or label != 0 or diag["status"] != expected):
+                    or label != 0 or diag["status"] != expected_status):
                 raise ValueError("Unsuccessful basin integration has a target")
             continue
         if (label < 0 or diag["status"] != "completed" or diag["message"] is not None
-                or type(diag["samples"]) is not int or diag["samples"] < 2
+                or diag["event"] != 0 or diag["samples"] < 2 or not _pair(endpoint)
                 or not _number(diag["solver_time"]) or time != float(np.float32(expected_end))
-                or not _pair(endpoint)):
+                or time != float(np.float32(diag["solver_time"]))
+                or time <= float(np.float32(expected_end - recipe["dwell"]))):
             raise ValueError("Missing terminal evidence for a completed sample")
-        if label and np.any(abs(np.asarray(endpoint) - stage["targets"][label - 1]["state"]) > radii):
+        # Ordinary forward RK4 stores the initial point and each nout-th
+        # step. The final time must map back to the last declared output slot.
+        spacing = options["dt"] * options["nout"]
+        if abs((diag["solver_time"] - config["T0"]) / spacing - (diag["samples"] - 1)) >= .5:
+            raise ValueError("Basin sample count disagrees with the solver clock")
+        if label and np.any(abs(np.asarray(endpoint) - centers[label - 1]) > radii):
             raise ValueError("Final state is outside the assigned sink box")
+        if windows:
+            _check_dwell(cell, centers, radii, recipe["dwell"], spacing)
     if recipe["refine"]:
         width = len(record["axes"][0]["values"])
         labels = np.array([cell["label"] for cell in cells]).reshape(-1, width)
@@ -449,6 +526,7 @@ def _validate(record):
             or axes != record["axes"] or _recipe(axes, settings["options"]["TOTAL"], **recipe) != recipe
             or _inputs(settings["parameters"], settings["overrides"]) != settings["overrides"]):
         raise ValueError("Inconsistent basin setup")
+    _check_interval(settings["options"], recipe)
     _check_search(record)
     targets = _targets(record)
     stages = record["stages"]
@@ -499,12 +577,36 @@ def read(path):
         raise ValueError("Malformed basin study") from error
 
 
+def check_views(study):
+    """Keep edits to arrays or counts from becoming scientific evidence."""
+    values = _assessment(study.record, _validate(study.record))
+    arrays = (study.labels, study.status, study.step_changed, study.horizon_changed,
+              study.step_checked, study.horizon_checked)
+    if (study.counts != values[-1] or any(type(n) is not int for n in study.counts.values())
+            or any(not isinstance(a, np.ndarray) or a.dtype != expected.dtype
+                   or not np.array_equal(a, expected) for a, expected in zip(arrays, values))):
+        raise ValueError("The basin labels, statuses or counts were edited after opening the study")
+
+
+def _stage_agreement(a, b):
+    """Compare every shared measurement, including bounds when both have them."""
+    if ("dwell_evidence" in a) == ("dwell_evidence" in b):
+        return a == b
+    older, newer = (b, a) if "dwell_evidence" in a else (a, b)
+    cells = [{k: v for k, v in cell.items() if k != "dwell"} for cell in newer["cells"]]
+    return older == {k: (cells if k == "cells" else v) for k, v in newer.items()
+                     if k != "dwell_evidence"}
+
+
 def compare(left, right):
+    check_views(left)
+    check_views(right)
     a, b = left.record, right.record
     if a["axes"] != b["axes"]:
         raise ValueError("Compare basin studies on the same initial coordinates")
     keys = ("parameters", "initial_conditions", "options", "overrides")
     same_targets = _targets(a) == _targets(b)
+    paired = (left.status == "consistent") & (right.status == "consistent")
     same_software = (all(a[key] == b[key] for key in ("xpplab", "numpy"))
                      and all(a["settings"][key] == b["settings"][key]
                              for key in ("backend", "engine", "api", "engine_sha256")))
@@ -512,13 +614,19 @@ def compare(left, right):
                 same_inputs=a["recipe"] == b["recipe"] and all(
                     a["settings"][key] == b["settings"][key] for key in keys),
                 same_software=same_software, same_search=a["search"] == b["search"],
-                same_results=all(a[key] == b[key] for key in ("search", "stages", "stop")),
+                same_results=(a["search"] == b["search"] and a["stop"] == b["stop"]
+                              and len(a["stages"]) == len(b["stages"])
+                              and all(_stage_agreement(x, y) for x, y in zip(a["stages"], b["stages"]))),
+                dwell_evidence=[left.dwell_evidence, right.dwell_evidence],
                 coverage=[left.counts, right.counts], stop=[left.stop, right.stop],
-                changed_labels=int(np.count_nonzero(left.labels != right.labels)) if same_targets else None,
+                classified_pairs=int(np.count_nonzero(paired)) if same_targets else None,
+                changed_labels=(int(np.count_nonzero(left.labels[paired] != right.labels[paired]))
+                                if same_targets else None),
                 changed_status=int(np.count_nonzero(left.status != right.status)))
 
 
 def export(study, path):
+    check_views(study)
     a, b = study.record["axes"]
     x, y = a["values"], b["values"]
     with path.open("x", encoding="utf-8", newline="") as stream:
@@ -527,6 +635,11 @@ def export(study, path):
         for stage in STAGES:
             header.extend(f"{stage}_{key}" for key in ("label", "status", "time"))
             header.extend(f"{stage}_final_{axis['name']}" for axis in (a, b))
+        base_columns = len(header)
+        for stage in STAGES:
+            header.extend(f"{stage}_dwell_{key}" for key in ("samples", "first_time", "next_time"))
+            for bound in ("minimum", "maximum"):
+                header.extend(f"{stage}_dwell_{bound}_{axis['name']}" for axis in (a, b))
         writer.writerow(header)
         for i in range(study.labels.size):
             row, col = divmod(i, len(x))
@@ -536,6 +649,14 @@ def export(study, path):
             for stage in study.record["stages"]:
                 cell = stage["cells"][i]
                 values.extend((cell["label"], cell["status"], cell["time"], *(cell["final"] or (None, None))))
+            values.extend([None] * (base_columns - len(values)))
+            for stage in study.record["stages"]:
+                window = stage["cells"][i].get("dwell")
+                if window is None:
+                    values.extend([None] * 7)
+                else:
+                    values.extend((window["samples"], window["first_time"], window["next_time"],
+                                   *window["minimum"], *window["maximum"]))
             values.extend([None] * (len(header) - len(values)))
             writer.writerow(values)
     return path

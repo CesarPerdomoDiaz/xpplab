@@ -269,6 +269,11 @@ diagnosis and a new study. An exact replay can reproduce a failure or
 an unresolved measurement. Inspect `comparison["coverage"]` and
 `comparison["measured_pairs"]` before reporting scientific agreement.
 
+A legacy record can have only a model checksum. Its `record_sha256`
+is null. The response's `fingerprint` covers all fields at inspection
+time. Generated Python verifies the whole observed record before reuse,
+including legacy values and failure information.
+
 The default `inspect` action and `compare` read JSON without running a
 model. Only request `resume` and `replay` for trusted archives. These
 actions load the original bytes into a fresh C engine, check effective
@@ -316,7 +321,11 @@ For temporal comparisons report `step_changed` out of `step_pairs` and
 `horizon_changed` out of `horizon_pairs`. These counts include only pairs
 of completed integrations. The CSV retains all requested cells, including
 unsampled and unresolved ones. The JSON includes every Newton attempt and
-solver snapshot. The default `inspect` action and `compare` read archives
+solver snapshot. `dwell_evidence` reports completed trajectories with
+checked bounds and older trajectories whose bounds are unavailable.
+Only `classified_pairs` with consistent assignments to the same ordered
+targets enter label comparisons. The default `inspect` action and
+`compare` read archives
 without running a model. Use `resume` and `replay` only on trusted files.
 See the [analytical control and interpretation](python/analysis.md#finite-time-attraction-basins).
 

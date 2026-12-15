@@ -40,14 +40,22 @@ function axes(svg, xs, ys) {
     svg.setAttribute("viewBox", "0 0 " + width + " 320");
     const extent = values => {
         const min = Math.min(...values), max = Math.max(...values);
-        const pad = (max - min || Math.max(0.1, Math.abs(min))) * 0.08;
+        const scale = Math.max(Math.abs(min), Math.abs(max));
+        // Numerical roundoff in a constant period must not look like a
+        // physical jump. Keep adjacent three-digit ticks distinct even
+        // when the samples differ by much less than a display unit.
+        const pad = Math.max((max - min) * 0.08, scale * 0.025) || 0.008;
         return [min - pad, max + pad];
     };
     const [xmin, xmax] = extent(xs), [ymin, ymax] = extent(ys);
     const x = n => left + (n - xmin) * (right - left) / (xmax - xmin);
     const y = n => 272 - (n - ymin) * 246 / (ymax - ymin);
     append(svg, "path", { d: "M" + left + " 26V272H" + right, class: "axis" });
-    const tick = (value, range) => Math.abs(value) < range * 1e-8 ? 0 : Number(value.toPrecision(3));
+    const tick = (value, range) => {
+        if (Math.abs(value) < range * 1e-8) return "0";
+        const rounded = Number(value.toPrecision(3));
+        return String(rounded).length <= 7 ? String(rounded) : rounded.toExponential().replace("e+", "e");
+    };
     const intervals = width < 450 ? 2 : 4;
     for (let i = 0; i <= intervals; ++i) {
         const fraction = i / intervals;

@@ -187,7 +187,10 @@ for (const [name, engine, options, viewport] of [
             }
         }
 
-        await panel.screenshot({ path: path.join(output, name + "-torus-lab.png") });
+        await panel.screenshot({
+            path: path.join(output, name + "-torus-lab.png"),
+            style: ".md-header, .md-tabs, .md-top { visibility: hidden !important }",
+        });
         await page.addScriptTag({ content: axe });
         await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
         for (const scheme of ["default", "slate"]) {

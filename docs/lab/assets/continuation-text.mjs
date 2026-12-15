@@ -24,10 +24,15 @@ export function summary({ points, terminations }, es, saved) {
     const branches = new Set(points.map(p => p.branch)).size;
     const partial = terminations.some(t => !ordinaryStops.has(t.reason)) ||
         points.some(p => p.type === "MX" || (p.termination && !ordinaryStops.has(p.termination)));
-    const reasons = terminations.map(t => stopText(t.reason, es)).join(es ? ", después " : ", then ");
+    const stages = es ? { s: "equilibrios", p: "órbitas periódicas", d: "periodo doble" } :
+        { s: "equilibria", p: "periodic orbits", d: "doubled period" };
+    const reasons = terminations.map(t => {
+        const reason = stopText(t.reason, es);
+        return stages[t.action] && terminations.length > 1 ? stages[t.action] + " (" + reason + ")" : reason;
+    }).join(", ");
     const count = es ? points.length + " muestras del diagrama en " + branches + (branches === 1 ? " rama." : " ramas.") :
         points.length + " diagram samples on " + branches + (branches === 1 ? " branch." : " branches.");
-    const stopped = (es ? " Motivo de parada de AUTO · " : " AUTO stopped at ") + reasons + ".";
+    const stopped = (es ? " Parada de AUTO · " : " AUTO stop reason · ") + reasons + ".";
     if (partial) return (es ? "Resultado parcial. " : "Partial result. ") + count + stopped +
         (es ? " Examina las últimas muestras. MX indica falta de convergencia." :
             " Inspect the last samples. MX marks a failure to converge.");

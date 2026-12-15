@@ -78,6 +78,33 @@ def test_periodic_restart_has_no_spectrum_and_roundtrips(lecar_hopf, tmp_path):
         assert np.isnan(point.multipliers.imag).all()
 
 
+@pytest.mark.parametrize("key, value", [
+    ("npr", -1), ("nmax", 1.5), ("ntst", 2**31), ("itmx", 0), ("itnw", -2),
+    ("epss", 0), ("epsl", -1e-8), ("epsu", np.inf), ("dsmax", 0),
+    ("ds", np.nan), ("ncol", 1), ("ncol", 8), ("nwtn", 3.125),
+])
+def test_bad_precision_group_is_atomic_and_engine_also_refuses(lecar_hopf, key, value):
+    a = lecar_hopf.auto
+    before = a.settings
+    with pytest.raises(ValueError, match=key):
+        a.set(parmin=-27, **{key: value})
+    assert a.settings == before
+    with pytest.raises(xs.EngineError, match=key.upper()):
+        a._eng.call("xppe_auto_set", key.encode(), float(value))
+    assert a.settings == before
+
+
+def test_recover_after_bad_mesh_order_in_model():
+    source = "par p=0\nx'=p-x\n@ ncol=8\ndone\n"
+    with xs.Model.from_text(source) as model:
+        a = model.auto
+        assert a.get("ncol") == 8
+        with pytest.raises(xs.EngineError, match="NCOL"):
+            a.equilibria("p")
+        d = a.equilibria("p", ncol=4, ds=.01, dsmax=.025, npr=0, nmax=15)
+        assert len(d) == 15 and d[-1].termination == "step_limit"
+
+
 def test_settings_roundtrip(lecar_hopf):
     lecar_hopf.auto.set(nmax=123, ds=0.005)
     assert lecar_hopf.auto.get("nmax") == 123

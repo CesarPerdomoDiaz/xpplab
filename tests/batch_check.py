@@ -42,6 +42,26 @@ with tempfile.TemporaryDirectory() as t:
     check(inspected.returncode == 0 and match and abs(float(match[1])-2) < 1e-6
           and abs(float(match[2])+1) < 3e-6,
           "batch inspects the bifurcation at the AUTO label")
+    # Reproduce the two-parameter investigation without writing beside the original.
+    rates = "wilson_cowan.ode"
+    shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics" / rates, tmp)
+    commands = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500",
+                "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
+                "auto from 2 two bias", "auto doublezero 4"]
+    estimate = run([rates, *[x for c in commands for x in ("-c", c)], "--script", "bt.py"], tmp)
+    got = re.search(r"BT candidate, drive=([^,]+), bias=(\S+)", estimate.stdout, re.IGNORECASE)
+    check(estimate.returncode == 0 and got and "AUTO termination: step_limit" in estimate.stdout
+          and abs(float(got[1]) + .82725352276) < 1e-8
+          and abs(float(got[2]) + .79908504559) < 1e-8
+          and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
+          "double-zero refinement uses both settings and leaves the branch termination intact")
+    for bad in ("nmax=1.5", "epss=nan", "ncol=8", "ds=bad", "npr", "itnw=0", "bogus=1"):
+        invalid = run([rates, "--keep-going", "-c", "auto set parmax=11 " + bad,
+                       "-c", "auto steady drive", "--script", "recovered.py"], tmp)
+        check(invalid.returncode == 1 and "error:" in invalid.stdout
+              and "AUTO computed" in invalid.stdout
+              and "parmax=11" not in (tmp / "recovered.py").read_text(encoding="utf-8"),
+              f"rejected the complete settings group containing {bad} and recovered")
     (tmp / "bounded.ode").write_text("x'=1\n@ total=2,dt=.1,bound=.25\ndone\n")
     stopped = run(["bounded.ode", "-c", "run"], tmp)
     check(stopped.returncode != 0 and "Integration incomplete" in stopped.stdout + stopped.stderr,

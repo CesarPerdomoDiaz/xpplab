@@ -227,11 +227,11 @@ static int nearby_point(App *a, bool two_param, double radius_squared) {
 static bool in_window(App *a, int i, bool two_param) {
   const AutoUI *u = &a->au;
   const xppe_auto_point_info *p = &u->info[i];
-  double margin = 0.1 * (u->parmax - u->parmin);
-  if (u->parmax > u->parmin &&
-      (p->par1 < u->parmin - margin || p->par1 > u->parmax + margin))
+  double margin = 0.1 * (u->num.parmax - u->num.parmin);
+  if (u->num.parmax > u->num.parmin &&
+      (p->par1 < u->num.parmin - margin || p->par1 > u->num.parmax + margin))
     return false;
-  return two_param || !(u->normmax > 0) || p->norm <= u->normmax;
+  return two_param || !(u->num.normmax > 0) || p->norm <= u->num.normmax;
 }
 
 /* The finite extent of the diagram's points along x and y: those inside
@@ -377,7 +377,7 @@ static void diagram_plot(App *a, bool two_param) {
 
 static void controls(App *a) {
   AutoUI *u = &a->au;
-  int nmax = u->nmax, npr = u->npr, ntst = u->ntst;
+  int nmax = u->num.nmax, npr = u->num.npr, ntst = u->num.ntst;
   bool numerics;
   igSeparatorText("What to vary");
   igSetNextItemWidth(-90);
@@ -407,30 +407,56 @@ static void controls(App *a) {
   DocButton(a, "auto set");
   if (numerics) {
     igSetNextItemWidth(-90);
-    igInputDouble("Step DS", &u->ds, 0, 0, "%.4g", 0);
+    igInputDouble("Step DS", &u->num.ds, 0, 0, "%.4g", 0);
     Tooltip("The first step. Its sign sets the direction: make it negative "
             "to go towards smaller parameter values.");
     igSetNextItemWidth(-90);
-    igInputDouble("DS min", &u->dsmin, 0, 0, "%.4g", 0);
+    igInputDouble("DS min", &u->num.dsmin, 0, 0, "%.4g", 0);
     igSetNextItemWidth(-90);
-    igInputDouble("DS max", &u->dsmax, 0, 0, "%.4g", 0);
+    igInputDouble("DS max", &u->num.dsmax, 0, 0, "%.4g", 0);
     Tooltip("Largest step. Smaller values give smoother, slower curves.");
     igSetNextItemWidth(-90);
-    igInputDouble("Par min", &u->parmin, 0, 0, "%.4g", 0);
+    igInputDouble("Par min", &u->num.parmin, 0, 0, "%.4g", 0);
     igSetNextItemWidth(-90);
-    igInputDouble("Par max", &u->parmax, 0, 0, "%.4g", 0);
+    igInputDouble("Par max", &u->num.parmax, 0, 0, "%.4g", 0);
     Tooltip("AUTO stops when the parameter leaves [Par min, Par max].");
     igSetNextItemWidth(-90);
-    if (igInputInt("Max steps", &nmax, 10, 100, 0)) u->nmax = nmax < 1 ? 1 : nmax;
+    if (igInputInt("Max steps", &nmax, 10, 100, 0)) u->num.nmax = nmax < 1 ? 1 : nmax;
     Tooltip("NMAX: the most steps along one branch.");
     igSetNextItemWidth(-90);
-    if (igInputInt("Label every", &npr, 10, 100, 0)) u->npr = npr < 1 ? 1 : npr;
+    if (igInputInt("Label every", &npr, 10, 100, 0)) u->num.npr = npr < 0 ? 0 : npr;
     Tooltip("NPR: also save a labelled point every N steps, so you can restart "
             "from there.");
     igSetNextItemWidth(-90);
-    if (igInputInt("Mesh NTST", &ntst, 1, 5, 0)) u->ntst = ntst < 2 ? 2 : ntst;
+    if (igInputInt("Mesh NTST", &ntst, 1, 5, 0)) u->num.ntst = ntst < 2 ? 2 : ntst;
     Tooltip("Mesh intervals for periodic orbits. Increase it for orbits with "
             "sharp features.");
+    if (igTreeNode_Str("Precision and limits")) {
+      igSetNextItemWidth(-90);
+      igInputDouble("Norm min", &u->num.normmin, 0, 0, "%.6g", 0);
+      igSetNextItemWidth(-90);
+      igInputDouble("Norm max", &u->num.normmax, 0, 0, "%.6g", 0);
+      Tooltip("Stop if the solution norm goes outside these bounds.");
+      igSetNextItemWidth(-90);
+      igInputInt("NCOL", &u->num.ncol, 1, 1, 0);
+      Tooltip("Collocation points per mesh interval, from 2 to 7.");
+      igSetNextItemWidth(-90);
+      igInputDouble("EPSL", &u->num.epsl, 0, 0, "%.6g", 0);
+      Tooltip("Relative tolerance for the free parameter correction.");
+      igSetNextItemWidth(-90);
+      igInputDouble("EPSU", &u->num.epsu, 0, 0, "%.6g", 0);
+      Tooltip("Relative tolerance for the solution correction.");
+      igSetNextItemWidth(-90);
+      igInputDouble("EPSS", &u->num.epss, 0, 0, "%.6g", 0);
+      Tooltip("Tolerance used to locate a special point. Compare with a smaller DS max.");
+      igSetNextItemWidth(-90);
+      igInputInt("ITMX", &u->num.itmx, 1, 5, 0);
+      Tooltip("Maximum iterations to locate a special point.");
+      igSetNextItemWidth(-90);
+      igInputInt("ITNW", &u->num.itnw, 1, 5, 0);
+      Tooltip("Maximum Newton iterations per correction.");
+      igTreePop();
+    }
   }
 
   igSpacing();
@@ -540,7 +566,12 @@ static void selected_actions(App *a) {
                 "Select an earlier label and reduce the step size.");
     return;
   }
-  if (p->periodic) igText("period = %.6g", p->period);
+  if (p->two_parameter) {
+    const char *second = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
+    if (second) igText("%s = %.8g", second, p->par2);
+  }
+  if (p->periodic || p->two_parameter == XPPE_AUTO_HOPF_CURVE)
+    igText("period = %.8g", p->period);
   n = app_auto_actions(a, u->selected, labels, keys, 8);
   for (i = 0; i < n; i++) {
     igPushID_Int(i);
@@ -560,6 +591,16 @@ static void selected_actions(App *a) {
       a->show_console = true;
     }
     DocButton(a, "auto criticality");
+    if (p->two_parameter == XPPE_AUTO_HOPF_CURVE && strcmp(p->type_name, "MX")) {
+      if (ButtonW("Estimate double-zero limit", -DocWidth())) {
+        app_auto_double_zero(a, u->selected);
+        a->show_console = true;
+      }
+      Tooltip("Use the preceding curve where frequency is falling. "
+              "Report a separate candidate and residuals in the command window. "
+              "This leaves AUTO labels and stopping conditions unchanged.");
+      DocButton(a, "auto doublezero");
+    }
   }
   if (p->periodic && p->label) {
     if (ButtonW("Show this orbit as the run", -DocWidth())) app_auto_orbit(a, u->selected);

@@ -55,11 +55,12 @@ const CommandInfo app_command_table[] = {
     {"sets", NULL, "List the model's named parameter sets.", NULL, NEED_MODEL},
     {"auto steady", NULL, "Follow steady states as a parameter varies (AUTO).", NULL, NEED_MODEL},
     {"auto from", "LABEL ACTION [PAR2]", "Continue from a labelled point of the diagram: periodic, two, extend, switch, doubling.", NULL, NEED_BRANCH},
-    {"auto set", "DS=0.01 ...", "Set AUTO's numerics (ds, dsmin, dsmax, nmax, npr, parmin, parmax, ntst).", NULL, NEED_MODEL},
+    {"auto set", "DS=0.01 ...", "Set AUTO steps, limits, mesh and precision. See help auto set.", NULL, NEED_MODEL},
     {"auto reset", NULL, "Clear the bifurcation diagram.", NULL, NEED_NONE},
     {"auto save", "FILE.auto", "Save the diagram, AUTO's settings and restart data.", NULL, NEED_BRANCH},
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
+    {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
     {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows the equilibrium (Sing pts > Range). NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
@@ -1000,7 +1001,8 @@ static void cmd_auto(App *a, char *rest) {
       app_auto_save(a, p);
     else
       app_auto_load(a, p);
-  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") || !strcmp(w, "criticality")) {
+  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") ||
+             !strcmp(w, "criticality") || !strcmp(w, "doublezero")) {
     char *lab = next_word(&rest);
     int i, label = lab ? atoi(lab) : 0, point = -1;
     for (i = 0; i < a->au.count; i++)
@@ -1013,6 +1015,8 @@ static void cmd_auto(App *a, char *rest) {
         app_auto_orbit(a, point);
       } else if (!strcmp(w, "criticality")) {
         app_auto_hopf_criticality(a, point);
+      } else if (!strcmp(w, "doublezero")) {
+        app_auto_double_zero(a, point);
       } else {
         char *count = next_word(&rest), *end;
         long intervals = count ? strtol(count, &end, 10) : 400;
@@ -1024,24 +1028,7 @@ static void cmd_auto(App *a, char *rest) {
       }
     }
   } else if (!strcmp(w, "set")) {
-    char *tok = strtok(rest, " ,;");
-    while (tok) {
-      char *eq = strchr(tok, '=');
-      if (eq) {
-        double v = atof(eq + 1);
-        *eq = '\0';
-        if (!SDL_strcasecmp(tok, "ds")) a->au.ds = v;
-        else if (!SDL_strcasecmp(tok, "dsmin")) a->au.dsmin = v;
-        else if (!SDL_strcasecmp(tok, "dsmax")) a->au.dsmax = v;
-        else if (!SDL_strcasecmp(tok, "nmax")) a->au.nmax = (int)v;
-        else if (!SDL_strcasecmp(tok, "npr")) a->au.npr = (int)v;
-        else if (!SDL_strcasecmp(tok, "ntst")) a->au.ntst = (int)v;
-        else if (!SDL_strcasecmp(tok, "parmin")) a->au.parmin = v;
-        else if (!SDL_strcasecmp(tok, "parmax")) a->au.parmax = v;
-        else app_log(a, "error: unknown AUTO setting %s", tok);
-      }
-      tok = strtok(NULL, " ,;");
-    }
+    app_auto_configure(a, rest);
   } else {
     app_log(a, "error: unknown auto command '%s'; try 'help'", w);
   }

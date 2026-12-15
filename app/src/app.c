@@ -7,6 +7,8 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <stddef.h>
+#include "xppe_auto_rules.h"
 #include <float.h>
 #include <math.h>
 #include <stdarg.h>
@@ -408,24 +410,84 @@ static void reset_slider_ranges(App *a) {
     apply_slider_range(&a->par[i], *find_range(a, a->model_path, a->pars[i]));
 }
 
+/* The command window, engine, form and script must agree on every field. */
+typedef struct {
+  const char *key;
+  size_t offset;
+  bool count;
+} AutoField;
+
+#define REAL_FIELD(key, field) {#key, offsetof(AutoNumerics, field), false}
+#define INT_FIELD(key, field) {#key, offsetof(AutoNumerics, field), true}
+static const AutoField auto_fields[] = {
+    REAL_FIELD(DS, ds), REAL_FIELD(DSMIN, dsmin), REAL_FIELD(DSMAX, dsmax),
+    REAL_FIELD(PARMIN, parmin), REAL_FIELD(PARMAX, parmax),
+    REAL_FIELD(NORMMIN, normmin), REAL_FIELD(NORMMAX, normmax),
+    INT_FIELD(NMAX, nmax), INT_FIELD(NPR, npr), INT_FIELD(NTST, ntst),
+    REAL_FIELD(EPSL, epsl), REAL_FIELD(EPSU, epsu), REAL_FIELD(EPSS, epss),
+    INT_FIELD(ITMX, itmx), INT_FIELD(ITNW, itnw), INT_FIELD(NCOL, ncol)};
+#undef REAL_FIELD
+#undef INT_FIELD
+#define N_AUTO_FIELDS ((int)(sizeof auto_fields / sizeof auto_fields[0]))
+
+static double auto_field_value(const AutoNumerics *s, const AutoField *f) {
+  const void *at = (const unsigned char *)s + f->offset;
+  return f->count ? *(const int *)at : *(const double *)at;
+}
+
+static void auto_assign(AutoNumerics *s, const AutoField *f, double value) {
+  void *at = (unsigned char *)s + f->offset;
+  if (f->count)
+    *(int *)at = (int)value;
+  else
+    *(double *)at = value;
+}
+
+bool app_auto_configure(App *a, char *settings) {
+  AutoNumerics pending = a->au.num;
+  char *tok = strtok(settings, " ,;\t");
+  if (!tok) {
+    app_log(a, "error: expected auto set NAME=VALUE");
+    return false;
+  }
+  for (; tok; tok = strtok(NULL, " ,;\t")) {
+    char *end, *eq = strchr(tok, '=');
+    int i;
+    if (!eq || eq == tok || !eq[1]) {
+      app_log(a, "error: expected NAME=VALUE, got %s", tok);
+      return false;
+    }
+    *eq = '\0';
+    for (i = 0; i < N_AUTO_FIELDS; i++)
+      if (!SDL_strcasecmp(tok, auto_fields[i].key)) break;
+    if (i == N_AUTO_FIELDS) {
+      app_log(a, "error: unknown AUTO setting %s", tok);
+      return false;
+    }
+    const AutoField *f = &auto_fields[i];
+    errno = 0;
+    double v = strtod(eq + 1, &end);
+    const char *issue = (*end || errno == ERANGE) ? "needs a number in range" :
+                        xppe_auto_setting_issue(f->key, v, f->count);
+    if (issue) {
+      app_log(a, "error: AUTO %s %s", f->key, issue);
+      return false;
+    }
+    auto_assign(&pending, f, v);
+  }
+  a->au.num = pending;
+  return true;
+}
+
 static void read_auto_settings(App *a) {
   xpp_engine_api *x = &a->eng->api;
   double v;
   const char *name;
   int i;
-  x->xppe_auto_get("DS", &a->au.ds);
-  x->xppe_auto_get("DSMIN", &a->au.dsmin);
-  x->xppe_auto_get("DSMAX", &a->au.dsmax);
-  x->xppe_auto_get("PARMIN", &a->au.parmin);
-  x->xppe_auto_get("PARMAX", &a->au.parmax);
-  x->xppe_auto_get("NORMMIN", &a->au.normmin);
-  x->xppe_auto_get("NORMMAX", &a->au.normmax);
-  x->xppe_auto_get("NMAX", &v);
-  a->au.nmax = (int)v;
-  x->xppe_auto_get("NPR", &v);
-  a->au.npr = (int)v;
-  x->xppe_auto_get("NTST", &v);
-  a->au.ntst = (int)v;
+  for (i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    if (x->xppe_auto_get(f->key, &v) == XPPE_OK) auto_assign(&a->au.num, f, v);
+  }
   a->au.main_par = a->au.second_par = -1;
   name = x->xppe_auto_parameter_name(x->xppe_auto_main_slot(0));
   if (name) a->au.main_par = app_find_par(a, name);
@@ -1135,16 +1197,7 @@ static void recover_engine(App *a, const char *what) {
     a->au.yvar = keep.yvar;
     a->au.main_par = keep.main_par;
     a->au.second_par = keep.second_par;
-    a->au.ds = keep.ds;
-    a->au.dsmin = keep.dsmin;
-    a->au.dsmax = keep.dsmax;
-    a->au.parmin = keep.parmin;
-    a->au.parmax = keep.parmax;
-    a->au.normmin = keep.normmin;
-    a->au.normmax = keep.normmax;
-    a->au.nmax = keep.nmax;
-    a->au.npr = keep.npr;
-    a->au.ntst = keep.ntst;
+    a->au.num = keep.num;
     app_auto_refresh(a);
     app_refresh_values(a);
     echo_values(a); /* the session reopens the model too, then sets them */
@@ -2499,51 +2552,39 @@ bool app_auto_push_settings(App *a) {
     app_log(a, "AUTO: choose a parameter to vary first.");
     return false;
   }
+  /* Check the whole form before changing even the parameter slots. */
+  for (int i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    const char *why = xppe_auto_setting_issue(f->key, auto_field_value(&a->au.num, f), f->count);
+    if (why) {
+      app_log(a, "error: AUTO %s %s", f->key, why);
+      return false;
+    }
+  }
   if (x->xppe_auto_parameters(a->pars[a->au.main_par], second) != XPPE_OK) {
     app_log(a, "AUTO: %s", x->xppe_error());
     return false;
   }
-  x->xppe_auto_set("DS", a->au.ds);
-  x->xppe_auto_set("DSMIN", a->au.dsmin);
-  x->xppe_auto_set("DSMAX", a->au.dsmax);
-  x->xppe_auto_set("PARMIN", a->au.parmin);
-  x->xppe_auto_set("PARMAX", a->au.parmax);
-  x->xppe_auto_set("NORMMIN", a->au.normmin);
-  x->xppe_auto_set("NORMMAX", a->au.normmax);
-  x->xppe_auto_set("NMAX", a->au.nmax);
-  x->xppe_auto_set("NPR", a->au.npr);
-  x->xppe_auto_set("NTST", a->au.ntst);
+  for (int i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    if (x->xppe_auto_set(f->key, auto_field_value(&a->au.num, f)) != XPPE_OK) {
+      app_log(a, "error: %s", x->xppe_error());
+      return false;
+    }
+  }
   return true;
-}
-
-/* AUTO settings that are step counts, echoed as integers. */
-static bool is_auto_count(const char *key) {
-  return strcmp(key, "NMAX") == 0 || strcmp(key, "NPR") == 0 || strcmp(key, "NTST") == 0;
 }
 
 /* Before an AUTO action: the parameters and numerics that
    app_auto_push_settings() is about to give the engine, where they differ
    from what it holds (the script's model holds the same). */
 static void echo_auto_setup(App *a) {
-  static const char *keys[] = {"DS",      "DSMIN",   "DSMAX", "PARMIN", "PARMAX",
-                               "NORMMIN", "NORMMAX", "NMAX",  "NPR",    "NTST"};
   xpp_engine_api *x = &a->eng->api;
-  double want[10];
   const char *main, *second, *m1, *m2;
   char line[1200], name[2][160], num[64], low[16];
   size_t k = 0;
   int i, j;
   if (a->au.main_par < 0) return;
-  want[0] = a->au.ds;
-  want[1] = a->au.dsmin;
-  want[2] = a->au.dsmax;
-  want[3] = a->au.parmin;
-  want[4] = a->au.parmax;
-  want[5] = a->au.normmin;
-  want[6] = a->au.normmax;
-  want[7] = a->au.nmax;
-  want[8] = a->au.npr;
-  want[9] = a->au.ntst;
   main = a->pars[a->au.main_par];
   second = a->au.second_par >= 0 ? a->pars[a->au.second_par] : NULL;
   m1 = x->xppe_auto_parameter_name(x->xppe_auto_main_slot(0));
@@ -2557,18 +2598,18 @@ static void echo_auto_setup(App *a) {
     else
       echo_line(a, "m.auto.parameters(%s)", name[0]);
   }
-  for (i = 0; i < 10; i++) {
-    double now = 0;
-    x->xppe_auto_get(keys[i], &now);
-    if (now == want[i]) continue;
-    for (j = 0; keys[i][j] && j < 15; j++) low[j] = (char)tolower((unsigned char)keys[i][j]);
+  for (i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    double now = 0, want = auto_field_value(&a->au.num, f);
+    x->xppe_auto_get(f->key, &now);
+    if (now == want) continue;
+    for (j = 0; f->key[j] && j < 15; j++) low[j] = (char)tolower((unsigned char)f->key[j]);
     low[j] = '\0';
-    if (is_auto_count(keys[i]))
-      k += (size_t)snprintf(line + k, sizeof line - k, "%s%s=%ld", k ? ", " : "", low,
-                            (long)floor(want[i] + 0.5));
+    if (f->count)
+      snprintf(num, sizeof num, "%d", (int)want);
     else
-      k += (size_t)snprintf(line + k, sizeof line - k, "%s%s=%s", k ? ", " : "", low,
-                            echo_num(want[i], num, sizeof num));
+      echo_num(want, num, sizeof num);
+    k += (size_t)snprintf(line + k, sizeof line - k, "%s%s=%s", k ? ", " : "", low, num);
   }
   if (k) echo_line(a, "m.auto.set(%s)", line);
 }
@@ -2871,6 +2912,36 @@ bool app_auto_orbit(App *a, int point) {
   app_log(a, "The periodic orbit at point %d is now the run: one period, %d "
              "points.", label, a->traj.nrows);
   app_status(a, "Showing the orbit at point %d", label);
+  return true;
+}
+
+bool app_auto_double_zero(App *a, int point) {
+  double r[XPPE_DZ_COUNT];
+  if (!a->model_ok || point < 0 || point >= a->au.count) return false;
+  if (a->eng->api.xppe_auto_point_data(point, XPPE_AUTO_DOUBLE_ZERO, r, XPPE_DZ_COUNT) != XPPE_DZ_COUNT) {
+    app_log(a, "error: %s", a->eng->api.xppe_error());
+    return false;
+  }
+  const xppe_auto_point_info *p = &a->au.info[point];
+  const char *classification = r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "unresolved";
+  const char *first = a->eng->api.xppe_auto_parameter_name(p->par1_slot);
+  const char *second = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
+  app_log(a, "Double zero from #%d: %s, %s=%.12g, %s=%.12g", p->label, classification,
+          first, r[XPPE_DZ_PAR1], second, r[XPPE_DZ_PAR2]);
+  app_log(a, "  %s=%.12g, %s=%.12g, residual=%.3g, trace=%.3g, det=%.3g",
+          a->vars[0], r[XPPE_DZ_X], a->vars[1], r[XPPE_DZ_Y], r[XPPE_DZ_RESIDUAL],
+          r[XPPE_DZ_TRACE], r[XPPE_DZ_DETERMINANT]);
+  app_log(a, "  a=%.9g (resolution %.3g), b=%.9g (resolution %.3g), reciprocal condition=%.3g (resolution %.3g)",
+          r[XPPE_DZ_A], r[XPPE_DZ_A_RESOLUTION], r[XPPE_DZ_B], r[XPPE_DZ_B_RESOLUTION],
+          r[XPPE_DZ_REGULARITY], r[XPPE_DZ_REGULARITY_RESOLUTION]);
+  app_log(a, "  %.0f Hopf points to omega=%.6g, predictor spread=%.3g, correction=%.3g, step spread=%.3g",
+          r[XPPE_DZ_ROWS], r[XPPE_DZ_OMEGA], r[XPPE_DZ_PREDICTION_SPREAD],
+          r[XPPE_DZ_CORRECTION], r[XPPE_DZ_STEP_SPREAD]);
+  app_log(a, "  Local estimate only. Verify independently. AUTO labels and stopping conditions are unchanged.");
+  app_status(a, "Double zero: %s. See the command window.", classification);
+  bool outer = echo_begin(a);
+  if (outer) echo_line(a, "estimate = m.auto.double_zero(%d)", p->label);
+  echo_end(a);
   return true;
 }
 

@@ -48,6 +48,7 @@ def test_limit_is_independent_of_the_curve_stop_and_saves(tmp_path):
         assert result.correction < 5e-5 and result.step_spread < 5e-8
         assert max(result.equilibrium_residual, abs(result.trace), abs(result.determinant)) < 1e-9
         assert 1e-4 < result.reciprocal_condition < .1
+        assert 1e-8 <= result.regularity_resolution < result.reciprocal_condition
         assert result.jacobian_norm > 1
         assert m.get("drive") == .09 and m.get("bias") == -.01
         assert m.get("u") == .31 and m.get("v") == .28

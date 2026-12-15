@@ -112,6 +112,10 @@ CASES = [
         "auto set ds=.02 dsmax=.05 parmax=3 nmax=100", "auto steady b",
         "export {out}/diagram.csv auto", "new brusselator", "export {out}/cycle.csv",
         "new logistic-map", "export {out}/iterates.csv"]),
+    ("doublezero", "examples/classics/wilson_cowan.ode", [
+        "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
+        "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
+        "auto from 2 two bias", "auto doublezero 4", "export {out}/diagram.csv auto"]),
     ("hopf_criticality", "examples/studies/hopf-criticality/bautin.ode", [
         "auto steady a", "auto criticality 2", "auto from 2 periodic",
         "export {out}/diagram.csv auto"]),
@@ -492,7 +496,7 @@ def compare(app_csv, py_csv):
     return None
 
 
-COUNTS = ("nmax", "npr", "ntst")
+COUNTS = ("nmax", "npr", "ntst", "itmx", "itnw", "ncol")
 
 
 def count_problems(script):
@@ -529,6 +533,7 @@ def auto_set_counts(script):
 # A case that runs an action through the palette must fail if the action was
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
+    "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1)],
     "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),
     "palette_enter_command": ("m.initial_conditions.update(", 1),
@@ -671,6 +676,9 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             if found != times:
                 problems.append("the script has %d line(s) with %r, not %d: the "
                                 "action did not run" % (found, line, times))
+    if name == "doublezero":
+        if "Double zero from #4: BT candidate" not in text or "AUTO termination: step_limit" not in text:
+            problems.append("the estimate and the separate AUTO stop must both be reported")
     if name == "auto_counts" and auto_set_counts(script) != {
             "nmax": 600, "npr": 50, "ntst": 25}:
         problems.append("auto.set() counts in the script: %r" % auto_set_counts(script))

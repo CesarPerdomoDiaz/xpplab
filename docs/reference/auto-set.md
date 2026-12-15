@@ -9,9 +9,10 @@ along a branch, and how far a branch may go.
 auto set NAME=VALUE ...
 ```
 
-`NAME` is `parmin`, `parmax`, `ds`, `dsmin`, `dsmax`, `nmax`, `npr` or
-`ntst`. Several settings can follow one another:
-`auto set parmin=0 parmax=1 ds=-0.01`.
+The table below gives the accepted names. Several settings can follow
+one another, as in `auto set parmin=0 parmax=1 ds=-0.01`. A malformed
+assignment, a fractional count or a nonfinite value rejects the whole
+command. The previous settings remain available.
 
 - **In the app:** Bifurcation window > **Numerics**.
 - **In Python:** as keywords of the call they are for:
@@ -28,8 +29,9 @@ model is opened; a model's own `@` lines give their first values.
 
 Two settings decide *where* AUTO looks, `parmin` and `parmax`. Three decide
 *how carefully* it steps, `ds`, `dsmin` and `dsmax`. Two decide *how much*
-it computes and keeps, `nmax` and `npr`. One, `ntst`, is the accuracy of
-periodic orbits.
+it computes and keeps, `nmax` and `npr`. `ntst` and `ncol` control the
+mesh of periodic orbits. **Precision and limits** exposes additional
+stopping criteria and the corrector settings.
 
 ## Examples
 
@@ -96,18 +98,27 @@ find out where things are, then small ones for the diagram you keep.
 | **Max steps** | `nmax` | The most points on one branch. | 200 is plenty for steady states. Keep it low (50 to 200) for periodic orbits, which often form closed loops that AUTO retraces. |
 | **Label every** | `npr` | A numbered label every this many points, besides the special points. | Labels are where `auto from` and `auto orbit` can start. Lower it to sample a branch of orbits. |
 | **Mesh NTST** | `ntst` | The number of mesh intervals for one periodic orbit. It does nothing for steady states. | 15 for smooth orbits; 50 or more for spikes, relaxation oscillations and long periods. |
+| **Norm min**, **Norm max** | `normmin`, `normmax` | Stop when the norm leaves this interval. | Inspect both when a branch seems to stop early. |
+| **NCOL** | `ncol` | Collocation points in each mesh interval, from 2 through 7. | Start with 4. Compare a finer mesh before trusting a turn. |
+| **EPSL**, **EPSU** | `epsl`, `epsu` | Positive Newton correction tolerances for the parameter and solution. | Tighten them together and compare coordinates. |
+| **EPSS** | `epss` | Positive tolerance for locating special points. | Check with a smaller `dsmax` too. A tight tolerance can still miss a turn. |
+| **ITMX**, **ITNW** | `itmx`, `itnw` | Positive limits on iterations for locating special points and correcting the solution. | Inspect convergence and the stop reason before increasing these limits. |
 
 `ds`, `dsmin` and `dsmax` are lengths along the branch in the space of the
 parameter and the variables together, so their right size depends on the
 scale of the model's variables as well as of the parameter.
 
-The command and Python also take AUTO's other settings, which the
-Numerics section does not show: `normmin` and `normmax` (a branch stops
-when its norm leaves them: check them when a branch stops early), `ncol`
-(collocation points per mesh interval), `epsl`, `epsu` and `epss`
-(Newton's tolerances, and the one for locating special points), `iad` and
-`iads` (how often the mesh and the step adapt), `mxbf` (how many branch
-points one run follows), `itmx`, `itnw`, `nwtn`, `iid` and `suppbp`.
+`npr=0` disables regular labels. Special points remain eligible for
+labels. As in XPPAUT, zero `ds` selects 0.1 and zero `dsmin` selects
+one ten-thousandth of the absolute step.
+
+For the worked [double-zero estimate](auto-doublezero.md), use
+`auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500`. The app records the
+changed settings in its Python script before each continuation.
+
+Python also accepts `iad` and `iads` for adaptation, `mxbf` for branch
+switches, `iid` for diagnostics, `nwtn` for full Newton iterations and
+`suppbp` for suppressing branch point detection.
 
 ## Results
 

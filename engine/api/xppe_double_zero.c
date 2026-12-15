@@ -189,11 +189,12 @@ static double regularity(double *m) {
 static int solve(equation *e, double h, solution *r) {
   double work[4*4+5*4], point[4] = {1.,1.,1.,1.}, j[4], residual[4];
   int ierr;
+  int (*saved_rhs)() = rhs;
   e->h = h;
   active = e;
   rhs = augmented;
   rooter(point, 2e-10, 1e-5, .25, work, &ierr, 20, 4);
-  rhs = my_rhs;
+  rhs = saved_rhs;
   active = NULL;
   if (ierr || e->invalid || !finite_vector(point, 4)) return 0;
   for (int i = 0; i < 4; ++i) r->value[i] = e->seed[i]+(point[i]-1.)*e->scale[i];
@@ -274,6 +275,7 @@ static int refine(equation *e, double *data) {
   data[XPPE_DZ_DETERMINANT] = f->residual[3];
   data[XPPE_DZ_J_NORM] = f->norm;
   data[XPPE_DZ_REGULARITY] = f->regularity;
+  data[XPPE_DZ_REGULARITY_RESOLUTION] = cres;
   data[XPPE_DZ_QX] = f->q[0]; data[XPPE_DZ_QY] = f->q[1];
   data[XPPE_DZ_A] = f->a; data[XPPE_DZ_B] = f->b;
   data[XPPE_DZ_A_RESOLUTION] = ares; data[XPPE_DZ_B_RESOLUTION] = bres;
@@ -281,8 +283,8 @@ static int refine(equation *e, double *data) {
   return finite_vector(data,XPPE_DZ_COUNT);
 }
 
-static void restore(const double *params, const double *vars, int n) {
-  rhs = my_rhs;
+static void restore(const double *params, const double *vars, int n, int (*saved_rhs)()) {
+  rhs = saved_rhs;
   active = NULL;
   for (int k = 0; k < NAutoPar; ++k) constants[Auto_index_to_array[k]] = params[k];
   memcpy(variables, vars, n*sizeof(double));
@@ -291,6 +293,7 @@ static void restore(const double *params, const double *vars, int n) {
 int xpps_refine_double_zero(const DIAGRAM *d, double *out, int n) {
   double params[8], vars[MAXODE1], data[XPPE_DZ_COUNT] = {0};
   int nv = 3+FIX_VAR;
+  int (*saved_rhs)() = rhs;
   if (!out || n < 0) {
     xppe_set_error("invalid double-zero result buffer", NULL);
     return XPPE_ERR_RANGE;
@@ -310,12 +313,12 @@ int xpps_refine_double_zero(const DIAGRAM *d, double *out, int n) {
   for (int k = 0; k < NAutoPar; ++k) params[k] = constants[Auto_index_to_array[k]];
   int seeded, ok;
   xppe_begin_call();
-  XPPE_GUARD_BEGIN(restore(params, vars, nv));
+  XPPE_GUARD_BEGIN(restore(params, vars, nv, saved_rhs));
   for (int k = 0; k < NAutoPar; ++k) constants[Auto_index_to_array[k]] = d->par[k];
   seeded = predict(d, &e, data);
   ok = seeded && refine(&e, data);
   XPPE_GUARD_END;
-  restore(params, vars, nv);
+  restore(params, vars, nv, saved_rhs);
   xppe_end_call();
   if (!ok) {
     xppe_set_error(seeded ?

@@ -21,6 +21,7 @@ BOX = {"V": (-.6, 1.2), "W": (-.25, 1.2)}
 # Each label describes the arguments of one print call in the authored code.
 # Repeated rows (e.g. one per equilibrium) use the same label.
 PRINTED = {
+    "auto-doublezero/1": ["AUTO stop and separate local assessment", "Estimated drive and bias"],
     "click/1": ["Peak V for the lower and upper initial voltages"],
     "closedloop/1": ["Final angle (radians), feedback and free pendulum"],
     "continue/2": ["Model duration and initial V after continuation"],

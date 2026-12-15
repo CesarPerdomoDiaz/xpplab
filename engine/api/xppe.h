@@ -715,7 +715,10 @@ XPPE_API int xppe_ani_grab_end(int *index, int *runnow);
 
 /* Numerical settings: NTST, NMAX, NPR, DS, DSMIN, DSMAX, PARMIN, PARMAX,
    NORMMIN, NORMMAX, NCOL, EPSL, EPSU, EPSS, IAD, MXBF, IID, ITMX, ITNW,
-   NWTN, IADS, SUPPBP. */
+   NWTN, IADS, SUPPBP. API 32 rejects nonfinite numbers, fractional or
+   out-of-range counts and unsupported mesh orders with XPPE_ERR_RANGE.
+   NCOL is 2..7, NPR may be zero, and correction tolerances must be
+   positive. A rejected setting leaves the old value intact. */
 XPPE_API int xppe_auto_get(const char *name, double *value);
 XPPE_API int xppe_auto_set(const char *name, double value);
 /* The main continuation parameter and, for two-parameter runs, the second
@@ -817,7 +820,7 @@ enum {
   XPPE_DZ_STEP_SPREAD, XPPE_DZ_RESIDUAL, XPPE_DZ_TRACE, XPPE_DZ_DETERMINANT,
   XPPE_DZ_J_NORM, XPPE_DZ_REGULARITY, XPPE_DZ_QX, XPPE_DZ_QY,
   XPPE_DZ_A, XPPE_DZ_B, XPPE_DZ_A_RESOLUTION, XPPE_DZ_B_RESOLUTION,
-  XPPE_DZ_CANDIDATE, XPPE_DZ_COUNT
+  XPPE_DZ_CANDIDATE, XPPE_DZ_REGULARITY_RESOLUTION, XPPE_DZ_COUNT
 };
 
 /* XPPE_AUTO_HOPF result indices. L1 is the finest of three directional

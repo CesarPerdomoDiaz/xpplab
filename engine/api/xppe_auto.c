@@ -18,6 +18,7 @@
 
 #include "xppe.h"
 #include "xppe_internal.h"
+#include "xppe_auto_rules.h"
 #include "xpps_embed_internal.h"
 #include "auto_scope.h"
 #include "hopf_projection.h"
@@ -94,6 +95,15 @@ int xppe_auto_get(const char *name, double *value) {
   return XPPE_OK;
 }
 
+static int check_auto_value(const auto_option *o, double value) {
+  const char *why = xppe_auto_setting_issue(o->name, value, o->i != NULL);
+  if (!why) return XPPE_OK;
+  char problem[128];
+  snprintf(problem, sizeof problem, "AUTO %s %s", o->name, why);
+  xppe_set_error("%s", problem);
+  return XPPE_ERR_RANGE;
+}
+
 int xppe_auto_set(const char *name, double value) {
   const auto_option *o;
   int rc;
@@ -102,6 +112,7 @@ int xppe_auto_set(const char *name, double value) {
     xppe_set_error("unknown AUTO setting %s", name);
     return XPPE_ERR_NAME;
   }
+  if ((rc = check_auto_value(o, value)) != XPPE_OK) return rc;
   if (o->d)
     *o->d = value;
   else
@@ -259,6 +270,12 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   double *saved;
   clear_termination();
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  /* A model option or saved diagram may have bypassed xppe_auto_set. */
+  for (i = 0; i < N_AUTO_OPTIONS; i++) {
+    const auto_option *o = &auto_options[i];
+    rc = check_auto_value(o, o->d ? *o->d : (double)*o->i);
+    if (rc != XPPE_OK) return rc;
+  }
   xppe_begin_call();
   xpps_answers_clear();
   if (choice && choice[0]) xpps_answers_push(choice);

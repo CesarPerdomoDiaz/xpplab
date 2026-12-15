@@ -100,6 +100,12 @@ typedef struct {
 } AutoDiagnostic;
 
 typedef struct {
+  double ds, dsmin, dsmax, parmin, parmax, normmin, normmax;
+  double epsl, epsu, epss;
+  int nmax, npr, ntst, itmx, itnw, ncol;
+} AutoNumerics;
+
+typedef struct {
   int count;
   xppe_auto_point_info *info;
   AutoDiagnostic *diagnostics;
@@ -107,8 +113,7 @@ typedef struct {
   int selected;        /* index into the points, or -1 */
   int yvar;            /* variable on the vertical axis, -1 = norm */
   int main_par, second_par;
-  double ds, dsmin, dsmax, parmin, parmax, normmin, normmax;
-  int nmax, npr, ntst;
+  AutoNumerics num;
 } AutoUI;
 
 /* XPPAUT's Initial conds > Range (the Range tab), and with
@@ -807,6 +812,8 @@ bool app_auto_load(App *a, const char *path);
 bool app_auto_orbit(App *a, int point);
 bool app_auto_prepare_cycle(App *a, int point, int intervals);
 bool app_auto_hopf_criticality(App *a, int point);
+bool app_auto_double_zero(App *a, int point);
+bool app_auto_configure(App *a, char *settings);
 bool app_auto_push_settings(App *a);
 /* Actions available from a diagram point, as (label, key) pairs. */
 int app_auto_actions(App *a, int point, const char **labels, const char **keys,

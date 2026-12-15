@@ -17,6 +17,7 @@ m.auto.diagram.plot()                    # the whole diagram
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ import numpy as np
 from . import _engine as E
 from .model import Values
 
-__all__ = ["Auto", "Diagram", "Point", "SETTINGS", "TYPE_NAMES"]
+__all__ = ["Auto", "Diagram", "Point", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
 
 # AUTO numerical settings (XPPAUT's AutoNum dialog), with what they mean.
 SETTINGS = {
@@ -651,6 +652,7 @@ class DoubleZeroEstimate:
     b: float
     a_resolution: float
     b_resolution: float
+    regularity_resolution: float
 
 
 class Auto:
@@ -726,6 +728,9 @@ class Auto:
 
         Raises:
             KeyError: no setting has one of the names.
+            ValueError: a value is nonfinite, has the wrong type or lies
+                outside AUTO's supported range. A rejected group leaves
+                all earlier settings in place.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
@@ -738,11 +743,37 @@ class Auto:
             whose page says what each setting does;
             [`get`][xpplab.auto.Auto.get].
         """
-        for k, v in settings.items():
-            if k.lower() not in SETTINGS:
-                raise KeyError(f"unknown AUTO setting {k!r}; choose from "
+        # Validate the full group before calling even an older API (28–31),
+        # where invalid counts were cast directly to int and NCOL > 7 could
+        # stop AUTO. Keep the same rules as engine/api/xppe_auto_rules.h.
+        counts = {"ntst", "nmax", "npr", "ncol", "iad", "mxbf", "iid",
+                  "itmx", "itnw", "nwtn", "iads", "suppbp"}
+        positive = {"ntst", "nmax", "itmx", "itnw", "epsl", "epsu", "epss"}
+        pending = {}
+        for name, value in settings.items():
+            k = name.lower()
+            if k not in SETTINGS:
+                raise KeyError(f"unknown AUTO setting {name!r}; choose from "
                                f"{', '.join(SETTINGS)}")
-            self._eng.call("xppe_auto_set", k.upper().encode(), float(v))
+            try:
+                v = float(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"AUTO {k} needs a finite number") from exc
+            if not math.isfinite(v):
+                raise ValueError(f"AUTO {k} must be finite")
+            if k in counts and (not v.is_integer() or not -(2**31) <= v < 2**31):
+                raise ValueError(f"AUTO {k} must be a signed 32-bit integer")
+            if k == "ncol" and not 2 <= v <= 7:
+                raise ValueError("AUTO ncol must be between 2 and 7")
+            if k in positive and v <= 0:
+                raise ValueError(f"AUTO {k} must be positive")
+            if k == "npr" and v < 0:
+                raise ValueError("AUTO npr must be zero or positive")
+            if k == "dsmax" and v == 0:
+                raise ValueError("AUTO dsmax must be nonzero")
+            pending[k] = v
+        for k, v in pending.items():
+            self._eng.call("xppe_auto_set", k.upper().encode(), v)
         return self
 
     @property
@@ -922,7 +953,7 @@ class Auto:
             or point.period != current.period
         ):
             raise ValueError("the supplied point differs from the current diagram")
-        raw = (ctypes.c_double * 25)()
+        raw = (ctypes.c_double * 26)()
         count = self._eng.call("xppe_auto_point_data", current.index, E.AUTO_DOUBLE_ZERO, raw, len(raw))
         if count != len(raw) or not current.parameter2 or not np.isfinite(raw).all():
             raise E.EngineError("incomplete double-zero estimate")
@@ -935,6 +966,7 @@ class Auto:
             equilibrium_residual=raw[13], trace=raw[14], determinant=raw[15],
             jacobian_norm=raw[16], reciprocal_condition=raw[17], null_vector=tuple(raw[18:20]),
             a=raw[20], b=raw[21], a_resolution=raw[22], b_resolution=raw[23],
+            regularity_resolution=raw[25],
         )
 
     def hopf_criticality(self, point: Point | int) -> HopfCriticality:

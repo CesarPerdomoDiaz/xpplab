@@ -1,6 +1,7 @@
 import { problem, failure } from "./diagnostics.mjs";
 import makeEngine from "./lab_engine.mjs";
-import { isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS, samplePhaseField, sourceFor } from "./models.mjs";
+import { auditNullclineMesh, isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS,
+    MODELS, samplePhaseField, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
     let diagnostics = null, operation = "load";
@@ -30,6 +31,13 @@ self.onmessage = async ({ data }) => {
         const values = data.model === "custom" ? readValues(wasm, checked, states, list(1)) : null;
         if (data.inspect) {
             self.postMessage({ values });
+            return;
+        }
+        if (data.nullclines) {
+            // A separate worker reopens the exact preset without integrating it.
+            if (!MODELS[data.model]?.phaseBounds || states.length !== 2)
+                throw Error("The nullcline request needs a reviewed planar preset.");
+            self.postMessage({ curves: nullclines(wasm, checked, data.nullclines) });
             return;
         }
         operation = "integration";
@@ -95,6 +103,54 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ ...failure(error), diagnostics });
     }
 };
+
+// At most one native segment per cell on these odd meshes. Even 95² stays
+// below XPPAUT's 10,000-segment cap. The extra slot detects any overflow.
+function nullclines(wasm, checked, { grid, lo, hi }) {
+    if (![31, 95].includes(grid) || !Number.isFinite(lo) || !Number.isFinite(hi) || !(lo < hi))
+        throw Error("Invalid nullcline grid.");
+    const capacity = grid * grid + 1, bytes = 16 * capacity;
+    const dest = wasm._malloc(bytes + 32);
+    if (!dest) throw Error("No memory for nullclines.");
+    try {
+        const work = dest + bytes;
+        const rhs = (x, y) => {
+            wasm.HEAPF64.set([x, y], work / 8);
+            checked(wasm._xppe_rhs(0, work, work + 16));
+            const u = wasm.HEAPF64[work / 8 + 2], v = wasm.HEAPF64[work / 8 + 3];
+            if (!Number.isFinite(u) || !Number.isFinite(v)) throw Error("Invalid nullcline derivative.");
+            return [u, v];
+        };
+        const mesh = auditNullclineMesh(grid, lo, hi, rhs);
+        const epsilon = 8 * 2 ** -23 * Math.max(1, Math.abs(lo), Math.abs(hi));
+        return mesh.map((diagnostics, k) => {
+            const n = checked(wasm._xppe_nullcline(k, 0, 1, lo, hi, lo, hi, grid, dest, capacity));
+            if (n >= capacity) throw Error("Too many nullcline segments.");
+            const positions = wasm.HEAPF32.slice(dest / 4, dest / 4 + 4 * n);
+            let peak = 0, boundary = 0, collapsed = 0, duplicate = 0;
+            const segments = [], seen = new Set();
+            for (let i = 0; i < positions.length; i += 4) {
+                const xy = positions.subarray(i, i + 4);
+                if (!xy.every(t => Number.isFinite(t) && t >= lo - epsilon && t <= hi + epsilon))
+                    throw Error("Invalid nullcline segment.");
+                if (xy.some(t => t <= lo + epsilon || t >= hi - epsilon)) ++boundary;
+                const [x1, y1, x2, y2] = xy;
+                if (x1 === x2 && y1 === y2) ++collapsed;
+                const key = [x1 + "," + y1, x2 + "," + y2].sort().join("|");
+                if (seen.has(key)) ++duplicate;
+                seen.add(key);
+                const start = rhs(x1, y1)[k], end = rhs(x2, y2)[k];
+                const mid = rhs((x1 + x2) / 2, (y1 + y2) / 2)[k];
+                peak = Math.max(peak, Math.abs(start), Math.abs(mid), Math.abs(end));
+                // Keep native order and signed samples, including degenerate segments.
+                segments.push([x1, y1, x2, y2, start, mid, end]);
+            }
+            return { segments, peak, boundary, collapsed, duplicate, ...diagnostics };
+        });
+    } finally {
+        wasm._free(dest);
+    }
+}
 
 function readValues(wasm, checked, states, parameters) {
     const dest = wasm._malloc(8);

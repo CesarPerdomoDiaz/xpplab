@@ -51,6 +51,8 @@ También puedes activar **Mostrar campo de direcciones** en el péndulo,
 el aro giratorio, el oscilador radial y el modelo de Wilson y Cowan.
 Elige dos ejes distintos. Una derivada pequeña en un punto de la malla
 no basta para determinar la estabilidad.
+**Mostrar nulclinas** añade las curvas donde se anula una derivada.
+Compara dos mallas en la [práctica de Wilson y Cowan](neurociencia.md#donde-deja-de-cambiar-cada-poblacion).
 
 ## Mide un periodo
 

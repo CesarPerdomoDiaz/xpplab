@@ -444,6 +444,32 @@ for a calculation you can check by hand.
    $8\pi/\sqrt{11}$, about 7.58. Why is your measured period different?
    The measurement is on a finite oscillation away from the Hopf point.
 
+### Where does each population stop changing?
+
+[Show the two nullclines](../lab/index.md?lesson=wilson-nullclines).
+On the plain line the excitatory rate is momentarily constant, so the
+motion is vertical. On the line with diamonds the inhibitory rate is
+momentarily constant, so the motion is horizontal. At a common zero both
+rates are stationary.
+
+Invert the sigmoid with $L(q)=\log(3q/(1-q))$ for $0<q<1$. Write $d$
+for `drive` and $b$ for `bias`. Each nullcline can now be checked without
+a numerical contour routine.
+
+$$
+\begin{aligned}
+u'=0 &\quad\Rightarrow\quad v=\tfrac14+\frac{12(u-1/4)+d-L(u)}{8},\\
+v'=0 &\quad\Rightarrow\quad u=\tfrac14+\frac{(4/3)(v-1/4)-b+L(v)}{8}.
+\end{aligned}
+$$
+
+With $b=0$, try $d=0.08$ and then $d=0$. The first curve moves down by
+0.01 and the second stays fixed. At zero drive substitute
+$u=v=1/4$ to verify the crossing. Compare **31 × 31** and **95 × 95**
+using **Nullcline CSV**. Check the derivative along each segment. The
+plotted lines approximate a continuous curve and their intersections
+can move with the mesh.
+
 [Download the browser model](files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
 [Download the desktop model with AUTO settings](../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
 [Reproduce the figure in a notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }

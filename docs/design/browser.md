@@ -154,6 +154,61 @@ against native XPPAUT. The latter maximum occurred for the rotating
 hoop. Both harmonic and radial clock fields matched the native values
 exactly. These observations apply to the tested grids and parameters.
 
+## Nullcline resolution and ambiguity
+
+**Show nullclines** starts a separate worker with the exact settings
+of a completed planar preset. It calls `xppe_nullcline` once per
+component. XPPAUT alone supplies the line segments. Changing a parameter
+discards pending and completed contours. Changing axes exchanges their
+displayed coordinates. Disabling the field cancels a pending computation.
+A failed or timed-out pair leaves the time series, field and trajectory
+downloads available. No partial pair is drawn.
+
+The 31 and 95 cell meshes have odd side counts. A line through the origin
+then avoids the central grid vertices of a symmetric domain. A 64-cell
+native check of the harmonic oscillator produced 128 segments per
+component, including 64 exact repeats. On the 95-cell mesh XPPAUT
+reported 95 segments per component. Even the finer mesh has only 9,025
+cells and XPPAUT emits at most one segment per cell, below its internal
+10,000-segment limit.
+
+The grid audit counts exact zero vertices and cells with alternating
+corner signs in binary32. It also reports collapsed and duplicate native
+segments. A segment touches the boundary when an endpoint lies within
+eight binary32 machine epsilons times the larger of one and the maximum
+absolute coordinate bound. The plot leaves disconnected segments
+separate. A thin branch or a tangency can escape both meshes even
+without a flagged cell. A finer mesh can also increase rounding error
+when a coarser line happens to pass through an exact zero.
+
+The contour CSV preserves model order, the mesh side count, the native
+endpoints, and the signed values of the corresponding derivative at the
+start, midpoint and end. The on-screen residual is the largest absolute
+value at these samples. It gives no bound between samples.
+
+### Independent checks
+
+The [population experiment](../learn/neuroscience.md#where-does-each-population-stop-changing)
+inverts the response function for both Wilson–Cowan nullclines.
+`check_nullclines.mjs` samples each inverse curve at increments of 0.001
+on the open unit interval. It checks the nearest distance to an actual
+XPPAUT segment for all 999 in-domain excitatory and 925 inhibitory
+samples at drives 0 and 0.08 with zero bias. This tests coverage as well
+as local residuals. The largest values observed across both examples in
+Windows Chrome and Firefox were as follows.
+
+| Cells per side | Distance to a segment | Sampled absolute residual |
+|---|---:|---:|
+| 31 | 0.003402 | 0.001970 |
+| 95 | 0.000432 | 0.000241 |
+
+Values are rounded up. Both browsers also checked the undamped pendulum
+at $(\pm\pi,0)$ and the rotating hoop at those boundary points and
+$(\pm\arccos(1/3),0)$. A radial clock with rate $1/7$ exercises exact
+zero vertices at domain corners. `compare_map_exports.py` reopens eight
+models per browser and checks 2,800 segments in native order, followed
+by 8,400 signed evaluations of `xppe_rhs` per browser.
+
 ## Replaying a downloadable desktop model
 
 `Apply file settings` validates the entire file before changing the

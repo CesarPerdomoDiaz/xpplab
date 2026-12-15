@@ -81,6 +81,45 @@ def compare_phase_fields(artifacts, browser):
         print(f"{prefix.name} matched 289 native RHS evaluations")
 
 
+def compare_nullclines(artifacts, browser):
+    """Match the native segment sequence and recompute every signed residual."""
+    cases = {
+        "population": ((0, 1), [31, 95]), "onset": ((0, 1), [31, 95]),
+        "pendulum": ((-np.pi, np.pi), [95]), "hoop": ((-np.pi, np.pi), [95]),
+        "harmonic": ((-2, 2), [95]), "clock": ((-2, 2), [95]),
+    }
+    for name, (limits, meshes) in cases.items():
+        for grid in meshes:
+            prefix = artifacts / f"{browser}-null-{name}-{grid}"
+            with prefix.with_suffix(".csv").open(newline="", encoding="utf-8") as file:
+                table = csv.reader(file)
+                header = next(table)
+                data = list(table)
+            with xpplab.load(prefix.with_suffix(".ode")) as model:
+                x, y = model.variables
+                assert header == ["component", "cells", x + "1", y + "1", x + "2", y + "2",
+                                  "f_start", "f_mid", "f_end"]
+                native = model.nullclines(x, y, limits, limits, grid=grid)
+                offset = 0
+                for k, lines in enumerate(native):
+                    rows = data[offset:offset + len(lines)]
+                    assert rows and all(row[:2] == [model.variables[k], str(grid)] for row in rows)
+                    values = np.array([row[2:] for row in rows], dtype=float)
+                    assert values.shape == (len(lines), 7) and np.isfinite(values).all()
+                    xy = values[:, :4]
+                    np.testing.assert_array_equal(xy, xy.astype(np.float32))
+                    # The engine stores contour locations in binary32. Check
+                    # their order and bound the platform-dependent rounding.
+                    tolerance = 8 * np.finfo(np.float32).eps * limits[1]
+                    np.testing.assert_allclose(xy, lines, rtol=0, atol=tolerance)
+                    for j, points in enumerate((xy[:, :2], (xy[:, :2] + xy[:, 2:]) / 2, xy[:, 2:])):
+                        signed = [model.rhs(point)[k] for point in points]
+                        np.testing.assert_allclose(values[:, 4 + j], signed, rtol=2e-15, atol=2e-15)
+                    offset += len(lines)
+                assert offset == len(data)
+            print(f"{prefix.name} matched {offset} native segments and {3*offset} signed checks")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path)
@@ -88,6 +127,7 @@ def main():
     lesson = Path(__file__).resolve().parents[2] / "docs" / "learn" / "files"
     for browser in ("chrome", "firefox"):
         compare_phase_fields(args.artifacts, browser)
+        compare_nullclines(args.artifacts, browser)
         compare_original(args.artifacts, browser, "wilson-cowan", lesson / "wilson-cowan-browser.ode", 6401)
         compare_original(args.artifacts, browser, "axes-pendulum-builder", lesson / "pendulum-builder.ode", 361)
         for label, rows in (("oscillator", 5001), ("brusselator", 6001), ("fitzhugh_nagumo", 4001),

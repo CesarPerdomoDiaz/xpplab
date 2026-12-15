@@ -360,6 +360,32 @@ se han elegido para que puedas comprobar el cálculo a mano.
    unidades de tiempo. ¿Por qué difiere del que has medido? Has medido
    una oscilación de amplitud finita a cierta distancia del punto de Hopf.
 
+### ¿Dónde deja de cambiar cada población?
+
+[Muestra las dos nulclinas](laboratorio.md?lesson=wilson-nullclines).
+En la línea continua, la tasa excitadora permanece constante en ese
+instante y el movimiento es vertical. En la línea con rombos, la tasa
+inhibidora permanece constante y el movimiento es horizontal. En un
+cero común, ambas tasas son estacionarias.
+
+Invierte la sigmoide mediante $L(q)=\log(3q/(1-q))$ para $0<q<1$.
+Llama $d$ a `drive` y $b$ a `bias`. Así puedes comprobar cada nulclina
+sin recurrir a un cálculo numérico de contornos.
+
+$$
+\begin{aligned}
+u'=0 &\quad\Rightarrow\quad v=\tfrac14+\frac{12(u-1/4)+d-L(u)}{8},\\
+v'=0 &\quad\Rightarrow\quad u=\tfrac14+\frac{(4/3)(v-1/4)-b+L(v)}{8}.
+\end{aligned}
+$$
+
+Con $b=0$, prueba primero $d=0.08$ y después $d=0$. La primera curva
+baja 0,01 y la segunda queda fija. Con entrada nula sustituye
+$u=v=1/4$ para comprobar el cruce. Compara las mallas **31 × 31** y
+**95 × 95** con el **CSV de nulclinas**. Comprueba la derivada a lo
+largo de cada segmento. Las líneas dibujadas aproximan una curva
+continua y sus intersecciones pueden cambiar al variar la malla.
+
 [Descarga el modelo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
 [Descarga el modelo de escritorio con ajustes de AUTO](../../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
 [Reproduce la figura en un cuaderno](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }

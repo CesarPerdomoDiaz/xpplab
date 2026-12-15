@@ -19,7 +19,7 @@ let worker, timer, result;
 let plotSchema;
 
 const es = document.documentElement.lang === "es";
-const prepareField = bindPhaseField(panel, {
+const phase = bindPhaseField(panel, {
     es, refresh: render, download,
     useStart(state) {
         const inputs = Object.keys(MODELS[result.model].states).map(name => form.elements[`init_${name}`]);
@@ -196,7 +196,7 @@ function render() {
         panel.querySelector("[data-phase]").textContent = es
             ? `${names[x]} en horizontal, ${names[y]} en vertical`
             : `${names[x]} horizontal, ${names[y]} vertical`;
-        draw(orbit, columns[x], [columns[y]], true, prepareField(result, x, y));
+        draw(orbit, columns[x], [columns[y]], true, phase.prepare(result, x, y));
     }
 }
 
@@ -239,6 +239,7 @@ function evaluateModel(inspect) {
     const settings = { ...fields(), inspect };
     try {
         const notice = axisNotice(prepareSource(settings).omittedAxes);
+        phase.cancel();
         result = undefined;
         plots.hidden = true;
         information.hidden = true;
@@ -270,7 +271,7 @@ function evaluateModel(inspect) {
                 finish((es ? "El modelo se ha cargado correctamente." : "The model loaded successfully.") + notice);
                 return;
             }
-            result = { model: settings.model, names: data.names, states: data.states,
+            result = { settings, model: settings.model, names: data.names, states: data.states,
                 columns: data.columns, mapCurve: data.mapCurve, phaseField: data.phaseField };
             plots.querySelector("[data-web-start]").value = 0;
             plots.querySelector("[data-web-count]").value = 12;
@@ -305,6 +306,7 @@ form.addEventListener("input", event => {
 
 function discardRun() {
     clearReport(panel);
+    phase.cancel();
     result = undefined;
     plots.hidden = true;
     information.hidden = true;
@@ -372,7 +374,11 @@ if (lesson === "budworm") {
     form.elements.dt.value = "0.0625";
     form.elements.method.value = "rungekutta";
 }
-if (lesson === "wilson-cowan") {
+if (lesson === "wilson-nullclines") {
+    panel.querySelector("[data-field-toggle]").checked = true;
+    panel.querySelector("[data-null-toggle]").checked = true;
+}
+if (lesson === "wilson-cowan" || lesson === "wilson-nullclines") {
     picker.value = "wilson_cowan";
     form.elements.total.value = "200";
     form.elements.dt.value = "0.03125";
@@ -396,6 +402,6 @@ if (lesson === "cobweb") {
 }
 selectModel();
 panel.hidden = false;
-if (firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan"].includes(lesson)) evaluateModel(false);
+if (firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan", "wilson-nullclines"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

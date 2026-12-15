@@ -53,6 +53,8 @@ portrait to check the derivatives. You can also focus the plot and press
 You can also turn on **Show direction field** for the pendulum, rotating
 hoop, radial clock and Wilson–Cowan models. Choose distinct axes.
 A small derivative at one grid point cannot establish stability.
+**Show nullclines** adds the curves where one derivative vanishes.
+Compare two meshes in the [Wilson–Cowan exercise](../learn/neuroscience.md#where-does-each-population-stop-changing).
 
 ## Open your own model
 

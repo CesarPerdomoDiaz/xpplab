@@ -70,13 +70,39 @@
               <button type="button" class="md-button" data-field-key="{{ key }}" aria-label="{{ spanish if es else english }}">{{ icon }}</button>
             {% endfor %}
           </div>
-          <p id="field-guide">{{ 'Toca la gráfica o usa las teclas de flecha para mover el cuadrado. Inicio vuelve al centro. Las flechas muestran la dirección del movimiento y tienen la misma longitud.' if es else 'Tap the plot or use the arrow keys to move the square. Home returns to the center. Equal-length arrows show the direction of motion.' }}</p>
+          <p id="field-guide">{{ 'Toca la gráfica o usa las teclas de flecha para mover el cuadrado. Inicio vuelve al centro.' if es else 'Tap the plot or use the arrow keys to move the square. Home returns to the center.' }}
+            <span data-field-arrow-help>{{ 'Las flechas muestran la dirección del movimiento y tienen la misma longitud.' if es else 'Equal-length arrows show the direction of motion.' }}</span></p>
           <p data-field-scale></p>
           <p data-field-resolution hidden></p>
           <p data-field-range hidden>{{ 'El punto está fuera del intervalo inicial permitido de −10 a 10. Elige otro punto.' if es else 'This point is outside the initial range of −10 to 10. Choose a different point.' }}</p>
           <div class="lab-actions">
             <button type="button" class="md-button" data-field-use>{{ 'Usar como inicio' if es else 'Use as start' }}</button>
             <button type="button" class="md-button" data-field-csv>{{ 'CSV del campo' if es else 'Field CSV' }}</button>
+          </div>
+          <label><input type="checkbox" data-null-toggle aria-controls="nullcline-inspector">
+            {{ 'Mostrar nulclinas' if es else 'Show nullclines' }}</label>
+          <div id="nullcline-inspector" hidden>
+            <div class="null-controls">
+              <label>{{ 'Malla' if es else 'Mesh' }}
+                <select data-null-grid>
+                  <option value="31">31 × 31</option>
+                  <option value="95" selected>95 × 95</option>
+                </select>
+              </label>
+              <label><input type="checkbox" data-null-isolate>{{ 'Ocultar flechas' if es else 'Hide arrows' }}</label>
+            </div>
+            <div aria-live="polite" aria-atomic="true">
+              <p data-null-status></p>
+              <div id="nullcline-readout" data-null-measures hidden>
+                <p data-null-first></p>
+                <p data-null-second></p>
+                <p data-null-caution hidden></p>
+              </div>
+            </div>
+            <p>{{ 'El residuo es el mayor valor absoluto de la derivada indicada en los extremos y el punto medio de cada segmento. Compara las mallas. Pueden faltar tangencias y ramas estrechas. Un cruce aparente no confirma un equilibrio.' if es else 'The residual is the largest absolute value of the indicated derivative at the ends and midpoint of each segment. Compare meshes. Tangencies and narrow branches can be missed. An apparent crossing cannot confirm an equilibrium.' }}</p>
+            <div class="lab-actions">
+              <button type="button" class="md-button" data-null-csv disabled>{{ 'CSV de nulclinas' if es else 'Nullcline CSV' }}</button>
+            </div>
           </div>
         </div>
       </div>

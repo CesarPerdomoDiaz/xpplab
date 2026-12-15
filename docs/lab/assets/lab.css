@@ -124,3 +124,19 @@
   line-height: 1;
 }
 #xpplab-browser .phase-field .lab-actions button { padding: 0.35rem 0.55rem; }
+#xpplab-browser .null-controls {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.6rem;
+}
+#xpplab-browser .null-controls select { width: auto; }
+#xpplab-browser [data-null-measures] {
+  --null-first: #773495;
+  --null-second: #ac3d29;
+}
+[data-md-color-scheme="slate"] #xpplab-browser [data-null-measures] {
+  --null-first: #e5afff;
+  --null-second: #ffb389;
+}
+#xpplab-browser [data-null-first] { border-left: 3px solid var(--null-first); padding-left: 0.5rem; }
+#xpplab-browser [data-null-second] { border-left: 3px solid var(--null-second); padding-left: 0.5rem; }

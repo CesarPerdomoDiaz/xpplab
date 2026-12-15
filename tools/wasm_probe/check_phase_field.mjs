@@ -185,7 +185,7 @@ export async function checkPhaseField(context, url, artifacts, name, downloadTex
             await portrait.screenshot({
                 path: path.join(artifacts, `${name}-field-${es ? "es" : "en"}-${scheme}.png`),
                 // Keep the sticky navigation outside the captured figure.
-                style: ".md-header, .md-tabs { visibility: hidden !important; }",
+                style: ".md-header, .md-tabs, .md-top { visibility: hidden !important; }",
             });
         }
         await setPalette(page, "default");

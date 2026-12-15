@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkNullclines } from "./check_nullclines.mjs";
 import { checkPhaseField } from "./check_phase_field.mjs";
 import { checkSimulationReplay } from "./check_simulation_replay.mjs";
 import { checkAxisImport } from "./check_axis_import.mjs";
@@ -56,12 +57,19 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
+        for (const [kind, test] of [["field", checkPhaseField], ["nullclines", checkNullclines]]) {
+            if (scope && scope !== kind) continue;
+            const analysis = await browser.newContext({ viewport, acceptDownloads: true });
+            analysis.setDefaultTimeout(12000);
+            try {
+                await test(analysis, url, artifacts, name, downloadText, setPalette, axe);
+            } finally { await analysis.close(); }
+        }
+        if (scope === "field" || scope === "nullclines") continue;
         // The paired cobweb lesson compares downloads in two tabs.
         // Give both tabs the same viewport and download settings.
         const context = await browser.newContext({ viewport, acceptDownloads: true });
         context.setDefaultTimeout(12000);
-        if (scope !== "cobweb") await checkPhaseField(context, url, artifacts, name, downloadText, setPalette, axe);
-        if (scope === "field") continue;
         const page = await context.newPage();
         await checkCobweb(page, url, artifacts, name, downloadText);
         if (scope === "cobweb") continue;

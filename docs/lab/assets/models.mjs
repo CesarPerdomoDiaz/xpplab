@@ -88,6 +88,35 @@ export function samplePhaseField(model, columns, rhs) {
     return { coordinates, vectors, threshold: 1e-10 * scale, relativeSpan: excursion / (2 * radius) };
 }
 
+// Inspect signs only. XPPAUT's xppe_nullcline is the sole source of segments.
+// Use its binary32 grid and preserve vertices on zero, since an exact zero
+// may touch more than one edge. Alternating signs admit two possible pairings.
+export function auditNullclineMesh(grid, lo, hi, rhs) {
+    const f = Math.fround;
+    const step = f(f(f(hi) - f(lo)) / grid);
+    const diagnostics = [0, 1].map(() => ({ zeroVertices: 0, alternating: 0 }));
+    let previous;
+    for (let j = 0; j <= grid; ++j) {
+        const y = f(f(hi) - f(j * step));
+        const row = [];
+        for (let i = 0; i <= grid; ++i) {
+            const x = f(f(lo) + f(i * step));
+            const point = rhs(x, y).map(f);
+            if (!point.every(Number.isFinite)) throw Error("Invalid nullcline mesh.");
+            row.push(point);
+            for (let k = 0; k < 2; ++k) {
+                if (point[k] === 0) ++diagnostics[k].zeroVertices;
+                if (!i || !j) continue;
+                const a = Math.sign(previous[i - 1][k]), b = Math.sign(previous[i][k]);
+                const c = Math.sign(point[k]), d = Math.sign(row[i - 1][k]);
+                if (a && a === c && b === d && a === -b) ++diagnostics[k].alternating;
+            }
+        }
+        previous = row;
+    }
+    return diagnostics;
+}
+
 export const MAX_STEPS = 8000;
 export const MAX_SOURCE_BYTES = 16 * 1024;
 export const MAX_STATES = 8;

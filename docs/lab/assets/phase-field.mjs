@@ -1,3 +1,5 @@
+import { bindNullclines } from "./nullclines.mjs";
+
 // Field samples and downloads remain in model order. Only the displayed
 // coordinates and vector components change when the user swaps the axes.
 export function phaseCSV({ phaseField: { coordinates, vectors }, names }) {
@@ -41,6 +43,7 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
     const canvas = panel.querySelector("[data-orbit]");
     const root = panel.querySelector("[data-field]");
     const toggle = root.querySelector("[data-field-toggle]");
+    const nullclines = bindNullclines(root, { es, refresh, download });
     const inspector = root.querySelector("#field-inspector");
     const error = root.querySelector("[data-field-error]");
     const useButton = root.querySelector("[data-field-use]");
@@ -82,11 +85,14 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
     root.querySelector("[data-field-csv]").addEventListener("click", () =>
         download(`${data.model}-field.csv`, phaseCSV(data), "text/csv"));
 
-    return function prepare(result, horizontal, vertical) {
+    function prepare(result, horizontal, vertical) {
         const { phaseField: field } = result;
         root.hidden = !field;
         if (data !== result) {
-            if (data && data.model !== result.model) toggle.checked = false;
+            if (data && data.model !== result.model) {
+                toggle.checked = false;
+                nullclines.reset();
+            }
             data = result;
             if (field && !field.failed) selected = [0, 0].map(() => (field.coordinates.length - 1) / 2);
         }
@@ -99,11 +105,16 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
             (es ? "Elige dos ejes distintos para ver el campo." : "Choose two different axes to view the field.");
         inspector.hidden = root.hidden || !toggle.checked || toggle.disabled;
         canvas.classList.toggle("field-active", !inspector.hidden);
-        canvas.setAttribute("aria-describedby", inspector.hidden ? "lab-phase" : "lab-phase field-guide");
         if (inspector.hidden) {
+            canvas.setAttribute("aria-describedby", "lab-phase");
+            nullclines.cancel();
             canvas.removeAttribute("tabindex");
             return;
         }
+        const curves = nullclines.prepare(result);
+        canvas.setAttribute("aria-describedby", curves ? "lab-phase field-guide nullcline-readout" : "lab-phase field-guide");
+        for (const note of root.querySelectorAll("[data-field-arrow-help], [data-field-scale]"))
+            note.hidden = Boolean(curves?.isolate);
         canvas.tabIndex = 0;
         left = horizontal - 1;
         bottom = vertical - 1;
@@ -132,10 +143,16 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
             background(ctx, px, py, dark) {
                 const spacing = px(coordinates[1]) - px(coordinates[0]);
                 hit = { x0: px(coordinates[0]), y0: py(coordinates[0]), step: spacing };
+                const resolution = root.querySelector("[data-field-resolution]");
+                if (curves?.isolate) {
+                    resolution.hidden = true;
+                    curves.draw(ctx, px, py, left);
+                    return;
+                }
                 let stride = 1;
                 while (stride < last && spacing * stride < 23) stride *= 2;
                 const visible = 1 + last / stride;
-                root.querySelector("[data-field-resolution]").hidden = stride === 1;
+                resolution.hidden = stride === 1;
                 describe("resolution", es ?
                     `Se muestran ${visible} × ${visible} flechas o círculos para evitar solapamientos. Los controles y el CSV incluyen los ${n * n} puntos.` :
                     `Showing ${visible} × ${visible} arrows or circles to avoid crowding. Controls and CSV include all ${n * n} samples.`);
@@ -150,6 +167,7 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
                         d[left], d[bottom], threshold, length);
                 }
                 ctx.restore();
+                curves?.draw(ctx, px, py, left);
             },
             foreground(ctx, px, py, dark) {
                 const [cx, cy] = [px(point[0]), py(point[1])];
@@ -165,5 +183,6 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
                 ctx.restore();
             },
         };
-    };
+    }
+    return { prepare, cancel: nullclines.cancel };
 }

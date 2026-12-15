@@ -17,7 +17,8 @@ impl Fixture {
     fn open(&self) -> LegacyModel {
         LegacyModel::open(
             std::env::var_os("XPPLAB_RUST_WORKER").expect("build the C adapter worker first"),
-            std::env::var_os("XPPLAB_RUST_ENGINE").expect("set the API 30 through 32 C library path"),
+            std::env::var_os("XPPLAB_RUST_ENGINE")
+                .expect("set the API 30 through 32 C library path"),
             self.0.join("decay.ode"),
         )
         .unwrap()

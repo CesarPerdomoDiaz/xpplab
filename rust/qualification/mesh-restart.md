@@ -26,7 +26,7 @@ seed = {"q": 4.5}
 with xpplab.load(source, backend="rust") as model:
     model.set(wind=45)
     first = model.periodic_mesh_branch(
-        "wind", math.tau, .4, 26, at=seed, segments=32, grid=384,
+        "wind", math.tau, .4, 26, at=seed, segments=32, grid=384, tol=1e-12,
     )
 assert first["termination"] == "completed"
 Path("first.json").write_text(json.dumps(first), encoding="utf-8")
@@ -35,11 +35,13 @@ saved = json.loads(Path("first.json").read_text(encoding="utf-8"))
 with xpplab.load(source, backend="rust") as model:
     model.set(wind=45)
     second = model.periodic_mesh_branch(
-        points=47, at=seed, checkpoint=saved["checkpoint"], remesh=64,
+        points=47, at=seed, checkpoint=saved["checkpoint"], remesh=64, turn_tol=1e-6,
     )
 assert second["termination"] == "completed"
 assert second["fold_brackets"] == [[0, 1]]
 print(second["mesh_checks"])
+turn = second["turn_localization"]["turns"][0]
+print(turn["kind"], turn["point"]["parameter"], turn["width"])
 ```
 
 - With no mesh change, the first point repeats the checkpoint. Count
@@ -60,9 +62,9 @@ print(second["mesh_checks"])
   and compares the saved and live reports.
 - For the CLI use `xpplab-rs mesh-branch MODEL --method collocation
   --vary wind --period 6.283185307179586 --ds .4 --steps 26 --segments 32
-  --grid 384 --param wind=45 --initial q=4.5`. Then use
+  --grid 384 --tol 1e-12 --param wind=45 --initial q=4.5`. Then use
   `xpplab-rs mesh-branch MODEL --checkpoint HEX --steps 47 --remesh 64
-  --param wind=45 --initial q=4.5` with the first report's `checkpoint`.
+  --turn-tol 1e-6 --param wind=45 --initial q=4.5` with the first report's `checkpoint`.
   Pass the hexadecimal value as one argument. Use a subprocess argument
   array or the Python API for long records, especially on Windows.
 - Rust callers use `Checkpoint::to_bytes` and
@@ -184,3 +186,57 @@ was about 2.41e-5. A successful termination at a parameter bound alone
 does not establish that all labels were found. The optional diagnostic
 retains these missed labels in its output. C defaults and historical
 references remain unchanged.
+
+## Correcting a parameter reversal
+
+Set `turn_tol` in Python or MCP, `--turn-tol` on the CLI or **Turn bracket
+width** in the browser. The equivalent Rust method is
+`branch.localize_turns(width, cancel)`. The width is the distance between
+the two final points in the arclength metric, which includes the physical
+period, parameter and time-weighted states. It must be at least 16 times
+the Newton tolerance. The result is a geometric extremum on this
+discretization. Establishing a simple fold of continuous periodic orbits
+also requires independent stability and nondegeneracy checks.
+
+The [implementation](../crates/core/src/analysis/periodic/mesh_branch/turns.rs)
+recomputes oriented tangents at each bracket endpoint. It bisects the
+chord, solves the full periodic mesh equations on a plane normal to that
+chord, and retains the side with a parameter tangent sign change. A
+final interpolated tangent zero is corrected on the same kind of plane.
+The branch parameter stays free throughout, following the augmented
+system idea in [Dickson et al.](https://doi.org/10.1137/060654384).
+The tangent residual must be at most 1e-5. A poorly oriented or singular
+system, insufficient progress or a weak slope change leaves the turn
+unresolved. Narrow pairs of turns between sampled points can escape
+detection.
+
+Localization gets its own bounded work allowance. The report's total
+`work_units` includes it, and `turn_localization.work_units` isolates
+this cost. A failed search retains the original points, checkpoint and
+`trace_termination`. Inspect the overall `termination`, `message` and
+`turn_localization.unresolved_bracket` before using any partial results.
+A null localization means the analysis was not requested or the trace
+did not complete.
+
+The same qualification driver checks both prism turns with a bracket
+width of 1e-6 and Newton tolerance of 1e-12. Each row shows the larger
+error over the maximum and minimum. The final column compares all nodes
+of each corrected turn with the DOP853 solution over one period.
+
+| Method | Intervals | Integration steps | Largest wind error | Largest node error |
+| --- | ---: | ---: | ---: | ---: |
+| Multiple shooting | 8 | 128 | 2.69e-5 | 2.67e-6 |
+| Multiple shooting | 8 | 256 | 1.57e-6 | 1.67e-7 |
+| Uniform collocation | 32 | 128 | 7.86e-7 | 1.12e-4 |
+| Uniform collocation | 64 | 128 | 5.01e-8 | 7.03e-6 |
+| Uniform collocation | 128 | 256 | 3.43e-9 | 4.40e-7 |
+| Two seed redistributions | 64 | 128 | 7.99e-6 | 7.29e-6 |
+| Two seed redistributions | 128 | 256 | 5.05e-7 | 4.56e-7 |
+
+This study shows why both errors matter. Uniform collocation at 32
+intervals located the turning winds accurately even with a node mismatch
+above 1e-4. Two redistributions degraded the wind estimate on this
+model. Changing only the Newton tolerance to the default 1e-9 gave
+maximum wind errors of 8.95e-7 and 3.63e-7 on 32 and 64 uniform intervals.
+The bracket width measures localization on a mesh and provides no bound
+on the underlying discretization or algebraic error.

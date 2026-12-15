@@ -1,6 +1,9 @@
 use super::*;
 use crate::analysis::periodic::{
-    mesh_branch::{continue_mesh, Branch, Checkpoint, MeshChange, Method, MAX_CHECKPOINT_BYTES},
+    mesh_branch::{
+        continue_mesh, Branch, Checkpoint, MeshChange, Method, Point, TurnReport,
+        MAX_CHECKPOINT_BYTES,
+    },
     BranchOptions, ShootingOptions,
 };
 
@@ -56,6 +59,39 @@ fn decode(text: &str) -> Result<Vec<u8>, Error> {
         .collect())
 }
 
+fn point(p: &Point) -> String {
+    format!(
+        r#"{{"parameter":{},"period":{},"residual":{},"nodes":{},"parameter_tangent":{}}}"#,
+        p.parameter,
+        p.period,
+        p.residual,
+        matrix(&p.nodes),
+        p.tangent_parameter
+            .map_or_else(|| "null".into(), |x| x.to_string())
+    )
+}
+
+fn turns(report: &TurnReport) -> String {
+    let unresolved = report
+        .unresolved_bracket
+        .map_or_else(|| "null".to_owned(), |[i, j]| format!("[{i},{j}]"));
+    let turns = array(&report.turns, |t| {
+        let [i, j] = t.bracket;
+        format!(
+            r#"{{"bracket":[{i},{j}],"kind":{},"width":{},"endpoint_slopes":{},"bisections":{},"point":{}}}"#,
+            quote(t.kind),
+            t.width,
+            numbers(&t.endpoint_slopes),
+            t.bisections,
+            point(&t.point)
+        )
+    });
+    format!(
+        r#"{{"requested_width":{},"work_units":{},"unresolved_bracket":{unresolved},"turns":{turns}}}"#,
+        report.tolerance, report.work_units
+    )
+}
+
 pub(super) fn compute(
     exp: &mut Experiment,
     a: &Options,
@@ -71,11 +107,11 @@ pub(super) fn compute(
         _ => return Err(Error::new("choose either --remesh or --target-defect")),
     };
     let mut parent = "null".to_owned();
-    let result = if let Some(text) = a.0.get("--checkpoint") {
+    let mut result = if let Some(text) = a.0.get("--checkpoint") {
         if a.0.keys().any(|k| {
             !matches!(
                 *k,
-                "--checkpoint" | "--steps" | "--remesh" | "--target-defect"
+                "--checkpoint" | "--steps" | "--remesh" | "--target-defect" | "--turn-tol"
             )
         }) {
             return Err(Error::new("mesh checkpoint supplies its own method, parameter, grid, tolerance, period and step size"));
@@ -89,6 +125,26 @@ pub(super) fn compute(
         }
         initial(exp, a, cancel)?
     };
+    let trace_termination = quote(result.termination);
+    let mut localization = "null".to_owned();
+    if let Some(value) = a.0.get("--turn-tol") {
+        let tolerance = finite(value)?;
+        if result.termination == "completed" {
+            let report = result.localize_turns(tolerance, cancel)?;
+            result.work_units += report.work_units;
+            localization = turns(&report);
+            if let Some(reason) = report.message {
+                result.termination = if reason.contains("cancelled") {
+                    "cancelled"
+                } else if reason.contains("budget") {
+                    "work_limit"
+                } else {
+                    "turn_unresolved"
+                };
+                result.message = Some(reason);
+            }
+        }
+    }
     let (method, passes) = match result.method {
         Method::Multiple => ("multiple", 0),
         Method::Collocation => ("collocation", 0),
@@ -129,21 +185,11 @@ pub(super) fn compute(
             c.accepted
         )
     });
-    let points = array(&result.points, |p| {
-        format!(
-            r#"{{"parameter":{},"period":{},"residual":{},"nodes":{},"parameter_tangent":{}}}"#,
-            p.parameter,
-            p.period,
-            p.residual,
-            matrix(&p.nodes),
-            p.tangent_parameter
-                .map_or_else(|| "null".into(), |x| x.to_string())
-        )
-    });
+    let points = array(&result.points, point);
     let brackets = array(&result.fold_brackets, |v| format!("[{},{}]", v[0], v[1]));
     let edges = array(&result.normalized_edges, |v| v.to_string());
     let json = format!(
-        r#""method":"mesh_pseudo_arclength","normalized_edges":{edges},"redistributions":{passes},"discretization":{},"parameter":{},"segments":{segments},"grid":{},"tolerance":{},"period_guess":{period},"ds":{ds},"requested_points":{count},"work_units":{},"checkpoint_format":"XPPMSH01-hex","checkpoint":{checkpoint},"checkpoint_index":{index},"restart_sha256":{parent},"anchor_defect_target":{target},"mesh_checks":{checks},"termination":{},"message":{},"fold_brackets":{brackets},"points":{points}"#,
+        r#""method":"mesh_pseudo_arclength","normalized_edges":{edges},"redistributions":{passes},"discretization":{},"parameter":{},"segments":{segments},"grid":{},"tolerance":{},"period_guess":{period},"ds":{ds},"requested_points":{count},"work_units":{},"checkpoint_format":"XPPMSH01-hex","checkpoint":{checkpoint},"checkpoint_index":{index},"restart_sha256":{parent},"anchor_defect_target":{target},"mesh_checks":{checks},"trace_termination":{trace_termination},"turn_localization":{localization},"termination":{},"message":{},"fold_brackets":{brackets},"points":{points}"#,
         quote(method),
         quote(&result.parameter),
         settings.steps,

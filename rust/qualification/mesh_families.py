@@ -140,6 +140,65 @@ def auto_settings(turns):
     return results
 
 
+def check_localization(branch, turns):
+    """Reintegrate a corrected reversal through the original physical model."""
+    assert branch["trace_termination"] == branch["termination"] == "completed"
+    data = branch["turn_localization"]
+    assert data["unresolved_bracket"] is None
+    assert 0 < data["work_units"] < branch["work_units"]
+    assert len(data["turns"]) == len(turns) == 2
+    results = []
+    for i, (found, ref) in enumerate(zip(data["turns"], turns)):
+        assert found["kind"] == ("maximum", "minimum")[i]
+        assert found["bracket"] == branch["fold_brackets"][i]
+        assert found["width"] <= data["requested_width"] == 1e-6
+        assert found["endpoint_slopes"][0] * found["endpoint_slopes"][1] <= 0.
+        point = found["point"]
+        nodes = np.asarray(point["nodes"])
+        times = np.asarray(branch["normalized_edges"]) * point["period"]
+        solved = integrate_prism(point["parameter"], point["period"], nodes[0], times)
+        err = float(np.max(np.abs(solved[:, :2] - np.vstack((nodes, nodes[0])))))
+        assert point["residual"] <= branch["tolerance"]
+        assert abs(point["parameter_tangent"]) < 1e-6
+        assert abs(point["parameter"] - ref["parameter"]) < 4e-5
+        assert abs(point["period"] - ref["period"]) < 2e-5
+        assert abs(solved[-1, 2]) < 1e-5
+        assert err < (2e-4 if branch["segments"] == 32 else 2e-5)
+        results.append(dict(kind=found["kind"], width=found["width"],
+                            period=point["period"], parameter=point["parameter"],
+                            wind_error=abs(point["parameter"] - ref["parameter"]),
+                            node_error=err, log_mu=float(solved[-1, 2]),
+                            residual=point["residual"], parameter_tangent=point["parameter_tangent"]))
+    return results
+
+
+def turn_convergence(cli, turns):
+    """Hold arclength width fixed and test how changing the mesh affects the result."""
+    def trace(method, segments, grid, passes):
+        args = [cli, "mesh-branch", SOURCE, "--method", method, "--segments", str(segments),
+                "--grid", str(grid), "--param", "wind=45", "--initial", "q=4.5", "--period", repr(math.tau),
+                "--vary", "wind", "--ds", ".4", "--steps", "114", "--tol", "1e-12",
+                "--turn-tol", "1e-6", "--redistributions", str(passes)]
+        branch = json.loads(subprocess.check_output(args, timeout=100))
+        found = check_localization(branch, turns)
+        return dict(method=method, segments=segments, grid=grid, redistributions=passes,
+                    tolerance=branch["tolerance"], turns=found,
+                    work_units=branch["work_units"], turn_work_units=branch["turn_localization"]["work_units"])
+
+    cases = [trace("multiple", 8, n, 0) for n in (128, 256)]
+    cases += [trace("collocation", n, max(128, 2*n), 0) for n in (32, 64, 128)]
+    cases += [trace("collocation", n, 2*n, 2) for n in (64, 128)]
+    for coarse, fine in [(0, 1), (2, 3), (3, 4), (5, 6)]:
+        for a, b in zip(cases[coarse]["turns"], cases[fine]["turns"]):
+            assert a["node_error"] > 12 * b["node_error"]
+        # Near neutral cycles the algebraic residual can dominate the wind
+        # error. Compare the larger of the two wind discrepancies at each level.
+        assert max(t["wind_error"] for t in cases[coarse]["turns"]) > (
+            8 * max(t["wind_error"] for t in cases[fine]["turns"]))
+    assert max(t["wind_error"] for t in cases[4]["turns"]) < 1e-8
+    return cases
+
+
 def study(cli, auto_receipt):
     reference = json.loads(auto_receipt.read_text(encoding="utf-8"))
     case = next(row for row in reference["special_points"] if row["name"] == "square_prism")
@@ -147,11 +206,13 @@ def study(cli, auto_receipt):
     assert case["source_sha256"] == digest
     parents = [row["parameter"] for row in case["stock_auto"]]
     result = dict(source_sha256=digest, c_auto_folds=parents, cases=[])
+    turns = [independent_turn(guess, auto) for guess, auto in zip(
+        ([8.15, 54.58, 6.2833], [8.82, 36.8, 6.28335]), case["stock_auto"])]
     for method, segments, passes in [("multiple", 8, 0), ("collocation", 32, 0),
                                      ("collocation", 64, 0), ("collocation", 64, 2)]:
         args = [cli, "mesh-branch", SOURCE, "--method", method, "--segments", str(segments),
                 "--grid", "128", "--param", "wind=45", "--initial", "q=4.5", "--period", repr(math.tau),
-                "--vary", "wind", "--ds", ".4", "--steps", "114"]
+                "--vary", "wind", "--ds", ".4", "--steps", "114", "--turn-tol", "1e-6"]
         if passes:
             args.extend(["--redistributions", str(passes)])
         branch = json.loads(subprocess.check_output(args))
@@ -185,13 +246,13 @@ def study(cli, auto_receipt):
         assert worst < (2e-4 if segments == 32 else 2e-5), (method, segments, worst)
         result["cases"].append(dict(method=method, segments=segments, grid=128, ds=.4, points=len(points),
                                     redistributions=passes, fold_brackets=folds, max_independent_error=worst,
+                                    tolerance=branch["tolerance"], turns=check_localization(branch, turns),
                                     max_nodal_residual=max(p["residual"] for p in points), checks=checks))
     assert result["cases"][1]["max_independent_error"] > 10*result["cases"][2]["max_independent_error"]
-    turns = [independent_turn(guess, auto) for guess, auto in zip(
-        ([8.15, 54.58, 6.2833], [8.82, 36.8, 6.28335]), case["stock_auto"])]
     assert all(v["parameter"] < turns[0]["parameter"] for v in turns[0]["sides"])
     assert all(v["parameter"] > turns[1]["parameter"] for v in turns[1]["sides"])
     result["independent_turns"] = turns
+    result["turn_convergence"] = turn_convergence(cli, turns)
     result["checkpoint_comparison"] = checkpoint_comparison(cli, turns)
     return result
 

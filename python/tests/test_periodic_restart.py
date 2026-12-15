@@ -63,9 +63,25 @@ def test_full_mesh_crosses_process_boundary_and_checks_its_provenance(tmp_path, 
         assert resumed["normalized_edges"] == whole["normalized_edges"]
         assert resumed["fold_brackets"] == [[0, 1]]
         assert resumed["checkpoint"] == whole["checkpoint"]
+        assert resumed["turn_localization"] is None
         assert resumed["restart_sha256"] == hashlib.sha256(bytes.fromhex(saved)).hexdigest()
-        refined = m.periodic_mesh_branch(**opts, target_defect=1e-6)
+        refined = m.periodic_mesh_branch(**opts, target_defect=1e-6, turn_tol=1e-6)
         assert refined["termination"] == "completed"
+        assert refined["trace_termination"] == "completed"
+        localization = refined["turn_localization"]
+        assert localization["unresolved_bracket"] is None
+        assert localization["requested_width"] == 1e-6
+        assert 0 < localization["work_units"] < refined["work_units"]
+        turn, = localization["turns"]
+        assert turn["bracket"] == [0, 1] and turn["kind"] == "minimum"
+        assert turn["width"] <= 1e-6 and turn["bisections"] > 10
+        assert turn["endpoint_slopes"][0] < 0 < turn["endpoint_slopes"][1]
+        assert abs(turn["point"]["parameter"] + .25) < 1e-6
+        assert abs(turn["point"]["period"] - math.tau) < 1e-6
+        assert abs(turn["point"]["parameter_tangent"]) < 1e-6
+        assert len(turn["point"]["nodes"]) == 64
+        with pytest.raises(xs.EngineError, match="turn width"):
+            m.periodic_mesh_branch(**opts, turn_tol=1e-13)
         assert [c["intervals"] for c in refined["mesh_checks"]] == [16, 32, 64]
         assert refined["fold_brackets"] == [[0, 1]]
         assert refined["anchor_defect_target"] == 1e-6

@@ -306,3 +306,46 @@ fn prism_keeps_the_finer_mesh_when_the_trial_coarsening_misses_the_target() {
     assert!(trial.scaled_defect > target);
     compare(&branch, &start.resume(3, &GO).unwrap(), 0);
 }
+
+#[test]
+fn localize_the_parameter_extremum_on_the_full_mesh_and_preserve_the_checkpoint() {
+    let mut exp = experiment(Model::parse(SOURCE).unwrap());
+    for (method, count) in [
+        (Method::Multiple, 8),
+        (Method::Collocation, 32),
+        (Method::Redistributed(2), 64),
+    ] {
+        let mut branch = trace(&mut exp, method, count, 10);
+        let bytes = branch.checkpoint.as_ref().unwrap().to_bytes();
+        let report = branch.localize_turns(1e-6, &GO).unwrap();
+        assert_eq!(report.unresolved_bracket, None, "{:?}", report.message);
+        assert_eq!(report.turns.len(), 1);
+        assert!(report.work_units > 0);
+        let turn = &report.turns[0];
+        assert_eq!(turn.bracket, branch.fold_brackets[0]);
+        assert_eq!(turn.kind, "minimum");
+        assert!(turn.width <= 1e-6 && turn.bisections > 10);
+        assert!(turn.endpoint_slopes[0] < 0. && turn.endpoint_slopes[1] > 0.);
+        let p = &turn.point;
+        assert!(p.residual <= 1e-10 && p.tangent_parameter.unwrap().abs() < 1e-6);
+        assert!((p.parameter + 0.25).abs() < 2e-5 && (p.period - TAU).abs() < 3e-5);
+        for node in &p.nodes {
+            assert!((node[0] * node[0] + node[1] * node[1] - 0.5).abs() < 2e-5);
+        }
+        assert!(branch.localize_turns(1e-12, &GO).is_err());
+        let loose = branch.localize_turns(1., &GO).unwrap();
+        assert_eq!(loose.unresolved_bracket, None);
+        assert!(loose.turns[0].point.tangent_parameter.unwrap().abs() <= 1e-5);
+        let cancelled = branch.localize_turns(1e-6, &AtomicBool::new(true)).unwrap();
+        assert_eq!(cancelled.unresolved_bracket, Some(turn.bracket));
+        assert!(cancelled.message.unwrap().contains("cancelled"));
+        assert!(cancelled.turns.is_empty());
+        branch.fold_brackets[0] = [0, 1];
+        let unsupported = branch.localize_turns(1e-6, &GO).unwrap();
+        assert_eq!(unsupported.unresolved_bracket, Some([0, 1]));
+        assert!(unsupported.turns.is_empty());
+        branch.fold_brackets[0] = [usize::MAX, 0];
+        assert!(branch.localize_turns(1e-6, &GO).is_err());
+        assert_eq!(branch.checkpoint.unwrap().to_bytes(), bytes);
+    }
+}

@@ -141,6 +141,7 @@ const descriptors = {
     end:["Right endpoint","1"],
     method:["Mesh method","collocation"],ds:["Arclength step","0.05"],
     checkpoint:["Full mesh checkpoint (hexadecimal)",""], remesh:["New intervals (optional)",""],
+    "turn-tol":["Turn bracket width (optional)",""],
     "target-defect":["Defect target (optional)",""], redistributions:["Redistribution passes","0"],
     kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
     x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
@@ -158,8 +159,8 @@ const descriptors = {
 };
 const fields = {
     bvp:["end","grid","tol"],
-    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions"],
-    "mesh-restart":["checkpoint","steps","remesh","target-defect"],
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol"],
+    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
@@ -244,6 +245,11 @@ function meshSummary(report) {
     }
     if (report.fold_brackets.length) messages.push("Parameter reversals between points "+
         report.fold_brackets.map(([a,b])=>(a+1)+" and "+(b+1)).join(", ")+".");
+    for (const turn of report.turn_localization?.turns ?? []) {
+        messages.push("Mesh "+turn.kind+" at "+report.parameter+" = "+turn.point.parameter.toPrecision(10)+
+            ", period "+turn.point.period.toPrecision(10)+", bracket width "+turn.width.toExponential(3)+
+            ". Stability has not been evaluated.");
+    }
     if (report.checkpoint) {
         const button=byId("prepare-restart");
         button.textContent="Prepare restart from point "+(report.checkpoint_index+1);

@@ -547,6 +547,18 @@ Use `step_checked` and `horizon_checked` to select paired completed
 integrations before interpreting the corresponding `*_changed` flags.
 A missing comparison is blank in the all-cell CSV.
 
+For each completed trajectory, the JSON and CSV keep a count of the
+samples in the final window, the two timestamps bracketing its left
+edge, and the minimum and maximum of each coordinate. A point may end
+inside the sink box yet fail the dwell test. Reopening checks both
+extrema against the box, along with the times and counts. This check
+covers the stored samples. It cannot exclude an excursion between them.
+
+`study.dwell_evidence` counts completed trajectories over all stages.
+Earlier records without these bounds report `unavailable`. A resume
+preserves each earlier stage. A replay recomputes all recorded stages
+and saves new bounds for the completed trajectories.
+
 | Status | Label | Interpretation |
 |---|---:|---|
 | `consistent` | Positive | Same candidate sink in all three windows |
@@ -584,8 +596,11 @@ Each new file preserves its predecessor. Inspect and compare with
 `read_basins` without executing the model. Resume and replay require
 trusted source. Resuming requires the same effective settings, engine
 binary, API, XPP Lab and NumPy versions. `replay()` repeats the recorded
-search and stages and checks the outcomes exactly. `compare()` counts
-changes to numeric labels only for identical ordered targets.
+search and stages and checks the shared outcomes exactly, including
+dwell bounds when both stages contain them. `compare()` counts changes
+to numeric labels only among `classified_pairs` with consistent
+assignments and identical ordered targets. Use `changed_status` to
+check changes in coverage separately.
 
 The [curved-boundary example](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/curved-basins)
 checks every endpoint and label against the closed form.

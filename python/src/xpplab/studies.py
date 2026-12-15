@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -59,6 +60,9 @@ def grid_measure(run, variable, measure, transient=0.):
         raise ValueError("Invalid grid measure or transient")
     row = sweep_observables(run, [variable], transient=transient)
     if measure == "period":
+        intervals = np.diff(run.t)
+        if not (np.all(intervals > 0) or np.all(intervals < 0)) or not row["period"] > 0:
+            return math.nan
         return row["period"]
     if measure == "peak_to_peak":
         return row[f"{variable}_max"] - row[f"{variable}_min"]
@@ -74,9 +78,11 @@ def _digest(record):
     return hashlib.sha256(payload.encode("ascii")).hexdigest()
 
 
-def _save_grid(path, record):
+def _save_grid(path, record, *, validate=None):
     """Publish a complete checkpoint in one rename, retaining the previous one on error."""
     record["record_sha256"] = _digest(record)
+    if validate is not None:
+        validate(record)
     text = json.dumps(record, allow_nan=False, indent=2) + "\n"
     path = Path(path)
     f = tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8")
@@ -268,7 +274,10 @@ class GridStudy:
         See also:
             [range](../reference/range.md) and [replay][xpplab.studies.GridStudy.replay].
         """
-        if not isinstance(other, GridStudy):
+        _check_grid_views(self)
+        if isinstance(other, GridStudy):
+            _check_grid_views(other)
+        else:
             other = read_grid(other)
         a, b = self.record, other.record
         for key in ("axes", "variable", "measure", "transient"):
@@ -391,6 +400,7 @@ class GridStudy:
         See also:
             [range](../reference/range.md) and [read_grid][xpplab.studies.read_grid].
         """
+        _check_grid_views(self)
         import matplotlib.pyplot as plt
         from matplotlib.patches import Patch
 
@@ -425,7 +435,7 @@ class GridStudy:
 def _unique_fields(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise ValueError("Duplicate field in grid study")
+        raise ValueError("Duplicate field in study archive")
     return obj
 
 
@@ -443,6 +453,8 @@ def _settings_valid(settings):
             return False
     if type(settings["api"]) is not int or settings["api"] <= 0:
         return False
+    if "engine_sha256" in settings and not re.fullmatch(r"[a-f0-9]{64}", settings["engine_sha256"]):
+        return False
     if settings["parameter_set"] is not None and not _name(settings["parameter_set"]):
         return False
     for key in ("parameters", "initial_conditions", "options", "overrides"):
@@ -451,7 +463,60 @@ def _settings_valid(settings):
         for name, value in settings[key].items():
             if not _name(name) or not (_number(value) or key in ("options", "overrides") and _name(value)):
                 return False
+        if len({name.strip().casefold() for name in settings[key]}) != len(settings[key]):
+            return False
     return True
+
+
+def _successful_trial(snapshot, options):
+    """Check a modern one-trajectory run before accepting its measurement.
+
+    The output clock may end on either side of the requested horizon.
+    Early events and retained sections are legitimate outcomes. Require
+    the engine's exact control settings, output type and sample evidence.
+    """
+    if (not isinstance(snapshot, dict) or snapshot.get("status") not in ("completed", "event", "section")
+            or "message" not in snapshot or snapshot["message"] is not None
+            or type(snapshot.get("samples")) is not int or snapshot["samples"] < 1
+            or type(snapshot.get("event")) is not int
+            or bool(snapshot["event"]) != (snapshot["status"] == "event")
+            or type(snapshot.get("nout")) is not int or snapshot["nout"] < 1
+            or type(snapshot.get("poincare_mode")) is not int
+            or snapshot["status"] == "section" and not snapshot["poincare_mode"]
+            or not _name(snapshot.get("method"))
+            or not all(_number(snapshot.get(field)) for field in
+                       ("start_time", "requested_end_time", "solver_time", "last_sample_time", "dt"))
+            or snapshot["dt"] == 0):
+        raise ValueError("Missing or unsuccessful grid trial diagnostics")
+    coordinate = "iteration" if snapshot["method"] == "discrete" else "time"
+    if snapshot.get("output_coordinate") != coordinate or snapshot["poincare_mode"] == 3:
+        raise ValueError("Incompatible grid output coordinate")
+    if (not all(_number(options.get(key)) for key in ("DT", "T0", "TOTAL", "NOUT", "POIMAP"))
+            or snapshot["method"] != options.get("METH")
+            or snapshot["dt"] != options["DT"] or snapshot["nout"] != options["NOUT"]
+            or snapshot["start_time"] != options["T0"]
+            or snapshot["poincare_mode"] != options["POIMAP"]
+            or snapshot["requested_end_time"] != options["T0"] + (
+                -options["TOTAL"] if options["DT"] < 0 else options["TOTAL"])):
+        raise ValueError("Grid options differ from trial diagnostics")
+    if snapshot["status"] == "completed" and not snapshot["poincare_mode"]:
+        # XPPAUT stores timestamps in binary32. A decimal endpoint can
+        # round slightly beyond the solver's binary64 time.
+        with np.errstate(over="ignore"):
+            first, last, solver = [float(np.float32(snapshot[k])) for k in
+                                   ("start_time", "last_sample_time", "solver_time")]
+        if (not all(math.isfinite(x) for x in (first, last, solver))
+                or not (first <= last <= solver if snapshot["dt"] > 0 else first >= last >= solver)):
+            raise ValueError("Grid sample time is outside the integration interval")
+
+
+def _check_grid_views(study):
+    """Detect edited NumPy views before reporting a comparison or rendering."""
+    checked = _checked_grid(study.record, study.path)
+    if (not np.array_equal(study.status, checked.status)
+            or not isinstance(study.values, np.ndarray) or study.values.dtype != checked.values.dtype
+            or not np.array_equal(study.values.view(np.uint64), checked.values.view(np.uint64))):
+        raise ValueError("The grid measurements or statuses were edited after opening the study")
 
 
 def _checked_grid(record, path):
@@ -462,7 +527,8 @@ def _checked_grid(record, path):
         raise ValueError("Grid study model hash mismatch")
     # Canonical serialization also rejects non-finite numbers in legacy snapshots.
     digest = _digest(record)
-    if (("stop" in record or "execution" in record) and "record_sha256" not in record
+    if (("stop" in record or "execution" in record or "engine_sha256" in record.get("settings", {}))
+            and "record_sha256" not in record
             or record.get("record_sha256", digest) != digest):
         raise ValueError("Grid study record hash mismatch")
     x, y = record["axes"]
@@ -486,8 +552,25 @@ def _checked_grid(record, path):
         raise ValueError("Inconsistent grid study")
     if not isinstance(values, list) or any(v is not None and not _number(v) for v in values):
         raise ValueError("Invalid grid values")
-    for snapshot in diagnostics:
-        if snapshot is not None and (
+    # The earlier /1 writer stored no engine digest or execution ledger
+    # and allowed missing snapshots. Do not silently downgrade newer files.
+    modern = "engine_sha256" in record["settings"] or "execution" in record
+    if modern:
+        settings = record["settings"]
+        known = set(settings["parameters"]) | set(settings["initial_conditions"])
+        if (settings["backend"] != "c" or "engine_sha256" not in settings
+                or any(axis["name"] not in known for axis in (x, y))):
+            raise ValueError("Incomplete grid engine or axis settings")
+    for value, snapshot in zip(values, diagnostics):
+        if modern:
+            _successful_trial(snapshot, record["settings"]["options"])
+            # Three upward crossings require at least three disjoint
+            # below-to-above sample pairs, even before a transient cut.
+            if value is not None and (
+                    record["measure"] == "period" and (value <= 0 or snapshot["samples"] < 6)
+                    or record["measure"] == "peak_to_peak" and value < 0):
+                raise ValueError("Grid measurement is inconsistent with its sample evidence")
+        elif snapshot is not None and (
                 not isinstance(snapshot, dict)
                 or snapshot.get("status", "completed") not in ("completed", "event", "section")
                 or snapshot.get("message") is not None

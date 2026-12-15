@@ -996,6 +996,11 @@ class Session:
         if (isinstance(transient, bool) or not isinstance(transient, (int, float))
                 or not math.isfinite(transient) or transient < 0):
             raise ToolError("transient must be a finite, nonnegative elapsed time")
+        if (any(not isinstance(name, str) or not name.strip() or "\x00" in name
+                for name in (parameter, parameter2, variable))
+                or parameter_set is not None and (
+                    not isinstance(parameter_set, str) or not parameter_set.strip() or "\x00" in parameter_set)):
+            raise ToolError("Use nonempty grid names without null bytes")
         if _key(parameter) == _key(parameter2):
             raise ToolError("the two axes must have different names")
 
@@ -1003,17 +1008,36 @@ class Session:
             if not isinstance(values, dict):
                 raise ToolError("values must be a mapping of model inputs")
             values = {_scalar(name): _scalar(value) for name, value in values.items()}
+            seen = set()
             for name, value in values.items():
-                if not isinstance(name, str) or not name.strip():
-                    raise ToolError("values must name model inputs")
-                if isinstance(value, (int, float)) and not math.isfinite(value):
+                if (not isinstance(name, str) or not name.strip() or name.strip() != name
+                        or "\x00" in name or _key(name) in seen):
+                    raise ToolError("values must use distinct model inputs without surrounding spaces")
+                seen.add(_key(name))
+                if isinstance(value, str) and _key(name) in ("METH", "METHOD"):
+                    if not value.strip() or "\x00" in value:
+                        raise ToolError("provide a valid method name")
+                    continue
+                try:
+                    valid = not isinstance(value, bool) and math.isfinite(float(value))
+                except (TypeError, ValueError, OverflowError):
+                    valid = False
+                if not valid:
                     raise ToolError(f"the value of {name} must be finite")
+                if _key(name) in ("NOUT", "MAXSTOR") and (
+                        not float(value).is_integer() or not 1 <= float(value) < 2**31):
+                    raise ToolError(f"{name} must be a positive integer in the supported range")
+            if {"METH", "METHOD"} <= seen:
+                raise ToolError("Use a single method override")
 
         def axis(first, last, count):
             first, last = _scalar(first), _scalar(last)
             if isinstance(first, bool) or isinstance(last, bool):
                 raise ToolError("grid endpoints must be numbers")
-            first, last = float(first), float(last)
+            try:
+                first, last = float(first), float(last)
+            except (TypeError, ValueError, OverflowError):
+                raise ToolError("grid endpoints must be finite numbers") from None
             if not math.isfinite(last - first):
                 raise ToolError("grid endpoints and their difference must be finite")
             return np.linspace(first, last, count)
@@ -1170,6 +1194,7 @@ class Session:
                    source_sha256=record["source_sha256"], record_sha256=record["record_sha256"],
                    shape=list(labels.shape), requested_cells=labels.size, stop=study.stop,
                    complete=study.complete, counts=study.counts, seed=record["recipe"]["seed"],
+                   dwell_evidence=study.dwell_evidence,
                    completed_stages=len(record["stages"]), newton_starts=len(attempts), search_counts=outcomes,
                    targets=targets[:30], targets_truncated=len(targets) > 30,
                    step_pairs=int(study.step_checked.sum()), horizon_pairs=int(study.horizon_checked.sum()),

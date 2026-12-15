@@ -180,6 +180,15 @@ All missing measurements remain NaN in `study.values`. The plot uses
 one tile per grid index with the requested coordinate labels in the
 original order, including for descending axes.
 
+Each new measurement must have a successful trial diagnostic with the
+recorded controls, a valid output coordinate, samples and finite times.
+The final stored time can differ from the requested end. A period needs
+strictly ordered timestamps. Repeated timestamps can arise at large
+origins with small steps because XPPAUT stores times in binary32. Such
+a period is unresolved. A malformed new checkpoint cannot replace an
+earlier valid one. Inspect older files without per-run diagnostics
+cautiously.
+
 ### Pause, recover and verify
 
 To work in batches, set `max_trials`. A callback can record progress or

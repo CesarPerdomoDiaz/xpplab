@@ -38,6 +38,8 @@ def _polynomial(node, names):
 
 def _planar_source(path):
     raw = Path(path).read_bytes()
+    if b"\x00" in raw:
+        raise ValueError("Basin models cannot contain null bytes")
     # The source parser requires UTF-8. Use a one-to-one Latin-1 view for
     # locating fields and keep the original bytes for the C engine.
     source = raw.decode("latin-1").encode("utf-8")
@@ -82,6 +84,7 @@ class BasinGrid:
     parameters: dict
     engine_version: str
     diagnostics: np.ndarray | None = None
+    dwell: np.ndarray | None = None
 
 
 def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refine=False,
@@ -99,7 +102,8 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
     With refine=True, first simulate every other point on odd-sized axes.
     Simulate the remaining points only in cells with disagreeing or unresolved
     corners. Homogeneous-corner interiors remain explicitly unsampled (-1).
-    Set with_diagnostics=True to retain every trial's C integration snapshot.
+    Set with_diagnostics=True to retain every trial's C integration snapshot
+    and the sampled dwell bounds of each completed trajectory.
     """
     source = _planar_source(path)
     names = [name.upper() for name in axes]
@@ -157,6 +161,7 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
         final = np.full((height, width, 2), np.nan)
         failures = []
         snapshots = np.full((height, width), None, dtype=object) if with_diagnostics else None
+        windows = np.full((height, width), None, dtype=object) if with_diagnostics else None
         engine_version = m._engine.version
 
         def sample(row, col):
@@ -187,6 +192,12 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
             if start < 0 or start >= len(run) - 1:
                 status[row, col] = "incomplete_output"
                 return
+            if windows is not None:
+                tail = values[start:]
+                windows[row, col] = dict(
+                    samples=len(tail), first_time=float(run.t[start]), next_time=float(run.t[start + 1]),
+                    minimum=tail.min(axis=0).tolist(), maximum=tail.max(axis=0).tolist(),
+                )
             for label, center in enumerate(centers, 1):
                 if np.all(np.abs(values[start:] - center) <= radii):
                     labels[row, col] = label
@@ -205,7 +216,7 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
                     for y, x in np.argwhere(labels[row:row+3, col:col+3] == -1):
                         sample(row + y, col + x)
     return BasinGrid(names, grid, roots, labels, status, last, final, failures, options, parameters,
-                     engine_version, snapshots)
+                     engine_version, snapshots, windows)
 
 
 @dataclass
@@ -260,6 +271,31 @@ class BasinStudy:
             [read_basins][xpplab.basins.read_basins].
         """
         return self.record["source_latin1"].encode("latin-1")
+
+    @property
+    def dwell_evidence(self):
+        r"""Counts of completed trajectories with and without saved dwell bounds.
+
+        Each completed trajectory in a new stage records the bracket around
+        the start of the dwell interval plus each state's sampled extrema.
+        An older stage can have labels but no bounds for independent checks.
+        Counts include every completed trajectory across all stages.
+
+        Examples:
+            >>> from xpplab.basins import run_basins
+            >>> study = run_basins("x'=-x\ny'=-y\ndone\n", {"x": [0, 1], "y": [0, 1]},
+            ...                    starts=1, radii=[.1, .1], dwell=1, max_stages=1)
+            >>> study.dwell_evidence
+            {'checked': 4, 'unavailable': 0}
+
+        See also:
+            [read_basins][xpplab.basins.read_basins].
+        """
+        counts = {"checked": 0, "unavailable": 0}
+        for stage in self.record["stages"]:
+            key = "checked" if "dwell_evidence" in stage else "unavailable"
+            counts[key] += sum(cell["status"] == "completed" for cell in stage["cells"])
+        return counts
 
     @property
     def stop(self):
@@ -353,8 +389,12 @@ class BasinStudy:
             other: another study or its JSON file.
 
         Returns:
-            A JSON-ready report. Label differences are counted only for
-            identical ordered targets. Inspect coverage alongside agreement.
+            A JSON-ready report. Count label differences among pairs that
+            have consistent assignments to identical ordered targets. Use
+            classified_pairs for the denominator and inspect changed_status
+            separately for changes in coverage. The dwell_evidence entries
+            show where an older archive lacks sampled extrema. Compare those
+            extrema only when both stages retain them.
 
         Raises:
             ValueError: initial state coordinates differ.
@@ -413,6 +453,8 @@ class BasinStudy:
         See also:
             [many](../reference/many.md) and [run_basins][xpplab.basins.run_basins].
         """
+        from ._basin import check_views
+        check_views(self)
         import matplotlib.pyplot as plt
 
         if ax is None:

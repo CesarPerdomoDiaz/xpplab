@@ -11,7 +11,7 @@ from uuid import uuid4
 from .builder import ModelBuilder
 from .model import Model, OPTIONS, SweepError
 from .sensitivity import _parse
-from .studies import (GridProgress, MAX_GRID_RUNS, MAX_GRID_WORKERS, _digest,
+from .studies import (GridProgress, MAX_GRID_RUNS, MAX_GRID_WORKERS, _checked_grid, _digest,
                       _grid_record, _save_grid, _scalar, grid_measure, read_grid)
 
 
@@ -80,7 +80,7 @@ def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials
         state = (len(rows), record["stop"], execution["submitted"])
         if state != published:
             record.update(values=[v for v, _ in rows], diagnostics=[d for _, d in rows])
-            _save_grid(path, record)
+            _save_grid(path, record, validate=lambda r: _checked_grid(r, path))
             published = state
 
     def point(index):
@@ -173,6 +173,8 @@ def _check_source(record):
     """Conservative source eligibility check. This does not sandbox untrusted models."""
     # The source parser requires a valid UTF-8 view. Its field spans index
     # only this view. The C model still receives the original bytes.
+    if "\x00" in record["source_latin1"]:
+        raise ValueError("Grid recovery requires model text without null bytes")
     source = record["source_latin1"].encode("utf-8")
     with ModelBuilder(source) as draft:
         items = draft.items

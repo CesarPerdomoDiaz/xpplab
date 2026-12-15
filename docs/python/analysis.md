@@ -501,6 +501,14 @@ If a check fails, `covariance` and `standard_errors` are `None` and
 `withheld` identifies the blocking checks. With `known_noise=False` the
 entire `uncertainty` field remains `None`.
 
+The [known-force experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/known-force-identification)
+compares 24 paired noise draws on a damped oscillator. Free release alone
+cannot identify mass. A 1.2 mN load restored full local rank, yet the
+median error predicting an independent load was 7.44 mm. At 1.2 N the
+rank stayed the same and that error fell to 0.010 mm. The study also
+checks local covariance against exact derivatives and the observed
+variation across repeated experiments.
+
 ### Fitting with XPPAUT
 
 ```python

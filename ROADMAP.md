@@ -10,7 +10,15 @@ The [development handover](docs/development/handover.md) identifies the
 published release, the qualified development source and its test results.
 The [project vision](docs/vision.md) describes the longer-term goals.
 
-## Development for 0.4.0 and later, 13 December 2026
+## Scientific integration for 0.4.0 and later, 15 December 2026
+
+The [development log and acceptance matrix](docs/development/scientific-integration.md)
+track the next cycle from #357. The first priorities are per-branch
+AUTO diagnostics, interrupted studies, reusable orbit checkpoints and a
+bilingual continuation lab. Each needs an independent numerical check or
+a full interface replay. Preserve the C default and stock XPPAUT results.
+
+## Integration baseline, 13 December 2026
 
 [Integration review #357](https://github.com/CesarPerdomoDiaz/xpplab/pull/357)
 combines #356 and #346. Keep C as the default. The

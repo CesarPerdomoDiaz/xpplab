@@ -85,4 +85,6 @@ jobs:
             build/Testing/Temporary/LastTest.log
             build/parity/parity.json
             build/replay/*.json
+            build/replay/study*/shot.png
+            build/replay/doublezero/shot.png
           if-no-files-found: warn

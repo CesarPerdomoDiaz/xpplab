@@ -6,8 +6,73 @@
 #include <math.h>
 #include <stdio.h>
 
+/* Discrete identities have no numerical order. Use ink as well as color.
+   Repeated colors for more than eight targets never replace the actual ID. */
+static ImU32 sink_color(int label) {
+  static const unsigned colors[] = {
+    0x145884, 0x9b4611, 0x006654, 0x713587, 0x8c2949, 0x4c560b, 0x4e3b24, 0x293d66
+  };
+  return igGetColorU32_Vec4(HEX(colors[(label - 1) % 8]));
+}
+
+static void basin_summary(const StudyView *v) {
+  igText("Equilibrium basins   %d/3 stages", v->stages);
+  igText("%d consistent    %d unresolved (/)", v->counts[CONSISTENT], v->counts[UNRESOLVED]);
+  igText("%d failed (X)   %d incomplete (!)", v->counts[FAILED_TRIAL], v->counts[INCOMPLETE_OUTPUT]);
+  igText("%d unsampled    %d pending", v->counts[UNSAMPLED], v->counts[STUDY_PENDING]);
+  if (!v->targets) {
+    TextWrapped("No sink passed the search. No initial state was assigned.");
+    return;
+  }
+  igText("Changed after halving step: %d", v->changed_step);
+  igText("Changed with more time: %d", v->changed_horizon);
+  igText("Dwell time: %.9g", v->dwell);
+  TextWrapped("A number means the same sink matched in three finite runs. "
+              "This cannot prove eventual attraction.");
+  if (igTreeNode_Str("Candidate sinks")) {
+    if (v->targets > 8) TextWrapped("Colors repeat. Use the sink number.");
+    for (int j = 0; j < v->targets; ++j) {
+      float size = igGetFontSize();
+      ImVec2_c at = igGetCursorScreenPos();
+      ImDrawList_AddRectFilled(igGetWindowDrawList(), at, V2(at.x + size, at.y + size),
+                               sink_color(j + 1), 0, 0);
+      igDummy(V2(size, size));
+      igSameLine(0, -1);
+      igText("%d    %d cells", j + 1, v->target[j].count);
+      igText("(%g, %g)", v->target[j].x, v->target[j].y);
+      igText("Max real part: %.6g", v->target[j].abscissa);
+    }
+    igTreePop();
+  }
+}
+
+static const char *change(int flag) {
+  return flag < 0 ? "unchecked" : flag ? "changed" : "same";
+}
+
+static void basin_detail(const StudyView *v, const StudyCell *cell) {
+  if (cell->label) {
+    int j = cell->label - 1;
+    igText("Sink %d   (%g, %g)", cell->label, v->target[j].x, v->target[j].y);
+  } else {
+    igText("Status: %s", study_state(cell->state));
+  }
+  igText("Step: %s    Horizon: %s", change(cell->step), change(cell->horizon));
+  static const char *names[] = {"Baseline", "Half step", "Longer"};
+  for (int j = 0; j < v->stages; ++j) {
+    char text[190];
+    snprintf(text, sizeof text, "%s: %s", names[j], cell->stage[j]);
+    TextWrapped(text);
+  }
+}
+
 static ImU32 shade(const StudyView *v, int i) {
   switch (v->cell[i].state) {
+  case CONSISTENT: return sink_color(v->cell[i].label);
+  case INCOMPLETE_OUTPUT: return igGetColorU32_Vec4(HEX(0x754153));
+  case NO_TARGETS: return igGetColorU32_Vec4(HEX(0x51596b));
+  case UNSAMPLED: return igGetColorU32_Col(ImGuiCol_FrameBg, 1);
+  case STUDY_PENDING: return igGetColorU32_Col(ImGuiCol_FrameBgHovered, 1);
   case UNRESOLVED: return igGetColorU32_Vec4(HEX(0x9ca5b0));
   case FAILED_TRIAL: return igGetColorU32_Vec4(HEX(0xb23040));
   case UNRUN: return igGetColorU32_Col(ImGuiCol_FrameBg, 1);
@@ -38,6 +103,16 @@ static void map(App *a, StudyView *v) {
     float gap = fminf(dx, dy) > 5 ? 1 : 0;
     ImVec2_c lo = V2(x, y), hi = V2(x + dx - gap, y + dy - gap);
     ImDrawList_AddRectFilled(draw, lo, hi, shade(v, i), 0, 0);
+    if (v->basin && (v->cell[i].label || v->cell[i].state == INCOMPLETE_OUTPUT)) {
+      char mark[16];
+      if (v->cell[i].label)
+        snprintf(mark, sizeof mark, "%d", v->cell[i].label);
+      else
+        snprintf(mark, sizeof mark, "!");
+      ImVec2_c size = igCalcTextSize(mark, NULL, false, -1);
+      if (size.x + 3 < dx && size.y + 2 < dy)
+        ImDrawList_AddText_Vec2(draw, V2(x + (dx-size.x)/2, y + (dy-size.y)/2), white, mark, NULL);
+    }
     if (v->cell[i].state == UNRESOLVED || v->cell[i].state == FAILED_TRIAL) {
       ImU32 line = v->cell[i].state == FAILED_TRIAL ? white : black;
       ImDrawList_AddLine(draw, V2(lo.x, hi.y), V2(hi.x, lo.y), line, 1.5f, 0);
@@ -56,7 +131,9 @@ static void map(App *a, StudyView *v) {
     if (r >= 0 && c >= 0 && r < v->height && c < v->width) {
       int i = r * v->width + c;
       char result[96];
-      if (v->cell[i].state == MEASURED)
+      if (v->cell[i].label)
+        snprintf(result, sizeof result, "Consistent with sink %d", v->cell[i].label);
+      else if (v->cell[i].state == MEASURED)
         snprintf(result, sizeof result, "%s = %.17g", v->measure, v->cell[i].value);
       else
         snprintf(result, sizeof result, "%s", study_state(v->cell[i].state));
@@ -69,25 +146,29 @@ static void map(App *a, StudyView *v) {
 
 void study_controls(App *a) {
   if (a->study_reader) {
-    TextWrapped("Checking the grid archive...");
-    if (Button("Cancel reading")) study_close(a);
+    TextWrapped("Checking the study archive...");
+    if (Button("Cancel reading")) study_cancel(a);
     return;
   }
-  if (Button("Open grid JSON...")) ui_dialog_study(a, false);
+  if (Button("Open study JSON...")) ui_dialog_study(a, false);
   DocButton(a, "study");
   StudyView *v = a->study;
   if (a->study_message[0]) TextWrapped(a->study_message);
   if (!v) {
-    TextWrapped("Inspect a two-axis study saved by run_grid in Python or sweep_grid in MCP. "
+    TextWrapped("Inspect a parameter grid or equilibrium basin study from Python or MCP. "
                 "Opening the file does not run its model or change your current controls.");
     return;
   }
   TextWrapped(v->path);
   igText("Record %.12s   %s", v->fingerprint, v->stop);
-  igText("%s (%s)", v->measure, v->variable);
-  igText("Transient: %.9g elapsed", v->transient);
-  igText("%d measured    %d unresolved (/)", v->counts[MEASURED], v->counts[UNRESOLVED]);
-  igText("%d failed (X)   %d unrun (blank)", v->counts[FAILED_TRIAL], v->counts[UNRUN]);
+  if (v->basin) {
+    basin_summary(v);
+  } else {
+    igText("%s (%s)", v->measure, v->variable);
+    igText("Transient: %.9g elapsed", v->transient);
+    igText("%d measured    %d unresolved (/)", v->counts[MEASURED], v->counts[UNRESOLVED]);
+    igText("%d failed (X)   %d unrun (blank)", v->counts[FAILED_TRIAL], v->counts[UNRUN]);
+  }
   if (v->reason[0]) TextWrapped(v->reason);
   igSeparator();
   igText("Columns: %s     Rows: %s", v->x, v->y);
@@ -112,12 +193,14 @@ void study_controls(App *a) {
   int i = v->selected;
   igText("%s = %.17g", v->x, v->cell[i].x);
   igText("%s = %.17g", v->y, v->cell[i].y);
-  if (v->cell[i].state == MEASURED)
+  if (v->basin)
+    basin_detail(v, &v->cell[i]);
+  else if (v->cell[i].state == MEASURED)
     igText("Measured: %.17g", v->cell[i].value);
   else
     igText("Status: %s", study_state(v->cell[i].state));
   igSeparator();
   if (Button("Export all cells...")) ui_dialog_study(a, true);
   if (igGetContentRegionAvail().x > 14 * igGetFontSize()) igSameLine(0, -1);
-  if (Button("Close grid")) study_close(a);
+  if (Button("Close study")) study_close(a);
 }

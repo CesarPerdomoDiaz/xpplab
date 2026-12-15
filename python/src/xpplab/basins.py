@@ -273,6 +273,26 @@ class BasinStudy:
         return self.record["source_latin1"].encode("latin-1")
 
     @property
+    def fingerprint(self):
+        r"""SHA-256 of the current experiment and every saved result.
+
+        This identifies the record, including partial stages. It does not
+        verify who produced it.
+
+        Examples:
+            >>> from xpplab.basins import run_basins, read_basins
+            >>> b = run_basins("x'=-x\ny'=-y\ndone\n", {"x": [0, 1], "y": [0, 1]},
+            ...                starts=1, radii=[.1, .1], dwell=1, max_stages=1)
+            >>> read_basins(b.path).fingerprint == b.fingerprint
+            True
+
+        See also:
+            [study](../reference/study.md) and [read_basins][xpplab.basins.read_basins].
+        """
+        from .studies import _digest
+        return _digest(self.record)
+
+    @property
     def dwell_evidence(self):
         r"""Counts of completed trajectories with and without saved dwell bounds.
 
@@ -412,14 +432,15 @@ class BasinStudy:
         from ._basin import compare
         return compare(self, other if isinstance(other, BasinStudy) else read_basins(other))
 
-    def to_csv(self, path):
+    def to_csv(self, path=None):
         r"""Export every requested cell, including all unresolved and unsampled ones.
 
         Args:
-            path: a new CSV file. Existing files are protected.
+            path: a new CSV file. Existing files are protected. Omit it
+                to get the same CSV as text, without writing any files.
 
         Returns:
-            The output path.
+            The output path or, with no path, the CSV text.
 
         Examples:
             >>> from xpplab.basins import run_basins
@@ -432,7 +453,7 @@ class BasinStudy:
             [export](../reference/export.md) and [read_basins][xpplab.basins.read_basins].
         """
         from ._basin import export
-        return export(self, Path(path))
+        return export(self, Path(path) if path is not None else None)
 
     def plot(self, ax=None):
         r"""Draw the sampled points in physical coordinates, without interpolation.

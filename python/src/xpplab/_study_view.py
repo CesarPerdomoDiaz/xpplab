@@ -1,10 +1,11 @@
-"""Data-only interchange between a verified grid and the desktop.
+"""Data-only interchange between a verified study and the desktop.
 
 A subprocess handles file parsing so a slow local drive or malformed file
 cannot block an interactive frame. The viewer receives no model source.
 """
 import csv
 import io
+import json
 import re
 import sys
 from pathlib import Path
@@ -45,13 +46,69 @@ def _message(message):
     return " ".join(printable.split())[:300]
 
 
+def _basin_snapshot(study):
+    """Emit bounded display rows, then the original long-form basin CSV."""
+    record = study.record
+    x, y = record["axes"]
+    recipe, stages = record["recipe"], record["stages"]
+    sinks = [row for row in record["search"] if row["status"] == "sink"]
+    evidence = study.dwell_evidence
+    header = ("XPPLAB-BASIN/1", study.fingerprint, study.stop,
+              str(len(x["values"])), str(len(y["values"])), _label(x["name"]), _label(y["name"]),
+              str(len(stages)), str(len(sinks)), format(recipe["dwell"], ".17g"))
+    summary = (f"Radii {recipe['radii'][0]:.9g}, {recipe['radii'][1]:.9g}. "
+               f"Sampled windows checked: {evidence['checked']}. "
+               f"Legacy windows without bounds: {evidence['unavailable']}.")
+    rows = ["\t".join(header), summary]
+    for sink in sinks:
+        values = [*sink["state"], max(pair[0] for pair in sink["eigenvalues"])]
+        rows.append("\t".join(format(v, ".17g") for v in values))
+
+    def flag(checked, changed, i):
+        if not checked.flat[i]:
+            return "-"
+        return "1" if changed.flat[i] else "0"
+
+    def stage_text(stage, i):
+        cell = stage["cells"][i]
+        if cell["status"] != "completed":
+            return cell["status"]
+        label = f"sink {cell['label']}" if cell["label"] else "no match"
+        dwell = cell.get("dwell")
+        window = (f"{dwell['samples']} samples from t={dwell['first_time']:.9g}" if dwell
+                  else "window unavailable")
+        return f"{label} at t={cell['time']:.9g}, {window}"
+
+    for i, status in enumerate(study.status.flat):
+        r, c = divmod(i, len(x["values"]))
+        parts = [format(x["values"][c], ".17g"), format(y["values"][r], ".17g"), status,
+                 str(study.labels.flat[i]) if status == "consistent" else "",
+                 flag(study.step_checked, study.step_changed, i),
+                 flag(study.horizon_checked, study.horizon_changed, i)]
+        parts += [stage_text(stage, i) for stage in stages]
+        rows.append("\t".join(parts + [""] * (3 - len(stages))))
+    return "\n".join(rows) + "\n" + study.to_csv()
+
+
 def snapshot(path):
-    from .studies import read_grid
+    """Read the selected file once. Parse only bounded, validated data."""
+    from . import _basin, studies
 
     path = Path(path)
-    if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
-        raise ValueError("Select an XPP Lab grid JSON file of at most 16 MiB.")
-    study = read_grid(path)
+    limit = 16 * 1024 * 1024
+    if not path.is_file() or path.stat().st_size > limit:
+        raise ValueError("Select an XPP Lab grid or basin JSON file of at most 16 MiB.")
+    with path.open("rb") as stream:
+        raw = stream.read(limit+1)
+    if len(raw) > limit:
+        raise ValueError("The study exceeds 16 MiB.")
+    try:
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=studies._unique_fields)
+        if isinstance(record, dict) and record.get("format") == _basin.FORMAT:
+            return _basin_snapshot(_basin.checked_basin(record, path))
+        study = studies._checked_grid(record, path)
+    except (AttributeError, IndexError, KeyError, TypeError) as error:
+        raise ValueError("Malformed study archive") from error
     height, width = study.values.shape
     header = ("XPPLAB-STUDY/1", study.fingerprint, study.stop,
               str(width), str(height), *_metadata(study))

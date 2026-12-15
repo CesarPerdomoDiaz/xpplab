@@ -1,4 +1,4 @@
-/* Grid archives are validated by the same Python reader used by MCP. Only
+/* Grid and basin archives are validated by the same Python reader used by MCP. Only
    coordinates, result cells and a short diagnostic cross this boundary.
    The desktop never opens a model embedded in an archive. */
 #include "study.h"
@@ -15,11 +15,13 @@ typedef struct StudyReader {
   SDL_Process *worker;
   Uint64 started;
   size_t used;
-  char path[STUDY_PATH], data[65536];
+  /* 400 cells, up to 3 windows and 42 CSV columns per cell. */
+  char path[STUDY_PATH], data[1024 * 1024];
 } StudyReader;
 
 const char *study_state(CellState state) {
-  static const char *names[] = {"measured", "unresolved", "failed", "unrun"};
+  static const char *names[] = {"measured", "unresolved", "failed", "unrun", "consistent",
+                                "incomplete_output", "unsampled", "pending", "no_targets"};
   return state >= 0 && state < STUDY_STATES ? names[state] : "invalid";
 }
 
@@ -40,6 +42,11 @@ static void finish_reader(App *a, bool cancel) {
   }
   free(r);
   a->study_reader = NULL;
+}
+
+void study_cancel(App *a) {
+  finish_reader(a, true);
+  snprintf(a->study_message, sizeof a->study_message, "Reading cancelled.");
 }
 
 void study_close(App *a) {
@@ -73,6 +80,83 @@ static int index_of(const char *s) {
   return end != s && !*end && n > 0 && n <= STUDY_MAX ? (int)n : 0;
 }
 
+static bool pop_line(char **next, char **fields, int count) {
+  char *line = *next, *end = strchr(line, '\n');
+  if (!end) return false;
+  *end = 0;
+  *next = end + 1;
+  return split(line, '\t', fields, count);
+}
+
+static bool nonnegative(const char *text, int *out) {
+  *out = index_of(text);
+  return *out > 0 || !strcmp(text, "0");
+}
+
+static bool comparison(const char *text, int *out) {
+  if (!strcmp(text, "-")) *out = -1;
+  else if (!strcmp(text, "0")) *out = 0;
+  else if (!strcmp(text, "1")) *out = 1;
+  else return false;
+  return true;
+}
+
+static bool copy_csv(StudyView *v, const char *csv) {
+  const char *line = csv;
+  for (int i = 0; i <= v->width * v->height; ++i) {
+    const char *end = strchr(line, '\n');
+    if (!end || end == line) return false;
+    line = end + 1;
+  }
+  if (*line) return false;
+  v->csv = malloc(strlen(csv) + 1);
+  if (!v->csv) return false;
+  strcpy(v->csv, csv);
+  return true;
+}
+
+/* This summary precedes the full CSV. Keep field order independent of the
+   CSV columns so that extra scientific evidence can be appended there. */
+static bool decode_basin(StudyView *v, char **header, char *line) {
+  if (!nonnegative(header[7], &v->stages) || v->stages > 3 ||
+      !nonnegative(header[8], &v->targets) || !number(header[9], &v->dwell) ||
+      !(v->dwell > 0)) return false;
+  for (int i = 0; i < v->targets; ++i) {
+    char *f[3];
+    if (!pop_line(&line, f, 3) || !number(f[0], &v->target[i].x) ||
+        !number(f[1], &v->target[i].y) || !number(f[2], &v->target[i].abscissa) ||
+        !(v->target[i].abscissa < 0)) return false;
+  }
+  for (int i = 0; i < v->width * v->height; ++i) {
+    char *f[9];
+    StudyCell *c = &v->cell[i];
+    if (!pop_line(&line, f, 9) || !number(f[0], &c->x) || !number(f[1], &c->y) ||
+        !comparison(f[4], &c->step) || !comparison(f[5], &c->horizon)) return false;
+    if ((i >= v->width && c->x != v->cell[i % v->width].x) ||
+        (i % v->width && c->y != v->cell[i - 1].y)) return false;
+    int state = 0;
+    while (state < STUDY_STATES && strcmp(study_state((CellState)state), f[2])) state++;
+    if (state == STUDY_STATES || state == UNRUN || state == MEASURED) return false;
+    c->state = (CellState)state;
+    v->counts[state]++;
+    v->changed_step += c->step == 1;
+    v->changed_horizon += c->horizon == 1;
+    c->value = NAN;
+    if (state == CONSISTENT) {
+      c->label = index_of(f[3]);
+      if (!c->label || c->label > v->targets || v->stages != 3 ||
+          c->step != 0 || c->horizon != 0) return false;
+      v->target[c->label - 1].count++;
+    } else if (f[3][0]) return false;
+    for (int j = 0; j < 3; ++j) {
+      const char *detail = f[6 + j];
+      if ((j < v->stages) != (*detail != 0) || strlen(detail) >= sizeof c->stage[j]) return false;
+      strcpy(c->stage[j], detail);
+    }
+  }
+  return !strncmp(line, "start_", 6) && copy_csv(v, line);
+}
+
 static bool decode(StudyView *v, char *data) {
   char *header[10], *reason = strchr(data, '\n');
   if (!reason) return false;
@@ -80,9 +164,11 @@ static bool decode(StudyView *v, char *data) {
   char *csv = strchr(reason, '\n');
   if (!csv) return false;
   *csv++ = 0;
-  if (!split(data, '\t', header, 10) || strcmp(header[0], "XPPLAB-STUDY/1") ||
-      strlen(header[1]) != 64 || strspn(header[1], "0123456789abcdef") != 64 ||
-      !number(header[9], &v->transient)) return false;
+  if (!split(data, '\t', header, 10) || strlen(header[1]) != 64 ||
+      strspn(header[1], "0123456789abcdef") != 64) return false;
+  v->basin = !strcmp(header[0], "XPPLAB-BASIN/1");
+  if (!v->basin && (strcmp(header[0], "XPPLAB-STUDY/1") ||
+      !number(header[9], &v->transient))) return false;
   v->width = index_of(header[3]);
   v->height = index_of(header[4]);
   int count = v->width * v->height;
@@ -95,9 +181,10 @@ static bool decode(StudyView *v, char *data) {
   COPY(stop, header[2]);
   COPY(x, header[5]);
   COPY(y, header[6]);
+  COPY(reason, reason);
+  if (v->basin) return decode_basin(v, header, csv);
   COPY(measure, header[7]);
   COPY(variable, header[8]);
-  COPY(reason, reason);
 #undef COPY
   const char *line = strchr(csv, '\n');
   if (!line || strncmp(csv, "row,column,x(", 13)) return false;
@@ -116,7 +203,7 @@ static bool decode(StudyView *v, char *data) {
         !number(field[2], &v->cell[i].x) || !number(field[3], &v->cell[i].y)) return false;
     int state = 0;
     while (state < STUDY_STATES && strcmp(study_state((CellState)state), field[4])) state++;
-    if (state == STUDY_STATES) return false;
+    if (state > UNRUN) return false;
     v->cell[i].state = (CellState)state;
     v->counts[state]++;
     if (state == MEASURED) {
@@ -128,21 +215,20 @@ static bool decode(StudyView *v, char *data) {
       v->cell[i].value = NAN;
     }
   }
-  if (*line) return false;
-  v->csv = malloc(strlen(csv) + 1);
-  if (!v->csv) return false;
-  strcpy(v->csv, csv);
-  return true;
+  return !*line && copy_csv(v, csv);
 }
 
 /* The path may now point to a later checkpoint. Refuse to export changed
    data during replay, even when Python runs with assertions disabled. */
 static void echo_open(App *a) {
   char quoted[4 * STUDY_PATH + 8];
-  echo_line(a, "from xpplab.studies import read_grid");
-  echo_line(a, "study = read_grid(%s)", echo_str(a->study->path, quoted, sizeof quoted));
+  bool basin = a->study->basin;
+  const char *reader = basin ? "read_basins" : "read_grid";
+  echo_line(a, "from xpplab.%s import %s", basin ? "basins" : "studies", reader);
+  echo_line(a, "study = %s(%s)", reader, echo_str(a->study->path, quoted, sizeof quoted));
   echo_line(a, "if study.fingerprint != \"%s\":", a->study->fingerprint);
-  echo_line(a, "    raise ValueError(\"The grid study changed after it was opened\")");
+  echo_line(a, "    raise ValueError(\"The %s study changed after it was opened\")",
+            basin ? "basin" : "grid");
 }
 
 static bool drain(StudyReader *r) {
@@ -163,25 +249,37 @@ void study_poll(App *a) {
   StudyReader *r = a->study_reader;
   if (!r) return;
   if (SDL_GetTicks() - r->started > 60000 || !drain(r)) {
-    error(a, "The grid reader timed out or exceeded its output limit.");
+    error(a, "The study reader timed out or exceeded its output limit.");
     finish_reader(a, true);
     return;
   }
   int code;
   if (!SDL_WaitProcess(r->worker, false, &code)) return;
   if (!drain(r)) {
-    error(a, "The grid reader returned too much data.");
+    error(a, "The study reader returned too much data.");
   } else if (code != 0) {
-    error(a, r->used ? r->data : "The grid reader exited without a result.");
+    error(a, r->used ? r->data : "The study reader exited without a result.");
   } else {
     StudyView *v = calloc(1, sizeof *v);
     if (v && decode(v, r->data)) {
       memcpy(v->path, r->path, sizeof v->path);
+      if (a->study) free(a->study->csv);
+      free(a->study);
       a->study = v;
       a->study_message[0] = 0;
-      app_log(a, "Study %s: %d measured, %d unresolved, %d failed, %d unrun. %s",
-              v->stop, v->counts[MEASURED], v->counts[UNRESOLVED],
-              v->counts[FAILED_TRIAL], v->counts[UNRUN], v->reason);
+      if (v->basin) {
+        app_log(a, "Basins %s: %d consistent, %d unresolved, %d failed, %d incomplete, "
+                   "%d unsampled, %d pending, %d without targets.",
+                v->stop, v->counts[CONSISTENT], v->counts[UNRESOLVED], v->counts[FAILED_TRIAL],
+                v->counts[INCOMPLETE_OUTPUT], v->counts[UNSAMPLED], v->counts[STUDY_PENDING],
+                v->counts[NO_TARGETS]);
+        app_log(a, "  Changed with step: %d. Changed with horizon: %d. %s",
+                v->changed_step, v->changed_horizon, v->reason);
+      } else {
+        app_log(a, "Study %s: %d measured, %d unresolved, %d failed, %d unrun. %s",
+                v->stop, v->counts[MEASURED], v->counts[UNRESOLVED],
+                v->counts[FAILED_TRIAL], v->counts[UNRUN], v->reason);
+      }
       if (echo_begin(a)) echo_open(a);
       echo_end(a);
     } else {
@@ -195,10 +293,12 @@ void study_poll(App *a) {
 bool study_open(App *a, const char *path, bool wait) {
   char python[1100], absolute[STUDY_PATH * 2 + 2];
   bool launcher;
-  study_close(a);
+  /* Keep the previous verified study on display if the next one fails. */
+  finish_reader(a, true);
+  a->study_message[0] = 0;
   a->show_workspace = a->reveal_study = true;
   if (!path || !*path || strlen(path) >= STUDY_PATH) {
-    error(a, "Choose a grid JSON file with a valid path.");
+    error(a, "Choose a study JSON file with a valid path.");
     return false;
   }
   echo_abs_path(path, absolute, sizeof absolute);
@@ -249,13 +349,17 @@ bool study_open(App *a, const char *path, bool wait) {
       study_poll(a);
       if (a->study_reader) SDL_Delay(5);
     }
-    return a->study != NULL;
+    return a->study != NULL && !a->study_message[0];
   }
   return true;
 }
 
 void study_select(App *a, int row, int column) {
   StudyView *v = a->study;
+  if (a->study_reader) {
+    error(a, "Wait for the study reader or cancel it first.");
+    return;
+  }
   if (!v || row < 1 || column < 1 || row > v->height || column > v->width) {
     error(a, "Choose a valid row and column in an open study, starting at 1.");
     return;
@@ -266,9 +370,23 @@ void study_select(App *a, int row, int column) {
     snprintf(value, sizeof value, " = %.17g", v->cell[i].value);
   app_log(a, "Study [%d,%d] %s=%.17g %s=%.17g %s%s", row, column,
           v->x, v->cell[i].x, v->y, v->cell[i].y, study_state(v->cell[i].state), value);
+  if (v->basin) {
+    StudyCell *c = &v->cell[i];
+    if (c->label)
+      app_log(a, "  Sink %d at (%.17g, %.17g)", c->label, v->target[c->label-1].x,
+              v->target[c->label-1].y);
+    for (int j = 0; j < v->stages; ++j)
+      app_log(a, "  %s: %s", j == 0 ? "Baseline" : j == 1 ? "Half step" : "Longer", c->stage[j]);
+  }
   if (echo_begin(a)) {
     echo_line(a, "cell = (%d, %d)", row - 1, column - 1);
-    echo_line(a, "print(study.status[cell], study.values[cell])");
+    if (v->basin) {
+      echo_line(a, "print(study.status[cell], study.labels[cell])");
+      echo_line(a, "for stage in study.record['stages']:");
+      echo_line(a, "    print(stage['name'], stage['cells'][%d])", i);
+    } else {
+      echo_line(a, "print(study.status[cell], study.values[cell])");
+    }
   }
   echo_end(a);
   a->study_message[0] = 0;
@@ -276,8 +394,12 @@ void study_select(App *a, int row, int column) {
 
 void study_export(App *a, const char *path) {
   StudyView *v = a->study;
+  if (a->study_reader) {
+    error(a, "Wait for the study reader or cancel it first.");
+    return;
+  }
   if (!v || !path || !*path || strlen(path) >= STUDY_PATH) {
-    error(a, "Open a grid study and enter a new CSV path.");
+    error(a, "Open a study and enter a new CSV path.");
     return;
   }
   char absolute[STUDY_PATH * 2 + 2], quoted[4 * STUDY_PATH + 8];

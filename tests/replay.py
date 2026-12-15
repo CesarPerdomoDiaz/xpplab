@@ -56,6 +56,9 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("study_basins", "examples/classics/oscillator.ode", [
+        "study open {out}/two sinks.json", "study cell 5 1", "study cell 5 9",
+        "study export {out}/basin-cells.csv"]),
     ("study", "examples/classics/oscillator.ode", [
         "study open {out}/two axes.json", "study cell 2 1",
         "study export {out}/study-cells.csv"]),
@@ -464,7 +467,7 @@ def cells_equal(x, y):
 
 def compare(app_csv, py_csv):
     """None if the files hold the same numbers, else what differs."""
-    if py_csv.suffix in (".mat", ".ode") or py_csv.name == "study-cells.csv":
+    if py_csv.suffix in (".mat", ".ode") or py_csv.name in ("study-cells.csv", "basin-cells.csv"):
         if not py_csv.exists():
             return "%s: the script did not write it" % py_csv.name
         if py_csv.read_bytes() != app_csv.read_bytes():
@@ -556,6 +559,9 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     if name == "study":
         from study_check import check_table, fixture
         fixture(d / "two axes.json")
+    if name == "study_basins":
+        from study_check import basin_fixture, check_basins
+        basin_fixture(d / "two sinks.json", engine_of(app))
     if model.startswith("learn:"):
         # a model of a Learn page, taken from the page itself
         _, page, ode = model.split(":")
@@ -582,7 +588,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     problems = []
     try:
         env = dict(os.environ, XPPLAB_DOCUMENTS=str(d))
-        if name == "study":
+        if name in ("study", "study_basins"):
             env["XPPLAB_PYTHON"] = sys.executable
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            errors="replace", env=env)
@@ -600,6 +606,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             check_table(d / "study-cells.csv")
         except (AssertionError, OSError, ValueError) as error:
             problems.append(f"unexpected grid export: {error}")
+    if name == "study_basins":
+        if "140 consistent, 13 unresolved" not in text or "Study [5,9] X=0 Y=0 unresolved" not in text:
+            problems.append("the finite-time basin study must keep its unresolved cells")
+        try:
+            check_basins(d / "basin-cells.csv")
+        except (AssertionError, KeyError, OSError, ValueError) as error:
+            problems.append(f"unexpected basin export: {error}")
     # These automatic previews reach BOUND before the requested integration.
     # Match the triggering action too. The explicit runs, the BVP and all
     # exported values below must still succeed and replay bit for bit.

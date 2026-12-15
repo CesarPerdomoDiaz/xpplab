@@ -30,6 +30,49 @@ def fixture(path, message="test stop"):
                 "X", "period", .125, [0., None, math.pi], [{}] * 3, failure)
 
 
+def basin_fixture(path, engine, *, stages=None):
+    """Use actual native runs, including cells whose dwell test depends on time."""
+    before = os.environ.get("XPPLAB_ENGINE")
+    if engine:
+        os.environ["XPPLAB_ENGINE"] = str(engine)
+    sys.path.insert(0, str(SOURCE))
+    try:
+        from xpplab.basins import run_basins
+        with tempfile.TemporaryDirectory() as work:
+            result = run_basins(
+                ROOT / "examples/studies/curved-basins/curved.ode",
+                {"x": [i / 8 for i in range(-8, 9)], "y": [i / 4 for i in range(-4, 5)]},
+                guesses=[{"x": -1, "y": 0}, {"x": 1, "y": 0}],
+                radii=[.02, .02], dwell=1, max_stages=stages, workdir=work)
+            path.write_bytes(result.path.read_bytes())
+            return result.to_csv().encode("utf-8")
+    finally:
+        sys.path.pop(0)
+        if before is None:
+            os.environ.pop("XPPLAB_ENGINE", None)
+        else:
+            os.environ["XPPLAB_ENGINE"] = before
+
+
+def check_basins(path):
+    with path.open(newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == 153
+    assert sum(r["status"] == "consistent" for r in rows) == 140
+    assert sum(r["status"] == "unresolved" for r in rows) == 13
+    assert sum(r["horizon_changed"] == "1" for r in rows) == 8
+    for row in rows:
+        u = float(row["start_X"]) - float(row["start_Y"])**2
+        if row["status"] == "consistent":
+            assert u != 0 and row["label"] == ("1" if u < 0 else "2")
+        else:
+            assert row["label"] == "0"
+        assert row["step_changed"] == "0"
+        for stage in ("baseline", "half_step", "longer"):
+            assert row[f"{stage}_dwell_samples"] == "17"
+    assert rows[4*17 + 8]["status"] == "unresolved"
+
+
 def check_table(path):
     with path.open(newline="", encoding="utf-8") as file:
         header, *rows = csv.reader(file)
@@ -85,7 +128,30 @@ def main(batch):
         record["values"][0] = 100
         path.write_text(json.dumps(record), encoding="utf-8")
         assert "hash mismatch" in run(*command, ok=False)
-    print("study: all statuses, exact coordinates, byte-identical replay and changed-file refusals")
+        # A failed open must retain the previous verified object. Direct
+        # replay should preserve every dwell window and use only read_basins.
+        bad = root / "bad.json"
+        bad.write_bytes(path.read_bytes())
+        expected = basin_fixture(path, env["XPPLAB_ENGINE"])
+        output = run(*command, "--keep-going", "-c", f"study open {bad}",
+                     "-c", "study cell 5 1", "-c", "study cell 5 9",
+                     "-c", f"study export {out}", "--script", str(script), ok=False)
+        assert "hash mismatch" in output and "140 consistent, 13 unresolved" in output, output
+        assert "Study [5,9] X=0 Y=0 unresolved" in output, output
+        assert "Baseline: sink 1 at t=5, 17 samples from t=4" in output
+        assert "Longer: no match at t=10, 17 samples from t=9" in output
+        assert out.read_bytes() == expected
+        check_basins(out)
+        out.unlink()
+        run(sys.executable, "-O", str(script))
+        assert out.read_bytes() == expected
+        out.unlink()
+        basin_fixture(path, env["XPPLAB_ENGINE"], stages=1)
+        assert "basin study changed" in run(sys.executable, "-O", str(script), ok=False)
+        assert not out.exists()
+        output = run(*command, "-c", "study cell 5 1")
+        assert "153 pending" in output and "Study [5,1] X=-1 Y=0 pending" in output
+    print("study: grids and basins, exact coordinates, byte-identical replay and changed-file refusals")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -571,10 +572,15 @@ def _assessment(record, shape):
 def read(path):
     try:
         record = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
-        shape = _validate(record)
-        return BasinStudy(path, record, *_assessment(record, shape))
+        return checked_basin(record, path)
     except (AttributeError, IndexError, KeyError, TypeError, OverflowError, RecursionError) as error:
         raise ValueError("Malformed basin study") from error
+
+
+def checked_basin(record, path):
+    """Validate a parsed archive using the same rules in both readers."""
+    shape = _validate(record)
+    return BasinStudy(path, record, *_assessment(record, shape))
 
 
 def check_views(study):
@@ -629,7 +635,7 @@ def export(study, path):
     check_views(study)
     a, b = study.record["axes"]
     x, y = a["values"], b["values"]
-    with path.open("x", encoding="utf-8", newline="") as stream:
+    with io.StringIO(newline="") as stream:
         writer = csv.writer(stream)
         header = [f"start_{a['name']}", f"start_{b['name']}", "label", "status", "step_changed", "horizon_changed"]
         for stage in STAGES:
@@ -659,4 +665,9 @@ def export(study, path):
                                    *window["minimum"], *window["maximum"]))
             values.extend([None] * (len(header) - len(values)))
             writer.writerow(values)
+        text = stream.getvalue()
+    if path is None:
+        return text
+    with path.open("x", encoding="utf-8", newline="") as output:
+        output.write(text)
     return path

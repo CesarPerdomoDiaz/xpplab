@@ -258,7 +258,7 @@ void ui_dialog_export_csv(App *a) {
 }
 
 void ui_dialog_study(App *a, bool save) {
-  static const SDL_DialogFileFilter grids[] = {{"Grid study", "json"}, {"All files", "*"}};
+  static const SDL_DialogFileFilter grids[] = {{"Grid or basin study", "json"}, {"All files", "*"}};
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   if (save)
     SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_STUDY_EXPORT,

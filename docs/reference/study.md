@@ -2,6 +2,7 @@
 
 Inspect a saved two-axis experiment in **Workspace > Studies**. The map
 and CSV preserve every requested cell, including those with no measurement.
+Open either parameter grids or finite-time equilibrium basin studies.
 
 ## Syntax
 
@@ -14,10 +15,11 @@ study close
 
 ## Description
 
-Select **Open grid JSON...** to read an archive from Python or MCP. The
+Select **Open study JSON...** to read an archive from Python or MCP. The
 desktop checks the file in a separate Python process. Opening a grid leaves
 the current model, its parameters and its trajectory alone. The reader
 does not run the saved model. Choose **Cancel reading** to stop the reader.
+A cancelled read or invalid file leaves the previous study available.
 
 ## Examples
 
@@ -52,7 +54,7 @@ the selection. The Python indices start at zero.
 ## Settings
 
 Choose an interpreter with NumPy using [python use](python.md).
-The viewer accepts grid archives up to 16 MiB and 400 cells. Use the
+The viewer accepts grid or basin archives up to 16 MiB and 400 cells. Use the
 row and column controls for keyboard selection, including on narrow
 screens. Choose a new CSV filename for each export.
 
@@ -69,12 +71,43 @@ The colours cover the finite measurements from low to high.
 | Cross | The trial failed. Read the stored error before retrying. |
 | Blank | No result was accepted for this trial. |
 
+### Equilibrium basins
+
+A number identifies the same candidate sink in all three runs. Open
+**Candidate sinks** for its location and the largest real part of its
+eigenvalues. The numbers distinguish targets even when colours repeat.
+The map shows the initial state at each sampled index. The first row
+is at the top even when the second coordinate increases down the screen.
+
+Select a cell to compare its baseline run with a run at half the time
+step and then a longer run at that smaller step. The details show how
+many samples were checked in the final dwell interval. For old records
+without sampled bounds the window is marked unavailable. An unchecked
+comparison and an unchanged assignment are different results.
+
+- **Unresolved** covers disagreements and completed trajectories without
+  a common positive label. Increasing the final time can change a result.
+- **Incomplete** means that the necessary output did not reach the
+  requested endpoint. A failed trial retains its separate status.
+- **Unsampled** indicates a cell omitted by adaptive sampling.
+  **Pending** indicates a missing stage in an interrupted study.
+- **No targets** means that no candidate passed the sink tests. A search
+  over finitely many starting guesses can miss a stable equilibrium.
+
+The [curved basin example](https://github.com/CesarPerdomoDiaz/xpplab/tree/codex/xpp-scientific-integration/examples/studies/curved-basins)
+has a known boundary. At the origin, the trajectory stays at a saddle.
+This cell remains unresolved even though its integrations all finish.
+No finite set of saved samples proves attraction.
+
 ## More about
 
-The CSV has one row per requested cell, with one-based indices, both
+The grid CSV has one row per requested cell, with one-based indices, both
 coordinates, status, value and elapsed transient. The headers name the
 axes, measure and variable. A missing measurement has an empty value field.
-Keep the JSON for the source, settings, per-run diagnostics and recovery.
+The basin CSV also retains stage labels, times, states, changes and
+available dwell evidence. A positive sink label is meaningful only in
+the context of that study's candidate list. Keep the JSON for the
+source, targets, settings, per-run diagnostics and recovery.
 
 ## Tips
 
@@ -85,8 +118,7 @@ prefix with `study.resume()` in Python.
 
 ## Algorithms
 
-The viewer uses [read_grid](../python/reference.md) to validate the
-record and its measured prefix. The archive fingerprint is a SHA-256
+The viewer shares validation with [read_grid and read_basins](../python/reference.md). The archive fingerprint is a SHA-256
 digest of its canonical JSON, excluding the digest field itself.
 This detects changes between viewing and replay. It cannot authenticate
 who created an archive. Legacy records can lack a stored record digest.

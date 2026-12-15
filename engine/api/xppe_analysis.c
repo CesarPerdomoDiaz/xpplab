@@ -98,7 +98,7 @@ int xppe_manifold_count(void) { return xppe_loaded() ? ShootIndex : 0; }
 int xppe_manifold(int k, int *type) {
   double x[MAXODE], olddt = DELTA_T;
   int rc;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (k < 0 || k >= ShootIndex) {
     xppe_set_error("no such manifold branch; find a saddle first", NULL);
     return XPPE_ERR_RANGE;

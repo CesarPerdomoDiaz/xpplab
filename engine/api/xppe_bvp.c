@@ -34,7 +34,7 @@ int xppe_bvp_count(void) { return xppe_loaded() ? BVP_N : 0; }
 int xppe_bvp(int max_iterations, double tolerance, double epsilon) {
   double ystart[MAXODE], yend[MAXODE], original[MAXODE], oldtrans = TRANS;
   int rc, iret = 0, usable = 0, interrupted = 0;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (BVP_N <= 0) {
     xppe_set_error("the model has no boundary conditions (bndry "
                    "statements)", NULL);

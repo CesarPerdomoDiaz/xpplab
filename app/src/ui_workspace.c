@@ -232,8 +232,12 @@ static void numerics_tab(App *a) {
   HelpMarker("rungekutta: fixed-step RK4, a good default.\n"
              "5dp / 83dp: adaptive Dormand-Prince, accurate.\n"
              "stiff / cvode / 2rb: for stiff systems.\n"
+             "ymp: position/velocity pairs with position-only forces.\n"
              "discrete: the equations are a map x(n+1) = f(x(n)).\n"
              "See Help > Numerical methods.");
+  if (a->meth == 14)
+    TextWrapped("Use q'=v, v'=F(q) in consecutive pairs. The symplectic method "
+                "assumes unit mass and a force from a potential.");
   option_double(a, "Rel. tolerance", "TOL", a->tol,
                 "Relative error tolerance of adaptive methods (TOL).");
   option_double(a, "Abs. tolerance", "ATOL", a->atol,

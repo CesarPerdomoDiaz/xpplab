@@ -163,10 +163,8 @@ def prepare(out):
 METHODS = ["rungekutta", "discrete", "euler", "modeuler", "adams", "gear",
            "volterra", "backeuler", "qualrk", "stiff", "cvode", "5dp", "83dp",
            "2rb", "ymp"]
-# Rows lecar.ode gives (total=30, dt=0.05) where not 601, as XPPAUT gives
-# them: discrete is a map (one row per step, dt=1); ymp is symplectic and
-# leaves this dissipative model, so XPPAUT stops at its bound.
-MIN_ROWS = {"discrete": 25, "ymp": 150}
+# A discrete map has one row per step with dt=1.
+MIN_ROWS = {"discrete": 25}
 
 
 def app_examples(app):
@@ -242,10 +240,15 @@ def cases(fx, shipped):
         add("methods_%d" % (i // 28 + 1), "integrators: " + ", ".join(names),
             "lecar.ode", part,
             files={"meth_%s.csv" % n: csv_rows(MIN_ROWS.get(n, 500)) for n in names})
-    add("methods_ymp", "symplectic integrator reaches BOUND on Morris-Lecar",
-        "lecar.ode", ["set meth=ymp", "set dt=0.05", "run", "export {out}/meth_ymp.csv"],
-        expect=[r"error: Integration incomplete .*out of bounds"], allow_errors=True,
-        files={"meth_ymp.csv": csv_rows(MIN_ROWS["ymp"])})
+    # The original BOUND case is still covered exactly in symplectic_check.py.
+    add("methods_ymp", "refuse the wrong drift on Morris-Lecar and recover",
+        "lecar.ode", ["set meth=ymp", "set dt=0.05", "run", "set meth=rungekutta",
+                      "run", "export {out}/recovered.csv"],
+        expect=[r"error: ymp ignores the supplied position derivative"], allow_errors=True,
+        files={"recovered.csv": csv_rows(601, 30)})
+    add("methods_ymp_pairs", "symplectic integration of two position and velocity pairs",
+        "henhei.ode", ["run", "export {out}/meth_ymp.csv"],
+        files={"meth_ymp.csv": csv_rows(1201)})
 
     # Phase plane, equilibria, figures
     add("phase", "nullclines, direction field, equilibrium, figure export",

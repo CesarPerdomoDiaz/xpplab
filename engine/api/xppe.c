@@ -607,7 +607,7 @@ int xppe_run(void) {
   extern int NKernel;
   int rc, old_suppress;
   run_diagnostics[0] = 0;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
   const int cvode_mode = CvodeLegacyTolerances;
   const int history = DELAY > 0 || NKernel > 0 || method == 6;
@@ -829,7 +829,7 @@ int xppe_ensemble(int trials) {
   char item[64], v[32];
   double cur = 0;
   int rc, old_suppress, j, i;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (trials < 2) {
     xppe_set_error("an ensemble needs at least 2 runs", NULL);
     return XPPE_ERR_RANGE;

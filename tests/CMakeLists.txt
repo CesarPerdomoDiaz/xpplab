@@ -19,6 +19,9 @@ if(Python3_FOUND)
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/golden.py check
             --exe $<TARGET_FILE:xppaut-headless>)
   set_tests_properties(golden_examples PROPERTIES TIMEOUT 1800)
+  add_test(NAME symplectic_headless
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/symplectic_check.py
+            $<TARGET_FILE:xppaut-headless>)
   add_test(NAME gillespie_headless
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py
             $<TARGET_FILE:xppaut-headless>)

@@ -77,14 +77,36 @@ async function checkRestarts(page, run) {
     assert.ok(turn.kind==="minimum" && turn.width<=1e-6);
     assert.ok(Math.abs(turn.point.parameter+.25)<2e-5);
     assert.match(await page.locator("#measurement").textContent(),/Mesh minimum/);
+    await page.locator("#source").fill("par mu=0\ng=.3*(1-x*x-y*y)\nw=1+mu*x\nx'=g*x-w*y\ny'=g*y+w*x\ninit x=1,y=0\ndone");
+    for (const [k,v] of Object.entries({steps:"8",grid:"256",tol:"1e-11",ds:".25","guard-defect":"1e-4"}))
+        await page.locator("#science-"+k).fill(v);
+    const stopped=await run(undefined,"defect_limit");
+    assert.equal(stopped.science.checkpoint_index,2);
+    assert.equal(stopped.science.defect_guard.checks.at(-1).accepted,false);
+    assert.equal(stopped.science.defect_guard.suggested_intervals,64);
+    assert.equal(stopped.science.turn_localization,null);
+    assert.match(await page.locator("#measurement").textContent(),/rejected candidate is excluded/);
+    await page.getByRole("button",{name:"Prepare restart from point 3"}).click();
+    assert.equal(await page.locator("#science-remesh").inputValue(),"64");
+    assert.equal(Number(await page.locator("#science-guard-defect").inputValue()),1e-4);
+    const resumed=await run();
+    assert.ok(resumed.science.defect_guard.checks.every(c=>c.accepted));
+    assert.equal(resumed.science.segments,64);
+    assert.ok(resumed.science.points[1].parameter>resumed.science.points[0].parameter);
+    await page.locator("#science-guard-defect").fill("1e-20");
+    const refused=await run(undefined,"defect_limit");
+    assert.equal(refused.science.points.length,0);
+    assert.equal(refused.science.checkpoint,null);
+    assert.ok(await page.locator("#prepare-restart").isHidden());
     await page.locator("#example").selectOption("logistic");
     await page.locator("#example").selectOption("cycle");
     return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals,
-            minimum:turn.point.parameter};
+            minimum:turn.point.parameter,guardedPrefix:stopped.science.points.length,
+            recoveredIntervals:resumed.science.segments};
 }
 
 export async function checkCycleV(page) {
-    const run = async analysis => {
+    const run = async (analysis,termination="completed") => {
         if (analysis) await page.locator("#analysis").selectOption(analysis);
         await page.locator("#run").click();
         await page.waitForFunction(()=>!document.querySelector("#run").disabled);
@@ -94,7 +116,7 @@ export async function checkCycleV(page) {
         assert.match(report.science.source_sha256,/^[a-f0-9]{64}$/);
         assert.equal(report.science.source_sha256,report.diagnostics.source_sha256);
         assert.equal(report.effectiveMethod,report.science.method);
-        assert.equal(report.science.termination,"completed");
+        assert.equal(report.science.termination,termination);
         return report;
     };
     await page.locator("#example").selectOption("cycle");

@@ -24,10 +24,15 @@ Loading the file only fills the checkpoint field. The next run validates
 it against the model, resources, parameters and evaluator.
 
 Leave both mesh fields blank for a replay of the saved point and a new
-segment. For collocation, try **New intervals** of 32 or a **Defect
-target** of 1e-6. Check the change in period and parameter before
-combining segments. The resolution check applies at the corrected first
-point only. A segment includes that point and allows up to twelve points.
+segment. For collocation, try **New intervals** of 32 or an **Anchor
+defect target** of 1e-6. Check the change in period and parameter before
+combining segments. The anchor target applies at the corrected first
+point only. **Segment defect limit** checks every traced point and stops
+before accepting a candidate above the limit. **Prepare restart** retains
+this limit and suggests a finer mesh when one fits. Review the suggestion
+and run to correct the last accepted point. If even the first candidate
+fails, keep the input checkpoint. It remains usable for a new attempt.
+A segment includes its initial point and allows up to twelve points.
 Use at most 64 intervals and a compatible grid of at most 1,024 steps.
 The [restart guide](../qualification/mesh-restart.md) explains the
 diagnostics, refusal conditions and independent checks.

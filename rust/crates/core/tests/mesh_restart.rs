@@ -6,7 +6,8 @@ use std::{
 use xpplab_core::{
     analysis::periodic::{
         mesh_branch::{
-            continue_mesh, Branch, Checkpoint, MeshChange, Method, MAX_CHECKPOINT_BYTES,
+            continue_mesh, Branch, Checkpoint, MeshChange, Method, TraceOptions,
+            MAX_CHECKPOINT_BYTES,
         },
         BranchOptions, ShootingOptions,
     },
@@ -89,6 +90,12 @@ fn binary_restarts_reproduce_the_nodes_and_border_on_both_sides_of_the_turn() {
             );
             assert_eq!(fresh.parameter_values(), [-0.2]);
             if method == Method::Multiple {
+                assert!(whole
+                    .checkpoint
+                    .as_ref()
+                    .unwrap()
+                    .resume_guarded(2, MeshChange::Keep, 1e-4, &GO)
+                    .is_err());
                 assert!(Checkpoint::resume_from_bytes(
                     &fresh,
                     &bytes,
@@ -175,6 +182,112 @@ fn changing_mesh_preserves_orientation_and_resolves_the_analytic_turn() {
     }
 }
 
+#[test]
+fn segment_guard_preserves_a_valid_prefix_at_the_grid_limit_and_guides_recovery() {
+    // At r=1, theta' = 1 + a cos(theta). Starting at a=0, changes in
+    // angular speed gradually make a fixed uniform mesh less accurate.
+    let model = Model::parse(
+        "par a=0\ng=.3*(1-x*x-y*y)\nw=1+a*x\nx'=g*x-w*y\ny'=g*y+w*x\ninit x=1,y=0\ndone\n",
+    )
+    .unwrap();
+    let mut exp = Experiment::new(Arc::new(model));
+    for (steps, suggestion) in [(64, None), (96, Some(48)), (256, Some(64))] {
+        let options = BranchOptions {
+            points: 12,
+            ds: 0.25,
+            shooting: ShootingOptions {
+                steps,
+                tolerance: 1e-11,
+                ..Default::default()
+            },
+        };
+        let trace = |exp: &mut Experiment, options, guard_defect| {
+            continue_mesh(
+                exp,
+                "a",
+                TAU,
+                Method::Collocation,
+                32,
+                TraceOptions {
+                    options,
+                    guard_defect,
+                },
+                &GO,
+            )
+            .unwrap()
+        };
+        let limited = trace(&mut exp, options, Some(1e-4));
+        let n = limited.points.len();
+        assert_eq!(limited.termination, "defect_limit", "{:?}", limited.message);
+        assert!(n > 1 && n < options.points);
+        assert_eq!(limited.checkpoint_index, Some(n - 1));
+        let guard = limited.defect_guard.as_ref().unwrap();
+        assert_eq!(guard.checks.len(), n + 1);
+        assert!(guard.checks[..n].iter().all(|c| c.accepted
+            && c.scaled_defect <= guard.target
+            && c.scaled_integrated_defect <= guard.target));
+        let last = guard.checks[n];
+        assert!(
+            !last.accepted && last.scaled_defect.max(last.scaled_integrated_defect) > guard.target
+        );
+        assert_eq!(guard.suggested_intervals, suggestion);
+        let clean = trace(
+            &mut exp,
+            BranchOptions {
+                points: n,
+                ..options
+            },
+            None,
+        );
+        assert!(limited.work_units > clean.work_units);
+        compare(&clean, &limited, 0);
+        let saved = limited.checkpoint.as_ref().unwrap();
+        let refused = saved
+            .resume_guarded(2, MeshChange::Keep, 1e-20, &GO)
+            .unwrap();
+        assert!(refused.points.is_empty() && refused.checkpoint.is_none());
+        assert_eq!(refused.termination, "defect_limit");
+        for bad in [0., -1., f64::NAN, f64::INFINITY] {
+            assert!(saved.resume_guarded(1, MeshChange::Keep, bad, &GO).is_err());
+        }
+        let bytes = saved.to_bytes();
+        let repeated = Checkpoint::resume_from_bytes_with_guard(
+            &exp,
+            &bytes,
+            2,
+            MeshChange::Keep,
+            Some(1e-4),
+            &GO,
+        )
+        .unwrap();
+        assert_eq!(repeated.termination, "defect_limit");
+        assert_eq!(repeated.points.len(), 1);
+        assert_eq!(repeated.checkpoint.unwrap().to_bytes(), bytes);
+        let Some(m) = suggestion else {
+            assert!(limited.message.unwrap().contains("no finer mesh"));
+            let ok = saved.resume(2, &GO).unwrap();
+            assert_eq!(ok.points[1].parameter, last.parameter);
+            continue;
+        };
+        let finer = saved
+            .resume_guarded(2, MeshChange::Intervals(m), 1e-4, &GO)
+            .unwrap();
+        assert_eq!(finer.termination, "completed", "{:?}", finer.message);
+        assert_eq!(finer.normalized_edges.len(), m + 1);
+        assert!(finer.points[1].parameter > finer.points[0].parameter);
+        let renewed = Checkpoint::resume_from_bytes_with_guard(
+            &exp,
+            &bytes,
+            2,
+            MeshChange::Intervals(m),
+            Some(1e-4),
+            &GO,
+        )
+        .unwrap();
+        compare(&finer, &renewed, 0);
+    }
+}
+
 fn rejected(exp: &Experiment, bytes: &[u8]) -> String {
     Checkpoint::resume_from_bytes(exp, bytes, 1, MeshChange::Keep, &GO)
         .err()
@@ -235,6 +348,19 @@ fn reject_corruption_inconsistent_experiments_and_rechecksummed_invalid_solution
         record.extend_from_slice(source_fingerprint(&record).as_bytes());
         let message = rejected(&exp, &record);
         assert!(message.contains(diagnostic), "word {i}: {message}");
+        if i == 10 {
+            let err = Checkpoint::resume_from_bytes_with_guard(
+                &exp,
+                &record,
+                1,
+                MeshChange::Keep,
+                Some(1e-20),
+                &GO,
+            )
+            .err()
+            .unwrap();
+            assert!(err.to_string().contains("tangent"));
+        }
     }
     for n in [end - 1, end + 1] {
         let mut payload = bytes[..n].to_vec();

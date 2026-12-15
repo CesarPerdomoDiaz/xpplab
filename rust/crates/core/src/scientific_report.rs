@@ -141,6 +141,7 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--checkpoint",
             "--remesh",
             "--target-defect",
+            "--guard-defect",
             "--turn-tol",
             "--redistributions",
             "--method",

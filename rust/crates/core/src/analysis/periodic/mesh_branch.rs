@@ -13,7 +13,7 @@ mod checkpoint;
 mod remesh;
 mod turns;
 pub use checkpoint::MAX_CHECKPOINT_BYTES;
-pub use remesh::{MeshChange, MeshCheck};
+pub use remesh::{DefectGuard, MeshChange, MeshCheck};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -27,6 +27,22 @@ pub enum Method {
     /// Equidistribute on the corrected seed, then keep the normalized
     /// boundaries fixed until an explicit mesh change at restart.
     Redistributed(usize),
+}
+
+/// Per-call tracing controls. The optional defect screen also checks the
+/// corrected seed. Repeat the guard on restart if the limit still applies.
+pub struct TraceOptions {
+    pub options: BranchOptions,
+    pub guard_defect: Option<f64>,
+}
+
+impl From<BranchOptions> for TraceOptions {
+    fn from(options: BranchOptions) -> Self {
+        Self {
+            options,
+            guard_defect: None,
+        }
+    }
 }
 pub struct Point {
     pub nodes: Vec<Vec<f64>>,
@@ -66,6 +82,8 @@ pub struct Branch {
     pub checkpoint_index: Option<usize>,
     /// Resolution checks at a requested mesh change, in trial order.
     pub mesh_checks: Vec<MeshCheck>,
+    /// Resolution checks for this segment, including a rejected final trial.
+    pub defect_guard: Option<DefectGuard>,
     /// Model instructions charged to seed, validation, adaptation and tracing.
     pub work_units: u64,
     pub points: Vec<Point>,
@@ -73,6 +91,20 @@ pub struct Branch {
     pub termination: &'static str,
     pub message: Option<String>,
 }
+
+impl Branch {
+    fn stop(&mut self, err: Error, failure: &'static str) {
+        self.termination = if err.message.contains("cancelled") {
+            "cancelled"
+        } else if err.message.contains("budget") {
+            "work_limit"
+        } else {
+            failure
+        };
+        self.message = Some(err.to_string());
+    }
+}
+
 struct Family<'a, M> {
     parameter: &'a str,
     phase: Phase,
@@ -276,6 +308,7 @@ impl<M: MeshEquations> Family<'_, M> {
         &self,
         e: &mut Experiment,
         start: &Checkpoint,
+        guard_defect: Option<f64>,
         work: &mut Work<'_>,
     ) -> Result<Branch, Error> {
         let mut z = start.coordinates.clone();
@@ -294,6 +327,9 @@ impl<M: MeshEquations> Family<'_, M> {
             checkpoint: None,
             checkpoint_index: None,
             mesh_checks: vec![],
+            defect_guard: guard_defect
+                .map(|target| DefectGuard::new(start, target))
+                .transpose()?,
             work_units: 0,
             points: vec![],
             fold_brackets: vec![],
@@ -308,19 +344,32 @@ impl<M: MeshEquations> Family<'_, M> {
             let (residual, rows) = match self.checked(e, &z, work) {
                 Ok(pair) => pair,
                 Err(err) if !result.points.is_empty() => {
-                    result.termination = if err.message.contains("cancelled") {
-                        "cancelled"
-                    } else if err.message.contains("budget") {
-                        "work_limit"
-                    } else {
-                        "correction_failure"
-                    };
-                    result.message = Some(err.to_string());
+                    result.stop(err, "correction_failure");
                     break;
                 }
                 Err(err) => return Err(err),
             };
             let index = result.points.len();
+            if let Some(guard) = &mut result.defect_guard {
+                match guard.screen(start, e, &z, work) {
+                    Ok(None) => {}
+                    Ok(Some(reason)) => {
+                        // Even a refused anchor must not mask a forged slope.
+                        if index == 0 && start.tangent_parameter.is_some() {
+                            let tangent = self.tangent(e, &z, &direction, rows, work)?;
+                            start.check_orientation(tangent[pcol])?;
+                        }
+                        result.termination = "defect_limit";
+                        result.message = Some(reason);
+                        break;
+                    }
+                    Err(err) if index > 0 => {
+                        result.stop(err, "resolution_failure");
+                        break;
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
             result.points.push(Point {
                 nodes: z[..pcol - 1].chunks_exact(n).map(|v| v.to_vec()).collect(),
                 period: z[pcol - 1],
@@ -395,14 +444,7 @@ impl<M: MeshEquations> Family<'_, M> {
                         // Never expose an unverified restart as a corrected point.
                         return Err(err);
                     }
-                    result.termination = if err.message.contains("cancelled") {
-                        "cancelled"
-                    } else if err.message.contains("budget") {
-                        "work_limit"
-                    } else {
-                        "correction_failure"
-                    };
-                    result.message = Some(err.to_string());
+                    result.stop(err, "correction_failure");
                     break;
                 }
             }
@@ -418,9 +460,13 @@ pub fn continue_mesh(
     period: f64,
     method: Method,
     segments: usize,
-    options: BranchOptions,
+    options: impl Into<TraceOptions>,
     cancel: &AtomicBool,
 ) -> Result<Branch, Error> {
+    let TraceOptions {
+        options,
+        guard_defect,
+    } = options.into();
     let seed = exp.initial_values().to_vec();
     let method = match method {
         Method::Redistributed(0) => Method::Collocation,
@@ -498,7 +544,7 @@ pub fn continue_mesh(
         length: options.ds.abs(),
         tangent_parameter: None,
     };
-    let mut branch = start.run(options.points, &mut work)?;
+    let mut branch = start.run(options.points, guard_defect, &mut work)?;
     branch.work_units += orbit.work_units;
     Ok(branch)
 }
@@ -518,13 +564,26 @@ impl Checkpoint {
         change: MeshChange,
         cancel: &AtomicBool,
     ) -> Result<Branch, Error> {
-        self.restart(points, change, &mut Work::new(cancel))
+        self.restart(points, change, None, &mut Work::new(cancel))
+    }
+
+    /// Stop before the first under-resolved point, preserving the last
+    /// accepted checkpoint. The limit applies only to the current segment.
+    pub fn resume_guarded(
+        &self,
+        points: usize,
+        change: MeshChange,
+        guard_defect: f64,
+        cancel: &AtomicBool,
+    ) -> Result<Branch, Error> {
+        self.restart(points, change, Some(guard_defect), &mut Work::new(cancel))
     }
 
     fn restart(
         &self,
         points: usize,
         change: MeshChange,
+        guard_defect: Option<f64>,
         work: &mut Work<'_>,
     ) -> Result<Branch, Error> {
         if !(1..=128).contains(&points) {
@@ -534,10 +593,10 @@ impl Checkpoint {
         }
         work.check()?;
         if matches!(change, MeshChange::Keep) {
-            return self.run(points, work);
+            return self.run(points, guard_defect, work);
         }
         let (anchor, checks) = self.remesh(change, work)?;
-        let mut result = anchor.run(points, work)?;
+        let mut result = anchor.run(points, guard_defect, work)?;
         result.mesh_checks = checks;
         Ok(result)
     }
@@ -573,7 +632,12 @@ impl Checkpoint {
         }
     }
 
-    fn run(&self, points: usize, work: &mut Work<'_>) -> Result<Branch, Error> {
+    fn run(
+        &self,
+        points: usize,
+        guard_defect: Option<f64>,
+        work: &mut Work<'_>,
+    ) -> Result<Branch, Error> {
         let mut exp = self.experiment.clone();
         match self.method {
             Method::Multiple => self
@@ -583,9 +647,10 @@ impl Checkpoint {
                     },
                     points,
                 )
-                .trace(&mut exp, self, work),
+                .trace(&mut exp, self, guard_defect, work),
             Method::Collocation | Method::Redistributed(_) => {
-                self.family(Lobatto, points).trace(&mut exp, self, work)
+                self.family(Lobatto, points)
+                    .trace(&mut exp, self, guard_defect, work)
             }
         }
     }

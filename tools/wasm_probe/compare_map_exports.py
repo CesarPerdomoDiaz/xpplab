@@ -14,6 +14,18 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     for browser in ("chrome", "firefox"):
+        with xpplab.load(xpplab.example("classics/wilson_cowan")) as rate:
+            for suffix, drive in (("", .08), ("-rest", -.08)):
+                samples = np.loadtxt(args.artifacts / f"{browser}-wilson-cowan{suffix}.csv",
+                                     delimiter=",", skiprows=1)
+                assert samples.shape == (6401, 3)
+                native = rate.run(drive=drive, total=200, dt=.03125)
+                np.testing.assert_array_equal(samples[:, 0], native.t)
+                for col, state in enumerate(("U", "V"), 1):
+                    # The browser inlines the native file's smooth response.
+                    # Bound discrepancies at the trajectory table's float precision.
+                    np.testing.assert_allclose(samples[:, col], native[state], rtol=0, atol=6e-8)
+                print(f"{browser} Wilson-Cowan drive {drive} matched 6401 native samples")
         # Compare the time scale as well as the limits. A rescaled field
         # could pass the endpoint checks while distorting the entire transient.
         with xpplab.load(xpplab.example("classics/budworm")) as scalar:

@@ -22,6 +22,7 @@ const modelNames = {
     harmonic: "Oscilador armónico", logistic: "Crecimiento logístico",
     pendulum: "Péndulo no lineal", henon: "Mapa de Hénon", logistic_map: "Mapa logístico",
     clock: "Oscilador radial", lorenz: "Atractor de Lorenz",
+    wilson_cowan: "Ritmos poblacionales de Wilson y Cowan",
     hoop: "Cuenta en un aro giratorio",
     budworm: "Plaga forestal (tres condiciones iniciales independientes)",
 };
@@ -332,6 +333,12 @@ if (lesson === "budworm") {
     form.elements.dt.value = "0.0625";
     form.elements.method.value = "rungekutta";
 }
+if (lesson === "wilson-cowan") {
+    picker.value = "wilson_cowan";
+    form.elements.total.value = "200";
+    form.elements.dt.value = "0.03125";
+    form.elements.method.value = "rungekutta";
+}
 if (lesson === "lorenz") {
     picker.value = "lorenz";
     form.elements.total.value = "40";
@@ -350,6 +357,6 @@ if (lesson === "cobweb") {
 }
 selectModel();
 panel.hidden = false;
-if (firstModelLesson || ["cobweb", "lorenz", "budworm", "hoop"].includes(lesson)) evaluateModel(false);
+if (firstModelLesson || ["cobweb", "lorenz", "budworm", "hoop", "wilson-cowan"].includes(lesson)) evaluateModel(false);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

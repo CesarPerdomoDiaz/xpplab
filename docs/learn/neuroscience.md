@@ -417,6 +417,40 @@ for eps in (0.08, 0.04, 0.02, 0.01):
        $1 - (v^*)^2 - \varepsilon b$ is still negative at the knee, where $(v^*)^2 = 1$,
        and reaches zero only when $(v^*)^2$ has dropped to $1 - \varepsilon b$.
 
+## Extension · When two populations generate a rhythm
+
+A rhythm can emerge from feedback between two populations. In this
+[Wilson–Cowan type model](https://pmc.ncbi.nlm.nih.gov/articles/PMC6682846/),
+the dimensionless rates $u$ and $v$ describe excitatory and inhibitory
+activity. Increasing $u$ excites both groups. As $v$ catches up it suppresses
+both, allowing the cycle to start again. The coefficients below were chosen
+for a calculation you can check by hand.
+
+1. [Run the population model](../lab/index.md?lesson=wilson-cowan).
+   Keep `bias` at zero. At `drive = 0.08`, export the CSV and inspect the
+   last 50 time units. The excitatory rate swings between about 0.148 and 0.459.
+   Measure the time between two successive **upward** crossings of
+   $u=0.25$. You should find about 7.41 time units.
+2. Change `drive` to `-0.08` and run again. The oscillations fade.
+   The final point is near $(0.22137,0.21694)$. For a step check, set
+   the final time to 100. Compare the endpoints at that time for
+   steps 0.03125 and 0.015625. Both runs fit within the 8,000-step limit. A decaying spiral
+   can look periodic if you stop early.
+3. Predict the period at onset. Each rate relaxes toward a sigmoid
+   $S(z)=1/(1+3e^{-z})$ of its weighted inputs. At zero drive and bias,
+   both inputs vanish at $u=v=1/4$. The slope $S'(0)=3/16$ gives the
+   Jacobian rows $(5/4,-3/2)$ and $(3/2,-5/4)$. Its trace is zero and
+   its determinant is $11/16$. The small-amplitude period is therefore
+   $8\pi/\sqrt{11}$, about 7.58. Why is your measured period different?
+   The measurement is on a finite oscillation away from the Hopf point.
+
+[Download the model](../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" }
+or [reproduce the figure in a notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }.
+In the desktop app, start the steady branch at `drive = -0.08` and follow
+increasing drive in [AUTO](../manual/auto.md). Compare the first HB label
+with your prediction. The downloaded model uses a finer recording grid
+and a shorter time interval than the browser experiment.
+
 ## Where to go next
 
 - [Why does a neuron fire?](../manual/neuron-tutorial.md) does the same

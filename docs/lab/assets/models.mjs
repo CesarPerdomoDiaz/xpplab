@@ -32,6 +32,15 @@ export const MODELS = {
         title: "Radial clock", states: { X: 0.5, Y: 0 }, parameters: { rate: [1, 0.1, 5] },
         equations: ["x'=rate*x*(1-x^2-y^2)-y", "y'=rate*y*(1-x^2-y^2)+x"],
     },
+    wilson_cowan: {
+        title: "Wilson-Cowan population rhythms", states: { U: 0.27, V: 0.25 },
+        parameters: { drive: [0.08, -1, 1], bias: [0, -1, 1] },
+        // Inline the sigmoid so the downloaded model also fits the local file profile.
+        equations: [
+            "u'=-u+(.5+.5*tanh((12*(u-.25)-8*(v-.25)+drive-1.0986122886681098)/2))",
+            "v'=-v+(.5+.5*tanh((8*(u-.25)-(4/3)*(v-.25)+bias-1.0986122886681098)/2))",
+        ],
+    },
     lorenz: {
         title: "Lorenz attractor", states: { X: 1, Y: 1, Z: 1 },
         parameters: { s: [10, 1, 20], r: [28, 0, 40], b: [8 / 3, 0.1, 5] },

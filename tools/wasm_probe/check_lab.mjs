@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { checkSimulationReplay } from "./check_simulation_replay.mjs";
+import { checkWilsonCowan } from "./check_wilson_cowan.mjs";
 import { checkFirstModel } from "./check_first_model.mjs";
 import { checkGeneLesson } from "./check_gene_lab.mjs";
 import { checkStationary } from "./check_stationary.mjs";
@@ -54,6 +55,7 @@ for (const [name, engine, options, viewport] of [
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
         await checkSimulationReplay(page, url, name, downloadText);
+        await checkWilsonCowan(page, url, artifacts, name, downloadText);
         for (const [prefix, samples] of [["", "samples"], ["../learn/es/laboratorio/", "muestras"]]) {
             await page.goto(new URL(prefix + "?lesson=hoop", url).href);
             const hoop = page.locator("#xpplab-browser");

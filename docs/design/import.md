@@ -56,6 +56,24 @@ otherwise. Keep the amount as the integrated state and export concentration
 as a separate column where needed. Test-suite settings can request either
 quantity independently of how that identifier appears in formulas.
 
+### Numerical range and initial values
+
+The converter rejects a nonzero number or initial product that becomes
+zero in binary64, and any initial concentration outside the binary64
+range. For example, a concentration of `1e-200` in a volume of `1e-150`
+would initialize the integrated amount to zero. Import stops before
+writing a file. An actual zero, including exact cancellation in a
+supported initial assignment, is allowed.
+
+The C solver holds binary64 state and exports binary32 samples. An amount
+of `1e-100` survives in the state and in the generated source, while the
+initial trajectory sample rounds to zero. In that case the Python C
+backend emits a `RuntimeWarning` and the generated file identifies the
+affected quantities. Check the original units and rescale the model
+consistently before interpreting those columns. This check covers the
+initial amounts, concentrations, compartment sizes and global parameters.
+It cannot predict the later trajectory or remove ordinary rounding error.
+
 Supported initial assignments are evaluated once, at import time,
 in binary64 by traversing the validated polynomial MathML in operand order. Dependencies
 can refer to the initial value of another supported global parameter. Parameter
@@ -104,10 +122,12 @@ conformance requires successful conversion and comparison with the
 suite's reference outputs.
 
 ```sh
-git clone --depth 1 --single-branch --branch release --filter=blob:none \
-    --sparse https://github.com/sbmlteam/sbml-test-suite.git build/sbml-test-suite
-git -C build/sbml-test-suite rev-parse HEAD
+git init build/sbml-test-suite
+git -C build/sbml-test-suite remote add origin https://github.com/sbmlteam/sbml-test-suite.git
 git -C build/sbml-test-suite sparse-checkout set cases/semantic
+git -C build/sbml-test-suite fetch --depth=1 --filter=blob:none origin cf38585fac5de8e0e90112febb62851ee2181816
+git -C build/sbml-test-suite checkout --detach FETCH_HEAD
+git -C build/sbml-test-suite rev-parse HEAD
 python tools/sbml_scope.py build/sbml-test-suite/cases/semantic build/sbml-scope.json
 ```
 
@@ -160,9 +180,18 @@ by amount and another by concentration.
 ```sh
 python -m pip install ".[sbml]"
 xpplab-import model.xml --out model.ode
-PYTHONPATH=python/src python tools/sbml_conformance.py \
+PYTHONPATH=python/src python tools/sbml_conformance.py --check-pinned \
     build/sbml-test-suite/cases/semantic build/sbml-conformance.json
 ```
+
+The pinned check requires 292 passes, 1,400 documented refusals and
+131 missing variants. It compares all 292 qualifying XML and generated
+ODE SHA-256 values with the archived
+`rust/qualification/cycle-iv-imports.json`. A changed model cannot
+compensate for a missing one by keeping the same total count. The numeric
+comparison rejects nonfinite reference values, invalid tolerances and
+duplicate or missing output times. For local subsets, omit
+`--check-pinned` and report the subset separately.
 
 Use a development build containing the importer for these commands. From
 Python, `xs.import_model("model.xml", out="model.ode")` opens the generated
@@ -170,10 +199,14 @@ file. For MCP, install `xpplab[mcp,sbml]` and pass the local path to
 `import_sbml`. The returned `.ode` path works in the desktop Editor and in
 the other MCP model tools. An existing output file is preserved.
 
+### NeuroML point-cell comparison
+
 Run `python tools/compare_neuroml_iaf.py JAR --report reference.json`
-with the JAR from jNeuroML 0.14.0. The comparison verifies its SHA-256,
-then runs the original LEMS cell definitions, a constant input and a spike
-event recorder. Every case covers 100 ms and all 10,001 XPPAUT output times.
+with the JAR from jNeuroML 0.14.0. The comparison verifies its SHA-256
+and checks all 22 accepted unit symbols and conversion factors against
+`NeuroMLCoreDimensions.xml` in that JAR. The 21 cases cover 27 runs,
+including six step refinements. Each run uses the original LEMS cell
+definitions, a constant input and a spike event recorder. Every case covers 100 ms and all 10,001 XPPAUT output times.
 Spike counts must agree exactly. Times are compared within 0.02 ms, and
 continuous states are compared outside ±0.02 ms of the reference resets.
 The finest jLEMS step used here is 0.0001 ms. The CI artifact records the
@@ -186,6 +219,8 @@ step, spike times, errors, sample counts and reference digest for every case.
 | `iafRefCell` | Subthreshold, repetitive with a 5 ms hold, a 120 ms hold extending beyond the simulation (0, 4, 1) | 0.00086 mV and 0.0090 ms |
 | `izhikevich2007Cell`, regular-spiking profile | Equilibrium, hyperpolarization, single spike and four spikes (0, 0, 1, 4) | 0.0556 mV, 0.0058 pA and 0.0094 ms |
 | `izhikevich2007Cell`, one-compartment intrinsically bursting profile | Constant currents of 0, 300, 350 and 550 pA (0, 0, 1 and 3 spikes in 100 ms) | 0.1053 mV, 0.0042 pA and 0.0072 ms |
+| Regular-spiking profile at stronger currents | 225 pA and 250 pA from two starting voltages (4, 5, 5) | 0.0369 mV, 0.0042 pA and 0.0088 ms |
+| Equivalent units | Refractory cell with V, F and pS, regular-spiking cell with V, nF, S/V, reciprocal seconds, µS and nA (4, 4) | 0.0556 mV, 0.0058 pA and 0.0090 ms |
 
 Repetitive spiking and the three-spike burst run at two reference resolutions. Halving the jLEMS
 step from 0.0004 to 0.0002 ms reduced the largest Izhikevich voltage error
@@ -349,6 +384,14 @@ threshold event resets voltage and counts spikes. The NeuroML component
 definition determines the refractory hold or the recovery-current jump.
 [NeuroML cell definitions](https://docs.neuroml.org/Userdocs/Schemas/Cells.html)
 and [pinned 2.3.1 schema](https://github.com/NeuroML/NeuroML2/blob/a5f5dadccd23606e683eaa0dd58dd2c3b2a7ed58/Schemas/NeuroML2/NeuroML_v2.3.1.xsd).
+
+Write voltages in `V` or `mV` and capacitances in `F`, `uF`, `nF` or
+`pF`. The reference library rejects `uV` and `mF`. To preserve the
+physical values, convert `-65000uV` to `-65mV` and `2e-7mF` to
+`200pF`. When expressing the latter in farads, use `2e-10 F` with a
+space so jLEMS reads the unit. The converter rejects a nonzero input
+that becomes zero during numeric conversion, including a CLI current
+such as `--current-pa=1e-500`.
 
 | NeuroML 2.3.1 construct | Experimental result |
 | --- | --- |

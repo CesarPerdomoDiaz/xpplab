@@ -1,8 +1,8 @@
 use super::*;
 use crate::analysis::periodic::{
     mesh_branch::{
-        continue_mesh, Branch, Checkpoint, MeshChange, MeshCheck, Method, Point, TraceOptions,
-        TurnReport, MAX_CHECKPOINT_BYTES,
+        continue_mesh, Branch, Checkpoint, MeshChange, MeshCheck, Method, PlanarEstimate,
+        PlanarGrid, PlanarReport, Point, TraceOptions, TurnReport, MAX_CHECKPOINT_BYTES,
     },
     BranchOptions, ShootingOptions,
 };
@@ -117,6 +117,57 @@ fn turns(report: &TurnReport) -> String {
     )
 }
 
+fn optional_number(value: Option<f64>) -> String {
+    value.map_or_else(|| "null".to_owned(), |v| v.to_string())
+}
+
+fn planar_grid(grid: &Option<PlanarGrid>) -> String {
+    let Some(g) = grid else {
+        return "null".to_owned();
+    };
+    format!(
+        r#"{{"log_multiplier":{},"projected_log_multiplier":{},"projection_error_sum":{},"scaled_endpoint_error":{},"scaled_endpoint_sum":{},"neutral_transport_error":{},"neutral_transport_sum":{}}}"#,
+        g.log_multiplier,
+        optional_number(g.projected_log_multiplier),
+        optional_number(g.projection_error_sum),
+        g.scaled_endpoint_error,
+        g.scaled_endpoint_sum,
+        g.neutral_transport_error,
+        g.neutral_transport_sum
+    )
+}
+
+fn estimate(p: &PlanarEstimate) -> String {
+    format!(
+        r#"{{"stability":{},"message":{},"transverse_multiplier":{},"log_grid_difference":{},"log_resolution_margin":{},"coarse":{},"fine":{}}}"#,
+        quote(p.stability),
+        p.message
+            .as_deref()
+            .map_or_else(|| "null".to_owned(), quote),
+        optional_number(p.transverse_multiplier),
+        optional_number(p.log_grid_difference),
+        optional_number(p.log_resolution_margin),
+        planar_grid(&p.coarse),
+        planar_grid(&p.fine)
+    )
+}
+
+fn planar(report: &PlanarReport) -> String {
+    format!(
+        r#"{{"method":"segmented_rk4_divergence","coarse_grid":{},"fine_grid":{},"work_units":{},"termination":{},"message":{},"points":{},"turns":{}}}"#,
+        report.fine_grid / 2,
+        report.fine_grid,
+        report.work_units,
+        quote(report.termination),
+        report
+            .message
+            .as_deref()
+            .map_or_else(|| "null".to_owned(), quote),
+        array(&report.points, estimate),
+        array(&report.turns, estimate)
+    )
+}
+
 pub(super) fn compute(
     exp: &mut Experiment,
     a: &Options,
@@ -132,6 +183,25 @@ pub(super) fn compute(
         _ => return Err(Error::new("choose either --remesh or --target-defect")),
     };
     let mut parent = "null".to_owned();
+    let stability_grid = if a.0.contains_key("--stability-grid") {
+        let grid = a.count("--stability-grid", 0)?;
+        if !(64..=8192).contains(&grid) || !grid.is_multiple_of(2) {
+            return Err(Error::new(
+                "planar stability requires an even fine grid of 64..8192 steps",
+            ));
+        }
+        if exp.initial_values().len() != 2
+            || exp.model().dynamics() != crate::Dynamics::Ordinary
+            || exp.model().uses_time()
+        {
+            return Err(Error::new(
+                "planar stability requires a smooth autonomous two-state ODE",
+            ));
+        }
+        Some(grid)
+    } else {
+        None
+    };
     let guard_defect = a.0.get("--guard-defect").map(|v| finite(v)).transpose()?;
     let mut result = if let Some(text) = a.0.get("--checkpoint") {
         if a.0.keys().any(|k| {
@@ -142,6 +212,7 @@ pub(super) fn compute(
                     | "--remesh"
                     | "--target-defect"
                     | "--turn-tol"
+                    | "--stability-grid"
                     | "--guard-defect"
             )
         }) {
@@ -165,13 +236,14 @@ pub(super) fn compute(
     };
     let trace_termination = quote(result.termination);
     let mut localization = "null".to_owned();
+    let mut localized = None;
     if let Some(value) = a.0.get("--turn-tol") {
         let tolerance = finite(value)?;
         if result.termination == "completed" {
             let report = result.localize_turns(tolerance, cancel)?;
             result.work_units += report.work_units;
             localization = turns(&report);
-            if let Some(reason) = report.message {
+            if let Some(reason) = &report.message {
                 result.termination = if reason.contains("cancelled") {
                     "cancelled"
                 } else if reason.contains("budget") {
@@ -179,9 +251,31 @@ pub(super) fn compute(
                 } else {
                     "turn_unresolved"
                 };
-                result.message = Some(reason);
+                result.message = Some(reason.clone());
             }
+            localized = Some(report);
         }
+    }
+    let mut stability = None;
+    if let Some(grid) = stability_grid {
+        let report = if matches!(result.termination, "completed" | "turn_unresolved") {
+            result.planar_stability(grid, localized.as_ref(), cancel)?
+        } else {
+            PlanarReport {
+                fine_grid: grid,
+                points: vec![],
+                turns: vec![],
+                termination: "trace_incomplete",
+                message: Some("planar stability skipped after an incomplete run".into()),
+                work_units: 0,
+            }
+        };
+        result.work_units += report.work_units;
+        if report.termination != "completed" && report.termination != "trace_incomplete" {
+            result.termination = report.termination;
+            result.message = report.message.clone();
+        }
+        stability = Some(planar(&report));
     }
     let (method, passes) = match result.method {
         Method::Multiple => ("multiple", 0),
@@ -248,6 +342,9 @@ pub(super) fn compute(
             r#","defect_guard":{{"target":{},"scales":{},"checks":{checks},"suggested_intervals":{suggestion}}}"#,
             guard.target, numbers(&guard.scales)
         ).unwrap();
+    }
+    if let Some(stability) = stability {
+        write!(&mut json, r#","planar_stability":{stability}"#).unwrap();
     }
     let rows = result
         .points

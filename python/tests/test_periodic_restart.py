@@ -219,3 +219,56 @@ def test_corrected_turn_must_pass_the_segment_screen(transport, variable):
                 assert all(10 * error < old for error, old in zip(errors, previous))
             previous = errors
         assert node_error < 3e-8 and period_error < 3e-9
+
+
+@pytest.mark.parametrize("transport,variable", [("native", "XPPLAB_RUST_LIBRARY"), ("cli", "XPPLAB_RUST_CLI")])
+def test_two_grid_planar_stability_is_optional_and_bounded(transport, variable):
+    if not os.environ.get(variable):
+        pytest.skip(f"requires {variable}")
+    seed = {"x": ((1 + .2**.5) / 2)**.5, "y": 0}
+    with xs.Model.from_text(SOURCE, backend="rust", transport=transport) as model:
+        settings = dict(parameter="a", period=math.tau, ds=-.025, points=10, segments=32,
+                        grid=256, tol=1e-11, turn_tol=1e-6, at=seed)
+        original = model.periodic_mesh_branch(**settings)
+        assert "planar_stability" not in original
+        tested = model.periodic_mesh_branch(**settings, stability_grid=512)
+        data = tested["planar_stability"]
+        assert tested["termination"] == data["termination"] == "completed"
+        assert data["coarse_grid"] == 256 and data["fine_grid"] == 512
+        assert tested["points"] == original["points"] and tested["checkpoint"] == original["checkpoint"]
+        assert tested["work_units"] == original["work_units"] + data["work_units"]
+        assert 0 < data["work_units"] and len(data["points"]) == 10
+        assert [p["stability"] for p in data["points"]] == ["stable"]*7 + ["unstable"]*3
+        turn, = data["turns"]
+        assert turn["stability"] == "unresolved" and turn["transverse_multiplier"] is None
+        assert abs(turn["fine"]["log_multiplier"]) < turn["log_resolution_margin"]
+        tail = model.periodic_mesh_branch(points=3, checkpoint=tested["checkpoint"], at=seed, stability_grid=512)
+        assert tail["planar_stability"]["points"][0] == data["points"][-1]
+        for invalid in [32, 127, 160, 8194]:
+            with pytest.raises(xs.EngineError, match="planar stability"):
+                model.periodic_mesh_branch(points=2, checkpoint=tested["checkpoint"], at=seed, stability_grid=invalid)
+
+    source = "par w=1,k=.1\ng=k*(1-x*x-y*y)\nx'=g*x-w*y\ny'=w*x+g*y\ninit x=1,y=0\ndone"
+    with xs.Model.from_text(source, backend="rust", transport=transport) as model:
+        stopped = model.periodic_mesh_branch("w", math.tau, .01, 40, grid=128, segments=32, stability_grid=8192)
+        assert stopped["trace_termination"] == "completed" and stopped["checkpoint_index"] == 39
+        partial = stopped["planar_stability"]
+        assert stopped["termination"] == partial["termination"] == "work_limit"
+        assert 0 < len(partial["points"]) < 40 == len(stopped["points"])
+        assert "budget" in partial["message"]
+        tail = model.periodic_mesh_branch(points=2, checkpoint=stopped["checkpoint"], stability_grid=512)
+        assert tail["termination"] == "completed"
+        assert tail["points"][0] == stopped["points"][-1]
+        model.set(k=30)
+        stiff = model.periodic_mesh_branch("w", math.tau, .025, 2, segments=32, stability_grid=128)
+        first = stiff["planar_stability"]["points"][0]
+        assert first["stability"] == "unresolved" and first["message"]
+        assert first["fine"]["log_multiplier"] < -300 < 0 < first["fine"]["projected_log_multiplier"]
+        assert first["transverse_multiplier"] is None
+    for excluded in [source.replace("done", "global 1 y {x=2}\ndone"),
+                     source.replace("g*x-w*y", "g*x-w*y+t"),
+                     source.replace("done", "z'=-z\ndone"),
+                     source.replace("g*x-w*y", "abs(x)-w*y")]:
+        with xs.Model.from_text(excluded, backend="rust", transport=transport) as model:
+            with pytest.raises(xs.EngineError, match="smooth"):
+                model.periodic_mesh_branch("w", math.tau, .025, 2, segments=32, stability_grid=256)

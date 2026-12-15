@@ -43,6 +43,20 @@ parameter and final bracket width. This geometric test alone gives no
 stability classification. Repeat on a finer mesh and check the reported
 residuals before interpreting a turning value.
 
+For two-state smooth autonomous models, try **Planar stability grid**
+of 512. The solver compares 256 and 512 RK4 steps over the same period
+and reports counts of stable, unstable and unresolved points. Each
+corrected turn has a separate diagnostic. **Inspect stability by point**
+lists individual estimates and reasons for withholding a classification.
+If every traced point has a finite log estimate and margin, the plot
+and CSV include both columns. The plot initially shows log multiplier
+against parameter, with open circles for unresolved points. A dashed
+line marks zero when estimates straddle it. Inspect the exported JSON
+for both grids, the resolution margin and individual reasons. The
+[planar guide](../qualification/mesh-stability.md) explains the limits.
+Choose a fine grid up to 1,024, divisible by twice the interval count
+and with at least four steps per interval.
+
 Select **Hopf normal form** to correct a period guess with phase-fixed RK4 shooting. The phase plane opens with the two state axes selected. The experiment JSON records source hashes, period, residual, monodromy, Floquet multipliers and the neutral index. Select **Periodic orbit continuation** to follow the sustained oscillation in a parameter. Its plot can show period or state extrema against the parameter. The worker allows 32 to 1024 shooting intervals and up to 64 periodic branch points. The existing worker deadline and cancellation controls apply.
 
 For a source-defined crossing or reset, **Dormand–Prince 5(4)** produces adaptive integration diagnostics including the event count. A terminal event exports its retained prefix and achieved time. Under **Events, random seed and local resources**, select **Historical XPPAUT 8.0 RK4** for a qualified directed nonterminal event model. The JSON reports `xppaut8_secant` and reset count. Refined runs identify `rk4_refined` or `dopri5_dense`. All three conventions preserve the chosen integrator's identity. Browser runs always enforce the bounded observation capacity.

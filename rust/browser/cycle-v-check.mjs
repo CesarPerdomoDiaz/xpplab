@@ -68,15 +68,47 @@ async function checkRestarts(page, run) {
     const adapted=await run();
     const trial=adapted.science.mesh_checks.at(-1);
     assert.ok(trial.accepted && trial.scaled_defect<=1e-6 && trial.scaled_integrated_defect<=1e-6);
+    await page.locator("#science-stability-grid").fill("2048");
+    await submit();
+    assert.match(await status.textContent(),/stability-grid exceeds the browser limit/);
+    await page.locator("#science-stability-grid").fill("512");
+    const stable=await run();
+    assert.equal(stable.science.checkpoint,adapted.science.checkpoint);
+    assert.ok(stable.science.planar_stability.points.every(p=>p.stability==="stable" && p.transverse_multiplier>0));
+    assert.match(await page.locator("#measurement").textContent(),/4 stable, 0 unstable, 0 unresolved/);
     await page.locator("#analysis").selectOption("mesh-branch");
     await page.locator("#source").fill("par mu=-.2\ns=x*x+y*y\ng=mu+s-s*s\nx'=g*x-y\ny'=x+g*y\ninit x=.85065080835204,y=0\ndone");
-    for (const [k,v] of Object.entries({steps:"10",segments:"32",ds:"-.025","turn-tol":"1e-6"}))
+    for (const [k,v] of Object.entries({steps:"10",segments:"32",ds:"-.025","turn-tol":"1e-6","stability-grid":"512"}))
         await page.locator("#science-"+k).fill(v);
     const localized=await run();
     const [turn]=localized.science.turn_localization.turns;
     assert.ok(turn.kind==="minimum" && turn.width<=1e-6);
     assert.ok(Math.abs(turn.point.parameter+.25)<2e-5);
     assert.match(await page.locator("#measurement").textContent(),/Mesh minimum/);
+    const transverse=localized.science.planar_stability;
+    assert.equal(transverse.points[0].stability,"stable");
+    assert.equal(transverse.points.at(-1).stability,"unstable");
+    const neutral=transverse.turns[0];
+    assert.equal(neutral.stability,"unresolved");
+    assert.equal(neutral.transverse_multiplier,null);
+    assert.ok(Math.abs(neutral.fine.log_multiplier)<=neutral.log_resolution_margin);
+    assert.match(await page.locator("#measurement").textContent(),/Transverse stability unresolved/);
+    assert.match(await page.locator("#plot").getAttribute("aria-label"),/transverse_log_estimate versus parameter/);
+    assert.equal(localized.observations.values[0][3],transverse.points[0].fine.log_multiplier);
+    const csv=await page.locator("#download").evaluate(a=>fetch(a.href).then(r=>r.text()));
+    assert.match(csv,/transverse_log_estimate,log_resolution_margin/);
+    await page.locator("#planar-details summary").click();
+    const estimates=page.locator("#planar-rows tr");
+    assert.equal(await estimates.count(),11);
+    assert.match(await estimates.last().textContent(),/Turn 1.*unresolved.*too close/);
+    await page.setViewportSize({width:393,height:850});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if (process.env.AXE_MODULE) {
+        const violations=await page.evaluate(async ()=>(await window.axe.run(document)).violations);
+        assert.deepEqual(violations.map(v=>[v.id,v.nodes.map(n=>n.target)]),[]);
+    }
+    if (viewport) await page.setViewportSize(viewport);
+    await page.locator("#science-stability-grid").fill("");
     await page.locator("#source").fill("par mu=-.2\ns=x*x+y*y\ng=mu+s-s*s\nw=1+.55*x*exp(-12*(s-.5)^2-1.6*(s-.5))\nx'=g*x-w*y\ny'=w*x+g*y\ninit x=.85065080835204,y=0\ndone");
     for (const [k,v] of Object.entries({steps:"12",grid:"128",tol:"1e-11",ds:"-.055",period:String(2*Math.PI),"guard-defect":"8.4e-5"}))
         await page.locator("#science-"+k).fill(v);
@@ -94,6 +126,8 @@ async function checkRestarts(page, run) {
     for (const [k,v] of Object.entries({steps:"8",grid:"256",tol:"1e-11",ds:".25","guard-defect":"1e-4"}))
         await page.locator("#science-"+k).fill(v);
     const stopped=await run(undefined,"defect_limit");
+    assert.ok(await page.locator("#planar-details").isHidden());
+    assert.equal(await estimates.count(),0);
     assert.equal(stopped.science.checkpoint_index,2);
     assert.equal(stopped.science.defect_guard.checks.at(-1).accepted,false);
     assert.equal(stopped.science.defect_guard.suggested_intervals,64);
@@ -116,7 +150,8 @@ async function checkRestarts(page, run) {
     return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals,
             minimum:turn.point.parameter,guardedPrefix:stopped.science.points.length,
             recoveredIntervals:resumed.science.segments,
-            guardedTurn:verified.science.turn_localization.defect_checks[0].scaled_defect};
+            guardedTurn:verified.science.turn_localization.defect_checks[0].scaled_defect,
+            planarTurn:neutral.stability,logMultiplier:neutral.fine.log_multiplier};
 }
 
 export async function checkCycleV(page) {

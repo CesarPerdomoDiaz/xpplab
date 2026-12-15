@@ -53,6 +53,9 @@ print(turn["kind"], turn["point"]["parameter"], turn["width"])
   mesh exceeds the limits. A failed transfer leaves the prior record usable.
 - For a [check throughout the segment](#stopping-before-an-under-resolved-point),
   add `guard_defect` on any collocation call.
+- For smooth planar systems, add `stability_grid=512` on either call
+  for a [two-grid transverse stability check](mesh-stability.md).
+  Check grid compatibility with the final interval count.
 - `checkpoint_index` is the zero-based index of the last point with an
   oriented tangent, which need not be the last point on partial return.
   Check `termination`, `message` and the index before continuing.

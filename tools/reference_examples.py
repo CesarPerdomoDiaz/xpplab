@@ -295,7 +295,7 @@ def packaged_models(text, slug):
 
 
 def template_model(slug, text):
-    filenames = {"new": "new-template.ode", "save": "fhn.ode"}
+    filenames = {"new": "new-template.ode", "save": "fhn.ode", "study": "constant-slope.ode"}
     if slug not in filenames:
         return None
     sources = [node.value for block in python_sources(EXAMPLES.search(text)[0])

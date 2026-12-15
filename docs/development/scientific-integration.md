@@ -46,3 +46,37 @@ A successful CI workflow can include skipped cases.
 - Started the integration branch from #357. Isolated the periodic mesh,
   browser and computational study work. Use the original reference corpus,
   hosted desktop sessions and isolated test environments.
+- Opened [draft #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359).
+  API 32 adds per-point AUTO stops and stability availability without changing
+  the older point structure. Branch endpoints now survive save and reopen.
+  The original ABI 31 wheel still opens with explicit unknowns. Run the
+  [continuation reference](../manual/auto.md) and check every branch,
+  including a failed correction.
+- The [first hosted run at 9e44a5f](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49662035918)
+  passed the native Windows, macOS and Linux jobs, ASan and four Valgrind
+  partitions. Separate Python runs skipped 69, 47 and 48 cases respectively.
+  The [Rust run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49662035938)
+  identified a formatting failure and an omitted browser module. Commits
+  `a394085` and `5727ed3` address those two failures. Require a new run.
+- Integrated the resizable mesh and full-node periodic checkpoint, the
+  crash-recoverable parameter grid with optional isolated workers, the
+  [desktop archive reader](../reference/study.md), bilingual continuation
+  and stricter import handling. The grid viewer verifies an archive digest
+  on replay. A moved or changed input cannot silently produce a different
+  table. Desktop help now recompiles only edited pages.
+- A scalar `ymp` run previously returned success and 101 copies of its initial
+  value despite a unit derivative. With `b631342` it returns exit 3 and the
+  initial row. The old two-variable Morris–Lecar bound still occurs at 7.55
+  with 151 rows in the legacy driver. The API checks the equation structure
+  before stepping. The Windows check still reports 187 identical trajectories
+  and 10 expected no-output cases. No reference file changed.
+- Replayed 28 classic and 141 upstream gallery notebooks against a fixed copy
+  of the DLL. Reproduced 90 reference summaries and 13 desktop or session
+  outcomes. In local headless Chrome and Firefox, both languages reproduced
+  both Wilson–Cowan drive settings. Each 6,401-row table agreed with native
+  C within `6e-8` in both rates, with equal time coordinates.
+- Added a combined virtual-display job that fails if the native or Python
+  result file contains skipped tests. The hosted Windows build now selects
+  the interpreter with its installed scientific dependencies and builds a
+  test installer before CTest. The Linux native oracle remains the unmodified
+  XPPAUT source built on the runner. These checks await integrated results.

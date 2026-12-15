@@ -76,7 +76,8 @@ def main():
         async def invoke(name, **kwargs):
             response = await server.call_tool(name, {"model": str(path), **kwargs})
             content = response[0] if isinstance(response, tuple) else response
-            return json.loads(content[0].text)
+            blocks = content if isinstance(content, list) else content.content
+            return json.loads(blocks[0].text)
 
         async def mixed_session():
             opts = dict(operation="poincare_section", options={"axis": "x", "total": 20})

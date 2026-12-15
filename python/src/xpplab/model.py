@@ -828,7 +828,11 @@ class Model(AnalysisMixin):
         numbers (``wiener`` and ``ran()``) go on, so the runs differ. XPPAUT
         computes the mean and the variance of every column at each output
         time, as its batch mode does with ``@ stoch=1``, in single
-        precision. The last run stays as the engine's run
+        precision. The result retains the raw moments and warns about
+        invalid values or potential cancellation. For fixed-horizon
+        sample variances and standard errors use
+        [estimate_ensemble][xpplab.Model.estimate_ensemble].
+        The last run stays as the engine's run
         ([`last_run`][xpplab.Model.last_run]).
 
         Args:
@@ -861,9 +865,11 @@ class Model(AnalysisMixin):
             [ensemble](../reference/ensemble.md) in the command window;
             [`run`][xpplab.Model.run].
         """
+        from .stochastic import _integer, legacy_diagnostics
+        trials = _integer(trials, "trials", -2147483648, 2147483647)
         if values:
             self.set(**values)
-        n = self._engine.call("xppe_ensemble", int(trials))
+        n = self._engine.call("xppe_ensemble", trials)
         parts = []
         for which in (0, 1):
             data = {}
@@ -875,7 +881,48 @@ class Model(AnalysisMixin):
                 k = self._engine.call("xppe_ensemble_column", -1, which, buf, n)
                 data = {"T": np.frombuffer(buf, dtype=float, count=k).copy(), **data}
             parts.append(Trajectory(data, log=self._engine.log))
-        return Ensemble(parts[0], parts[1], int(trials))
+        notes = legacy_diagnostics(*parts, trials, self._engine.log)
+        if notes:
+            warnings.warn(" ".join(notes) + " Raw XPPAUT moments retained. "
+                          "For fixed-horizon trials, use estimate_ensemble().", RuntimeWarning, stacklevel=2)
+        return Ensemble(parts[0], parts[1], trials, notes)
+
+    def estimate_ensemble(self, trials: int, *, seed: int, **values) -> "EnsembleEstimate":
+        r"""Estimate a mean, sample variance and standard error at each output time.
+
+        Each trial integrates the original XPPAUT model. The generator is
+        seeded once and continues across trials. Event-modified parameters
+        and initial conditions are reset after every trial. This requires
+        engine API 32. Statistics use binary64 updates on stored binary32
+        samples. The standard error assumes independent trials and excludes
+        integration and sampling-grid error.
+
+        Args:
+            trials: number of complete runs, at least two.
+            seed: XPPAUT random seed from 0 through 2147483646. The generator
+                treats zero and one as the same seed.
+            **values: starting settings, applied and kept as by [set][xpplab.Model.set].
+
+        Returns:
+            An [EnsembleEstimate][xpplab.EnsembleEstimate] with the starting settings.
+
+        Raises:
+            ValueError: invalid trial count, seed or conflicting model name.
+            EnsembleError: a failed, stopped, nonfinite or incompatible trial.
+                Its samples are kept separately from earlier complete trials.
+
+        Examples:
+            >>> with xs.Model.from_text("x'=ran(1)\n@ meth=discrete,total=5\ndone") as model:
+            ...     e = model.estimate_ensemble(12, seed=17)
+            ...     bool(e.standard_error["X"][-1] > 0)
+            True
+
+        See also:
+            [EnsembleError][xpplab.EnsembleError] and
+            [XPPAUT batch ensembles][xpplab.Model.ensemble].
+        """
+        from .stochastic import estimate
+        return estimate(self, trials, seed, values)
 
     def last_run(self) -> "Trajectory":
         """The engine's most recent run, wherever it came from.
@@ -2565,8 +2612,9 @@ class Ensemble:
 
     Attributes:
         mean (Trajectory): the mean of every column.
-        variance (Trajectory): the variance of every column.
-        trials (int): the number of runs.
+        variance (Trajectory): the raw population variance of every column.
+        trials (int): the number of completed runs.
+        diagnostics (tuple): warnings about affected columns and parameter changes.
 
     Examples:
         >>> m = xs.load(xs.example("classics/ornstein_uhlenbeck"))
@@ -2581,22 +2629,25 @@ class Ensemble:
     mean: Trajectory
     variance: Trajectory
     trials: int
+    diagnostics: tuple[str, ...] = ()
 
     @property
     def std(self) -> Trajectory:
-        """The standard deviation of every column; the time column as it
-        is.
+        """Standard deviations on the output grid.
+
+        Negative or nonfinite estimates yield NaN. Inspect the raw
+        variance and diagnostics before interpreting small values.
 
         Examples:
             >>> m = xs.load(xs.example("classics/ornstein_uhlenbeck"))
             >>> e = m.ensemble(100)
-            >>> bool(np.allclose(e.std["X"] ** 2, e.variance["X"].clip(0)))
+            >>> bool(np.allclose(e.std["X"] ** 2, e.variance["X"]))
             True
 
         See also:
             [`plot`][xpplab.Ensemble.plot], which draws a band of it.
         """
-        data = {k: (v if k == "T" else np.sqrt(np.clip(v, 0, None)))
+        data = {k: (v if k == "T" else np.sqrt(np.where(np.isfinite(v) & (v >= 0), v, np.nan)))
                 for k, v in self.variance._data.items()}
         return Trajectory(data)
 

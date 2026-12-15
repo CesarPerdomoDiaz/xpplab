@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 32
+#define XPPE_API_VERSION 33
 
 enum {
   XPPE_OK = 0,
@@ -206,6 +206,30 @@ XPPE_API int xppe_ensemble_column(int col, int which, double *out, int n);
    ODE variables). On success x holds the equilibrium and re/im the
    eigenvalues of the Jacobian there. */
 XPPE_API int xppe_equilibrium(double *x, double *re, double *im);
+
+/* API 33. Check an existing XPPAUT root and its raw spectrum at the
+   current parameter values. x, re, im and the two separate output arrays
+   have NODE entries. No new Newton solve. The second spectrum uses the
+   Ridders linearization, checked at two central difference scales.
+   evidence needs XPPE_EQ_EVIDENCE doubles. Unavailable fields are NaN.
+   XPPE_OK reports completion of the check, not a stability verdict.
+   Read the flags. Only XPPE_EQ_CLUSTER alone permits a stability count
+   with the individual spectral types unresolved. These checks are
+   empirical screens, not enclosures of the mathematical eigenvalues. */
+enum {
+  XPPE_EQ_UNSUPPORTED = 1, XPPE_EQ_RESIDUAL = 2, XPPE_EQ_CORRECTION = 4,
+  XPPE_EQ_CONDITION = 8, XPPE_EQ_NEUTRAL = 16, XPPE_EQ_DISAGREE = 32,
+  XPPE_EQ_CLUSTER = 64, XPPE_EQ_NUMERIC = 128
+};
+enum {
+  XPPE_EQ_FLAGS, XPPE_EQ_RESIDUAL_INF, XPPE_EQ_SCALED_RESIDUAL,
+  XPPE_EQ_SCALED_CORRECTION, XPPE_EQ_RCOND, XPPE_EQ_RAW_DIFFERENCE,
+  XPPE_EQ_REPEAT_DIFFERENCE, XPPE_EQ_BAND, XPPE_EQ_MARGIN, XPPE_EQ_STABLE,
+  XPPE_EQ_UNSTABLE, XPPE_EQ_SEPARATION, XPPE_EQ_EVIDENCE
+};
+XPPE_API int xppe_equilibrium_check(const double *x, const double *re, const double *im,
+                                    double *checked_re, double *checked_im,
+                                    double *evidence, int len);
 
 /* The right-hand side of the ODEs at time t and state x (one value per
    ODE variable). For maps it is the next state. */

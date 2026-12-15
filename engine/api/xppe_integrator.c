@@ -12,12 +12,15 @@ extern int *my_ode[], *ufun[], narg_fun[];
 extern int (*rhs)();
 extern char uvar_names[][12];
 
-/* Inspect only expressions actually read by the kicks. XPPAUT's RPN stores
+/* Inspect the dependencies of an XPPAUT expression. Its RPN stores
    time at index zero and the consecutive (position, velocity) pairs at
    (1,2), (3,4), ... . Fixed variables must already have been evaluated.
    Reject indirect operations whose dependencies cannot be established.
    Checking the splitting cannot prove that a force has a potential. */
-static int position_force(const int *pc, int last, int nargs, int depth, int *budget) {
+typedef enum { POSITION_FORCE, LOCAL_LINEARIZATION } ExpressionUse;
+
+static int supported(const int *pc, int last, int nargs, int depth, int *budget,
+                     ExpressionUse use) {
   if (!pc || depth > 16) return 0;
   while (--*budget > 0) {
     int word = *pc++, type = word / MAXTYPE, index = word % MAXTYPE;
@@ -30,27 +33,47 @@ static int position_force(const int *pc, int last, int nargs, int depth, int *bu
     if (type == VARTYPE) {
       if (index < 1 || index > last) return 0;
       if (index <= NODE) {
-        if (index % 2 == 0) return 0;
-      } else if (!position_force(my_ode[index - 1], index - 1, -1, depth + 1, budget)) {
+        if (use == POSITION_FORCE && index % 2 == 0) return 0;
+      } else if (!supported(my_ode[index - 1], index - 1, -1, depth + 1, budget, use)) {
         return 0;
       }
     } else if (type == UFUNTYPE) {
       int count = *pc++;
       if (index >= NFUN || count < 0 || count != narg_fun[index] ||
-          !position_force(ufun[index], last, count, depth + 1, budget)) return 0;
+          !supported(ufun[index], last, count, depth + 1, budget, use)) return 0;
     } else if (type == CONTYPE || (type == USTACKTYPE && index < nargs)) {
       continue;
     } else if (type == FUN1TYPE && (index <= 18 || (index >= 20 && index <= 22) || index == 25)) {
-      /* Exclude random numbers, homoclinic boundary data and Poisson draws. */
+      /* For stability checks also exclude switches, abs, sign and floor.
+         A central difference at a kink could otherwise look converged. */
+      if (use == LOCAL_LINEARIZATION &&
+          (index == 9 || (index >= 15 && index <= 20))) return 0;
       continue;
     } else if (type == FUN2TYPE && (index <= 16 || (index >= 18 && index <= 21))) {
-      /* Exclude the two-argument normal generator. */
+      /* max, min, mod, comparisons and nonconstant Bessel orders need
+         more information than a local linearization can supply. */
+      if (use == LOCAL_LINEARIZATION && index > 5) return 0;
       continue;
     } else {
       return 0;
     }
   }
   return 0;
+}
+
+/* Restrict extra probes to explicit autonomous deterministic equations.
+   XPPAUT evaluates fixed expressions even if no state reads their values.
+   Inspect those as well to avoid changing random streams during a check. */
+int xppe_static_dynamics(void) {
+  if (NODE < 1 || rhs != my_rhs || NFlags || TORUS || DelayFlag || NKernel ||
+      NMarkov || NWiener || nsvar || naeqn || n_network || xpp_has_external_rhs())
+    return 0;
+  int budget = 65536;
+  for (int j = 0; j < NODE + FIX_VAR; ++j) {
+    int last = j < NODE ? NODE + FIX_VAR : j;
+    if (!supported(my_ode[j], last, -1, 0, &budget, LOCAL_LINEARIZATION)) return 0;
+  }
+  return 1;
 }
 
 int xppe_require_integrator(void) {
@@ -72,7 +95,7 @@ int xppe_require_integrator(void) {
                      uvar_names[j]);
       return XPPE_ERR_RANGE;
     }
-    if (!position_force(my_ode[j + 1], NODE + FIX_VAR, -1, 0, &budget)) {
+    if (!supported(my_ode[j + 1], NODE + FIX_VAR, -1, 0, &budget, POSITION_FORCE)) {
       xppe_set_error("ymp requires a position-only force. Could not verify %s' as a "
                      "function of positions and constants. Use rungekutta instead.",
                      uvar_names[j + 1]);

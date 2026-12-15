@@ -18,7 +18,7 @@ impl Fixture {
         LegacyModel::open(
             std::env::var_os("XPPLAB_RUST_WORKER").expect("build the C adapter worker first"),
             std::env::var_os("XPPLAB_RUST_ENGINE")
-                .expect("set the API 30 through 32 C library path"),
+                .expect("set the API 30 through 33 C library path"),
             self.0.join("decay.ode"),
         )
         .unwrap()
@@ -31,7 +31,7 @@ impl Drop for Fixture {
 }
 
 #[test]
-#[ignore = "requires a built XPP Lab API 30 through 32 library and xpplab-rust-worker"]
+#[ignore = "requires a built XPP Lab API 30 through 33 library and xpplab-rust-worker"]
 fn real_engine_ownership_results_and_edits() {
     let fixture = Fixture::new();
     let mut a = fixture.open();

@@ -185,7 +185,7 @@ rounding scale of the binary32 output.
 The bounded dense solver accepts 1–16 states, up to 32 constant
 discrete lags, 10–40 Chebyshev intervals and up to 256 total collocation
 unknowns. This operation requires engine API 30 or later. The current
-Python and native loaders accept APIs 28 through 32 for the
+Python and native loaders accept APIs 28 through 33 for the
 operations those versions provide. [Python reference](reference.md#xpplab.delay_spectrum)
 
 ## Phase response curves

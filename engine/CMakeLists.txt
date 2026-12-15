@@ -128,6 +128,7 @@ add_library(xppengine_obj OBJECT
   upstream842/lyapunov.c
   api/xppe_bvp.c
   api/xppe_eq.c
+  api/xppe_eq_check.c
   api/xppe_control.c
   api/xppe_design.c
   api/xppe_ani.c

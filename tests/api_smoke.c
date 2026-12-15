@@ -31,6 +31,21 @@ static void check_linearize(int n, const double *x, const double *re,
   const char *in[1];
   double before = 0, after = 0;
   int i, j, rc;
+  double evidence[XPPE_EQ_EVIDENCE];
+  CHECK(xppe_equilibrium_check(x, re, im, lre, lim, evidence, XPPE_EQ_EVIDENCE-1) ==
+        XPPE_ERR_RANGE, "rejected short evidence buffer");
+  rc = xppe_equilibrium_check(x, re, im, lre, lim, evidence, XPPE_EQ_EVIDENCE);
+  CHECK(rc == XPPE_OK && isfinite(evidence[XPPE_EQ_FLAGS]), "equilibrium evidence unavailable");
+  if (rc == XPPE_OK && isfinite(evidence[XPPE_EQ_FLAGS])) {
+    int flags = (int)evidence[XPPE_EQ_FLAGS];
+    if (flags & ~XPPE_EQ_CLUSTER)
+      CHECK(isnan(evidence[XPPE_EQ_STABLE]) && isnan(evidence[XPPE_EQ_UNSTABLE]),
+            "unresolved stability reported a count");
+    else
+      CHECK(evidence[XPPE_EQ_STABLE] + evidence[XPPE_EQ_UNSTABLE] == n &&
+            evidence[XPPE_EQ_MARGIN] > evidence[XPPE_EQ_BAND],
+            "reported stability without a separated spectrum");
+  }
   if (xppe_count(XPPE_PARAMETERS) < 1) return;
   in[0] = xppe_name(XPPE_PARAMETERS, 0);
   xppe_get(in[0], &before);

@@ -37,8 +37,10 @@ def reports(model):
     assert abs(moved["period"] - 2*math.pi) < 3e-4
     results.append(moved)
     prefix = model.periodic_mesh_branch("mu", math.tau, .025, 3)
-    resumed = model.periodic_mesh_branch(checkpoint=prefix["checkpoint"], points=3, remesh=32)
+    resumed = model.periodic_mesh_branch(checkpoint=prefix["checkpoint"], points=3,
+                                         remesh=32, guard_defect=1e-4)
     assert resumed["segments"] == 32 and resumed["checkpoint_index"] == 2
+    assert all(c["accepted"] for c in resumed["defect_guard"]["checks"])
     assert resumed["restart_sha256"] == hashlib.sha256(bytes.fromhex(prefix["checkpoint"])).hexdigest()
     for p in resumed["points"]:
         assert abs(p["period"] - math.tau) < 3e-5
@@ -59,8 +61,10 @@ async def check_mesh_restart(invoke):
     mesh = await invoke("scientific_report", operation="periodic_mesh_branch",
                         options=dict(parameter="mu", period=math.tau, ds=.025, points=3))
     tail = await invoke("scientific_report", operation="periodic_mesh_branch",
-                        options=dict(checkpoint=mesh["report"]["checkpoint"], points=3, remesh=32))
+                        options=dict(checkpoint=mesh["report"]["checkpoint"], points=3,
+                                     remesh=32, guard_defect=1e-4))
     assert tail["report"]["segments"] == 32 and tail["report"]["termination"] == "completed"
+    assert len(tail["report"]["defect_guard"]["checks"]) == 3
     namespace = {}
     exec(tail["python"], namespace)
     try:

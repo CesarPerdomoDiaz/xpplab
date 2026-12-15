@@ -118,3 +118,46 @@ def test_full_mesh_crosses_process_boundary_and_checks_its_provenance(tmp_path, 
     with xs.Model.from_text("# changed\n" + SOURCE, backend="rust", transport=second) as m:
         with pytest.raises(xs.EngineError, match="source"):
             m.periodic_mesh_branch(**opts)
+
+
+@pytest.mark.parametrize("transport,variable", [("native", "XPPLAB_RUST_LIBRARY"), ("cli", "XPPLAB_RUST_CLI")])
+def test_segment_defect_screen_reports_rejection_and_preserves_a_reusable_prefix(transport, variable):
+    if not os.environ.get(variable):
+        pytest.skip(f"requires {variable}")
+    clock = "par a=0\ng=.3*(1-x*x-y*y)\nw=1+a*x\nx'=g*x-w*y\ny'=g*y+w*x\ninit x=1,y=0\ndone\n"
+    with xs.Model.from_text(clock, backend="rust", transport=transport) as model:
+        for grid, finer in [(64, None), (96, 48), (256, 64)]:
+            seed = dict(parameter="a", period=math.tau, ds=.25, grid=grid, segments=32, tol=1e-11)
+            partial = model.periodic_mesh_branch(**seed, points=8, guard_defect=1e-4, turn_tol=1e-6)
+            assert partial["trace_termination"] == partial["termination"] == "defect_limit"
+            assert partial["checkpoint_index"] == 2 and partial["turn_localization"] is None
+            checks = partial["defect_guard"]["checks"]
+            assert len(checks) == 4 and [c["accepted"] for c in checks] == [True] * 3 + [False]
+            assert all(max(c["scaled_defect"], c["scaled_integrated_defect"]) <= 1e-4 for c in checks[:-1])
+            assert checks[-1]["scaled_defect"] > 1e-4
+            assert partial["defect_guard"]["suggested_intervals"] == finer
+            prefix = model.periodic_mesh_branch(**seed, points=3)
+            assert "defect_guard" not in prefix
+            assert prefix["points"] == partial["points"]
+            assert prefix["checkpoint"] == partial["checkpoint"]
+            assert prefix["work_units"] < partial["work_units"]
+            saved = partial["checkpoint"]
+            refused = model.periodic_mesh_branch(points=3, checkpoint=saved, guard_defect=1e-20)
+            assert refused["termination"] == "defect_limit" and refused["points"] == []
+            assert refused["checkpoint"] is None and refused["checkpoint_index"] is None
+            if finer:
+                resumed = model.periodic_mesh_branch(points=3, checkpoint=saved,
+                                                     remesh=finer, guard_defect=1e-4)
+                assert resumed["termination"] == "completed" and resumed["segments"] == finer
+                assert all(c["accepted"] for c in resumed["defect_guard"]["checks"])
+                assert resumed["points"][1]["parameter"] > resumed["points"][0]["parameter"]
+                for p in resumed["points"]:
+                    assert abs(p["period"] - math.tau / math.sqrt(1 - p["parameter"]**2)) < 2e-5
+            else:
+                assert "no finer mesh" in partial["message"]
+                retry = model.periodic_mesh_branch(points=2, checkpoint=saved, guard_defect=1e-4)
+                assert retry["termination"] == "defect_limit" and retry["checkpoint"] == saved
+        with pytest.raises(xs.EngineError, match="positive"):
+            model.periodic_mesh_branch(**seed, points=2, guard_defect=0.)
+        with pytest.raises(xs.EngineError, match="collocation"):
+            model.periodic_mesh_branch(**seed, points=2, guard_defect=1e-4, method="multiple")

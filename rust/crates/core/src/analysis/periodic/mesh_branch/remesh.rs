@@ -36,6 +36,53 @@ impl MeshCheck {
     }
 }
 
+/// Per-segment resolution checks. A rejected final trial is retained here
+/// for diagnosis but never appended to the branch or its checkpoint.
+pub struct DefectGuard {
+    pub target: f64,
+    pub scales: Vec<f64>,
+    pub checks: Vec<MeshCheck>,
+    pub suggested_intervals: Option<usize>,
+}
+
+impl DefectGuard {
+    pub(super) fn new(start: &Checkpoint, target: f64) -> Result<Self, Error> {
+        if start.method == Method::Multiple || !target.is_finite() || target <= 0. {
+            return Err(Error::new(
+                "a segment defect limit requires collocation and a finite positive target",
+            ));
+        }
+        Ok(Self {
+            target,
+            scales: start.scales(),
+            checks: Vec::new(),
+            suggested_intervals: None,
+        })
+    }
+
+    pub(super) fn screen(
+        &mut self,
+        start: &Checkpoint,
+        exp: &super::Experiment,
+        z: &[f64],
+        work: &mut Work<'_>,
+    ) -> Result<Option<String>, Error> {
+        let (_, _, mut check) = start.measure(exp, z, &self.scales, work)?;
+        check.accepted = check.score() <= self.target;
+        let index = self.checks.len();
+        self.checks.push(check);
+        if check.accepted {
+            return Ok(None);
+        }
+        self.suggested_intervals = start.finer_mesh();
+        let recovery = match self.suggested_intervals {
+            Some(m) => format!("try {m} intervals"),
+            None => "no finer mesh fits the saved grid and dimension limits".to_owned(),
+        };
+        Ok(Some(format!("candidate {index} has scaled defect {:.6e} above the segment limit {:e} at {} intervals, {recovery}",check.score(),self.target,check.intervals)))
+    }
+}
+
 struct Trial {
     mesh: multiple::MeshOrbit,
     defects: Defects,
@@ -63,6 +110,31 @@ fn plane(tangent: &[f64], n: usize, old: &[f64], new: &[f64]) -> Vec<f64> {
 }
 
 impl Checkpoint {
+    fn scales(&self) -> Vec<f64> {
+        let n = self.phase.seed.len();
+        let mut scales = vec![1.0_f64; n];
+        for row in self.coordinates[..n * self.segments()].chunks_exact(n) {
+            for (s, x) in scales.iter_mut().zip(row) {
+                *s = s.max(x.abs());
+            }
+        }
+        scales
+    }
+
+    // Prefer doubling. If the grid or dimension cap prevents it, use the
+    // closest compatible count below twice the size, then the next above.
+    fn finer_mesh(&self) -> Option<usize> {
+        let m = self.segments();
+        (m + 1..=2 * m).rev().chain(2 * m + 1..=256).find(|&k| {
+            valid_size(
+                self.method,
+                k,
+                self.phase.seed.len(),
+                self.settings.shooting,
+            )
+        })
+    }
+
     fn assess(&self, scales: &[f64], work: &mut Work<'_>) -> Result<Trial, Error> {
         let mut exp = self.experiment.clone();
         let family = self.family(Lobatto, 1);
@@ -70,12 +142,28 @@ impl Checkpoint {
         let (_, rows) = family.checked(&mut exp, z, work)?;
         let tangent = family.tangent(&mut exp, z, &self.border, rows, work)?;
         self.check_orientation(tangent[z.len() - 1])?;
+        let (mesh, defects, check) = self.measure(&exp, z, scales, work)?;
+        Ok(Trial {
+            mesh,
+            defects,
+            tangent,
+            check,
+        })
+    }
+
+    fn measure(
+        &self,
+        exp: &super::Experiment,
+        z: &[f64],
+        scales: &[f64],
+        work: &mut Work<'_>,
+    ) -> Result<(multiple::MeshOrbit, Defects, MeshCheck), Error> {
         let n = scales.len();
         let m = self.segments();
         let nodes = z[..n * m].chunks_exact(n).map(|p| p.to_vec()).collect();
         let period = z[n * m];
         let (mut sys, mesh) = multiple::start(
-            &exp,
+            exp,
             nodes,
             period,
             self.settings.shooting,
@@ -87,7 +175,7 @@ impl Checkpoint {
         let mut mismatch = 0.0_f64;
         for (i, node) in mesh.nodes.iter().enumerate() {
             let flow = integrate(
-                &exp,
+                exp,
                 node,
                 sys.span(period, i, m),
                 sys.options.steps / m,
@@ -99,7 +187,7 @@ impl Checkpoint {
             }
         }
         if !defects.scaled.is_finite() || !mismatch.is_finite() {
-            return Err(Error::new("nonfinite mesh restart resolution estimate"));
+            return Err(Error::new("nonfinite mesh resolution estimate"));
         }
         let check = MeshCheck {
             intervals: m,
@@ -111,12 +199,7 @@ impl Checkpoint {
             tangent_alignment: 1.,
             accepted: true,
         };
-        Ok(Trial {
-            mesh,
-            defects,
-            tangent,
-            check,
-        })
+        Ok((mesh, defects, check))
     }
 
     fn project(
@@ -208,12 +291,7 @@ impl Checkpoint {
             _ => {}
         }
         // Keep the anchor's physical scales fixed while comparing all trials.
-        let mut scales = vec![1.0_f64; n];
-        for row in self.coordinates[..n * self.segments()].chunks_exact(n) {
-            for (s, x) in scales.iter_mut().zip(row) {
-                *s = s.max(x.abs());
-            }
-        }
+        let scales = self.scales();
         let mut current = self.clone();
         let mut trial = self.assess(&scales, work)?;
         let mut checks = vec![trial.check];
@@ -222,13 +300,10 @@ impl Checkpoint {
             let next = match change {
                 MeshChange::Intervals(m) if m != count => m,
                 MeshChange::TargetDefect(target) if trial.check.score() > target => {
-                    if !valid(2 * count) {
-                        return Err(Error::new(format!(
-                            "mesh defect {:.6e} exceeds target {target:e} at {count} intervals; refinement would exceed the grid or dimension limit",
-                            trial.check.score()
-                        )));
-                    }
-                    2 * count
+                    current.finer_mesh().ok_or_else(||Error::new(format!(
+                        "mesh defect {:.6e} exceeds target {target:e} at {count} intervals, no finer mesh fits the saved grid and dimension limits",
+                        trial.check.score()
+                    )))?
                 }
                 // A smooth cubic typically gives h |p' - f| of order h^4.
                 // Always measure the coarser candidate before accepting it.

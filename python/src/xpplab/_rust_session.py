@@ -83,7 +83,7 @@ class RustSessionMixin:
     def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
                              method=None, segments=None, redistributions=None, grid=None,
                              tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
-                             turn_tol=None):
+                             turn_tol=None, guard_defect=None):
         """Continue collocation or multiple shooting, retaining the oriented full mesh.
 
         For a new branch supply parameter, period, ds and points. Defaults are
@@ -97,6 +97,10 @@ class RustSessionMixin:
         resolution at that anchor. This can change the anchor's period and
         parameter. Inspect mesh_checks, normalized_edges and termination.
 
+        For collocation, guard_defect checks each candidate in this segment.
+        A defect_limit stop retains the valid prefix and its checkpoint.
+        Inspect defect_guard and repeat the guard on subsequent calls.
+
         For either call, turn_tol requests corrected geometric parameter
         extrema within that chord width in the arclength metric. Inspect
         turn_localization and termination before using these extrema.
@@ -105,7 +109,9 @@ class RustSessionMixin:
         from .rust import _finite
         if points is None:
             raise ValueError("supply the number of mesh points including the anchor")
-        turns = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
+        controls = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
+        if guard_defect is not None:
+            controls.extend(["--guard-defect", repr(_finite(guard_defect))])
         if checkpoint is not None:
             if any(v is not None for v in (parameter, period, ds, method, segments, redistributions, grid, tol)):
                 raise ValueError("a mesh checkpoint supplies its own continuation settings")
@@ -114,7 +120,7 @@ class RustSessionMixin:
                 raise ValueError("expected a bounded hexadecimal mesh checkpoint")
             if remesh is not None and target_defect is not None:
                 raise ValueError("choose either remesh or target_defect")
-            args = ["--checkpoint", checkpoint, "--steps", str(points), *turns]
+            args = ["--checkpoint", checkpoint, "--steps", str(points), *controls]
             if remesh is not None:
                 args.extend(["--remesh", str(remesh)])
             if target_defect is not None:
@@ -132,4 +138,4 @@ class RustSessionMixin:
         return self._science("mesh-branch", [
             "--redistributions", str(redistributions), "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
             "--ds", repr(_finite(ds)), "--steps", str(points), "--segments", str(segments),
-            "--grid", str(grid), "--tol", repr(_finite(tol)), *turns], at)
+            "--grid", str(grid), "--tol", repr(_finite(tol)), *controls], at)

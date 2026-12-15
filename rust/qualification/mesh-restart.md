@@ -51,6 +51,8 @@ print(turn["kind"], turn["point"]["parameter"], turn["width"])
 - For automatic selection, replace `remesh=64` with `target_defect=1e-6`.
   The target applies at the anchor only. It can fail if the required
   mesh exceeds the limits. A failed transfer leaves the prior record usable.
+- For a [check throughout the segment](#stopping-before-an-under-resolved-point),
+  add `guard_defect` on any collocation call.
 - `checkpoint_index` is the zero-based index of the last point with an
   oriented tangent, which need not be the last point on partial return.
   Check `termination`, `message` and the index before continuing.
@@ -116,8 +118,11 @@ over all intervals and components in those units.
 2. `scaled_integrated_defect` measures the mismatch between the next node
    and a local RK4 integration from the current node.
 
-The larger value drives selection. If above target, double the interval
-count and repeat. If below one sixteenth of the target on the input mesh,
+The larger value drives selection. If above target, try doubling the
+interval count. When doubling is incompatible, try the largest finer
+count below double, then the first compatible count above double.
+Repeat until both checks pass or no finer count fits.
+If below one sixteenth of the target on the input mesh,
 try halving once where permitted. Accept that coarsening only after the
 coarser mesh passes both checks. A failed score is visible as
 `accepted=false`. Other transfer failures return an error.
@@ -134,6 +139,87 @@ feature, the RK4 check has its own integration error and a small local
 defect can accumulate into a large trajectory error. These are empirical
 screens. See [Kierzenka and Shampine on residual and error control](https://jnaiam.org/wp-content/uploads/2024/02/A-BVP-Solver-that-Controls-Residual-and-Error.pdf)
 for the assumptions behind stronger results.
+
+### Stopping before an under-resolved point
+
+For collocation, set `guard_defect` in Python or `--guard-defect` in
+the CLI. Both the initial call and any restart accept it. Rust callers
+can pass `TraceOptions` to `continue_mesh`, then use `resume_guarded`
+or `resume_from_bytes_with_guard`. This is a per-segment control.
+Repeat it on each restart. The segment uses the corrected anchor's
+component scales throughout, including after an interval change.
+
+Inspect `defect_guard.checks` for the two scores at each candidate.
+With `termination="defect_limit"` the last check records a rejected
+candidate. The returned branch, brackets and checkpoint cover the
+accepted prefix only. The CLI writes partial JSON and returns status 1.
+If the anchor itself failed, no checkpoint is returned. Keep the input
+record. A non-null `suggested_intervals` is a compatible count to try,
+without assurance the correction or defect check will pass. If there
+is no finer compatible mesh, review the original grid and dimensions.
+Rerunning the same failed step from the same checkpoint can reproduce
+the same limit. Avoid automatic retries without a progress check.
+
+For example, the following branch reaches that limit after three points.
+The second call corrects the third point on a finer mesh before continuing.
+
+```python
+import math
+import xpplab
+
+with xpplab.load("rust/qualification/variable-clock.ode", backend="rust") as model:
+    model.set(a=0)
+    prefix = model.periodic_mesh_branch(
+        "a", math.tau, .25, 8, segments=32, grid=256, tol=1e-11, guard_defect=1e-4,
+    )
+    assert prefix["termination"] == "defect_limit" and prefix["checkpoint_index"] == 2
+    finer = prefix["defect_guard"]["suggested_intervals"]
+    assert finer == 64
+    tail = model.periodic_mesh_branch(
+        points=3, checkpoint=prefix["checkpoint"], remesh=finer, guard_defect=1e-4,
+    )
+    assert tail["termination"] == "completed"
+```
+
+With a grid of 96 the diagnostic suggests 48 intervals. With grid 64
+the first three points are still recoverable, but no finer count fits.
+The [native and CLI tests](../../python/tests/test_periodic_restart.py)
+exercise all three cases.
+
+### Varying-speed clock
+
+On the invariant circle of the [clock model](variable-clock.ode) the
+angular velocity is $1+a\cos\theta$. For $|a|<1$ the period is
+$2\pi/\sqrt{1-a^2}$. With $u$ the normalized mesh coordinate,
+$\phi=2\pi u$ and initial state $(1,0)$, the exact orbit satisfies
+
+$$
+(x,y)=\frac{(\cos\phi-a,\sqrt{1-a^2}\sin\phi)}{1-a\cos\phi}.
+$$
+
+The [qualification script](mesh_families.py) checks every node and
+period from $a=-0.8$ to about $0.84029$, using the actual parameter
+of each corrected solution. Each run has ten groups of four new points,
+41 distinct points including the seed, grid 384, arclength step 0.25
+and Newton tolerance 1e-11. The work includes validation of overlapping
+anchors, rejected trials and retries. The automatic paths start at 128
+intervals. Each restart can change the count, with an extra restart
+whenever the guard rejects a candidate.
+
+| Policy | Charged work | Largest period error | Largest node error |
+| --- | ---: | ---: | ---: |
+| Fixed 96 intervals | 8,431,140 | 1.52e-5 | 5.51e-6 |
+| Fixed 128 intervals | 11,179,740 | 4.83e-6 | 1.75e-6 |
+| Anchor target 1e-4 | 7,588,770 | 7.95e-5 | 3.63e-5 |
+| Anchor and segment 1e-4 | 11,669,970 | 2.50e-5 | 1.41e-5 |
+| Anchor and segment 5e-5 | 12,706,590 | 1.11e-5 | 6.46e-6 |
+
+The 1e-4 guard caught two under-resolved trials between planned
+restarts. The extra checks cut both maximum errors by more than half
+relative to checking anchors alone. The fixed 128-interval run was more
+accurate than either guarded run and used 4.2% less work than the 1e-4
+guarded run. This example supports checking for drift when coarsening
+and retaining a fixed-mesh control.
 
 ## Independent square-prism comparison
 
@@ -177,15 +263,54 @@ first root and up at the second.
 | Maximum | 54.58189367658 | 54.58189367670 |
 | Minimum | 36.80200511496 | 36.80203032794 |
 
-The settings diagnostic on the local C API 32 build exposed a sensitivity.
-With only `epss` tightened to 1e-6, 1e-7 or 1e-8, AUTO reached
-`parameter_max` with just one LP label. With `epss=epsu=epsl=1e-9`,
-`itmx=20`, `itnw=12` and 60 mesh intervals it recovered both within
-2.2e-10 of the independent winds. At 120 intervals the second discrepancy
-was about 2.41e-5. A successful termination at a parameter bound alone
-does not establish that all labels were found. The optional diagnostic
-retains these missed labels in its output. C defaults and historical
-references remain unchanged.
+### When a C AUTO label is missing
+
+The [Windows qualification data](mesh-restart-windows.json) include
+16 settings of the local C API 32 build. Every branch reached
+`parameter_max` and reversed twice. Five branches carried only the
+first LP label. This occurred for `epss` alone at 1e-6, 1e-7 and 1e-8,
+and for `epss=epsu=epsl` at 1e-6 and 1e-8. At `epss=1e-6` the sampled
+winds around the unlabelled minimum were 36.80203744, 36.80202971 and
+36.83207238. Integrating from the first two AUTO initial states gave
+transverse log multipliers of +7.61e-4 and −6.65e-4. The orbit closes
+at both sampled states within 3.5e-11. The reversal is present in the
+underlying data even though the second label is missing.
+
+The table reports absolute differences from the independent winds and
+absolute transverse log multipliers at the labelled minimum. Tight
+settings use `epss=epsu=epsl=1e-9`, `itmx=20` and `itnw=12`. The two
+smaller-step runs also raise `nmax` from 1,000 to 1,800.
+
+| Settings | Intervals | Maximum step | Points | Maximum wind error | Minimum wind error | At minimum, abs(log μ) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Defaults | 60 | 0.15 | 467 | 1.20e-10 | 2.52e-5 | 6.74e-4 |
+| Tight | 30 | 0.15 | 475 | 5.61e-11 | 4.24e-5 | 8.74e-4 |
+| Tight | 60 | 0.15 | 473 | 1.54e-10 | 2.19e-10 | 8.40e-12 |
+| Tight | 90 | 0.15 | 474 | 7.54e-11 | 2.61e-5 | 6.85e-4 |
+| Tight | 120 | 0.15 | 474 | 7.23e-11 | 2.41e-5 | 6.59e-4 |
+| Tight | 180 | 0.15 | 474 | 7.04e-11 | 2.56e-5 | 6.79e-4 |
+| Tight | 60 | 0.075 | 927 | 3.10e-10 | 2.82e-10 | 2.42e-10 |
+| Tight | 120 | 0.075 | 927 | 7.34e-11 | 5.93e-12 | 1.35e-11 |
+
+Check the sampled reversal, repeat with smaller `dsmax` and enough
+`nmax`, then vary the mesh independently. Here the smaller step gave
+two accurate labels on both tested meshes at about twice the point
+count. Increasing the interval count alone gave inconsistent results.
+This diagnostic leaves C defaults and historical references unchanged.
+
+The independent root tolerance matters at the last displayed digits.
+Changing MINPACK's tolerance from 1e-10 to 1e-11 shifted the maximum wind
+by 7.74e-11. Repeating at that tighter tolerance with DOP853 relative
+tolerance 1e-13 or Radau relative tolerance 1e-11 changed the original
+maximum by less than 8e-11 and the minimum by less than 3e-13. Differences
+of comparable size should be interpreted with that uncertainty in mind.
+
+The driver also reintegrates every labelled orbit from its binary64
+initial state and compares all rows of AUTO's imported binary32 table.
+It scales the stored times to end at the reported period. The largest
+absolute state difference was 3.72e-6 or less. A small orbit mismatch
+and a small closure residual alone do not certify a neutral transverse
+multiplier or an accurately localized turning wind.
 
 ## Correcting a parameter reversal
 

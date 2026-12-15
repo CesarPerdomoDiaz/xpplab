@@ -1,13 +1,18 @@
 use super::*;
 use crate::analysis::periodic::{
     mesh_branch::{
-        continue_mesh, Branch, Checkpoint, MeshChange, Method, Point, TurnReport,
+        continue_mesh, Branch, Checkpoint, MeshChange, Method, Point, TraceOptions, TurnReport,
         MAX_CHECKPOINT_BYTES,
     },
     BranchOptions, ShootingOptions,
 };
 
-fn initial(exp: &mut Experiment, a: &Options, cancel: &AtomicBool) -> Result<Branch, Error> {
+fn initial(
+    exp: &mut Experiment,
+    a: &Options,
+    guard_defect: Option<f64>,
+    cancel: &AtomicBool,
+) -> Result<Branch, Error> {
     let method = a.required("--method")?;
     let passes = a.count("--redistributions", 0)?;
     let selection = match method {
@@ -37,10 +42,13 @@ fn initial(exp: &mut Experiment, a: &Options, cancel: &AtomicBool) -> Result<Bra
         period,
         selection,
         segments,
-        BranchOptions {
-            shooting: settings,
-            ds,
-            points: count,
+        TraceOptions {
+            options: BranchOptions {
+                shooting: settings,
+                ds,
+                points: count,
+            },
+            guard_defect,
         },
         cancel,
     )
@@ -107,23 +115,36 @@ pub(super) fn compute(
         _ => return Err(Error::new("choose either --remesh or --target-defect")),
     };
     let mut parent = "null".to_owned();
+    let guard_defect = a.0.get("--guard-defect").map(|v| finite(v)).transpose()?;
     let mut result = if let Some(text) = a.0.get("--checkpoint") {
         if a.0.keys().any(|k| {
             !matches!(
                 *k,
-                "--checkpoint" | "--steps" | "--remesh" | "--target-defect" | "--turn-tol"
+                "--checkpoint"
+                    | "--steps"
+                    | "--remesh"
+                    | "--target-defect"
+                    | "--turn-tol"
+                    | "--guard-defect"
             )
         }) {
             return Err(Error::new("mesh checkpoint supplies its own method, parameter, grid, tolerance, period and step size"));
         }
         let bytes = decode(text)?;
         parent = quote(&crate::source_fingerprint(&bytes));
-        Checkpoint::resume_from_bytes(exp, &bytes, a.count("--steps", 8)?, change, cancel)?
+        Checkpoint::resume_from_bytes_with_guard(
+            exp,
+            &bytes,
+            a.count("--steps", 8)?,
+            change,
+            guard_defect,
+            cancel,
+        )?
     } else {
         if !matches!(change, MeshChange::Keep) {
             return Err(Error::new("changing a branch mesh requires --checkpoint"));
         }
-        initial(exp, a, cancel)?
+        initial(exp, a, guard_defect, cancel)?
     };
     let trace_termination = quote(result.termination);
     let mut localization = "null".to_owned();
@@ -188,7 +209,7 @@ pub(super) fn compute(
     let points = array(&result.points, point);
     let brackets = array(&result.fold_brackets, |v| format!("[{},{}]", v[0], v[1]));
     let edges = array(&result.normalized_edges, |v| v.to_string());
-    let json = format!(
+    let mut json = format!(
         r#""method":"mesh_pseudo_arclength","normalized_edges":{edges},"redistributions":{passes},"discretization":{},"parameter":{},"segments":{segments},"grid":{},"tolerance":{},"period_guess":{period},"ds":{ds},"requested_points":{count},"work_units":{},"checkpoint_format":"XPPMSH01-hex","checkpoint":{checkpoint},"checkpoint_index":{index},"restart_sha256":{parent},"anchor_defect_target":{target},"mesh_checks":{checks},"trace_termination":{trace_termination},"turn_localization":{localization},"termination":{},"message":{},"fold_brackets":{brackets},"points":{points}"#,
         quote(method),
         quote(&result.parameter),
@@ -201,6 +222,18 @@ pub(super) fn compute(
             .as_ref()
             .map_or_else(|| "null".into(), |m| quote(m))
     );
+    if let Some(guard) = &result.defect_guard {
+        let suggestion = guard
+            .suggested_intervals
+            .map_or_else(|| "null".to_owned(), |m| m.to_string());
+        let checks = array(&guard.checks, |c| {
+            format!(
+                r#"{{"period":{},"parameter":{},"scaled_defect":{},"scaled_integrated_defect":{},"accepted":{}}}"#,
+                c.period, c.parameter, c.scaled_defect, c.scaled_integrated_defect, c.accepted
+            )
+        });
+        write!(&mut json,r#","defect_guard":{{"target":{},"scales":{},"checks":{checks},"suggested_intervals":{suggestion}}}"#,guard.target,numbers(&guard.scales)).unwrap();
+    }
     let rows = result
         .points
         .iter()

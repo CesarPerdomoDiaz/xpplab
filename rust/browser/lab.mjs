@@ -142,7 +142,8 @@ const descriptors = {
     method:["Mesh method","collocation"],ds:["Arclength step","0.05"],
     checkpoint:["Full mesh checkpoint (hexadecimal)",""], remesh:["New intervals (optional)",""],
     "turn-tol":["Turn bracket width (optional)",""],
-    "target-defect":["Defect target (optional)",""], redistributions:["Redistribution passes","0"],
+    "target-defect":["Anchor defect target (optional)",""], redistributions:["Redistribution passes","0"],
+    "guard-defect":["Segment defect limit (optional)",""],
     kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
     x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
     delta:["State perturbation","0.01,0"], index:["Cycle sample","0"], phases:["Phase curves","4"], reach:["Maximum section distance","0.1"],periods:["Return periods","3"],
@@ -159,8 +160,8 @@ const descriptors = {
 };
 const fields = {
     bvp:["end","grid","tol"],
-    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol"],
-    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol"],
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect"],
+    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
@@ -231,7 +232,13 @@ byId("restart-file").onchange = async event => {
 function meshSummary(report) {
     const messages=[report.discretization+" · "+report.segments+" intervals."];
     if (report.message) messages.push(report.message);
-    if (report.restart_sha256) {
+    const guard=report.defect_guard;
+    if (guard) {
+        messages.push(report.points.length+" points passed the segment defect limit "+guard.target.toExponential(3)+".");
+        if (guard.checks.at(-1)?.accepted===false)
+            messages.push("The rejected candidate is excluded from the branch and restart.");
+    }
+    if (report.restart_sha256 && report.points.length) {
         const [before] = report.mesh_checks;
         const accepted=report.mesh_checks.filter(c=>c.accepted).at(-1);
         if (!before || before===accepted) messages.push("The first point repeats the verified checkpoint.");
@@ -259,8 +266,12 @@ function meshSummary(report) {
             byId("analysis").value="mesh-restart";
             showAnalysis();
             byId("science-checkpoint").value=report.checkpoint;
+            if (guard) byId("science-guard-defect").value=String(guard.target);
+            if (guard?.suggested_intervals) byId("science-remesh").value=String(guard.suggested_intervals);
             byId("science-steps").focus();
-            finish("Checkpoint copied. Choose the next segment and run to verify the saved point.");
+            finish(guard?.suggested_intervals ?
+                "Checkpoint copied. Review the suggested finer mesh and run to correct the saved point." :
+                "Checkpoint copied. Choose the next segment and run to verify the saved point.");
         };
     }
     return messages.join(" ");

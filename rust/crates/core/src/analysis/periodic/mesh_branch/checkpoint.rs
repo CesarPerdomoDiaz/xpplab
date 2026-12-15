@@ -159,6 +159,18 @@ impl Checkpoint {
         change: MeshChange,
         cancel: &AtomicBool,
     ) -> Result<Branch, Error> {
+        Self::resume_from_bytes_with_guard(exp, bytes, points, change, None, cancel)
+    }
+
+    /// As above, optionally checking resolution throughout this segment.
+    pub fn resume_from_bytes_with_guard(
+        exp: &Experiment,
+        bytes: &[u8],
+        points: usize,
+        change: MeshChange,
+        guard_defect: Option<f64>,
+        cancel: &AtomicBool,
+    ) -> Result<Branch, Error> {
         let mut work = Work::new(cancel);
         work.check()?;
         if bytes.len() < MAGIC.len() + 2 * DIGEST
@@ -264,6 +276,6 @@ impl Checkpoint {
             length,
             tangent_parameter: Some(slope),
         }
-        .restart(points, change, &mut work)
+        .restart(points, change, guard_defect, &mut work)
     }
 }

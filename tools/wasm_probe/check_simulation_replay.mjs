@@ -1,0 +1,101 @@
+// Restore controls only after an explicit request. Verify the raw samples,
+// including a real adaptive integration and a map, in both languages.
+import assert from "node:assert/strict";
+
+export async function checkSimulationReplay(page, url, name, downloadText) {
+    for (const es of [false, true]) {
+        await page.goto(new URL(es ? "../learn/es/laboratorio/" : "", url).href);
+        const panel = page.locator("#xpplab-browser");
+        const field = name => panel.locator('[name="' + name + '"]');
+        const status = panel.getByRole("status");
+        const run = panel.locator('button[type="submit"]');
+        const restore = panel.getByRole("button", { name: es ? "Aplicar ajustes del archivo" : "Apply file settings" });
+        const upload = async source => {
+            await field("model_file").setInputFiles({
+                name: "test.ode", mimeType: "text/plain", buffer: Buffer.from(source),
+            });
+            await status.filter({ hasText: es ? "Archivo local abierto." : "The file is open locally." }).waitFor();
+        };
+        const apply = async () => {
+            await restore.press("Enter");
+            await status.filter({ hasText: es ? "Ajustes del archivo aplicados." : "File settings applied." }).waitFor();
+        };
+        const simulate = async count => {
+            await run.press("Enter");
+            await status.filter({ hasText: count + (es ? " muestras" : " samples") }).waitFor();
+            return downloadText(page, field("csv"));
+        };
+        const settings = () => Promise.all(["total", "dt", "method"].map(key => field(key).inputValue()));
+        const changed = ["1", "0.05", "rungekutta"];
+
+        for (const method of ["rungekutta", "cvode"]) {
+            await field("model").selectOption("harmonic");
+            await field("total").fill("10");
+            await field("dt").fill("0.02");
+            await field("method").selectOption(method);
+            const csv = await simulate(501);
+            const [columns, ...samples] = csv.trim().split("\n");
+            assert.equal(columns, "T,X,Y");
+            assert.equal(samples.length, 501);
+            if (method === "rungekutta") {
+                for (const row of samples) {
+                    const [t, x, y] = row.split(",").map(Number);
+                    assert.ok(Math.max(Math.abs(x - Math.cos(t)), Math.abs(y + Math.sin(t))) < 1e-5);
+                }
+            }
+            const ode = await downloadText(page, field("ode"));
+            await field("model").selectOption("custom");
+            await field("total").fill(changed[0]);
+            await field("dt").fill(changed[1]);
+            await field("method").selectOption(changed[2]);
+            await upload(ode);
+            assert.deepEqual(await settings(), changed);
+            await apply();
+            assert.deepEqual(await settings(), ["10", "0.02", method]);
+            assert.ok(await field("csv").isDisabled());
+            assert.equal(await simulate(501), csv);
+        }
+
+        for (const [options, match] of [
+            ["total=2,dt=.5,dt=.1", es ? /Línea 2.*único valor/ : /Line 2.*single value/],
+            ["total=1000,dt=.001", es ? /Aumenta el paso/ : /Use at least one/],
+        ]) {
+            await field("source").fill("x'=0\n@ " + options + "\ndone\n");
+            await restore.click();
+            await status.filter({ hasText: match }).waitFor();
+            assert.deepEqual(await settings(), ["10", "0.02", "cvode"]);
+            assert.ok(await field("csv").isDisabled());
+        }
+
+        await upload("x(t+1)=1-x\ninit x=0\n@ total=13,dt=1,meth=discrete\ndone\n");
+        await apply();
+        assert.equal(await field("iterations").inputValue(), "13");
+        const discrete = await simulate(14);
+        assert.equal(discrete.trim(), ["T,X", ...Array.from({ length: 14 }, (_, i) => i + "," + i % 2)].join("\n"));
+        const saved = await downloadText(page, field("ode"));
+        await field("iterations").fill("3");
+        await upload(saved);
+        assert.equal(await field("iterations").inputValue(), "3");
+        await apply();
+        assert.equal(await simulate(14), discrete);
+
+        const log = panel.locator("[data-engine-log]");
+        await field("source").fill("x'=100000\ndone\n");
+        await field("method").selectOption("rungekutta");
+        await field("total").fill("2");
+        await field("dt").fill("0.05");
+        await run.click();
+        await status.filter({ hasText: es ? /Integración incompleta.*última muestra 0.*tiempo del integrador/ :
+            /Integration incomplete.*X out of bounds.*last sample 0.*solver time/i }).waitFor();
+        assert.ok(await field("csv").isDisabled());
+        assert.equal(await log.isVisible(), es);
+        if (es) {
+            assert.match(await log.locator("pre").textContent(), /X out of bounds/i);
+            assert.doesNotMatch(await status.textContent(), /out of bounds/i);
+        }
+        await field("source").fill("x'=0\ndone\n");
+        assert.ok(await log.isHidden());
+        await simulate(41);
+    }
+    console.log(name + " reproduced RK4, CVODE and map downloads in both languages and verified recoverable native errors.");
+}

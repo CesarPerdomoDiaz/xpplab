@@ -1,5 +1,7 @@
 // Exercise the published UI, exported numbers, and real AUTO worker at any site prefix.
 import assert from "node:assert/strict";
+import "./check_lab_contracts.mjs";
+import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -18,7 +20,7 @@ function parseCsv(text) {
     const [header, ...lines] = text.trim().split(/\r?\n/);
     const fields = header.split(",");
     return lines.map(line => Object.fromEntries(line.split(",").map((v, i) =>
-        [fields[i], ["type", "stability"].includes(fields[i]) ? v : Number(v)])));
+        [fields[i], ["type", "stability", "termination", "native_stability"].includes(fields[i]) ? v : Number(v)])));
 }
 for (const [name, engine, options, viewport] of [
     ["chrome", chromium, { channel: "chrome" }, { width: 1366, height: 900 }],
@@ -404,6 +406,9 @@ for (const [name, engine, options, viewport] of [
             near(row.r * u * (1 - u / 10) - u * u / (1 + u * u), 0, 1e-6);
         }
         console.log(name + " reproduced both budworm folds and the original equilibrium equation.");
+        await checkBilingualContinuation({
+            page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh,
+        });
         assert.deepEqual(errors, []);
         console.log(name + " passed five fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }

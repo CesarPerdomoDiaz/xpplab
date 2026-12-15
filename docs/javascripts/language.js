@@ -5,10 +5,10 @@
   const key = "xpplab.docs.language";
   // Shared anchors identify studies in both libraries. A recording may only
   // exist in one language, so never carry its video ID across the switch.
-  const lesson = new URLSearchParams(location.search).get("lesson");
   function updateCounterpart(link) {
     if (!link?.dataset.pair) return;
     const url = new URL(link.href);
+    const lesson = new URLSearchParams(location.search).get("lesson");
     if (link.dataset.pair === "lab" && lesson && /^[a-z0-9_-]+$/.test(lesson)) {
       url.searchParams.set("lesson", lesson);
     }
@@ -20,6 +20,7 @@
   const refresh = () => updateCounterpart(document.querySelector(".xl-language a[data-pair]"));
   document.addEventListener("DOMContentLoaded", refresh);
   window.addEventListener("hashchange", refresh);
+  document.addEventListener("xpplab:lesson", refresh);
   // Install before the selector is parsed. The next page may be followed
   // while a large lesson is still loading scripts or rendering mathematics.
   document.addEventListener("click", event => {

@@ -1,25 +1,37 @@
+import { problem } from "./diagnostics.mjs";
 import { importedModel, isImported } from "./continuation-scalar.mjs";
 
 // The same catalogue bounds both the page controls and worker requests.
 export const lessons = Object.freeze({
     saddle_node: {
+        titleEs: "Pliegue de silla-nodo",
+        instructionsEs: "Continúa el equilibrio inferior en a. Selecciona LP y lee el valor de x. Las raíces x = b ± √(−a) se unen en a = 0. La inferior es estable y la superior es una silla. Repite en b para trasladar las raíces sin cambiar su separación.",
         title: "Saddle-node fold", variables: ["X", "Y"], parameters: ["a", "b"], max: 100, steps: [0.012, 0.006],
+        seedsEs: ["Equilibrio inferior (x = −0.4)", "Equilibrio superior (x = 0.4)"],
         seeds: ["Lower equilibrium (x = −0.4)", "Upper equilibrium (x = 0.4)"],
         instructions: "Continue the lower equilibrium in a. Select LP and read the value of x. The roots x = b ± √(−a) meet at a = 0. The lower root is stable and the upper root is a saddle. Repeat in b to translate the roots at fixed separation.",
     },
     hopf: {
+        titleEs: "Hopf supercrítica",
+        instructionsEs: "Continúa el origen en a. Cerca de a = 0, el origen pierde estabilidad en HB. Selecciona HB, continúa órbitas periódicas y elige una órbita guardada. Compara su máximo de x con √a y su periodo con 2π.",
         title: "Supercritical Hopf", variables: ["X", "Y"], parameters: ["a"], max: 100,
         instructions: "Continue the origin in a. At HB near a = 0 the origin loses stability. Select HB, start periodic continuation, then select a saved orbit. Compare its maximum x with √a and its period with 2π.",
     },
     lecar: {
+        titleEs: "Membrana de Morris–Lecar",
+        instructionsEs: "Varía la corriente aplicada con el conjunto de parámetros hopf. Selecciona el HB de menor corriente, cerca de 0.26246, y continúa órbitas periódicas. Localiza el primer LP cerca de 0.2484. A ambos lados de este pliegue, los ciclos interior y exterior tienen distintas amplitudes de voltaje y distinta estabilidad.",
         title: "Morris–Lecar membrane", variables: ["V", "W"], parameters: ["iapp"], max: 50, set: "hopf",
         instructions: "Continue membrane equilibria in applied current with the hopf parameter set. Select the lower-current HB near 0.26246 and continue periodic orbits. Inspect the first LP near 0.2484. The inner and outer cycles on either side of this fold have different voltage excursions and stability.",
     },
     period_doubling: {
+        titleEs: "Duplicación de periodo",
+        instructionsEs: "Parte del origen, continúa desde HB y busca PD cerca de a = 0.16. Un multiplicador transversal real de Floquet cruza −1. Selecciona PD y cambia a la rama de periodo doble. En su extremo, observa U en función del tiempo. Una vuelta del ciclo original invierte U y V. El nuevo ciclo se cierra al dar dos vueltas.",
         title: "Period doubling", variables: ["X", "Y", "U", "V"], parameters: ["a"], max: 100,
         instructions: "Start at the origin, continue from HB, then find PD near a = 0.16. A real transverse Floquet multiplier passes through −1. Select PD and switch to the doubled branch. Inspect its endpoint in U versus time. One primary revolution reverses U and V; the new cycle closes after two revolutions.",
     },
     torus: {
+        titleEs: "Aparición de un toro",
+        instructionsEs: "Continúa el origen hasta HB y sigue el ciclo primario. En TR, cerca de a = 0.20, un par de multiplicadores complejos conjugados cruza la circunferencia unidad. Compara sus módulos en las muestras ordinarias de ambos lados. Esta práctica detecta el cruce en la órbita primaria.",
         title: "Torus onset", variables: ["X", "Y", "U", "V"], parameters: ["a"], max: 160,
         instructions: "Continue from the origin through HB, then follow the primary cycle. At TR near a = 0.20 a complex conjugate pair crosses the unit circle. Inspect the ordinary samples on each side and compare their multiplier magnitudes. This lesson detects onset on the primary orbit.",
     },
@@ -33,25 +45,33 @@ function canStartPeriodic(settings, model) {
 }
 
 export function validateRequest(input) {
-    if (!input || (!Object.hasOwn(lessons, input.model) && !isImported(input.model))) throw Error("Choose a supported lesson.");
+    if (!input || typeof input.model !== "string" || (!Object.hasOwn(lessons, input.model) && !isImported(input.model))) throw problem("lesson", "Choose a supported lesson.",
+            "Elige una práctica admitida.");
     const imported = isImported(input.model);
     const keys = ["model", "parameter", "seed", "limit", "step", "hopf", "doubling"];
     if (imported) keys.push("source", "lower", "upper");
-    if (!Object.keys(input).every(key => keys.includes(key))) throw Error("Unsupported continuation option.");
+    if (!Object.keys(input).every(key => keys.includes(key))) throw problem("unsupported_option", "Unsupported continuation option.",
+            "La opción de continuación no está disponible en este laboratorio.");
     const lesson = imported ? importedModel(input.source, input.model) : lessons[input.model];
     if (!lesson.parameters.includes(input.parameter) || !Number.isInteger(input.seed) ||
-        input.seed < 0 || input.seed >= (lesson.seeds?.length ?? 1)) throw Error("Invalid starting equilibrium or parameter.");
-    if (!Number.isInteger(input.limit) || input.limit < 8 || input.limit > lesson.max) throw Error("Point limit is outside the lesson range.");
-    if (!(lesson.steps ?? [null]).includes(input.step)) throw Error("Unqualified initial step.");
+        input.seed < 0 || input.seed >= (lesson.seeds?.length ?? 1)) throw problem("seed", "Invalid starting equilibrium or parameter.",
+            "Elige un equilibrio inicial y un parámetro de la práctica.");
+    if (!Number.isInteger(input.limit) || input.limit < 8 || input.limit > lesson.max) throw problem("point_limit", "Point limit is outside the lesson range.",
+            "El máximo de puntos está fuera del intervalo de la práctica.");
+    if (!(lesson.steps ?? [null]).includes(input.step)) throw problem("step", "Unqualified initial step.",
+            "Elige un paso inicial de la lista.");
     for (const label of [input.hopf, input.doubling]) {
-        if (!Number.isInteger(label) || label < 0 || label > 3 * lesson.max) throw Error("Invalid restart label.");
+        if (!Number.isInteger(label) || label < 0 || label > 3 * lesson.max) throw problem("label", "Invalid restart label.",
+            "La etiqueta de reinicio no es válida.");
     }
     if (imported && !(Number.isFinite(input.lower) && Number.isFinite(input.upper) &&
         -1000 <= input.lower && input.lower < input.upper && input.upper <= 1000 &&
         input.lower <= lesson.values[input.parameter] && lesson.values[input.parameter] <= input.upper))
-        throw Error("Use increasing bounds within ±1000 that contain the starting parameter.");
+        throw problem("bounds", "Use increasing bounds within ±1000 that contain the starting parameter.",
+            "Usa límites crecientes entre −1000 y 1000 que contengan el valor inicial del parámetro.");
     if (input.hopf && !canStartPeriodic(input, lesson) ||
-        input.doubling && (!input.hopf || input.model !== "period_doubling")) throw Error("Unsupported restart for this lesson.");
+        input.doubling && (!input.hopf || input.model !== "period_doubling")) throw problem("restart", "Unsupported restart for this lesson.",
+            "Este reinicio no está disponible para la práctica elegida.");
     return lesson;
 }
 

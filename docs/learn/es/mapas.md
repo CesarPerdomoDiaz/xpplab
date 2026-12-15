@@ -94,4 +94,4 @@ y la fase de la tabla.
 | 100 | 0.600000 | 0.799455 |
 
 Para seguir estudiando, consulta el [itinerario de prácticas](practicas.md)
-o abre el [laboratorio de bifurcaciones](../../lab/continuation.md).
+o abre el [laboratorio de bifurcaciones](bifurcaciones.md).

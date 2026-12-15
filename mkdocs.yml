@@ -107,6 +107,7 @@ extra:
     pages:
       index.md: [learn/es/index.md, Inicio]
       lab/index.md: [learn/es/laboratorio.md, Laboratorio de simulación]
+      lab/continuation.md: [learn/es/bifurcaciones.md, Laboratorio de bifurcaciones]
       videos.md: [learn/es/videoteca.md, Videoteca]
       learn/lorenz.md: [learn/es/lorenz.md, Atractor de Lorenz]
       learn/hoop.md: [learn/es/aro.md, Cuenta en un aro giratorio]
@@ -273,6 +274,7 @@ nav:
       - Architecture: development/architecture.md
       - Experimental Rust Edition: development/rust-edition.md
       - Development handover: development/handover.md
+      - Scientific integration log: development/scientific-integration.md
       - Planar Floquet multipliers: development/planar-floquet.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md
       - Stock engine numerical qualification: development/upstream-qualification.md

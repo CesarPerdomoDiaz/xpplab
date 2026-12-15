@@ -1,4 +1,5 @@
-import { isMapModel, MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
+import { clearReport, problem, report } from "./diagnostics.mjs";
+import { fileSettings, isMapModel, MAX_SOURCE_BYTES, MODELS, sourceFor } from "./models.mjs";
 import { cobweb } from "./cobweb.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
@@ -203,6 +204,7 @@ function download(name, content, type) {
 
 function evaluateModel(inspect) {
     if (worker) return;
+    clearReport(panel);
     const settings = { ...fields(), inspect };
     try {
         sourceFor(settings);
@@ -220,13 +222,16 @@ function evaluateModel(inspect) {
             if (worker !== current) return;
             const info = data.diagnostics;
             const coverage = !info ? "" : es
-                ? ` · tiempo solicitado ${info.requested_end_time}, última muestra ${info.last_sample_time ?? "ninguna"}`
-                : ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}`;
+                ? ` · tiempo solicitado ${info.requested_end_time}, última muestra ${info.last_sample_time ?? "ninguna"}, tiempo del integrador ${info.solver_time ?? "sin medir"}`
+                : ` · requested t=${info.requested_end_time}, last sample ${info.last_sample_time ?? "none"}, solver time ${info.solver_time ?? "unmeasured"}`;
+            const modes = { corrected: "corregidas", historical: "históricas" };
             const tolerances = !info?.cvode_tolerance_mode ? "" : es
-                ? ` · tolerancias CVODE ${info.cvode_tolerance_mode} (relativa ${info.effective_rtol}, absoluta ${info.effective_atol})`
+                ? ` · tolerancias CVODE ${modes[info.cvode_tolerance_mode] ?? info.cvode_tolerance_mode} (relativa ${info.effective_rtol}, absoluta ${info.effective_atol})`
                 : ` · ${info.cvode_tolerance_mode} CVODE tolerances (relative ${info.effective_rtol}, absolute ${info.effective_atol})`;
             if (data.error) {
-                finish((es ? "Diagnóstico del motor · " : "") + data.error + coverage + tolerances);
+                finish("");
+                report(panel, data, es);
+                status.textContent += coverage + tolerances;
                 return;
             }
             showValues(data.values);
@@ -247,7 +252,8 @@ function evaluateModel(inspect) {
         };
         current.postMessage(settings);
     } catch (error) {
-        finish(error.message);
+        finish("");
+        report(panel, error, es);
     }
 }
 
@@ -261,31 +267,48 @@ plots.addEventListener("change", render);
 form.addEventListener("input", event => {
     if (event.target === picker) selectModel();
     if (event.target === form.elements.source) updateRunControls();
+    discardRun();
+    status.textContent = (es ? "Los ajustes han cambiado. Pulsa Simular para actualizar las gráficas." : "Settings changed. Run the model to update the plots.");
+});
+
+function discardRun() {
+    clearReport(panel);
     result = undefined;
     plots.hidden = true;
     information.hidden = true;
     form.elements.csv.disabled = true;
-    status.textContent = (es ? "Los ajustes han cambiado. Pulsa Simular para actualizar las gráficas." : "Settings changed. Run the model to update the plots.");
+}
+
+form.elements.restore.addEventListener("click", () => {
+    try {
+        const settings = fileSettings(fields());
+        for (const [name, value] of Object.entries(settings)) form.elements[name].value = value;
+        discardRun();
+        status.textContent = es ?
+            "Ajustes del archivo aplicados. Comprueba los controles antes de simular." :
+            "File settings applied. Check the controls before running.";
+    } catch (error) { report(panel, error, es); }
 });
 form.elements.model_file.addEventListener("change", async () => {
     const file = form.elements.model_file.files[0];
     if (!file) return;
     try {
-        if (file.size > MAX_SOURCE_BYTES) throw Error(es ? "El modelo supera los 16 KiB." : "The model exceeds 16 KiB.");
+        if (file.size > MAX_SOURCE_BYTES)
+            throw problem("size", "The model exceeds 16 KiB.", "El modelo supera los 16 KiB.");
         const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         if (worker || picker.value !== "custom" || form.elements.model_file.files[0] !== file) return;
         form.elements.source.value = source;
         updateRunControls();
         status.textContent = (es ? "Archivo local abierto. Inspecciona el modelo o pulsa Simular." : "The file is open locally. Inspect or run it.");
     } catch (error) {
-        status.textContent = error.message;
+        report(panel, error.es ? error : { error: error.message, code: "read" }, es);
     }
 });
 form.elements.cancel.addEventListener("click", () => finish(es ? "Simulación cancelada." : "Simulation cancelled."));
 form.elements.ode.addEventListener("click", () => {
     const settings = fields();
     try { download(`${settings.model}.ode`, sourceFor(settings), "text/plain"); }
-    catch (error) { status.textContent = error.message; }
+    catch (error) { report(panel, error, es); }
 });
 form.elements.csv.addEventListener("click", () => {
     if (!result) return;

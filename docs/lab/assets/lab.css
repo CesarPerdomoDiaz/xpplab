@@ -1,3 +1,5 @@
+#xpplab-browser [data-engine-log] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#xpplab-browser .md-button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 #xpplab-browser .lab-controls {
   border: 1px solid var(--md-default-fg-color--lightest);
   border-radius: 0.45rem;

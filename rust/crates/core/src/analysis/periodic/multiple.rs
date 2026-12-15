@@ -20,6 +20,8 @@ pub struct MeshOrbit {
     pub smallest_pivot: Option<f64>,
     pub jacobian_nonzeros: usize,
     pub evaluations: usize,
+    /// Model instructions charged to the variational work budget.
+    pub work_units: u64,
     pub termination: &'static str,
     pub message: Option<String>,
     pub orbit: Option<PeriodicOrbit>,
@@ -421,6 +423,7 @@ pub(super) fn start(
             smallest_pivot: None,
             jacobian_nonzeros: 0,
             evaluations: 0,
+            work_units: 0,
             termination: "completed",
             message: None,
             orbit: None,
@@ -515,5 +518,6 @@ pub fn shoot_multiple(
         out.message = Some(e.to_string());
     }
     out.evaluations = work.evaluations;
+    out.work_units = work.units();
     Ok(out)
 }

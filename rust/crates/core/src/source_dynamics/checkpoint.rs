@@ -40,10 +40,7 @@ fn bytes_for_identity(bytes: &mut Vec<u8>, value: &[u8]) {
 fn identity(exp: &Experiment, s: Settings, ring: &HistoryGrid) -> String {
     let model = exp.model();
     let mut bytes = MAGIC.to_vec();
-    bytes_for_identity(
-        &mut bytes,
-        model.delay_source_sha256.as_ref().unwrap().as_bytes(),
-    );
+    bytes_for_identity(&mut bytes, model.source_sha256.as_bytes());
     number(&mut bytes, model.dependencies().len() as u64);
     for (name, hash) in model.dependencies() {
         bytes_for_identity(&mut bytes, name.as_bytes());

@@ -3,8 +3,9 @@
 For an autonomous ODE, the existing solver corrects a periodic cubic Hermite
 interpolant with Simpson quadrature, the period and a phase constraint.
 The optional redistribution step moves nodes after a uniform solve. It
-keeps the number of unknowns fixed. There is no automatic choice of degree
-or interval count.
+keeps the number of unknowns fixed. A separate [checkpoint
+workflow](mesh-restart.md) can adjust the interval count between branch
+segments. Polynomial degree remains fixed.
 
 ## Run the experiment
 
@@ -139,8 +140,8 @@ and 36.80203. The maximum independent node error on selected orbits
 increased from 9.25e-6 to 1.04e-5. The traces bracket reversals. Fold
 localization is separate. The comparison uses the [existing hashed AUTO results](cycle-v-periodic-mesh.json).
 The 3D controls exercise a decoupled stable mode and two coexisting
-attracting and repelling cycles. Automatic coarsening and DDE
-collocation remain open.
+attracting and repelling cycles. Coarsening is available at an explicit
+collocation restart. DDE collocation remains open.
 
 ## A coupled three-state control
 

@@ -142,6 +142,14 @@ fn simulate(
         while let Some(key) = tokens.next() {
             args.push((key, tokens.next().ok_or("missing scientific option value")?));
         }
+        // Only a bounded restart record can extend the usual option limit.
+        let record_bytes = args
+            .iter()
+            .find(|(k, _)| *k == "--checkpoint")
+            .map_or(0, |(_, v)| v.len());
+        if s.science.len() > 8192 + record_bytes {
+            return Err("scientific options exceed the browser limit".into());
+        }
         if operation == "bvp" && !args.iter().any(|(key, _)| *key == "--grid") {
             return Err("select an explicit boundary grid with at most 1024 intervals".into());
         }
@@ -158,6 +166,7 @@ fn simulate(
         for (key, max) in [
             ("--grid", 1024.),
             ("--segments", 64.),
+            ("--remesh", 64.),
             ("--iterations", 16.),
             ("--refinements", 2.),
             ("--lags", 256.),
@@ -560,7 +569,9 @@ pub extern "C" fn xpplab_web_input(field: u32, byte: u32) -> u32 {
                 s.registers = true;
                 true
             }
-            4 if byte < 128 && s.science.len() < 8192 => {
+            4 if byte < 128 && (s.science.len() < 8192 ||
+                (s.science.starts_with(b"mesh-branch\0") &&
+                 s.science.len() < 8192 + 2 * xpplab_core::analysis::periodic::mesh_branch::MAX_CHECKPOINT_BYTES)) => {
                 s.science.push(byte as u8);
                 true
             }

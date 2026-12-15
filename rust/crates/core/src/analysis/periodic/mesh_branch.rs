@@ -3,22 +3,27 @@
 //! over mesh nodes and uses physical period and parameter coordinates.
 use super::{
     collocation::{collocate, Lobatto, MeshPlan},
+    dot, magnitude,
     multiple::{shoot_multiple, MeshEquations, MeshSystem, Shooting},
     norm,
     sparse::{put, Factor, Row},
     BranchOptions, Error, Experiment, Phase, Work,
 };
+mod checkpoint;
+mod remesh;
+pub use checkpoint::MAX_CHECKPOINT_BYTES;
+pub use remesh::{MeshChange, MeshCheck};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
     Multiple,
     Collocation,
     /// Equidistribute on the corrected seed, then keep the normalized
-    /// boundaries fixed during continuation and restart.
+    /// boundaries fixed until an explicit mesh change at restart.
     Redistributed(usize),
 }
 pub struct Point {
@@ -28,7 +33,7 @@ pub struct Point {
     pub residual: f64,
     pub tangent_parameter: Option<f64>,
 }
-/// In-memory restart. The owned experiment binds this point to its model,
+/// Oriented restart. The owned experiment binds this point to its model,
 /// auxiliary data and parameters, independent of edits to the caller's experiment.
 /// Keep the incoming border: recomputing with the parameter axis can reverse
 /// direction at a fold and even a fresh tangent can change roundoff.
@@ -39,17 +44,28 @@ pub struct Checkpoint {
     phase: Phase,
     method: Method,
     settings: BranchOptions,
+    period_guess: f64,
     period_scale: f64,
     edges: Arc<[f64]>,
     coordinates: Vec<f64>,
     border: Vec<f64>,
     length: f64,
+    tangent_parameter: Option<f64>,
 }
 
 pub struct Branch {
+    pub parameter: String,
+    pub period_guess: f64,
+    pub settings: BranchOptions,
+    pub method: Method,
     pub normalized_edges: Vec<f64>,
     /// Last point with a resolved tangent, including on partial return.
     pub checkpoint: Option<Checkpoint>,
+    pub checkpoint_index: Option<usize>,
+    /// Resolution checks at a requested mesh change, in trial order.
+    pub mesh_checks: Vec<MeshCheck>,
+    /// Model instructions charged to seed, validation, adaptation and tracing.
+    pub work_units: u64,
     pub points: Vec<Point>,
     pub fold_brackets: Vec<[usize; 2]>,
     pub termination: &'static str,
@@ -156,6 +172,59 @@ impl<M: MeshEquations> Family<'_, M> {
             acc.hypot(x * self.weight(i, v.len()).sqrt())
         })
     }
+    fn checked(
+        &self,
+        exp: &mut Experiment,
+        z: &[f64],
+        work: &mut Work<'_>,
+    ) -> Result<(f64, Vec<Row>), Error> {
+        let (residual, rows) = self.evaluate(exp, z, true, work)?;
+        let score = norm(&residual);
+        if score > self.settings.shooting.tolerance {
+            return Err(Error::new(format!(
+                "mesh closure or phase residual {score:e} exceeds the requested tolerance"
+            )));
+        }
+        let n = self.phase.seed.len();
+        if z[..z.len() - 2].chunks_exact(n).all(|x| x == &z[..n]) {
+            return Err(Error::new("constant mesh has no resolved periodic orbit"));
+        }
+        work.charge(exp, 1)?;
+        let velocity = exp.rhs(0., &z[..n])?;
+        let crossing = dot(&velocity, &self.phase.normal).abs() / magnitude(&velocity);
+        if !crossing.is_finite() || crossing <= f64::EPSILON.sqrt() {
+            return Err(Error::new(
+                "unresolved crossing of the periodic phase section",
+            ));
+        }
+        Ok((score, rows))
+    }
+
+    fn tangent(
+        &self,
+        exp: &mut Experiment,
+        z: &[f64],
+        direction: &[f64],
+        rows: Vec<Row>,
+        work: &mut Work<'_>,
+    ) -> Result<Vec<f64>, Error> {
+        if (self.length(direction) - 1.).abs() > 8. * direction.len() as f64 * f64::EPSILON {
+            return Err(Error::new(
+                "mesh continuation border must be a unit direction",
+            ));
+        }
+        let mut rhs = vec![0.; z.len()];
+        rhs[z.len() - 1] = 1.;
+        let mut tangent = self.bordered(exp, z, direction, rows, work)?.solve(&rhs)?;
+        let len = self.length(&tangent);
+        if len == 0. || !len.is_finite() {
+            return Err(Error::new("unresolved mesh family tangent"));
+        }
+        for v in &mut tangent {
+            *v /= len;
+        }
+        Ok(tangent)
+    }
     fn correct(
         &self,
         e: &mut Experiment,
@@ -209,6 +278,10 @@ impl<M: MeshEquations> Family<'_, M> {
     ) -> Result<Branch, Error> {
         let mut z = start.coordinates.clone();
         let mut result = Branch {
+            parameter: start.parameter.clone(),
+            period_guess: start.period_guess,
+            settings: self.settings,
+            method: start.method,
             normalized_edges: if self.edges.is_empty() {
                 (0..=self.segments)
                     .map(|i| i as f64 / self.segments as f64)
@@ -217,6 +290,9 @@ impl<M: MeshEquations> Family<'_, M> {
                 self.edges.to_vec()
             },
             checkpoint: None,
+            checkpoint_index: None,
+            mesh_checks: vec![],
+            work_units: 0,
             points: vec![],
             fold_brackets: vec![],
             termination: "completed",
@@ -227,7 +303,7 @@ impl<M: MeshEquations> Family<'_, M> {
         let mut direction = start.border.clone();
         let mut length = start.length;
         loop {
-            let (res, rows) = match self.evaluate(e, &z, true, work) {
+            let (residual, rows) = match self.checked(e, &z, work) {
                 Ok(pair) => pair,
                 Err(err) if !result.points.is_empty() => {
                     result.termination = if err.message.contains("cancelled") {
@@ -247,26 +323,22 @@ impl<M: MeshEquations> Family<'_, M> {
                 nodes: z[..pcol - 1].chunks_exact(n).map(|v| v.to_vec()).collect(),
                 period: z[pcol - 1],
                 parameter: z[pcol],
-                residual: norm(&res),
+                residual,
                 tangent_parameter: None,
             });
             let step = (|| -> Result<Option<Vec<f64>>, Error> {
-                let mut rhs = vec![0.; z.len()];
-                rhs[pcol] = 1.;
-                let mut tangent = self.bordered(e, &z, &direction, rows, work)?.solve(&rhs)?;
-                let len = self.length(&tangent);
-                if len == 0. || !len.is_finite() {
-                    return Err(Error::new("unresolved mesh family tangent"));
-                }
-                for v in &mut tangent {
-                    *v /= len;
+                let tangent = self.tangent(e, &z, &direction, rows, work)?;
+                if index == 0 {
+                    start.check_orientation(tangent[pcol])?;
                 }
                 if index > 0 && direction[pcol].signum() != tangent[pcol].signum() {
                     result.fold_brackets.push([index - 1, index]);
                 }
                 result.points[index].tangent_parameter = Some(tangent[pcol]);
+                result.checkpoint_index = Some(index);
                 result.checkpoint = Some(Checkpoint {
                     coordinates: z.clone(),
+                    tangent_parameter: Some(tangent[pcol]),
                     border: std::mem::replace(&mut direction, tangent),
                     length,
                     edges: start.edges.clone(),
@@ -275,6 +347,7 @@ impl<M: MeshEquations> Family<'_, M> {
                     phase: start.phase.clone(),
                     method: start.method,
                     settings: self.settings,
+                    period_guess: start.period_guess,
                     period_scale: start.period_scale,
                 });
                 if result.points.len() == self.settings.points {
@@ -313,6 +386,13 @@ impl<M: MeshEquations> Family<'_, M> {
                 Ok(Some(next)) => z = next,
                 Ok(None) => break,
                 Err(err) => {
+                    if index == 0
+                        && start.tangent_parameter.is_some()
+                        && result.checkpoint.is_none()
+                    {
+                        // Never expose an unverified restart as a corrected point.
+                        return Err(err);
+                    }
                     result.termination = if err.message.contains("cancelled") {
                         "cancelled"
                     } else if err.message.contains("budget") {
@@ -325,6 +405,7 @@ impl<M: MeshEquations> Family<'_, M> {
                 }
             }
         }
+        result.work_units = work.units();
         Ok(result)
     }
 }
@@ -339,6 +420,10 @@ pub fn continue_mesh(
     cancel: &AtomicBool,
 ) -> Result<Branch, Error> {
     let seed = exp.initial_values().to_vec();
+    let method = match method {
+        Method::Redistributed(0) => Method::Collocation,
+        other => other,
+    };
     if !(1..=128).contains(&options.points)
         || !options.ds.is_finite()
         || options.ds == 0.
@@ -404,58 +489,102 @@ pub fn continue_mesh(
         phase,
         method,
         settings: options,
+        period_guess: period,
         period_scale: orbit.period,
         coordinates: z,
         border,
         length: options.ds.abs(),
+        tangent_parameter: None,
     };
-    start.run(options.points, &mut work)
+    let mut branch = start.run(options.points, &mut work)?;
+    branch.work_units += orbit.work_units;
+    Ok(branch)
 }
 
 impl Checkpoint {
     /// Continue with the saved discretization, phase, orientation and step.
     /// The first point repeats the checkpoint, just as in single shooting.
     pub fn resume(&self, points: usize, cancel: &AtomicBool) -> Result<Branch, Error> {
+        self.resume_with(points, MeshChange::Keep, cancel)
+    }
+
+    /// Optionally correct the saved anchor on a different collocation mesh.
+    /// Every returned point then uses that one mesh, including the anchor.
+    pub fn resume_with(
+        &self,
+        points: usize,
+        change: MeshChange,
+        cancel: &AtomicBool,
+    ) -> Result<Branch, Error> {
+        self.restart(points, change, &mut Work::new(cancel))
+    }
+
+    fn restart(
+        &self,
+        points: usize,
+        change: MeshChange,
+        work: &mut Work<'_>,
+    ) -> Result<Branch, Error> {
         if !(1..=128).contains(&points) {
             return Err(Error::new(
                 "mesh restart needs 1..128 points including its anchor",
             ));
         }
-        let mut work = Work::new(cancel);
         work.check()?;
-        self.run(points, &mut work)
+        if matches!(change, MeshChange::Keep) {
+            return self.run(points, work);
+        }
+        let (anchor, checks) = self.remesh(change, work)?;
+        let mut result = anchor.run(points, work)?;
+        result.mesh_checks = checks;
+        Ok(result)
+    }
+
+    fn check_orientation(&self, slope: f64) -> Result<(), Error> {
+        if let Some(expected) = self.tangent_parameter {
+            if slope.signum() != expected.signum() || (slope - expected).abs() > f64::EPSILON.sqrt()
+            {
+                return Err(Error::new(
+                    "mesh checkpoint tangent no longer agrees with the model",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn segments(&self) -> usize {
+        (self.coordinates.len() - 2) / self.phase.seed.len()
+    }
+
+    fn family<M>(&self, method: M, points: usize) -> Family<'_, M> {
+        Family {
+            edges: &self.edges,
+            parameter: &self.parameter,
+            phase: self.phase.clone(),
+            method,
+            settings: BranchOptions {
+                points,
+                ..self.settings
+            },
+            segments: self.segments(),
+            period_scale: self.period_scale,
+        }
     }
 
     fn run(&self, points: usize, work: &mut Work<'_>) -> Result<Branch, Error> {
-        let segments = (self.coordinates.len() - 2) / self.phase.seed.len();
         let mut exp = self.experiment.clone();
-        let settings = BranchOptions {
-            points,
-            ..self.settings
-        };
         match self.method {
-            Method::Multiple => Family {
-                edges: &self.edges,
-                parameter: &self.parameter,
-                phase: self.phase.clone(),
-                method: Shooting {
-                    grid: settings.shooting.steps / segments,
-                },
-                settings,
-                segments,
-                period_scale: self.period_scale,
+            Method::Multiple => self
+                .family(
+                    Shooting {
+                        grid: self.settings.shooting.steps / self.segments(),
+                    },
+                    points,
+                )
+                .trace(&mut exp, self, work),
+            Method::Collocation | Method::Redistributed(_) => {
+                self.family(Lobatto, points).trace(&mut exp, self, work)
             }
-            .trace(&mut exp, self, work),
-            Method::Collocation | Method::Redistributed(_) => Family {
-                edges: &self.edges,
-                parameter: &self.parameter,
-                phase: self.phase.clone(),
-                method: Lobatto,
-                settings,
-                segments,
-                period_scale: self.period_scale,
-            }
-            .trace(&mut exp, self, work),
         }
     }
 }

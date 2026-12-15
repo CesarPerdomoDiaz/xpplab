@@ -23,5 +23,38 @@ assert.throws(() => simulate(wasm, model, .01, 8001));
 assert.throws(() => simulate(wasm, "é".repeat(8193), .01, 1));
 assert.throws(() => simulate(wasm, model, NaN, 1));
 assert.equal(simulate(wasm, model, .01, 200).csv, csv);
+const clock = "par a=1\nx'=a*x-y-(x*x+y*y)*x\ny'=x+a*y-(x*x+y*y)*y\ninit x=1,y=0\ndone\n";
+const branch = (scienceOptions, source=clock) =>
+    simulate(wasm, source, .01, 1, { analysis:"mesh-branch", scienceOptions }).science;
+const seed = { "--method":"collocation", "--vary":"a", "--ds":.025, "--period":2*Math.PI,
+               "--grid":256, "--segments":16 };
+const whole = branch({...seed, "--steps":5});
+const first = branch({...seed, "--steps":3});
+const restart = {"--checkpoint":first.checkpoint, "--steps":3};
+const tail = branch(restart);
+assert.equal(tail.termination, "completed");
+assert.deepEqual(tail.points, whole.points.slice(2));
+assert.equal(tail.checkpoint, whole.checkpoint);
+const refined = branch({...restart, "--remesh":32});
+assert.equal(refined.segments, 32);
+assert.ok(refined.mesh_checks[1].scaled_defect < refined.mesh_checks[0].scaled_defect);
+for (const p of refined.points) {
+    assert.ok(Math.abs(p.period - 2*Math.PI) < 3e-5);
+    for (const [x,y] of p.nodes) assert.ok(Math.abs(x*x+y*y-p.parameter) < 2e-5);
+}
+assert.throws(() => branch(restart, clock + "\n"));
+assert.throws(() => branch({...restart, "--remesh":128}));
+assert.throws(() => branch({...restart, "--checkpoint":"a".repeat(8192)}));
+assert.throws(() => branch({...restart, "--checkpoint":"a".repeat(22530)}));
+assert.throws(() => branch({...restart, "--steps":13}));
+// The ordinary option budget stays at 8192 bytes. A legitimate full-state
+// checkpoint for this five-dimensional control needs its own allowance.
+const large = clock.replace("init", "u'=-u\nv'=-v\nw'=-w\ninit");
+const largePrefix = branch({...seed, "--steps":1, "--segments":64}, large);
+assert.ok(largePrefix.checkpoint.length > 8192);
+const largeReplay = branch({"--checkpoint":largePrefix.checkpoint,"--steps":1}, large);
+assert.deepEqual(largeReplay.points, largePrefix.points);
+assert.throws(() => branch({...seed, "--vary":"a".repeat(8192)}));
+assert.equal(branch(restart).checkpoint, tail.checkpoint);
 assert.throws(() => wasm.memory.grow(513), RangeError);
 console.log(JSON.stringify({ engine: "Rust WebAssembly", rows: rows.length, rhsEvaluations, maxAnalyticalError: maxError }));

@@ -1,8 +1,79 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+async function checkRestarts(page, run) {
+    const first=await run("mesh-branch");
+    const input=page.locator("#science-checkpoint");
+    const status=page.locator("#status");
+    const result=page.locator("#result");
+    const submit=async () => {
+        await page.locator("#run").click();
+        await page.waitForFunction(()=>!document.querySelector("#run").disabled);
+    };
+    const checkpoint=first.science.checkpoint;
+    assert.ok(checkpoint && first.science.checkpoint_index===3);
+    await page.getByRole("button",{name:"Prepare restart from point 4"}).click();
+    assert.equal(await input.inputValue(),checkpoint);
+    assert.equal(await page.locator("#science-steps").evaluate(e=>e===document.activeElement),true);
+    await page.locator("#science-remesh").fill("32");
+    const resized=await run();
+    assert.equal(resized.science.segments,32);
+    assert.equal(resized.science.mesh_checks.length,2);
+    assert.match(await page.locator("#measurement").textContent(),/16 to 32 intervals/);
+    assert.ok(resized.science.mesh_checks[1].scaled_defect<resized.science.mesh_checks[0].scaled_defect);
+    for (const p of resized.science.points) {
+        assert.ok(Math.abs(p.period-2*Math.PI)<3e-5);
+        for (const [x,y] of p.nodes) assert.ok(Math.abs(x*x+y*y-p.parameter)<2e-5);
+    }
+
+    const viewport=page.viewportSize();
+    for (const [width,height] of [[393,850],[1366,900]]) {
+        await page.setViewportSize({width,height});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    if (viewport) await page.setViewportSize(viewport);
+    if (process.env.AXE_MODULE) {
+        const axe=createRequire(import.meta.url)(process.env.AXE_MODULE);
+        await page.evaluate(axe.source);
+        const violations=await page.evaluate(async ()=>(await window.axe.run(document)).violations);
+        assert.deepEqual(violations.map(v=>[v.id,v.nodes.map(n=>n.target)]),[]);
+    }
+
+    // Load only the checkpoint. Settings embedded in untrusted report JSON
+    // cannot replace the original model or the user's parameter overrides.
+    await page.locator("#analysis").selectOption("mesh-branch");
+    await page.locator("#analysis").selectOption("mesh-restart");
+    const file=page.locator("#restart-file");
+    const load=async text=>file.setInputFiles({name:"experiment.json",mimeType:"application/json",
+                                              buffer:Buffer.from(text)});
+    await load("broken");
+    await page.waitForFunction(()=>document.querySelector("#status").textContent==="The selected file is not valid JSON.");
+    assert.equal(await input.inputValue(),"");
+    await load(JSON.stringify({...first,parameters:"mu=3",source:"altered"}));
+    await page.waitForFunction(()=>document.querySelector("#science-checkpoint").value.length>0);
+    assert.equal(await input.inputValue(),checkpoint);
+    const exact=await run();
+    assert.deepEqual(exact.science.points[0],first.science.points.at(-1));
+    await page.locator("#parameters").fill("mu=.5");
+    await submit();
+    assert.equal(await result.isHidden(),true);
+    assert.match(await status.textContent(),/checkpoint source/);
+    await page.locator("#parameters").fill("");
+    await page.locator("#science-remesh").fill("128");
+    await submit();
+    assert.equal(await result.isHidden(),true);
+    assert.match(await status.textContent(),/browser limit/);
+    await page.locator("#science-remesh").fill("");
+    await page.locator("#science-target-defect").fill("1e-6");
+    const adapted=await run();
+    const trial=adapted.science.mesh_checks.at(-1);
+    assert.ok(trial.accepted && trial.scaled_defect<=1e-6 && trial.scaled_integrated_defect<=1e-6);
+    return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals};
+}
 
 export async function checkCycleV(page) {
     const run = async analysis => {
-        await page.locator("#analysis").selectOption(analysis);
+        if (analysis) await page.locator("#analysis").selectOption(analysis);
         await page.locator("#run").click();
         await page.waitForFunction(()=>!document.querySelector("#run").disabled);
         assert.equal(await page.locator("#result").isVisible(),true,await page.locator("#status").textContent());
@@ -15,6 +86,7 @@ export async function checkCycleV(page) {
         return report;
     };
     await page.locator("#example").selectOption("cycle");
+    const restart=await checkRestarts(page, run);
     const mesh=await run("periodic-multiple");
     assert.ok(Math.abs(mesh.science.period-2*Math.PI)<1e-6);
     assert.ok(mesh.science.orbit.samples.length>10);
@@ -66,7 +138,7 @@ export async function checkCycleV(page) {
     const integral=await page.locator("#experiment").evaluate(a=>fetch(a.href).then(r=>r.json()));
     assert.equal(integral.effectiveMethod,"volterra");
     assert.ok(Math.abs(integral.observations.values.at(-1)[1]-(1.0625/.9375)**8)<1e-10);
-    return {boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
+    return {restart,boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
         normalizationError:adjoint.science.normalization_error,locks:drift.science.locks,
         statisticRows:statistics.science.observations, studyTrials:study.science.trials.length, phaseCurves:isochrons.science.curves.length, frequencySamples:mimo.science.frequency_response.length,lambda:spectrum.science.rows.at(-1).rates};
 }

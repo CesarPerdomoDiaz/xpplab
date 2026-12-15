@@ -36,6 +36,14 @@ def reports(model):
     assert len(moved["normalized_edges"]) == 17 and len(moved["refinement"]) == 3
     assert abs(moved["period"] - 2*math.pi) < 3e-4
     results.append(moved)
+    prefix = model.periodic_mesh_branch("mu", math.tau, .025, 3)
+    resumed = model.periodic_mesh_branch(checkpoint=prefix["checkpoint"], points=3, remesh=32)
+    assert resumed["segments"] == 32 and resumed["checkpoint_index"] == 2
+    assert resumed["restart_sha256"] == hashlib.sha256(bytes.fromhex(prefix["checkpoint"])).hexdigest()
+    for p in resumed["points"]:
+        assert abs(p["period"] - math.tau) < 3e-5
+        assert all(abs(x*x + y*y - p["parameter"]) < 2e-5 for x, y in p["nodes"])
+    results.extend([prefix, resumed])
     with model.fork() as equilibrium:
         equilibrium.set(mu=0, x=0, y=0)
         results += [equilibrium.hopf_criticality("mu"), equilibrium.hopf_orbit("mu", .05)]
@@ -45,6 +53,20 @@ def reports(model):
         assert report["source_sha256"] == model.source_sha256 and report["backend"] == "rust"
         assert report["termination"] == "completed" and report["dependencies"] == {}
     return results
+
+
+async def check_mesh_restart(invoke):
+    mesh = await invoke("scientific_report", operation="periodic_mesh_branch",
+                        options=dict(parameter="mu", period=math.tau, ds=.025, points=3))
+    tail = await invoke("scientific_report", operation="periodic_mesh_branch",
+                        options=dict(checkpoint=mesh["report"]["checkpoint"], points=3, remesh=32))
+    assert tail["report"]["segments"] == 32 and tail["report"]["termination"] == "completed"
+    namespace = {}
+    exec(tail["python"], namespace)
+    try:
+        assert namespace["report"] == tail["report"] == json.loads(Path(tail["file"]).read_text())
+    finally:
+        namespace["m"].close()
 
 
 def main():
@@ -79,6 +101,7 @@ def main():
             return json.loads(content[0].text)
 
         async def mixed_session():
+            await check_mesh_restart(invoke)
             opts = dict(operation="poincare_section", options={"axis": "x", "total": 20})
             first = await invoke("scientific_report", **opts)
             grid = await invoke("sweep_grid", parameter="mu", start=.25, stop=.5,

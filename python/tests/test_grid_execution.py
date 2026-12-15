@@ -75,6 +75,70 @@ def test_progress_recovery_and_exact_replay_after_moving_only_json(tmp_path, mon
     assert complete.replay().compare(complete)["same_results"]
 
 
+def test_numpy_inputs_produce_executable_standalone_python(tmp_path):
+    session = Session(workdir=tmp_path)
+    try:
+        result = session.sweep_grid(LOGISTIC, "r", np.float64(1), np.float32(-.5),
+                                    "X", np.float64(.125), np.float64(1.5), "X",
+                                    steps=np.int64(5), steps2=np.int32(3), transient=np.float32(.5),
+                                    values={"total": np.float64(4), "nout": np.int64(1)},
+                                    max_trials=np.int32(3), checkpoint_every=np.int64(1), workers=np.int32(1))
+        ns = {}
+        exec(result["python"], ns)
+        try:
+            np.testing.assert_array_equal(ns["measurements"], read_grid(result["study"]).values.flat[:3])
+        finally:
+            ns["m"].close()
+        resume = session.grid_study(result["study"], "resume", max_trials=np.int64(2))
+        ns = {}
+        exec(resume["python"], ns)
+        assert ns["study"].completed == 5
+    finally:
+        session.close()
+
+
+OSCILLATOR = "par r=1\nx'=y\ny'=-r*r*x\ninit x=.5,y=0\n@ total=2,dt=.03125\ndone\n"
+
+
+def test_symplectic_pairs_converge_and_replay_at_each_step(tmp_path):
+    target = np.array([[.5], [1.]]) * np.cos(2 * np.linspace(.5, 1.5, 4))
+    errors = []
+    for dt in (.125, .0625):
+        study = run_grid(OSCILLATOR, ("r", .5, 1.5, 4), ("X", .5, 1., 2), "X", measure="final",
+                         values={"meth": "ymp", "dt": dt}, workdir=tmp_path)
+        assert study.complete and study.replay().compare(study)["same_results"]
+        errors.append(np.max(np.abs(study.values - target)))
+    assert errors[1] < errors[0] / 6
+    assert errors[1] < 1e-5
+
+
+def test_engine_method_refusal_propagates_through_recovery(tmp_path, monkeypatch):
+    from xpplab import _engine
+    call = _engine.Engine.call
+
+    def refuse(engine, operation, *args, **kwargs):
+        if operation == "xppe_run":
+            raise xs.EngineError("Symplectic method refused by engine", _engine.ERR_RANGE)
+        return call(engine, operation, *args, **kwargs)
+
+    monkeypatch.setattr(_engine.Engine, "call", refuse)
+    with pytest.raises(ToolError, match="method refused"):
+        run_grid(OSCILLATOR, ("r", .5, 1.5, 4), ("X", .5, 1., 2), "X",
+                 values={"meth": "ymp"}, workdir=tmp_path)
+    path, = tmp_path.glob("*-sweep_grid-*.json")
+    stopped = read_grid(path)
+    assert not stopped.complete and stopped.completed == 0
+    assert np.all(stopped.status == "unrun")
+    with pytest.raises(xs.EngineError, match="method refused"):
+        stopped.resume()
+    session = Session(workdir=tmp_path)
+    try:
+        with pytest.raises(ToolError, match="method refused"):
+            session.grid_study(str(path), "resume")
+    finally:
+        session.close()
+
+
 def test_map_matches_exact_five_iterates_after_resume(tmp_path):
     source = "par r=1\nx(t+1)=r*x\ninit x=.5\n@ total=5,meth=discrete\ndone\n"
     part = run_grid(source, ("r", .5, 1.5, 3), ("X", .5, 1, 2), "X", measure="final",
@@ -170,6 +234,7 @@ def test_period_failure_after_resume_cannot_be_treated_as_an_endpoint(tmp_path):
     # The earlier /1 format stored no whole-record digest or explicit stop.
     original = read_grid(failed.path).record
     del original["record_sha256"], original["stop"], original["settings"]["engine_sha256"]
+    del original["execution"]
     failed.path.write_text(json.dumps(original))
     old = read_grid(failed.path)
     with pytest.warns(RuntimeWarning, match="bounds"):
@@ -314,11 +379,104 @@ def test_grid_study_over_mcp(tmp_path):
     async def run():
         part = await invoke("sweep_grid", model=LOGISTIC, parameter="r", start=1., stop=-.5,
                             parameter2="x", start2=.125, stop2=1.5, variable="X",
-                            steps=5, steps2=3, max_trials=4)
-        resumed = await invoke("grid_study", path=part["study"], action="resume")
+                            steps=5, steps2=3, max_trials=4, workers=2)
+        assert part["execution"]["workers"] == 2
+        resumed = await invoke("grid_study", path=part["study"], action="resume", workers=2)
+        assert resumed["execution"]["workers"] == 2
         replay = await invoke("grid_study", path=resumed["study"], action="replay")
         assert part["runs"] == 4 and resumed["complete"] and replay["comparison"]["same_results"]
     try:
         asyncio.run(run())
     finally:
         session.close()
+
+
+def test_parallel_cancel_resume_and_serial_verification(tmp_path):
+    reference = logistic(tmp_path)
+    events = []
+    part = logistic(tmp_path, workers=2, progress=events.append,
+                    cancelled=lambda: len(events) == 5, checkpoint_every=2)
+    assert part.stop == "cancelled" and part.completed == 5
+    assert part.record["execution"] == dict(workers=2, restored=0, submitted=6, accepted=5)
+    assert np.all(part.status.flat[5:] == "unrun")
+    assert part.replay().compare(part)["same_results"]
+    more = part.resume(workers=2, progress=events.append, max_trials=7)
+    assert more.stop == "budget" and more.completed == 12
+    assert more.record["execution"] == dict(workers=2, restored=5, submitted=7, accepted=7)
+    full = more.resume(workers=2, progress=events.append)
+    assert full.record["execution"] == dict(workers=2, restored=12, submitted=3, accepted=3)
+    assert [event.index for event in events] == list(range(1, 16))
+    assert [event.value for event in events] == reference.values.ravel().tolist()
+    assert full.compare(reference)["same_results"]
+    assert full.replay().compare(full)["same_results"]
+
+
+def test_parallel_stops_at_first_ordered_failure_and_suppresses_later_results(tmp_path):
+    paused = run_grid(LINE, ("k", 0, 3, 4), ("X", 0, 2, 2), "X", measure="period",
+                      workdir=tmp_path, max_trials=1)
+    events = []
+    # Both k=2 and k=3 violate the bound. Only k=2 belongs to the accepted prefix.
+    with pytest.warns(RuntimeWarning, match="bounds") as warnings:
+        failed = paused.resume(workers=2, progress=events.append)
+    assert len(warnings) == 1
+    assert [event.status for event in events] == ["unresolved", "failed"]
+    assert failed.record["execution"] == dict(workers=2, restored=1, submitted=3, accepted=2)
+    assert failed.status.tolist() == [["unresolved", "unresolved", "failed", "unrun"], ["unrun"] * 4]
+    with pytest.warns(RuntimeWarning, match="bounds"):
+        assert failed.replay().compare(failed)["same_results"]
+
+
+def test_parallel_callback_interrupt_preserves_only_acknowledged_cells(tmp_path):
+    events = []
+
+    def interrupted(event):
+        events.append(event)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        logistic(tmp_path, workers=2, progress=interrupted)
+    study = read_grid(events[0].path)
+    assert study.stop == "checkpoint" and study.completed == 1
+    assert study.record["execution"] == dict(workers=2, restored=0, submitted=2, accepted=1)
+    assert study.resume().compare(logistic(tmp_path))["same_results"]
+
+
+def test_worker_loss_preserves_readable_retry_point(tmp_path, monkeypatch):
+    from xpplab import _grid_workers
+
+    def broken(**kwargs):
+        raise _grid_workers.BrokenProcessPool("worker lost")
+
+    monkeypatch.setattr(_grid_workers, "ProcessPoolExecutor", broken)
+    with pytest.raises(ToolError, match="worker exited unexpectedly"):
+        logistic(tmp_path, workers=2)
+    checkpoint, = tmp_path.glob("*-sweep_grid-*.json")
+    part = read_grid(checkpoint)
+    assert part.stop == "checkpoint" and part.completed == 0
+    assert part.resume().compare(logistic(tmp_path))["same_results"]
+
+
+def test_cancellation_and_ineligible_models_never_start_workers(tmp_path, monkeypatch):
+    from xpplab import _grid_workers
+    monkeypatch.setattr(_grid_workers, "ProcessPoolExecutor", lambda **kw: pytest.fail("worker started"))
+    assert logistic(tmp_path, workers=2, cancelled=lambda: True).stop == "cancelled"
+    for line in ("x'=r+ran(1)", "x'=r\nglobal 1 x-.5 {r=r+1}"):
+        with pytest.raises(ToolError, match="independent trials"):
+            run_grid(f"par r=1\n{line}\n@ total=.25,dt=.125\ndone\n", RATE, START,
+                     "X", workers=2, workdir=tmp_path)
+
+
+@pytest.mark.parametrize("workers", [0, -1, 2.5, True, 9])
+def test_bad_worker_counts_do_not_reach_the_engine(tmp_path, workers, monkeypatch):
+    monkeypatch.setattr(xs.Model, "run", lambda *a, **k: pytest.fail("invalid grid ran"))
+    with pytest.raises(ToolError, match="workers"):
+        logistic(tmp_path, workers=workers)
+
+
+@pytest.mark.parametrize("change", [{"restored": 3}, {"submitted": 5}, {"accepted": False}, {"workers": 0}])
+def test_archive_rejects_inconsistent_execution_counts(tmp_path, change):
+    study = logistic(tmp_path, max_trials=1)
+    study.record["execution"].update(change)
+    _save_grid(study.path, study.record)
+    with pytest.raises(ValueError, match="execution counts"):
+        read_grid(study.path)

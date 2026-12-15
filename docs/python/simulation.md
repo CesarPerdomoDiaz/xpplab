@@ -243,6 +243,42 @@ transient. Check `same_source`, `changed_settings` and `changed_software`
 alongside `same_results`. The maximum absolute difference uses paired
 measurements alone. It is `None` if there are no pairs.
 
+### Parallel trials
+
+For expensive independent simulations, test `workers=2` on your own
+model. One is the default and eight is the upper limit. Each worker
+starts a private C engine in a newly spawned process and verifies the
+source settings and binary. The same source restrictions apply as for
+resuming. Process startup and independent engine loads can dominate a
+short study. Run the
+[analytical timing example](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/recoverable-grid)
+to compare both costs on your computer.
+
+Run parallel code from an importable Python script. Guard the entry
+point so a worker can import the script without starting another pool.
+
+```python
+from xpplab.studies import run_grid
+
+if __name__ == "__main__":
+    oscillator = "par w=1\nx'=y\ny'=-w*w*x\ninit x=1\n@ total=32,dt=.01\ndone\n"
+    result = run_grid(oscillator, ("w", 1, 2, 5), ("X", 0, 1, 3), "X",
+                      measure="period", workers=2)
+    assert result.compare(result.replay())["same_results"]
+```
+
+Only the parent writes the archive, invokes callbacks and accepts
+results, always in row order. It queues at most one outstanding trial
+per worker. After cancellation or a failure it discards later results
+and waits for active calls to finish. A cell marked `unrun` has no
+accepted outcome, even if a worker started it. A resume computes that
+cell again. The `execution` record gives the process limit for this
+batch, the number restored, the number submitted and the number
+accepted. The last count includes the first failed attempt. Subtract
+accepted from submitted to count outstanding or discarded work. The
+serial `replay()` independently checks the accepted prefix, regardless
+of which process ran each trial.
+
 ## Many initial values, and how each run ended
 
 ```python

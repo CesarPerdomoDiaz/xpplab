@@ -1048,7 +1048,9 @@ def test_stdio_round_trip(tmp_path):
                     "steps": 3, "steps2": 2, "max_trials": 2, "values": {"total": .5}})
                 part = json.loads(_text(first))
                 assert part["runs"] == 2 and part["stop"] == "budget"
-                resumed = await client.call_tool("grid_study", {"path": part["study"], "action": "resume"})
+                resumed = await client.call_tool("grid_study", {
+                    "path": part["study"], "action": "resume", "workers": 2})
+                assert json.loads(_text(resumed))["execution"]["workers"] == 2
                 study = read_grid(json.loads(_text(resumed))["study"])
                 assert study.complete and study.completed == 6
                 np.testing.assert_array_equal(study.values, np.tile(np.array([.2, .1, 0.], dtype="f4"), (2, 1)))

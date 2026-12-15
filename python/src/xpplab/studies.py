@@ -16,6 +16,12 @@ from .analysis import sweep_observables
 FORMAT = "xpplab.sweep-grid/1"
 MEASURES = ("min", "max", "peak_to_peak", "period", "final")
 MAX_GRID_RUNS = 400
+MAX_GRID_WORKERS = 8
+
+
+def _scalar(value):
+    """Use native Python scalars for checked JSON and executable Python literals."""
+    return value.item() if isinstance(value, np.generic) else value
 
 
 def grid_measure(run, variable, measure, transient=0.):
@@ -47,6 +53,7 @@ def grid_measure(run, variable, measure, transient=0.):
     See also:
         [range](../reference/range.md) and [sweep_observables][xpplab.sweep_observables].
     """
+    transient = _scalar(transient)
     if (measure not in MEASURES or isinstance(transient, bool)
             or not math.isfinite(transient) or transient < 0):
         raise ValueError("Invalid grid measure or transient")
@@ -383,7 +390,7 @@ class GridStudy:
         return restart(self, workdir, replay=True)
 
     def resume(self, *, workdir=None, progress=None, cancelled=None, max_trials=None,
-               checkpoint_every=20):
+               checkpoint_every=20, workers=1):
         r"""Run unattempted cells from a trusted checkpoint in a new study.
 
         The engine binary, settings and versions must match. Only independent
@@ -395,6 +402,7 @@ class GridStudy:
             cancelled: zero-argument predicate checked before each new trial.
             max_trials: pause after this many additional trials.
             checkpoint_every: number of new trials between atomic snapshots.
+            workers: maximum independent C processes, from 1 to 8. The default is serial.
 
         Returns:
             A new study preserving every previously completed measurement.
@@ -416,7 +424,7 @@ class GridStudy:
         from ._grid import restart
 
         return restart(self, workdir, progress=progress, cancelled=cancelled,
-                       max_trials=max_trials, checkpoint_every=checkpoint_every)
+                       max_trials=max_trials, checkpoint_every=checkpoint_every, workers=workers)
 
     def plot(self, ax=None):
         r"""Draw samples at their grid indices with a hatch for each missing status.
@@ -508,7 +516,7 @@ def _checked_grid(record, path):
         raise ValueError("Grid study model hash mismatch")
     # Canonical serialization also rejects non-finite numbers in legacy snapshots.
     digest = _digest(record)
-    if ("stop" in record and "record_sha256" not in record
+    if (("stop" in record or "execution" in record) and "record_sha256" not in record
             or record.get("record_sha256", digest) != digest):
         raise ValueError("Grid study record hash mismatch")
     x, y = record["axes"]
@@ -553,6 +561,16 @@ def _checked_grid(record, path):
                 or not _name(failure["message"])
                 or failure.get("diagnostics") is not None and not isinstance(failure["diagnostics"], dict)):
             raise ValueError("Failed trial does not follow the completed grid prefix")
+    if "execution" in record:
+        execution = record["execution"]
+        workers, restored, submitted, accepted = (
+            execution[key] for key in ("workers", "restored", "submitted", "accepted"))
+        if (any(type(item) is not int for item in (workers, restored, submitted, accepted))
+                or not 1 <= workers <= MAX_GRID_WORKERS or not 0 <= restored <= n
+                or accepted != n - restored + int(failure is not None)
+                or not accepted <= submitted <= total - restored or submitted - accepted > workers
+                or stop in ("completed", "budget") and submitted != accepted):
+            raise ValueError("Inconsistent grid execution counts")
     grid = np.full((height, width), np.nan)
     grid.flat[:n] = values
     status = np.full(grid.shape, "unrun", dtype="U10")
@@ -597,7 +615,7 @@ def read_grid(path):
 
 def run_grid(model, x, y, variable, *, measure="max", transient=0., values=None,
              parameter_set=None, workdir=None, progress=None, cancelled=None,
-             max_trials=None, checkpoint_every=20):
+             max_trials=None, checkpoint_every=20, workers=1):
     r"""Run a bounded study and write a CSV and JSON archive without an MCP server.
 
     Args:
@@ -614,6 +632,9 @@ def run_grid(model, x, y, variable, *, measure="max", transient=0., values=None,
         cancelled: zero-argument predicate checked before each trial.
         max_trials: pause after this many trials. Omit to attempt all cells.
         checkpoint_every: completed trials between atomic snapshots, from 1 to 400.
+        workers: maximum C processes, from 1 to 8. Parallel trials require
+            independent deterministic models. In a script, call from an
+            if __name__ == "__main__" guard to support process spawning.
 
     Returns:
         A GridStudy. Its path points to the JSON file. A failed trial stops the
@@ -647,7 +668,7 @@ def run_grid(model, x, y, variable, *, measure="max", transient=0., values=None,
                                     steps=columns, steps2=rows, measure=measure, transient=transient,
                                     values=values, parameter_set=parameter_set, progress=progress,
                                     cancelled=cancelled, max_trials=max_trials,
-                                    checkpoint_every=checkpoint_every)
+                                    checkpoint_every=checkpoint_every, workers=workers)
         return read_grid(result["study"])
     finally:
         session.close()

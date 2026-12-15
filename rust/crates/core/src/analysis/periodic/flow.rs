@@ -1,11 +1,5 @@
 use super::{Error, Experiment};
-use crate::{
-    analysis::{
-        dual,
-        tangent::{Rk4, Work},
-    },
-    expression::Workspace,
-};
+use crate::analysis::tangent::{Rk4, Work};
 
 pub(super) struct Flow {
     pub end: Vec<f64>,
@@ -24,7 +18,6 @@ struct Field<'a, 'b> {
     n: usize,
     variational: bool,
     budget: &'a mut Work<'b>,
-    evaluator: Workspace,
 }
 
 impl Field<'_, '_> {
@@ -32,10 +25,10 @@ impl Field<'_, '_> {
         let n = self.n;
         self.budget
             .charge(self.exp, if self.variational { n + 1 } else { 1 })?;
-        self.exp
-            .evaluate(0., &y[..n], &mut out[..n], &mut self.evaluator)?;
+        self.budget
+            .autonomous_rhs(self.exp, &y[..n], &mut out[..n])?;
         if self.variational {
-            let jac = dual::jacobian(self.exp, 0., &y[..n])?;
+            let jac = self.budget.jacobians[0].evaluate(self.exp, 0., &y[..n])?;
             let stride = n + 1;
             for (i, row) in jac.iter().enumerate() {
                 for col in 0..stride {
@@ -88,7 +81,6 @@ pub(super) fn integrate(
         n,
         variational,
         budget,
-        evaluator: Workspace::default(),
     };
     let mut rk = Rk4::new(y.len());
     let mut samples = Vec::new();

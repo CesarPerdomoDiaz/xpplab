@@ -111,3 +111,68 @@ impl Factor {
         c.is_finite().then_some(c)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solve(rows: Vec<Row>) -> Factor {
+        let expected: Vec<_> = (0..rows.len()).map(|i| (i % 11) as f64 - 5.).collect();
+        let rhs: Vec<f64> = rows
+            .iter()
+            .map(|row| row.iter().map(|(i, x)| expected[*i] * x).sum())
+            .collect();
+        let factor = Factor::new(rows).unwrap();
+        let solution = factor.solve(&rhs).unwrap();
+        for (&value, exact) in solution.iter().zip(expected) {
+            assert!((value - exact).abs() < 2e-12, "{value} {exact}");
+        }
+        factor
+    }
+
+    #[test]
+    fn ties_after_a_row_exchange_and_exact_fill_cancellation() {
+        // All rows have unit row scale. The first pivot picks the final
+        // row. The second tie must use the last logical row after the swap.
+        let rows = vec![
+            Row::from([(1, 1.), (2, 1.)]),
+            Row::from([(1, -1.), (2, 1.)]),
+            Row::from([(0, 1.), (1, 1.), (2, 1.)]),
+        ];
+        let factor = solve(rows);
+        assert_eq!(factor.perm, [2, 0, 1]);
+        let rows = vec![
+            Row::from([(0, 1.), (1, 1.), (2, 1.)]),
+            Row::from([(0, 1.), (1, 1.), (3, 1.)]),
+            Row::from([(2, 1.), (3, 1.)]),
+            Row::from([(1, 1.), (2, 1.)]),
+        ];
+        let factor = solve(rows);
+        assert_eq!(&factor.perm[..2], &[1, 3]);
+        assert!(factor.condition().is_some());
+        let singular = vec![Row::from([(0, 1.)]), Row::from([(0, 1.)])];
+        assert!(Factor::new(singular).is_err());
+    }
+
+    #[test]
+    fn cyclic_bordered_systems_up_to_the_dimension_limit() {
+        for n in [8, 63, 64, 65, 127, 128, 129, 255, 256, 257, 512, 513] {
+            // Shift the row order to force permutations in both directions.
+            let mut rows = vec![Row::new(); n];
+            for i in 0..n - 1 {
+                let row = &mut rows[(i + 7) % n];
+                put(row, i, 4.);
+                put(row, (i + 1) % (n - 1), -1.);
+                put(row, (i + n - 2) % (n - 1), -1.);
+                put(row, n - 1, 0.125);
+            }
+            let border = &mut rows[6];
+            for i in 0..n - 1 {
+                put(border, i, 1. / n as f64);
+            }
+            put(border, n - 1, 1.);
+            solve(rows);
+        }
+        assert!(Factor::new(vec![Row::new(); 514]).is_err());
+    }
+}

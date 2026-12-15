@@ -203,6 +203,25 @@ endif()
 if(WIN32)
   target_link_libraries(xpplab PRIVATE ws2_32) # the local channel's socket
   target_include_directories(xpplab PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${GEN}>")
+  # GNU windres runs its adjacent gcc through cmd.exe without quoting the
+  # tool path. Use the same compiler by name when MinGW lives under a path
+  # with spaces and that toolchain is on PATH. An explicit preprocessor also
+  # requires spelling out windres' usual preprocessor switches.
+  if(MINGW AND CMAKE_RC_COMPILER MATCHES " .*windres(\\.exe)?$")
+    get_filename_component(rc_driver "${CMAKE_C_COMPILER}" NAME)
+    unset(rc_driver_path CACHE)
+    find_program(rc_driver_path NAMES "${rc_driver}" PATHS ENV PATH NO_DEFAULT_PATH)
+    if(rc_driver_path)
+      file(REAL_PATH "${CMAKE_C_COMPILER}" compiler_path)
+      file(REAL_PATH "${rc_driver_path}" driver_path)
+      if(compiler_path STREQUAL driver_path)
+        # CMake normally forwards only -D and -I options to the RC compiler.
+        set(CMAKE_RC_FLAG_REGEX "^[-/](D|I|-preprocessor(-arg)?=)")
+        target_compile_options(xpplab PRIVATE
+          "$<$<COMPILE_LANGUAGE:RC>:--preprocessor=${rc_driver};--preprocessor-arg=-E;--preprocessor-arg=-xc;--preprocessor-arg=-DRC_INVOKED>")
+      endif()
+    endif()
+  endif()
 endif()
 if(NOT WIN32)
   target_link_libraries(xpplab PRIVATE ${CMAKE_DL_LIBS} m)

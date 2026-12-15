@@ -49,7 +49,7 @@ TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simul
          "phase_model", "phase_locks", "fit", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
          "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid", "grid_study",
-         "app_status", "app_command", "app_run"}
+         "equilibrium_basins", "basin_study", "app_status", "app_command", "app_run"}
 
 
 @pytest.fixture
@@ -1054,6 +1054,15 @@ def test_stdio_round_trip(tmp_path):
                 study = read_grid(json.loads(_text(resumed))["study"])
                 assert study.complete and study.completed == 6
                 np.testing.assert_array_equal(study.values, np.tile(np.array([.2, .1, 0.], dtype="f4"), (2, 1)))
+                basin = await client.call_tool("equilibrium_basins", {
+                    "model": "x'=-x\ny'=-y\n@ total=4,dt=.125\ndone\n",
+                    "axes": {"x": [-1, 1], "y": [-1, 1]}, "radii": {"x": .1, "y": .1},
+                    "dwell": 1, "starts": 1, "seed": 17, "max_stages": 1})
+                early = json.loads(_text(basin))
+                assert early["stop"] == "budget" and early["counts"]["pending"] == 4
+                done = await client.call_tool("basin_study", {"path": early["study"], "action": "resume"})
+                complete = json.loads(_text(done))
+                assert complete["complete"] and complete["counts"]["consistent"] == 4
                 r = await client.call_tool("simulate", {"model": "nope.ode"})
                 assert getattr(r, "is_error", None) or getattr(r, "isError", None)
                 assert "find_examples" in _text(r)

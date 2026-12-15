@@ -115,6 +115,8 @@ the server saves it under the work folder.
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
 | `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. Use `max_trials` for a bounded batch. |
 | `grid_study` | Inspect a saved grid or compare two studies without running the model. Resume or replay a trusted, self-contained experiment in a new file. |
+| `equilibrium_basins` | Find candidate sinks and assess finite-time attraction in three stages. Exports all-cell CSV, JSON with Newton attempts and diagnostics, and Python replay. |
+| `basin_study` | Inspect or compare basin studies. Resume at the next stage or replay the recorded search and stages from trusted source. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
 | `asymptotic_phase` | The phase a point approaches, in cycles from the first stored point, and the approach time. |
@@ -140,7 +142,7 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 
 | Study | Direct MCP entry point | Python operations for a larger study |
 |---|---|---|
-| Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
+| Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box and `equilibrium_basins` for planar attraction | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
 | Parameter and initial-condition grids | `sweep` for a line or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
 | Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
 | Parameter identification | `fit` invokes XPPAUT's data-fitting routine | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. |
@@ -238,6 +240,44 @@ processes. Results are accepted in row order. A failure can discard
 already queued work. Check `execution` for restored, submitted and
 accepted counts. Generated Python uses the serial path for independent
 reproduction. See [parallel trials](python/simulation.md#parallel-trials).
+
+## Explore attraction to equilibria
+
+For planar polynomial ODEs, `equilibrium_basins` checks a physical
+trajectory against the same candidate sink under three numerical
+settings. First locate candidates with supplied or sampled Newton
+starts. Then compare a baseline integration, a half step with the
+same output spacing, and an extended duration. Request one stage at
+a time with `max_stages=1` or omit it to run all remaining stages.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    part = session.equilibrium_basins(
+        "x'=x-x^3\ny'=-y\n@ total=8,dt=.03125\ndone\n",
+        axes={"x": [-1, 0, 1], "y": [-1, 1]}, radii={"x": .02, "y": .02},
+        guesses=[{"x": -1, "y": 0}, {"x": 1, "y": 0}], dwell=1, max_stages=1)
+    whole = session.basin_study(part["study"], "resume")
+    assert whole["counts"]["consistent"] == 4
+    assert whole["counts"]["unresolved"] == 2
+    verified = session.basin_study(whole["study"], "replay")
+    assert verified["comparison"]["same_results"]
+finally:
+    session.close()
+```
+
+Check `search_counts` separately from `counts`. The former describes
+Newton attempts. The latter accounts for every requested initial state.
+A search returning `no_targets` gives no evidence about other attractors.
+For temporal comparisons report `step_changed` out of `step_pairs` and
+`horizon_changed` out of `horizon_pairs`. These counts include only pairs
+of completed integrations. The CSV retains all requested cells, including
+unsampled and unresolved ones. The JSON includes every Newton attempt and
+solver snapshot. The default `inspect` action and `compare` read archives
+without running a model. Use `resume` and `replay` only on trusted files.
+See the [analytical control and interpretation](python/analysis.md#finite-time-attraction-basins).
 
 ## How calls work
 

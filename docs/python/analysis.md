@@ -417,6 +417,99 @@ compares both grids and their endpoints with a closed-form solution.
 
 ![Full and refined grids show two stable basins and an unresolved diagonal boundary](../images/bistable-basins.png)
 
+### Finite-time attraction basins
+
+A Newton start can converge to a saddle even when the trajectory from
+that initial condition approaches a sink. Use `run_basins` to keep a
+record of each Newton attempt and check physical attraction separately.
+Here the substitution $u=x-y^2$ gives $u'=u-u^3$. The sign of $u(0)$
+selects a sink. Initial conditions exactly on the parabola approach a
+saddle instead.
+
+```python
+import numpy as np
+from xpplab.basins import read_basins, run_basins
+
+model = """u=x-y*y
+x'=u-u^3-2*y*y
+y'=-y
+@ total=5,dt=.03125,nout=2,meth=rungekutta
+done
+"""
+part = run_basins(model, {"x": np.linspace(-1, 1, 17), "y": np.linspace(-1, 1, 9)},
+                  starts=16, seed=17, radii={"x": .02, "y": .02},
+                  dwell=1, max_stages=1, workdir="curved")
+assert part.stop == "budget" and part.counts["pending"] == 153
+study = read_basins(part.path).resume()
+print(study.counts)
+assert study.counts["consistent"] == 140
+assert study.counts["unresolved"] == 13
+assert study.step_changed.sum() == 0
+assert study.horizon_changed.sum() == 8
+study.plot().figure.savefig("basins.png", bbox_inches="tight")
+```
+
+The first stage integrates at the model's RK4 step and duration.
+The second halves the step and doubles `nout`, preserving the physical
+interval between stored samples. The third uses this finer step and a
+longer duration, twice the original by default. Each completed trajectory
+must reach its requested time at stored precision. For a positive final
+label, every stored sample bracketing the final `dwell` interval must
+belong to the same sink box at all three stages. Short excursions between
+stored samples can go undetected.
+
+The longer run resolves eight additional cells. Their final classification
+remains `unresolved` because the earlier windows give a different result.
+All five sampled points on the exact boundary also remain unresolved.
+Use `step_checked` and `horizon_checked` to select paired completed
+integrations before interpreting the corresponding `*_changed` flags.
+A missing comparison is blank in the all-cell CSV.
+
+| Status | Label | Interpretation |
+|---|---:|---|
+| `consistent` | Positive | Same candidate sink in all three windows |
+| `unresolved` | 0 | No common assignment, including insufficient dwell |
+| `failed` or `incomplete_output` | 0 | An integration failed or the stored data cannot support a classification |
+| `unsampled` | -1 | Spatial refinement omitted this point in at least one stage |
+| `pending` | -1 | Further stages are required |
+| `no_targets` | -1 | The supplied search located no qualifying sinks |
+
+**Finding targets.** Provide full starting states in `guesses` or sample
+a box uniformly using `starts` and a SplitMix64 `seed`. By default the
+search uses 32 draws when there are no guesses and zero extra draws when
+there are guesses. The search accepts at most 400 starts. Inspect
+`record["search"]` for the initial states, failed Newton solves, unstable
+and unresolved candidates, repeated roots, eigenvalues and residuals.
+The Newton tolerance is $10^{-10}$. A candidate needs a residual infinity
+norm at most that small, every eigenvalue's real part below
+`-stability_tol`, and a local Newton correction of at most one percent
+of the smallest classification radius in infinity norm. In each
+coordinate the duplicate tolerance is the smaller of one thousandth of
+the radius and $10^{-8}\max(1,|x|)$. Distinct sink boxes must be disjoint.
+The default `stability_tol` is $10^{-6}$ in inverse model time.
+
+The model must be a self-contained, planar, autonomous polynomial ODE.
+The axes contain at most 400 initial states per stage. With `refine=True`
+both lengths must be odd. Each stage refines mixed or unresolved corners
+independently. A homogeneous set of corners can miss a small basin.
+A search can also miss sinks. In particular, `no_targets` cannot rule
+out a periodic attractor. This experiment assesses only attraction to
+the selected equilibria within the observed windows.
+
+**Recovery and comparison.** Every completed stage publishes a verified
+JSON checkpoint. On interruption `resume()` repeats the unfinished stage.
+Each new file preserves its predecessor. Inspect and compare with
+`read_basins` without executing the model. Resume and replay require
+trusted source. Resuming requires the same effective settings, engine
+binary, API, XPP Lab and NumPy versions. `replay()` repeats the recorded
+search and stages and checks the outcomes exactly. `compare()` counts
+changes to numeric labels only for identical ordered targets.
+
+The [curved-boundary example](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/curved-basins)
+checks every endpoint and label against the closed form.
+The [MCP tools](../agents.md#explore-attraction-to-equilibria) read and
+write the same archives.
+
 ## Boundary-value problems
 
 ```python

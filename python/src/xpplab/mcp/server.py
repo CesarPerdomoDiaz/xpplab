@@ -337,6 +337,53 @@ def create_server(session: Optional[Session] = None):
         return call("grid_study", path=path, action=action, other=other, max_trials=max_trials,
                     workers=workers)
 
+    @tool
+    def equilibrium_basins(
+            model: ModelArg,
+            axes: Annotated[Dict[str, List[float]], Field(description=(
+                "Both state names mapped to increasing initial values, horizontal first. "
+                "At most 400 cells per stage."))],
+            radii: Annotated[Dict[str, float], Field(description="Positive sink-box radii by state name.")],
+            dwell: Annotated[float, Field(gt=0, description="Final time interval inside one sink box.")],
+            guesses: Annotated[Optional[List[Dict[str, float]]], Field(description=(
+                "Full Newton starts for finding candidate sinks. All outcomes are retained."))] = None,
+            starts: Annotated[Optional[int], Field(ge=0, le=400, description=(
+                "Additional uniform Newton starts. Defaults to 32 without guesses, zero with guesses."))] = None,
+            seed: Annotated[int, Field(ge=0, le=2147483647, description="SplitMix64 seed.")] = 1,
+            values: Values = None,
+            refine: Annotated[bool, Field(description=(
+                "Use odd-sized axes and refine around mixed or unresolved corners. "
+                "Other interiors stay explicitly unsampled."))] = False,
+            extended_total: Annotated[Optional[float], Field(gt=0, description=(
+                "Third-stage duration. Defaults to twice the original duration."))] = None,
+            stability_tol: Annotated[float, Field(gt=0, description=(
+                "Minimum decay rate of every sink eigenmode, in inverse model time."))] = 1e-6,
+            max_stages: Annotated[Optional[int], Field(ge=1, le=3, description=(
+                "Pause after this many stages. Continue with basin_study."))] = None,
+    ) -> str:
+        """Check finite-time attraction to sinks of a planar polynomial ODE.
+        Candidate sinks come from Newton searches. A positive label requires the
+        same sink under baseline RK4, half-step and longer-duration integrations.
+        Inspect unresolved, failed and unsampled counts before interpreting the map.
+        Returns an all-cell CSV, a JSON study and a verified Python replay."""
+        return call("equilibrium_basins", model=model, axes=axes, radii=radii, dwell=dwell,
+                    guesses=guesses, starts=starts, seed=seed, values=values, refine=refine,
+                    extended_total=extended_total, stability_tol=stability_tol, max_stages=max_stages)
+
+    @tool
+    def basin_study(
+            path: Annotated[str, Field(description="Path to a JSON equilibrium_basins study.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Read, compare, repeat the same search and stages or continue a checkpoint."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second JSON study path for compare.")] = None,
+            max_stages: Annotated[Optional[int], Field(ge=1, le=3, description=(
+                "For resume only, pause after this many additional stages."))] = None,
+    ) -> str:
+        """Inspect or compare basin archives without executing a model.
+        Resume and replay run a trusted model from the archived bytes in a fresh C engine.
+        Earlier files are preserved. Check the per-cell and Newton outcome counts."""
+        return call("basin_study", path=path, action=action, other=other, max_stages=max_stages)
+
     # -- AUTO ---------------------------------------------------------------------
 
     @tool

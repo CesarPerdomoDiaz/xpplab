@@ -72,6 +72,16 @@ the same files with [MCP](../agents.md#explore-two-parameters).
 
 ::: xpplab.studies.GridStudy
 
+## Attraction basins
+
+[Check physical attraction at two steps and two durations](analysis.md#finite-time-attraction-basins).
+
+::: xpplab.basins.run_basins
+
+::: xpplab.basins.read_basins
+
+::: xpplab.basins.BasinStudy
+
 ## Equilibria
 
 ::: xpplab.Equilibrium

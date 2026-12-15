@@ -22,6 +22,8 @@ function finish(message) {
 }
 function clearResult() {
     byId("result").hidden = true;
+    byId("prepare-restart").hidden = true;
+    byId("prepare-restart").onclick = null;
     rows = [];
     columns = [];
     for (const url of urls) URL.revokeObjectURL(url);
@@ -138,6 +140,8 @@ form.addEventListener("input", () => {
 const descriptors = {
     end:["Right endpoint","1"],
     method:["Mesh method","collocation"],ds:["Arclength step","0.05"],
+    checkpoint:["Full mesh checkpoint (hexadecimal)",""], remesh:["New intervals (optional)",""],
+    "target-defect":["Defect target (optional)",""], redistributions:["Redistribution passes","0"],
     kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
     x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
     delta:["State perturbation","0.01,0"], index:["Cycle sample","0"], phases:["Phase curves","4"], reach:["Maximum section distance","0.1"],periods:["Return periods","3"],
@@ -154,7 +158,8 @@ const descriptors = {
 };
 const fields = {
     bvp:["end","grid","tol"],
-    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol"],
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions"],
+    "mesh-restart":["checkpoint","steps","remesh","target-defect"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
@@ -171,15 +176,25 @@ function showAnalysis() {
     byId("branch-control").hidden = !branch;
     byId("shooting-controls").hidden = !shooting;
     const group=byId("scientific-controls");
+    const mesh=["mesh-branch","mesh-restart"].includes(kind);
+    byId("restart-help").hidden=kind!=="mesh-restart";
+    byId("restart-file").value="";
     const advanced=Object.hasOwn(fields,kind);
     group.hidden=!advanced;
     group.replaceChildren(...(fields[kind] ?? []).map(key=>{
         const label=document.createElement("label"), input=document.createElement("input");
         label.textContent=descriptors[key][0];
         input.id="science-"+key;
-        if(kind==="mesh-branch" && key==="steps") label.textContent="Branch points";
-        input.value=["isochrons","mesh-branch"].includes(kind) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
-        input.maxLength=key==="nodes"||key==="odd"||key==="times" ? 3500 : 256;
+        if(mesh && key==="steps") label.textContent="Points including the anchor";
+        if(mesh && key==="grid") label.textContent="Integration grid steps";
+        input.value=(kind==="isochrons" || mesh) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
+        if(key==="checkpoint") {
+            label.className="checkpoint";
+            input.required=true;
+            input.spellcheck=false;
+            input.autocomplete="off";
+            input.setAttribute("aria-describedby","restart-help");
+        } else input.maxLength=key==="nodes"||key==="odd"||key==="times" ? 3500 : 256;
         label.append(input);
         return label;
     }));
@@ -189,6 +204,61 @@ function showAnalysis() {
     byId("steps-label").textContent = branch ? "Branch points" : "Number of steps";
 }
 byId("analysis").onchange = showAnalysis;
+byId("restart-file").onchange = async event => {
+    const picker=event.target, file=picker.files[0], field=byId("science-checkpoint");
+    if (!field || !file) return;
+    field.value="";
+    try {
+        if (file.size > 4*1024*1024) throw Error("Choose a Rust experiment JSON no larger than 4 MiB.");
+        const text=await file.text();
+        if (file!==picker.files[0] || !field.isConnected || field.value || active) return;
+        let report;
+        try { report=JSON.parse(text); }
+        catch { throw Error("The selected file is not valid JSON."); }
+        const record=report?.science ?? report;
+        const hex=record?.checkpoint;
+        if (record?.checkpoint_format!=="XPPMSH01-hex" || typeof hex!=="string" ||
+            hex.length>22528 || hex.length%2 || !/^[0-9a-f]+$/i.test(hex))
+            throw Error("The selected JSON has no usable mesh checkpoint.");
+        field.value=hex;
+        finish("Checkpoint loaded. Run to verify it against the current model and inputs.");
+    } catch (error) {
+        if (file===picker.files[0] && field.isConnected && !active) finish(error.message);
+    }
+};
+
+function meshSummary(report) {
+    const messages=[report.discretization+" · "+report.segments+" intervals."];
+    if (report.message) messages.push(report.message);
+    if (report.restart_sha256) {
+        const [before] = report.mesh_checks;
+        const accepted=report.mesh_checks.filter(c=>c.accepted).at(-1);
+        if (!before || before===accepted) messages.push("The first point repeats the verified checkpoint.");
+        else messages.push("Corrected the first point from "+before.intervals+" to "+accepted.intervals+
+            " intervals. "+report.parameter+" changed from "+before.parameter.toPrecision(10)+" to "+
+            accepted.parameter.toPrecision(10)+", period from "+before.period.toPrecision(10)+
+            " to "+accepted.period.toPrecision(10)+".");
+        if (accepted) messages.push("First-point scaled defect "+accepted.scaled_defect.toExponential(3)+
+            ", integration mismatch "+accepted.scaled_integrated_defect.toExponential(3)+".");
+        if (report.mesh_checks.some(c=>!c.accepted)) messages.push("Coarsening failed the requested defect check.");
+    }
+    if (report.fold_brackets.length) messages.push("Parameter reversals between points "+
+        report.fold_brackets.map(([a,b])=>(a+1)+" and "+(b+1)).join(", ")+".");
+    if (report.checkpoint) {
+        const button=byId("prepare-restart");
+        button.textContent="Prepare restart from point "+(report.checkpoint_index+1);
+        button.hidden=false;
+        button.onclick=()=>{
+            clearResult();
+            byId("analysis").value="mesh-restart";
+            showAnalysis();
+            byId("science-checkpoint").value=report.checkpoint;
+            byId("science-steps").focus();
+            finish("Checkpoint copied. Choose the next segment and run to verify the saved point.");
+        };
+    }
+    return messages.join(" ");
+}
 byId("example").onchange = () => {
     const choice = byId("example").value;
     byId("source").value = examples[choice];
@@ -215,7 +285,7 @@ form.addEventListener("submit", async e => {
         method: byId("method").value,
         evaluator:byId("rhs-evaluator").value,
         parameters: byId("parameters").value.trim(),
-        analysis: byId("analysis").value,
+        analysis: byId("analysis").value==="mesh-restart" ? "mesh-branch" : byId("analysis").value,
         scienceOptions:Object.fromEntries(Array.from(byId("scientific-controls").querySelectorAll("input")).filter(e=>e.value.trim()).map(e=>["--"+e.id.slice(8),e.value.trim()])),
         vary: byId("vary").value.trim(),
         eventMode:byId("event-mode").value || null,
@@ -249,6 +319,7 @@ form.addEventListener("submit", async e => {
             if (native.science) {
                 observations=native.table;
                 measurement=native.summary;
+                if (input.analysis==="mesh-branch") measurement+=". "+meshSummary(native.science);
             } else if (native.periodic) {
                 const p=native.periodic;
                 if (p.analysis === "periodic_orbit") {

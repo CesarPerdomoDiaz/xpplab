@@ -1,7 +1,8 @@
-"""Versioned periodic continuation checkpoints for the native shooting solver."""
+"""Versioned continuation checkpoints for native shooting and collocation."""
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 
 
@@ -79,10 +80,48 @@ class RustSessionMixin:
                       requested_points=offset+1+additional_points, transport=self.transport)
         return result
 
-    def periodic_mesh_branch(self, parameter, period, ds, points, *, method="collocation",
-                             segments=16, redistributions=0, grid=256, tol=1e-9, at=None):
-        """Continue all collocation or multiple-shooting states through a parameter reversal."""
+    def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
+                             method=None, segments=None, redistributions=None, grid=None,
+                             tol=None, at=None, checkpoint=None, remesh=None, target_defect=None):
+        """Continue collocation or multiple shooting, retaining the oriented full mesh.
+
+        For a new branch supply parameter, period, ds and points. Defaults are
+        collocation, 16 intervals, zero redistributions, grid 256 and tol 1e-9.
+        For a restart supply points and the report's hexadecimal checkpoint
+        using the original model, parameter values, evaluator and initial state
+        (repeat any at overrides). The saved method and settings are reused.
+
+        The returned segment starts at the saved point. For collocation only,
+        remesh selects a new interval count or target_defect requests automatic
+        resolution at that anchor. This can change the anchor's period and
+        parameter. Inspect mesh_checks, normalized_edges and termination.
+        """
         from .rust import _finite
+        if points is None:
+            raise ValueError("supply the number of mesh points including the anchor")
+        if checkpoint is not None:
+            if any(v is not None for v in (parameter, period, ds, method, segments, redistributions, grid, tol)):
+                raise ValueError("a mesh checkpoint supplies its own continuation settings")
+            if (not isinstance(checkpoint, str) or not 272 <= len(checkpoint) <= 2 * 11 * 1024
+                    or len(checkpoint) % 2 or not re.fullmatch("[0-9A-Fa-f]+", checkpoint)):
+                raise ValueError("expected a bounded hexadecimal mesh checkpoint")
+            if remesh is not None and target_defect is not None:
+                raise ValueError("choose either remesh or target_defect")
+            args = ["--checkpoint", checkpoint, "--steps", str(points)]
+            if remesh is not None:
+                args.extend(["--remesh", str(remesh)])
+            if target_defect is not None:
+                args.extend(["--target-defect", repr(_finite(target_defect))])
+            return self._science("mesh-branch", args, at)
+        if remesh is not None or target_defect is not None:
+            raise ValueError("changing the mesh requires a checkpoint")
+        if parameter is None or period is None or ds is None:
+            raise ValueError("supply parameter, period and ds for a new mesh branch")
+        method = "collocation" if method is None else method
+        segments = 16 if segments is None else segments
+        redistributions = 0 if redistributions is None else redistributions
+        grid = 256 if grid is None else grid
+        tol = 1e-9 if tol is None else tol
         return self._science("mesh-branch", [
             "--redistributions", str(redistributions), "--method", method, "--vary", parameter, "--period", repr(_finite(period)),
             "--ds", repr(_finite(ds)), "--steps", str(points), "--segments", str(segments),

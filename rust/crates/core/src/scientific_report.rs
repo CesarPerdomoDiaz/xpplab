@@ -138,6 +138,9 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
         ],
         "spectrum" => &["--duration", "--interval", "--dt", "--transient"],
         "mesh-branch" => &[
+            "--checkpoint",
+            "--remesh",
+            "--target-defect",
             "--redistributions",
             "--method",
             "--vary",

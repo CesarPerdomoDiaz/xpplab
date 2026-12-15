@@ -1,5 +1,8 @@
 """Persist, reopen and extend an oriented native branch across a fold."""
 import copy
+import hashlib
+import json
+import math
 import os
 
 import pytest
@@ -32,3 +35,70 @@ def test_saved_periodic_branch_resumes_exactly(tmp_path, transport, variable):
         reopened.set(a=-.19)
         with pytest.raises(ValueError,match="changed"):
             reopened.resume_periodic_session(path,4)
+
+
+@pytest.mark.parametrize("first,second", [("native", "cli"), ("cli", "native")])
+def test_full_mesh_crosses_process_boundary_and_checks_its_provenance(tmp_path, first, second):
+    for variable in ("XPPLAB_RUST_CLI", "XPPLAB_RUST_LIBRARY"):
+        if not os.environ.get(variable):
+            pytest.skip(f"requires {variable}")
+    path = tmp_path / "mesh.json"
+    seed = {"x": ((1 + .2**.5) / 2)**.5, "y": 0}
+    with xs.Model.from_text(SOURCE, backend="rust", transport=first) as m:
+        opts = dict(segments=16, redistributions=2, at=seed, tol=1e-10)
+        whole = m.periodic_mesh_branch("a", math.tau, -.025, 12, **opts)
+        index, _ = whole["fold_brackets"][0]
+        prefix = m.periodic_mesh_branch("a", math.tau, -.025, index + 1, **opts)
+        assert prefix["checkpoint_index"] == index
+        path.write_text(json.dumps(prefix, allow_nan=False), encoding="utf-8")
+
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["checkpoint_format"] == "XPPMSH01-hex"
+    saved = record["checkpoint"]
+    with xs.Model.from_text(SOURCE, backend="rust", transport=second) as m:
+        opts = dict(points=12 - index, checkpoint=saved, at=seed)
+        resumed = m.periodic_mesh_branch(**opts)
+        assert resumed["termination"] == "completed"
+        assert resumed["points"] == whole["points"][index:]
+        assert resumed["normalized_edges"] == whole["normalized_edges"]
+        assert resumed["fold_brackets"] == [[0, 1]]
+        assert resumed["checkpoint"] == whole["checkpoint"]
+        assert resumed["restart_sha256"] == hashlib.sha256(bytes.fromhex(saved)).hexdigest()
+        refined = m.periodic_mesh_branch(**opts, target_defect=1e-6)
+        assert refined["termination"] == "completed"
+        assert [c["intervals"] for c in refined["mesh_checks"]] == [16, 32, 64]
+        assert refined["fold_brackets"] == [[0, 1]]
+        assert refined["anchor_defect_target"] == 1e-6
+        assert refined["work_units"] > resumed["work_units"]
+        assert refined["mesh_checks"][-1]["scaled_defect"] < 1e-6
+        reduced = m.periodic_mesh_branch(points=3, checkpoint=refined["checkpoint"], remesh=32, at=seed)
+        assert reduced["termination"] == "completed"
+        assert reduced["segments"] == 32 and not reduced["fold_brackets"]
+        assert all(p["parameter_tangent"] > 0 for p in reduced["points"])
+        for branch in [refined, reduced]:
+            for p in branch["points"]:
+                assert abs(p["period"] - math.tau) < 3e-5
+                assert p["residual"] <= 1e-10
+                for x, y in p["nodes"]:
+                    s = x*x + y*y
+                    assert abs(s*s - s - p["parameter"]) < 2e-5
+        with pytest.raises(ValueError, match="own continuation settings"):
+            m.periodic_mesh_branch(**opts, grid=512)
+        with pytest.raises(ValueError, match="either"):
+            m.periodic_mesh_branch(**opts, remesh=64, target_defect=1e-6)
+        for invalid in ("0" * (22 * 1024 + 2), "00", "x" * len(saved), {"bad": 1}):
+            with pytest.raises(ValueError, match="hexadecimal"):
+                m.periodic_mesh_branch(points=2, checkpoint=invalid, at=seed)
+        damaged = saved[:-1] + ("1" if saved[-1] != "1" else "0")
+        with pytest.raises(xs.EngineError, match="checksum"):
+            m.periodic_mesh_branch(points=2, checkpoint=damaged, at=seed)
+        with pytest.raises(xs.EngineError, match="initial"):
+            m.periodic_mesh_branch(points=2, checkpoint=saved)
+        with pytest.raises(xs.EngineError, match="exceeds target"):
+            m.periodic_mesh_branch(**opts, target_defect=1e-20)
+        m.set(a=-.19)
+        with pytest.raises(xs.EngineError, match="parameters"):
+            m.periodic_mesh_branch(**opts)
+    with xs.Model.from_text("# changed\n" + SOURCE, backend="rust", transport=second) as m:
+        with pytest.raises(xs.EngineError, match="source"):
+            m.periodic_mesh_branch(**opts)

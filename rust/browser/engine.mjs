@@ -42,7 +42,11 @@ export function simulate(wasm, source, dt, steps, options = {}) {
             if (!/^--[a-z]+(?:-[a-z]+)*$/.test(k) || String(v).includes("\0")) throw Error("Invalid scientific option.");
             parts.push(k,String(v));
         }
-        send(4,parts.join("\0")+"\0",8192);
+        const checkpoint=options.analysis==="mesh-branch" ? options.scienceOptions?.["--checkpoint"] : null;
+        if (checkpoint != null && (typeof checkpoint!=="string" || checkpoint.length>22528 ||
+            checkpoint.length%2 || !/^[0-9a-f]+$/i.test(checkpoint)))
+            throw Error("Expected a bounded hexadecimal mesh checkpoint.");
+        send(4,parts.join("\0")+"\0",8192+(checkpoint?.length ?? 0));
     }
     if (analysis === 3 || analysis === 4) {
         const grid=options.grid ?? 256, tol=options.tol ?? 1e-9;

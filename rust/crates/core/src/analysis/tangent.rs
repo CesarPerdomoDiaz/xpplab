@@ -24,6 +24,10 @@ impl<'a> Work<'a> {
         }
         Ok(())
     }
+    /// Cost of all charged field operations, including directional derivatives.
+    pub fn units(&self) -> u64 {
+        MAX_INSTRUCTIONS - self.remaining
+    }
     pub fn charge(&mut self, exp: &Experiment, cost: usize) -> Result<(), Error> {
         self.check()?;
         let count = exp.model().instructions_per_rhs.max(1) as u64 * cost as u64;

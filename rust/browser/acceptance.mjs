@@ -20,7 +20,7 @@ const files = new Map(["index.html", "lab.css", "lab.mjs", "worker.mjs", "engine
     .map(name => ["/" + name, path.join(dir, name)]));
 files.set("/xpplab_web.wasm", binary);
 if (cAssets) {
-    for (const name of ["worker.mjs", "models.mjs", "lab_engine.mjs", "lab_engine.wasm"]) {
+    for (const name of ["worker.mjs", "models.mjs", "diagnostics.mjs", "lab_engine.mjs", "lab_engine.wasm"]) {
         files.set("/baseline/" + name, path.join(cAssets, name));
         files.set("/lab/assets/" + name, path.join(cAssets, name));
     }

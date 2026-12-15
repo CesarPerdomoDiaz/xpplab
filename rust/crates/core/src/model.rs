@@ -133,7 +133,7 @@ pub struct Model {
     pub(crate) histories: Vec<Option<Vec<Op>>>,
     pub(crate) max_delay: Option<f64>,
     pub(crate) delay_stage: bool,
-    pub(crate) delay_source_sha256: Option<String>,
+    pub(crate) source_sha256: String,
     pub(crate) source_cost: usize,
     sets: BTreeMap<String, Vec<(String, f64)>>,
     interactive_sets: BTreeMap<String, String>,
@@ -1354,8 +1354,7 @@ impl Model {
             histories,
             max_delay: builder.max_delay,
             delay_stage: builder.delay_stage,
-            delay_source_sha256: (dynamics == Dynamics::Delay)
-                .then(|| crate::source_fingerprint(original.as_bytes())),
+            source_sha256: crate::source_fingerprint(original.as_bytes()),
             sets: builder.sets,
             interactive_sets: builder.interactive_sets,
             notes: builder.notes,

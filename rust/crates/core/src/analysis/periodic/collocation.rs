@@ -94,10 +94,12 @@ impl From<(usize, usize)> for MeshPlan {
     }
 }
 
-struct Defects {
-    slopes: Vec<Vec<f64>>,
-    masses: Vec<f64>,
-    maximum: f64,
+pub(super) struct Defects {
+    pub slopes: Vec<Vec<f64>>,
+    pub masses: Vec<f64>,
+    pub maximum: f64,
+    /// Largest sampled h |p' - f(p)| divided by the component scale.
+    pub scaled: f64,
 }
 
 fn hermite(x: &[f64], y: &[f64], a: &[f64], b: &[f64], h: f64, s: f64) -> Vec<f64> {
@@ -109,7 +111,7 @@ fn hermite(x: &[f64], y: &[f64], a: &[f64], b: &[f64], h: f64, s: f64) -> Vec<f6
         .collect()
 }
 
-fn check_mesh(
+pub(super) fn check_mesh(
     sys: &MeshSystem<'_>,
     out: &MeshOrbit,
     work: &mut Work<'_>,
@@ -123,6 +125,7 @@ fn check_mesh(
     }
     let mut masses = Vec::with_capacity(m);
     let mut maximum = 0.0_f64;
+    let mut scaled = 0.0_f64;
     for (i, x) in out.nodes.iter().enumerate() {
         let next = (i + 1) % m;
         let y = &out.nodes[next];
@@ -148,25 +151,31 @@ fn check_mesh(
         // A cubic has an O(h^3) derivative defect in a smooth resolved
         // interval. Its integrated defect is a monitor, not an error bound.
         masses.push(h.sqrt().sqrt() * local.sqrt().sqrt());
+        scaled = scaled.max(h * local);
     }
     Ok(Defects {
         slopes,
         masses,
         maximum,
+        scaled,
     })
 }
 
-fn uniform(m: usize) -> Vec<f64> {
+pub(super) fn uniform(m: usize) -> Vec<f64> {
     (0..=m).map(|i| i as f64 / m as f64).collect()
 }
 
 /// Invert the piecewise-linear cumulative monitor. A floor retains some
 /// resolution in slow parts and bounds jumps in successive mesh densities.
-fn redistribute(edges: &[f64], masses: &[f64]) -> Result<Vec<f64>, Error> {
+pub(super) fn redistribute(edges: &[f64], masses: &[f64], count: usize) -> Result<Vec<f64>, Error> {
     let m = masses.len();
     let peak = masses.iter().copied().fold(0., f64::max);
     if peak == 0. {
-        return Ok(edges.to_vec());
+        return Ok(if count == m {
+            edges.to_vec()
+        } else {
+            uniform(count)
+        });
     }
     let mut cdf = vec![0.];
     for mass in masses {
@@ -174,8 +183,8 @@ fn redistribute(edges: &[f64], masses: &[f64]) -> Result<Vec<f64>, Error> {
     }
     let mut next = vec![0.];
     let mut j = 0;
-    for i in 1..m {
-        let target = cdf[m] * (i as f64 / m as f64);
+    for i in 1..count {
+        let target = cdf[m] * (i as f64 / count as f64);
         while j + 1 < m && cdf[j + 1] < target {
             j += 1;
         }
@@ -193,7 +202,12 @@ fn redistribute(edges: &[f64], masses: &[f64]) -> Result<Vec<f64>, Error> {
 }
 
 /// Cyclic Hermite interpolation includes the final interval back to node zero.
-fn interpolate(out: &MeshOrbit, slopes: &[Vec<f64>], edges: &[f64], next: &[f64]) -> Vec<Vec<f64>> {
+pub(super) fn interpolate(
+    out: &MeshOrbit,
+    slopes: &[Vec<f64>],
+    edges: &[f64],
+    next: &[f64],
+) -> Vec<Vec<f64>> {
     let mut i = 0;
     let mut nodes = vec![out.nodes[0].clone()];
     for &t in &next[1..next.len() - 1] {
@@ -291,7 +305,7 @@ pub fn collocate(
             let next = if level < refinements {
                 uniform(2 * m)
             } else {
-                redistribute(&result.edges, &defects.masses)?
+                redistribute(&result.edges, &defects.masses, m)?
             };
             let seed = interpolate(out, &defects.slopes, &result.edges, &next);
             previous = Some((std::mem::replace(&mut out.nodes, seed), out.period));
@@ -351,5 +365,6 @@ pub fn collocate(
         out.message = Some(e.to_string());
     }
     out.evaluations = work.evaluations;
+    out.work_units = work.units();
     Ok(result)
 }

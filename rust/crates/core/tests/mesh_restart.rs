@@ -1,0 +1,308 @@
+//! Oriented piecewise-polynomial restarts and refusal of unverifiable records.
+use std::{
+    f64::consts::TAU,
+    sync::{atomic::AtomicBool, Arc},
+};
+use xpplab_core::{
+    analysis::periodic::{
+        mesh_branch::{
+            continue_mesh, Branch, Checkpoint, MeshChange, Method, MAX_CHECKPOINT_BYTES,
+        },
+        BranchOptions, ShootingOptions,
+    },
+    source_fingerprint, Experiment, Model,
+};
+
+static GO: AtomicBool = AtomicBool::new(false);
+const SOURCE: &str = "par a=-.2\ns=x*x+y*y\ng=a+s-s*s\nx'=g*x-y\ny'=x+g*y\ndone";
+
+fn experiment(model: Model) -> Experiment {
+    let mut exp = Experiment::new(Arc::new(model));
+    exp.set_initial("x", ((1. + 0.2f64.sqrt()) / 2.).sqrt())
+        .unwrap();
+    exp
+}
+
+fn trace(exp: &mut Experiment, method: Method, segments: usize, points: usize) -> Branch {
+    let options = BranchOptions {
+        points,
+        ds: -0.025,
+        shooting: ShootingOptions {
+            steps: 256,
+            tolerance: 1e-10,
+            ..Default::default()
+        },
+    };
+    let result = continue_mesh(exp, "a", TAU, method, segments, options, &GO).unwrap();
+    assert_eq!(result.termination, "completed", "{:?}", result.message);
+    assert_eq!(result.checkpoint_index, Some(points - 1));
+    assert!(result.work_units > 0);
+    result
+}
+
+fn compare(a: &Branch, b: &Branch, offset: usize) {
+    assert_eq!(a.method, b.method);
+    assert_eq!(a.normalized_edges, b.normalized_edges);
+    assert_eq!(a.points.len(), b.points.len() - offset);
+    assert_eq!(a.termination, "completed");
+    for (p, q) in a.points.iter().zip(&b.points[offset..]) {
+        assert_eq!(p.nodes, q.nodes);
+        assert_eq!(p.parameter, q.parameter);
+        assert_eq!(p.period, q.period);
+        assert_eq!(p.tangent_parameter, q.tangent_parameter);
+        assert_eq!(p.residual, q.residual);
+    }
+    assert_eq!(
+        a.checkpoint.as_ref().unwrap().to_bytes(),
+        b.checkpoint.as_ref().unwrap().to_bytes()
+    );
+}
+
+#[test]
+fn binary_restarts_reproduce_the_nodes_and_border_on_both_sides_of_the_turn() {
+    for (method, count) in [
+        (Method::Multiple, 8),
+        (Method::Collocation, 32),
+        (Method::Redistributed(2), 32),
+    ] {
+        let mut exp = experiment(Model::parse(SOURCE).unwrap());
+        let whole = trace(&mut exp, method, count, 10);
+        let [before, after] = whole.fold_brackets[0];
+        for index in [before, after] {
+            let bytes = trace(&mut exp, method, count, index + 1)
+                .checkpoint
+                .unwrap()
+                .to_bytes();
+            assert!(bytes.len() <= MAX_CHECKPOINT_BYTES);
+            let fresh = experiment(Model::parse(SOURCE).unwrap());
+            let tail =
+                Checkpoint::resume_from_bytes(&fresh, &bytes, 10 - index, MeshChange::Keep, &GO)
+                    .unwrap();
+            compare(&tail, &whole, index);
+            assert_eq!(
+                tail.fold_brackets,
+                if index == before {
+                    vec![[0, 1]]
+                } else {
+                    vec![]
+                }
+            );
+            assert_eq!(fresh.parameter_values(), [-0.2]);
+            if method == Method::Multiple {
+                assert!(Checkpoint::resume_from_bytes(
+                    &fresh,
+                    &bytes,
+                    2,
+                    MeshChange::Intervals(16),
+                    &GO
+                )
+                .is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn changing_mesh_preserves_orientation_and_resolves_the_analytic_turn() {
+    // r' = r(a+r²-r⁴), theta' = 1. At the fold r²=1/2, a=-1/4.
+    let mut exp = experiment(Model::parse(SOURCE).unwrap());
+    for method in [Method::Collocation, Method::Redistributed(2)] {
+        let start = trace(&mut exp, method, 16, 7).checkpoint.unwrap();
+        let fine = Checkpoint::resume_from_bytes(
+            &exp,
+            &start.to_bytes(),
+            2,
+            MeshChange::TargetDefect(1e-6),
+            &GO,
+        )
+        .unwrap();
+        assert_eq!(fine.termination, "completed");
+        assert_eq!(fine.fold_brackets, [[0, 1]]);
+        assert_eq!(
+            fine.mesh_checks
+                .iter()
+                .map(|c| c.intervals)
+                .collect::<Vec<_>>(),
+            [16, 32, 64]
+        );
+        for pair in fine.mesh_checks.windows(2) {
+            assert!(pair[0].scaled_defect > 10. * pair[1].scaled_defect);
+            assert!(pair[0].scaled_integrated_defect > 15. * pair[1].scaled_integrated_defect);
+            assert!(pair[1].tangent_alignment > 0.99 && pair[1].correction_norm < 0.001);
+        }
+        let after = fine.checkpoint.as_ref().unwrap();
+        let coarse = after
+            .resume_with(4, MeshChange::TargetDefect(1e-5), &GO)
+            .unwrap();
+        assert_eq!(coarse.termination, "completed");
+        assert_eq!(coarse.normalized_edges.len(), 33);
+        assert!(coarse.fold_brackets.is_empty());
+        assert!(coarse
+            .points
+            .iter()
+            .all(|p| p.tangent_parameter.unwrap() > 0.));
+        for p in fine.points.iter().chain(&coarse.points) {
+            assert!(p.residual <= 1e-10 && (p.period - TAU).abs() < 3e-5);
+            for node in &p.nodes {
+                let r2 = node[0].powi(2) + node[1].powi(2);
+                assert!((r2 * r2 - r2 - p.parameter).abs() < 2e-5);
+            }
+        }
+        let last = coarse.checkpoint.as_ref().unwrap();
+        let again = Checkpoint::resume_from_bytes(&exp, &last.to_bytes(), 2, MeshChange::Keep, &GO)
+            .unwrap();
+        compare(&again, &last.resume(2, &GO).unwrap(), 0);
+        // No unwarranted success on an impossible target or incompatible grid.
+        for change in [
+            MeshChange::TargetDefect(1e-30),
+            MeshChange::TargetDefect(f64::NAN),
+            MeshChange::TargetDefect(0.),
+            MeshChange::Intervals(0),
+            MeshChange::Intervals(3),
+            MeshChange::Intervals(33),
+            MeshChange::Intervals(usize::MAX),
+        ] {
+            assert!(after.resume_with(2, change, &GO).is_err());
+        }
+        assert!(after
+            .resume_with(2, MeshChange::Intervals(32), &AtomicBool::new(true))
+            .is_err());
+        // A failed remesh must leave the saved branch reusable.
+        let again = after
+            .resume_with(4, MeshChange::Intervals(32), &GO)
+            .unwrap();
+        compare(&again, &coarse, 0);
+    }
+}
+
+fn rejected(exp: &Experiment, bytes: &[u8]) -> String {
+    Checkpoint::resume_from_bytes(exp, bytes, 1, MeshChange::Keep, &GO)
+        .err()
+        .expect("invalid checkpoint accepted")
+        .to_string()
+}
+
+#[test]
+fn reject_corruption_inconsistent_experiments_and_rechecksummed_invalid_solutions() {
+    let mut exp = experiment(Model::parse(SOURCE).unwrap());
+    let bytes = trace(&mut exp, Method::Redistributed(1), 16, 2)
+        .checkpoint
+        .unwrap()
+        .to_bytes();
+    for cut in [0, 1, 7, 8, 64, 136, bytes.len() - 1] {
+        assert!(!rejected(&exp, &bytes[..cut]).is_empty());
+    }
+    assert!(rejected(&exp, &vec![0; MAX_CHECKPOINT_BYTES + 1]).contains("size"));
+    let mut altered = bytes.clone();
+    altered[14] ^= 1;
+    assert!(rejected(&exp, &altered).contains("checksum"));
+    let mut changed = exp.clone();
+    changed.set_parameter("a", -0.19).unwrap();
+    assert!(rejected(&changed, &bytes).contains("parameters"));
+    changed = exp.clone();
+    changed.set_initial("x", 0.9).unwrap();
+    assert!(rejected(&changed, &bytes).contains("initial"));
+    let changed = experiment(Model::parse(&format!("# variant\n{SOURCE}")).unwrap());
+    assert!(rejected(&changed, &bytes).contains("source"));
+    let mut model = Model::parse(SOURCE).unwrap();
+    model.compile_rhs().unwrap();
+    assert!(rejected(&experiment(model), &bytes).contains("evaluator"));
+
+    // XPPMSH01 has 5 integer fields, 6 scalar settings, the two phase
+    // vectors, 17 edges and two 34-element vectors after the identity.
+    let end = bytes.len() - 64;
+    let offset = |index: usize| 72 + 8 * index;
+    for (i, bad, diagnostic) in [
+        (0, u64::MAX, "parameter"),
+        (1, 9, "method"),
+        (2, u64::MAX, "dimensions"),
+        (3, 1, "dimensions"),
+        (4, 0, "iterations"),
+        (5, f64::NAN.to_bits(), "nonfinite"),
+        (6, 0, "arclength"),
+        (7, 0, "period"),
+        (8, 0, "period"),
+        (9, 0, "arclength"),
+        (10, 0, "tangent"),
+        (11, 0, "phase"),
+        (14, 0, "phase"),
+        (16, 0, "boundaries"),
+        (32, 0, "residual"),
+        (66, 123f64.to_bits(), "unit"),
+    ] {
+        let mut record = bytes[..end].to_vec();
+        record[offset(i)..offset(i + 1)].copy_from_slice(&bad.to_le_bytes());
+        record.extend_from_slice(source_fingerprint(&record).as_bytes());
+        let message = rejected(&exp, &record);
+        assert!(message.contains(diagnostic), "word {i}: {message}");
+    }
+    for n in [end - 1, end + 1] {
+        let mut payload = bytes[..n].to_vec();
+        payload.extend_from_slice(source_fingerprint(&payload).as_bytes());
+        assert!(!rejected(&exp, &payload).is_empty());
+    }
+}
+
+#[test]
+fn exact_resource_snapshot_is_required_even_if_include_only_adds_a_comment() {
+    let compiled = |a: &str| {
+        let src = format!(
+            "#include constants.inc\n{}",
+            SOURCE.lines().skip(1).collect::<Vec<_>>().join("\n")
+        );
+        experiment(
+            Model::parse_with_resources(&src, &[("constants.inc".into(), a.into())]).unwrap(),
+        )
+    };
+    let mut exp = compiled("par a=-.2\n");
+    let bytes = trace(&mut exp, Method::Collocation, 16, 2)
+        .checkpoint
+        .unwrap()
+        .to_bytes();
+    assert!(rejected(&compiled("# same\npar a=-.2\n"), &bytes).contains("resources"));
+    let tail =
+        Checkpoint::resume_from_bytes(&compiled("par a=-.2\n"), &bytes, 1, MeshChange::Keep, &GO)
+            .unwrap();
+    assert_eq!(tail.checkpoint.unwrap().to_bytes(), bytes);
+}
+
+#[test]
+fn prism_keeps_the_finer_mesh_when_the_trial_coarsening_misses_the_target() {
+    let src = include_str!("../../../../examples/studies/square-prism-galloping/prism.ode");
+    let mut exp = Experiment::new(Arc::new(Model::parse(src).unwrap()));
+    exp.set_parameter("wind", 45.).unwrap();
+    exp.set_initial("q", 4.5).unwrap();
+    let start = continue_mesh(
+        &mut exp,
+        "wind",
+        TAU,
+        Method::Redistributed(2),
+        16,
+        BranchOptions {
+            ds: 0.4,
+            points: 3,
+            shooting: ShootingOptions {
+                steps: 384,
+                ..Default::default()
+            },
+        },
+        &GO,
+    )
+    .unwrap()
+    .checkpoint
+    .unwrap();
+    let target = 0.00272;
+    let branch = start
+        .resume_with(3, MeshChange::TargetDefect(target), &GO)
+        .unwrap();
+    assert_eq!(branch.termination, "completed");
+    assert_eq!(branch.mesh_checks.len(), 2);
+    let before = branch.mesh_checks[0];
+    let trial = branch.mesh_checks[1];
+    assert!(before.accepted && before.intervals == 16);
+    assert!(before.scaled_defect <= target / 16.);
+    assert!(before.scaled_integrated_defect <= target / 16.);
+    assert!(!trial.accepted && trial.intervals == 8);
+    assert!(trial.scaled_defect > target);
+    compare(&branch, &start.resume(3, &GO).unwrap(), 0);
+}

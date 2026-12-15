@@ -90,6 +90,16 @@ the same files with [MCP](../agents.md#explore-two-parameters).
 
 ::: xpplab.basins.BasinStudy
 
+## Return visits to a section
+
+[Check finite-time returns on unresolved basin cells](analysis.md#return-visits-to-a-section).
+
+::: xpplab.recurrence.run_returns
+
+::: xpplab.recurrence.read_returns
+
+::: xpplab.recurrence.ReturnStudy
+
 ## Parameter estimation
 
 [Bounded least squares and local conditioning](analysis.md#fitting-a-model-to-data)

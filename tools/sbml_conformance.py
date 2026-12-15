@@ -113,7 +113,26 @@ def verify(suite):
     return cases
 
 
-def pinned_mismatches(cases):
+def _matches_archived_xml(path, recorded, expected):
+    """Match the exact Windows checkout in cycle-iv-imports.json.
+
+    All 292 pinned Git blobs use LF. The archive used autocrlf=true. Recreate
+    that one lossless checkout transform only for LF-only files, keeping the
+    report's original byte hash and detecting changes since inventory.
+    """
+    if path is None:
+        return recorded == expected
+    if not path.is_file():
+        return False
+    source = path.read_bytes()
+    if hashlib.sha256(source).hexdigest() != recorded:
+        return False
+    if b"\r" not in source:
+        source = source.replace(b"\n", b"\r\n")
+    return hashlib.sha256(source).hexdigest() == expected
+
+
+def pinned_mismatches(cases, suite=None):
     """Check coverage and identity independently of the current subset classifier."""
     archive = Path(__file__).resolve().parents[1] / "rust/qualification/cycle-iv-imports.json"
     baseline = json.loads(archive.read_text(encoding="utf-8"))
@@ -127,7 +146,9 @@ def pinned_mismatches(cases):
         actual = cases.get(case, {})
         if actual.get("status") != "passed":
             failures.append(f"{case}: previously qualified model did not pass")
-        elif actual["source_sha256"] != expected["xml_sha256"]:
+        elif not _matches_archived_xml(
+                suite / case / f"{case}-sbml-l3v2.xml" if suite is not None else None,
+                actual["source_sha256"], expected["xml_sha256"]):
             failures.append(f"{case}: official model XML changed")
         elif actual["ode_sha256"] != expected["source_sha256"]:
             failures.append(f"{case}: generated XPPAUT source changed")
@@ -145,7 +166,7 @@ def main():
     counts = Counter(record["status"] for record in cases.values())
     report = {"counts": counts, "cases": cases}
     if args.check_pinned:
-        report["pinned_mismatches"] = pinned_mismatches(cases)
+        report["pinned_mismatches"] = pinned_mismatches(cases, args.suite)
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
         stream.write("\n")

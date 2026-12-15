@@ -215,6 +215,30 @@ def test_pinned_gate_detects_missing_cases_and_changed_hashes(monkeypatch):
     assert "00001: generated XPPAUT source changed" in pinned_mismatches(bad)
 
 
+def test_archived_xml_hash_permits_only_git_checkout_endings(monkeypatch, tmp_path):
+    import hashlib
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "tools"))
+    from sbml_conformance import _matches_archived_xml
+
+    xml = b"<model>\n  <parameter value='1'/>\n</model>\n"
+    archived = xml.replace(b"\n", b"\r\n")
+    path = tmp_path / "model.xml"
+
+    def digest(data):
+        return hashlib.sha256(data).hexdigest()
+
+    for content in (xml, archived):
+        path.write_bytes(content)
+        assert _matches_archived_xml(path, digest(content), digest(archived))
+        assert not _matches_archived_xml(path, "stale report", digest(archived))
+    for content in (xml.rstrip(), xml.replace(b"1", b"2"),
+                    xml.replace(b"\n", b"\r\n", 1), xml.replace(b"\n", b"\r"),
+                    archived.replace(b"  ", b"\t")):
+        path.write_bytes(content)
+        assert not _matches_archived_xml(path, digest(content), digest(archived))
+    assert not _matches_archived_xml(tmp_path / "missing", digest(archived), digest(archived))
+
+
 def test_native_output_range_warning_preserves_small_initial_state(tmp_path):
     path = tmp_path / "small.xml"
     path.write_text(MODEL.replace('initialAmount="4"', 'initialAmount="1e-100"'), encoding="utf-8")

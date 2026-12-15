@@ -11,8 +11,23 @@ const lessons = [
     ["selkov", 200, .05], ["sir", 100, .05], ["vanderpol", 60, .01],
 ];
 
-export async function checkAxisImport(page, url, artifacts, browser, download) {
+export async function checkAxisImport(driver, viewport, url, artifacts, browser, download) {
+    const log = path.join(artifacts, browser + "-axes-downloads.jsonl");
+    await fs.writeFile(log, "");
     for (const es of [false, true]) {
+        // Keep the 19 real downloads of each language independent of the
+        // earlier lessons and of the other language's download history.
+        const context = await driver.newContext({ viewport, acceptDownloads: true });
+        context.setDefaultTimeout(12000);
+        try {
+            await exercise(await context.newPage(), es);
+        } finally {
+            await context.close();
+        }
+    }
+    console.log(browser + " reproduced nine original desktop grids and their exports in both languages.");
+
+    async function exercise(page, es) {
         await page.goto(new URL(es ? "../learn/es/laboratorio/" : "", url).href);
         const panel = page.locator("#xpplab-browser");
         const field = key => panel.locator('[name="' + key + '"]');
@@ -49,14 +64,54 @@ export async function checkAxisImport(page, url, artifacts, browser, download) {
                 await status.filter({ hasText: es ? "cargado correctamente" : "loaded successfully" }).waitFor();
                 assert.match(await status.textContent(), notice);
             }
-            const simulate = async () => {
+            const save = async (type, replay = false) => {
+                const target = field(type);
+                const item = [browser, es ? "es" : "en", label, replay ? "replay" : "original", type].join("-");
+                const started = Date.now(), events = [];
+                const mark = (event, filename) => events.push({ event, ms: Date.now() - started, filename });
+                const record = { item, events };
+                try {
+                    // Let sticky navigation settle and check that this exact
+                    // button receives pointer events before timing its download.
+                    await target.evaluate(button => {
+                        button.scrollIntoView({ block: "center", behavior: "instant" });
+                        button.__axisActivation = null;
+                        button.addEventListener("click", event => {
+                            button.__axisActivation = { trusted: event.isTrusted, active: navigator.userActivation?.isActive };
+                        }, { capture: true, once: true });
+                    });
+                    await target.click({ trial: true });
+                    mark("ready");
+                    const content = await download(page, target, mark);
+                    record.activation = await target.evaluate(button => button.__axisActivation);
+                    assert.ok(record.activation?.trusted, item + " requires a real click");
+                    assert.equal(events.find(e => e.event === "download")?.filename, "custom." + type, item);
+                    mark("read");
+                    return content;
+                } catch (error) {
+                    record.error = error.message;
+                    record.status = await status.textContent({ timeout: 1000 }).catch(() => null);
+                    record.target = await target.evaluate(button => {
+                        const { x, y, width, height } = button.getBoundingClientRect();
+                        const at = document.elementFromPoint(x + width / 2, y + height / 2);
+                        return { x, y, width, height, disabled: button.disabled, activation: button.__axisActivation,
+                            hit: at?.name || at?.tagName };
+                    }, null, { timeout: 1000 }).catch(() => null);
+                    await page.screenshot({ path: path.join(artifacts, item + ".png"), timeout: 2500 })
+                        .catch(reason => { record.screenshotError = reason.message; });
+                    throw Error("Gallery download failed " + JSON.stringify(record), { cause: error });
+                } finally {
+                    await fs.appendFile(log, JSON.stringify(record) + "\n");
+                }
+            };
+            const simulate = async (replay = false) => {
                 await run.press("Enter");
                 await status.filter({ hasText: rows + (es ? " muestras" : " samples") }).waitFor();
-                return download(page, field("csv"));
+                return save("csv", replay);
             };
             const csv = await simulate();
             assert.match(await status.textContent(), notice);
-            const exported = await download(page, field("ode"));
+            const exported = await save("ode");
             assert.doesNotMatch(exported, /^@.*\b(?:xp|yp|xlo|xhi|ylo|yhi)=/im);
             assert.match(exported, /^@ total=.*meth=rungekutta,nout=1,maxstor=8002$/m);
             const lines = csv.trim().split(/\r?\n/);
@@ -70,7 +125,7 @@ export async function checkAxisImport(page, url, artifacts, browser, download) {
             if (label === "oscillator") {
                 await upload(name, Buffer.from(exported));
                 await restore.click();
-                assert.equal(await simulate(), csv);
+                assert.equal(await simulate(true), csv);
                 assert.doesNotMatch(await status.textContent(), notice);
             }
         }
@@ -89,5 +144,4 @@ export async function checkAxisImport(page, url, artifacts, browser, download) {
             assert.ok(await field("csv").isDisabled());
         }
     }
-    console.log(browser + " reproduced nine original desktop grids and their exports in both languages.");
 }

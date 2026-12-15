@@ -32,10 +32,19 @@ async function setPalette(page, scheme) {
     }, scheme);
 }
 
-async function downloadText(page, button) {
-    const downloaded = page.waitForEvent("download");
-    await button.click();
-    return fs.readFile(await (await downloaded).path(), "utf8");
+async function downloadText(page, button, mark = () => {}) {
+    // Observe both outcomes immediately. An unhandled event timeout can
+    // otherwise mask a failed click before its actionable target is known.
+    const [download] = await Promise.all([
+        page.waitForEvent("download").then(item => {
+            mark("download", item.suggestedFilename());
+            return item;
+        }),
+        button.click().then(() => mark("click")),
+    ]);
+    const file = await download.path();
+    mark("saved");
+    return fs.readFile(file, "utf8");
 }
 
 const selectedLabel = select => select.locator("option:checked").textContent();
@@ -59,7 +68,7 @@ for (const [name, engine, options, viewport] of [
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
         await checkSimulationReplay(page, url, name, downloadText);
-        await checkAxisImport(page, url, artifacts, name, downloadText);
+        await checkAxisImport(browser, viewport, url, artifacts, name, downloadText);
         await checkWilsonCowan(page, url, artifacts, name, downloadText);
         for (const [prefix, samples] of [["", "samples"], ["../learn/es/laboratorio/", "muestras"]]) {
             await page.goto(new URL(prefix + "?lesson=hoop", url).href);

@@ -1044,51 +1044,111 @@ class Session:
         return out
 
     @staticmethod
-    def _read_grid_code(study, name):
+    def _read_study_code(study, name, reader):
         key = "record_sha256" if "record_sha256" in study.record else "source_sha256"
-        return (f"{name} = read_grid({study.path.as_posix()!r})\n"
+        return (f"{name} = {reader}({study.path.as_posix()!r})\n"
                 f"if {name}.record.get({key!r}) != {study.record[key]!r}:\n"
-                "    raise ValueError('Grid archive has changed.')")
+                "    raise ValueError('Study archive has changed.')")
 
-    @_guarded
-    def grid_study(self, path: str, action: str = "inspect", other: str | None = None,
-                   max_trials: int | None = None, workers: int = 1) -> dict:
-        """Read or compare grid files, or explicitly resume or replay a trusted study."""
-        max_trials, workers = _scalar(max_trials), _scalar(workers)
+    def _study_action(self, path, action, other, reader, summarize, **limits):
         if action not in ("inspect", "compare", "replay", "resume"):
             raise ToolError("action must be inspect, compare, replay or resume")
         if (action == "compare") != (other is not None):
-            raise ToolError("supply other only when comparing two grid studies")
-        if action != "resume" and max_trials is not None:
-            raise ToolError("max_trials applies only to resume")
-        if action != "resume" and workers != 1:
-            raise ToolError("workers applies only to resume")
+            raise ToolError("supply other only when comparing two studies")
+        limits = {key: _scalar(value) for key, value in limits.items()}
+        for key, value in limits.items():
+            if action != "resume" and value != (1 if key == "workers" else None):
+                raise ToolError(f"{key} applies only to resume")
         try:
-            original = read_grid(self.cwd / Path(path).expanduser())
-            code = "from xpplab.studies import read_grid\n" + self._read_grid_code(original, "study")
+            original = reader(self.cwd / Path(path).expanduser())
+            code = (f"from {reader.__module__} import {reader.__name__}\n"
+                    + self._read_study_code(original, "study", reader.__name__))
             if action in ("resume", "replay"):
                 code += "\noriginal = study"
                 destination = self.workdir.as_posix()
                 if action == "resume":
-                    study = original.resume(workdir=self.workdir, max_trials=max_trials, workers=workers)
-                    code += f"\nstudy = original.resume(workdir={destination!r}, max_trials={max_trials!r})"
+                    study = original.resume(workdir=self.workdir, **limits)
+                    # Verify accepted measurements independently in serial.
+                    args = ", ".join(f"{key}={value!r}" for key, value in limits.items() if key != "workers")
+                    code += f"\nstudy = original.resume(workdir={destination!r}, {args})"
                 else:
                     study = original.replay(workdir=self.workdir)
                     code += f"\nstudy = original.replay(workdir={destination!r})"
-                code += "\ncomparison = original.compare(study)"
-                out = self._grid_result(study)
+                out = summarize(study)
                 out["comparison"] = original.compare(study)
+                code += "\ncomparison = original.compare(study)"
             else:
-                out = self._grid_result(original, write_csv=False)
+                out = summarize(original, write_csv=False)
                 if action == "compare":
-                    second = read_grid(self.cwd / Path(other).expanduser())
+                    second = reader(self.cwd / Path(other).expanduser())
                     out["comparison"] = original.compare(second)
-                    code += "\n" + self._read_grid_code(second, "second")
+                    code += "\n" + self._read_study_code(second, "second", reader.__name__)
                     code += "\ncomparison = study.compare(second)"
             out.update(action=action, python=code)
             return out
         except OSError as error:
             raise ToolError(str(error)) from error
+
+    @_guarded
+    def grid_study(self, path: str, action: str = "inspect", other: str | None = None,
+                   max_trials: int | None = None, workers: int = 1) -> dict:
+        """Read or compare grid files, or explicitly resume or replay a trusted study."""
+        return self._study_action(path, action, other, read_grid, self._grid_result,
+                                  max_trials=max_trials, workers=workers)
+
+    @staticmethod
+    def _basin_result(study, *, write_csv=True):
+        record = study.record
+        a, b = record["axes"]
+        labels, status = study.labels, study.status
+        rows = [[x, y, int(labels[j, i]), status[j, i]]
+                for j, y in enumerate(b["values"]) for i, x in enumerate(a["values"])]
+        attempts = record["search"]
+        targets = [row for row in attempts if row["status"] == "sink"]
+        outcomes = {key: sum(row["status"] == key for row in attempts)
+                    for key in ("sink", "duplicate", "unstable", "unresolved", "failed")}
+        out = dict(model=record["settings"]["model"], study=str(study.path),
+                   source_sha256=record["source_sha256"], record_sha256=record["record_sha256"],
+                   shape=list(labels.shape), requested_cells=labels.size, stop=study.stop,
+                   complete=study.complete, counts=study.counts, seed=record["recipe"]["seed"],
+                   completed_stages=len(record["stages"]), newton_starts=len(attempts), search_counts=outcomes,
+                   targets=targets[:30], targets_truncated=len(targets) > 30,
+                   step_pairs=int(study.step_checked.sum()), horizon_pairs=int(study.horizon_checked.sum()),
+                   step_changed=int(study.step_changed.sum()), horizon_changed=int(study.horizon_changed.sum()),
+                   table=dict(columns=[a["name"], b["name"], "label", "status"],
+                              rows=rows[:30], truncated=len(rows) > 30))
+        if write_csv:
+            out["csv"] = str(study.path.with_suffix(".csv"))
+        return out
+
+    @_guarded
+    def equilibrium_basins(self, model: str, axes: dict, radii, dwell: float, guesses=None,
+                           starts: int | None = None, seed: int = 1, values: dict | None = None,
+                           refine: bool = False, extended_total: float | None = None,
+                           stability_tol: float = 1e-6, max_stages: int | None = None) -> dict:
+        """Find candidate sinks and check finite-time attraction in three stages."""
+        from ..basins import run_basins
+
+        try:
+            path, _ = self._resolve(model)
+            study = run_basins(path, axes, radii=radii, dwell=dwell, guesses=guesses, starts=starts,
+                               seed=seed, values=values, refine=refine, extended_total=extended_total,
+                               stability_tol=stability_tol, max_stages=max_stages, workdir=self.workdir)
+        except OSError as error:
+            raise ToolError(str(error)) from error
+        out = self._basin_result(study)
+        out["python"] = ("from xpplab.basins import read_basins\n"
+                         + self._read_study_code(study, "original", "read_basins")
+                         + "\nstudy = original.replay()")
+        return out
+
+    @_guarded
+    def basin_study(self, path: str, action: str = "inspect", other: str | None = None,
+                    max_stages: int | None = None) -> dict:
+        """Read or compare basin studies, or explicitly execute a trusted archive."""
+        from ..basins import read_basins
+
+        return self._study_action(path, action, other, read_basins, self._basin_result, max_stages=max_stages)
 
     # -- tools: AUTO ------------------------------------------------------------------
 

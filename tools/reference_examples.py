@@ -27,6 +27,9 @@ PYTHON = re.compile(r"^- \*\*In Python:\*\* (.*(?:\n  [^\n]+)*)", re.M)
 
 # Some pages describe the methods in ordinary prose instead of syntax bullets.
 OTHER_ROUTES = {
+    "study": ("Select **Workspace > Studies > Open grid JSON...**.",
+              "Use `from xpplab.studies import read_grid`, then "
+              "`study = read_grid(path)` and `study.to_csv(output)`."),
     "auto-criticality": ("Select a labelled planar HB in **Bifurcation**, then **Inspect Hopf criticality**.",
                          "`m.auto.hopf_criticality(point)`"),
     "auto-prepare": ("Select a labelled stable orbit in **Bifurcation**, then **Prepare for phase analysis**.",

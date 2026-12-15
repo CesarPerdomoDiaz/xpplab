@@ -46,7 +46,7 @@ def main(batch):
     env = dict(os.environ, XPPLAB_PYTHON=sys.executable, PYTHONPATH=str(SOURCE),
                PYTHONUTF8="1", MPLBACKEND="Agg")
     env["XPPLAB_ENGINE"] = str(next(
-        p for folder in (batch.parent, batch.parent.parent / "Frameworks")
+        p for folder in (batch.parent, batch.parent.parent / "Resources", batch.parent.parent / "Frameworks")
         for p in folder.glob("libxppe.*") if p.suffix in (".dll", ".so", ".dylib")))
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)

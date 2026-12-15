@@ -23,6 +23,7 @@ except ImportError:  # mcp 1.x
     from mcp.server.fastmcp.exceptions import ToolError as _SDKToolError
 
 from .. import __version__
+from ..studies import MAX_GRID_WORKERS
 from .session import Session, ToolError, describe_file, doc_path, examples_dir
 
 Backend = Annotated[Literal["c", "rust"], Field(description="Numerical backend. C is the default; Rust runs the experimental native model subset.")]
@@ -306,6 +307,9 @@ def create_server(session: Optional[Session] = None):
             values: Values = None, parameter_set: ParameterSet = None,
             max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
                 "Pause after this many trials. Continue an eligible checkpoint with grid_study."))] = None,
+            workers: Annotated[int, Field(ge=1, le=MAX_GRID_WORKERS, description=(
+                "Maximum isolated C worker processes. Use more than one for expensive independent "
+                "trials on a trusted deterministic, self-contained model."))] = 1,
     ) -> str:
         """Run a two-dimensional Range of at most 400 independent simulations.
         Returns up to 30 rows, a CSV, a JSON study, Python replay and any
@@ -313,7 +317,7 @@ def create_server(session: Optional[Session] = None):
         return call("sweep_grid", model=model, parameter=parameter, start=start, stop=stop,
                     parameter2=parameter2, start2=start2, stop2=stop2, variable=variable,
                     steps=steps, steps2=steps2, measure=measure, transient=transient,
-                    values=values, parameter_set=parameter_set, max_trials=max_trials)
+                    values=values, parameter_set=parameter_set, max_trials=max_trials, workers=workers)
 
     @tool
     def grid_study(
@@ -324,11 +328,14 @@ def create_server(session: Optional[Session] = None):
             other: Annotated[Optional[str], Field(description="Second JSON study path for compare.")] = None,
             max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
                 "For resume only, pause after this many additional trials."))] = None,
+            workers: Annotated[int, Field(ge=1, le=MAX_GRID_WORKERS, description=(
+                "For resume only, maximum isolated C worker processes."))] = 1,
     ) -> str:
         """Inspect, compare, replay or resume a two-axis Range archive.
         Replay and resume run the archived model. Use trusted, self-contained,
         deterministic ODEs or maps. Resume never skips a failed cell."""
-        return call("grid_study", path=path, action=action, other=other, max_trials=max_trials)
+        return call("grid_study", path=path, action=action, other=other, max_trials=max_trials,
+                    workers=workers)
 
     # -- AUTO ---------------------------------------------------------------------
 

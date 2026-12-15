@@ -40,7 +40,7 @@ from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
 from .._grid import execute as execute_grid, settings_for
-from ..studies import MAX_GRID_RUNS, MEASURES, _grid_record, read_grid
+from ..studies import MAX_GRID_RUNS, MEASURES, _grid_record, _scalar, read_grid
 from .diagnose import diagnose, lint
 
 __all__ = ["Session", "ToolError", "examples_dir", "doc_path"]
@@ -930,9 +930,10 @@ class Session:
                    parameter2: str, start2: float, stop2: float, variable: str,
                    steps: int = 11, steps2: int = 11, measure: str = "max",
                    transient: float = 0., values: dict | None = None,
-                   parameter_set: str | None = None, max_trials: int | None = None, *,
-                   progress=None, cancelled=None, checkpoint_every=20) -> dict:
+                   parameter_set: str | None = None, max_trials: int | None = None,
+                   workers: int = 1, *, progress=None, cancelled=None, checkpoint_every=20) -> dict:
         """Measure one stored column over XPPAUT's two-parameter Range."""
+        steps, steps2, transient, parameter_set = map(_scalar, (steps, steps2, transient, parameter_set))
         if any(type(n) is not int or n < 2 for n in (steps, steps2)):
             raise ToolError("steps and steps2 must be integers of at least 2")
         if steps * steps2 > MAX_GRID_RUNS:
@@ -948,6 +949,7 @@ class Session:
         if values is not None:
             if not isinstance(values, dict):
                 raise ToolError("values must be a mapping of model inputs")
+            values = {_scalar(name): _scalar(value) for name, value in values.items()}
             for name, value in values.items():
                 if not isinstance(name, str) or not name.strip():
                     raise ToolError("values must name model inputs")
@@ -955,6 +957,7 @@ class Session:
                     raise ToolError(f"the value of {name} must be finite")
 
         def axis(first, last, count):
+            first, last = _scalar(first), _scalar(last)
             if isinstance(first, bool) or isinstance(last, bool):
                 raise ToolError("grid endpoints must be numbers")
             first, last = float(first), float(last)
@@ -974,7 +977,7 @@ class Session:
             settings = settings_for(m, values, parameter_set)
             record = _grid_record(entry.text, settings, axes, variable, measure, float(transient))
             study = execute_grid(m, record, self.workdir, progress=progress, cancelled=cancelled,
-                                 max_trials=max_trials, checkpoint_every=checkpoint_every)
+                                 max_trials=max_trials, checkpoint_every=checkpoint_every, workers=workers)
 
         out = self._grid_result(study)
         call = f"m.sweep_grid({a!r}, x, {b!r}, y, measure=observe, with_diagnostics=True)"
@@ -1022,6 +1025,8 @@ class Session:
                "stop": study.stop, "unrun": int(np.count_nonzero(study.status == "unrun")),
                "source_sha256": record["source_sha256"], "record_sha256": record.get("record_sha256"),
                "table": {"columns": list(columns), "rows": rows[:30], "truncated": n > 30}}
+        if "execution" in record:
+            out["execution"] = record["execution"]
         if record["failed_trial"] is not None:
             out["failed_trial"] = record["failed_trial"]
         if not write_csv:
@@ -1047,14 +1052,17 @@ class Session:
 
     @_guarded
     def grid_study(self, path: str, action: str = "inspect", other: str | None = None,
-                   max_trials: int | None = None) -> dict:
+                   max_trials: int | None = None, workers: int = 1) -> dict:
         """Read or compare grid files, or explicitly resume or replay a trusted study."""
+        max_trials, workers = _scalar(max_trials), _scalar(workers)
         if action not in ("inspect", "compare", "replay", "resume"):
             raise ToolError("action must be inspect, compare, replay or resume")
         if (action == "compare") != (other is not None):
             raise ToolError("supply other only when comparing two grid studies")
         if action != "resume" and max_trials is not None:
             raise ToolError("max_trials applies only to resume")
+        if action != "resume" and workers != 1:
+            raise ToolError("workers applies only to resume")
         try:
             original = read_grid(self.cwd / Path(path).expanduser())
             code = "from xpplab.studies import read_grid\n" + self._read_grid_code(original, "study")
@@ -1062,7 +1070,7 @@ class Session:
                 code += "\noriginal = study"
                 destination = self.workdir.as_posix()
                 if action == "resume":
-                    study = original.resume(workdir=self.workdir, max_trials=max_trials)
+                    study = original.resume(workdir=self.workdir, max_trials=max_trials, workers=workers)
                     code += f"\nstudy = original.resume(workdir={destination!r}, max_trials={max_trials!r})"
                 else:
                     study = original.replay(workdir=self.workdir)

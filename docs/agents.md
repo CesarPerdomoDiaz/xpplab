@@ -232,6 +232,13 @@ actions load the original bytes into a fresh C engine, check effective
 settings and require independent, deterministic trials. See the
 [eligibility and version checks](python/simulation.md#pause-recover-and-verify).
 
+Set `workers=2` on `sweep_grid` or a `resume` request for expensive
+independent simulations. The default is serial and the limit is eight
+processes. Results are accepted in row order. A failure can discard
+already queued work. Check `execution` for restored, submitted and
+accepted counts. Generated Python uses the serial path for independent
+reproduction. See [parallel trials](python/simulation.md#parallel-trials).
+
 ## How calls work
 
 - **Models** are given by path, by example name (`lecar.ode`), or by text.

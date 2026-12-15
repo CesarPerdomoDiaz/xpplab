@@ -1,6 +1,7 @@
 """Execute archived grid studies. Reading and comparing files never imports this module."""
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import math
 from pathlib import Path
@@ -10,8 +11,8 @@ from uuid import uuid4
 from .builder import ModelBuilder
 from .model import Model, OPTIONS, SweepError
 from .sensitivity import _parse
-from .studies import (GridProgress, MAX_GRID_RUNS, _digest, _grid_record,
-                      _save_grid, grid_measure, read_grid)
+from .studies import (GridProgress, MAX_GRID_RUNS, MAX_GRID_WORKERS, _digest,
+                      _grid_record, _save_grid, _scalar, grid_measure, read_grid)
 
 
 def settings_for(model, overrides, parameter_set):
@@ -30,7 +31,9 @@ def _path(workdir, name):
     return folder / f"{stem}-sweep_grid-{uuid4().hex}.json"
 
 
-def _controls(max_trials, checkpoint_every, progress, cancelled):
+def _controls(max_trials, checkpoint_every, progress, cancelled, workers):
+    if type(workers) is not int or not 1 <= workers <= MAX_GRID_WORKERS:
+        raise ValueError(f"workers must be an integer from 1 to {MAX_GRID_WORKERS}")
     for key, value in (("max_trials", max_trials), ("checkpoint_every", checkpoint_every)):
         if key == "max_trials" and value is None:
             continue
@@ -42,10 +45,18 @@ def _controls(max_trials, checkpoint_every, progress, cancelled):
         raise ValueError("cancelled must be a zero-argument predicate")
 
 
+def _failure(error, index):
+    return dict(index=index + 1, values=error.coordinates, message=error._message(index),
+                diagnostics=error.diagnostics)
+
+
 def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials=None,
-            checkpoint_every=20, replay_stop=None):
+            checkpoint_every=20, workers=1, replay_stop=None, checked_source=False):
     """Drive the same measured Model.sweep used by Model.sweep_grid, in row order."""
-    _controls(max_trials, checkpoint_every, progress, cancelled)
+    max_trials, checkpoint_every, workers = map(_scalar, (max_trials, checkpoint_every, workers))
+    _controls(max_trials, checkpoint_every, progress, cancelled, workers)
+    if workers > 1 and not checked_source:
+        _check_source(record)
     x, y = record["axes"]
     names = (x["name"], y["name"])
     width, height = len(x["values"]), len(y["values"])
@@ -54,6 +65,9 @@ def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials
     rows = list(zip(record["values"], record["diagnostics"]))
     start, total = len(rows), width * height
     end = total if max_trials is None else min(total, start + max_trials)
+    workers = min(workers, end - start)
+    execution = dict(workers=workers, restored=start, submitted=0, accepted=0)
+    record["execution"] = execution
     path = _path(workdir, model.name)
     variable, measure, transient = record["variable"], record["measure"], record["transient"]
     published = None
@@ -62,7 +76,8 @@ def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials
         nonlocal published
         if len(rows) == total:
             record["stop"] = "completed"
-        state = (len(rows), record["stop"])
+        execution["accepted"] = len(rows) - start + int(record["failed_trial"] is not None)
+        state = (len(rows), record["stop"], execution["submitted"])
         if state != published:
             record.update(values=[v for v, _ in rows], diagnostics=[d for _, d in rows])
             _save_grid(path, record)
@@ -76,36 +91,54 @@ def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials
             row, col = divmod(index, width)
             progress(GridProgress(index + 1, total, row, col, *point(index), status, value, path))
 
+    def accept(value, snapshot):
+        rows.append((float(value) if math.isfinite(value) else None, snapshot))
+
     def observe(run):
         value = grid_measure(run, variable, measure, transient)
-        rows.append((float(value) if math.isfinite(value) else None, run.diagnostics))
+        accept(value, run.diagnostics)
         return value
+
+    def report(index):
+        if (len(rows) - start) % checkpoint_every == 0:
+            save()
+        value, _ = rows[-1]
+        notify(index, "unresolved" if value is None else "measured", value)
+
+    def fail(index, failure):
+        record.update(failed_trial=failure, stop="failed")
+        save()
+        notify(index, "failed", None)
 
     def trials():
         for index in range(start, end):
             if cancelled is not None and cancelled():
-                record["stop"] = replay_stop or "cancelled"
                 return
+            execution["submitted"] += 1
             yield point(index)
             # Model.sweep requests the next point only after successful reduction.
-            if (len(rows) - start) % checkpoint_every == 0:
-                save()
-            value, _ = rows[-1]
-            notify(index, "unresolved" if value is None else "measured", value)
+            report(index)
 
     save()
     try:
-        try:
-            model.sweep(names, trials(), measure=observe)
-        except SweepError as error:
-            index = len(rows)
-            failure = dict(index=index + 1, values=error.coordinates,
-                           message=error._message(index), diagnostics=error.diagnostics)
-            record.update(failed_trial=failure, stop="failed")
-            save()
-            notify(index, "failed", None)
+        if workers == 1:
+            try:
+                model.sweep(names, trials(), measure=observe)
+            except SweepError as error:
+                if execution["submitted"] == len(rows) - start:
+                    raise  # An exception from a user callback.
+                fail(len(rows), _failure(error, len(rows)))
+        else:
+            from ._grid_workers import ordered_trials
+            with closing(ordered_trials(record, start, end, point, cancelled, path)) as results:
+                for index, (value, snapshot, failure) in results:
+                    if failure is not None:
+                        fail(index, failure)
+                        break
+                    accept(value, snapshot)
+                    report(index)
         if record["stop"] == "checkpoint":
-            record["stop"] = replay_stop or "budget"
+            record["stop"] = replay_stop or ("cancelled" if len(rows) < end else "budget")
     finally:
         save()
     return read_grid(path)
@@ -191,7 +224,10 @@ def _check_source(record):
             raise ValueError(f"Unsupported override {name!r} in a portable study")
 
 
-def _restore(model, record):
+def _restore(model, record, *, strict=True):
+    import numpy as np
+    from . import __version__
+
     requested = record["settings"]
     if requested["parameter_set"]:
         model.apply_set(requested["parameter_set"])
@@ -205,6 +241,9 @@ def _restore(model, record):
             raise ValueError("Archived grid axis is absent from the model")
     if record["variable"] not in model.columns[1:]:
         raise ValueError("Archived grid observable is absent from the model")
+    settings["model"] = requested["model"]
+    if strict and (settings != requested or record["xpplab"] != __version__ or record["numpy"] != np.__version__):
+        raise ValueError("Resume and parallel execution require the same engine binary, API, XPP Lab and NumPy versions")
     return settings
 
 
@@ -222,20 +261,15 @@ def restart(study, workdir, *, replay=False, **controls):
     if not replay and original.get("record_sha256") != _digest(original):
         raise ValueError("Resuming requires a checksummed grid checkpoint")
     _check_source(original)
-    expected = original["settings"]
     with Model._from_source_bytes(study.source, "study.ode") as model:
-        settings = _restore(model, original)
-        settings["model"] = expected["model"]
+        settings = _restore(model, original, strict=not replay)
         record = _grid_record(original["source_latin1"], settings, original["axes"],
                               original["variable"], original["measure"], original["transient"])
         folder = workdir if workdir is not None else study.path.parent
         if not replay:
-            if (settings != expected or record["xpplab"] != original["xpplab"]
-                    or record["numpy"] != original["numpy"]):
-                raise ValueError("Resume requires the same engine binary, API, XPP Lab and NumPy versions")
             record["values"] = list(original["values"])
             record["diagnostics"] = list(original["diagnostics"])
-            return execute(model, record, folder, **controls)
+            return execute(model, record, folder, checked_source=True, **controls)
         attempts = study.completed + int(study.stop == "failed")
         repeated = execute(model, record, folder, max_trials=attempts or 1,
                            cancelled=(lambda: True) if attempts == 0 else None,

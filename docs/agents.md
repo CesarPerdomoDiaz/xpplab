@@ -267,6 +267,7 @@ try:
     repeat = session.grid_study(whole["study"], "replay")
     diff = session.grid_study(whole["study"], "compare", other=repeat["study"])
     assert diff["comparison"]["same_results"]
+    print(diff["comparison_csv"])
 finally:
     session.close()
 ```
@@ -277,6 +278,13 @@ study can resume from its completed prefix. A failed trial requires
 diagnosis and a new study. An exact replay can reproduce a failure or
 an unresolved measurement. Inspect `comparison["coverage"]` and
 `comparison["measured_pairs"]` before reporting scientific agreement.
+
+The two comparison tools also return a local `comparison_csv` path.
+Read the table in axis order to find the cells behind an aggregate
+change. A blank difference marks a missing measurement or a categorical
+comparison. Check `relation` for the cause. Basin labels have meaning
+only against the same ordered list of sinks. The generated script checks
+both archive fingerprints and rebuilds the same table in memory.
 
 A legacy record can have only a model checksum. Its `record_sha256`
 is null. The response's `fingerprint` covers all fields at inspection

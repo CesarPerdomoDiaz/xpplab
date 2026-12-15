@@ -172,6 +172,7 @@ class GridStudy:
         [0.0, 1.0]
 
     See also:
+        [study](../reference/study.md),
         [range](../reference/range.md) and [read_grid][xpplab.studies.read_grid].
     """
 
@@ -662,6 +663,141 @@ def _checked_grid(record, path):
     if failure is not None:
         status.flat[n] = "failed"
     return GridStudy(grid, status, record, path)
+
+
+@dataclass(frozen=True)
+class CellComparison:
+    r"""A row-major snapshot of two compatible experiment archives.
+
+    Columns give one-based indices, physical coordinates, both statuses,
+    both values or labels, the relation, and the signed grid difference.
+    The summary also compares the inputs, software and execution evidence.
+
+    Examples:
+        >>> from xpplab.studies import run_grid, compare_cells
+        >>> part = run_grid("par k=0\nx'=k\ndone\n", ("k", 0, 1, 2),
+        ...                 ("X", 0, 1, 2), "X", max_trials=1)
+        >>> delta = compare_cells(part, part)
+        >>> delta.rows[0][-2], delta.rows[1][-2]
+        ('same', 'no_pair')
+
+    See also:
+        [study](../reference/study.md) and [compare_cells][xpplab.studies.compare_cells].
+    """
+
+    columns: tuple[str, ...]
+    rows: tuple[tuple, ...]
+    summary: dict
+    fingerprints: tuple[str, str]
+
+    def to_csv(self, path=None):
+        r"""Write every comparison, leaving unavailable quantities empty.
+
+        Args:
+            path: new file path, or None to return the same CSV as text.
+                Existing files are protected.
+
+        Returns:
+            The output path or the CSV text.
+
+        Examples:
+            >>> from xpplab.studies import run_grid, compare_cells
+            >>> part = run_grid("par k=0\nx'=k\ndone\n", ("k", 0, 1, 2),
+            ...                 ("X", 0, 1, 2), "X", max_trials=1)
+            >>> len(compare_cells(part, part).to_csv().splitlines())
+            5
+
+        See also:
+            [study](../reference/study.md) and [compare_cells][xpplab.studies.compare_cells].
+        """
+        import csv
+        import io
+
+        stream = io.StringIO(newline="")
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(self.columns)
+        for row in self.rows:
+            writer.writerow(format(value, ".17g") if isinstance(value, float) else value
+                            for value in row)
+        text = stream.getvalue()
+        if path is None:
+            return text
+        path = Path(path)
+        with path.open("x", encoding="utf-8", newline="") as output:
+            output.write(text)
+        return path
+
+
+def compare_cells(first, second):
+    r"""Compare two verified grids or two equilibrium basin studies cell by cell.
+
+    A pair with the same missing outcome is marked no_pair. Different
+    statuses are reported even when there is no measurement to subtract.
+    Basin label numbers are comparable only for identical ordered targets.
+    This operation never loads the model or executes either study.
+
+    Args:
+        first: GridStudy or BasinStudy to use as the reference A.
+        second: another study B of the same kind at the very same coordinates.
+
+    Returns:
+        A [CellComparison][xpplab.studies.CellComparison] with the summary
+        and every trial. Only measured grid pairs have a numeric B minus A.
+        Floating values are compared bit by bit, including signed zeros.
+
+    Raises:
+        ValueError: incompatible studies, altered evidence or a difference
+            outside the finite binary64 range.
+
+    Examples:
+        >>> from xpplab.studies import run_grid, compare_cells
+        >>> a = run_grid("par k=0\nx'=k\ndone\n", ("k", 0, 1, 2),
+        ...              ("X", 0, 1, 2), "X", max_trials=1)
+        >>> result = compare_cells(a, a.resume())
+        >>> result.summary["changed_status"]
+        3
+        >>> result.rows[-1][-2]
+        'status_changed'
+
+    See also:
+        [study](../reference/study.md) and [GridStudy.compare][xpplab.studies.GridStudy.compare].
+    """
+    from .basins import BasinStudy
+
+    basin = isinstance(first, BasinStudy) and isinstance(second, BasinStudy)
+    if not (basin or isinstance(first, GridStudy) and isinstance(second, GridStudy)):
+        raise ValueError("Compare two GridStudy objects or two BasinStudy objects")
+    summary = first.compare(second)
+    x, y = first.record["axes"]
+    value = "label" if basin else f"{first.record['measure']}({first.record['variable']})"
+    columns = ("row", "column", f"x({x['name']})", f"y({y['name']})",
+               "status_a", "status_b", f"{value}_a", f"{value}_b", "relation", "b_minus_a")
+
+    def get(study, cell):
+        if basin:
+            return int(study.labels[cell]) if study.status[cell] == "consistent" else None
+        return float(study.values[cell]) if study.status[cell] == "measured" else None
+
+    rows = []
+    for r, c in np.ndindex(first.status.shape):
+        cell = (r, c)
+        status_a, status_b = first.status[cell], second.status[cell]
+        a, b = get(first, cell), get(second, cell)
+        difference = None
+        if status_a != status_b:
+            relation = "status_changed"
+        elif a is None:
+            relation = "no_pair"
+        elif basin and not summary["same_targets"]:
+            relation = "different_targets"
+        elif basin:
+            relation = "same" if a == b else "label_changed"
+        else:
+            relation = "same" if a.hex() == b.hex() else "value_changed"
+            difference = b-a
+        rows.append((r+1, c+1, x["values"][c], y["values"][r], status_a, status_b,
+                     a, b, relation, difference))
+    return CellComparison(columns, tuple(rows), summary, (first.fingerprint, second.fingerprint))
 
 
 def read_grid(path):

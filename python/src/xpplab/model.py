@@ -923,6 +923,7 @@ class Model(AnalysisMixin):
             True
 
         See also:
+            [ensemble](../reference/ensemble.md),
             [EnsembleError][xpplab.EnsembleError] and
             [XPPAUT batch ensembles][xpplab.Model.ensemble].
         """

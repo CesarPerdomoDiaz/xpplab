@@ -243,6 +243,7 @@ class BasinStudy:
         4
 
     See also:
+        [study](../reference/study.md),
         [many](../reference/many.md) and [run_basins][xpplab.basins.run_basins].
     """
 
@@ -450,6 +451,7 @@ class BasinStudy:
             5
 
         See also:
+            [study](../reference/study.md),
             [export](../reference/export.md) and [read_basins][xpplab.basins.read_basins].
         """
         from ._basin import export
@@ -521,6 +523,7 @@ def read_basins(path):
         4
 
     See also:
+        [study](../reference/study.md),
         [run_basins][xpplab.basins.run_basins].
     """
     from ._basin import read
@@ -569,6 +572,7 @@ def run_basins(model, axes, *, radii, dwell, guesses=None, starts=None, seed=1,
         [[1, 0, 2], [1, 0, 2]]
 
     See also:
+        [study](../reference/study.md),
         [many](../reference/many.md), [eq all](../reference/eq-all.md) and
         [read_basins][xpplab.basins.read_basins].
     """

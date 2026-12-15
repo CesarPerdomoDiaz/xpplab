@@ -169,7 +169,7 @@ enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
        DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE,
-       DLG_STUDY, DLG_STUDY_EXPORT };
+       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -257,14 +257,14 @@ void ui_dialog_export_csv(App *a) {
                          (SDL_Window *)a->window, csv_filters, 3, NULL);
 }
 
-void ui_dialog_study(App *a, bool save) {
+void ui_dialog_study(App *a, bool save, bool compare) {
   static const SDL_DialogFileFilter grids[] = {{"Grid or basin study", "json"}, {"All files", "*"}};
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   if (save)
     SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_STUDY_EXPORT,
                            (SDL_Window *)a->window, csv_filters, 3, NULL);
   else
-    SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_STUDY,
+    SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)(compare ? DLG_STUDY_COMPARE : DLG_STUDY),
                            (SDL_Window *)a->window, grids, 2, NULL, false);
 }
 
@@ -360,6 +360,7 @@ void ui_dialog_poll(App *a) {
   SDL_UnlockMutex(dlg_lock);
   if (kind == DLG_OPEN) app_open(a, path);
   if (kind == DLG_STUDY) study_open(a, path, false);
+  if (kind == DLG_STUDY_COMPARE) study_compare(a, path, false);
   if (kind == DLG_STUDY_EXPORT) study_export(a, path);
   if (kind == DLG_SBML || kind == DLG_POINT_CELL) {
     snprintf(dlg_import_source, sizeof dlg_import_source, "%s", path);

@@ -15,13 +15,16 @@ typedef struct StudyReader {
   SDL_Process *worker;
   Uint64 started;
   size_t used;
+  bool compare;
   /* 400 cells, up to 3 windows and 42 CSV columns per cell. */
   char path[STUDY_PATH], data[1024 * 1024];
 } StudyReader;
 
 const char *study_state(CellState state) {
   static const char *names[] = {"measured", "unresolved", "failed", "unrun", "consistent",
-                                "incomplete_output", "unsampled", "pending", "no_targets"};
+                                "incomplete_output", "unsampled", "pending", "no_targets",
+                                "same", "value_changed", "label_changed", "status_changed",
+                                "no_pair", "different_targets"};
   return state >= 0 && state < STUDY_STATES ? names[state] : "invalid";
 }
 
@@ -49,10 +52,32 @@ void study_cancel(App *a) {
   snprintf(a->study_message, sizeof a->study_message, "Reading cancelled.");
 }
 
+static void free_view(StudyView *v) {
+  while (v) {
+    StudyView *next = v->original;
+    free(v->csv);
+    free(v);
+    v = next;
+  }
+}
+
+void study_back(App *a) {
+  StudyView *current = a->study;
+  if (a->study_reader || !current || !current->original) {
+    error(a, "Open a comparison first and wait for it to finish.");
+    return;
+  }
+  a->study = current->original;
+  a->study->selected = current->selected;
+  current->original = NULL;
+  free_view(current);
+  a->study_message[0] = 0;
+  app_log(a, "Returned to the original study.");
+}
+
 void study_close(App *a) {
   finish_reader(a, true);
-  if (a->study) free(a->study->csv);
-  free(a->study);
+  free_view(a->study);
   a->study = NULL;
   a->study_message[0] = 0;
 }
@@ -136,7 +161,7 @@ static bool decode_basin(StudyView *v, char **header, char *line) {
         (i % v->width && c->y != v->cell[i - 1].y)) return false;
     int state = 0;
     while (state < STUDY_STATES && strcmp(study_state((CellState)state), f[2])) state++;
-    if (state == STUDY_STATES || state == UNRUN || state == MEASURED) return false;
+    if (state >= PAIR_SAME || state == UNRUN || state == MEASURED) return false;
     c->state = (CellState)state;
     v->counts[state]++;
     v->changed_step += c->step == 1;
@@ -157,6 +182,33 @@ static bool decode_basin(StudyView *v, char **header, char *line) {
   return !strncmp(line, "start_", 6) && copy_csv(v, line);
 }
 
+static bool decode_comparison(StudyView *v, char *line) {
+  StudyView *a = v->original;
+  if (v->width != a->width || v->height != a->height || strcmp(v->x, a->x) ||
+      strcmp(v->y, a->y) || strcmp(v->measure, a->basin ? "basin" : "grid")) return false;
+  for (int i = 0; i < v->width * v->height; ++i) {
+    char *f[6];
+    StudyCell *c = &v->cell[i];
+    if (!pop_line(&line, f, 6) || !number(f[0], &c->x) || !number(f[1], &c->y) ||
+        c->x != a->cell[i].x || c->y != a->cell[i].y) return false;
+    int state = PAIR_SAME;
+    while (state < STUDY_STATES && strcmp(study_state((CellState)state), f[2])) state++;
+    if (state == STUDY_STATES || (a->basin && state == VALUE_CHANGED) ||
+        (!a->basin && (state == LABEL_CHANGED || state == OTHER_TARGETS))) return false;
+    c->state = (CellState)state;
+    v->counts[state]++;
+    for (int j = 0; j < 2; ++j) {
+      if (!*f[j+3] || strlen(f[j+3]) >= sizeof c->stage[j]) return false;
+      strcpy(c->stage[j], f[j+3]);
+    }
+    c->value = NAN;
+    if (!a->basin && (state == PAIR_SAME || state == VALUE_CHANGED)) {
+      if (!number(f[5], &c->value)) return false;
+    } else if (*f[5]) return false;
+  }
+  return !strncmp(line, "row,column,x(", 13) && copy_csv(v, line);
+}
+
 static bool decode(StudyView *v, char *data) {
   char *header[10], *reason = strchr(data, '\n');
   if (!reason) return false;
@@ -167,8 +219,11 @@ static bool decode(StudyView *v, char *data) {
   if (!split(data, '\t', header, 10) || strlen(header[1]) != 64 ||
       strspn(header[1], "0123456789abcdef") != 64) return false;
   v->basin = !strcmp(header[0], "XPPLAB-BASIN/1");
-  if (!v->basin && (strcmp(header[0], "XPPLAB-STUDY/1") ||
-      !number(header[9], &v->transient))) return false;
+  if (v->original) {
+    if (strcmp(header[0], "XPPLAB-COMPARE/1") ||
+        strcmp(header[9], v->original->fingerprint)) return false;
+  } else if (!v->basin && (strcmp(header[0], "XPPLAB-STUDY/1") ||
+             !number(header[9], &v->transient))) return false;
   v->width = index_of(header[3]);
   v->height = index_of(header[4]);
   int count = v->width * v->height;
@@ -186,6 +241,7 @@ static bool decode(StudyView *v, char *data) {
   COPY(measure, header[7]);
   COPY(variable, header[8]);
 #undef COPY
+  if (v->original) return decode_comparison(v, csv);
   const char *line = strchr(csv, '\n');
   if (!line || strncmp(csv, "row,column,x(", 13)) return false;
   line++;
@@ -222,13 +278,20 @@ static bool decode(StudyView *v, char *data) {
    data during replay, even when Python runs with assertions disabled. */
 static void echo_open(App *a) {
   char quoted[4 * STUDY_PATH + 8];
-  bool basin = a->study->basin;
+  StudyView *v = a->study;
+  bool basin = v->original ? v->original->basin : v->basin;
   const char *reader = basin ? "read_basins" : "read_grid";
+  const char *name = v->original ? "second" : "study";
   echo_line(a, "from xpplab.%s import %s", basin ? "basins" : "studies", reader);
-  echo_line(a, "study = %s(%s)", reader, echo_str(a->study->path, quoted, sizeof quoted));
-  echo_line(a, "if study.fingerprint != \"%s\":", a->study->fingerprint);
+  echo_line(a, "%s = %s(%s)", name, reader, echo_str(v->path, quoted, sizeof quoted));
+  echo_line(a, "if %s.fingerprint != \"%s\":", name, v->fingerprint);
   echo_line(a, "    raise ValueError(\"The %s study changed after it was opened\")",
             basin ? "basin" : "grid");
+  if (v->original) {
+    echo_line(a, "from xpplab.studies import compare_cells");
+    echo_line(a, "comparison = compare_cells(study, second)");
+    echo_line(a, "print(comparison.summary)");
+  }
 }
 
 static bool drain(StudyReader *r) {
@@ -261,13 +324,20 @@ void study_poll(App *a) {
     error(a, r->used ? r->data : "The study reader exited without a result.");
   } else {
     StudyView *v = calloc(1, sizeof *v);
+    if (v && r->compare) v->original = a->study;
     if (v && decode(v, r->data)) {
       memcpy(v->path, r->path, sizeof v->path);
-      if (a->study) free(a->study->csv);
-      free(a->study);
+      if (v->original) v->selected = v->original->selected;
+      else free_view(a->study);
       a->study = v;
       a->study_message[0] = 0;
-      if (v->basin) {
+      if (v->original) {
+        app_log(a, "Comparison: %d equal pairs, %d changed values, %d changed labels, "
+                   "%d changed statuses, %d without a pair, %d incomparable labels.",
+                v->counts[PAIR_SAME], v->counts[VALUE_CHANGED], v->counts[LABEL_CHANGED],
+                v->counts[STATUS_CHANGED], v->counts[NO_PAIR], v->counts[OTHER_TARGETS]);
+        app_log(a, "  %s", v->reason);
+      } else if (v->basin) {
         app_log(a, "Basins %s: %d consistent, %d unresolved, %d failed, %d incomplete, "
                    "%d unsampled, %d pending, %d without targets.",
                 v->stop, v->counts[CONSISTENT], v->counts[UNRESOLVED], v->counts[FAILED_TRIAL],
@@ -290,7 +360,7 @@ void study_poll(App *a) {
   finish_reader(a, false);
 }
 
-bool study_open(App *a, const char *path, bool wait) {
+static bool start_reader(App *a, const char *path, bool wait, bool compare) {
   char python[1100], absolute[STUDY_PATH * 2 + 2];
   bool launcher;
   /* Keep the previous verified study on display if the next one fails. */
@@ -317,8 +387,9 @@ bool study_open(App *a, const char *path, bool wait) {
   }
   a->study_reader = r;
   r->started = SDL_GetTicks();
+  r->compare = compare;
   strcpy(r->path, absolute);
-  const char *args[7];
+  const char *args[9];
   int n = 0;
   args[n++] = python;
   if (launcher) args[n++] = "-3";
@@ -327,6 +398,10 @@ bool study_open(App *a, const char *path, bool wait) {
   args[n++] = "import sys; sys.path[:1] = [] if sys.path[:1] == [''] else sys.path[:1]; "
               "from xpplab._study_view import main; raise SystemExit(main())";
   args[n++] = r->path;
+  if (compare) {
+    args[n++] = a->study->path;
+    args[n++] = a->study->fingerprint;
+  }
   args[n] = NULL;
   SDL_Environment *env = pyconsole_model_environment(a, python);
   SDL_PropertiesID props = SDL_CreateProperties();
@@ -354,6 +429,18 @@ bool study_open(App *a, const char *path, bool wait) {
   return true;
 }
 
+bool study_open(App *a, const char *path, bool wait) {
+  return start_reader(a, path, wait, false);
+}
+
+bool study_compare(App *a, const char *path, bool wait) {
+  if (a->study_reader || !a->study || a->study->original) {
+    error(a, "Open the first study before comparing. Use study back to return to it.");
+    return false;
+  }
+  return start_reader(a, path, wait, true);
+}
+
 void study_select(App *a, int row, int column) {
   StudyView *v = a->study;
   if (a->study_reader) {
@@ -370,7 +457,11 @@ void study_select(App *a, int row, int column) {
     snprintf(value, sizeof value, " = %.17g", v->cell[i].value);
   app_log(a, "Study [%d,%d] %s=%.17g %s=%.17g %s%s", row, column,
           v->x, v->cell[i].x, v->y, v->cell[i].y, study_state(v->cell[i].state), value);
-  if (v->basin) {
+  if (v->original) {
+    StudyCell *c = &v->cell[i];
+    app_log(a, "  A: %s    B: %s", c->stage[0], c->stage[1]);
+    if (isfinite(c->value)) app_log(a, "  B minus A: %.17g", c->value);
+  } else if (v->basin) {
     StudyCell *c = &v->cell[i];
     if (c->label)
       app_log(a, "  Sink %d at (%.17g, %.17g)", c->label, v->target[c->label-1].x,
@@ -380,7 +471,9 @@ void study_select(App *a, int row, int column) {
   }
   if (echo_begin(a)) {
     echo_line(a, "cell = (%d, %d)", row - 1, column - 1);
-    if (v->basin) {
+    if (v->original) {
+      echo_line(a, "print(comparison.rows[%d])", i);
+    } else if (v->basin) {
       echo_line(a, "print(study.status[cell], study.labels[cell])");
       echo_line(a, "for stage in study.record['stages']:");
       echo_line(a, "    print(stage['name'], stage['cells'][%d])", i);
@@ -417,7 +510,8 @@ void study_export(App *a, const char *path) {
     return;
   }
   if (echo_begin(a)) {
-    echo_line(a, "study.to_csv(%s)", echo_str(absolute, quoted, sizeof quoted));
+    echo_line(a, "%s.to_csv(%s)", v->original ? "comparison" : "study",
+              echo_str(absolute, quoted, sizeof quoted));
   }
   echo_end(a);
   snprintf(a->study_message, sizeof a->study_message, "Saved %d cells to %.440s",

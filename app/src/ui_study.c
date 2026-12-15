@@ -66,8 +66,40 @@ static void basin_detail(const StudyView *v, const StudyCell *cell) {
   }
 }
 
+static void comparison_summary(const StudyView *v) {
+  igText("A %.12s   %s", v->original->fingerprint, v->original->stop);
+  igText("B %.12s   %s", v->fingerprint, v->stop);
+  igText("Compared: %s", v->variable);
+  igText("%d same (=)   %d status changes (S)", v->counts[PAIR_SAME], v->counts[STATUS_CHANGED]);
+  if (v->original->basin) {
+    igText("%d label changes (L)", v->counts[LABEL_CHANGED]);
+    igText("%d incomparable targets (?)", v->counts[OTHER_TARGETS]);
+  } else {
+    igText("%d value changes (V)", v->counts[VALUE_CHANGED]);
+  }
+  igText("%d without a pair (blank)", v->counts[NO_PAIR]);
+}
+
+static const char *mark(CellState state) {
+  switch (state) {
+  case PAIR_SAME: return "=";
+  case VALUE_CHANGED: return "V";
+  case LABEL_CHANGED: return "L";
+  case STATUS_CHANGED: return "S";
+  case OTHER_TARGETS: return "?";
+  case INCOMPLETE_OUTPUT: return "!";
+  default: return "";
+  }
+}
+
 static ImU32 shade(const StudyView *v, int i) {
   switch (v->cell[i].state) {
+  case PAIR_SAME: return igGetColorU32_Vec4(HEX(0x235c64));
+  case STATUS_CHANGED: return igGetColorU32_Vec4(HEX(0x75398a));
+  case VALUE_CHANGED:
+  case LABEL_CHANGED: return igGetColorU32_Vec4(HEX(0x9b4611));
+  case OTHER_TARGETS: return igGetColorU32_Vec4(HEX(0x51596b));
+  case NO_PAIR: return igGetColorU32_Col(ImGuiCol_FrameBg, 1);
   case CONSISTENT: return sink_color(v->cell[i].label);
   case INCOMPLETE_OUTPUT: return igGetColorU32_Vec4(HEX(0x754153));
   case NO_TARGETS: return igGetColorU32_Vec4(HEX(0x51596b));
@@ -103,15 +135,15 @@ static void map(App *a, StudyView *v) {
     float gap = fminf(dx, dy) > 5 ? 1 : 0;
     ImVec2_c lo = V2(x, y), hi = V2(x + dx - gap, y + dy - gap);
     ImDrawList_AddRectFilled(draw, lo, hi, shade(v, i), 0, 0);
-    if (v->basin && (v->cell[i].label || v->cell[i].state == INCOMPLETE_OUTPUT)) {
-      char mark[16];
+    if (v->cell[i].label || *mark(v->cell[i].state)) {
+      char symbol[16];
       if (v->cell[i].label)
-        snprintf(mark, sizeof mark, "%d", v->cell[i].label);
+        snprintf(symbol, sizeof symbol, "%d", v->cell[i].label);
       else
-        snprintf(mark, sizeof mark, "!");
-      ImVec2_c size = igCalcTextSize(mark, NULL, false, -1);
+        snprintf(symbol, sizeof symbol, "%s", mark(v->cell[i].state));
+      ImVec2_c size = igCalcTextSize(symbol, NULL, false, -1);
       if (size.x + 3 < dx && size.y + 2 < dy)
-        ImDrawList_AddText_Vec2(draw, V2(x + (dx-size.x)/2, y + (dy-size.y)/2), white, mark, NULL);
+        ImDrawList_AddText_Vec2(draw, V2(x + (dx-size.x)/2, y + (dy-size.y)/2), white, symbol, NULL);
     }
     if (v->cell[i].state == UNRESOLVED || v->cell[i].state == FAILED_TRIAL) {
       ImU32 line = v->cell[i].state == FAILED_TRIAL ? white : black;
@@ -131,7 +163,10 @@ static void map(App *a, StudyView *v) {
     if (r >= 0 && c >= 0 && r < v->height && c < v->width) {
       int i = r * v->width + c;
       char result[96];
-      if (v->cell[i].label)
+      if (v->original)
+        snprintf(result, sizeof result, "%s\nA: %.30s\nB: %.30s", study_state(v->cell[i].state),
+                 v->cell[i].stage[0], v->cell[i].stage[1]);
+      else if (v->cell[i].label)
         snprintf(result, sizeof result, "Consistent with sink %d", v->cell[i].label);
       else if (v->cell[i].state == MEASURED)
         snprintf(result, sizeof result, "%s = %.17g", v->measure, v->cell[i].value);
@@ -150,7 +185,7 @@ void study_controls(App *a) {
     if (Button("Cancel reading")) study_cancel(a);
     return;
   }
-  if (Button("Open study JSON...")) ui_dialog_study(a, false);
+  if (Button("Open study JSON...")) ui_dialog_study(a, false, false);
   DocButton(a, "study");
   StudyView *v = a->study;
   if (a->study_message[0]) TextWrapped(a->study_message);
@@ -159,11 +194,26 @@ void study_controls(App *a) {
                 "Opening the file does not run its model or change your current controls.");
     return;
   }
-  TextWrapped(v->path);
-  igText("Record %.12s   %s", v->fingerprint, v->stop);
+  if (v->original) {
+    if (Button("Back to study A")) {
+      study_back(a);
+      return;
+    }
+    if (igTreeNode_Str("Compared paths")) {
+      TextWrapped(v->original->path);
+      TextWrapped(v->path);
+      igTreePop();
+    }
+    comparison_summary(v);
+  } else {
+    if (Button("Compare with another study...")) ui_dialog_study(a, false, true);
+    Tooltip("Use an archive with the same axes and quantity. No models are executed.");
+    TextWrapped(v->path);
+    igText("Record %.12s   %s", v->fingerprint, v->stop);
+  }
   if (v->basin) {
     basin_summary(v);
-  } else {
+  } else if (!v->original) {
     igText("%s (%s)", v->measure, v->variable);
     igText("Transient: %.9g elapsed", v->transient);
     igText("%d measured    %d unresolved (/)", v->counts[MEASURED], v->counts[UNRESOLVED]);
@@ -193,14 +243,19 @@ void study_controls(App *a) {
   int i = v->selected;
   igText("%s = %.17g", v->x, v->cell[i].x);
   igText("%s = %.17g", v->y, v->cell[i].y);
-  if (v->basin)
+  if (v->original) {
+    igText("A: %s", v->cell[i].stage[0]);
+    igText("B: %s", v->cell[i].stage[1]);
+    igText("Relation: %s", study_state(v->cell[i].state));
+    if (isfinite(v->cell[i].value)) igText("B minus A: %.17g", v->cell[i].value);
+  } else if (v->basin)
     basin_detail(v, &v->cell[i]);
   else if (v->cell[i].state == MEASURED)
     igText("Measured: %.17g", v->cell[i].value);
   else
     igText("Status: %s", study_state(v->cell[i].state));
   igSeparator();
-  if (Button("Export all cells...")) ui_dialog_study(a, true);
+  if (Button("Export all cells...")) ui_dialog_study(a, true, false);
   if (igGetContentRegionAvail().x > 14 * igGetFontSize()) igSameLine(0, -1);
   if (Button("Close study")) study_close(a);
 }

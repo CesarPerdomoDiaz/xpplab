@@ -29,7 +29,7 @@ const CommandInfo app_command_table[] = {
     {"run", "[backend c|rust]", "Integrate from current values, or select the Run button backend.", "I G", NEED_MODEL},
     {"rust", "[open | set NAME=VALUE | run | wait | cancel | export FILE]", "Open or control the native Rust experiment window.", NULL, NEED_MODEL},
     {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
-    {"study", "open FILE | cell R C | export FILE | close", "Inspect a saved grid or basin study and export every cell.", NULL, NEED_NONE,
+    {"study", "open FILE | compare FILE | back | cell R C | export FILE | close", "Inspect a saved grid or basin study and export every cell.", NULL, NEED_NONE,
      "Open grid and basin studies from JSON. Rows and columns start at 1."},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
     {"set", "NAME=VALUE ...", "Set parameters, initial values or options (total, meth, ...).", NULL, NEED_MODEL, "e.g.  set I=0.5 total=200 meth=stiff"},
@@ -1497,6 +1497,10 @@ void app_command(App *a, const char *line_in) {
     char *arg = skip_space(rest);
     if (action && !strcmp(action, "open") && *arg) {
       study_open(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "compare") && *arg) {
+      study_compare(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "back") && !*arg) {
+      study_back(a);
     } else if (action && !strcmp(action, "export") && *arg) {
       study_export(a, arg);
     } else if (action && !strcmp(action, "close") && !*arg) {
@@ -1511,7 +1515,7 @@ void app_command(App *a, const char *line_in) {
       else
         app_log(a, "error: study cell ROW COLUMN (positive integers)");
     } else {
-      app_log(a, "error: study open FILE | cell R C | export FILE | close");
+      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close");
     }
   } else if (!strcmp(cmd, "rust")) {
     rust_experiment_command(a, rest);

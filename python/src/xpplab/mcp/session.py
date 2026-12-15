@@ -40,7 +40,7 @@ from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
 from .._grid import execute as execute_grid, settings_for
-from ..studies import MAX_GRID_RUNS, MEASURES, _digest, _grid_record, _scalar, read_grid
+from ..studies import MAX_GRID_RUNS, MEASURES, _digest, _grid_record, _scalar, compare_cells, read_grid
 from ..stochastic import EnsembleError
 from .diagnose import diagnose, lint
 
@@ -1222,10 +1222,20 @@ class Session:
             else:
                 out = summarize(original, write_csv=False)
                 if action == "compare":
+                    from ..basins import read_basins
                     second = reader(self.cwd / Path(other).expanduser())
-                    out["comparison"] = original.compare(second)
                     code += "\n" + self._read_study_code(second, "second", reader.__name__)
-                    code += "\ncomparison = study.compare(second)"
+                    if reader in (read_grid, read_basins):
+                        cells = compare_cells(original, second)
+                        out["comparison"] = cells.summary
+                        csv = self._output(original.path, "comparison", "csv")
+                        out["comparison_csv"] = str(cells.to_csv(csv))
+                        code += "\nfrom xpplab.studies import compare_cells"
+                        code += "\ncells = compare_cells(study, second)\ncomparison = cells.summary"
+                        code += "\ncomparison_csv = cells.to_csv()"
+                    else:
+                        out["comparison"] = original.compare(second)
+                        code += "\ncomparison = study.compare(second)"
             out.update(action=action, python=code)
             return out
         except OSError as error:

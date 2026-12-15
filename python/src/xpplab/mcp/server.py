@@ -346,6 +346,7 @@ def create_server(session: Optional[Session] = None):
                 "For resume only, maximum isolated C worker processes."))] = 1,
     ) -> str:
         """Inspect, compare, replay or resume a two-axis Range archive.
+        Compare returns a CSV of all cells, separating status and value changes.
         Replay and resume run the archived model. Use trusted, self-contained,
         deterministic ODEs or maps. Resume never skips a failed cell."""
         return call("grid_study", path=path, action=action, other=other, max_trials=max_trials,
@@ -394,6 +395,7 @@ def create_server(session: Optional[Session] = None):
                 "For resume only, pause after this many additional stages."))] = None,
     ) -> str:
         """Inspect or compare basin archives without executing a model.
+        Compare includes a per-cell CSV and compares labels only for identical ordered targets.
         Resume and replay run a trusted model from the archived bytes in a fresh C engine.
         Earlier files are preserved. Check the per-cell and Newton outcome counts."""
         return call("basin_study", path=path, action=action, other=other, max_stages=max_stages)

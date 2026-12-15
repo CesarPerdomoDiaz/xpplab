@@ -74,6 +74,10 @@ the same files with [MCP](../agents.md#explore-two-parameters).
 
 ::: xpplab.studies.GridProgress
 
+::: xpplab.studies.compare_cells
+
+::: xpplab.studies.CellComparison
+
 ::: xpplab.studies.GridStudy
 
 ## Attraction basins

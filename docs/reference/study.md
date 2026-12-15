@@ -8,6 +8,8 @@ Open either parameter grids or finite-time equilibrium basin studies.
 
 ```text
 study open FILE.json
+study compare SECOND.json
+study back
 study cell ROW COLUMN
 study export FILE.csv
 study close
@@ -20,6 +22,12 @@ desktop checks the file in a separate Python process. Opening a grid leaves
 the current model, its parameters and its trajectory alone. The reader
 does not run the saved model. Choose **Cancel reading** to stop the reader.
 A cancelled read or invalid file leaves the previous study available.
+
+Choose **Compare with another study...** to hold the open study as A
+and compare a second study B without executing either model. Use **Back
+to study A** to leave the comparison. The viewer checks the fingerprint
+of A before reading B. Both paths and fingerprints appear in the saved
+Python script.
 
 ## Examples
 
@@ -70,6 +78,30 @@ The colours cover the finite measurements from low to high.
 | Slash | The trial finished but the requested quantity was unresolved. |
 | Cross | The trial failed. Read the stored error before retrying. |
 | Blank | No result was accepted for this trial. |
+
+### Reading a comparison
+
+Compare two studies of the same kind at identical coordinates in the same
+order. Grids must also have the same variable, measure and transient.
+Select a cell for its individual outcomes. For a pair of finite grid
+measurements, the signed difference is B minus A. The summary distinguishes
+input and software changes from result and diagnostic changes.
+
+| Mark | Interpretation |
+| --- | --- |
+| = | Equal measurements or the same label for identical ordered targets. |
+| V | Different binary64 measurements, including a change in the sign of zero. |
+| S | The status changed. This includes a previously unrun cell that now has data. |
+| L | Same sink list but a different positive label. |
+| ? | Different ordered sinks. Label numbers cannot be compared. |
+| Blank | The same unavailable status on both sides. Neither side supplies a comparable pair. |
+
+The comparison export contains the two outcomes for every trial. The
+Python equivalent is `compare_cells(a, b).to_csv("pairs.csv")` from
+`xpplab.studies`. In MCP use `action="compare"` with `grid_study` or
+`basin_study` and inspect the `comparison_csv` path. An equal value in a
+cell does not establish that the models, settings or causes of stopping
+were identical.
 
 ### Equilibrium basins
 

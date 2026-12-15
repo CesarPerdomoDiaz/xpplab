@@ -56,6 +56,9 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("study_compare", "examples/classics/oscillator.ode", [
+        "study open {out}/two axes.json", "study compare {out}/later.json", "study cell 1 1",
+        "study export {out}/comparison-cells.csv"]),
     ("study_basins", "examples/classics/oscillator.ode", [
         "study open {out}/two sinks.json", "study cell 5 1", "study cell 5 9",
         "study export {out}/basin-cells.csv"]),
@@ -467,7 +470,8 @@ def cells_equal(x, y):
 
 def compare(app_csv, py_csv):
     """None if the files hold the same numbers, else what differs."""
-    if py_csv.suffix in (".mat", ".ode") or py_csv.name in ("study-cells.csv", "basin-cells.csv"):
+    if py_csv.suffix in (".mat", ".ode") or py_csv.name in (
+            "study-cells.csv", "basin-cells.csv", "comparison-cells.csv"):
         if not py_csv.exists():
             return "%s: the script did not write it" % py_csv.name
         if py_csv.read_bytes() != app_csv.read_bytes():
@@ -556,9 +560,11 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     d.mkdir(parents=True)
     (d / UNICODE_DIR).mkdir()
     script, log, shot = d / "session.py", d / "app.log", d / "shot.png"
-    if name == "study":
-        from study_check import check_table, fixture
+    if name in ("study", "study_compare"):
+        from study_check import check_comparison, check_table, fixture
         fixture(d / "two axes.json")
+        if name == "study_compare":
+            fixture(d / "later.json", later=True)
     if name == "study_basins":
         from study_check import basin_fixture, check_basins
         basin_fixture(d / "two sinks.json", engine_of(app))
@@ -588,7 +594,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     problems = []
     try:
         env = dict(os.environ, XPPLAB_DOCUMENTS=str(d))
-        if name in ("study", "study_basins"):
+        if name in ("study", "study_basins", "study_compare"):
             env["XPPLAB_PYTHON"] = sys.executable
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            errors="replace", env=env)
@@ -606,6 +612,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             check_table(d / "study-cells.csv")
         except (AssertionError, OSError, ValueError) as error:
             problems.append(f"unexpected grid export: {error}")
+    if name == "study_compare":
+        if "1 equal pairs, 1 changed values" not in text or "B minus A: 0.5" not in text:
+            problems.append("the comparison must keep measured changes distinct from status changes")
+        try:
+            check_comparison(d / "comparison-cells.csv")
+        except (AssertionError, KeyError, OSError, ValueError) as error:
+            problems.append(f"unexpected comparison export {error}")
     if name == "study_basins":
         if "140 consistent, 13 unresolved" not in text or "Study [5,9] X=0 Y=0 unresolved" not in text:
             problems.append("the finite-time basin study must keep its unresolved cells")

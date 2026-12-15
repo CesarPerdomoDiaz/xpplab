@@ -90,7 +90,7 @@ def _basin_snapshot(study):
     return "\n".join(rows) + "\n" + study.to_csv()
 
 
-def snapshot(path):
+def _read(path):
     """Read the selected file once. Parse only bounded, validated data."""
     from . import _basin, studies
 
@@ -105,10 +105,66 @@ def snapshot(path):
     try:
         record = json.loads(raw.decode("utf-8"), object_pairs_hook=studies._unique_fields)
         if isinstance(record, dict) and record.get("format") == _basin.FORMAT:
-            return _basin_snapshot(_basin.checked_basin(record, path))
-        study = studies._checked_grid(record, path)
+            return _basin.checked_basin(record, path)
+        return studies._checked_grid(record, path)
     except (AttributeError, IndexError, KeyError, TypeError) as error:
         raise ValueError("Malformed study archive") from error
+
+
+def _comparison_snapshot(first, second):
+    from .studies import compare_cells
+    from .basins import BasinStudy
+
+    table = compare_cells(first, second)
+    basin = isinstance(first, BasinStudy)
+    summary = table.summary
+    x, y = first.record["axes"]
+    value = "sink label" if basin else f"{first.record['measure']}({_label(first.record['variable'])})"
+    header = ("XPPLAB-COMPARE/1", second.fingerprint, second.stop,
+              str(len(x["values"])), str(len(y["values"])), _label(x["name"]), _label(y["name"]),
+              "basin" if basin else "grid", value, first.fingerprint)
+    changes = []
+    if not summary["same_source"]:
+        changes.append("model source")
+    if basin:
+        if not summary["same_inputs"]:
+            changes.append("inputs")
+        if not summary["same_software"]:
+            changes.append("software")
+        if not summary["same_targets"]:
+            changes.append("ordered sinks (labels not comparable)")
+    else:
+        changes += summary["changed_settings"] + summary["changed_software"]
+    inputs = ", ".join(changes) if changes else "none"
+    results = "match" if summary["same_results"] else "differ"
+    message = f"Changed inputs or software: {inputs}. Results including diagnostics: {results}."
+    if not basin and summary["max_abs_difference"] is not None:
+        message += f" Maximum absolute difference: {summary['max_abs_difference']:.9g}."
+    lines = ["\t".join(header), message]
+
+    def show(status, measure):
+        if measure is None:
+            return status
+        return f"sink {measure}" if basin else format(measure, ".17g")
+
+    for _, _, u, v, state_a, state_b, a, b, relation, delta in table.rows:
+        lines.append("\t".join((format(u, ".17g"), format(v, ".17g"), relation,
+                                show(state_a, a), show(state_b, b),
+                                "" if delta is None else format(delta, ".17g"))))
+    return "\n".join(lines) + "\n" + table.to_csv()
+
+
+def snapshot(path, original=None, fingerprint=None):
+    """Export a grid, a basin or a comparison without reading a moving reference."""
+    from .basins import BasinStudy
+    if original is not None:
+        first = _read(original)
+        if first.fingerprint != fingerprint:
+            raise ValueError("The first study changed on disk. Reopen it before comparing.")
+        return _comparison_snapshot(first, _read(path))
+    study = _read(path)
+    if isinstance(study, BasinStudy):
+        return _basin_snapshot(study)
     height, width = study.values.shape
     header = ("XPPLAB-STUDY/1", study.fingerprint, study.stop,
               str(width), str(height), *_metadata(study))
@@ -119,9 +175,9 @@ def snapshot(path):
 
 def main():
     try:
-        if len(sys.argv) != 2:
-            raise ValueError("Expected one study path")
-        result = snapshot(sys.argv[1])
+        if len(sys.argv) not in (2, 4):
+            raise ValueError("Expected a study path and optionally a reference path and fingerprint")
+        result = snapshot(*sys.argv[1:])
     except (OSError, ValueError, RecursionError, OverflowError) as exc:
         print(_message(exc), file=sys.stderr)
         return 1

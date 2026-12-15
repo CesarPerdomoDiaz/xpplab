@@ -214,7 +214,22 @@ assert report["same_results"] and report["measured_pairs"] == 10
 assert report["coverage"][0]["unresolved"] == 5
 verified = final.replay()
 assert final.compare(verified)["same_results"]
+
+from xpplab.studies import compare_cells
+changes = compare_cells(saved, final)
+assert changes.rows[0][-2] == "no_pair"   # zero amplitude in both runs
+assert changes.rows[7][-2] == "status_changed"
+print(changes.to_csv().splitlines()[8])
 ```
+
+Compare two checked archives in their original row and column order.
+Both axes must match, even when coordinates occur more than once.
+The CSV reports B minus A for two measured values. A blank value can
+mean a missing measurement, a changed status or a categorical label.
+Read the relation and both statuses before interpreting the difference.
+For two basin maps, labels can be compared only with identical ordered
+sink coordinates. The [desktop viewer](../reference/study.md) uses the
+same rows and the same checks.
 
 Each progress event has the attempted cell's one-based index, total,
 zero-based row and column, coordinates, status and value. The checkpoint

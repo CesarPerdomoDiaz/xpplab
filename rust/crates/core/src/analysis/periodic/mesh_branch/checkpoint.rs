@@ -114,6 +114,9 @@ impl Checkpoint {
         bytes.extend_from_slice(identity(&self.experiment).as_bytes());
         let kind = match self.method {
             Method::Multiple => 0,
+            // A supplied time mesh without redistribution. Older readers
+            // reject this tag rather than treating the grid as uniform.
+            Method::Collocation if !self.edges.is_empty() => 6,
             Method::Collocation => 1,
             Method::Redistributed(n) => 1 + n,
         };
@@ -196,9 +199,10 @@ impl Checkpoint {
             .get(r.count()?)
             .ok_or_else(|| Error::new("invalid mesh checkpoint parameter"))?
             .clone();
-        let method = match r.count()? {
+        let kind = r.count()?;
+        let method = match kind {
             0 => Method::Multiple,
-            1 => Method::Collocation,
+            1 | 6 => Method::Collocation,
             k @ 2..=5 => Method::Redistributed(k - 1),
             _ => return Err(Error::new("invalid mesh checkpoint method")),
         };
@@ -244,12 +248,9 @@ impl Checkpoint {
             ));
         }
         let mut edges = Vec::new();
-        if matches!(method, Method::Redistributed(_)) {
+        if kind == 6 || matches!(method, Method::Redistributed(_)) {
             edges = r.vector(segments + 1)?;
-            if edges[0] != 0.
-                || edges[segments] != 1.
-                || edges.windows(2).any(|p| p[1] - p[0] <= 64. * f64::EPSILON)
-            {
+            if !super::super::collocation::valid_knots(&edges, segments) {
                 return Err(Error::new("invalid mesh checkpoint time boundaries"));
             }
         }

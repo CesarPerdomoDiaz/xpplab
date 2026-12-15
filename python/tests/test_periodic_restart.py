@@ -38,6 +38,70 @@ def test_saved_periodic_branch_resumes_exactly(tmp_path, transport, variable):
 
 
 @pytest.mark.parametrize("first,second", [("native", "cli"), ("cli", "native")])
+def test_supplied_node_guesses_and_nonuniform_time_meshes(first, second):
+    for variable in ("XPPLAB_RUST_CLI", "XPPLAB_RUST_LIBRARY"):
+        if not os.environ.get(variable):
+            pytest.skip(f"requires {variable}")
+    source = "par a=2.5\ng=a*(x*x+y*y-1)\nx'=g*x-y\ny'=x+g*y\ninit x=1.001,y=0\ndone"
+    base = dict(parameter="a", period=6.24, ds=.02, grid=1024, segments=32, tol=1e-10)
+    with xs.Model.from_text(source, backend="rust", transport=first) as model:
+        with pytest.raises(xs.EngineError, match="nonfinite"):
+            model.periodic_mesh_branch(**base, points=2)
+        uniform = [k/32 for k in range(33)]
+        times = [t+.05*math.sin(math.tau*t) for t in uniform]
+
+        def guesses(t):
+            return [[1.001*math.cos(math.tau*u), 1.001*math.sin(math.tau*u)] for u in t[:-1]]
+
+        nodes = guesses(times)
+        start = model.periodic_mesh_branch(**base, points=2, nodes=iter(nodes), knots=iter(times))
+        assert start["termination"] == "completed"
+        assert start["defect_guard"]["target"] == 1e-3
+        assert start["mesh_seed"] == dict(phase_anchor="initial_values", nodes=nodes, knots=times)
+        assert start["normalized_edges"] == times
+        whole = model.periodic_mesh_branch(**base, points=5, nodes=nodes, knots=times)
+        assert abs(whole["points"][0]["period"]-math.tau) < 2e-5
+        coarse = model.periodic_mesh_branch(**{**base, "segments": 8}, points=2, nodes=guesses(uniform[::4]))
+        assert coarse["termination"] == "defect_limit"
+        assert not coarse["points"] and coarse["checkpoint"] is None
+        assert coarse["defect_guard"]["checks"][0]["scaled_integrated_defect"] > .01
+        strict = model.periodic_mesh_branch(**base, points=2, nodes=nodes, knots=times, guard_defect=1e-12)
+        assert strict["termination"] == "defect_limit"
+        assert strict["defect_guard"]["target"] == 1e-12
+        for bad in [nodes[:-1], [1]*32, ["12"]*32, [[1, False]]*32,
+                    [[1, float("inf")]]*32, [["1", "2"]]*32, nodes*2, "nodes.csv"]:
+            with pytest.raises(ValueError):
+                model.periodic_mesh_branch(**base, points=1, nodes=bad)
+        for bad in [times[:-1], "phases.csv", [True]+times[1:], times+[1.]]:
+            with pytest.raises(ValueError):
+                model.periodic_mesh_branch(**base, points=1, nodes=nodes, knots=bad)
+        with pytest.raises(xs.EngineError, match="knots"):
+            model.periodic_mesh_branch(**base, points=1, nodes=nodes, knots=[0., 0.]+times[2:])
+        for extras in [dict(nodes=nodes, method="multiple"), {}]:
+            with pytest.raises(ValueError, match="knots"):
+                model.periodic_mesh_branch(**base, points=1, knots=times, **extras)
+        for extras in [dict(nodes=nodes), dict(knots=times)]:
+            with pytest.raises(ValueError, match="checkpoint"):
+                model.periodic_mesh_branch(checkpoint=start["checkpoint"], points=1, **extras)
+        shot = model.periodic_mesh_branch(**base, points=3, nodes=guesses(uniform),
+                                          method="multiple", stability_grid=2048)
+        assert shot["mesh_seed"]["knots"] is None
+        assert "defect_guard" not in shot
+        for p, d in zip(shot["points"], shot["planar_stability"]["points"]):
+            assert abs(p["period"]-math.tau) < 2e-9
+            assert d["stability"] == "unstable"
+            assert abs(d["fine"]["log_multiplier"]-2*math.tau*p["parameter"]) < 2e-7
+    with xs.Model.from_text(source, backend="rust", transport=second) as model:
+        tail = model.periodic_mesh_branch(checkpoint=start["checkpoint"], points=4)
+        assert "mesh_seed" not in tail
+        assert tail["points"] == whole["points"][1:]
+        assert tail["normalized_edges"] == times
+        assert tail["checkpoint"] == whole["checkpoint"]
+        with pytest.raises(xs.EngineError, match="initial"):
+            model.periodic_mesh_branch(checkpoint=start["checkpoint"], points=2, at={"x": 1.})
+
+
+@pytest.mark.parametrize("first,second", [("native", "cli"), ("cli", "native")])
 def test_full_mesh_crosses_process_boundary_and_checks_its_provenance(tmp_path, first, second):
     for variable in ("XPPLAB_RUST_CLI", "XPPLAB_RUST_LIBRARY"):
         if not os.environ.get(variable):

@@ -1,8 +1,9 @@
 use super::*;
 use crate::analysis::periodic::{
     mesh_branch::{
-        continue_mesh, Branch, Checkpoint, MeshChange, MeshCheck, Method, PlanarEstimate,
-        PlanarGrid, PlanarReport, Point, TraceOptions, TurnReport, MAX_CHECKPOINT_BYTES,
+        continue_mesh_with, Branch, Checkpoint, MeshChange, MeshCheck, MeshStart, Method,
+        PlanarEstimate, PlanarGrid, PlanarReport, Point, TraceOptions, TurnReport,
+        MAX_CHECKPOINT_BYTES,
     },
     BranchOptions, ShootingOptions,
 };
@@ -10,6 +11,8 @@ use crate::analysis::periodic::{
 fn initial(
     exp: &mut Experiment,
     a: &Options,
+    nodes: Option<&[Vec<f64>]>,
+    knots: Option<&[f64]>,
     guard_defect: Option<f64>,
     cancel: &AtomicBool,
 ) -> Result<Branch, Error> {
@@ -36,12 +39,16 @@ fn initial(
         tolerance: a.value("--tol", 1e-9)?,
         ..Default::default()
     };
-    continue_mesh(
+    continue_mesh_with(
         exp,
         parameter,
         period,
-        selection,
-        segments,
+        MeshStart {
+            method: selection,
+            segments,
+            nodes,
+            knots,
+        },
         TraceOptions {
             options: BranchOptions {
                 shooting: settings,
@@ -203,6 +210,8 @@ pub(super) fn compute(
         None
     };
     let guard_defect = a.0.get("--guard-defect").map(|v| finite(v)).transpose()?;
+    let mut nodes = None;
+    let mut knots = None;
     let mut result = if let Some(text) = a.0.get("--checkpoint") {
         if a.0.keys().any(|k| {
             !matches!(
@@ -232,7 +241,26 @@ pub(super) fn compute(
         if !matches!(change, MeshChange::Keep) {
             return Err(Error::new("changing a branch mesh requires --checkpoint"));
         }
-        initial(exp, a, guard_defect, cancel)?
+        // Even maximum-size binary64 guesses fit alongside normal settings
+        // on a Windows command line. Bound the text before splitting it.
+        if a.0.get("--nodes").is_some_and(|s| s.len() > 14 * 1024) {
+            return Err(Error::new("branch nodes exceed 14 KiB"));
+        }
+        nodes = dynamics::mesh_nodes(a)?;
+        if let Some(text) = a.0.get("--knots") {
+            if text.len() > 7 * 1024 || text.split(',').count() > 257 {
+                return Err(Error::new("mesh knots exceed 7 KiB or 257 boundaries"));
+            }
+            knots = Some(text.split(',').map(finite).collect::<Result<Vec<_>, _>>()?);
+        }
+        initial(
+            exp,
+            a,
+            nodes.as_deref(),
+            knots.as_deref(),
+            guard_defect,
+            cancel,
+        )?
     };
     let trace_termination = quote(result.termination);
     let mut localization = "null".to_owned();
@@ -333,6 +361,15 @@ pub(super) fn compute(
             .as_ref()
             .map_or_else(|| "null".into(), |m| quote(m))
     );
+    if let Some(nodes) = nodes {
+        let times = knots.as_deref().map_or_else(|| "null".to_owned(), numbers);
+        write!(
+            &mut json,
+            r#","mesh_seed":{{"phase_anchor":"initial_values","nodes":{},"knots":{times}}}"#,
+            matrix(&nodes)
+        )
+        .unwrap();
+    }
     if let Some(guard) = &result.defect_guard {
         let suggestion = guard
             .suggested_intervals

@@ -42,7 +42,7 @@ xpplab-rs mimo MODEL --inputs P,Q --outputs X,Y [--omega W0,W1,...]
 xpplab-rs section MODEL --axis X [--level V --direction rising|falling --dt DT --total T]
 xpplab-rs periodic MODEL --period T [--grid N --tol R --initial X=V]
 xpplab-rs periodic-branch MODEL --period T --vary PARAM --ds H --steps N [--grid N --tol R]
-xpplab-rs mesh-branch MODEL --method multiple|collocation --period T --vary PARAM --ds H --steps N [--segments M --grid N --tol R --redistributions K --turn-tol W --guard-defect G --stability-grid N]
+xpplab-rs mesh-branch MODEL --method multiple|collocation --period T --vary PARAM --ds H --steps N [--segments M --nodes MATRIX --knots 0,...,1 --grid N --tol R --redistributions K --turn-tol W --guard-defect G --stability-grid N]
 xpplab-rs mesh-branch MODEL --checkpoint HEX --steps N [--remesh M | --target-defect D] [--turn-tol W --guard-defect G --stability-grid N]
 xpplab-rs cobweb MODEL --steps N
 xpplab-rs run MODEL [--evaluator stack|register] [--dt DT] [--steps N | --total DURATION] [--method METHOD] [--tol QUALRK_TOL --dtmin MIN_STEP] [--param NAME=VALUE] [--initial NAME=VALUE] [--set NAME] [--seed N] [--storage bounded|grow] [--event-mode refined|xppaut8] [--cancel-file PATH]

@@ -2,7 +2,7 @@
 //! Algebraically eliminating the midpoint stages leaves two adjacent state blocks per interval.
 use super::{
     integrate,
-    multiple::{self, Interval, MeshEquations, MeshOrbit, MeshSystem},
+    multiple::{self, Interval, MeshEquations, MeshInput, MeshOrbit, MeshSystem},
     Error, Experiment, Phase, ShootingOptions, Work,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -167,6 +167,14 @@ pub(super) fn uniform(m: usize) -> Vec<f64> {
     (0..=m).map(|i| i as f64 / m as f64).collect()
 }
 
+pub(super) fn valid_knots(x: &[f64], intervals: usize) -> bool {
+    x.len() == intervals + 1
+        && x[0] == 0.
+        && x[intervals] == 1.
+        && x.windows(2)
+            .all(|pair| pair[1] - pair[0] > 64. * f64::EPSILON)
+}
+
 /// Invert the piecewise-linear cumulative monitor. A floor retains some
 /// resolution in slow parts and bounds jumps in successive mesh densities.
 pub(super) fn redistribute(edges: &[f64], masses: &[f64], count: usize) -> Result<Vec<f64>, Error> {
@@ -239,11 +247,31 @@ pub fn collocate(
     nodes: Option<&[Vec<f64>]>,
     cancel: &AtomicBool,
 ) -> Result<CollocationOrbit, Error> {
+    collocate_from(
+        exp,
+        initial,
+        period,
+        options,
+        mesh.into(),
+        MeshInput::single(initial, nodes),
+        cancel,
+    )
+}
+
+pub(super) fn collocate_from(
+    exp: &Experiment,
+    initial: &[f64],
+    period: f64,
+    options: ShootingOptions,
+    mesh: MeshPlan,
+    input: MeshInput<'_>,
+    cancel: &AtomicBool,
+) -> Result<CollocationOrbit, Error> {
     let MeshPlan {
         intervals,
         refinements,
         redistributions,
-    } = mesh.into();
+    } = mesh;
     if redistributions > 4 {
         return Err(Error::new("at most four collocation mesh redistributions"));
     }
@@ -261,18 +289,30 @@ pub fn collocate(
     {
         return Err(Error::new("collocation needs at most 512 free state coordinates and a divisible validation grid with at least two RK4 steps per final interval"));
     }
+    if let Some(knots) = input.knots {
+        if input.nodes.is_none() || refinements != 0 || !valid_knots(knots, intervals) {
+            return Err(Error::new("mesh knots require supplied nodes and one more increasing time fraction than intervals, from 0 to 1"));
+        }
+    }
     let mut work = Work::new(cancel);
-    let phase = Phase::new(
+    let phase = Phase::new(exp, input.phase_at, period, options, &mut work)?;
+    let nodes = multiple::seed(
         exp,
-        nodes.and_then(|v| v.first()).map_or(initial, Vec::as_slice),
+        initial,
         period,
         options,
+        intervals,
+        input.nodes,
         &mut work,
     )?;
-    let nodes = multiple::seed(exp, initial, period, options, intervals, nodes, &mut work)?;
     let (mut sys, out) = multiple::start(exp, nodes, period, options, phase);
+    if let Some(knots) = input.knots {
+        sys.edges = knots.into();
+    }
     let mut result = CollocationOrbit {
-        edges: uniform(intervals),
+        edges: input
+            .knots
+            .map_or_else(|| uniform(intervals), <[f64]>::to_vec),
         solution: out,
         refinement: vec![],
         integrated_defect: None,

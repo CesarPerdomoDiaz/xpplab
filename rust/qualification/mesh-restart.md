@@ -9,6 +9,9 @@ restart is also a useful workflow in
 The record below belongs to XPP Lab's Rust solver and cannot be loaded
 as an AUTO solution.
 
+For a fresh branch on an unstable or sharp orbit, try
+[distributed guesses and uneven collocation intervals](mesh-seed.md).
+
 ## Reproduce a turn
 
 Run from the repository root with the [Rust Python backend](../python/README.md)
@@ -85,6 +88,8 @@ numbers. The limit is 11 KiB or 22,528 hexadecimal characters. It stores
 the varied parameter index, method, grid, solver settings, period scale,
 phase section, normalized edges of a moved mesh, all node coordinates,
 period, parameter, incoming border, parameter tangent and next step.
+Method tag 6 preserves explicit time fractions supplied without subsequent
+redistribution. Readers predating this tag reject such checkpoints.
 The experiment fingerprint covers the exact source, dependency hashes,
 evaluator, ordered state and parameter names, original input values and
 table samples. The trailing SHA-256 checksum detects corruption. Neither

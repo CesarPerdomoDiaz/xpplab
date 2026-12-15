@@ -180,11 +180,11 @@ const descriptors = {
     axis:["Crossing variable","x"], level:["Crossing level","0"], direction:["Crossing direction","rising"],
     total:["Observation duration","20"], inputs:["Input parameters","mu"], outputs:["Output states","x,y"],
     omega:["Angular frequencies","0.1,1,10"], segments:["Mesh segments","4"], refinements:["Refinements","1"],
-    nodes:["Seed nodes (optional)",""]
+    nodes:["Seed nodes (optional)",""], knots:["Collocation time fractions (optional)",""]
 };
 const fields = {
     bvp:["end","grid","tol"],
-    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","stability-grid"],
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","stability-grid","nodes","knots"],
     "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect","stability-grid"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
@@ -193,7 +193,7 @@ const fields = {
     "phase-drift":["odd","period","strength","detuning","phase","times"], hopf:["vary"],
     "hopf-orbit":["vary","amplitude","grid","tol"], section:["axis","level","direction","total","dt"],
     mimo:["inputs","outputs","omega"], "periodic-multiple":["period","grid","segments","tol","nodes"],
-    "periodic-collocation":["period","grid","segments","refinements","tol","nodes"]
+    "periodic-collocation":["period","grid","segments","refinements","redistributions","tol","nodes"]
 };
 function showAnalysis() {
     const kind = byId("analysis").value;
@@ -204,6 +204,7 @@ function showAnalysis() {
     const group=byId("scientific-controls");
     const mesh=["mesh-branch","mesh-restart"].includes(kind);
     byId("restart-help").hidden=kind!=="mesh-restart";
+    byId("mesh-seed-help").hidden=kind!=="mesh-branch";
     byId("restart-file").value="";
     const advanced=Object.hasOwn(fields,kind);
     group.hidden=!advanced;
@@ -220,7 +221,13 @@ function showAnalysis() {
             input.spellcheck=false;
             input.autocomplete="off";
             input.setAttribute("aria-describedby","restart-help");
-        } else input.maxLength=key==="nodes"||key==="odd"||key==="times" ? 3500 : 256;
+        } else if (key==="nodes" || key==="knots") {
+            // The worker checks the whole request. Never silently truncate a pasted coordinate.
+            label.className="checkpoint";
+            input.spellcheck=false;
+            input.autocomplete="off";
+            if (mesh) input.setAttribute("aria-describedby","mesh-seed-help");
+        } else input.maxLength=key==="odd"||key==="times" ? 3500 : 256;
         label.append(input);
         return label;
     }));
@@ -293,8 +300,34 @@ function stabilityText(sample) {
         (sample.message?" "+sample.message+".":"");
 }
 
+function offerOrbitGuess(report,analysis) {
+    if (report.termination!=="completed" || !report.parameters?.length ||
+        !report.nodes?.length || report.nodes.length>64 ||
+        report.nodes.length*report.nodes[0].length>511) return;
+    const collocation=analysis==="periodic-collocation";
+    const button=byId("prepare-restart");
+    button.textContent="Use orbit as a branch guess";
+    button.hidden=false;
+    button.onclick=()=>{
+        const nodes=report.nodes.map(row=>row.join(",")).join(";");
+        const knots=collocation?report.normalized_edges.join(","):"";
+        if (nodes.length+knots.length>7680) {
+            finish("This orbit is too large for browser seed input. Use the Python or CLI mesh solver.");
+            return;
+        }
+        clearResult();
+        byId("analysis").value="mesh-branch";
+        showAnalysis();
+        const fields={method:collocation?"collocation":"multiple", vary:report.parameters[0],
+            segments:report.nodes.length,period:report.period,grid:report.grid,tol:report.tolerance,nodes,knots};
+        for (const [k,v] of Object.entries(fields)) byId("science-"+k).value=String(v);
+        byId("science-vary").focus();
+        finish("Copied "+report.nodes.length+" orbit nodes. Review the initial state, parameter and step before correcting a new branch.");
+    };
+}
 function meshSummary(report) {
     const messages=[report.discretization+" · "+report.segments+" intervals."];
+    if (report.mesh_seed) messages.push("Started from supplied nodes"+(report.mesh_seed.knots?" and time fractions.":"."));
     if (report.message) messages.push(report.message);
     const guard=report.defect_guard;
     if (guard) {
@@ -416,6 +449,8 @@ form.addEventListener("submit", async e => {
                 if (input.analysis==="mesh-branch") {
                     measurement+=". "+meshSummary(native.science);
                     observations=planarTable(native.science,observations);
+                } else if (["periodic-multiple","periodic-collocation"].includes(input.analysis)) {
+                    offerOrbitGuess(native.science,input.analysis);
                 }
             } else if (native.periodic) {
                 const p=native.periodic;

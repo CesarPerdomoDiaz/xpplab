@@ -59,20 +59,26 @@ def reports(model):
 
 
 async def check_mesh_restart(invoke):
+    knots = [t/16+.03*math.sin(math.tau*t/16) for t in range(17)]
+    nodes = [[math.cos(math.tau*t), math.sin(math.tau*t)] for t in knots[:-1]]
     mesh = await invoke("scientific_report", operation="periodic_mesh_branch",
-                        options=dict(parameter="mu", period=math.tau, ds=.025, points=3))
+                        options=dict(parameter="mu", period=math.tau, ds=.025, points=3, nodes=nodes, knots=knots))
+    assert mesh["report"]["mesh_seed"]["nodes"] == nodes
+    assert mesh["report"]["normalized_edges"] == knots
+    assert mesh["report"]["defect_guard"]["target"] == 1e-3
     tail = await invoke("scientific_report", operation="periodic_mesh_branch",
                         options=dict(checkpoint=mesh["report"]["checkpoint"], points=3,
                                      remesh=32, guard_defect=1e-4, stability_grid=512))
     assert tail["report"]["segments"] == 32 and tail["report"]["termination"] == "completed"
     assert len(tail["report"]["defect_guard"]["checks"]) == 3
     assert tail["report"]["planar_stability"]["points"][0]["stability"] == "stable"
-    namespace = {}
-    exec(tail["python"], namespace)
-    try:
-        assert namespace["report"] == tail["report"] == json.loads(Path(tail["file"]).read_text())
-    finally:
-        namespace["m"].close()
+    for saved in (mesh, tail):
+        namespace = {}
+        exec(saved["python"], namespace)
+        try:
+            assert namespace["report"] == saved["report"] == json.loads(Path(saved["file"]).read_text())
+        finally:
+            namespace["m"].close()
 
 
 def main():

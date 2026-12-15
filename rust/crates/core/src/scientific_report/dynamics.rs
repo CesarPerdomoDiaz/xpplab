@@ -20,22 +20,7 @@ pub(super) fn mesh(
     let period = finite(a.required("--period")?)?;
     let collocation = op == "periodic-collocation";
     let segments = a.count("--segments", if collocation { 16 } else { 4 })?;
-    let nodes =
-        a.0.get("--nodes")
-            .map(|text| {
-                if text.len() > 64 * 1024 || text.split(';').count() > 256 {
-                    return Err(Error::new("mesh seed exceeds 64 KiB or 256 nodes"));
-                }
-                text.split(';')
-                    .map(|r| {
-                        if r.split(',').count() > 8 {
-                            return Err(Error::new("at most eight values per node"));
-                        }
-                        r.split(',').map(finite).collect()
-                    })
-                    .collect::<Result<Vec<Vec<f64>>, Error>>()
-            })
-            .transpose()?;
+    let nodes = mesh_nodes(a)?;
     let (json, result) = if collocation {
         collocation_result(
             exp,
@@ -79,6 +64,24 @@ pub(super) fn mesh(
         ),
         complete: result.termination == "completed",
     })
+}
+
+pub(super) fn mesh_nodes(a: &Options) -> Result<Option<Vec<Vec<f64>>>, Error> {
+    a.0.get("--nodes")
+        .map(|text| {
+            if text.len() > 64 * 1024 || text.split(';').count() > 256 {
+                return Err(Error::new("mesh seed exceeds 64 KiB or 256 nodes"));
+            }
+            text.split(';')
+                .map(|r| {
+                    if r.split(',').count() > 8 {
+                        return Err(Error::new("at most eight values per node"));
+                    }
+                    r.split(',').map(finite).collect()
+                })
+                .collect::<Result<Vec<Vec<f64>>, Error>>()
+        })
+        .transpose()
 }
 
 pub(super) fn spectrum(

@@ -6,6 +6,7 @@ An opt-in Cargo workspace for native XPPAUT experiments and process-isolated acc
 
 The [Cycle V handover](cycle-v.md) covers native periodic mesh continuation, bifurcation and phase analysis, new source families and the unified application. It includes the scientific parity matrix, reproducible research cases and links to the measured accuracy and performance.
 
+[Start a periodic branch from orbit samples](qualification/mesh-seed.md) uses distributed state guesses on a repelling orbit and uneven time intervals on a stiff oscillator.
 [Restart a periodic family on a new mesh](qualification/mesh-restart.md) shows how to save a full-node checkpoint, replay it in another process and inspect corrections and resolution diagnostics across two parameter reversals.
 
 The [Cycle IV handover](cycle-iv.md) records the frozen 206-source comparisons, new contributor models, periodic shooting and continuation, full spectra, adjoint phase response, model editing, optional BDF and application interfaces. The [Cycle III handover](cycle-iii.md) preserves the 101-model baseline and the [Cycle II handover](cycle-ii.md) the preceding 65-model baseline.

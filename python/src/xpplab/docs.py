@@ -7,7 +7,8 @@ import webbrowser
 SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
-PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality", "auto save",
+PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality",
+         "auto doublezero", "auto save",
          "auto load", "auto reset", "run", "rust", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",
@@ -24,13 +25,16 @@ PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "
 #: A method of a class, ``Class.method``, wins over a bare name.
 METHODS = {"equilibria": "auto steady", "continue_from": "auto from",
            "orbit": "auto orbit", "Auto.prepare_cycle": "auto prepare",
-           "Auto.hopf_criticality": "auto criticality",
+           "Auto.hopf_criticality": "auto criticality", "Auto.double_zero": "auto doublezero",
+           "double_zero": "auto doublezero", "estimate_ensemble": "ensemble",
            "Auto.save": "auto save", "Auto.load": "auto load",
            "Auto.set": "auto set", "reset": "auto reset", "Model.run": "run",
            "equilibrium": "eq", "find_equilibria": "eq all",
            "Model.nullclines": "nullclines",
            "sweep": "range", "sweep_grid": "range",
            "run_grid": "range", "read_grid": "range", "grid_measure": "range",
+           "read_basins": "study", "run_basins": "study", "BasinStudy": "study",
+           "GridStudy": "study", "BasinStudy.to_csv": "study", "GridStudy.to_csv": "study",
            "continue_run": "continue", "ic_last": "ic last",
            "read_ics": "ic read", "write_ics": "ic write",
            "apply_set": "use",

@@ -168,6 +168,12 @@ def test_doc_opens_the_page_of_a_command_or_a_method():
         assert xs.doc(m.auto.load, open=False) == site + "auto-load/"
         assert xs.doc(m.auto.save, open=False) == site + "auto-save/"
         assert xs.doc(m.auto.set, open=False) == site + "auto-set/"
+        assert xs.doc(m.auto.double_zero, open=False) == site + "auto-doublezero/"
+        assert xs.doc(m.estimate_ensemble, open=False) == site + "ensemble/"
+    from xpplab.basins import BasinStudy, read_basins
+    from xpplab.studies import GridStudy
+    for target in (read_basins, BasinStudy.to_csv, GridStudy.to_csv):
+        assert xs.doc(target, open=False) == site + "study/"
     assert xs.doc(xs.load, open=False) == site + "open/"
     assert xs.doc(xs.app.connect, open=False) == site + "serve/"
     assert xs.doc(xs.Figure, open=False) == site + "figure/"

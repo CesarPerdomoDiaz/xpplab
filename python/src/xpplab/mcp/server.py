@@ -58,6 +58,18 @@ and plot_bifurcation. Check stable branches against simulation with sweep.
 
 # -- argument types (their descriptions become the tools' JSON schemas) -------
 
+class _ReturnSection(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    axis: str = Field(description="Basin state defining the section.")
+    level: StrictFloat = Field(default=0., description="Coordinate of the section.")
+    direction: Literal["rising", "falling"] = Field(default="rising", description="Crossing orientation.")
+    intervals: int = Field(default=4, ge=3, strict=True, description="Consecutive late return intervals.")
+    min_speed: StrictFloat = Field(gt=0, description="Minimum directed derivative at the section.")
+    min_excursion: StrictFloat = Field(gt=0, description="Required distance on each side per interval.")
+    state_tolerance: Dict[str, StrictFloat] = Field(description="Absolute tolerances for both states.")
+    time_tolerance: StrictFloat = Field(gt=0, description="Absolute tolerance on the interval spread.")
+
+
 class _ObservationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     times: List[float] = Field(description="Strictly increasing physical times.")
@@ -392,6 +404,25 @@ def create_server(session: Optional[Session] = None):
         Resume and replay run a trusted model from the archived bytes in a fresh C engine.
         Earlier files are preserved. Check the per-cell and Newton outcome counts."""
         return call("basin_study", path=path, action=action, other=other, max_stages=max_stages)
+
+    @tool
+    def basin_returns(
+            path: Annotated[str, Field(description="Basin study for run, return study for other actions.")],
+            action: Annotated[Literal["run", "inspect", "compare", "replay", "resume"], Field(
+                description="Run a separate section experiment or inspect, compare, replay or resume it."
+            )] = "inspect",
+            section: Annotated[Optional[_ReturnSection], Field(
+                description="Required section and tolerances for run only.")] = None,
+            other: Annotated[Optional[str], Field(description="Second return study for compare.")] = None,
+            max_cells: Annotated[Optional[int], Field(ge=1, le=400, strict=True,
+                description="Pause after this many additional cell checks for run or resume.")] = None,
+    ) -> str:
+        """Check late oriented returns for unresolved planar basin cells using two
+        durations and two steps in the C engine. Repeatable returns are finite evidence only.
+        Basin labels stay unchanged. Inspect and compare never execute archived models.
+        Run, resume and replay require trusted model bytes."""
+        return call("basin_returns", path=path, action=action, other=other, max_cells=max_cells,
+                    section=section.model_dump() if section is not None else None)
 
     # -- AUTO ---------------------------------------------------------------------
 

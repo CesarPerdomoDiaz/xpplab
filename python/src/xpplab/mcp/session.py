@@ -1234,6 +1234,57 @@ class Session:
 
         return self._study_action(path, action, other, read_basins, self._basin_result, max_stages=max_stages)
 
+    @staticmethod
+    def _return_result(study, *, write_csv=True):
+        from .._returns import position
+
+        record = study.record
+        basins = record["basins"]
+        rows = []
+        for cell in record["cells"][:30]:
+            summary = cell["summary"]
+            rows.append([*position(basins, cell["index"]).values(), summary["status"],
+                         summary["mean_return_time"], summary["reasons"], summary["disagreement"]])
+        names = [axis["name"] for axis in basins["axes"]]
+        out = dict(model=record["settings"]["model"], study=str(study.path),
+                   source_sha256=basins["source_sha256"], basin_sha256=basins["record_sha256"],
+                   record_sha256=record["record_sha256"], stop=study.stop, complete=study.stop == "completed",
+                   counts=study.counts, section=record["request"],
+                   table=dict(columns=names + ["status", "mean_return_time", "reasons", "disagreement"],
+                              rows=rows, truncated=len(record["cells"]) > len(rows)),
+                   note="Finite-time returns cannot establish a stable periodic orbit. "
+                        "The original basin labels are unchanged.")
+        if write_csv:
+            out["csv"] = str(study.path.with_suffix(".csv"))
+        return out
+
+    @_guarded
+    def basin_returns(self, path: str, action: str = "inspect", section: dict | None = None,
+                      other: str | None = None, max_cells: int | None = None) -> dict:
+        """Follow up unresolved basin cells with a separate, verified section study."""
+        from ..recurrence import read_returns, run_returns
+
+        if action != "run":
+            if section is not None:
+                raise ToolError("A section can be supplied only when starting a new return study")
+            return self._study_action(path, action, other, read_returns, self._return_result,
+                                      max_cells=max_cells)
+        required = {"axis", "min_speed", "min_excursion", "state_tolerance", "time_tolerance"}
+        if (other is not None or not isinstance(section, dict)
+                or not required <= section.keys() <= required | {"level", "direction", "intervals"}):
+            raise ToolError("For run supply one basin archive, an oriented section and its tolerances")
+        try:
+            study = run_returns(self.cwd / Path(path).expanduser(), **section,
+                                workdir=self.workdir, max_cells=max_cells)
+        except (OSError, OverflowError, TypeError) as error:
+            raise ToolError(str(error)) from error
+        out = self._return_result(study)
+        out["action"] = action
+        out["python"] = ("from xpplab.recurrence import read_returns\n"
+                         + self._read_study_code(study, "original", "read_returns")
+                         + "\nstudy = original.replay()")
+        return out
+
     # -- tools: AUTO ------------------------------------------------------------------
 
     @_guarded

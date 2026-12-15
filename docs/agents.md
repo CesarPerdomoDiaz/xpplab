@@ -116,6 +116,7 @@ the server saves it under the work folder.
 | `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. Use `max_trials` for a bounded batch. |
 | `grid_study` | Inspect a saved grid or compare two studies without running the model. Resume or replay a trusted, self-contained experiment in a new file. |
 | `equilibrium_basins` | Find candidate sinks and assess finite-time attraction in three stages. Exports all-cell CSV, JSON with Newton attempts and diagnostics, and Python replay. |
+| `basin_returns` | Check repeated visits to an oriented section on unresolved basin cells. Preserve the basin labels and save separate JSON and CSV evidence. |
 | `basin_study` | Inspect or compare basin studies. Resume at the next stage or replay the recorded search and stages from trusted source. |
 | `sweep` | XPPAUT's Range: one run per value with max/min, period and Liapunov exponent, summarised as regimes. |
 | `limit_cycle`, `phase_response` | One period of a stable cycle; its phase response curves (type I or II). |
@@ -337,6 +338,45 @@ targets enter label comparisons. The default `inspect` action and
 `compare` read archives
 without running a model. Use `resume` and `replay` only on trusted files.
 See the [analytical control and interpretation](python/analysis.md#finite-time-attraction-basins).
+
+## Check late returns
+
+Use `basin_returns` on a trusted `equilibrium_basins` archive with
+unresolved cells. A separate study checks late oriented crossings at
+two steps and two durations. Give absolute tolerances and minimum
+crossing speed and excursion in the state and time units of the model.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    radial = "s=x*x+y*y\ng=(s-.25)*(1-s)\nx'=g*x-y\ny'=g*y+x\n"
+    source = session.equilibrium_basins(
+        radial + "@ total=64,dt=.03125,maxstor=10000\ndone\n",
+        axes={"x": [0, 1], "y": [0, .125]}, radii={"x": .005, "y": .005},
+        guesses=[{"x": 0, "y": 0}], dwell=1)
+    first = session.basin_returns(
+        source["study"], "run", max_cells=1,
+        section=dict(axis="y", level=0, direction="rising", intervals=4,
+                     min_speed=.2, min_excursion=.1, time_tolerance=.001,
+                     state_tolerance={"x": .001, "y": .001}))
+    assert first["counts"]["unrun"] == 1
+    result = session.basin_returns(first["study"], "resume")
+    assert result["counts"]["repeatable"] == 2
+    assert session.basin_returns(result["study"])["action"] == "inspect"
+finally:
+    session.close()
+```
+
+`run` takes a basin archive and a `section` object. All other actions
+take the separate return archive. `inspect` and `compare` are read-only.
+`resume` adds cells and `replay` checks the same cells again from trusted
+model bytes. The table previews up to 30 checked cells. The CSV includes
+every original cell. Report `repeatable` as agreement of finite returns
+under the recorded tolerances. A slow transient can pass. Keep the
+original basin labels intact and check the
+[scientific limitations](python/analysis.md#return-visits-to-a-section).
 
 ## How calls work
 

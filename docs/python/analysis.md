@@ -689,6 +689,80 @@ checks every endpoint and label against the closed form.
 The [MCP tools](../agents.md#explore-attraction-to-equilibria) read and
 write the same archives.
 
+### Return visits to a section
+
+A trajectory outside the selected sink boxes can revisit a section at
+similar intervals. Use `run_returns` to examine only cells marked
+`unresolved` after three complete basin integrations. It retains the
+original basin record and writes a separate archive. A `repeatable`
+result describes a finite set of crossings under stated tolerances.
+It cannot establish that an orbit is periodic or attracting.
+
+```python
+from xpplab.basins import run_basins
+from xpplab.recurrence import run_returns, read_returns
+
+model = """s=x*x+y*y
+g=(s-.25)*(1-s)
+x'=g*x-y
+y'=g*y+x
+@ total=64,dt=.03125,maxstor=10000
+done
+"""
+basins = run_basins(model, {"x": [0, 1], "y": [0, .125]},
+                    guesses=[{"x": 0, "y": 0}], radii=[.005, .005], dwell=1)
+first = run_returns(basins, "y", level=0, direction="rising", intervals=4,
+                    min_speed=.2, min_excursion=.1, time_tolerance=.001,
+                    state_tolerance={"x": .001, "y": .001}, max_cells=1)
+assert first.counts["unrun"] == 1
+visits = read_returns(first.path).resume()
+assert visits.counts["repeatable"] == 2
+assert visits.record["basins"] == basins.record
+assert visits.compare(visits.replay())["same_results"]
+```
+
+Here the outer circle rotates with angular speed one. A positive
+crossing of $y=0$ occurs once per turn, so the exact interval is $2\pi$.
+Other systems can have multiple oriented crossings per cycle. The
+reported `mean_return_time` averages the tested intervals and makes no
+claim about a fundamental period.
+
+For each eligible initial state the C engine runs the original three
+step and duration settings twice, with output every step. The ordinary
+trace must reach the original stored endpoint. XPPAUT section output
+must match the independently counted oriented brackets. The archive
+retains the last `intervals + 1` hits with both coordinates, adjacent
+ordinary samples, the transverse derivative and each interval's
+section-axis extrema.
+
+- Each final half must contain all requested intervals. A return must
+  recur within one observed interval plus the time tolerance of the end.
+  Each interval needs at least eight integration steps and an excursion
+  of at least `min_excursion` on both sides of the plane.
+- Both the signed right-hand side and the bracket slope must reach
+  `min_speed` in the chosen direction. An exact endpoint hit needs a
+  following sample strictly on the other side. The recorded crossing
+  must agree with linear interpolation of the time and both states
+  within one quarter of their tolerances, with margin for binary32 storage.
+- The total spread across all checked intervals must fit
+  `time_tolerance`. Each coordinate's total spread across the hits must
+  fit the corresponding `state_tolerance` in that state's units. Inspect
+  `summary.reasons` for individual stages and `summary.disagreement` for
+  step or duration dependence.
+
+Read and compare without running the model. Execute `run_returns`,
+`resume` and `replay` only on trusted sources. Resume requires the same
+engine binary, API, XPP Lab and NumPy versions. The first three completed
+cells, every eighth cell and the end of each batch publish checkpoints.
+An interruption can leave recent work to repeat. The CSV includes all
+original cells, marking skipped cells `excluded` and eligible unfinished
+ones `unrun`. `no_targets` means no eligible complete trajectories.
+
+The [finite-returns experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/finite-returns)
+shows an unstable circle and a slowly decaying spiral that can pass
+every finite return check. The [MCP tool](../agents.md#check-late-returns)
+shares these archives and thresholds.
+
 ## Boundary-value problems
 
 ```python

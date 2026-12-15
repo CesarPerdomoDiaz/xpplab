@@ -49,7 +49,7 @@ TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simul
          "phase_model", "phase_locks", "fit", "estimate_parameters", "bvp", "linearize",
          "place_poles", "lqr", "root_locus", "sensitivity", "plot_simulation",
          "plot_phase_plane", "plot_bifurcation", "plot_table", "sweep_grid", "grid_study",
-         "equilibrium_basins", "basin_study", "app_status", "app_command", "app_run"}
+         "equilibrium_basins", "basin_study", "basin_returns", "app_status", "app_command", "app_run"}
 
 
 @pytest.fixture

@@ -258,6 +258,7 @@ const Action app_actions[] = {
     WINDOW("view.workspace", "Workspace", show_workspace, NULL),
     WINDOW("view.editor", "Editor", show_editor, NULL),
     WINDOW("view.time", "Time Series", show_time, NULL),
+    WINDOW("view.study", "Study map", show_study, NULL),
     WINDOW("view.phase", "Phase Plane", show_phase, NULL),
     WINDOW("view.auto", "Bifurcation", show_auto, NULL),
     WINDOW("view.console", "Command Window", show_console, NULL),

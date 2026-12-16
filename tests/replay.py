@@ -63,13 +63,13 @@ CASES = [
         "then:set drive=0", "then:eq inspect 1"]),
     ("study_compare", "examples/classics/oscillator.ode", [
         "study open {out}/two axes.json", "study compare {out}/later.json", "study cell 1 1",
-        "study export {out}/comparison-cells.csv"]),
+        "study export {out}/comparison-cells.csv", "then:show study"]),
     ("study_basins", "examples/classics/oscillator.ode", [
         "study open {out}/two sinks.json", "study cell 5 1", "study cell 5 9",
-        "study export {out}/basin-cells.csv"]),
+        "study export {out}/basin-cells.csv", "then:show study"]),
     ("study", "examples/classics/oscillator.ode", [
         "study open {out}/two axes.json", "study cell 2 1",
-        "study export {out}/study-cells.csv"]),
+        "study export {out}/study-cells.csv", "then:show study"]),
     ("lyapunov_spectrum", "tests/models/radial_clock.ode", [
         "lyap_spectrum 12.5 8 0.4 1e-9", "export {out}/spectrum.csv analysis"]),
     ("runs", "lecar.ode", [

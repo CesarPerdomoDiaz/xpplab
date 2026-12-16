@@ -552,7 +552,7 @@ typedef struct App {
   bool show_diagnostics;
   bool show_browser, show_workspace, show_editor, show_time, show_phase,
       show_auto, show_console, show_help, show_data, show_demo, show_array,
-      show_analysis, show_view3d, show_ani, show_kine, show_figure;
+      show_analysis, show_view3d, show_ani, show_kine, show_figure, show_study;
   int array_first, array_last; /* columns shown in the array plot */
   bool reset_layout;
   int layout; /* 0: the plots in tabs; 1: the phase plane beside the time series */

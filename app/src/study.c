@@ -69,6 +69,8 @@ void study_back(App *a) {
   }
   a->study = current->original;
   a->study->selected = current->selected;
+  a->show_study = true;
+  snprintf(a->focus, sizeof a->focus, "study");
   current->original = NULL;
   free_view(current);
   a->study_message[0] = 0;
@@ -79,6 +81,7 @@ void study_close(App *a) {
   finish_reader(a, true);
   free_view(a->study);
   a->study = NULL;
+  a->show_study = false;
   a->study_message[0] = 0;
 }
 
@@ -330,6 +333,8 @@ void study_poll(App *a) {
       if (v->original) v->selected = v->original->selected;
       else free_view(a->study);
       a->study = v;
+      a->show_study = true;
+      snprintf(a->focus, sizeof a->focus, "study");
       a->study_message[0] = 0;
       if (v->original) {
         app_log(a, "Comparison: %d equal pairs, %d changed values, %d changed labels, "

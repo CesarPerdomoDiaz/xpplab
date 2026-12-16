@@ -92,6 +92,13 @@ static const char *mark(CellState state) {
   }
 }
 
+static float fraction(const StudyView *v, int i) {
+  double span = v->high - v->low, value = v->cell[i].value;
+  /* Avoid overflow when both finite endpoints are large with opposite signs. */
+  if (!isfinite(span)) return (float)((.5 * value - .5 * v->low) / (.5 * v->high - .5 * v->low));
+  return span > 0 ? (float)((value - v->low) / span) : .5f;
+}
+
 static ImU32 shade(const StudyView *v, int i) {
   switch (v->cell[i].state) {
   case PAIR_SAME: return igGetColorU32_Vec4(HEX(0x235c64));
@@ -110,20 +117,30 @@ static ImU32 shade(const StudyView *v, int i) {
   case UNRUN: return igGetColorU32_Col(ImGuiCol_FrameBg, 1);
   default: break;
   }
-  double span = v->high - v->low;
-  double value = v->cell[i].value, t = 0.5;
-  if (!isfinite(span)) {
-    t = (.5 * value - .5 * v->low) / (.5 * v->high - .5 * v->low);
-  } else if (span > 0) {
-    t = (value - v->low) / span;
-  }
-  return ImPlot_SampleColormapU32((float)t, ImPlotColormap_Viridis);
+  return ImPlot_SampleColormapU32(fraction(v, i), ImPlotColormap_Viridis);
+}
+
+/* Ctrl+arrows work inside this window even when the map has subpixel
+   cells. Do not steal keys from text entry or an active slider. */
+static void navigate(App *a, StudyView *v) {
+  if (igGetIO_Nil()->WantTextInput || igIsAnyItemActive()) return;
+  int row = v->selected / v->width, col = v->selected % v->width;
+  if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat)) col--;
+  if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_RightArrow, ImGuiInputFlags_Repeat)) col++;
+  if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_UpArrow, ImGuiInputFlags_Repeat)) row--;
+  if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_DownArrow, ImGuiInputFlags_Repeat)) row++;
+  if (row >= 0 && col >= 0 && row < v->height && col < v->width &&
+      row * v->width + col != v->selected)
+    study_select(a, row + 1, col + 1);
 }
 
 static void map(App *a, StudyView *v) {
   float em = igGetFontSize();
   float w = fmaxf(1, igGetContentRegionAvail().x);
-  float h = fminf(15 * em, fmaxf(5 * em, w * v->height / v->width));
+  float detail = (v->basin ? 9 : v->original ? 8 : 6) * igGetTextLineHeightWithSpacing();
+  float room = igGetContentRegionAvail().y - detail - igGetFrameHeightWithSpacing();
+  float h = fmaxf(5 * em, fminf(fmaxf(10 * em, w * v->height / v->width), room));
+  navigate(a, v);
   float dx = w / v->width, dy = h / v->height;
   ImVec2_c origin = igGetCursorScreenPos();
   bool click = igInvisibleButton("##study-cells", V2(w, h), 0);
@@ -135,15 +152,19 @@ static void map(App *a, StudyView *v) {
     float gap = fminf(dx, dy) > 5 ? 1 : 0;
     ImVec2_c lo = V2(x, y), hi = V2(x + dx - gap, y + dy - gap);
     ImDrawList_AddRectFilled(draw, lo, hi, shade(v, i), 0, 0);
-    if (v->cell[i].label || *mark(v->cell[i].state)) {
-      char symbol[16];
-      if (v->cell[i].label)
+    if (v->cell[i].label || *mark(v->cell[i].state) || v->cell[i].state == MEASURED) {
+      char symbol[32];
+      ImU32 ink = white;
+      if (v->cell[i].state == MEASURED) {
+        snprintf(symbol, sizeof symbol, "%.5g", v->cell[i].value);
+        if (fraction(v, i) > .53f) ink = black;
+      } else if (v->cell[i].label)
         snprintf(symbol, sizeof symbol, "%d", v->cell[i].label);
       else
         snprintf(symbol, sizeof symbol, "%s", mark(v->cell[i].state));
       ImVec2_c size = igCalcTextSize(symbol, NULL, false, -1);
       if (size.x + 3 < dx && size.y + 2 < dy)
-        ImDrawList_AddText_Vec2(draw, V2(x + (dx-size.x)/2, y + (dy-size.y)/2), white, symbol, NULL);
+        ImDrawList_AddText_Vec2(draw, V2(x + (dx-size.x)/2, y + (dy-size.y)/2), ink, symbol, NULL);
     }
     if (v->cell[i].state == UNRESOLVED || v->cell[i].state == FAILED_TRIAL) {
       ImU32 line = v->cell[i].state == FAILED_TRIAL ? white : black;
@@ -194,35 +215,59 @@ void study_controls(App *a) {
                 "Opening the file does not run its model or change your current controls.");
     return;
   }
+  if (Button("Show study map")) app_command(a, "show study");
   if (v->original) {
     if (Button("Back to study A")) {
       study_back(a);
       return;
     }
-    if (igTreeNode_Str("Compared paths")) {
-      TextWrapped(v->original->path);
-      TextWrapped(v->path);
-      igTreePop();
-    }
-    comparison_summary(v);
   } else {
     if (Button("Compare with another study...")) ui_dialog_study(a, false, true);
     Tooltip("Use an archive with the same axes and quantity. No models are executed.");
-    TextWrapped(v->path);
-    igText("Record %.12s   %s", v->fingerprint, v->stop);
   }
-  if (v->basin) {
-    basin_summary(v);
-  } else if (!v->original) {
-    igText("%s (%s)", v->measure, v->variable);
-    igText("Transient: %.9g elapsed", v->transient);
-    igText("%d measured    %d unresolved (/)", v->counts[MEASURED], v->counts[UNRESOLVED]);
-    igText("%d failed (X)   %d unrun (blank)", v->counts[FAILED_TRIAL], v->counts[UNRUN]);
+  if (Button("Export all cells...")) ui_dialog_study(a, true, false);
+  if (igGetContentRegionAvail().x > 14 * igGetFontSize()) igSameLine(0, -1);
+  if (Button("Close study")) {
+    study_close(a);
+    return;
+  }
+  igSeparator();
+  if (igTreeNode_Str("Archive paths")) {
+    if (v->original) TextWrapped(v->original->path);
+    TextWrapped(v->path);
+    igTreePop();
+  }
+  if (v->original)
+    comparison_summary(v);
+  else {
+    igText("Record %.12s   %s", v->fingerprint, v->stop);
+    if (v->basin)
+      basin_summary(v);
+    else {
+      igText("%s (%s)", v->measure, v->variable);
+      igText("Transient: %.9g elapsed", v->transient);
+      igText("%d measured    %d unresolved (/)", v->counts[MEASURED], v->counts[UNRESOLVED]);
+      igText("%d failed (X)   %d unrun (blank)", v->counts[FAILED_TRIAL], v->counts[UNRUN]);
+    }
   }
   if (v->reason[0]) TextWrapped(v->reason);
-  igSeparator();
-  igText("Columns: %s     Rows: %s", v->x, v->y);
-  TextWrapped("Trial order, starting at top left. Select a cell or use the controls below.");
+}
+
+static void study_map(App *a, StudyView *v) {
+  if (v->original) {
+    igTextWrapped("A %.12s    B %.12s    %s", v->original->fingerprint, v->fingerprint, v->variable);
+    TextWrapped(v->original->basin ?
+                "= same    L changed sink    S changed status    ? different targets    blank no pair" :
+                "= same    V changed value    S changed status    blank no pair");
+  } else if (v->basin) {
+    igText("Equilibrium basins    %.12s    %s", v->fingerprint, v->stop);
+    TextWrapped("Number = same sink in three trials    / unresolved    X failed    ! incomplete");
+  } else {
+    igTextWrapped("%s (%s)    %.12s    %s", v->measure, v->variable, v->fingerprint, v->stop);
+    TextWrapped("/ unresolved    X failed    blank unrun");
+  }
+  igTextWrapped("%s: %d columns    %s: %d rows    Trial order from top left. Click or use Ctrl+arrows.",
+                v->x, v->width, v->y, v->height);
   map(a, v);
   if (v->counts[MEASURED]) {
     igText("Low %.7g    High %.7g", v->low, v->high);
@@ -237,15 +282,20 @@ void study_controls(App *a) {
     }
   }
   int r = v->selected / v->width + 1, c = v->selected % v->width + 1;
+  float width = igGetContentRegionAvail().x, em = igGetFontSize();
+  bool across = width > 25 * em;
+  float size = fmaxf(em * 3, (across ? width / 2 : width) - 5 * em);
+  igSetNextItemWidth(size);
   bool changed = igSliderInt("Row", &r, 1, v->height, "%d", ImGuiSliderFlags_AlwaysClamp);
+  if (across) igSameLine(width / 2, -1);
+  igSetNextItemWidth(size);
   changed |= igSliderInt("Column", &c, 1, v->width, "%d", ImGuiSliderFlags_AlwaysClamp);
   if (changed) study_select(a, r, c);
   int i = v->selected;
-  igText("%s = %.17g", v->x, v->cell[i].x);
-  igText("%s = %.17g", v->y, v->cell[i].y);
+  igTextWrapped("%s = %.17g    %s = %.17g", v->x, v->cell[i].x, v->y, v->cell[i].y);
   if (v->original) {
-    igText("A: %s", v->cell[i].stage[0]);
-    igText("B: %s", v->cell[i].stage[1]);
+    igTextWrapped("A: %s", v->cell[i].stage[0]);
+    igTextWrapped("B: %s", v->cell[i].stage[1]);
     igText("Relation: %s", study_state(v->cell[i].state));
     if (isfinite(v->cell[i].value)) igText("B minus A: %.17g", v->cell[i].value);
   } else if (v->basin)
@@ -254,8 +304,19 @@ void study_controls(App *a) {
     igText("Measured: %.17g", v->cell[i].value);
   else
     igText("Status: %s", study_state(v->cell[i].state));
-  igSeparator();
-  if (Button("Export all cells...")) ui_dialog_study(a, true, false);
-  if (igGetContentRegionAvail().x > 14 * igGetFontSize()) igSameLine(0, -1);
-  if (Button("Close study")) study_close(a);
+}
+
+void ui_study(App *a) {
+  igSetNextWindowSize(V2(38 * igGetFontSize(), 28 * igGetFontSize()), ImGuiCond_FirstUseEver);
+  if (igBegin(WIN_STUDY, &a->show_study, 0)) {
+    if (a->study_reader) TextWrapped("Checking a new archive. The current view is unchanged.");
+    if (a->study)
+      study_map(a, a->study);
+    else if (!a->study_reader) {
+      TextWrapped("Inspect a saved grid or basin without running its model.");
+      if (Button("Open study JSON...")) ui_dialog_study(a, false, false);
+      DocButton(a, "study");
+    }
+  }
+  igEnd();
 }

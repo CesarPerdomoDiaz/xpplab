@@ -23,6 +23,14 @@ the current model, its parameters and its trajectory alone. The reader
 does not run the saved model. Choose **Cancel reading** to stop the reader.
 A cancelled read or invalid file leaves the previous study available.
 
+**Study map** opens in the plot area. Each row or column has equal display
+width or height, even for descending or nonuniform coordinates. The first
+trial is at the top left. Click a cell, move the row and column sliders or
+use **Ctrl + arrow keys** with the map in focus. Read the full coordinates
+and measurement under the map. Numbers printed inside grid cells are
+rounded. Use **View > Study map** or `show study` to reopen the tab at
+the selected cell. **Close study** in the Workspace releases the archive.
+
 Choose **Compare with another study...** to hold the open study as A
 and compare a second study B without executing either model. Use **Back
 to study A** to leave the comparison. The viewer checks the fingerprint

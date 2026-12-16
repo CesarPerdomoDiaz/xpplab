@@ -14,6 +14,7 @@
 #define WIN_WORKSPACE "Workspace"
 #define WIN_EDITOR "Editor"
 #define WIN_TIME "Time Series"
+#define WIN_STUDY "Study map"
 #define WIN_PHASE "Phase Plane"
 #define WIN_AUTO "Bifurcation"
 #define WIN_CONSOLE "Command Window"
@@ -88,6 +89,7 @@ void ui_workspace(App *a);
 void ui_editor(App *a);
 void ui_time_plot(App *a);
 void ui_phase_plot(App *a);
+void ui_study(App *a);
 void ui_equilibrium_details(App *a);
 void ui_array_plot(App *a);
 void ui_auto(App *a);

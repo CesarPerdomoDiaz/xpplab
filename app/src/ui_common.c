@@ -631,6 +631,7 @@ static void default_layout(App *a, ImGuiID dock, ImVec2_c size) {
   igDockBuilderDockWindow(WIN_BROWSER, left_top);
   igDockBuilderDockWindow(WIN_WORKSPACE, left_bottom);
   igDockBuilderDockWindow(WIN_TIME, beside);
+  igDockBuilderDockWindow(WIN_STUDY, center);
   igDockBuilderDockWindow(WIN_PHASE, center);
   igDockBuilderDockWindow(WIN_AUTO, center);
   igDockBuilderDockWindow(WIN_ARRAY, center);
@@ -709,6 +710,12 @@ void ui_draw(App *a) {
   if (a->show_editor) ui_editor(a);
   ui_notes_frame(a);
   if (a->show_time) ui_time_plot(a);
+  if (a->show_study) {
+    /* Existing layout files predate the study tab. Respect a saved move. */
+    ImGuiDockNode *center = igDockBuilderGetCentralNode(dock);
+    if (center) igSetNextWindowDockID(center->ID, ImGuiCond_FirstUseEver);
+    ui_study(a);
+  }
   if (a->show_phase) ui_phase_plot(a);
   if (a->show_eq_details) ui_equilibrium_details(a);
   if (a->show_auto) ui_auto(a);
@@ -729,33 +736,22 @@ void ui_draw(App *a) {
   }
 
   if (a->focus[0]) {
-    static const struct {
+    const struct {
       const char *key, *win;
       bool *shown;
-    } map[] = {{"time", WIN_TIME, NULL},      {"phase", WIN_PHASE, NULL},
-               {"auto", WIN_AUTO, NULL},      {"editor", WIN_EDITOR, NULL},
-               {"data", WIN_DATA, NULL},      {"help", WIN_HELP, NULL},
-               {"console", WIN_CONSOLE, NULL}, {"workspace", WIN_WORKSPACE, NULL},
-               {"models", WIN_BROWSER, NULL}, {"array", WIN_ARRAY, NULL},
-               {"analysis", WIN_ANALYSIS, NULL}, {"3d", WIN_VIEW3D, NULL},
-               {"animator", WIN_ANI, NULL},   {"kinescope", WIN_KINE, NULL},
-               {"figure", WIN_FIGURE, NULL},  {"diagnostics", WIN_DIAGNOSTICS, NULL}};
-    int i;
-    for (i = 0; i < (int)(sizeof map / sizeof map[0]); i++)
+    } map[] = {
+        {"time", WIN_TIME, &a->show_time}, {"phase", WIN_PHASE, &a->show_phase},
+        {"auto", WIN_AUTO, &a->show_auto}, {"editor", WIN_EDITOR, &a->show_editor},
+        {"data", WIN_DATA, &a->show_data}, {"help", WIN_HELP, &a->show_help},
+        {"console", WIN_CONSOLE, &a->show_console}, {"workspace", WIN_WORKSPACE, &a->show_workspace},
+        {"models", WIN_BROWSER, &a->show_browser}, {"array", WIN_ARRAY, &a->show_array},
+        {"analysis", WIN_ANALYSIS, &a->show_analysis}, {"3d", WIN_VIEW3D, &a->show_view3d},
+        {"animator", WIN_ANI, &a->show_ani}, {"kinescope", WIN_KINE, &a->show_kine},
+        {"figure", WIN_FIGURE, &a->show_figure}, {"diagnostics", WIN_DIAGNOSTICS, &a->show_diagnostics},
+        {"study", WIN_STUDY, &a->show_study}};
+    for (int i = 0; i < (int)(sizeof map / sizeof map[0]); ++i)
       if (SDL_strncasecmp(a->focus, map[i].key, strlen(a->focus)) == 0) {
-        if (i == 0) a->show_time = true;
-        if (i == 1) a->show_phase = true;
-        if (i == 2) a->show_auto = true;
-        if (i == 3) a->show_editor = true;
-        if (i == 4) a->show_data = true;
-        if (i == 5) a->show_help = true;
-        if (i == 9) a->show_array = true;
-        if (i == 10) a->show_analysis = true;
-        if (i == 11) a->show_view3d = true;
-        if (i == 12) a->show_ani = true;
-        if (i == 13) a->show_kine = true;
-        if (i == 14) a->show_figure = true;
-        if (i == 15) a->show_diagnostics = true;
+        *map[i].shown = true;
         igSetWindowFocus_Str(map[i].win);
         break;
       }

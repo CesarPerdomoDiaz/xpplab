@@ -926,17 +926,17 @@ static const char *action_key(App *a, int point, const char *word) {
 /* The show_ flag of a window named as in 'show NAME'. */
 #define WINDOW_NAMES                                                              \
   "time, phase, auto, editor, data, help, console, workspace, models, array, "   \
-  "analysis, 3d, animator, diagnostics"
+  "analysis, 3d, animator, diagnostics, study"
 
 static bool *window_flag(App *a, const char *w) {
   static const char *names[] = {"time",      "phase",   "auto",   "editor",   "data",
                                 "help",      "console", "workspace", "models", "array",
-                                "analysis",  "3d",      "animator", "diagnostics"};
+                                "analysis",  "3d",      "animator", "diagnostics", "study"};
   bool *flags[] = {&a->show_time,     &a->show_phase,    &a->show_auto,
                    &a->show_editor,   &a->show_data,     &a->show_help,
                    &a->show_console,  &a->show_workspace, &a->show_browser,
                    &a->show_array,    &a->show_analysis, &a->show_view3d,
-                   &a->show_ani,       &a->show_diagnostics};
+                   &a->show_ani,      &a->show_diagnostics, &a->show_study};
   int i;
   for (i = 0; i < (int)(sizeof names / sizeof names[0]); i++)
     if (SDL_strncasecmp(w, names[i], strlen(w)) == 0) return flags[i];
@@ -2113,6 +2113,8 @@ void app_command(App *a, const char *line_in) {
       snprintf(a->focus, sizeof a->focus, "workspace");
     } else if (w && (window_flag(a, w) || !SDL_strncasecmp(w, "kinescope", strlen(w)) ||
                      !SDL_strncasecmp(w, "figure", strlen(w)))) {
+      bool *shown = window_flag(a, w);
+      if (shown) *shown = true;
       snprintf(a->focus, sizeof a->focus, "%s", w);
     } else { /* any other word did nothing, without a word */
       app_log(a, "error: no window called %s; the windows are %s", w ? w : "?",

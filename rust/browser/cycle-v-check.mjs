@@ -184,6 +184,82 @@ async function checkOrbitGuess(page,run,orbit,method) {
     return nodes.length;
 }
 
+async function checkSwitch(page, run) {
+    await page.locator("#example").selectOption("pitchfork");
+    assert.equal(await page.locator("#analysis").inputValue(), "switch-equilibrium");
+    const result = await run();
+    const [minus, plus] = result.science.arms;
+    assert.equal(result.science.family, "pitchfork_like");
+    assert.deepEqual([minus.sign, plus.sign], [-1, 1]);
+    assert.deepEqual([minus.parameter_direction, plus.parameter_direction], [1, 1]);
+    assert.match(await page.locator("#plot").getAttribute("aria-label"), /Squares.*circles/);
+    const details = page.locator("#switch-details");
+    await page.locator("#switch-summary").click();
+    assert.equal(await page.locator("#switch-rows tr").count(), 20);
+    assert.match(await page.locator("#switch-head").textContent(), /da\/ds/);
+    assert.equal(await page.locator("#download").getAttribute("download"), "equilibrium-arms.csv");
+    const csv = await page.locator("#download").evaluate(a => fetch(a.href).then(r=>r.text()));
+    const lines = csv.trim().split("\n");
+    assert.equal(lines.length, 21);
+    assert.match(lines[0], /arm_sign/);
+    assert.equal(Number(lines[10].split(",")[2]), -1);
+    assert.equal(Number(lines[11].split(",")[2]), 1);
+    const language = page.locator("#switch-language");
+    await language.selectOption("es");
+    assert.match(await page.locator("#measurement").textContent(), /horquilla/);
+    assert.match(await page.locator("#status").textContent(), /20 puntos corregidos/);
+    assert.match(await page.locator("#endpoint").textContent(), /cuadrados.*círculos/);
+    assert.match(await page.locator("#switch-rows").textContent(), /estable/);
+    assert.equal(await page.locator("#switch-details").getAttribute("lang"), "es");
+    const original = page.viewportSize();
+    for (const [width,height] of [[393,850],[1366,900]]) {
+        await page.setViewportSize({width,height});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    if (original) await page.setViewportSize(original);
+    if (process.env.AXE_MODULE) {
+        const axe=createRequire(import.meta.url)(process.env.AXE_MODULE);
+        await page.evaluate(axe.source);
+        const violations=await page.evaluate(async ()=>(await window.axe.run(document)).violations);
+        assert.deepEqual(violations.map(v=>[v.id,v.nodes.map(n=>n.target)]),[]);
+    }
+    const source = page.locator("#source"), slope = page.locator("#science-parent-slope");
+    await source.fill("par a=-.4\nx'=x*(a-x)\ninit x=-.4\ndone");
+    await slope.fill("1");
+    const moving = await run();
+    assert.equal(moving.science.family, "transcritical_like");
+    for (const arm of moving.science.arms) {
+        assert.equal(arm.parameter_direction, -arm.sign);
+        assert.ok(arm.points.every(p=>Math.abs(p.state[0])<1e-12));
+    }
+    await page.locator("#science-steps").fill("13");
+    await page.locator("#run").click();
+    await page.waitForFunction(()=>!document.querySelector("#run").disabled);
+    assert.match(await page.locator("#status").textContent(), /12 puntos/);
+    assert.equal(await page.locator("#result").isVisible(), false);
+    await page.locator("#science-steps").fill("12");
+    await slope.fill("");
+    await source.fill("par a=-.4\nx'=x*(a-x*x*x*x)\ndone");
+    const unresolved = await run(undefined,"unresolved");
+    assert.equal(unresolved.science.stage,"reduction");
+    assert.equal(await details.isVisible(), false);
+    assert.equal(await page.locator("#plot").isVisible(), false);
+    assert.equal(await page.locator("#download").isVisible(), false);
+    assert.equal(await page.locator("#experiment").isVisible(), true);
+    assert.match(await page.locator("#measurement").textContent(), /tres escalas/);
+    await language.selectOption("en");
+    assert.match(await page.locator("#measurement").textContent(), /three displacement scales/);
+    await source.fill("par a=-.4\nx'=x*(a-x*x)\ny'=(x-.125)*y\ndone");
+    const partial = await run(undefined,"partial");
+    assert.match(await page.locator("#measurement").textContent(), /unstable dimension/);
+    const lengths = partial.science.arms.map(a=>a.points.length);
+    assert.equal(lengths[0],12);
+    assert.ok(lengths[1] > 1 && lengths[1] < lengths[0]);
+    assert.equal(await page.locator("#switch-rows tr").count(), lengths[0] + lengths[1]);
+    return {family:result.science.family, moving:moving.science.family,
+        unresolved:unresolved.science.stage, partial:lengths};
+}
+
 export async function checkCycleV(page) {
     const run = async (analysis,termination="completed") => {
         if (analysis) await page.locator("#analysis").selectOption(analysis);
@@ -198,6 +274,7 @@ export async function checkCycleV(page) {
         assert.equal(report.science.termination,termination);
         return report;
     };
+    const switching=await checkSwitch(page,run);
     await page.locator("#example").selectOption("cycle");
     const restart=await checkRestarts(page, run);
     const mesh=await run("periodic-multiple");
@@ -255,7 +332,7 @@ export async function checkCycleV(page) {
     const integral=await page.locator("#experiment").evaluate(a=>fetch(a.href).then(r=>r.json()));
     assert.equal(integral.effectiveMethod,"volterra");
     assert.ok(Math.abs(integral.observations.values.at(-1)[1]-(1.0625/.9375)**8)<1e-10);
-    return {restart,boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
+    return {restart,switching,boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
         normalizationError:adjoint.science.normalization_error,locks:drift.science.locks,
         statisticRows:statistics.science.observations, studyTrials:study.science.trials.length, phaseCurves:isochrons.science.curves.length, frequencySamples:mimo.science.frequency_response.length,lambda:spectrum.science.rows.at(-1).rates};
 }

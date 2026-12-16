@@ -13,6 +13,33 @@ python -m http.server --bind 127.0.0.1 --directory browser 8765
 
 Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters, 16 columns including time and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
 
+## Switch equilibrium branches
+
+Select **Equilibrium pitchfork** and run the example. For `x′ = x(a − x²)`,
+the positive and negative departures from `x = 0` both increase `a`.
+Squares and a dashed line mark the negative arm, while filled circles
+and a solid line mark the positive arm. The chart keeps the two paths
+separate. On physical axes it also shows the sampled parent and the
+crossing. **Inspect the corrected points** gives the signed arm, state,
+parameter tangent, local stability and residual at each point. The CSV
+preserves the arm sign. The experiment JSON also contains the critical
+mode, three scales of nonlinear checks and the outcome on each arm.
+
+The browser accepts up to 12 points per arm including the corrected seed.
+Enter one derivative `dx/dp` per state if the initial equilibrium moves
+linearly with the parameter. Check the stage and reason if the switch is
+unresolved. A failure during continuation can preserve a shorter arm.
+The [analytic examples and C AUTO comparison](../qualification/equilibrium-switch.md)
+explain what the family labels mean and how to repeat the checks.
+
+**En español** selecciona **Equilibrium pitchfork** y elige **Español**
+en el selector de idioma de este análisis. Los cuadrados representan el
+lado negativo y los círculos llenos el positivo. El parámetro puede
+aumentar en ambos lados. En **Ver los puntos corregidos** consulta la
+tangente, la estabilidad y el residuo. Se admiten hasta 12 puntos por lado.
+Si el cruce queda sin resolver, descarga el JSON para consultar el detalle.
+Cambiar de idioma conserva los valores y el último resultado.
+
 ## Periodic orbits and adaptive events
 
 After a successful **Multiple shooting** or **Periodic collocation** solve

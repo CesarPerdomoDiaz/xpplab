@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { simulate } from "./engine.mjs";
+import { switchGeometry } from "./equilibrium-switch.mjs";
 
 const bytes = await readFile(process.argv[2]);
 const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -23,6 +24,30 @@ assert.throws(() => simulate(wasm, model, .01, 8001));
 assert.throws(() => simulate(wasm, "é".repeat(8193), .01, 1));
 assert.throws(() => simulate(wasm, model, NaN, 1));
 assert.equal(simulate(wasm, model, .01, 200).csv, csv);
+const switched = (scienceOptions={}, source="par a=-.4\nx'=x*(a-x*x)\ninit x=0\ndone\n") =>
+    simulate(wasm, source, .01, 1, {analysis:"switch-equilibrium",
+        scienceOptions:{"--vary":"a", "--candidate":0, ...scienceOptions}}).science;
+const pitchfork = switched({"--steps":12});
+assert.equal(pitchfork.family,"pitchfork_like");
+assert.equal(pitchfork.termination,"completed");
+assert.deepEqual(pitchfork.arms.map(a=>[a.sign,a.parameter_direction]),[[-1,1],[1,1]]);
+const armPoints = pitchfork.arms.flatMap(a=>a.points.map(p=>[p.parameter,p.state[0]]));
+const paths = switchGeometry(pitchfork, armPoints, 0, 1);
+assert.deepEqual(paths.critical,[[0,0]]);
+assert.equal(paths.parent.length,7);
+assert.equal(paths.arms.length,2);
+for (const arm of paths.arms) {
+    assert.equal(arm.samples.length,12);
+    for (const [a,x] of arm.samples) {
+        assert.ok(arm.sign*x>0);
+        assert.ok(Math.abs(a-x*x)<2e-9);
+    }
+}
+assert.deepEqual(switchGeometry(pitchfork,armPoints,0,2).parent,[]);
+assert.throws(()=>switched({"--steps":13}),/12 points per arm/);
+assert.throws(()=>switched({"--parent-slope":"1,0"}),/one finite parent slope/);
+assert.equal(switched({},"par a=-.4\nx'=x*(a-x*x*x*x)\ndone").termination,"unresolved");
+assert.deepEqual(switched({"--steps":12}),pitchfork);
 const clock = "par a=1\nx'=a*x-y-(x*x+y*y)*x\ny'=x+a*y-(x*x+y*y)*y\ninit x=1,y=0\ndone\n";
 const branch = (scienceOptions, source=clock) =>
     simulate(wasm, source, .01, 1, { analysis:"mesh-branch", scienceOptions }).science;

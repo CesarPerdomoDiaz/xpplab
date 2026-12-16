@@ -1,3 +1,6 @@
+import {switchFields, describeSwitch, resetSwitch, showSwitch, switchStatus, switchReady,
+        switchGeometry, drawSwitch, switchProblem, switchComputing} from "./equilibrium-switch.mjs";
+
 const byId = id => document.getElementById(id);
 const examples = {
     logistic: byId("source").value,
@@ -5,11 +8,13 @@ const examples = {
         "par damp=0.2\nforce(q,p)=-q-damp*p\nx'=v\nv'=force(x,v)\naux energy=(x^2+v^2)/2\ninit x=1,v=0\ndone",
     cycle: "par mu=1\nx'=mu*x-y-(x*x+y*y)*x\ny'=x+mu*y-(x*x+y*y)*y\ninit x=1,y=0\ndone",
     fold: "par mu=1\nx'=mu-x*x\ny'=x-y\nz'=y-z\ninit x=1,y=1,z=1\ndone",
+    pitchfork: "par a=-.4\nx'=x*(a-x*x)\ninit x=0\ndone\n",
     reset: "x'=1\nglobal 1 x-1 {x=0}\ninit x=0\ndone",
     map: "par r=3.2\nx(t+1)=r*x*(1-x)\ninit x=0.2\n@ meth=discrete, dt=1, total=40\ndone",
 };
 let active = null, rows = [], columns = [], urls = [];
 let plottedStability = null;
+let plottedSwitch = null;
 
 function finish(message) {
     if (active) {
@@ -29,6 +34,8 @@ function clearResult() {
     byId("planar-details").open = false;
     byId("planar-rows").replaceChildren();
     plottedStability = null;
+    plottedSwitch = null;
+    resetSwitch();
     rows = [];
     columns = [];
     for (const url of urls) URL.revokeObjectURL(url);
@@ -58,7 +65,9 @@ function draw() {
     canvas.height = Math.round(h * ratio);
     const ctx = canvas.getContext("2d");
     ctx.scale(ratio, ratio);
-    const extent = index => [Math.min(...points.map(p => p[index])), Math.max(...points.map(p => p[index]))];
+    const geometry = plottedSwitch ? switchGeometry(plottedSwitch, points, j, i) : null;
+    const samples = geometry?.extent ?? points;
+    const extent = index => [Math.min(...samples.map(p => p[index])), Math.max(...samples.map(p => p[index]))];
     const [xmin, xmax] = extent(0), [ymin, ymax] = extent(1);
     const left = 65, right = w - 15, top = 16, bottom = h - 38;
     function fraction(v, lo, hi) {
@@ -101,6 +110,12 @@ function draw() {
     }
     ctx.strokeStyle = "#086f63";
     ctx.lineWidth = 1.6;
+    if (geometry) {
+        const caption = drawSwitch(ctx, px, py, geometry);
+        byId("endpoint").textContent = caption;
+        canvas.setAttribute("aria-label", columns[i] + " / " + columns[j] + ". " + caption);
+        return;
+    }
     ctx.beginPath();
     points.forEach(([x, y], k) => k ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y)));
     ctx.stroke();
@@ -158,7 +173,7 @@ function compare(left, right, rounded = false) {
 const form = document.querySelector("form");
 form.addEventListener("input", () => {
     clearResult();
-    finish("Ready.");
+    finish(byId("analysis").value==="switch-equilibrium" ? switchReady() : "Ready.");
 });
 const descriptors = {
     end:["Right endpoint","1"],
@@ -183,6 +198,7 @@ const descriptors = {
     nodes:["Seed nodes (optional)",""], knots:["Collocation time fractions (optional)",""]
 };
 const fields = {
+    "switch-equilibrium":Object.keys(switchFields),
     bvp:["end","grid","tol"],
     "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","stability-grid","nodes","knots"],
     "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect","stability-grid"],
@@ -203,6 +219,8 @@ function showAnalysis() {
     byId("shooting-controls").hidden = !shooting;
     const group=byId("scientific-controls");
     const mesh=["mesh-branch","mesh-restart"].includes(kind);
+    const switching=kind==="switch-equilibrium";
+    byId("switch-help").hidden=!switching;
     byId("restart-help").hidden=kind!=="mesh-restart";
     byId("mesh-seed-help").hidden=kind!=="mesh-branch";
     byId("restart-file").value="";
@@ -210,11 +228,11 @@ function showAnalysis() {
     group.hidden=!advanced;
     group.replaceChildren(...(fields[kind] ?? []).map(key=>{
         const label=document.createElement("label"), input=document.createElement("input");
-        label.textContent=descriptors[key][0];
+        label.textContent=switching ? switchFields[key][0] : descriptors[key][0];
         input.id="science-"+key;
         if(mesh && key==="steps") label.textContent="Points including the anchor";
         if(mesh && key==="grid") label.textContent="Integration grid steps";
-        input.value=(kind==="isochrons" || mesh) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
+        input.value=switching ? switchFields[key][2] : (kind==="isochrons" || mesh) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
         if(key==="checkpoint") {
             label.className="checkpoint";
             input.required=true;
@@ -227,16 +245,27 @@ function showAnalysis() {
             input.spellcheck=false;
             input.autocomplete="off";
             if (mesh) input.setAttribute("aria-describedby","mesh-seed-help");
-        } else input.maxLength=key==="odd"||key==="times" ? 3500 : 256;
+        } else if (!switching) input.maxLength=key==="odd"||key==="times" ? 3500 : 256;
         label.append(input);
         return label;
     }));
+    if (switching) describeSwitch();
+    else group.removeAttribute("lang");
     byId("method").disabled = shooting || advanced;
     byId("dt").disabled = byId("steps").disabled = kind === "periodic" || advanced;
     byId("dt-label").textContent = branch ? "Arclength step" : "Time step";
     byId("steps-label").textContent = branch ? "Branch points" : "Number of steps";
 }
 byId("analysis").onchange = showAnalysis;
+byId("switch-language").oninput = event => event.stopPropagation();
+byId("switch-language").onchange = () => {
+    describeSwitch();
+    if (plottedSwitch) {
+        byId("measurement").textContent = showSwitch(plottedSwitch);
+        byId("status").textContent = switchStatus(plottedSwitch);
+        draw();
+    } else if (!active) byId("status").textContent = switchReady();
+};
 byId("restart-file").onchange = async event => {
     const picker=event.target, file=picker.files[0], field=byId("science-checkpoint");
     if (!field || !file) return;
@@ -395,14 +424,16 @@ byId("example").onchange = () => {
     byId("parameters").value = "";
     byId("event-mode").value = "";
     if (choice==="fold") {byId("analysis").value="branch";byId("dt").value="-0.05";byId("steps").value="40";}
+    else if (choice==="pitchfork") byId("analysis").value="switch-equilibrium";
     else if (choice==="cycle") {byId("analysis").value="periodic";byId("dt").value=".05";byId("steps").value="12";byId("vary").value="mu";}
-    else if (["branch","periodic","periodic-branch"].includes(byId("analysis").value)) byId("analysis").value="trajectory";
+    else if (["branch","periodic","periodic-branch","switch-equilibrium"].includes(byId("analysis").value)) byId("analysis").value="trajectory";
     showAnalysis();
 };
 form.addEventListener("submit", async e => {
     e.preventDefault();
     if (active) return;
     clearResult();
+    if (byId("analysis").value==="switch-equilibrium") describeSwitch();
     const input = {
         source: byId("source").value,
         dt: byId("dt").disabled ? 1 : byId("dt").valueAsNumber,
@@ -426,7 +457,7 @@ form.addEventListener("submit", async e => {
     active = session;
     byId("run").disabled = true;
     byId("cancel").disabled = false;
-    byId("status").textContent = "Computing…";
+    byId("status").textContent = input.analysis==="switch-equilibrium" ? switchComputing() : "Computing…";
     try {
         const files = Array.from(byId("resources").files);
         if (files.length>8 || files.some(f=>f.size>16384)) throw Error("Select up to eight local files, each at most 16 KiB.");
@@ -446,7 +477,11 @@ form.addEventListener("submit", async e => {
             if (native.science) {
                 observations=native.table;
                 measurement=native.summary;
-                if (input.analysis==="mesh-branch") {
+                if (input.analysis==="switch-equilibrium") {
+                    plottedSwitch=native.science;
+                    measurement=showSwitch(plottedSwitch);
+                    observations={...native.table,names:[plottedSwitch.parameter,...native.table.names.slice(1)]};
+                } else if (input.analysis==="mesh-branch") {
                     measurement+=". "+meshSummary(native.science);
                     observations=planarTable(native.science,observations);
                 } else if (["periodic-multiple","periodic-collocation"].includes(input.analysis)) {
@@ -515,7 +550,7 @@ form.addEventListener("submit", async e => {
             rows = observations.values;
             columns = observations.names;
             if (!rows.length && !native.science) throw Error("No observations were stored for these settings.");
-            if (!rows.length) byId("endpoint").textContent="No numerical rows for these settings.";
+            if (!rows.length && !plottedSwitch) byId("endpoint").textContent="No numerical rows for these settings.";
             byId("trajectory").textContent = "Trajectory";
             byId("state").replaceChildren(...columns.slice(1).map((n, i) => new Option(n, String(i + 1))));
             byId("axis").replaceChildren(...columns.map((n, i) => new Option(n, String(i))));
@@ -533,7 +568,8 @@ form.addEventListener("submit", async e => {
             if (native.branch) byId("trajectory").textContent="Equilibrium branch";
             download("download",native.csv ?? [columns,...rows].map(r=>r.join(",")).join("\n")+"\n","text/csv");
         }
-        for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium || (id!=="download" && !!native.science && !rows.length);
+        for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium ||
+            ((id!=="download" || !!plottedSwitch) && !!native.science && !rows.length);
         byId("measurement").textContent = measurement;
         download(
             "experiment",
@@ -558,6 +594,7 @@ form.addEventListener("submit", async e => {
         byId("result").hidden = false;
         if (observations) draw();
         finish(
+            plottedSwitch ? switchStatus(plottedSwitch) :
             native.science ? rows.length+" numerical rows · "+native.science.termination+"." :
             native.periodic ? rows.length + (native.periodic.analysis==="periodic_orbit" ? " orbit samples." : " periodic solutions.") :
             native.branch ? rows.length + " equilibrium points." : observations ? rows.length + " samples · " + native.rhsEvaluations + " equation evaluations." :
@@ -565,7 +602,10 @@ form.addEventListener("submit", async e => {
     } catch (error) {
         if (active === session) {
             clearResult();
-            finish(error.message);
+            if (input.analysis==="switch-equilibrium") {
+                describeSwitch();
+                finish(switchProblem(error.message));
+            } else finish(error.message);
         }
     }
 });

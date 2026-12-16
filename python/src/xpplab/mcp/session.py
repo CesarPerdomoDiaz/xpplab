@@ -1648,6 +1648,7 @@ class Session:
         methods = {"bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction", "phase_drift",
                    "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
                    "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                   "switch_equilibrium", "extend_equilibrium_switch",
                    "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
                    "periodic_mesh_branch", "periodic_session", "resume_periodic_session"}
         if operation not in methods:

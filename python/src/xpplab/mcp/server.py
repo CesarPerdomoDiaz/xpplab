@@ -515,10 +515,12 @@ def create_server(session: Optional[Session] = None):
             operation: Annotated[Literal["bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction",
                 "phase_drift", "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
                 "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                "switch_equilibrium", "extend_equilibrium_switch",
                 "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
                 "periodic_mesh_branch", "periodic_session", "resume_periodic_session"], Field(description="Numerical operation to run on the persistent Rust model.")],
             options: Annotated[Optional[Dict[str, Any]], Field(description=(
                 "Named Python method arguments. For example {duration:10,interval:1} for lyapunov_spectrum, "
+                "{parameter:'a',candidate:0,points:8} for switch_equilibrium, "
                 "{period:6.28,segments:4} for periodic_multiple, or {inputs:['u'],outputs:['x'],omega:[0,1]} for mimo_response."))] = None,
             values: Values = None, parameter_set: ParameterSet = None) -> str:
         """Compute a scientific result, save its JSON, and return a reproducible Python call."""

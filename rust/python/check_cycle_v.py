@@ -58,6 +58,35 @@ def reports(model):
     return results
 
 
+async def check_equilibrium_switch(temp):
+    path = Path(temp, "switch.ode")
+    path.write_text("par a=-.4\nx'=x*(a-x*x)\ninit x=0\ndone\n", encoding="utf-8")
+    server = create_server(Session(workdir=temp))
+
+    async def invoke(operation, **options):
+        request = dict(model=str(path), operation=operation, options=options)
+        response = await server.call_tool("scientific_report", request)
+        content = response[0] if isinstance(response, tuple) else response
+        blocks = content if isinstance(content, list) else content.content
+        saved = json.loads(blocks[0].text)
+        namespace = {}
+        exec(saved["python"], namespace)
+        try:
+            assert namespace["report"] == saved["report"] == json.loads(Path(saved["file"]).read_text())
+        finally:
+            namespace["m"].close()
+        return saved["report"]
+
+    prefix = await invoke("switch_equilibrium", parameter="a", candidate=0, points=3)
+    assert prefix["family"] == "pitchfork_like"
+    whole = await invoke("extend_equilibrium_switch", report=prefix, additional_points=3)
+    assert whole["termination"] == "completed" and whole["points_per_arm"] == 6
+    assert [arm["sign"] for arm in whole["arms"]] == [-1, 1]
+    assert [arm["parameter_direction"] for arm in whole["arms"]] == [1, 1]
+    with xs.load(path, backend="rust", transport="cli") as model:
+        assert model.switch_equilibrium("a", 0, points=6) == dict(whole, transport="cli")
+
+
 async def check_mesh_restart(invoke):
     knots = [t/16+.03*math.sin(math.tau*t/16) for t in range(17)]
     nodes = [[math.cos(math.tau*t), math.sin(math.tau*t)] for t in knots[:-1]]
@@ -86,6 +115,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp, "cycle.ode")
         path.write_text(CYCLE, encoding="utf-8")
+        asyncio.run(check_equilibrium_switch(temp))
         with xs.load(path, backend="rust") as native, xs.load(path, backend="rust", transport="cli") as cli:
             assert reports(native) == reports(cli)
         with xs.load(path, backend="rust", evaluator="register") as registers:

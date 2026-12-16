@@ -1,6 +1,7 @@
 //! Bounded small-system analysis in the model's physical coordinates.
 //! The caller supplies the evaluation time for vector fields and Jacobians.
 use crate::{Error, Experiment};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod branch;
 pub mod bvp;
@@ -15,22 +16,34 @@ mod tangent;
 
 // Cap work across the whole operation, including Jacobian perturbations,
 // Newton line searches and every point of a continuation.
-struct RhsBudget {
+struct RhsBudget<'a> {
     calls: u64,
+    cancel: Option<&'a AtomicBool>,
+    exhausted: bool,
 }
 
-impl RhsBudget {
+impl RhsBudget<'_> {
     fn new(exp: &Experiment) -> Self {
         Self {
             calls: crate::simulation::MAX_INSTRUCTIONS
                 / exp.model().instructions_per_rhs.max(1) as u64,
+            cancel: None,
+            exhausted: false,
         }
     }
+    fn charge(&mut self, calls: u64) -> Result<(), Error> {
+        if self.cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            return Err(Error::new("analysis cancelled"));
+        }
+        if self.exhausted || self.calls < calls {
+            self.exhausted = true;
+            return Err(Error::new("analysis RHS work budget exceeded"));
+        }
+        self.calls -= calls;
+        Ok(())
+    }
     fn eval(&mut self, exp: &Experiment, time: f64, state: &[f64]) -> Result<Vec<f64>, Error> {
-        self.calls = self
-            .calls
-            .checked_sub(1)
-            .ok_or_else(|| Error::new("analysis RHS work budget exceeded"))?;
+        self.charge(1)?;
         exp.rhs(time, state)
     }
 }
@@ -226,7 +239,7 @@ fn equilibrium_jacobian(
     exp: &Experiment,
     time: f64,
     state: &[f64],
-    budget: &mut RhsBudget,
+    budget: &mut RhsBudget<'_>,
 ) -> Result<Vec<Vec<f64>>, Error> {
     let n = state.len();
     let center = budget.eval(exp, time, state)?;
@@ -287,7 +300,7 @@ fn equilibrium_with_budget(
     exp: &Experiment,
     seed: &[f64],
     tol: f64,
-    budget: &mut RhsBudget,
+    budget: &mut RhsBudget<'_>,
 ) -> Result<Equilibrium, Error> {
     if !(1..=8).contains(&seed.len()) || seed.len() != exp.initial_values().len() {
         return Err(Error::new("equilibrium supports one to eight states"));

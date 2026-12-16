@@ -7,6 +7,7 @@ mod amplitude;
 mod boundary;
 mod doubling;
 mod dynamics;
+mod equilibrium_switch;
 mod linear;
 mod mesh_branch;
 mod session;
@@ -121,6 +122,16 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--redistributions",
         ],
         "bvp" => &["--t0", "--end", "--grid", "--tol", "--iterations"],
+        "switch-equilibrium" => &[
+            "--vary",
+            "--candidate",
+            "--radius",
+            "--amplitude",
+            "--parent-slope",
+            "--ds",
+            "--steps",
+            "--tol",
+        ],
         "periodic-double" => &["--vary", "--period", "--amplitude", "--grid", "--tol"],
         "periodic-restart" => &[
             "--vary",
@@ -251,7 +262,10 @@ pub fn compute(
         return dynamics::mesh(exp, hash, op, &opts, cancel);
     }
     if cancel.load(Ordering::Acquire)
-        && !matches!(op, "spectrum" | "study" | "statistics" | "convergence")
+        && !matches!(
+            op,
+            "spectrum" | "study" | "statistics" | "convergence" | "switch-equilibrium"
+        )
     {
         return Err(Error::new("scientific request cancelled"));
     }
@@ -282,6 +296,7 @@ pub fn compute(
         numbers(exp.initial_values())
     );
     let mut report = match op {
+        "switch-equilibrium" => equilibrium_switch::compute(exp, &opts, cancel)?,
         "periodic-double" => doubling::compute(exp, &opts, cancel)?,
         "phase-amplitude" | "isochrons" => {
             amplitude::compute(exp, &opts, op == "isochrons", cancel)?

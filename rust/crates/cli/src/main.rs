@@ -37,6 +37,7 @@ xpplab-rs branch MODEL --vary PARAMETER --ds DS --steps N
 xpplab-rs field MODEL --x MIN,MAX --y MIN,MAX [--cells N]
 xpplab-rs nullclines MODEL --x MIN,MAX [--y MIN,MAX] [--cells N] [--tol TOL (scalar)] [--param NAME=VALUE]
 xpplab-rs branch-report MODEL --vary NAME --ds H --steps N [--tangent X,Y,...]
+xpplab-rs switch-equilibrium MODEL --vary NAME --candidate P [--radius R --amplitude A --parent-slope DX,DX,... --ds H --steps N --tol T]
 xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--values LIST] [--r WEIGHT]
 xpplab-rs mimo MODEL --inputs P,Q --outputs X,Y [--omega W0,W1,...]
 xpplab-rs section MODEL --axis X [--level V --direction rising|falling --dt DT --total T]

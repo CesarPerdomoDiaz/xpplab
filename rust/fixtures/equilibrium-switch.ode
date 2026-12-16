@@ -1,0 +1,4 @@
+par a=-.4
+x'=x*(a-x*x)
+init x=0
+done

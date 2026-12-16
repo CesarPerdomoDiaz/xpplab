@@ -1,3 +1,4 @@
+import { bindEquilibrium } from "./equilibrium.mjs";
 import { bindNullclines } from "./nullclines.mjs";
 
 // Field samples and downloads remain in model order. Only the displayed
@@ -44,6 +45,7 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
     const root = panel.querySelector("[data-field]");
     const toggle = root.querySelector("[data-field-toggle]");
     const nullclines = bindNullclines(root, { es, refresh, download });
+    const equilibrium = bindEquilibrium(root, { es, refresh, download, useStart });
     const inspector = root.querySelector("#field-inspector");
     const error = root.querySelector("[data-field-error]");
     const useButton = root.querySelector("[data-field-use]");
@@ -107,12 +109,15 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
         canvas.classList.toggle("field-active", !inspector.hidden);
         if (inspector.hidden) {
             canvas.setAttribute("aria-describedby", "lab-phase");
+            // Choosing the reversed axis pair temporarily gives two equal
+            // axes. Preserve the completed check of this same model sample.
             nullclines.cancel();
+            if (!same || root.hidden || !toggle.checked) equilibrium.cancel();
             canvas.removeAttribute("tabindex");
             return;
         }
         const curves = nullclines.prepare(result);
-        canvas.setAttribute("aria-describedby", curves ? "lab-phase field-guide nullcline-readout" : "lab-phase field-guide");
+        const description = curves ? "lab-phase field-guide nullcline-readout" : "lab-phase field-guide";
         for (const note of root.querySelectorAll("[data-field-arrow-help], [data-field-scale]"))
             note.hidden = Boolean(curves?.isolate);
         canvas.tabIndex = 0;
@@ -122,6 +127,8 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
         const n = coordinates.length, last = n - 1;
         const [x, y] = [result.names[horizontal], result.names[vertical]];
         const state = selected.map(i => coordinates[i]);
+        const candidate = equilibrium.prepare(result, state);
+        canvas.setAttribute("aria-describedby", candidate ? description + " equilibrium-summary" : description);
         const vector = vectors[n * selected[1] + selected[0]];
         const point = [state[left], state[bottom]];
         const u = vector[left], v = vector[bottom];
@@ -170,6 +177,7 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
                 curves?.draw(ctx, px, py, left);
             },
             foreground(ctx, px, py, dark) {
+                candidate?.draw(ctx, px, py, left, dark);
                 const [cx, cy] = [px(point[0]), py(point[1])];
                 ctx.save();
                 ctx.beginPath();
@@ -184,5 +192,9 @@ export function bindPhaseField(panel, { es, refresh, download, useStart }) {
             },
         };
     }
-    return { prepare, cancel: nullclines.cancel };
+    function cancel() {
+        nullclines.cancel();
+        equilibrium.cancel();
+    }
+    return { prepare, cancel };
 }

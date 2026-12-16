@@ -4,12 +4,22 @@ import { auditNullclineMesh, isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STAT
     MODELS, samplePhaseField, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
-    let diagnostics = null, operation = "load";
+    let diagnostics = null, operation = "load", engineSha256 = null;
     try {
         const source = sourceFor(data);
         if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw problem("size", "The model is too large.",
             "El modelo es demasiado grande.");
-        const wasm = await makeEngine({ print: () => {}, printErr: () => {} });
+        const config = { print: () => {}, printErr: () => {} };
+        if (data.equilibrium && self.crypto?.subtle) {
+            // Hash the very bytes the engine will execute, without a second fetch.
+            const response = await fetch(new URL("./lab_engine.wasm", import.meta.url));
+            if (!response.ok) throw problem("engine_load", "Could not load the simulation engine.",
+                "No se pudo cargar el motor de simulación.");
+            config.wasmBinary = await response.arrayBuffer();
+            const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", config.wasmBinary));
+            engineSha256 = Array.from(digest, n => n.toString(16).padStart(2, "0")).join("");
+        }
+        const wasm = await makeEngine(config);
         wasm.FS.writeFile("/model.ode", source);
         function checked(value, context = "") {
             if (value < 0) {
@@ -31,6 +41,14 @@ self.onmessage = async ({ data }) => {
         const values = data.model === "custom" ? readValues(wasm, checked, states, list(1)) : null;
         if (data.inspect) {
             self.postMessage({ values });
+            return;
+        }
+        if (data.equilibrium) {
+            operation = "equilibrium";
+            // Only reviewed autonomous planar presets have phase bounds.
+            if (!MODELS[data.model]?.phaseBounds || states.length !== 2 || data.nullclines)
+                throw Error("The equilibrium request needs a reviewed planar preset.");
+            self.postMessage({ equilibrium: equilibrium(wasm, checked, data.equilibrium), engineSha256 });
             return;
         }
         if (data.nullclines) {
@@ -100,9 +118,39 @@ self.onmessage = async ({ data }) => {
             wasm._free(dest);
         }
     } catch (error) {
-        self.postMessage({ ...failure(error), diagnostics });
+        self.postMessage({ ...failure(error), diagnostics, ...(data.equilibrium ? { engineSha256 } : {}) });
     }
 };
+
+// One requested Newton solve and its independent native verification. Protect
+// against incomplete writes and keep missing measurements distinct from zero.
+function equilibrium(wasm, checked, guess) {
+    if (!Array.isArray(guess) || guess.length !== 2 || !guess.every(Number.isFinite))
+        throw Error("Expected two finite starting coordinates.");
+    const size = 22, dest = wasm._malloc(size * 8);
+    if (!dest) throw Error("No memory for an equilibrium check.");
+    try {
+        const first = dest / 8;
+        wasm.HEAPF64.fill(NaN, first, first + size);
+        wasm.HEAPF64.set(guess, first);
+        const re = dest + 16, im = re + 16, checkedRe = im + 16, checkedIm = checkedRe + 16;
+        const evidence = checkedIm + 16;
+        if (checked(wasm._xppe_equilibrium(dest, re, im)) !== 0 ||
+            !wasm.HEAPF64.subarray(first, first + 6).every(Number.isFinite))
+            throw Error("Invalid Newton candidate or spectrum.");
+        if (checked(wasm._xppe_equilibrium_check(dest, re, im, checkedRe, checkedIm, evidence, 12)) !== 0)
+            throw Error("The equilibrium check failed.");
+        const read = (address, count = 2) => Array.from(
+            wasm.HEAPF64.subarray(address / 8, address / 8 + count),
+            value => Number.isFinite(value) ? value : null);
+        return {
+            apiVersion: wasm._xppe_api_version(), state: read(dest),
+            native: { real: read(re), imag: read(im) },
+            checked: { real: read(checkedRe), imag: read(checkedIm) },
+            evidence: read(evidence, 12),
+        };
+    } finally { wasm._free(dest); }
+}
 
 // At most one native segment per cell on these odd meshes. Even 95² stays
 // below XPPAUT's 10,000-segment cap. The extra slot detects any overflow.

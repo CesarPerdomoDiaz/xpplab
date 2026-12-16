@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkEquilibrium } from "./check_equilibrium.mjs";
 import { checkNullclines } from "./check_nullclines.mjs";
 import { checkPhaseField } from "./check_phase_field.mjs";
 import { checkSimulationReplay } from "./check_simulation_replay.mjs";
@@ -57,7 +58,8 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        for (const [kind, test] of [["field", checkPhaseField], ["nullclines", checkNullclines]]) {
+        const checks = [["field", checkPhaseField], ["nullclines", checkNullclines], ["equilibrium", checkEquilibrium]];
+        for (const [kind, test] of checks) {
             if (scope && scope !== kind) continue;
             const analysis = await browser.newContext({ viewport, acceptDownloads: true });
             analysis.setDefaultTimeout(12000);
@@ -65,7 +67,7 @@ for (const [name, engine, options, viewport] of [
                 await test(analysis, url, artifacts, name, downloadText, setPalette, axe);
             } finally { await analysis.close(); }
         }
-        if (scope === "field" || scope === "nullclines") continue;
+        if (checks.some(([kind]) => kind === scope)) continue;
         // The paired cobweb lesson compares downloads in two tabs.
         // Give both tabs the same viewport and download settings.
         const context = await browser.newContext({ viewport, acceptDownloads: true });

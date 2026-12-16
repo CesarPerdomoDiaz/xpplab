@@ -209,6 +209,105 @@ zero vertices at domain corners. `compare_map_exports.py` reopens eight
 models per browser and checks 2,800 segments in native order, followed
 by 8,400 signed evaluations of `xppe_rhs` per browser.
 
+## Checking a selected equilibrium
+
+**Check equilibrium** is available only in the reviewed two-state,
+autonomous presets. A fresh worker loads the exact ODE of the completed
+run and passes the selected grid point in model order to `xppe_equilibrium`.
+No root is inferred from a near-zero arrow or a nullcline crossing.
+Newton can fail, or it can leave the plotted region and converge to a
+different root. **Refine once** starts one more native solve at the
+returned candidate. The browser allows at most three solves per check.
+Each requires an explicit action.
+
+The browser requests exactly twelve evidence fields per solve. It
+does not request the extended native buffer for an optional automatic
+verification step. Residual or correction flags stay attached to the
+original candidate. A user-requested refinement has its own candidate,
+diagnostics and spectrum in the history.
+
+For each successful solve, `xppe_equilibrium_check` (API 33) independently
+checks the residual, conditioning, estimated correction and spectrum.
+With $S_{ii}=\max(1,|x_i|)$ the flow check examines $S^{-1}f$ and
+$S^{-1}JS$, where $J$ is the Jacobian of the vector field. A small
+residual can be misleading if the Jacobian is nearly singular. The
+condition estimate and the magnitude of the next scaled correction
+help expose this case.
+
+The native check compares the Newton eigenvalues with the independently
+linearized system. It also repeats the calculation at two central
+difference steps. The neutral band accounts for these discrepancies and
+a roundoff floor. The band is an empirical warning threshold.
+The browser uses stable and unstable counts only
+when the check supplies both counts and the spectra are consistent with
+them. A repeated pair can leave the spectral type unresolved even when
+both real parts are safely negative. Any other flag
+withholds a stability verdict. Missing values appear as unmeasured
+and as `null` in JSON.
+
+The evidence file (`xpplab.browser-equilibrium`, version 1) records
+the preset, ODE text, state order, selected sample, native API version,
+the twelve-field verification mode, the limit on manual refinements,
+each guess and candidate, both spectra, the twelve named check fields,
+the displacement from the sample and the shift from the first candidate.
+In a secure context, the worker hashes the WebAssembly bytes it executes
+and rejects a refinement if the engine has changed. Without Web Crypto
+the hash is recorded as `null`.
+A failed attempt records its diagnostic without assigning a candidate.
+Changing the sample clears the previous result. A swap of the two axes
+preserves the sample and its evidence. Only a resolved state within the
+initial-value interval can be copied to the controls.
+
+An automated test compares the exact transferred numbers with the
+downloaded initial conditions. Firefox can round a number submitted
+to a Spanish decimal-comma input. If assignment changes the value,
+the control uses Spanish decimal-point formatting and checks the value
+again. A second mismatch aborts the transfer and restores all prior
+values. Applying integration settings from a file uses the same check.
+
+### Analytic controls
+
+`check_equilibrium_contracts.mjs` tests the handling of synthetic
+status masks and missing data separately from the numerical tests.
+`check_equilibrium.mjs` exercises the following cases in both languages.
+`compare_equilibrium_exports.py` reopens the actual source from each
+download, repeats the seeded Newton calls with native XPPAUT and
+compares residuals, scaled corrections, conditioning and checked spectra
+with independent analytic derivatives.
+
+| Case | Independent control |
+|---|---|
+| Harmonic oscillator | The eigenvalues $\pm 2i$ require an unresolved stability verdict. |
+| Pendulum | The origin is a damped focus at damping 0.2. At 2 the double eigenvalue $-1$ still gives decay. The inverted state is a saddle. |
+| Newton starting point | Starting at $3\pi/8$ can converge to $4\pi$ outside the field. The attempted start at $\pi/2$ checks the failure path. |
+| Rotating hoop | The cubic zero at spin 1 can have a tiny residual and a large scaled correction. At spin 2 a start at $\pi/4$ approaches the branch $\theta=\pi/3$. |
+| Radial clock | At rate 1 the origin has eigenvalues $1\pm i$. |
+| Wilson–Cowan | Substitution of the first inverse sigmoid into the second equation gives a scalar root bracket on $[0.2,0.3]$ for drives $-0.08$, 0 and 0.08. |
+
+At zero drive and bias the population model has an exact equilibrium
+at $(1/4,1/4)$. Its eigenvalues are $\pm i\sqrt{11}/4$. The original
+forward-difference spectrum has real part about $8.54\times10^{-4}$
+there despite a zero residual. The independent check leaves stability
+unresolved. This example separates errors in locating a root from errors
+in estimating its local dynamics.
+
+In a local run on Windows, the checked real part at that point was
+$-3.33\times10^{-15}$ in native C and $+2.89\times10^{-15}$ in Chrome
+WebAssembly. Both values are inside the measured neutral band
+of about $0.00304$. The tiny sign difference makes the additional
+sign-disagreement flag platform dependent. The analytic test requires
+a neutral warning, both stable and unstable counts missing and the
+correct complex pair, allowing for floating-point roundoff.
+
+In the local Windows tests each browser produced 14 studies. The
+downloaded evidence included 21 completed Newton solves and one expected
+failure. Repeating the successful solves from the stored guesses in
+native XPPAUT gave the same coordinates within $10^{-9}$. Across both
+browsers the largest difference between a checked eigenvalue and the
+corresponding eigenvalue of the analytic Jacobian was below
+$2.20\times10^{-11}$. The comparison matches the two eigenvalues
+in either order.
+
 ## Replaying a downloadable desktop model
 
 `Apply file settings` validates the entire file before changing the

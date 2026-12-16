@@ -470,6 +470,14 @@ using **Nullcline CSV**. Check the derivative along each segment. The
 plotted lines approximate a continuous curve and their intersections
 can move with the mesh.
 
+At zero drive and bias, focus the portrait and press **Home**, then
+**Left** four times and **Down** four times to select $(1/4,1/4)$.
+Choose **Check equilibrium** and expand **Numerical evidence**. The
+original Newton spectrum can suggest a small positive real part even
+with a zero residual. The exact real part is zero. Compare it with
+the checked spectrum and the neutral band. At this parameter, the
+linearization alone cannot determine nonlinear stability.
+
 [Download the browser model](files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
 [Download the desktop model with AUTO settings](../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
 [Reproduce the figure in a notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }

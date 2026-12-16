@@ -386,6 +386,15 @@ $u=v=1/4$ para comprobar el cruce. Compara las mallas **31 × 31** y
 largo de cada segmento. Las líneas dibujadas aproximan una curva
 continua y sus intersecciones pueden cambiar al variar la malla.
 
+Con `drive` y `bias` nulos, enfoca la gráfica, pulsa **Inicio** y
+después cuatro veces **Izquierda** y cuatro veces **Abajo** para
+seleccionar $(1/4,1/4)$. Pulsa **Comprobar equilibrio** y abre
+**Evidencia numérica**. El espectro original de Newton puede indicar
+una parte real ligeramente positiva incluso con residuo nulo. La parte
+real exacta es cero. Compárala con el espectro comprobado y la banda
+de neutralidad. En este valor del parámetro, la linealización por sí
+sola no determina la estabilidad no lineal.
+
 [Descarga el modelo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
 [Descarga el modelo de escritorio con ajustes de AUTO](../../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
 [Reproduce la figura en un cuaderno](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }

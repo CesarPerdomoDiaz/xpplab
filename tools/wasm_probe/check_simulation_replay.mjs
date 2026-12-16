@@ -67,6 +67,13 @@ export async function checkSimulationReplay(page, url, name, downloadText) {
             assert.ok(await field("csv").isDisabled());
         }
 
+        // Localized number inputs must retain every supplied significant digit.
+        const total = "1.4142135623730951", dt = "0.2213663239475123";
+        await upload(`x'=0\n@ total=${total},dt=${dt},meth=rungekutta\ndone\n`);
+        await apply();
+        assert.deepEqual(await settings(), [total, dt, "rungekutta"]);
+        assert.ok((await downloadText(page, field("ode"))).includes(`total=${total},dt=${dt},`));
+
         await upload("x(t+1)=1-x\ninit x=0\n@ total=13,dt=1,meth=discrete\ndone\n");
         await apply();
         assert.equal(await field("iterations").inputValue(), "13");

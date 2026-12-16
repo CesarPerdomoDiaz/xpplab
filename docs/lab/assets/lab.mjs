@@ -23,7 +23,8 @@ const phase = bindPhaseField(panel, {
     es, refresh: render, download,
     useStart(state) {
         const inputs = Object.keys(MODELS[result.model].states).map(name => form.elements[`init_${name}`]);
-        inputs.forEach((input, i) => { input.value = state[i]; });
+        try { applySettings(inputs.map((input, i) => [input, state[i]])); }
+        catch (error) { report(panel, error, es); return; }
         discardRun();
         status.textContent = es ? "Punto inicial actualizado. Pulsa Simular para trazar la nueva trayectoria." :
             "Starting point updated. Run the model to draw the new trajectory.";
@@ -41,6 +42,27 @@ const modelNames = {
 const title = id => (es && modelNames[id]) || MODELS[id]?.title || (es ? "Modelo local" : "Local model");
 for (const id of Object.keys(MODELS)) picker.add(new Option(title(id), id));
 picker.add(new Option(es ? "Archivo .ode local o código" : "Local .ode file or source", "custom"));
+
+// Firefox can decimal-localize a numeric assignment through a 15-digit
+// string. Keep the page locale unless that changes the value. In Spanish
+// es-MX keeps the language and uses the model's decimal point.
+function applySettings(entries) {
+    const previous = entries.map(([control]) => [control, control.lang, control.value]);
+    for (const [control, value] of entries) {
+        control.value = value;
+        if (control.type !== "number" || (control.value && Number(control.value) === Number(value))) continue;
+        control.lang = es ? "es-MX" : "en";
+        control.value = value;
+        if (control.value && Number(control.value) === Number(value)) continue;
+        for (const [input, lang, old] of previous) {
+            if (lang) input.lang = lang;
+            else input.removeAttribute("lang");
+            input.value = old;
+        }
+        throw problem("precision", "The browser rounded a value. The settings were left unchanged.",
+            "El navegador redondeó un valor. Se conservaron los ajustes anteriores.");
+    }
+}
 
 function field(name, title, value, min, max) {
     const label = document.createElement("label");
@@ -316,7 +338,7 @@ function discardRun() {
 form.elements.restore.addEventListener("click", () => {
     try {
         const { settings, omittedAxes } = prepareFile(fields());
-        for (const [name, value] of Object.entries(settings)) form.elements[name].value = value;
+        applySettings(Object.entries(settings).map(([name, value]) => [form.elements[name], value]));
         discardRun();
         status.textContent = (es ?
             "Ajustes del archivo aplicados. Comprueba los controles antes de simular." :

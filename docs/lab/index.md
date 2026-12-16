@@ -56,6 +56,33 @@ A small derivative at one grid point cannot establish stability.
 **Show nullclines** adds the curves where one derivative vanishes.
 Compare two meshes in the [Wilson–Cowan exercise](../learn/neuroscience.md#where-does-each-population-stop-changing).
 
+### Check a candidate equilibrium
+
+Select a field sample and choose **Check equilibrium**. XPPAUT starts
+Newton's method at that sample. It may converge to a distant point
+or fail. The numerical evidence compares the returned eigenvalues
+with an independent calculation. Moving the sample clears the result.
+
+1. Choose **Nonlinear pendulum**, set `damping` to 0.2 and run.
+   Show the field, focus the portrait and press **Home**. Check the
+   origin. Its eigenvalues are $-0.1 \pm i\sqrt{0.99}$, so small
+   disturbances decay.
+2. Set `damping` to 2 and repeat. Both eigenvalues are $-1$. The decay
+   is clear even when roundoff prevents the numerical check from
+   resolving the eigenvalue pair.
+3. Choose **Bead on a rotating hoop**, set `spin` to 1 and `drag` to 0.8,
+   then run and show the field. Press **Home** and **Right** twice
+   to start at $(\pi/4,0)$. Check the candidate, select **Refine once** and
+   repeat the refinement. Near zero, $\sin\theta(\cos\theta-1)$ behaves like
+   $-\theta^3/2$. A tiny residual can coexist with a much larger
+   error in $\theta$. Inspect the scaled correction before deciding
+   how much confidence to place in the candidate.
+
+**Download evidence JSON** saves the model, starting sample, each
+Newton result and the checks. Each refinement starts a fresh Newton
+solve at the preceding candidate. **Use candidate** copies a resolved
+in-range state into the controls. Run again to trace a new trajectory.
+
 ## Open your own model
 
 Choose **Local .ode file or source** and open a UTF-8 `.ode` file or paste source.

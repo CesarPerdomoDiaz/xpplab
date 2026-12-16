@@ -140,3 +140,18 @@
 }
 #xpplab-browser [data-null-first] { border-left: 3px solid var(--null-first); padding-left: 0.5rem; }
 #xpplab-browser [data-null-second] { border-left: 3px solid var(--null-second); padding-left: 0.5rem; }
+#equilibrium-result {
+  margin-top: 0.6rem;
+  padding: 0.6rem;
+  background: var(--md-code-bg-color);
+  border-left: 3px solid var(--md-typeset-a-color);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#equilibrium-result p:empty { display: none; }
+#equilibrium-result details { margin: 0.4rem 0 0.6rem; }
+#equilibrium-result dt { font-weight: 600; }
+#equilibrium-result [data-root-point], #equilibrium-result dd { white-space: pre-line; }
+#equilibrium-result dd { margin: 0 0 0.4rem; }
+#equilibrium-result ol { padding-left: 0.8rem; }
+#equilibrium-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }

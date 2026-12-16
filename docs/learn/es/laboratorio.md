@@ -54,6 +54,34 @@ no basta para determinar la estabilidad.
 **Mostrar nulclinas** añade las curvas donde se anula una derivada.
 Compara dos mallas en la [práctica de Wilson y Cowan](neurociencia.md#donde-deja-de-cambiar-cada-poblacion).
 
+### Comprueba un candidato a equilibrio
+
+Selecciona un punto del campo y pulsa **Comprobar equilibrio**. XPPAUT
+inicia el método de Newton en ese punto. Puede converger a un punto
+lejano o fallar. La evidencia numérica compara los autovalores obtenidos
+con un cálculo independiente. Al mover la selección se borra el resultado.
+
+1. Elige **Péndulo no lineal**, fija `damping` en 0.2 y pulsa **Simular**.
+   Muestra el campo, enfoca la gráfica y pulsa **Inicio**. Comprueba el
+   origen. Sus autovalores son $-0.1 \pm i\sqrt{0.99}$, por lo que las
+   perturbaciones pequeñas se amortiguan.
+2. Fija `damping` en 2 y repite. Ambos autovalores valen $-1$. El
+   decaimiento es claro incluso si el redondeo impide distinguir
+   numéricamente el tipo de par.
+3. Elige **Cuenta en un aro giratorio**, fija `spin` en 1 y `drag` en 0.8,
+   simula y muestra el campo. Pulsa **Inicio** y dos veces **Derecha**
+   para partir de $(\pi/4,0)$. Comprueba el candidato, pulsa
+   **Refinar una vez** y repite el refinamiento. Cerca de cero,
+   $\sin\theta(\cos\theta-1)$ se comporta como $-\theta^3/2$. Un residuo
+   diminuto puede coexistir con un error mucho mayor en $\theta$.
+   Examina la corrección escalada antes de confiar en el candidato.
+
+**Descargar evidencia JSON** guarda el modelo, la muestra de partida,
+cada resultado de Newton y las comprobaciones. Cada refinamiento inicia
+un nuevo cálculo desde el candidato anterior. **Usar candidato** copia
+el estado verificado dentro del intervalo permitido a los controles.
+Vuelve a simular para trazar una nueva trayectoria.
+
 ## Mide un periodo
 
 En el oscilador armónico, con $X(0)=1$ e $Y(0)=0$, la solución es

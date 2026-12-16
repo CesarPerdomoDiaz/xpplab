@@ -78,6 +78,28 @@
           <div class="lab-actions">
             <button type="button" class="md-button" data-field-use>{{ 'Usar como inicio' if es else 'Use as start' }}</button>
             <button type="button" class="md-button" data-field-csv>{{ 'CSV del campo' if es else 'Field CSV' }}</button>
+            <button type="button" class="md-button" data-root-check aria-controls="equilibrium-result">{{ 'Comprobar equilibrio' if es else 'Check equilibrium' }}</button>
+          </div>
+          <div id="equilibrium-result" hidden>
+            <div id="equilibrium-summary" aria-live="polite" aria-atomic="true">
+              <strong data-root-verdict></strong>
+              <p data-root-point></p>
+              <p data-root-note></p>
+            </div>
+            <details data-root-details hidden>
+              <summary>{{ 'Evidencia numérica' if es else 'Numerical evidence' }}</summary>
+              <dl data-root-evidence></dl>
+              <ol data-root-history></ol>
+            </details>
+            <details data-root-log hidden>
+              <summary>{{ 'Diagnóstico original de XPPAUT' if es else 'Original XPPAUT diagnostic' }}</summary>
+              <pre lang="en"></pre>
+            </details>
+            <div class="lab-actions">
+              <button type="button" class="md-button" data-root-refine>{{ 'Refinar una vez' if es else 'Refine once' }}</button>
+              <button type="button" class="md-button" data-root-use>{{ 'Usar candidato' if es else 'Use candidate' }}</button>
+              <button type="button" class="md-button" data-root-json>{{ 'Descargar evidencia JSON' if es else 'Download evidence JSON' }}</button>
+            </div>
           </div>
           <label><input type="checkbox" data-null-toggle aria-controls="nullcline-inspector">
             {{ 'Mostrar nulclinas' if es else 'Show nullclines' }}</label>

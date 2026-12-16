@@ -95,6 +95,30 @@ differences from the independent solution at **each mesh's own drive**.
 | 60 | 6.56e−13 | 1.81e−11 | 9.38e−7 |
 | 120 | 2.40e−13 | 2.61e−11 | 1.42e−6 |
 
+These are the initial Windows observations with four collocation points
+per interval and mesh adaptation. The identical 15-interval request in
+[the Linux investigation](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49677724295)
+missed the neutral multiplier target (1.10e−7), transverse target
+(2.33e−7) and sampled extrema target (1.54e−4). The cycle still closed
+to 1.54e−9. A good closure alone is insufficient. The AUTO routines
+`rmxups` and `rmnups` measure extrema over stored samples. Redistributing
+those samples changes how closely they approach a peak.
+
+The verifier retains these four initial attempts and names every
+failed measure. At each interval count it independently follows the
+same branch at the highest supported order (`ncol=7`) on a fixed
+phase grid (`iad=0`). The branch steps and accuracy targets stay the
+same. Require the same point count, endpoints within 1e−6 in drive,
+all high-order checks, and improvement of every missed measure.
+This table records the second Windows run.
+
+| Intervals | Period | Transverse multiplier | Larger sampled extrema error |
+| ---: | ---: | ---: | ---: |
+| 15 | 3.96e−13 | 1.14e−8 | 4.41e−5 |
+| 30 | 2.94e−13 | 2.47e−11 | 3.36e−5 |
+| 60 | 3.30e−13 | 5.41e−12 | 1.93e−6 |
+| 120 | 3.51e−13 | 7.47e−12 | 1.89e−7 |
+
 The final two period discrepancies are comparable to the independent
 integration uncertainty. Neither the sampled extrema nor the multipliers
 improve monotonically. The last time in the binary32 orbit table differs

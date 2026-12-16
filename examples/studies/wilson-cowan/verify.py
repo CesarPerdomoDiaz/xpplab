@@ -11,6 +11,7 @@ from dataclasses import asdict
 import json
 import hashlib
 import platform
+import sys
 from math import exp, log, pi, sqrt, tau
 from pathlib import Path
 
@@ -143,10 +144,13 @@ def reference_cycle(p):
                 period_residual=max(abs(closed.fun)), dop853_radau=max(abs(endpoint-other)))
 
 
-def periodic(ntst):
+def periodic(ntst, *, ncol=4, iad=None):
     with xs.load(MODEL) as model:
         model.set(drive=-.08)
-        d = model.auto.equilibria("drive", ntst=ntst, **ACCURACY)
+        mesh = {"ntst": ntst, "ncol": ncol}
+        if iad is not None:
+            mesh["iad"] = iad
+        d = model.auto.equilibria("drive", **mesh, **ACCURACY)
         branch = model.auto.continue_from(d.first("HB"), "periodic", nmax=100,
                                           parmax=.084, dsmax=.012, ds=.002)
         p = branch[-1]
@@ -158,7 +162,8 @@ def periodic(ntst):
         orbit = model.auto.orbit(p)
         initial = [p.u0["U"], p.u0["V"]]
         closed = integrate(field(p.value), p.period, initial)
-        return dict(ntst=ntst, points=len(branch), drive=p.value, stop=p.termination,
+        return dict(ntst=ntst, ncol=ncol, iad=iad, points=len(branch), drive=p.value,
+                    stop=p.termination,
                     reported_stability=p.stability_description, reference=reference,
                     period_error=abs(p.period-reference["period"]),
                     neutral_error=abs(multipliers[0]-1),
@@ -198,17 +203,51 @@ def hopf_path(nmax, ds=-.02):
         return answer
 
 
+def failed_measures(r):
+    """No missing, negative or nonfinite errors may satisfy a bound."""
+    fine = r["ntst"] >= 60
+    limits = {"period_error": 1e-9 if fine else 5e-8,
+              "transverse_error": 1e-9 if fine else 2e-7,
+              "neutral_error": 1e-8, "closure": 3e-9, "stored_period_error": 4e-7,
+              "extrema_error": 4e-6 if fine else 8e-5}
+    return [k for k, limit in limits.items() if not 0 <= r[k] < limit]
+
+
+def periodic_study(intervals):
+    """Test the original mesh, then verify every size at the highest supported order.
+
+    AUTO reports extrema over the stored samples. Adaptive mesh placement can
+    alter their error even on an already well-closed orbit. A fixed phase grid
+    allows a separate order-refinement check without changing the branch step.
+    """
+    attempts, qualified = [], []
+    for n in intervals:
+        original = periodic(n)
+        original["failed_measures"] = failed_measures(original)
+        attempts.append(original)
+        # Recompute independently, including when the original passed. Never
+        # substitute a coarser successful run for a failed high-order result.
+        checked = periodic(n, ncol=7, iad=0)
+        checked["failed_measures"] = failed_measures(checked)
+        qualified.append(checked)
+    return dict(adaptive_trials=attempts, cycles=qualified)
+
+
 def validate(record):
     """Raise for any failed gate, including when Python removes assert statements."""
     def require(ok, name, measured):
         if not ok:
             raise RuntimeError(f"{name} failed with {measured}")
 
+    require(len(record["time_and_equilibrium"]) == 2, "both equilibrium tests", record["time_and_equilibrium"])
+    require([(r["nmax"], r["ds"]) for r in record["hopf"]] ==
+            [(60, .02), (120, -.02), (160, -.02), (240, -.02)], "full Hopf sequence", record["hopf"])
     for r, kind in zip(record["time_and_equilibrium"], ("stable focus", "unstable focus")):
         require(r["stability"] == kind and (r["spectral_abscissa"] < 0) == (kind == "stable focus")
                 and r["equilibrium_error"] < 1e-10 and r["eigenvalue_error"] < 5e-7,
                 "equilibrium and analytic spectrum", r)
-        require(r["dop853_radau"] < 3e-10 and max(r["uniform_errors"][-2:]) < 4e-8
+        require(len(r["observed_orders"]) >= 2 and len(r["uniform_errors"]) >= 3
+                and r["dop853_radau"] < 3e-10 and max(r["uniform_errors"][-2:]) < 4e-8
                 and all(3.5 < order < 4.5 for order in r["observed_orders"][:2]),
                 "RK4 before the binary32 floor", r)
     limit = record["closed_form"]
@@ -228,16 +267,24 @@ def validate(record):
                     and r["double_zero"]["classification"] == "BT candidate"
                     and r["max_limit_error"] < 1e-9, "decreasing-frequency limit", r)
             previous = r["end_omega"]
-    for r in record["cycles"]:
-        fine = r["ntst"] >= 60
+    for key in ("adaptive_trials", "cycles"):
+        require([r["ntst"] for r in record[key]] == [15, 30, 60, 120],
+                "full periodic refinement sequence", key)
+    for r in record["adaptive_trials"] + record["cycles"]:
         require(r["stop"] == "parameter_max" and r["drive"] > .084
                 and r["reported_stability"] == "stable" and 0 < r["reference"]["transverse"] < .5
+                and r["reference"]["period_residual"] < 1e-10
                 and r["reference"]["dop853_radau"] < 1e-10, "independent periodic return", r)
-        require(r["period_error"] < (1e-9 if fine else 5e-8)
-                and r["transverse_error"] < (1e-9 if fine else 2e-7)
-                and r["neutral_error"] < 1e-8 and r["closure"] < 3e-9
-                and r["stored_period_error"] < 4e-7
-                and r["extrema_error"] < (4e-6 if fine else 8e-5), "periodic accuracy", r)
+        require(r["failed_measures"] == failed_measures(r), "flag every missed target", r)
+    for original, r in zip(record["adaptive_trials"], record["cycles"]):
+        require(original["ncol"] == 4 and original["iad"] is None
+                and r["ncol"] == 7 and r["iad"] == 0, "mesh settings", [original, r])
+        require(original["points"] == r["points"] and abs(original["drive"]-r["drive"]) < 1e-6,
+                "same branch prefix at increased order", [original, r])
+        require(not failed_measures(r), "periodic accuracy", r)
+        for key in original["failed_measures"]:
+            require(0 <= r[key] < original[key] and np.isfinite(original[key]),
+                    f"unresolved after order refinement ({key})", [original, r])
 
 
 def study():
@@ -247,7 +294,7 @@ def study():
                 initial_state=START, time_and_equilibrium=time_and_equilibrium(),
                 closed_form=double_zero(),
                 hopf=[hopf_path(60, .02), *(hopf_path(n) for n in (120, 160, 240))],
-                cycles=[periodic(n) for n in (15, 30, 60, 120)])
+                **periodic_study((15, 30, 60, 120)))
 
 
 if __name__ == "__main__":
@@ -255,9 +302,13 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, help="write the numerical record to this JSON file")
     args = parser.parse_args()
     record = study()
-    validate(record)
     rendered = json.dumps(record, indent=2, allow_nan=False, sort_keys=True) + "\n"
     if args.out:
         args.out.write_text(rendered, encoding="utf-8")
     else:
         print(rendered, end="")
+    for trial in record["adaptive_trials"]:
+        if trial["failed_measures"]:
+            print(f"Unresolved on the initial mesh NTST={trial['ntst']} "
+                  f"NCOL={trial['ncol']}: {trial['failed_measures']}", file=sys.stderr)
+    validate(record)

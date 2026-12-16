@@ -179,6 +179,9 @@ fn simulate(
         if operation == "mesh-branch" && value("--steps", 4.)? > 12. {
             return Err("browser mesh continuation accepts at most twelve points".into());
         }
+        if operation == "switch-equilibrium" && value("--steps", 10.)? > 12. {
+            return Err("browser equilibrium switching accepts at most 12 points per arm".into());
+        }
         if matches!(operation, "study" | "statistics" | "convergence") {
             let runs = match operation {
                 "study" => args

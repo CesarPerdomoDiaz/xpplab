@@ -100,6 +100,9 @@ find out where things are, then small ones for the diagram you keep.
 | **Mesh NTST** | `ntst` | The number of mesh intervals for one periodic orbit. It does nothing for steady states. | 15 for smooth orbits; 50 or more for spikes, relaxation oscillations and long periods. |
 | **Norm min**, **Norm max** | `normmin`, `normmax` | Stop when the norm leaves this interval. | Inspect both when a branch seems to stop early. |
 | **NCOL** | `ncol` | Collocation points in each mesh interval, from 2 through 7. | Start with 4. Compare a finer mesh before trusting a turn. |
+| **IAD** | `iad` | Adjust the distribution of mesh intervals every IAD steps. Zero keeps the starting mesh. | Compare peak values on a finer uniform mesh as well. |
+| **IADS** | `iads` | Adjust the continuation step every IADS steps. Zero disables automatic step changes. | Check the result again with a smaller step. |
+| **MXBF** | `mxbf` | Limit the number of automatic branch switches for steady states. | Use zero to follow the parent alone, then compare with a positive count. |
 | **EPSL**, **EPSU** | `epsl`, `epsu` | Positive Newton correction tolerances for the parameter and solution. | Tighten them together and compare coordinates. |
 | **EPSS** | `epss` | Positive tolerance for locating special points. | Check with a smaller `dsmax` too. A tight tolerance can still miss a turn. |
 | **ITMX**, **ITNW** | `itmx`, `itnw` | Positive limits on iterations for locating special points and correcting the solution. | Inspect convergence and the stop reason before increasing these limits. |
@@ -116,8 +119,7 @@ For the worked [double-zero estimate](auto-doublezero.md), use
 `auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500`. The app records the
 changed settings in its Python script before each continuation.
 
-Python also accepts `iad` and `iads` for adaptation, `mxbf` for branch
-switches, `iid` for diagnostics, `nwtn` for full Newton iterations and
+Python also accepts `iid` for diagnostics, `nwtn` for full Newton iterations and
 `suppbp` for suppressing branch point detection.
 
 ## Results

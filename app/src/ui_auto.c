@@ -441,6 +441,15 @@ static void controls(App *a) {
       igInputInt("NCOL", &u->num.ncol, 1, 1, 0);
       Tooltip("Collocation points per mesh interval, from 2 to 7.");
       igSetNextItemWidth(-90);
+      igInputInt("IAD", &u->num.iad, 1, 1, 0);
+      Tooltip("Adapt the orbit mesh every IAD steps. Zero retains the current mesh.");
+      igSetNextItemWidth(-90);
+      igInputInt("IADS", &u->num.iads, 1, 1, 0);
+      Tooltip("Adjust the continuation step every IADS steps. Zero disables step adjustment.");
+      igSetNextItemWidth(-90);
+      igInputInt("MXBF", &u->num.mxbf, 1, 1, 0);
+      Tooltip("Limit automatic branch switches on steady states. Zero follows only the parent.");
+      igSetNextItemWidth(-90);
       igInputDouble("EPSL", &u->num.epsl, 0, 0, "%.6g", 0);
       Tooltip("Relative tolerance for the free parameter correction.");
       igSetNextItemWidth(-90);

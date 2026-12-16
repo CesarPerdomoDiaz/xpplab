@@ -104,7 +104,7 @@ typedef struct {
 typedef struct {
   double ds, dsmin, dsmax, parmin, parmax, normmin, normmax;
   double epsl, epsu, epss;
-  int nmax, npr, ntst, itmx, itnw, ncol;
+  int nmax, npr, ntst, itmx, itnw, ncol, iad, iads, mxbf;
 } AutoNumerics;
 
 typedef struct {

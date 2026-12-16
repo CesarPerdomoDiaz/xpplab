@@ -123,6 +123,11 @@ CASES = [
         "auto set ds=.02 dsmax=.05 parmax=3 nmax=100", "auto steady b",
         "export {out}/diagram.csv auto", "new brusselator", "export {out}/cycle.csv",
         "new logistic-map", "export {out}/iterates.csv"]),
+    ("wc_periodic", "examples/classics/wilson_cowan.ode", [
+        "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=60 ncol=7 iad=0 npr=500 "
+        "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
+        "set drive=-0.08", "auto steady drive", "auto from 2 periodic", "auto orbit 4",
+        "export {out}/periodic.csv", "export {out}/curves.csv auto"]),
     ("doublezero", "examples/classics/wilson_cowan.ode", [
         "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
         "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
@@ -545,6 +550,7 @@ def auto_set_counts(script):
 # A case that runs an action through the palette must fail if the action was
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
+    "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=60", 1)],
     "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1)],
     "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),

@@ -14,6 +14,8 @@ static inline const char *xppe_auto_setting_issue(const char *key, double v, int
     return "must be an integer in the C int range";
   /* autlib1.c supplies collocation weights only for these orders. */
   if (!strcmp(key, "NCOL") && (v < 2 || v > 7)) return "must be between 2 and 7";
+  /* AUTO applies abs() to MXBF. Negative values select one direction. */
+  if (!strcmp(key, "MXBF") && v == INT_MIN) return "must have a representable magnitude";
   if (!strcmp(key, "NPR") && v < 0) return "must be zero or positive";
   if ((!strcmp(key, "NTST") || !strcmp(key, "NMAX") || !strcmp(key, "ITMX") ||
        !strcmp(key, "ITNW") || !strcmp(key, "EPSL") || !strcmp(key, "EPSU") ||

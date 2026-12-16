@@ -64,7 +64,20 @@ with tempfile.TemporaryDirectory() as t:
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
-    for bad in ("nmax=1.5", "epss=nan", "ncol=8", "ds=bad", "npr", "itnw=0", "bogus=1"):
+    orbit_commands = [
+        "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=60 ncol=7 iad=0 npr=500 "
+        "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
+        "set drive=-0.08", "auto steady drive", "auto from 2 periodic",
+        "auto orbit 4", "export periodic.csv"]
+    cycle = run([rates, *[x for c in orbit_commands for x in ("-c", c)], "--script", "cycle.py"], tmp)
+    check(cycle.returncode == 0 and "iad=0" in (tmp / "cycle.py").read_text(encoding="utf-8")
+          and (tmp / "periodic.csv").is_file(), "the uniform-mesh orbit and its settings are saved")
+    with (tmp / "periodic.csv").open(newline="") as stream:
+        samples = list(csv.DictReader(stream))
+    check(len(samples) == 421 and all(abs(float(samples[0][k]) - float(samples[-1][k])) < 2e-6
+                                      for k in ("U", "V")),
+          "60 intervals of order 7 recover a closed Wilson-Cowan orbit")
+    for bad in ("nmax=1.5", "iad=3.5", "mxbf=-2147483648", "epss=nan", "ncol=8", "ds=bad", "npr", "itnw=0", "bogus=1"):
         invalid = run([rates, "--keep-going", "-c", "auto set parmax=11 " + bad,
                        "-c", "auto steady drive", "--script", "recovered.py"], tmp)
         check(invalid.returncode == 1 and "error:" in invalid.stdout

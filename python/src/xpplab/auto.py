@@ -842,6 +842,8 @@ class Auto:
                 raise ValueError("AUTO ncol must be between 2 and 7")
             if k in positive and v <= 0:
                 raise ValueError(f"AUTO {k} must be positive")
+            if k == "mxbf" and v == -(2**31):
+                raise ValueError("AUTO mxbf must have a representable magnitude")
             if k == "npr" and v < 0:
                 raise ValueError("AUTO npr must be zero or positive")
             if k == "dsmax" and v == 0:

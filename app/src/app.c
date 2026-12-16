@@ -425,7 +425,8 @@ static const AutoField auto_fields[] = {
     REAL_FIELD(NORMMIN, normmin), REAL_FIELD(NORMMAX, normmax),
     INT_FIELD(NMAX, nmax), INT_FIELD(NPR, npr), INT_FIELD(NTST, ntst),
     REAL_FIELD(EPSL, epsl), REAL_FIELD(EPSU, epsu), REAL_FIELD(EPSS, epss),
-    INT_FIELD(ITMX, itmx), INT_FIELD(ITNW, itnw), INT_FIELD(NCOL, ncol)};
+    INT_FIELD(ITMX, itmx), INT_FIELD(ITNW, itnw), INT_FIELD(NCOL, ncol),
+    INT_FIELD(IAD, iad), INT_FIELD(IADS, iads), INT_FIELD(MXBF, mxbf)};
 #undef REAL_FIELD
 #undef INT_FIELD
 #define N_AUTO_FIELDS ((int)(sizeof auto_fields / sizeof auto_fields[0]))

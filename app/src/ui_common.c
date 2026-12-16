@@ -710,6 +710,7 @@ void ui_draw(App *a) {
   ui_notes_frame(a);
   if (a->show_time) ui_time_plot(a);
   if (a->show_phase) ui_phase_plot(a);
+  if (a->show_eq_details) ui_equilibrium_details(a);
   if (a->show_auto) ui_auto(a);
   if (a->show_console) ui_console(a);
   if (a->show_help) ui_help(a);

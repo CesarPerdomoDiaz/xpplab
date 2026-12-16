@@ -45,6 +45,15 @@ with tempfile.TemporaryDirectory() as t:
     # Reproduce the two-parameter investigation without writing beside the original.
     rates = "wilson_cowan.ode"
     shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics" / rates, tmp)
+    neutral = run([rates, "-c", "set drive=0 bias=0 u=.25 v=.25", "-c", "eq",
+                   "-c", "eq inspect", "-c", "set drive=.08", "-c", "eq inspect 1"], tmp)
+    check(neutral.returncode == 0 and "Equilibrium (unresolved)" in neutral.stdout
+          and "too close to the stability boundary" in neutral.stdout
+          and "at earlier parameter values" in neutral.stdout,
+          "neutral fixed point retains its spectrum and earlier parameter setting")
+    bad_index = run([rates, "-c", "eq inspect 1"], tmp)
+    check(bad_index.returncode != 0 and "run eq first" in bad_index.stdout + bad_index.stderr,
+          "inspection needs an existing equilibrium")
     commands = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500",
                 "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
                 "auto from 2 two bias", "auto doublezero 4"]

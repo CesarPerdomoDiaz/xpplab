@@ -83,8 +83,8 @@ static double distance(int n, const double *rr, const double *ri,
   return worst;
 }
 
-int xppe_equilibrium_check(const double *x, const double *re, const double *im,
-                           double *checked_re, double *checked_im, double *out, int len) {
+static int at_point(const double *x, const double *re, const double *im,
+                    double *checked_re, double *checked_im, double *out, int len) {
   int rc = xppe_require_model();
   if (rc != XPPE_OK) return rc;
   int n = NODE;
@@ -194,5 +194,53 @@ unavailable:
   free(a);
   if (rc != XPPE_OK && rc != XPPE_ERR_NUMERIC) return rc;
   out[XPPE_EQ_FLAGS] = flags | XPPE_EQ_NUMERIC;
+  return XPPE_OK;
+}
+
+int xppe_equilibrium_check(const double *x, const double *re, const double *im,
+                           double *checked_re, double *checked_im, double *out, int len) {
+  int rc = at_point(x, re, im, checked_re, checked_im, out, len);
+  if (rc != XPPE_OK || len < XPPE_EQ_POINT + NODE) return rc;
+
+  int n = NODE;
+  for (int j = 0; j < 5; ++j) out[XPPE_EQ_RAW_FLAGS+j] = out[j];
+  out[XPPE_EQ_DRIFT] = 0;
+  memcpy(out + XPPE_EQ_POINT, x, sizeof(double) * (size_t)n);
+  int flags = (int)out[XPPE_EQ_FLAGS];
+  /* An uncertain sign, a singular Jacobian or a failed check cannot be
+     resolved by moving the evaluation point. For an expressly requested
+     local check, only revisit regular roots whose spectrum is separated
+     from the stability boundary. A cluster can still hide the spectral
+     type. Never discard that warning on a subsequent evaluation. Bound
+     the estimated and observed displacement by a central-difference
+     scale, independent of the model's possibly loose Newton tolerance. */
+  double radius = cbrt(DBL_EPSILON);
+  const int accuracy = XPPE_EQ_RESIDUAL | XPPE_EQ_CORRECTION;
+  if (n > CHECK_MAX || !(flags & accuracy) || (flags & ~(accuracy | XPPE_EQ_CLUSTER)) ||
+      !(out[XPPE_EQ_SCALED_CORRECTION] <= radius)) return XPPE_OK;
+  double z[CHECK_MAX], work[CHECK_MAX*CHECK_MAX + 5*CHECK_MAX], drift = 0;
+  int ierr = 1;
+  memcpy(z, x, sizeof(double) * (size_t)n);
+  XPPE_GUARD_BEGIN((void)0);
+  rooter(z, 1e-12, 1e-5, radius, work, &ierr, 12, n);
+  XPPE_GUARD_END;
+  if (ierr || !finite_array(n, z)) return XPPE_OK;
+  for (int j = 0; j < n; ++j)
+    drift = fmax(drift, fabs(z[j]-x[j]) / scale(x[j]));
+  if (!(drift > 0) || drift > radius) return XPPE_OK;
+
+  /* Repeat every screen, still matching the original XPPAUT eigenvalues.
+     A second failed evaluation never replaces or upgrades the first. */
+  double trial[XPPE_EQ_EVIDENCE], rr[CHECK_MAX], ri[CHECK_MAX];
+  rc = at_point(z, re, im, rr, ri, trial, XPPE_EQ_EVIDENCE);
+  if (rc != XPPE_OK || ((int)trial[XPPE_EQ_FLAGS] & ~XPPE_EQ_CLUSTER) ||
+      trial[XPPE_EQ_SCALED_CORRECTION] >= out[XPPE_EQ_SCALED_CORRECTION] ||
+      trial[XPPE_EQ_SCALED_RESIDUAL] >= out[XPPE_EQ_SCALED_RESIDUAL]) return rc;
+  trial[XPPE_EQ_FLAGS] = (int)trial[XPPE_EQ_FLAGS] | (flags & XPPE_EQ_CLUSTER);
+  memcpy(out, trial, sizeof trial);
+  memcpy(out + XPPE_EQ_POINT, z, sizeof(double) * (size_t)n);
+  memcpy(checked_re, rr, sizeof(double) * (size_t)n);
+  memcpy(checked_im, ri, sizeof(double) * (size_t)n);
+  out[XPPE_EQ_DRIFT] = drift;
   return XPPE_OK;
 }

@@ -13,6 +13,76 @@ m = xs.load("lecar.ode")
 m.run(total=400)
 ```
 
+## Check a fixed point
+
+```python
+import xpplab as xs
+
+with xs.load(xs.example("classics/wilson_cowan.ode")) as m:
+    m.set(drive=0, bias=0, u=.25, v=.25)
+    e = m.equilibrium()
+    print(e.values, e.eigenvalues)
+    print(e.evidence.eigenvalues, e.evidence.issues)
+    assert e.stable is None and "near_neutral" in e.evidence.issues
+```
+
+For an ODE, test $f(x)=0$. For a map, test $g(x)-x=0$ and use the
+spectrum of $Dg$ for stability. The desktop, Python and MCP use the
+same [engine check](../reference/eq.md). A strict sign count on the
+original spectrum remains available as `e.unstable_count` and in
+legacy CSV files. Use `e.evidence.unstable_count` when you need a
+count that can be unavailable. Require `e.stable is True` to select
+attracting equilibria. The sign of a real part at zero can depend on
+platform rounding.
+
+**What gets checked.** Engine API 33 screens explicit deterministic
+autonomous equations with up to 32 states. The checks reject unknown
+dependencies, switches, delays, events, folding, stochastic dynamics
+and implicit constraints. A local probe cannot prove smoothness or
+exclude distant roots. Earlier engines report no evidence. Use the
+separate [delay spectrum](#delay-equilibrium-spectra) for supported
+constant delays.
+
+1. For each state set $s_i=\max(1,|x_i|)$. Divide residuals and the
+   estimated Newton correction by $s_i$. Require both infinity norms
+   at most $\sqrt{\epsilon}$ and the reciprocal infinity-norm
+   condition number of the scaled root Jacobian at least
+   $\sqrt{\epsilon}$, using binary64 machine epsilon.
+2. Compare the original spectrum with XPPAUT's eigensolver on the
+   Ridders linearization. Repeat with relative central steps $10^{-4}$
+   and $5\times10^{-5}$. Match the closest remaining eigenvalue pairs
+   and measure the largest absolute complex discrepancies.
+3. The empirical band is the largest of twice the original discrepancy,
+   four times either repeat discrepancy or the scaled derivative error,
+   and $8\sqrt{\epsilon}\max(1,\lVert S^{-1}AS\rVert_\infty)$,
+   where $S$ is diagonal with entries $s_i$ and $A$ is the checked
+   dynamics Jacobian. Require agreement in the signs of the real parts
+   or of the moduli minus one, and a checked distance to the boundary
+   larger than the band. If two eigenvalues lie within twice the band
+   of each other, withhold their type. This is a numerical diagnostic.
+   It gives no certified error bound for a nonnormal matrix.
+4. If the original spectrum clears the stability boundary and only
+   the residual or correction blocks a stability decision, consider a
+   separate XPPAUT Newton solve. Keep any warning about a cluster even
+   if its members appear separated at the new point. The original estimated correction and final displacement
+   must each be at most $\sqrt[3]{\epsilon}$ in the scaled coordinates.
+   Both residual and correction must improve. Repeat all checks at
+   the nearby point and still compare to the original spectrum. A
+   failed check leaves the original failure visible. The 12-field
+   native request tests only the supplied point.
+
+`e.values` and `e.eigenvalues` always describe the original solution.
+`e.evidence.point`, `e.evidence.drift` and the fields starting with
+`raw_` let you distinguish it from a separately checked point.
+To reproduce the check in an agent investigation, retain all starting
+guesses and the engine version. The `equilibria` tool records each
+failure and every grouped attempt, and verifies the sequence in its
+Python script. A group is a numerical convenience, not a uniqueness
+proof.
+
+For the mathematical background see [stability of equilibria](https://www.scholarpedia.org/article/Equilibrium_point)
+and [LAPACK's discussion of eigenvalue sensitivity](https://netlib.org/lapack/lug/node102.html).
+
 ## Spectra
 
 ```python

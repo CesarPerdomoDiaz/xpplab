@@ -56,6 +56,11 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("equilibrium_check", "examples/classics/wilson_cowan.ode", [
+        "set drive=0 bias=0 u=.25 v=.25", "run", "export {out}/onset.csv",
+        "eq", "eq inspect", "show phase", "then:export {out}/neutral.svg phase",
+        "then:set drive=.08", "then:eq inspect 1", "then:export {out}/earlier.svg phase",
+        "then:set drive=0", "then:eq inspect 1"]),
     ("study_compare", "examples/classics/oscillator.ode", [
         "study open {out}/two axes.json", "study compare {out}/later.json", "study cell 1 1",
         "study export {out}/comparison-cells.csv"]),
@@ -605,6 +610,14 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    if name == "equilibrium_check":
+        if "Equilibrium (unresolved)" not in text or "too close to the stability boundary" not in text:
+            problems.append("neutral onset was classified")
+        for svg, title in (("neutral.svg", "Stability unresolved"),
+                           ("earlier.svg", "Earlier parameter values or map setting")):
+            path = d / svg
+            if not path.exists() or f"<title>{title}</title>" not in path.read_text(encoding="utf-8"):
+                problems.append(f"{svg} did not distinguish {title}")
     if name == "study":
         if "Study [2,1] drive=3 X=0.125 failed" not in text:
             problems.append("the failed cell and its coordinates must be identifiable")
@@ -763,6 +776,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         r = subprocess.run([sys.executable, str(script)], cwd=d, env=env,
                            capture_output=True, text=True, timeout=timeout,
                            errors="replace")
+        if name == "equilibrium_check" and "unresolved EquilibriumEvidence(" not in r.stdout:
+            problems.append("the Python replay failed to report the unresolved spectrum")
         if r.returncode != 0:
             tail = "\n    ".join((r.stderr or "").strip().splitlines()[-6:])
             problems.append("the script failed (exit %s):\n    %s" % (r.returncode, tail))

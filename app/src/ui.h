@@ -88,6 +88,7 @@ void ui_workspace(App *a);
 void ui_editor(App *a);
 void ui_time_plot(App *a);
 void ui_phase_plot(App *a);
+void ui_equilibrium_details(App *a);
 void ui_array_plot(App *a);
 void ui_auto(App *a);
 void ui_console(App *a);

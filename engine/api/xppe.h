@@ -209,9 +209,14 @@ XPPE_API int xppe_equilibrium(double *x, double *re, double *im);
 
 /* API 33. Check an existing XPPAUT root and its raw spectrum at the
    current parameter values. x, re, im and the two separate output arrays
-   have NODE entries. No new Newton solve. The second spectrum uses the
-   Ridders linearization, checked at two central difference scales.
-   evidence needs XPPE_EQ_EVIDENCE doubles. Unavailable fields are NaN.
+   have NODE entries. The second spectrum uses the Ridders linearization,
+   checked at two central difference scales. With XPPE_EQ_EVIDENCE doubles,
+   only the supplied point is tested. With XPPE_EQ_POINT + NODE doubles
+   or more, also retain the original checks and optionally verify a nearby
+   root with XPPAUT rooter() when only the residual or correction blocks
+   the stability decision. The spectral cluster warning is retained.
+   A nonzero drift identifies a separate verified state at XPPE_EQ_POINT.
+   The original root and spectrum stay untouched. Unavailable fields are NaN.
    XPPE_OK reports completion of the check, not a stability verdict.
    Read the flags. Only XPPE_EQ_CLUSTER alone permits a stability count
    with the individual spectral types unresolved. These checks are
@@ -225,7 +230,10 @@ enum {
   XPPE_EQ_FLAGS, XPPE_EQ_RESIDUAL_INF, XPPE_EQ_SCALED_RESIDUAL,
   XPPE_EQ_SCALED_CORRECTION, XPPE_EQ_RCOND, XPPE_EQ_RAW_DIFFERENCE,
   XPPE_EQ_REPEAT_DIFFERENCE, XPPE_EQ_BAND, XPPE_EQ_MARGIN, XPPE_EQ_STABLE,
-  XPPE_EQ_UNSTABLE, XPPE_EQ_SEPARATION, XPPE_EQ_EVIDENCE
+  XPPE_EQ_UNSTABLE, XPPE_EQ_SEPARATION, XPPE_EQ_EVIDENCE,
+  XPPE_EQ_RAW_FLAGS = XPPE_EQ_EVIDENCE, XPPE_EQ_RAW_RESIDUAL,
+  XPPE_EQ_RAW_SCALED_RESIDUAL, XPPE_EQ_RAW_CORRECTION, XPPE_EQ_RAW_RCOND,
+  XPPE_EQ_DRIFT, XPPE_EQ_POINT
 };
 XPPE_API int xppe_equilibrium_check(const double *x, const double *re, const double *im,
                                     double *checked_re, double *checked_im,

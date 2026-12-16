@@ -399,6 +399,7 @@ static void svg_phase(App *a, Svg *s) {
   }
   for (i = 0; i < a->neq; i++) {
     Equilibrium *e = &a->eq[i];
+    if (!app_equilibrium_current(a, e)) continue;
     for (k = 0; k < e->nmanifolds; k++) {
       Trajectory *t = &e->manifold[k];
       int jx = col_of(t, xn), jy = col_of(t, yn);
@@ -413,6 +414,15 @@ static void svg_phase(App *a, Svg *s) {
   for (i = 0; i < a->neq; i++) {
     double x = a->eq[i].x[p->xvar], y = a->eq[i].x[p->yvar];
     if (x < s->xmin || x > s->xmax || y < s->ymin || y > s->ymax) continue;
+    bool current = app_equilibrium_current(a, &a->eq[i]);
+    if (!current || a->eq[i].unstable < 0) {
+      fprintf(s->f, "<rect x='-4.5' y='-4.5' width='9' height='9' fill='%s' "
+                    "stroke='black' stroke-width='1.5' transform='translate(%.2f %.2f) rotate(%d)'>"
+                    "<title>%s</title></rect>\n", current ? "#f0ad41" : "#b7c0cc",
+              px(s, x), py(s, y), current ? 45 : 0,
+              current ? "Stability unresolved" : "Earlier parameter values or map setting");
+      continue;
+    }
     fprintf(s->f, "<circle cx='%.2f' cy='%.2f' r='5.5' fill='%s' stroke='black' "
                   "stroke-width='1.5'/>\n",
             px(s, x), py(s, y), a->eq[i].unstable ? "white" : "black");

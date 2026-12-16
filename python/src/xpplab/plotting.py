@@ -85,8 +85,9 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
                         color="#ff7f0e" if kind == "unstable" else "#9467bd",
                         label=None if kind in labelled else f"{kind} manifold")
                 labelled.add(kind)
-            ax.plot(eq[x], eq[y], "o", ms=7,
-                    mfc="k" if eq.stable else "w", mec="k", zorder=5,
+            unknown = eq.stable is None
+            ax.plot(eq[x], eq[y], "D" if unknown else "o", ms=7,
+                    mfc="#f0ad41" if unknown else "k" if eq.stable else "w", mec="k", zorder=5,
                     label=f"equilibrium ({eq.kind})")
         except Exception:
             pass

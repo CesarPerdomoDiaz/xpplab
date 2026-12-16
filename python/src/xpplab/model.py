@@ -14,6 +14,7 @@ import numpy as np
 
 from . import _engine as E
 from .analysis import AnalysisMixin
+from ._equilibrium import EquilibriumEvidence, evidence as _equilibrium_evidence
 from .sensitivity import Sensitivity
 
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Equilibrium", "SweepError",
@@ -984,7 +985,9 @@ class Model(AnalysisMixin):
 
         Returns:
             An [`Equilibrium`][xpplab.Equilibrium]: its ``values``,
-            ``eigenvalues``, ``kind`` and ``stable``.
+            ``eigenvalues``, ``kind``, ``stable`` and, with API 33 or later,
+            [numerical evidence][xpplab.EquilibriumEvidence]. Unresolved
+            stability is None. The original eigenvalues are always kept.
 
         Raises:
             EngineError: Newton's method did not converge.
@@ -1017,11 +1020,12 @@ class Model(AnalysisMixin):
         im = (ctypes.c_double * n)()
         self._engine.call("xppe_equilibrium", x, re, im)
         values = {v: x[i] for i, v in enumerate(self.variables)}
+        evidence = _equilibrium_evidence(self._engine, x, re, im)
         if set_initial:
             self.set(**values)
         eig = np.array(re[:]) + 1j * np.array(im[:])
         discrete = self.get("METH") == "discrete"
-        return Equilibrium(values, eig, discrete)
+        return Equilibrium(values, eig, discrete, evidence)
 
     def linearize(self, at: dict | None = None, inputs=(), *,
                   step: float | None = None, tol: float | None = None):
@@ -1104,6 +1108,8 @@ class Model(AnalysisMixin):
             [`phase_plane`][xpplab.Model.phase_plane].
         """
         eq = self.equilibrium(guess)
+        if eq.stable is None:
+            return eq, []
         n = self._engine.call("xppe_manifold_count", check=False)
         branches = []
         failures = []
@@ -1372,7 +1378,7 @@ class Model(AnalysisMixin):
             self._engine.call("xppe_found_equilibrium", i, x, re, im)
             found.append(Equilibrium({v: x[j] for j, v in enumerate(self.variables)},
                                      np.array(re[:]) + 1j * np.array(im[:]),
-                                     discrete))
+                                     discrete, _equilibrium_evidence(self._engine, x, re, im)))
         return found
 
     # -- phase plane --------------------------------------------------------
@@ -2777,6 +2783,9 @@ class Equilibrium:
         eigenvalues (numpy.ndarray): the eigenvalues, complex.
         discrete (bool): the model is a map, so stability is about the unit
             circle.
+        evidence (EquilibriumEvidence | None): residual, root conditioning,
+            repeated spectra and uncertainty checks from engine API 33.
+            Older engines provide only the original spectrum.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode"))
@@ -2793,11 +2802,15 @@ class Equilibrium:
     values: dict[str, float]
     eigenvalues: np.ndarray
     discrete: bool = False
+    evidence: EquilibriumEvidence | None = None
 
     @property
     def unstable_count(self) -> int:
-        """The number of unstable eigenvalues: with a positive real part,
-        or for a map outside the unit circle.
+        """Count positive real parts or map eigenvalues outside the unit circle.
+
+        This counts the original XPPAUT spectrum for compatibility with
+        Sing pts and CSV exports. A zero count can also occur at a center.
+        Check ``stable`` for a decision that allows unresolved results.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -2813,8 +2826,14 @@ class Equilibrium:
         return int(np.sum(self.eigenvalues.real > 0))
 
     @property
-    def stable(self) -> bool:
-        """Whether no eigenvalue is unstable.
+    def stable(self) -> bool | None:
+        """Return True for stable, False for unstable and None if unresolved.
+
+        With engine API 33 the check requires a small residual and correction,
+        a well-conditioned root and a spectrum separated from the stability
+        boundary. Repeated eigenvalues may leave the type unresolved even
+        when the stability counts agree. Earlier engines use the strict signs
+        of the original spectrum.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -2824,7 +2843,13 @@ class Equilibrium:
         See also:
             [`unstable_count`][xpplab.Equilibrium.unstable_count].
         """
-        return self.unstable_count == 0
+        if self.evidence is not None:
+            count = self.evidence.unstable_count
+            return None if count is None else count == 0
+        if not len(self.eigenvalues) or not np.isfinite(self.eigenvalues).all():
+            return None
+        edge = np.abs(self.eigenvalues) - 1 if self.discrete else self.eigenvalues.real
+        return None if np.any(edge == 0) else self.unstable_count == 0
 
     @property
     def kind(self) -> str:
@@ -2840,11 +2865,19 @@ class Equilibrium:
         See also:
             [`stable`][xpplab.Equilibrium.stable].
         """
-        ev = self.eigenvalues
+        if self.stable is None:
+            return "unresolved"
         if self.discrete:
             return "stable" if self.stable else "unstable"
-        complex_pair = np.any(np.abs(ev.imag) > 1e-10)
         n_unstable = self.unstable_count
+        ev = self.eigenvalues
+        if self.evidence is not None:
+            if "clustered_spectrum" in self.evidence.issues:
+                if 0 < n_unstable < len(ev):
+                    return "saddle (type unresolved)"
+                return ("unstable" if n_unstable else "stable") + " (type unresolved)"
+            ev = np.asarray(self.evidence.eigenvalues)
+        complex_pair = np.any(np.abs(ev.imag) > 1e-10)
         if 0 < n_unstable < len(ev):
             return "saddle-focus" if complex_pair else "saddle"
         base = "focus" if complex_pair else "node"
@@ -2976,7 +3009,7 @@ class EquilibriumList(list):
         if not len(self):
             return H.block("0 equilibria")
         rows = [[i + 1] + [H.fmt(e.values[v]) for v in self.variables]
-                + ["stable" if e.stable else "unstable", e.kind]
+                + ["unresolved" if e.stable is None else "stable" if e.stable else "unstable", e.kind]
                 for i, e in enumerate(self)]
         return H.block(f"{len(self)} equilibria",
                        H.table(["#"] + self.variables + ["stability", "kind"],

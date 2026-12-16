@@ -7,6 +7,7 @@ stability.
 
 ```
 eq
+eq inspect [N]
 ```
 
 - **In the app:** the **Equilibrium** button, or XPPAUT's keys `S G`.
@@ -30,6 +31,31 @@ Which equilibrium `eq` finds depends on where it starts. A model may have
 several, and `eq` finds the one Newton's method reaches from the initial
 values, usually the nearest. To find all of them, use
 [eq all](eq-all.md).
+
+### Check the result
+
+Choose **Equilibrium checks** in the Phase Plane, or type `eq inspect`
+after a solve. Use `eq inspect 2` for the second displayed point. The
+window shows the original spectrum, the checked spectrum, residuals and
+the estimated size of another correction. The commands work in batch
+mode too. A diamond means unresolved stability. A square marks a result
+computed with earlier parameters or a different map setting.
+
+A zero residual establishes that the evaluated right-hand side vanishes.
+It cannot distinguish a center from a spiral. At the Wilson–Cowan onset,
+set `drive=0 bias=0 u=.25 v=.25`. XPPAUT's default forward difference
+gives a real part near +0.000854. The exact real part is zero. Central
+differences return a value close to rounding error. The numerical
+evidence withholds both stability counts here. For a critically damped
+oscillator the repeated eigenvalue can leave the type unresolved while
+both directions are clearly stable.
+
+The [verification procedure](../python/analysis.md#check-a-fixed-point)
+keeps the original coordinates and spectrum. It can verify a nearby
+point when only the residual or correction prevents a stability
+decision. A cluster still leaves the spectral type unresolved. Inspect the reported
+displacement and repeat with tighter solver settings before using a
+sensitive result. A finite random search can miss roots.
 
 ## Examples
 
@@ -117,7 +143,7 @@ the trajectories.
 - **Workspace > Initial values > From equilibrium** makes the last
   equilibrium found the initial values.
 - **In Python** `m.equilibrium()` returns an `Equilibrium`: `e["V"]` is a
-  value, `e.eigenvalues` the eigenvalues, `e.stable` whether it is stable,
+  value, `e.eigenvalues` the original spectrum, `e.stable` the verdict\n  (`True`, `False` or `None` if unresolved),
   `e.kind` the words above. With `set_initial=True` the equilibrium becomes
   the initial values, which is where [auto steady](auto-steady.md) starts.
   `m.manifolds()` returns the saddle's manifolds as trajectories.
@@ -205,4 +231,4 @@ small distance along the eigenvectors. The settings are XPPAUT's own:
 
 ## Version history
 
-Introduced in 0.1.0.
+Introduced in 0.1.0. API 33 adds numerical evidence and `eq inspect`.

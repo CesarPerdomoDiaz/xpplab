@@ -65,7 +65,11 @@ static int supported(const int *pc, int last, int nargs, int depth, int *budget,
    XPPAUT evaluates fixed expressions even if no state reads their values.
    Inspect those as well to avoid changing random streams during a check. */
 int xppe_static_dynamics(void) {
-  if (NODE < 1 || rhs != my_rhs || NFlags || TORUS || DelayFlag || NKernel ||
+  /* @ delay can reserve history even for a memoryless system. Look for
+     an actual history dependency in the expressions: supported() rejects
+     DELSYM, shifts, indirect lookups and unknown instructions. No history
+     initialization or integration takes place in these extra probes. */
+  if (NODE < 1 || rhs != my_rhs || NFlags || TORUS || NKernel ||
       NMarkov || NWiener || nsvar || naeqn || n_network || xpp_has_external_rhs())
     return 0;
   int budget = 65536;

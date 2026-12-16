@@ -370,10 +370,13 @@ static void draw_equilibria(App *a) {
   for (i = 0; i < a->neq; i++) {
     Equilibrium *e = &a->eq[i];
     double x = e->x[a->pp.xvar], y = e->x[a->pp.yvar];
-    draw_manifolds(a, e);
-    bool stable = e->unstable == 0;
-    ImPlotSpec_c s = SpecMarker(stable ? HEX(0x000000) : HEX(0xffffff),
-                                ImPlotMarker_Circle, 5.5f);
+    bool current = app_equilibrium_current(a, e);
+    if (current) draw_manifolds(a, e);
+    bool unresolved = e->unstable < 0;
+    ImPlotSpec_c s = SpecMarker(!current ? HEX(0xb7c0cc) : unresolved ? HEX(0xf0ad41) :
+                                e->unstable == 0 ? HEX(0x000000) : HEX(0xffffff),
+                                !current ? ImPlotMarker_Square :
+                                unresolved ? ImPlotMarker_Diamond : ImPlotMarker_Circle, 5.5f);
     s.MarkerLineColor = HEX(0x000000);
     s.LineWeight = 1.5f;
     ImPlot_PlotScatter_doublePtrdoublePtr("##eq", &x, &y, 1, s);
@@ -405,8 +408,8 @@ static void phase_options(App *a, bool inline_controls) {
     p->nc_dirty = true;
     a->echo.nc_written = false;
   }
-  Tooltip("Thicker gold: where dx/dt = 0. Plum: where dy/dt = 0. "
-          "Equilibria are where they cross (N N).");
+  Tooltip("Gold and plum mark zeros of the two derivatives (N N). "
+          "Use Equilibrium to check an apparent crossing.");
   if (inline_controls) {
     phase_same_line("Freeze...", button);
     freeze_menu(a);
@@ -515,6 +518,12 @@ void ui_phase_plot(App *a) {
     }
   } else {
     phase_options(a, true);
+  }
+  if (a->neq) {
+    phase_same_line("Equilibrium checks...", button);
+    if (Button("Equilibrium checks...")) app_equilibrium_details(a, a->selected_eq);
+    Tooltip("Filled circles are stable, open circles unstable. A diamond marks unresolved "
+            "stability. Squares come from earlier parameters or a different map setting.");
   }
   if (a->nvars == 2) {
     phase_same_line("Phase analysis...", button);

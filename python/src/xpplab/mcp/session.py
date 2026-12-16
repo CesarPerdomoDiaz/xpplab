@@ -28,7 +28,7 @@ import threading
 import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import partial, wraps
 from pathlib import Path
 
@@ -892,32 +892,48 @@ class Session:
         """Newton's method from the initial conditions and from each guess."""
         entry, notes = self._entry(model, backend=backend)
         m = entry.model
-        found, failures = [], []
+        found, failures, attempts, starts, outcomes = [], [], [], [], []
         with self._using(entry, values, parameter_set):
             for g in [None] + list(guesses or []):
                 if g is not None:
                     bad = [k for k in g if _key(k) not in map(_key, m.variables)]
                     if bad:
                         raise ToolError(f"guess names {bad[0]!r}, which is not a "
-                                        f"variable; the variables are "
-                                        f"{', '.join(m.variables)}")
-                origin = "initial conditions" if g is None else {k: _r(v) for k, v in g.items()}
+                                        f"variable. The variables are {', '.join(m.variables)}")
+                    g = {str(k): float(v) for k, v in g.items()}
+                    if not all(math.isfinite(v) for v in g.values()):
+                        raise ToolError("an equilibrium guess must be finite")
+                starts.append(g)
+                origin = "initial conditions" if g is None else g
                 try:
                     eq = m.equilibrium(g)
                 except E.EngineError as err:
-                    failures.append({"from": origin, "error": super(E.EngineError, err).__str__()})
+                    failed = {"from": origin, "error": super(E.EngineError, err).__str__(),
+                              "code": err.code}
+                    failures.append(failed)
+                    attempts.append(failed)
+                    outcomes.append(err.code)
                     continue
                 vec = np.array(list(eq.values.values()))
                 if not np.all(np.isfinite(vec)):
-                    failures.append({"from": origin, "error": "Newton's method diverged"})
+                    failed = {"from": origin, "error": "Newton's method diverged"}
+                    failures.append(failed)
+                    attempts.append(failed)
+                    outcomes.append("nonfinite")
                     continue
-                # Newton stops within NEWT_TOL, so the same equilibrium found
-                # from two guesses differs in the last digits.
-                if any(np.allclose(vec, f[0], rtol=1e-4, atol=1e-5) for f in found):
-                    continue
-                found.append((vec, eq, origin))
+                index = next((i for i, (other, previous, _) in enumerate(found)
+                              if _same_candidate(vec, eq, other, previous)), len(found))
+                attempt = {"from": origin, "index": index}
+                if index == len(found):
+                    found.append((vec, eq, origin))
+                else:
+                    # Preserve the numerical outcome of every grouped attempt.
+                    attempt["grouped"] = _equilibrium_json(eq, origin)
+                attempts.append(attempt)
+                outcomes.append(eq.kind)
         eqs = [_equilibrium_json(eq, origin) for _, eq, origin in found]
-        out = {"model": entry.name, "backend": backend, **entry.provenance, "equilibria": eqs}
+        out = {"model": entry.name, "backend": backend, **entry.provenance, "equilibria": eqs,
+               "attempts": attempts}
         if failures:
             out["failed"] = failures
         if not eqs:
@@ -925,10 +941,22 @@ class Session:
                            "the equilibrium, e.g. the final state of a simulate "
                            "run that settles, or a crossing of the nullclines "
                            "(plot_phase_plane).")
-        body = ["eq = m.equilibrium()"]
-        for g in guesses or []:
-            body.append(f"m.equilibrium({dict(g)!r})")
-        body.append("eq.values, eq.eigenvalues, eq.kind")
+        body = [
+            "import math", f"guesses = {starts!r}", f"expected = {outcomes!r}",
+            "attempts = []", "observed = []", "for guess in guesses:",
+            "    try:", "        root = m.equilibrium(guess)",
+            "    except xs.EngineError as error:", "        attempts.append(None)",
+            "        observed.append(error.code)", "    else:",
+            "        attempts.append(root)",
+            "        finite = all(math.isfinite(v) for v in root.values.values())",
+            "        observed.append(root.kind if finite else 'nonfinite')",
+            "if observed != expected:",
+            "    raise ValueError(f'Newton outcomes changed: {observed!r} instead of {expected!r}')",
+            "eq = next((e for e in attempts if e is not None), None)",
+            "for result in attempts:",
+            "    if result is not None:",
+            "        print(result.values, result.eigenvalues, result.kind, result.evidence)",
+        ]
         out["python"] = self._snippet(entry, values, parameter_set, *body)
         if notes:
             out["notes"] = notes
@@ -2575,17 +2603,44 @@ def _behaviour(sol, variables: list[str], discrete: bool) -> dict:
     return out
 
 
+def _same_candidate(vec, eq, other, previous):
+    """Group only like outcomes within the measured local correction scale."""
+    if eq.kind != previous.kind or eq.discrete != previous.discrete:
+        return False
+    if np.array_equal(vec, other):
+        return True
+    if eq.stable is None:
+        return False
+    checks = (eq.evidence, previous.evidence)
+    if all(c and c.scaled_correction is not None for c in checks):
+        vec, other = (np.asarray(c.point) for c in checks)
+        radius = 128 * np.finfo(float).eps + 4 * sum(c.scaled_correction for c in checks)
+    else:
+        radius = 1e-10
+    scale = np.maximum(1., np.maximum(np.abs(vec), np.abs(other)))
+    return bool(np.all(np.abs(vec - other) <= radius * scale))
+
+
 def _equilibrium_json(eq, origin) -> dict:
     ev = np.asarray(eq.eigenvalues)
-    order = np.argsort(-ev.real)
+    order = np.argsort(-np.abs(ev) if eq.discrete else -ev.real)
     shown = ev[order][:8]
-    out = {"values": {k: _r(v, 8) for k, v in list(eq.values.items())[:60]},
+    out = {"values": {k: float(v) for k, v in list(eq.values.items())[:60]},
            "stable": None if eq.stable is None else bool(eq.stable), "kind": eq.kind,
-           "eigenvalues": [[_r(z.real), _r(z.imag)] for z in shown],
+           "eigenvalues": [[float(z.real), float(z.imag)] for z in shown],
            "from": origin}
+    if eq.evidence is not None:
+        check = asdict(eq.evidence)
+        check["issues"] = list(eq.evidence.issues)
+        check["point"] = list(eq.evidence.point)
+        if eq.evidence.eigenvalues is not None:
+            check["eigenvalues"] = [[z.real, z.imag] for z in eq.evidence.eigenvalues]
+            check["raw_eigenvalues"] = [[float(z.real), float(z.imag)] for z in ev]
+        out["evidence"] = check
     if len(ev) > len(shown):
-        out["eigenvalues_note"] = (f"the {len(shown)} with the largest real parts "
-                                   f"of {len(ev)}; {eq.unstable_count} unstable")
+        key = "moduli" if eq.discrete else "real parts"
+        out["eigenvalues_note"] = (f"Showing the {len(shown)} largest {key} of {len(ev)}. "
+                                   f"The original spectrum has {eq.unstable_count} unstable signs.")
     if hasattr(eq, "stability"):
         out.update(stability=eq.stability, residual=eq.residual, iterations=eq.iterations,
                    jacobian=eq.jacobian.tolist())

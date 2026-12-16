@@ -260,8 +260,11 @@ def create_server(session: Optional[Session] = None):
             backend: Backend = "c",
     ) -> str:
         """Equilibria by Newton's method from the initial conditions and from
-        each guess, with the eigenvalues of the Jacobian, stability and type
-        (stable node, unstable focus, saddle, ...). Duplicates are removed."""
+        each guess. Read attempts for failed and grouped guesses, and use
+        their zero-based index into equilibria. Stability can be null.
+        With C API 33, inspect evidence for residual, correction, root
+        conditioning, the checked spectrum and possible disagreement with
+        XPPAUT. The replay checks every starting point and outcome."""
         return call("equilibria", model=model, values=values,
                     parameter_set=parameter_set, guesses=guesses, backend=backend)
 

@@ -1934,21 +1934,115 @@ static bool sweep_equilibria(App *a) {
 
 /* ---- Equilibria ---------------------------------------------------------- */
 
-static void classify(Equilibrium *e, int n, bool discrete) {
-  int i, unstable = 0, complex_pair = 0;
-  for (i = 0; i < n; i++) {
-    double mag = sqrt(e->re[i] * e->re[i] + e->im[i] * e->im[i]);
-    if (discrete ? mag > 1 : e->re[i] > 0) unstable++;
-    if (fabs(e->im[i]) > 1e-10) complex_pair = 1;
+bool app_equilibrium_current(const App *a, const Equilibrium *e) {
+  if (e->discrete != (a->meth == 0) || (a->npars && !e->parameters)) return false;
+  for (int j = 0; j < a->npars; ++j)
+    if (e->parameters[j] != a->par[j].value) return false;
+  return true;
+}
+
+static void classify(App *a, Equilibrium *e, int n, bool discrete) {
+  int unstable = 0, complex_pair = 0, cluster = 0;
+  e->discrete = discrete;
+  e->unstable = -1;
+  strcpy(e->kind, "unresolved");
+  e->checked = a->eng->api.xppe_equilibrium_check != NULL;
+  if (a->npars) {
+    e->parameters = malloc(sizeof(double) * (size_t)a->npars);
+    if (e->parameters)
+      for (int j = 0; j < a->npars; ++j) e->parameters[j] = a->par[j].value;
+  }
+  for (int i = 0; i < XPPE_EQ_POINT + 32; ++i) e->evidence[i] = NAN;
+  for (int i = 0; i < 32; ++i) e->checked_re[i] = e->checked_im[i] = NAN;
+  if (e->checked) {
+    if (n > 32) {
+      e->evidence[XPPE_EQ_FLAGS] = XPPE_EQ_UNSUPPORTED;
+      return;
+    }
+    int rc = a->eng->api.xppe_equilibrium_check(e->x, e->re, e->im,
+        e->checked_re, e->checked_im, e->evidence, XPPE_EQ_POINT + n);
+    if (rc != XPPE_OK) {
+      app_log(a, "  Stability check failed: %s", a->eng->api.xppe_error());
+      e->evidence[XPPE_EQ_FLAGS] = XPPE_EQ_NUMERIC;
+      return;
+    }
+    int flags = (int)e->evidence[XPPE_EQ_FLAGS];
+    if (flags & ~XPPE_EQ_CLUSTER) return;
+    cluster = flags & XPPE_EQ_CLUSTER;
+    unstable = (int)e->evidence[XPPE_EQ_UNSTABLE];
+    for (int i = 0; i < n; ++i)
+      if (fabs(e->checked_im[i]) > 1e-10) complex_pair = 1;
+  } else {
+    /* Earlier engines can provide the raw spectrum only. */
+    for (int i = 0; i < n; ++i) {
+      double z = discrete ? hypot(e->re[i], e->im[i])-1. : e->re[i];
+      if (!isfinite(z) || z == 0 || !isfinite(e->im[i])) return;
+      if (z > 0) ++unstable;
+      if (fabs(e->im[i]) > 1e-10) complex_pair = 1;
+    }
   }
   e->unstable = unstable;
+  const char *state = unstable ? "unstable" : "stable";
   if (discrete)
-    snprintf(e->kind, sizeof e->kind, "%s", unstable ? "unstable" : "stable");
+    snprintf(e->kind, sizeof e->kind, "%s", state);
+  else if (cluster)
+    snprintf(e->kind, sizeof e->kind, "%s (type unresolved)",
+             unstable > 0 && unstable < n ? "saddle" : state);
   else if (unstable > 0 && unstable < n)
     snprintf(e->kind, sizeof e->kind, complex_pair ? "saddle-focus" : "saddle");
   else
-    snprintf(e->kind, sizeof e->kind, "%s %s",
-             unstable ? "unstable" : "stable", complex_pair ? "focus" : "node");
+    snprintf(e->kind, sizeof e->kind, "%s %s", state, complex_pair ? "focus" : "node");
+}
+
+static void log_equilibrium_evidence(App *a, const Equilibrium *e) {
+  if (!e->checked) {
+    app_log(a, "  Raw spectrum only. Numerical checks require engine API 33.");
+    return;
+  }
+  const double *v = e->evidence;
+  int flags = (int)v[XPPE_EQ_FLAGS];
+  if (flags & XPPE_EQ_UNSUPPORTED) {
+    app_log(a, "  No local stability check for this model. See eq help for supported equations.");
+    return;
+  }
+  if (flags & XPPE_EQ_NUMERIC)
+    app_log(a, "  The local numerical check did not finish. Inspect the model near this point.");
+  if (v[XPPE_EQ_DRIFT] > 0)
+    app_log(a, "  Checked a nearby root. Original residual %.17g, scaled displacement %.17g",
+            v[XPPE_EQ_RAW_RESIDUAL], v[XPPE_EQ_DRIFT]);
+  if (isfinite(v[XPPE_EQ_RESIDUAL_INF]))
+    app_log(a, "  Residual %.17g, scaled residual %.17g", v[XPPE_EQ_RESIDUAL_INF],
+            v[XPPE_EQ_SCALED_RESIDUAL]);
+  if (isfinite(v[XPPE_EQ_SCALED_CORRECTION]))
+    app_log(a, "  Scaled correction %.17g, reciprocal condition %.17g",
+            v[XPPE_EQ_SCALED_CORRECTION], v[XPPE_EQ_RCOND]);
+  if (isfinite(v[XPPE_EQ_MARGIN]))
+    app_log(a, "  Stability margin %.17g, uncertainty band %.17g, flags %d",
+            v[XPPE_EQ_MARGIN], v[XPPE_EQ_BAND], flags);
+  if (flags & (XPPE_EQ_RESIDUAL | XPPE_EQ_CORRECTION))
+    app_log(a, "  The residual or correction is too large. Tighten NEWT_TOL and solve again.");
+  if (flags & XPPE_EQ_CONDITION)
+    app_log(a, "  The root Jacobian is singular or ill-conditioned.");
+  if (flags & XPPE_EQ_NEUTRAL)
+    app_log(a, "  A checked eigenvalue is too close to the stability boundary.");
+  if (flags & XPPE_EQ_DISAGREE)
+    app_log(a, "  The raw and checked spectra disagree about stability.");
+  if (flags & XPPE_EQ_CLUSTER)
+    app_log(a, "  Closely spaced eigenvalues leave the spectral type unresolved.");
+}
+
+bool app_equilibrium_details(App *a, int index) {
+  if (index < 0 || index >= a->neq) {
+    app_log(a, "error: run eq first, then choose a displayed equilibrium starting at 1.");
+    return false;
+  }
+  a->selected_eq = index;
+  a->show_eq_details = true;
+  const Equilibrium *e = &a->eq[index];
+  app_log(a, "Equilibrium %d (%s)%s", index + 1, e->kind,
+          app_equilibrium_current(a, e) ? "" : " at earlier parameter values or map setting");
+  log_equilibrium_evidence(a, e);
+  return true;
 }
 
 static void free_equilibrium(Equilibrium *e) {
@@ -1956,6 +2050,7 @@ static void free_equilibrium(Equilibrium *e) {
   free(e->x);
   free(e->re);
   free(e->im);
+  free(e->parameters);
   for (k = 0; k < e->nmanifolds; k++) free_traj(&e->manifold[k]);
   memset(e, 0, sizeof *e);
 }
@@ -1964,6 +2059,8 @@ void app_clear_equilibria(App *a) {
   int i;
   for (i = 0; i < a->neq; i++) free_equilibrium(&a->eq[i]);
   a->neq = 0;
+  a->selected_eq = 0;
+  a->show_eq_details = false;
 }
 
 static bool equilibrium(App *a, const double *guess);
@@ -1994,6 +2091,7 @@ bool app_equilibrium(App *a, const double *guess) {
   if (outer && ok) {
     const Equilibrium *e = &a->eq[a->neq - 1];
     echo_equilibrium(a, guess, e->nmanifolds > 0);
+    if (e->checked) echo_line(a, "print(eq.kind, eq.evidence)");
   }
   echo_end(a);
   return ok;
@@ -2013,6 +2111,11 @@ static bool equilibrium(App *a, const double *guess) {
   e->x = malloc(sizeof(double) * (size_t)n);
   e->re = calloc((size_t)n, sizeof(double));
   e->im = calloc((size_t)n, sizeof(double));
+  if (!e->x || !e->re || !e->im) {
+    free_equilibrium(e);
+    app_log(a, "error: not enough memory to store the equilibrium.");
+    return false;
+  }
   for (i = 0; i < n; i++) e->x[i] = guess ? guess[i] : a->ic[i];
   if (a->eng->api.xppe_equilibrium(e->x, e->re, e->im) != XPPE_OK) {
     app_log(a, "No equilibrium found near that point (%s).",
@@ -2021,8 +2124,8 @@ static bool equilibrium(App *a, const double *guess) {
     free_equilibrium(e);
     return false;
   }
-  classify(e, n, a->meth == 0);
-  a->neq++;
+  classify(a, e, n, a->meth == 0);
+  a->selected_eq = a->neq++;
   /* Saddles: XPPAUT's invariant sets, one branch on each side of every
      one-dimensional stable or unstable direction. */
   if (e->unstable > 0 && e->unstable < n && n > 1) {
@@ -2054,8 +2157,11 @@ static bool equilibrium(App *a, const double *guess) {
       app_log(a, "  %d branches of its stable and unstable manifolds drawn in "
                  "the phase plane.", e->nmanifolds);
   }
-  app_status(a, "Found %s %s", strchr("aeiou", e->kind[0]) ? "an" : "a",
-             e->kind);
+  log_equilibrium_evidence(a, e);
+  if (e->unstable < 0)
+    app_status(a, "Stability unresolved. Open Equilibrium checks for details.");
+  else
+    app_status(a, "Found %s %s", strchr("aeiou", e->kind[0]) ? "an" : "a", e->kind);
   return true;
 }
 
@@ -2155,6 +2261,14 @@ bool app_find_equilibria(App *a, int guesses) {
   f->re = malloc(sizeof(double) * (size_t)(count * n + 1));
   f->im = malloc(sizeof(double) * (size_t)(count * n + 1));
   f->unstable = calloc((size_t)count + 1, sizeof(int));
+  if (!f->x || !f->re || !f->im || !f->unstable) {
+    app_log(a, "error: not enough memory to store the equilibria.");
+    free_found(a);
+    free(lo);
+    free(hi);
+    echo_end(a);
+    return false;
+  }
   discrete = a->meth == 0;
   app_clear_equilibria(a);
   for (k = 0; k < count; k++) {
@@ -2170,10 +2284,15 @@ bool app_find_equilibria(App *a, int guesses) {
       e->x = malloc(sizeof(double) * (size_t)n);
       e->re = malloc(sizeof(double) * (size_t)n);
       e->im = malloc(sizeof(double) * (size_t)n);
+      if (!e->x || !e->re || !e->im) {
+        free_equilibrium(e);
+        app_log(a, "error: insufficient memory to plot equilibrium %d.", k + 1);
+        continue;
+      }
       memcpy(e->x, xk, sizeof(double) * (size_t)n);
       memcpy(e->re, rk, sizeof(double) * (size_t)n);
       memcpy(e->im, ik, sizeof(double) * (size_t)n);
-      classify(e, n, discrete);
+      classify(a, e, n, discrete);
       a->neq++;
     }
   }
@@ -2200,6 +2319,8 @@ bool app_find_equilibria(App *a, int guesses) {
                             echo_num(lo[i], v[0], 64), echo_num(hi[i], v[1], 64));
     echo_line(a, "eqs = m.find_equilibria(guesses=%d, box={%s}, tol=%s)", guesses, box,
               echo_num(tol, v[0], 64));
+    if (x->xppe_equilibrium_check)
+      echo_line(a, "for candidate in eqs: print(candidate.kind, candidate.evidence)");
   }
   echo_end(a);
   free(lo);

@@ -41,7 +41,8 @@ const CommandInfo app_command_table[] = {
     {"ic write", "FILE", "Write the initial values to a file.", NULL, NEED_MODEL},
     {"ic", "NAME = FORMULA", "Set a variable, or a range u[1..20] with [j] for the index, from a formula.", NULL, NEED_MODEL},
     {"click", "X Y", "Start a run at a point of the phase plane, as a click does.", NULL, NEED_MODEL},
-    {"eq", NULL, "Find an equilibrium near the initial values and its stability.", "S G", NEED_MODEL},
+    {"eq", "[inspect [N]]", "Find an equilibrium or check a saved root and its stability.", "S G", NEED_MODEL,
+     "eq starts at the initial values. eq inspect [N] opens the latest result or a displayed point by number."},
     {"eq all", NULL, "Find every equilibrium in the phase plane's window from random guesses.", NULL, NEED_MODEL, "eq all [GUESSES] sets the number of random guesses (Sing pts > Monte Carlo)."},
     {"nullclines", NULL, "Draw the nullclines in the phase plane.", "N N", NEED_MODEL, "nullclines off hides them."},
     {"nullclines freeze", NULL, "Keep the nullclines drawn.", "N F", NEED_MODEL, "nullclines freeze PAR FROM TO N keeps them for N values of PAR.\nnullclines show K shows the K-th alone (0: all)."},
@@ -1660,6 +1661,13 @@ void app_command(App *a, const char *line_in) {
     if (w && !strcmp(w, "all")) {
       char *g = next_word(&rest);
       app_find_equilibria(a, g ? atoi(g) : 100);
+    } else if (w && !strcmp(w, "inspect")) {
+      char *s = next_word(&rest), *end = NULL;
+      long k = s ? strtol(s, &end, 10) : a->neq;
+      if ((s && (end == s || *end)) || next_word(&rest) || k < 1 || k > a->neq)
+        app_log(a, "error: run eq first, then use eq inspect [N] with a displayed point number.");
+      else
+        app_equilibrium_details(a, (int)k - 1);
     } else {
       app_equilibrium(a, NULL);
     }

@@ -47,8 +47,10 @@ typedef struct SliderRange {
 
 typedef struct {
   double *x;     /* one value per state variable */
-  double *re, *im;
-  int unstable;
+  double *re, *im, *parameters;
+  double evidence[XPPE_EQ_POINT + 32], checked_re[32], checked_im[32];
+  int unstable; /* -1 when stability cannot be decided */
+  bool discrete, checked;
   char kind[32]; /* "stable node", "saddle", ... */
   /* For saddles: the stable and unstable manifold branches. */
   Trajectory manifold[8];
@@ -519,7 +521,8 @@ typedef struct App {
   bool reveal_ics; /* bring the Initial values tab forward next frame */
   bool needs_run;
   Equilibrium eq[APP_MAX_EQUILIBRIA];
-  int neq;
+  int neq, selected_eq;
+  bool show_eq_details;
   FoundEquilibria found;
 
   PhasePlane pp;
@@ -648,6 +651,8 @@ bool app_keep_curve(App *a, const Trajectory *source);
 void app_clear_curves(App *a);
 bool app_equilibrium(App *a, const double *guess);
 void app_clear_equilibria(App *a);
+bool app_equilibrium_current(const App *a, const Equilibrium *e);
+bool app_equilibrium_details(App *a, int index);
 /* Every equilibrium Newton's method finds from `guesses` random points
    (XPPAUT's Sing pts > Monte Carlo), in the phase plane's window and, for
    the other variables, the range of the last run widened by a quarter.

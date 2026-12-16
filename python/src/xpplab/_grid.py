@@ -40,7 +40,7 @@ def _controls(max_trials, checkpoint_every, progress, cancelled, workers):
         if type(value) is not int or not 1 <= value <= MAX_GRID_RUNS:
             raise ValueError(f"{key} must be an integer from 1 to {MAX_GRID_RUNS}")
     if progress is not None and not callable(progress):
-        raise ValueError("progress must be a callback receiving GridProgress")
+        raise ValueError("progress must be a callback receiving trial updates")
     if cancelled is not None and not callable(cancelled):
         raise ValueError("cancelled must be a zero-argument predicate")
 
@@ -169,12 +169,13 @@ def _deterministic(node, functions):
     return False
 
 
-def _check_source(record):
+def _check_source(record, *, ordered=False):
     """Conservative source eligibility check. This does not sandbox untrusted models."""
+    context = "Ordered sweeps require" if ordered else "Grid recovery requires"
     # The source parser requires a valid UTF-8 view. Its field spans index
     # only this view. The C model still receives the original bytes.
     if "\x00" in record["source_latin1"]:
-        raise ValueError("Grid recovery requires model text without null bytes")
+        raise ValueError(f"{context} model text without null bytes")
     source = record["source_latin1"].encode("utf-8")
     with ModelBuilder(source) as draft:
         items = draft.items
@@ -186,7 +187,8 @@ def _check_source(record):
     options = settings["options"]
     if (options.get("DELAY", 0) != 0 or options.get("METH") == "volterra"
             or settings["backend"] != "c"):
-        raise ValueError("Grid recovery requires independent C trials without a delay history")
+        independent = "" if ordered else "independent "
+        raise ValueError(f"{context} {independent}C trials without a delay history")
     functions = _FUNCTIONS | {field(item.fields[0][0]) for item in items if item.kind == "function"}
     names = {name.lower() for key in ("parameters", "initial_conditions") for name in settings[key]}
     allowed = names | _OPTIONS
@@ -218,8 +220,9 @@ def _check_source(record):
         if item.kind in ("ode", "map", "fixed", "aux", "function") and all(
                 _deterministic(_parse(field(expr)), functions) for _, expr in item.fields):
             continue
-        raise ValueError(f"line {item.first_line}: grid recovery requires a self-contained, "
-                         "deterministic ODE or map with independent trials")
+        suffix = "" if ordered else " with independent trials"
+        raise ValueError(f"line {item.first_line}: {context.lower()} a self-contained, "
+                         f"deterministic ODE or map{suffix}")
     for name, value in settings["overrides"].items():
         if name.lower() not in allowed or (
                 isinstance(value, str) and not re.fullmatch(r"[a-zA-Z0-9_.+-]+", value)):

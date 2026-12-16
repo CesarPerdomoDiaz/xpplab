@@ -1,0 +1,6 @@
+# One stable branch at all parameter values.
+par a=-.5
+x'=a-x
+init x=-1.25
+@ total=1,dt=.03125,nout=4,meth=rungekutta
+done

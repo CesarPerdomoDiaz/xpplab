@@ -57,6 +57,18 @@ The experimental native wheels also provide a byte-preserving editor. Open it as
 
 ::: xpplab.Sensitivity
 
+## Ordered parameter sweeps
+
+[Compare the outbound and return paths](simulation.md#revisit-a-parameter).
+
+::: xpplab.sweeps.run_sweep
+
+::: xpplab.sweeps.read_sweep
+
+::: xpplab.sweeps.SweepProgress
+
+::: xpplab.sweeps.SweepStudy
+
 ## Grid studies
 
 [Run, pause and reopen a study](simulation.md#reopen-a-grid-study) or use

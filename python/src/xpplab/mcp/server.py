@@ -311,6 +311,45 @@ def create_server(session: Optional[Session] = None):
                     lyapunov=lyapunov)
 
     @tool
+    def sweep_path(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Name of the model parameter to vary.")],
+            at: Annotated[List[StrictFloat], Field(description="Coordinates in visit order.")],
+            variable: Annotated[str, Field(description="State or auxiliary column to measure.")],
+            measure: Annotated[Literal["min", "max", "peak_to_peak", "period", "final"],
+                               Field(description="Stored extrema, range, estimated period or final sample.")] = "final",
+            continue_runs: Annotated[bool, Field(strict=True, description=(
+                "Carry each solver endpoint into the next run. Otherwise reset initial conditions."))] = False,
+            round_trip: Annotated[bool, Field(strict=True, description=(
+                "Append a reverse leg to strictly monotone coordinates. Visit the turnaround once."))] = False,
+            transient: Annotated[StrictFloat, Field(ge=0, description="Exclude this much stored time.")] = 0.,
+            values: Values = None, parameter_set: ParameterSet = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "Pause after this many trials. Resume with sweep_study."))] = None,
+    ) -> str:
+        """Archive up to 400 ordered parameter visits to a deterministic ODE or map.
+        Each visit starts at T0. A return gap can reflect finite relaxation.
+        Unresolved periods are null. A failed trial or mismatched endpoint
+        stops the path. Includes all visits in CSV, the study JSON and Python replay."""
+        return call("sweep_path", model=model, parameter=parameter, at=at, variable=variable,
+                    measure=measure, continue_runs=continue_runs, round_trip=round_trip,
+                    transient=transient, values=values, parameter_set=parameter_set, max_trials=max_trials)
+
+    @tool
+    def sweep_study(
+            path: Annotated[str, Field(description="JSON study returned by sweep_path.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Inspect or compare without running a model. Replay or resume executes a trusted archive."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second ordered study for compare.")] = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "For resume only, pause after this many new trials."))] = None,
+    ) -> str:
+        """Inspect, compare, replay or resume an ordered Range archive.
+        Resume verifies every prior full-precision state before adding any
+        new visits. Failed trials cannot be skipped."""
+        return call("sweep_study", path=path, action=action, other=other, max_trials=max_trials)
+
+    @tool
     def sweep_grid(
             model: ModelArg,
             parameter: Annotated[str, Field(description="Parameter or initial condition along each row.")],

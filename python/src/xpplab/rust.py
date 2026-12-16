@@ -54,6 +54,7 @@ def _executable(explicit):
 
 
 _STRUCTURED_SCIENCE = frozenset({
+    "switch-equilibrium",
     "spectrum", "phase-response", "phase-interaction", "phase-drift", "phase-amplitude", "isochrons", "hopf", "hopf-orbit",
     "bvp", "study", "statistics", "convergence", "phase-amplitude", "isochrons",
     "section", "mimo", "periodic-multiple", "periodic-collocation", "periodic-double", "periodic-restart", "mesh-branch",

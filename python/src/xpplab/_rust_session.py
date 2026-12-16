@@ -1,4 +1,4 @@
-"""Versioned continuation checkpoints for native shooting and collocation."""
+"""Continuation checkpoints and verified equilibrium branch replay."""
 import copy
 import hashlib
 import json
@@ -30,6 +30,91 @@ def _mesh_values(values, count, label, *, numeric=True):
 
 
 class RustSessionMixin:
+    def switch_equilibrium(self, parameter, candidate, *, radius=.01, amplitude=.04, ds=.025,
+                           points=10, tol=1e-10, parent_slope=None, at=None):
+        """Test one affine equilibrium family and follow both daughter arms.
+
+        The parent passes through the model's initial state (or at) at its
+        current parameter. parent_slope contains dx/dp in state order and
+        defaults to zero. The candidate must be near a simple real crossing
+        inside candidate ± radius. amplitude is a signed state displacement
+        magnitude. ds is positive and points includes each corrected seed.
+
+        Inspect termination, stage, message and the nested probes. Each arm's
+        sign describes displacement from the parent, while parameter_direction
+        reports its initial parameter change. Treat a family label as
+        numerical evidence on these scales.
+        """
+        from .rust import _finite, _numbers
+        if not 1 <= len(self.variables) <= 8:
+            raise ValueError("equilibrium switching requires one to eight states")
+        if not isinstance(parameter, str) or not any(
+                parameter.casefold() == name.casefold() for name in self._parameters):
+            raise ValueError("supply a model parameter for the equilibrium switch")
+        if type(points) is not int or not 1 <= points <= 128:
+            raise ValueError("request 1..128 equilibrium points per arm")
+        controls = [candidate, radius, amplitude, ds, tol]
+        if any(isinstance(v, bool) or not isinstance(v, Real) for v in controls):
+            raise ValueError("supply finite real equilibrium switch controls")
+        try:
+            candidate, radius, amplitude, ds, tol = map(_finite, controls)
+        except OverflowError as exc:
+            raise ValueError("equilibrium switch control exceeds binary64 range") from exc
+        if min(radius, amplitude, ds) <= 0 or not 1e-14 <= tol <= 1e-6:
+            raise ValueError("supply a positive radius, amplitude and ds, and tol in 1e-14..1e-6")
+        args = ["--vary", parameter, "--candidate", repr(candidate), "--radius", repr(radius),
+                "--amplitude", repr(amplitude), "--ds", repr(ds), "--steps", str(points), "--tol", repr(tol)]
+        if parent_slope is not None:
+            values = _mesh_values(parent_slope, len(self.variables), "parent_slope")
+            try:
+                args.extend(["--parent-slope", _numbers(values)])
+            except OverflowError as exc:
+                raise ValueError("parent_slope exceeds binary64 range") from exc
+        return self._science("switch-equilibrium", args, at)
+
+    def extend_equilibrium_switch(self, report, additional_points, *, at=None):
+        """Recompute a completed switch with additional points on both arms.
+
+        Supply the decoded report and repeat any original at overrides. One
+        bounded solve repeats the crossing search and continuation. It must
+        reproduce all saved numerical evidence exactly, including each point,
+        tangent and the previous work count. No saved state is passed to the
+        solver. The returned report can have a partial new suffix.
+        """
+        if type(additional_points) is not int or not 1 <= additional_points <= 127:
+            raise ValueError("request 1..127 additional equilibrium points per arm")
+        if (not isinstance(report, dict) or report.get("analysis") != "switch-equilibrium"
+                or report.get("termination") != "completed" or report.get("backend") != "rust"
+                or report.get("transport", "native") not in ("native", "cli")
+                or report.get("source_sha256") != self.source_sha256
+                or report.get("dependencies") != self.dependencies
+                or report.get("rhs_evaluator") != self.evaluator):
+            raise ValueError("supply a completed switch from the same Rust source, resources and evaluator")
+        count = report.get("points_per_arm")
+        if type(count) is not int or not 1 <= count <= 128 - additional_points:
+            raise ValueError("the extended switch must contain at most 128 points per arm")
+        try:
+            settings = dict(parameter=report["parameter"], candidate=report["candidate"],
+                            radius=report["radius"], amplitude=report["amplitude"], ds=report["ds"],
+                            tol=report["tolerance"], parent_slope=report["parent"]["slope"])
+        except (KeyError, TypeError) as exc:
+            raise ValueError("incomplete equilibrium switch settings") from exc
+        if not isinstance(settings["parent_slope"], list):
+            raise ValueError("expected the saved affine parent slopes")
+        result = self.switch_equilibrium(**settings, points=count + additional_points, at=at)
+        work = result["paired_work"][:count]
+        if len(work) != count:
+            raise ValueError(f"saved equilibrium switch could not be reproduced ({result['termination']})")
+        arms = [dict(arm, points=arm["points"][:count], termination="completed", message=None)
+                for arm in result["arms"]]
+        expected = dict(result, arms=arms, paired_work=work, work_units=work[-1],
+                        points_per_arm=count, termination="completed", stage="completed", message=None)
+        expected.pop("transport")
+        saved = {k: v for k, v in report.items() if k != "transport"}
+        if saved != expected or _encoded(saved) != _encoded(expected):
+            raise ValueError("equilibrium switch provenance or numerical prefix changed")
+        return result
+
     def periodic_session(self, branch, *, path=None):
         """Freeze a corrected single-shooting branch and its next arclength predictor."""
         if (branch.get("analysis") != "periodic_branch" or branch.get("source_sha256") != self.source_sha256

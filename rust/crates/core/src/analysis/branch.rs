@@ -2,6 +2,7 @@
 use super::{
     differences, equilibrium_with_budget, newton, solve, Equilibrium, Error, Experiment, RhsBudget,
 };
+pub mod switch;
 
 #[derive(Debug)]
 pub struct BranchPoint {
@@ -41,7 +42,7 @@ struct Trace<'a> {
     parameter: &'a str,
     time: f64,
     tol: f64,
-    budget: RhsBudget,
+    budget: RhsBudget<'a>,
 }
 impl Trace<'_> {
     fn field(&mut self, z: &[f64]) -> Result<Vec<f64>, Error> {

@@ -1,0 +1,6 @@
+# Two stable branches on the interval |a| < 2/(3 sqrt(3)).
+par a=-.5
+x'=a+x-x^3
+init x=-1.25
+@ total=80,dt=.03125,nout=8,meth=rungekutta
+done

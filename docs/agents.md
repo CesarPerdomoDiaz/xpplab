@@ -113,6 +113,8 @@ the server saves it under the work folder.
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
+| `sweep_path` | Ordered parameter visits, optional reverse path and state carryover. Pause, recover and compare paired visits. |
+| `sweep_study` | Inspect and compare saved paths, replay trusted models or verify the full prefix and resume. |
 | `sweep_grid` | Two-axis Range for extrema, peak-to-peak excursion, final sample or estimated period. Exports CSV, a JSON study and Python replay. Use `max_trials` for a bounded batch. |
 | `grid_study` | Inspect a saved grid or compare two studies without running the model. Resume or replay a trusted, self-contained experiment in a new file. |
 | `equilibrium_basins` | Find candidate sinks and assess finite-time attraction in three stages. Exports all-cell CSV, JSON with Newton attempts and diagnostics, and Python replay. |
@@ -145,7 +147,7 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 | Study | Direct MCP entry point | Python operations for a larger study |
 |---|---|---|
 | Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box and `equilibrium_basins` for planar attraction | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
-| Parameter and initial-condition grids | `sweep` for a line or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
+| Parameter and initial-condition grids | `sweep` for a line, `sweep_path` for an archived path or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
 | Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
 | Parameter identification | `fit` invokes XPPAUT's data-fitting routine. [`estimate_parameters`](#check-a-parameter-estimate) uses SciPy for bounded fits. | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. The [known-force study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/known-force-identification) tests uncertainty and full-rank fits with little information about mass. |
 
@@ -201,6 +203,43 @@ the JSON bytes before refitting, then reports parameter changes, start
 outcomes and rank. For known noise it also compares exclusions and any
 issued standard errors. Review the source and replay only trusted records.
 The returned `python` snippet uses the original JSON path.
+
+## Revisit a parameter
+
+Use `sweep_path` on a trusted deterministic ODE or map. One parameter
+can visit up to 400 values in order. With `continue_runs=True` each run
+starts from the previous full-precision solver endpoint and resets the
+clock to `T0`. With `round_trip=True` supply a strictly monotone first
+leg. The reverse leg omits the shared turnaround. Always inspect the
+counts before interpreting a return gap.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    first = session.sweep_path(
+        "par k=0\nx'=k\n@ total=1,dt=.125\ndone\n",
+        "k", [0., 1., 2.], "X", round_trip=True, continue_runs=True,
+        max_trials=2)
+    assert first["stop"] == "budget" and first["measured_pairs"] == 0
+    done = session.sweep_study(first["study"], "resume")
+    assert done["verified"] == 2 and done["measured_pairs"] == 2
+    assert done["max_abs_return_gap"] == 4.
+    replay = session.sweep_study(done["study"], "replay")
+    assert replay["comparison"]["same_results"]
+finally:
+    session.close()
+```
+
+A short holding time alone can produce a large gap. Test longer runs,
+smaller steps, and the reset control `continue_runs=False` before
+interpreting the result. A failed trial stops the path. Period estimates
+without enough crossings remain unresolved. The CSV includes all visits
+and the signed difference on paired return rows. Inspection and comparison
+are read-only. Resume reruns every prior visit before extending a trusted
+study, so avoid many small batches.
+[Work through a nonlinear example](python/simulation.md#revisit-a-parameter).
 
 ## Explore two parameters
 

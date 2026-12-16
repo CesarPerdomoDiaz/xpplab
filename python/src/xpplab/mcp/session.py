@@ -270,6 +270,36 @@ def _set_seed(entry, seed):
     return [f"m.set(seed={seed})"]
 
 
+def _study_overrides(values):
+    """Normalize scalar model inputs for reproducible grid and path archives."""
+    if values is not None:
+        if not isinstance(values, dict):
+            raise ToolError("values must be a mapping of model inputs")
+        values = {_scalar(name): _scalar(value) for name, value in values.items()}
+        seen = set()
+        for name, value in values.items():
+            if (not isinstance(name, str) or not name.strip() or name.strip() != name
+                    or "\x00" in name or _key(name) in seen):
+                raise ToolError("values must use distinct model inputs without surrounding spaces")
+            seen.add(_key(name))
+            if isinstance(value, str) and _key(name) in ("METH", "METHOD"):
+                if not value.strip() or "\x00" in value:
+                    raise ToolError("provide a valid method name")
+                continue
+            try:
+                valid = not isinstance(value, bool) and math.isfinite(float(value))
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+            if not valid:
+                raise ToolError(f"the value of {name} must be finite")
+            if _key(name) in ("NOUT", "MAXSTOR") and (
+                    not float(value).is_integer() or not 1 <= float(value) < 2**31):
+                raise ToolError(f"{name} must be a positive integer in the supported range")
+        if {"METH", "METHOD"} <= seen:
+            raise ToolError("Use a single method override")
+    return values
+
+
 def _guarded(fn):
     """Serialise tool calls (one engine state per model, and the engine
     changes the working directory) and turn library errors into ToolError."""
@@ -1065,6 +1095,75 @@ class Session:
             out["notes"] = notes
         return out
 
+    @staticmethod
+    def _sweep_result(study, *, write_csv=True):
+        record = study.record
+        axis = record["axes"][0]
+        rows = [[i + 1, leg, x, state, float(v) if math.isfinite(v) else None]
+                for i, (leg, x, state, v) in enumerate(zip(
+                    study.legs, axis["values"], study.status.tolist(), study.values))]
+        out = dict(model=record["settings"]["model"], parameter=axis["name"],
+                   variable=record["variable"], measure=record["measure"], transient=record["transient"],
+                   continue_runs=record["continue_runs"], round_trip=record["round_trip"],
+                   study=str(study.path), source_sha256=record["source_sha256"], fingerprint=study.fingerprint,
+                   record_sha256=study.fingerprint, requested_runs=len(rows), runs=study.completed,
+                   restored=record["restored"], verified=record["verified"],
+                   counts=study.counts, complete=study.complete, stop=study.stop,
+                   table=dict(columns=["trial", "leg", "coordinate", "status", "value"],
+                              rows=rows if len(rows) <= 30 else rows[:15] + rows[-15:],
+                              truncated=len(rows) > 30))
+        if record["round_trip"]:
+            gaps = study.return_gaps
+            available = gaps[np.isfinite(gaps)]
+            out.update(requested_pairs=len(gaps), measured_pairs=len(available),
+                       max_abs_return_gap=float(np.max(abs(available))) if available.size else None)
+        if record["failed_trial"]:
+            out["failed_trial"] = record["failed_trial"]
+        if write_csv:
+            out["csv"] = str(study.path.with_suffix(".csv"))
+        return out
+
+    @_guarded
+    def sweep_path(self, model: str, parameter: str, at, variable: str, measure: str = "final",
+                   continue_runs: bool = False, round_trip: bool = False, transient: float = 0.,
+                   values: dict | None = None, parameter_set: str | None = None, max_trials: int | None = None,
+                   *, progress=None, cancelled=None, checkpoint_every=20) -> dict:
+        """Run an ordered parameter path over a trusted deterministic ODE or map."""
+        from .._sweep import execute
+        from ..studies import _name, _number
+        from ..sweeps import _coordinates
+
+        transient, parameter_set = _scalar(transient), _scalar(parameter_set)
+        if (not _name(parameter) or not _name(variable) or parameter_set is not None and not _name(parameter_set)
+                or measure not in MEASURES or not _number(transient) or transient < 0):
+            raise ToolError("Invalid parameter, variable, parameter set, measure or elapsed transient")
+        coordinates = _coordinates(at, round_trip, continue_runs)
+        values = _study_overrides(values)
+        entry, notes = self._entry(model, fresh=True)
+        with entry.model as m:
+            axis = dict(name=_match(parameter, list(m.parameters), "parameter"), values=coordinates)
+            variable = _match(variable, m.columns[1:], "output variable")
+            self._apply(entry, values, parameter_set)
+            study = execute(m, entry.text, settings_for(m, values, parameter_set), axis, variable,
+                            measure, float(transient), round_trip, continue_runs, self.workdir,
+                            progress=progress, cancelled=cancelled, max_trials=max_trials,
+                            checkpoint_every=checkpoint_every)
+        out = self._sweep_result(study)
+        out["python"] = ("from xpplab.sweeps import read_sweep\n"
+                         + self._read_study_code(study, "saved", "read_sweep")
+                         + "\nstudy = saved.replay()")
+        if notes:
+            out["notes"] = notes
+        return out
+
+    @_guarded
+    def sweep_study(self, path: str, action: str = "inspect", other: str | None = None,
+                    max_trials: int | None = None) -> dict:
+        """Inspect, compare, replay or resume an ordered parameter path."""
+        from ..sweeps import read_sweep
+        return self._study_action(path, action, other, read_sweep, self._sweep_result,
+                                  max_trials=max_trials)
+
     @_guarded
     def sweep_grid(self, model: str, parameter: str, start: float, stop: float,
                    parameter2: str, start2: float, stop2: float, variable: str,
@@ -1091,31 +1190,7 @@ class Session:
         if _key(parameter) == _key(parameter2):
             raise ToolError("the two axes must have different names")
 
-        if values is not None:
-            if not isinstance(values, dict):
-                raise ToolError("values must be a mapping of model inputs")
-            values = {_scalar(name): _scalar(value) for name, value in values.items()}
-            seen = set()
-            for name, value in values.items():
-                if (not isinstance(name, str) or not name.strip() or name.strip() != name
-                        or "\x00" in name or _key(name) in seen):
-                    raise ToolError("values must use distinct model inputs without surrounding spaces")
-                seen.add(_key(name))
-                if isinstance(value, str) and _key(name) in ("METH", "METHOD"):
-                    if not value.strip() or "\x00" in value:
-                        raise ToolError("provide a valid method name")
-                    continue
-                try:
-                    valid = not isinstance(value, bool) and math.isfinite(float(value))
-                except (TypeError, ValueError, OverflowError):
-                    valid = False
-                if not valid:
-                    raise ToolError(f"the value of {name} must be finite")
-                if _key(name) in ("NOUT", "MAXSTOR") and (
-                        not float(value).is_integer() or not 1 <= float(value) < 2**31):
-                    raise ToolError(f"{name} must be a positive integer in the supported range")
-            if {"METH", "METHOD"} <= seen:
-                raise ToolError("Use a single method override")
+        values = _study_overrides(values)
 
         def axis(first, last, count):
             first, last = _scalar(first), _scalar(last)

@@ -135,6 +135,86 @@ measure, `sweep_grid` returns the trajectories as a list of rows.
 `continue_runs=True` starts each run where the previous one ended, going
 through the grid row by row. Both parameters are restored afterwards.
 
+## Revisit a parameter
+
+When a parameter comes back to the same value, does the model return
+to the same state? Keep the order of visits and compare the two legs
+of a path. This example carries the end state from one trial into the
+next and pauses partway through the experiment.
+
+```python
+from xpplab.sweeps import run_sweep, read_sweep
+
+model = """par a=0
+x'=a+x-x^3
+init x=-1.25
+@ total=80,dt=.03125,nout=4
+done
+"""
+part = run_sweep(model, "a", [-.5, -.25, 0, .25, .5], "X",
+                 continue_runs=True, round_trip=True, max_trials=4)
+assert part.stop == "budget" and part.counts["unrun"] == 5
+study = read_sweep(part.path).resume()
+assert study.record["verified"] == 4 and study.counts["measured"] == 9
+print(study.coordinates, study.legs)
+print(study.values, study.return_gaps)
+assert study.return_gaps[2] == 2.
+assert study.compare(study.replay())["same_results"]
+```
+
+The first leg visits five coordinates. The return leg visits the
+first four in reverse order. The shared turnaround at $a=0.5$ appears
+only once. `return_gaps` lists return minus outbound in the order of
+the **first** leg. Here the visit at $a=0$ ends near $-1$ on the way
+up and near $+1$ on the way down. Run the same code with
+`continue_runs=False` to reset the initial conditions for every trial.
+Then all four paired differences vanish.
+
+Each step runs for a finite duration. The equation $x'=a-x$ also shows
+a loop with short runs, even though its only equilibrium $x=a$ attracts
+every solution. Test longer durations, smaller integration steps and
+finer parameter spacing before interpreting a gap. The executable study in
+`examples/studies/ordered-sweep/` derives both controls and checks
+them independently.
+
+### What the archive preserves
+
+- Supply one model parameter and up to 400 ordered visits, counting
+  both legs. A round trip requires strictly increasing or decreasing
+  input. Without it, an explicit sequence can repeat values arbitrarily.
+- The model must be a trusted, self-contained deterministic C ODE or
+  map with numerical initial values. Delay or Volterra memory, random
+  inputs, events and section outputs are outside this workflow.
+  In model text XPPAUT selects section output with `@ poimap=section`.
+  The numeric string in `@ poimap=1` leaves section output off. Check
+  the effective option in `study.record["settings"]["options"]["POIMAP"]`
+  when inspecting an unexpected run.
+- With `continue_runs=True` the next trial starts from the solver's
+  full binary64 end state. Each trial starts its clock at `T0`, even
+  with explicit time dependence. Printed and stored observations use
+  XPPAUT's binary32 history and may differ from the carried state.
+- For `measure` choose `final`, `min`, `max`, `peak_to_peak` or `period`.
+  The transient is elapsed time from the first stored point. A missing
+  period is `unresolved`. An integration or measurement failure ends the
+  path, with its diagnostics retained. In particular a requested duration
+  of 1, step 1/8 and `NOUT=3` can integrate to 9/8. This mismatch stops
+  the path before the wrong endpoint can propagate to another visit.
+- The JSON file is sufficient to reopen a study. Its CSV lists all
+  requested visits. Empty measurements have explicit statuses, and the
+  return row carries its signed difference only when both visits were
+  measured. `study.to_csv()` returns the same text without writing a file.
+- A progress callback receives one `SweepProgress` per attempt. A
+  cancellation predicate runs before each trial. A later `resume()`
+  first recomputes all prior visits in order on the same engine, XPP Lab
+  and NumPy versions. Progress during that phase has `verifying=True`.
+  New trials begin only after every prior measurement, diagnostic and
+  full-precision state agrees. Verification costs grow with the prefix.
+  Use substantial batches. Failed trials cannot be skipped.
+- `read_sweep` and `compare` inspect data without executing the model.
+  Resume and replay write separate files and execute the archived source.
+  Use trusted archives. Replay checks the same stop reason and results.
+  Compare `changed_software` and `changed_settings` when evaluating a rerun.
+
 ## Reopen a grid study
 
 How does a change of frequency affect the period of a harmonic oscillator?

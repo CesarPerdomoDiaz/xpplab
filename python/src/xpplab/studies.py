@@ -495,7 +495,10 @@ def _unique_fields(pairs):
 
 
 def _number(value):
-    return type(value) in (float, int) and math.isfinite(value)
+    try:
+        return type(value) in (float, int) and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _name(value):

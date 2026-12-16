@@ -82,8 +82,11 @@ terminal.
 ## Notebooks
 
 The repository's `notebooks/` folder has guided exercises on simulation,
-bifurcation analysis, control design, and
-[phase synchronization](../learn/phase.md). Open them with these commands.
+bifurcation analysis, control design, [phase synchronization](../learn/phase.md),
+map iteration and step refinement. Notebook 07 explores
+[repeated parameter visits](simulation.md#revisit-a-parameter) and
+includes a Spanish introduction. Use a matching development package and
+engine for notebooks 06 and 07. Open them with these commands.
 
 ```
 pip install "xpplab[all]" jupyterlab

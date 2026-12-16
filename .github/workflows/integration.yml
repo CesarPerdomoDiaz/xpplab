@@ -85,6 +85,8 @@ jobs:
             --out build/validation/mesh-stability.json
           python -W error rust/qualification/mesh_seed.py --cli "$XPPLAB_RUST_CLI" \
             --out build/validation/mesh-seed.json
+          python -W error rust/qualification/mesh_projection.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-projection.json
       - name: Repeat desktop exports through generated Python
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a python tests/replay.py --app "$XPPLAB_APP"
@@ -102,4 +104,5 @@ jobs:
             build/replay/*.json
             build/replay/study*/shot.png
             build/replay/doublezero/shot.png
+            build/replay/equilibrium_check/shot.png
           if-no-files-found: warn

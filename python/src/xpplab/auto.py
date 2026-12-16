@@ -229,6 +229,18 @@ class Point:
             return "unknown"
         return "stable" if self.stable else "unstable"
 
+    def _follows(self, previous: "Point") -> bool:
+        """Check original row order and axes, even after slicing or filtering."""
+        return (previous.index + 1 == self.index
+                and previous.branch == self.branch
+                and previous.periodic == self.periodic
+                and previous.two_parameter == self.two_parameter
+                and previous.parameter == self.parameter
+                and (not self.two_parameter or (previous.parameter2 == self.parameter2
+                                                and previous.hopf_curve == self.hopf_curve))
+                and not previous.termination
+                and abs(previous.point) + 1 == abs(self.point))
+
     def __repr__(self) -> str:
         what = self.type or "point"
         kind = "periodic" if self.periodic else "steady state"
@@ -423,6 +435,9 @@ class Diagram:
     def branches(self) -> dict[int, "Diagram"]:
         """The diagram split by AUTO's branch number.
 
+        A switched branch can include two separate traversals. Use
+        [`traversals()`][xpplab.Diagram.traversals] for continuous runs.
+
         Returns:
             A dictionary from the branch number (negative for periodic
             orbits) to a [`Diagram`][xpplab.Diagram] of its points.
@@ -441,6 +456,63 @@ class Diagram:
         for p in self.points:
             out.setdefault(p.branch, []).append(p)
         return {b: Diagram(ps, self.variables) for b, ps in out.items()}
+
+    def traversals(self) -> list["Diagram"]:
+        r"""Split a diagram at restarts, stops and gaps in the saved sequence.
+
+        One AUTO branch number can cover both arms leaving a branch point.
+        The diagrams here keep the order of the rows. A change in the sign
+        of the point counter alone does not break the traversal.
+
+        Returns:
+            One [`Diagram`][xpplab.Diagram] per contiguous traversal.
+            Only a recorded stop on its last point gives it a termination.
+
+        Examples:
+            >>> m = xs.Model.from_text("par a=-1\nx'=x*(a-x)\ninit x=0\ndone\n")
+            >>> d = m.auto.equilibria("a", ds=.03, dsmax=.08, parmin=-1.05, parmax=1., nmax=100)
+            >>> len(d.branches()), len(d.traversals())
+            (2, 3)
+            >>> m.close()
+
+        See also:
+            [`branches()`][xpplab.Diagram.branches] and
+            [`endpoints`][xpplab.Diagram.endpoints].
+        """
+        runs = []
+        for p in self.points:
+            if not runs or not p._follows(runs[-1].points[-1]):
+                runs.append(Diagram([], self.variables))
+            runs[-1].points.append(p)
+            runs[-1].termination = p.termination
+        return runs
+
+    def planes(self) -> dict[tuple[str, str | None], "Diagram"]:
+        """Group rows whose coordinates can share a pair of plot axes.
+
+        Returns:
+            A dictionary in order of appearance. Keys are the horizontal
+            parameter and the second parameter, or None for a diagram
+            of a state, norm or period against the first parameter.
+
+        Examples:
+            >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
+            >>> d = m.auto.equilibria("iapp")
+            >>> list(d.planes())
+            [('iapp', None)]
+            >>> m.close()
+
+        See also:
+            [`plot()`][xpplab.Diagram.plot] and
+            [`traversals()`][xpplab.Diagram.traversals].
+        """
+        groups = {}
+        for p in self.points:
+            key = p.parameter, p.parameter2 if p.two_parameter else None
+            if key not in groups:
+                groups[key] = Diagram([], self.variables)
+            groups[key].points.append(p)
+        return groups
 
     def to_pandas(self):
         """The points as a pandas DataFrame, one row per point. Needs
@@ -562,7 +634,9 @@ class Diagram:
         Stable branches are solid and unstable ones dashed; periodic orbits
         show their largest and smallest value; the special points are
         labelled. Two-parameter curves are drawn in the plane of the two
-        parameters.
+        parameters. Mixed diagrams get one panel per pair of axes. To
+        supply your own axes for a mixed diagram, select a plane with
+        [`planes()`][xpplab.Diagram.planes] first.
 
         Args:
             y: what to plot against the parameter: a variable (by default
@@ -572,7 +646,8 @@ class Diagram:
             **kw: passed on to matplotlib.
 
         Returns:
-            The matplotlib axes.
+            The first matplotlib axes. For multiple panels use
+            ``ax.figure.axes`` to access them all.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")

@@ -108,9 +108,7 @@ def _segments(points):
         adjacent = False
         if cur:
             prev = cur[-1][1]
-            adjacent = (prev.branch == p.branch and prev.periodic == p.periodic
-                        and prev.two_parameter == p.two_parameter and not prev.termination
-                        and abs(prev.point) + 1 == abs(p.point))
+            adjacent = p._follows(prev)
         if cur and (cur[-1][0] != key or not adjacent):
             runs.append(cur)
             cur = [cur[-1]] if adjacent else []
@@ -125,6 +123,16 @@ def _segments(points):
 
 
 def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
+    planes = diagram.planes()
+    if len(planes) > 1:
+        if ax is not None:
+            raise ValueError("This diagram mixes different axes. Choose a diagram.planes() "
+                             "entry for each axis or omit ax for separate panels.")
+        from matplotlib import pyplot as plt
+        _, axes = plt.subplots(len(planes), 1, figsize=(7, 3.8 * len(planes)), tight_layout=True)
+        for panel, part in zip(axes, planes.values()):
+            plot_diagram(part, y=y, ax=panel, labels=labels, **kw)
+        return axes[0]
     ax = _axes(ax)
     pts = list(diagram)
     if not pts:

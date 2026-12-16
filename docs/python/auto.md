@@ -6,6 +6,44 @@ AUTO window uses, driven by function calls. For the concepts, see
 
 ![A Morris-Lecar bifurcation diagram](../images/python-diagram.png)
 
+## Trace the arms of a branch
+
+For the pitchfork $x'=x(a-x^2)$, one parent solution $x=0$ meets
+two solutions $x=\pm\sqrt{a}$ at $a=0$. XPPAUT can give both new arms
+the **same branch number**. Inspect the row order as well as that number.
+
+```python
+import xpplab as xs
+
+model = "par a=-.4\nx'=x*(a-x*x)\ninit x=0\ndone\n"
+with xs.Model.from_text(model) as m:
+    diagram = m.auto.equilibria("a", ds=.031, dsmax=.05, nmax=140,
+                                parmin=-.6, parmax=.6)
+for arm in diagram.traversals():
+    print(arm[0].branch, arm[0].index, arm[-1].index,
+          arm[-1].u0["X"], arm.termination)
+```
+
+The second and third traversals end at opposite signs of X. A line
+joining the end of one to the start of the other would introduce a
+nonexistent family of solutions. `branches()` groups by number.
+`traversals()` also checks the original zero-based indices, point
+counter, type of curve, active parameters and recorded stops. If rows
+have been removed, a gap begins another traversal. A sliced traversal
+has a stop reason only if its last row carries one.
+
+In an MCP continuation result, `traversals` gives the indices, parameter
+endpoints, counts of unclassified points and individual stop reasons
+for the first 32 runs. The generated script reconstructs the full
+diagram, including every row without a measured spectrum.
+
+A diagram containing both steady states and a two-parameter Hopf curve
+uses a separate panel for each pair of axes. `ax = diagram.plot()`
+returns the first panel. Access the others through `ax.figure.axes`,
+or use `diagram.planes()` to select the data before drawing on existing
+axes. A key such as `("drive", None)` selects the one-parameter rows.
+`("drive", "bias")` selects rows with bias as their second coordinate.
+
 ## Steady states
 
 The [square-prism galloping study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/square-prism-galloping)

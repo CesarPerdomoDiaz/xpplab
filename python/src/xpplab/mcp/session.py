@@ -2778,6 +2778,20 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         per = np.array([p.period for p in pts if p.periodic])
         report["branch"]["period_range"] = [_r(per.min()), _r(per.max())]
 
+    # Include the original zero-based indices for disambiguating arms
+    # sharing a branch number. Do not infer a stop from an EP label.
+    runs = d.traversals()
+    report["traversal_count"] = len(runs)
+    report["traversals"] = [
+        {"branch": run[0].branch, "first_index": run[0].index,
+         "last_index": run[-1].index, "points": len(run),
+         "from": run[0].value, "to": run[-1].value,
+         "termination": run.termination,
+         "unclassified": sum(p.stability_description == "unknown" for p in run)}
+        for run in runs[:32]]
+    if len(runs) > 32:
+        report["traversals_note"] = "First 32 runs shown. Use d.traversals() on the replayed diagram."
+
     # Special points, each listed once with how often AUTO passed it. On a
     # closed loop of orbits AUTO detects the same fold again on every lap,
     # a little elsewhere each time, hence tolerances relative to the branch.
@@ -2840,9 +2854,7 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         segs = []
         for k, p in enumerate(pts):
             stable = None if p.stability_description == "unknown" else bool(p.stable)
-            adjacent = (k > 0 and pts[k - 1].branch == p.branch and
-                        abs(pts[k - 1].point) + 1 == abs(p.point) and
-                        not pts[k - 1].termination)
+            adjacent = k > 0 and p._follows(pts[k - 1])
             if adjacent and segs[-1]["stable"] == stable:
                 segs[-1]["to"] = _r(p.value)
                 if p.periodic:

@@ -131,6 +131,12 @@ def test_mcp_keeps_both_directions_and_unknown_spectra(tmp_path):
         try:
             d = ns["d1"]
             check_exchange(d)
+            assert answer["traversal_count"] == 3
+            assert [(t["first_index"], t["last_index"], t["termination"], t["unclassified"])
+                    for t in answer["traversals"]] == [
+                (run[0].index, run[-1].index, run.termination,
+                 sum(p.stability_description == "unknown" for p in run))
+                for run in d.traversals()]
             assert [(e["branch"], e["point"], e["label"], e["termination"])
                     for e in answer["ends"]] == [row[1:] for row in signature(d)]
             with Path(answer["csv"]).open(newline="") as file:

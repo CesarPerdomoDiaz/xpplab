@@ -1,5 +1,6 @@
 use super::{
-    dot, magnitude, report, solve, Error, Experiment, Field, Phase, ShootingOptions, System, Work,
+    dot, magnitude, offset, report, solve, Error, Experiment, Field, Phase, ShootingOptions,
+    System, Work,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 mod special;
@@ -230,6 +231,14 @@ fn trace(
                     .zip(&direction)
                     .map(|(x, t)| x + length * t)
                     .collect();
+                // Nonzero ds can still round back to the same point. Use
+                // the full oriented tangent, since dp/ds vanishes at a fold.
+                let advance = offset(&prediction, &z, &direction);
+                if !advance.is_finite() || advance <= 0. {
+                    return Err(Error::new(
+                        "periodic predictor cannot advance at coordinate precision",
+                    ));
+                }
                 let sys = System {
                     phase: &phase,
                     options: shoot,
@@ -239,6 +248,12 @@ fn trace(
                 let trial = sys
                     .correct(&mut field, prediction.clone(), &mut work)
                     .and_then(|next| {
+                        let advance = offset(&next.0, &z, &direction);
+                        if !advance.is_finite() || advance <= 0. {
+                            return Err(Error::new(
+                                "corrected periodic point did not advance along the tangent",
+                            ));
+                        }
                         let delta: Vec<_> =
                             next.0.iter().zip(&prediction).map(|(x, r)| x - r).collect();
                         if magnitude(&delta) > length

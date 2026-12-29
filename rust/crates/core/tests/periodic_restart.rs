@@ -50,3 +50,40 @@ fn segmented_run_matches_uninterrupted_across_fold_and_rejects_bad_checkpoint() 
     restart.tangent.rotate_left(1);
     assert!(resume_orbits(&mut exp, "a", &restart, opts(3), &cancel).is_err());
 }
+
+#[test]
+fn fresh_and_restarted_single_shooting_do_not_repeat_a_stationary_predictor() {
+    let source = "par a=1\ng=a-(x*x+y*y)\nx'=g*x-y\ny'=x+g*y\ninit x=1,y=0\ndone";
+    let mut exp = Experiment::new(Arc::new(Model::parse(source).unwrap()));
+    let seed = [1., 0.];
+    let opts = BranchOptions {
+        shooting: ShootingOptions {
+            tolerance: 1e-10,
+            ..Default::default()
+        },
+        ds: 1e-50,
+        points: 5,
+    };
+    let go = AtomicBool::new(false);
+    let prefix = continue_orbits(&mut exp, &seed, TAU, "a", opts, &go).unwrap();
+    let first = &prefix.points[0];
+    assert_eq!(first.stability, "stable");
+    let checkpoint = Restart {
+        state: first.state.clone(),
+        period: first.period,
+        parameter: first.parameter,
+        phase_anchor: prefix.phase_anchor.clone(),
+        phase_normal: prefix.phase_normal.clone(),
+        tangent: first.tangent.clone().unwrap(),
+        next_step: first.next_step.unwrap(),
+    };
+    let tail = resume_orbits(&mut exp, "a", &checkpoint, opts, &go).unwrap();
+    for branch in [prefix, tail] {
+        assert_eq!(branch.termination, "correction_failure");
+        assert!(branch.message.unwrap().contains("coordinate precision"));
+        assert_eq!(branch.points.len(), 1);
+        assert!(branch.fold_brackets.is_empty());
+        assert!(branch.special_points.is_empty());
+    }
+    assert_eq!(exp.parameter_values(), [1.]);
+}

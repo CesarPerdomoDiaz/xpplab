@@ -534,16 +534,34 @@ pub(crate) fn compile(
     symbols: &Symbols<'_>,
     arguments: &[String],
 ) -> Result<Vec<Op>, Error> {
-    compile_program(text, symbols, arguments, false)
+    compile_program(
+        text,
+        symbols,
+        arguments,
+        false,
+        &mut Cancellation::default(),
+    )
+}
+
+/// Remember cancellation during compilation without changing the instructions
+/// produced by constant folding or the work charged by either evaluator.
+pub(crate) fn compile_tracked(
+    text: &str,
+    symbols: &Symbols<'_>,
+    arguments: &[String],
+    cancelled: &mut Cancellation,
+) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, arguments, false, cancelled)
 }
 pub(crate) fn compile_boundary(text: &str, symbols: &Symbols<'_>) -> Result<Vec<Op>, Error> {
-    compile_program(text, symbols, &[], true)
+    compile_program(text, symbols, &[], true, &mut Cancellation::default())
 }
 fn compile_program(
     text: &str,
     symbols: &Symbols<'_>,
     arguments: &[String],
     endpoints: bool,
+    cancelled: &mut Cancellation,
 ) -> Result<Vec<Op>, Error> {
     let tokens = tokenize(text)?;
     // Both historical neural-wave models declare 1/(1+exp(u)) as a
@@ -567,7 +585,7 @@ fn compile_program(
     if logistic.is_some() {
         compiler.program.push(Op::Smooth(Smooth::InverseLogistic));
     }
-    Ok(fold_literals(compiler.program))
+    Ok(fold_literals(compiler.program, cancelled))
 }
 
 fn inverse_logistic_argument<'a, 's>(tokens: &'a [Token<'s>]) -> Option<&'a [Token<'s>]> {
@@ -589,7 +607,43 @@ fn inverse_logistic_argument<'a, 's>(tokens: &'a [Token<'s>]) -> Option<&'a [Tok
     (depth == 0 && !body.is_empty()).then_some(body)
 }
 
-fn fold_literals(program: Vec<Op>) -> Vec<Op> {
+/// Estimate cancellation and its amplification by multiplication or
+/// division. The two maxima can come from different subexpressions.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Cancellation {
+    magnitude: f64,
+    gain: f64,
+}
+impl Cancellation {
+    pub fn sum(&mut self, a: f64, b: f64, width: f64) {
+        if a.is_sign_negative() != b.is_sign_negative() {
+            self.magnitude = self.magnitude.max(a.abs().min(b.abs()) / width);
+        }
+    }
+
+    // Successive products or quotients can amplify a lost addend
+    // even when no individual factor is large enough to flag it.
+    pub fn amplify(&mut self, product: &mut f64, factor: f64) {
+        *product *= factor.max(1.);
+        self.gain = self.gain.max(*product);
+    }
+
+    pub fn include(&mut self, other: Self) {
+        self.magnitude = self.magnitude.max(other.magnitude);
+        self.gain = self.gain.max(other.gain);
+    }
+
+    pub fn scale(self, folded: Self) -> f64 {
+        let magnitude = self.magnitude.max(folded.magnitude);
+        if magnitude == 0. {
+            0.
+        } else {
+            magnitude * self.gain.max(1.) * folded.gain.max(1.)
+        }
+    }
+}
+
+fn fold_literals(program: Vec<Op>, cancelled: &mut Cancellation) -> Vec<Op> {
     // Branch targets use instruction indices. Preserve branch programs intact.
     if program
         .iter()
@@ -598,15 +652,33 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
         return program;
     }
     let mut folded = Vec::with_capacity(program.len());
+    let mut product = 1.;
     for op in program {
+        if matches!(op, Op::Add | Op::Subtract) {
+            product = 1.;
+        }
         let value = match (&folded[..], op) {
             ([.., Op::Literal(x)], Op::Smooth(f)) => Some((1, f.value(*x))),
             ([.., Op::Literal(x)], Op::Unary(f)) => Some((1, f(*x))),
             ([.., Op::Literal(x), Op::Literal(y)], op) => match op {
-                Op::Add => Some((2, x + y)),
-                Op::Subtract => Some((2, x - y)),
-                Op::Multiply => Some((2, x * y)),
-                Op::Divide => Some((2, x / if *y == 0. { 2.23e-15 } else { *y })),
+                Op::Add => {
+                    cancelled.sum(*x, *y, 1.);
+                    Some((2, x + y))
+                }
+                Op::Subtract => {
+                    cancelled.sum(*x, -*y, 1.);
+                    Some((2, x - y))
+                }
+                Op::Multiply => {
+                    cancelled.amplify(&mut product, x.abs().max(y.abs()));
+                    Some((2, x * y))
+                }
+                Op::Divide => {
+                    let denominator = if *y == 0. { 2.23e-15 } else { *y };
+                    let value = x / denominator;
+                    cancelled.amplify(&mut product, value.abs().max(1.) / denominator.abs());
+                    Some((2, value))
+                }
                 Op::Power => Some((2, x.powf(*y))),
                 Op::Binary(f) => Some((2, f(*x, *y))),
                 _ => None,
@@ -636,6 +708,7 @@ pub(crate) struct Workspace {
 pub(crate) struct Summary {
     pub cost: usize,
     pub fixed_mask: FixedRefs,
+    pub cancelled: Cancellation,
     pub time: bool,
     pub network: bool,
     depth: usize,
@@ -672,6 +745,7 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
             Op::Call(i, _) => {
                 let child = functions[i];
                 result.cost += child.cost;
+                result.cancelled.include(child.cancelled);
                 result.fixed_mask.extend(child.fixed_mask);
                 result.time |= child.time;
                 result.network |= child.network;
@@ -689,6 +763,13 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
 /// Bound the fully expanded cost, including calls inside untaken branches.
 /// A fixed expression cannot use a later fixed slot even indirectly through a function.
 pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, Error)> {
+    tracked_summaries(functions, &[])
+}
+
+pub(crate) fn tracked_summaries(
+    functions: &[Vec<Op>],
+    cancelled: &[Cancellation],
+) -> Result<Vec<Summary>, (usize, Error)> {
     fn visit(
         i: usize,
         code: &[Vec<Op>],
@@ -706,7 +787,8 @@ pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, E
                 visit(*j, code, marks, results)?;
             }
         }
-        let s = program_summary(&code[i], results);
+        let mut s = program_summary(&code[i], results);
+        s.cancelled.include(results[i].cancelled);
         if s.depth >= 8 || s.cost > 32_768 {
             return Err((
                 i,
@@ -719,6 +801,9 @@ pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, E
     }
     let mut marks = vec![0; functions.len()];
     let mut results = vec![Summary::default(); functions.len()];
+    for (summary, &loss) in results.iter_mut().zip(cancelled) {
+        summary.cancelled = loss;
+    }
     for i in 0..functions.len() {
         visit(i, functions, &mut marks, &mut results)?;
     }

@@ -148,6 +148,9 @@ impl Context<'_> {
 
     pub(super) fn verify_regular(&mut self, point: &BranchPoint) -> Result<(), Error> {
         let eq = &point.equilibrium;
+        if !eq.stability_resolved() {
+            return Err(Error::new("daughter stability is numerically unresolved"));
+        }
         self.set(point.parameter)?;
         let j = self.jacobian(&eq.state)?;
         let unit = scale(&j);

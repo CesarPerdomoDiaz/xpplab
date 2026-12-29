@@ -2,7 +2,9 @@ pub(crate) mod algebraic;
 mod markov;
 mod network;
 pub(crate) mod volterra;
-use crate::expression::{compile, reserved, Lag, Op, Symbols, Workspace};
+use crate::expression::{
+    compile, compile_tracked, reserved, Cancellation, Lag, Op, Symbols, Workspace,
+};
 use crate::{finite_literal, Error};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -154,6 +156,7 @@ pub struct Model {
     pub(crate) functions: Vec<Vec<Op>>,
     uses_time: bool,
     pub(crate) instructions_per_rhs: usize,
+    pub(crate) folded_cancellation: Cancellation,
     pub(crate) instructions_per_aux: usize,
 }
 
@@ -932,12 +935,14 @@ impl Model {
                 .map(|(n, _, rates)| (n.as_str(), rates.len())),
             tables: &builder.table_names,
         };
-        let compile_rows = |rows: &[(usize, String)]| {
+        let compile_rows = |rows: &[(usize, String)], cancelled: &mut Cancellation| {
             rows.iter()
-                .map(|(line, text)| compile(text, &symbols, &[]).map_err(|e| e.at(*line)))
+                .map(|(line, text)| {
+                    compile_tracked(text, &symbols, &[], cancelled).map_err(|e| e.at(*line))
+                })
                 .collect::<Result<Vec<_>, _>>()
         };
-        let constraints = compile_rows(&builder.residuals)?;
+        let constraints = compile_rows(&builder.residuals, &mut Cancellation::default())?;
         if constraints.len() != builder.solve_names.len() {
             return Err(Error::new(
                 "expected one algebraic constraint per SOLVE variable",
@@ -950,14 +955,19 @@ impl Model {
         {
             return Err(Error::new("Newton settings require algebraic constraints"));
         }
-        let mut equations = compile_rows(&builder.rhs)?;
-        let mut aux = compile_rows(&builder.aux)?;
-        let mut fixed = compile_rows(&builder.fixed)?;
+        let mut folded_cancellation = Cancellation::default();
+        let mut equations = compile_rows(&builder.rhs, &mut folded_cancellation)?;
+        let mut aux = compile_rows(&builder.aux, &mut Cancellation::default())?;
+        let mut fixed = compile_rows(&builder.fixed, &mut folded_cancellation)?;
+        let mut function_loss = vec![Cancellation::default(); builder.bodies.len()];
         let mut functions = builder
             .bodies
             .iter()
             .zip(&builder.signatures)
-            .map(|((line, text), (_, args))| compile(text, &symbols, args).map_err(|e| e.at(*line)))
+            .zip(&mut function_loss)
+            .map(|(((line, text), (_, args)), loss)| {
+                compile_tracked(text, &symbols, args, loss).map_err(|e| e.at(*line))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let mut events = Vec::new();
         for declaration in &builder.events {
@@ -1136,8 +1146,15 @@ impl Model {
                 "Gillespie propensities may not read reaction outputs",
             ));
         }
-        let summary =
-            crate::expression::summaries(&functions).map_err(|(i, e)| e.at(builder.bodies[i].0))?;
+        let summary = crate::expression::tracked_summaries(&functions, &function_loss)
+            .map_err(|(i, e)| e.at(builder.bodies[i].0))?;
+        // Never charge an auxiliary or an uncalled function against the
+        // linearization. Fixed expressions run on every RHS evaluation.
+        for op in equations.iter().chain(&fixed).flatten() {
+            if let Op::Call(i, _) = op {
+                folded_cancellation.include(summary[*i].cancelled);
+            }
+        }
         let cost = |program: &[Op]| crate::expression::program_summary(program, &summary);
         let volterra = builder
             .volterra
@@ -1371,6 +1388,7 @@ impl Model {
             plot_options: builder.plot_options,
             equations,
             instructions_per_rhs,
+            folded_cancellation,
             instructions_per_aux,
             fixed,
             aux_names: builder.aux_names,

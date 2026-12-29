@@ -142,6 +142,35 @@ fn crosses(a: f64, b: f64) -> bool {
     a != 0. && (b == 0. || a.is_sign_negative() != b.is_sign_negative())
 }
 
+// Require resolved signs on both sides of a spectral crossing. One
+// sample can land on the axis itself. Check its two neighbors without
+// spanning a fold, then localize in the original adjacent interval.
+fn crossing_interval(points: &[BranchPoint], next: &BranchPoint, kind: &str) -> Option<usize> {
+    let index = points.len().checked_sub(1)?;
+    let last = &points[index];
+    let a = indicator(last, kind)?;
+    let b = indicator(next, kind)?;
+    if kind != "fold" {
+        if !next.equilibrium.stability_resolved() {
+            return None;
+        }
+        if !last.equilibrium.stability_resolved() {
+            let previous = &points[index.checked_sub(1)?];
+            let before = indicator(previous, kind)?;
+            if !previous.equilibrium.stability_resolved()
+                || crosses(indicator(previous, "fold")?, indicator(last, "fold")?)
+                || !crosses(before, b)
+            {
+                return None;
+            }
+            if crosses(before, a) {
+                return Some(index - 1);
+            }
+        }
+    }
+    crosses(a, b).then_some(index)
+}
+
 fn localize(
     trace: &mut Trace<'_>,
     left: &BranchPoint,
@@ -291,12 +320,11 @@ fn trace_inner(
                 "real_zero_candidate",
             ];
             for kind in kinds {
-                if let (Some(a), Some(b)) = (indicator(last, kind), indicator(&p, kind)) {
-                    if crosses(a, b) {
-                        special.push(localize(trace, last, &p, step - 1, kind)?);
-                        if kind == "fold" {
-                            break;
-                        }
+                if let Some(i) = crossing_interval(&points, &p, kind) {
+                    let right = points.get(i + 1).unwrap_or(&p);
+                    special.push(localize(trace, &points[i], right, i, kind)?);
+                    if kind == "fold" {
+                        break;
                     }
                 }
             }

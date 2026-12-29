@@ -41,6 +41,7 @@ args = ["-m", "xpplab.mcp"]
 Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
 `ensemble` (use `checked=True` with an explicit seed for fixed-horizon uncertainty),
 `equilibria`, `find_equilibria` (seeded Monte Carlo search from a box),
+`delay_spectrum` (explicit matrices, local signs and independent positive root count),
 `equilibrium_sweep` (ordered Newton searches with row-specific checks),
 `continuation` (AUTO, including read-only `action="double-zero"` on a falling-frequency planar Hopf curve),
 `sweep`, `sweep_path`, `sweep_study`, `sweep_grid`, `grid_study`,

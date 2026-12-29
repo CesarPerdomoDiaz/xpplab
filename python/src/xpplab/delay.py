@@ -59,6 +59,64 @@ class DelaySpectrum:
     sign_margin: np.ndarray | None = None
     coverage: DelayCoverage = DelayCoverage()
 
+    def _candidate_rows(self):
+        def number(x):
+            return float(x) if np.isfinite(x) else None
+
+        signs = self.real_part_sign
+        for i, z in enumerate(self.roots):
+            yield dict(candidate=i + 1, real=number(z.real), imaginary=number(z.imag),
+                       real_part_sign=str(signs[i]), resolution=str(self.resolution[i]),
+                       polished=bool(self.polished[i]), residual=number(self.residuals[i]),
+                       derivative_ratio=number(self.derivative_ratio[i]),
+                       mesh_change=number(self.mesh_change[i]), error_estimate=number(self.error_estimate[i]),
+                       sign_margin=None if self.sign_margin is None else number(self.sign_margin[i]))
+
+    def to_csv(self, path=None) -> str | None:
+        """Export all returned candidate roots with their sign and the independent count.
+
+        Missing or nonfinite measurements use empty cells. The count includes
+        multiplicity and may exceed the number of returned positive candidates.
+        An unresolved count has a blank value and an explicit coverage status.
+        Complex right vectors remain available in `vectors`.
+
+        Args:
+            path: optional file to write, in UTF-8.
+
+        Returns:
+            CSV text if the path is omitted, otherwise None.
+
+        Examples:
+            >>> r = xs.delay_spectrum([[0]], [1], [[[-2]]], count=2)
+            >>> header, first, second = r.to_csv().splitlines()
+            >>> "real_part_sign" in header and "positive_roots" in header
+            True
+
+        See also:
+            [DelayCoverage][xpplab.DelayCoverage] for the independent count.
+            [Export](../reference/export.md) describes the desktop tables.
+            Delay diagnostics are available through Python and MCP.
+        """
+        from pathlib import Path
+        import csv
+        import io
+
+        status = dict(mesh=self.mesh, coarse_mesh=self.coarse_mesh,
+                      positive_candidates=self.positive_candidates,
+                      coverage_status=self.coverage.status, positive_roots=self.coverage.positive_roots,
+                      coverage_issues=" ".join(self.coverage.issues))
+        columns = ["candidate", "real", "imaginary", "real_part_sign", "resolution", "polished",
+                   "residual", "derivative_ratio", "mesh_change", "error_estimate", "sign_margin",
+                   *status]
+        out = io.StringIO(newline="")
+        writer = csv.DictWriter(out, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        for row in self._candidate_rows():
+            writer.writerow({**row, **status})
+        if path is None:
+            return out.getvalue()
+        Path(path).write_bytes(out.getvalue().encode("utf-8"))
+
     @property
     def resolved(self) -> np.ndarray:
         """Which returned roots pass the residual, conditioning and applicable mesh checks.

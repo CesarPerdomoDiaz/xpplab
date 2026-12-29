@@ -50,6 +50,20 @@ def read_record(directory):
 
 
 def check_study(name, directory, log, engine_hash):
+    if name == "delay-coverage":
+        path, = directory.rglob("record.json")
+        record = read(path)
+        if (record["software"]["engine_sha256"] != engine_hash or
+                record["script_sha256"] != digest(path.with_name("study.py")) or
+                record["script_sha256"] != digest(STUDIES / name / "study.py")):
+            raise ValueError("The delay record, script or C engine changed")
+        rows = record["rows"]
+        if (len(rows) != 15 or not record["missed_pair_rows"] or
+                not all(row["coverage"]["positive_roots"] == 2 for row in rows[:-1]) or
+                rows[-1]["coverage"]["status"] != "axis_unresolved"):
+            raise ValueError("The independent delay root count or conditioning control changed")
+        return {"sha256": digest(path), "missed_pair_rows": record["missed_pair_rows"],
+                "cases": len(rows), "unresolved": 1}
     if name == "curved-basins":
         result = read(log)
         if not result["comparison"]["same_results"] or result["newton_starts"] != 16:
@@ -114,6 +128,7 @@ def main():
                   studies={})
     output.mkdir(parents=True, exist_ok=False)
     cases = {
+        "delay-coverage": [],
         "equilibrium-search": ["--plot"],
         "ordered-sweep": ["--plot"],
         "ordered-calibration": ["--interrupt", "--plot"],

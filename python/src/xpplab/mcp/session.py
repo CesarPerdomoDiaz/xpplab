@@ -1010,6 +1010,52 @@ class Session:
         return out
 
     @_guarded
+    def delay_spectrum(self, instantaneous, lags, delayed, count: int = 8, mesh: int | None = None) -> dict:
+        """Check an explicitly supplied real constant-delay linearization."""
+        from ..delay import delay_spectrum
+
+        try:
+            arrays = [np.asarray(a) for a in (instantaneous, lags, delayed)]
+            if any(a.dtype.kind not in "iuf" or not np.isfinite(a).all() for a in arrays):
+                raise ToolError("Supply finite real matrices and finite positive delays.")
+            # Format only validated numeric data for the replay, never caller text.
+            a0, delays, ak = (a.astype(float).tolist() for a in arrays)
+            result = delay_spectrum(a0, delays, ak, count=count, mesh=mesh)
+        except (TypeError, OverflowError) as err:
+            raise ToolError(f"Invalid delay spectrum inputs. {err}") from None
+        rows = list(result._candidate_rows())
+        coverage = result.coverage
+        path = self._output("delay", "spectrum", "csv")
+        try:
+            result.to_csv(path)
+        except OSError as err:
+            raise ToolError(f"Cannot save the delay spectrum. {err}") from None
+        signs = result.real_part_sign.tolist()
+        expected = (coverage.status, coverage.positive_roots, list(coverage.issues),
+                    result.positive_candidates, signs, result.resolution.tolist())
+        script = "\n".join([
+            "import xpplab as xs",
+            f"result = xs.delay_spectrum({a0!r}, {delays!r}, {ak!r}, count={int(count)}, mesh={result.mesh})",
+            "coverage = result.coverage",
+            "observed = (coverage.status, coverage.positive_roots, list(coverage.issues),",
+            "            result.positive_candidates, result.real_part_sign.tolist(), result.resolution.tolist())",
+            f"if observed != {expected!r}:",
+            "    raise RuntimeError('Delay spectrum diagnostics changed on replay')",
+            "csv_text = result.to_csv()",
+        ])
+        return dict(backend="c", states=len(a0), lags=delays, mesh=result.mesh,
+                    coarse_mesh=result.coarse_mesh, returned=len(rows), preview=rows[:16],
+                    positive_candidates=result.positive_candidates,
+                    signs={s: signs.count(s) for s in ("positive", "negative", "uncertain")},
+                    coverage=dict(status=coverage.status, positive_roots=coverage.positive_roots,
+                                  samples=coverage.samples, boundary_ratio=coverage.boundary_ratio,
+                                  issues=list(coverage.issues)),
+                    csv=str(path), python=script,
+                    hint="The first 16 candidates are shown. Check coverage and signs separately. "
+                         "The independent count includes multiplicity. A zero count cannot certify "
+                         "stability. A null count means unresolved.")
+
+    @_guarded
     def equilibrium_sweep(self, model: str, parameter: str, at: list[float],
                           guess: dict | None = None, values: dict | None = None,
                           parameter_set: str | None = None) -> dict:

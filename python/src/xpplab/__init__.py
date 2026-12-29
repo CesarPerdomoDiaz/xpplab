@@ -16,7 +16,7 @@ from .animation import Animation
 from .auto import Diagram, Point
 from .builder import ModelBuilder
 from .control import LQR, Linearization, RootLocus
-from .delay import DelaySpectrum, delay_spectrum
+from .delay import DelayCoverage, DelaySpectrum, delay_spectrum
 from .sensitivity import Sensitivity
 from .docs import doc
 from ._equilibrium import EquilibriumEvidence
@@ -32,7 +32,8 @@ from . import app  # xs.app.connect(): drive the running desktop app
 
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium", "EquilibriumList",
            "EquilibriumEvidence", "EquilibriumSweep", "Linearization",
-           "LQR", "RootLocus", "DelaySpectrum", "delay_spectrum", "EnsembleEstimate", "EnsembleError",
+           "LQR", "RootLocus", "DelayCoverage", "DelaySpectrum", "delay_spectrum",
+           "EnsembleEstimate", "EnsembleError",
            "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder", "SourceDocument",
            "EngineError", "SweepError", "sweep_observables", "METHODS", "load", "import_model", "example", "doc", "find_engine_library", "app",
            "__version__"]

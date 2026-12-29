@@ -303,6 +303,25 @@ def create_server(session: Optional[Session] = None):
                     seed=seed, values=values, parameter_set=parameter_set)
 
     @tool
+    def delay_spectrum(
+            instantaneous: Annotated[List[List[float]], Field(min_length=1, max_length=16,
+                description="Square real matrix A0 with equation rows and state columns, up to 16 states.")],
+            lags: Annotated[List[float], Field(max_length=32,
+                description="Strictly positive constant delays in model time units. Use [] for an ODE.")],
+            delayed: Annotated[List[List[List[float]]], Field(max_length=32,
+                description="One real square matrix Ak for each lag, in the same order. Use [] for an ODE.")],
+            count: Annotated[int, Field(ge=1, le=256, description="Maximum returned distinct roots.")] = 8,
+            mesh: Annotated[Optional[int], Field(ge=10, le=40, description=(
+                "Chebyshev intervals. For delays require states times (mesh+1) <= 256."))] = None,
+    ) -> str:
+        """Check x'(t) = A0 x(t) + sum Ak x(t-lag_k). Supply the linearization explicitly.
+        Returns local root signs and residuals, an independent numerical count of unstable
+        modes including multiplicity or an unresolved status, full CSV and replayable Python.
+        Negative candidates alone cannot establish stability."""
+        return call("delay_spectrum", instantaneous=instantaneous, lags=lags, delayed=delayed,
+                    count=count, mesh=mesh)
+
+    @tool
     def equilibrium_sweep(
             model: ModelArg,
             parameter: Annotated[str, Field(description="Model parameter to vary.")],

@@ -37,6 +37,8 @@ method.
 
 ::: xpplab.DelaySpectrum
 
+::: xpplab.DelayCoverage
+
 ## Model source editing
 
 ::: xpplab.ModelBuilder

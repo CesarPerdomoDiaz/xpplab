@@ -45,6 +45,7 @@ done
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
          "ensemble", "equilibria", "find_equilibria", "equilibrium_study", "equilibrium_sweep",
+         "delay_spectrum",
          "sweep", "continuation", "spectrum", "lyapunov",
          "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "estimate_parameters", "calibrate",
@@ -1129,6 +1130,15 @@ def test_stdio_round_trip(tmp_path):
                 await client.initialize()
                 names = {t.name for t in (await client.list_tools()).tools}
                 assert names == TOOLS
+                modes = await client.call_tool("delay_spectrum", {
+                    "instantaneous": [[0., 0.], [1., 0.]], "lags": [1., 1000.],
+                    "delayed": [[[-2., 0.], [0., 0.]], [[0., 0.], [0., -.0001]]],
+                    "count": 2, "mesh": 40})
+                pencil = json.loads(_text(modes))
+                assert pencil["coverage"]["positive_roots"] == 2
+                assert pencil["signs"]["negative"] == 2
+                assert "more_modes_than_candidates" in pencil["coverage"]["issues"]
+                assert Path(pencil["csv"]).parent == tmp_path / "out"
                 across = await client.call_tool("equilibrium_sweep", {
                     "model": "par a=0\nx'=a*x-y\ny'=x+a*y\ndone\n",
                     "parameter": "a", "at": [-.1, 0., .1]})

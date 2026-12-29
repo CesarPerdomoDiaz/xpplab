@@ -387,9 +387,64 @@ and a first-order error estimate help distinguish close roots.
 - Delayed systems also require polished roots passing both grids, within
   $10^{-7}(1+|\lambda|)$ of each other. Use `mesh` above 10 for this
   comparison. Plain matrices use the single-grid conditioning tests.
-  A sign requires all applicable checks and an absolute real part above
-  the largest of the estimated error, mesh change and $10^{-9}$. The
-  Hopf pair therefore has sign `uncertain` even on agreeing grids.
+- `sign_margin` also includes a rounding allowance. Write
+  $D=1+\sum\tau_k e^{-\mathrm{Re}(\lambda)\tau_k}\|A_k\|_2$,
+  $\gamma=(n+m+4)\epsilon$ for $n$ states and $m$ delays.
+  Require the absolute real part to exceed
+  $(\sigma+\gamma(s+|\lambda|D))/d$, the error estimate and $10^{-9}$.
+  The coarser-grid margin plus the distance between the two roots
+  also enters the test. A coarse root shared by two close candidates
+  cannot confirm both. The Hopf pair therefore has sign `uncertain`
+  even on agreeing grids.
+
+### Can two negative roots hide an unstable pair?
+
+Yes. Consider $x'(t)=-2x(t-1)$ and $y'(t)=x(t)-0.0001y(t-1000)$.
+The characteristic determinant factors into two scalar terms. The
+fast term has a conjugate pair near $0.172816\pm1.673686i$. Both
+candidates returned by a finite mesh can belong to the slow term.
+
+```python
+import xpplab as xs
+
+result = xs.delay_spectrum(
+    [[0., 0.], [1., 0.]], [1., 1000.],
+    [[[-2., 0.], [0., 0.]], [[0., 0.], [0., -.0001]]],
+    mesh=40, count=2)
+print(result.roots, result.real_part_sign)
+print(result.positive_candidates, result.coverage)
+assert result.coverage.positive_roots == 2
+```
+
+Check `coverage` even if every returned root is well resolved.
+The independent check applies the
+[argument principle](https://ocw.mit.edu/courses/18-04-complex-variables-with-applications-spring-2018/44f1db513a6a17d655abe0b6ff7748fc_MIT18_04S18_topic11.pdf)
+to $\det\Delta(z)/(z+B)^n$ with $B=\sum_{k\geq0}\|A_k\|_2$.
+All roots in the closed right half-plane obey $|z|\leq B$. The
+normalized determinant has a small phase on the outer arc of radius
+$4nB$. Along the imaginary axis the method checks the least singular
+value and bounds the variation between samples. It requires two
+agreeing phase sums with at most 4,097 sampled frequencies and a
+bisection depth of 48.
+
+The count includes multiplicity. A difference from the raw candidate
+count or the number of positive signs can reflect truncation, closely
+spaced or repeated roots, unresolved signs or a missed mode. The check
+leaves all computed roots available. A count of zero cannot certify
+stability. `None` means the count is unresolved. Inspect
+`coverage.status` and `coverage.issues` before interpreting a sign.
+The [two-time-scale study](https://github.com/CesarPerdomoDiaz/xpplab/tree/dbc6fae42a2593c7b60f7ac0c643c927fc3492af/examples/studies/delay-coverage)
+compares the signs to Lambert W and changes the time unit and coupling.
+For a separate method based on multistep discretization and Newton
+correction see the [DDE-BIFTOOL manual](https://arxiv.org/pdf/1406.7144#page=34).
+
+Use `result.to_csv("roots.csv")` for the individual diagnostics and
+the count. A missing measurement or count leaves a blank cell. An agent
+can give the same matrices and mesh to
+[`delay_spectrum`](../agents.md#what-the-agent-can-do). Its Python replay
+checks both the count and the local signs.
+
+### Delay histories
 
 The independent history test in `python/tests/test_stage_delay.py` uses
 $x(t)=e^{0.7t}$ from the prescribed history through $t=4$, with

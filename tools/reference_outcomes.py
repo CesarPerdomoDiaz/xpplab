@@ -21,6 +21,9 @@ BOX = {"V": (-.6, 1.2), "W": (-.25, 1.2)}
 # Each label describes the arguments of one print call in the authored code.
 # Repeated rows (e.g. one per equilibrium) use the same label.
 PRINTED = {
+    "auto-crossing/1": ["First and last row and native HB label",
+                        "Near zero drive, angular frequency and excitatory rate",
+                        "Measured slope, local derivative and other unstable modes"],
     "auto-cycle/1": ["Seed samples, period and relative endpoint gap",
                      "Rows, stop and initial stability", "Final damping, period and stability"],
     "auto-view/1": ["Parameter axes and total rows", "Stops on the two traversals",

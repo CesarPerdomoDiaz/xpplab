@@ -592,6 +592,30 @@ supercritical Hopf, folds of cycles, SNICs), and the pitfalls (AUTO's
 parameter range, the sign of `ds`, `ntst` for spiky orbits, closed loops of
 orbits, stiff systems). Other agents can be pointed at the same file.
 
+### Check for a crossing without a Hopf label
+
+Look at `hopf_brackets` on a steady-state `continuation` response.
+Each of the first 32 intervals includes `row`, the one-based ending
+row of the interval. Use that number even if neither endpoint has a
+restart label. For example, on the four-state sheared oscillator,
+an already growing pair masks the change in the other pair.
+
+```python
+model = "examples/studies/sheared-floquet/sheared.ode"
+branch = continuation(model, parameter="a", values={"sense": -.03},
+                      settings={"ds": .013, "dsmax": .013, "iads": 0, "nmax": 17,
+                                "npr": 6, "epsu": 1e-9, "epsl": 1e-9, "epss": 1e-9,
+                                "itmx": 20, "itnw": 12})
+b = branch["hopf_brackets"]["intervals"][0]
+result = continuation(model, action="refine-hopf", row=b["row"])
+```
+
+The local estimate has frequency 1, rate slope 1 and two other
+unstable modes. `result["python"]` reproduces the diagram and check.
+Report `scale` as an empirical resolution and compare `slope` against
+`local_slope`. The [crossing check](reference/auto-crossing.md) can
+refuse an ambiguous pair. Never use a diagnostic as an AUTO label.
+
 ### Starting from an observed period
 
 For a fresh C run, use `action="cycle"` without a label. For example,

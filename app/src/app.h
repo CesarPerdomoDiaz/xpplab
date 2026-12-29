@@ -104,6 +104,7 @@ typedef struct {
   bool can_prepare;
   bool has_floquet;
   int floquet_flags;
+  int crossing_first, crossing_label, crossing_pairs; /* first row is one-based, or zero */
   int traversal; /* one-based in the full diagram */
 } AutoDiagnostic;
 
@@ -125,6 +126,9 @@ typedef struct {
   char cycle_status[272]; /* latest trajectory check, cleared on a new diagram */
   int estimate_row; /* one-based, zero without a current local estimate */
   double estimate[XPPE_DZ_COUNT];
+  int crossings, crossing_row, crossing_attempt; /* last successful check or attempted row */
+  double crossing[XPPE_HC_POINT + XPPE_HC_MAX_STATES];
+  char crossing_error[320];
   AutoNumerics num;
 } AutoUI;
 
@@ -847,6 +851,9 @@ const char *app_auto_axis(const App *a, bool two, bool vertical);
 void app_auto_view_source(const App *a, bool two, char *out, size_t len);
 void app_auto_list_views(App *a);
 void app_auto_view(App *a, int i, bool isolate);
+void app_auto_list_crossings(App *a);
+bool app_auto_crossing(App *a, int point);
+bool app_crossing_marker(const App *a, double *x, double *y, char *source, size_t capacity);
 int app_auto_stability(const AutoUI *u, int i); /* -1 unknown, 0 unstable, 1 stable */
 /* The diagram to and from an .auto file (XPPAUT's AUTO > File > Save and
    Load diagram), and the periodic orbit at a point as the run (Import

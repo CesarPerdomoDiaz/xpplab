@@ -3034,6 +3034,14 @@ void app_auto_refresh(App *a) {
         known = isfinite(re[j]) && isfinite(im[j]);
       row->stability = known ? (p->stable ? "stable" : "unstable") : "unknown";
     }
+    if (!point->periodic && !point->two_parameter && x->xppe_api_version() >= 37) {
+      double b[XPPE_HW_FIELDS];
+      if (x->xppe_auto_point_data(i, XPPE_AUTO_HB_WINDOW, b, XPPE_HW_FIELDS) == XPPE_HW_FIELDS) {
+        row->crossing_first = (int)b[XPPE_HW_FIRST] + 1;
+        row->crossing_label = (int)b[XPPE_HW_LABEL];
+        row->crossing_pairs = (int)b[XPPE_HW_PAIRS];
+      }
+    }
     if (point->periodic) {
       if (x->xppe_api_version() >= 36) {
         double f[XPPE_FL_COUNT], ready = 0.;

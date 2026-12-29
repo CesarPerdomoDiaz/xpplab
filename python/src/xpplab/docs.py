@@ -8,7 +8,7 @@ SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
 PAGES = ("auto steady", "auto cycle", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality",
-         "auto doublezero", "auto view", "auto save",
+         "auto crossing", "auto doublezero", "auto view", "auto save",
          "auto load", "auto reset", "run", "rust", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",
@@ -26,6 +26,8 @@ PAGES = ("auto steady", "auto cycle", "auto from", "auto set", "auto orbit", "au
 METHODS = {"CycleSeed": "auto cycle", "Auto.cycle_seed": "auto cycle",
            "equilibria": "auto steady", "continue_from": "auto from",
            "orbit": "auto orbit", "Auto.prepare_cycle": "auto prepare",
+           "HopfBracket": "auto crossing", "HopfRefinement": "auto crossing",
+           "Diagram.hopf_brackets": "auto crossing", "Auto.refine_hopf": "auto crossing",
            "Auto.hopf_criticality": "auto criticality", "Auto.double_zero": "auto doublezero",
            "double_zero": "auto doublezero", "estimate_ensemble": "ensemble",
            "Auto.save": "auto save", "Auto.load": "auto load",

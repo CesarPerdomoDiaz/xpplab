@@ -6,6 +6,30 @@ AUTO window uses, driven by function calls. For the concepts, see
 
 ![A Morris-Lecar bifurcation diagram](../images/python-diagram.png)
 
+## Inspect a crossing between recorded rows
+
+The total stable or unstable sign can stay the same as a second
+complex pair starts growing. With API 37, inspect measured intervals
+separately from AUTO's native labels.
+
+```python
+import xpplab as xs
+
+with xs.load(xs.example("lecar.ode")).apply_set("hopf") as m:
+    d = m.auto.equilibria("iapp", epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12)
+    for b in d.hopf_brackets():
+        print(b.first, b.last, b.values, b.label)
+        h = m.auto.refine_hopf(b)
+        print(h.value, h.frequency, h.slope, h.local_slope, h.scale)
+```
+
+The two currents are near 0.262453 and 0.456839. The real parts
+increase at the lower crossing and decrease at the upper one. A
+`HopfBracket` can have `label=None`. Its indices refer to the full
+diagram, even on a slice. An unresolved local check raises `EngineError`
+and leaves the recorded points available for inspection.
+See [auto crossing](../reference/auto-crossing.md) for limitations.
+
 ## Trace the arms of a branch
 
 For the pitchfork $x'=x(a-x^2)$, one parent solution $x=0$ meets

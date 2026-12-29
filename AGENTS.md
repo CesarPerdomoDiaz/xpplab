@@ -43,7 +43,9 @@ Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
 `equilibria`, `find_equilibria` (seeded Monte Carlo search from a box),
 `delay_spectrum` (explicit matrices, local signs and independent positive root count),
 `equilibrium_sweep` (ordered Newton searches with row-specific checks),
-`continuation` (AUTO, including read-only `action="double-zero"` on a falling-frequency planar Hopf curve),
+`continuation` (AUTO, including read-only `action="refine-hopf"` with
+the one-based ending `row` of a measured oscillatory interval and
+`action="double-zero"` on a falling-frequency planar Hopf curve),
 `sweep`, `sweep_path`, `sweep_study`, `sweep_grid`, `grid_study`,
 `equilibrium_basins`, `basin_study`, `basin_returns`, `scientific_report`
 (experimental Rust), `limit_cycle`,

@@ -44,6 +44,11 @@ MCP server" below.
   Editing the source or starting again with `reset=true` clears the
   diagram. Keep the saved label distinct from the original CSV row.
   Inspect each traversal's stop reason and unknown stability rows.
+  An oscillatory pair may cross even if both endpoints are unstable.
+  Use `action="refine-hopf"` with the one-based ending `row` from
+  `hopf_brackets.intervals` to check it. Report the two rate slopes,
+  warning scale and remaining modes. This local linear result cannot
+  supply a restart label or establish nonlinear criticality.
   A planar Hopf curve with falling frequency can be checked with
   `action="double-zero"`. Treat the estimate as a separate candidate.
 - Study JSON files preserve inputs, results and incomplete work. Compare

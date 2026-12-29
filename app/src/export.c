@@ -496,6 +496,14 @@ static void svg_auto(App *a, Svg *s, bool two) {
                   "<text x='%.2f' y='%.2f' fill='#c45f00' font-size='12'>%s</text>\n",
             px(s, x), py(s, y), px(s, x) + 6, py(s, y) - 6, p->type_name);
   }
+  double cx, cy;
+  if (!two && app_crossing_marker(a, &cx, &cy, NULL, 0) &&
+      cx >= s->xmin && cx <= s->xmax && cy >= s->ymin && cy <= s->ymax) {
+    fprintf(s->f, "<path d='M%.2f %.2f l6 6 -6 6 -6 -6 z' fill='#167b86'>"
+                  "<title>Linear crossing (local estimate) %.17g, %.17g</title></path>\n",
+            px(s, cx), py(s, cy) - 6, cx, cy);
+    legend_add(s, "Linear crossing", "#167b86", false);
+  }
   if (two && app_auto_visible(u, u->estimate_row - 1, true)) {
     const double *r = u->estimate;
     double x = r[XPPE_DZ_PAR1], y = r[XPPE_DZ_PAR2];
@@ -551,6 +559,11 @@ static bool data_limits(App *a, FigureKind kind, FigureState *f) {
         if (isfinite(auto_y(a, i, 1))) fit(&y0, &y1, auto_y(a, i, 1));
       }
     }
+  }
+  double cx, cy;
+  if (kind == FIG_AUTO && app_crossing_marker(a, &cx, &cy, NULL, 0)) {
+    fit(&x0, &x1, cx);
+    fit(&y0, &y1, cy);
   }
   if (kind == FIG_AUTO2 && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
     fit(&x0, &x1, a->au.estimate[XPPE_DZ_PAR1]);

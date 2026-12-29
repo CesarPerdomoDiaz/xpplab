@@ -295,6 +295,10 @@ static void traversal_controls(App *a, bool two) {
                    i + 1, p->branch, p->point, xname, p->par1, axis, ordinate, d->stability,
                    *d->stop ? d->stop : "none recorded");
   }
+  if (!two && app_auto_visible(u, u->crossing_row - 1, false)) {
+    igTextWrapped("Diamond: linear crossing at %s %.9g", xname, u->crossing[XPPE_HC_PARAMETER]);
+    Tooltip("Independent local estimate. Only original AUTO labels can be continued.");
+  }
   if (two && app_auto_visible(u, u->estimate_row - 1, true)) {
     const double *r = u->estimate;
     igTextWrapped("Diamond: %s    %s %.9g    %s %.9g",
@@ -425,6 +429,13 @@ static void diagram_plot(App *a, bool two_param) {
     gui_space_y_ticks();
     if (follow) {
       diagram_extent(a, two_param, &xlo, &xhi, &ylo, &yhi);
+      double cx, cy;
+      if (!two_param && app_crossing_marker(a, &cx, &cy, NULL, 0)) {
+        xlo = fmin(xlo, cx);
+        xhi = fmax(xhi, cx);
+        ylo = fmin(ylo, cy);
+        yhi = fmax(yhi, cy);
+      }
       if (two_param && app_auto_visible(u, u->estimate_row - 1, true)) {
         xlo = fmin(xlo, u->estimate[XPPE_DZ_PAR1]);
         xhi = fmax(xhi, u->estimate[XPPE_DZ_PAR1]);
@@ -484,6 +495,11 @@ static void diagram_plot(App *a, bool two_param) {
     }
     draw_branches(a, two_param);
     draw_special(a, two_param);
+    double cx, cy;
+    if (!two_param && app_crossing_marker(a, &cx, &cy, NULL, 0))
+      ImPlot_PlotScatter_doublePtrdoublePtr(
+          "##linear-crossing", &cx, &cy, 1, SpecMarker(HEX(0x167b86), ImPlotMarker_Diamond,
+                                                         .52f * igGetFontSize()));
     if (two_param && app_auto_visible(u, u->estimate_row - 1, true)) {
       double *r = u->estimate;
       ImPlot_PlotScatter_doublePtrdoublePtr(
@@ -712,6 +728,60 @@ static void points_table(App *a) {
   if (!shown) igTextDisabled("No special points on this diagram.");
 }
 
+static void crossing_selector(App *a) {
+  AutoUI *u = &a->au;
+  if (!u->crossings) return;
+  char preview[80];
+  snprintf(preview, sizeof preview, "Check crossings (%d)", u->crossings);
+  igSetNextItemWidth(-DocWidth());
+  if (igBeginCombo("##crossings", preview, ImGuiComboFlags_HeightLarge)) {
+    for (int i = 0; i < u->count; ++i) {
+      const AutoDiagnostic *d = &u->diagnostics[i];
+      if (!d->crossing_first) continue;
+      const xppe_auto_point_info *p = &u->info[i];
+      char item[190], label[48] = "no HB";
+      if (d->crossing_label) snprintf(label, sizeof label, "HB #%d", d->crossing_label);
+      snprintf(item, sizeof item, "Rows %d-%d   %s   %s", d->crossing_first, i+1,
+               a->eng->api.xppe_auto_parameter_name(p->par1_slot), label);
+      if (igSelectable_Bool(item, u->crossing_attempt == i+1, 0, V2(0, 0)))
+        app_auto_crossing(a, i);
+      if (igIsItemHovered(0))
+        igSetTooltip("From %.12g to %.12g\nChanging pairs: %d\nCheck this local interval without adding a label.",
+                     u->info[d->crossing_first-1].par1, p->par1, d->crossing_pairs);
+    }
+    igEndCombo();
+  }
+  Tooltip("Check sign changes of oscillatory pairs, including those without an AUTO label.");
+  DocButton(a, "auto crossing");
+  if (u->selected < 0 || u->crossing_attempt != u->selected+1) return;
+  if (u->crossing_error[0]) {
+    igTextWrapped("%s", u->crossing_error);
+    TextWrapped("Check smaller DS and DS max and tighter solver tolerances.");
+  } else if (u->crossing_row) {
+    const double *r = u->crossing;
+    igSeparatorText("Linear crossing");
+    igTextWrapped("%s %.9g    Scale %.3g", app_auto_axis(a, false, false),
+                  r[XPPE_HC_PARAMETER], r[XPPE_HC_SCALE]);
+    igTextWrapped("Angular frequency %.8g", r[XPPE_HC_FREQUENCY]);
+    igTextWrapped("Rate slope %.7g", r[XPPE_HC_SLOPE]);
+    if (isfinite(r[XPPE_HC_COMPANION]))
+      igTextWrapped("Other unstable modes %.0f", r[XPPE_HC_UNSTABLE_OTHERS]);
+    if (igTreeNode_Str("Crossing evidence")) {
+      igTextWrapped("Growth %.4g    Band %.4g", r[XPPE_HC_RATE], r[XPPE_HC_BAND]);
+      igTextWrapped("Coarser slope %.9g    Local tangent %.9g", r[XPPE_HC_COARSE], r[XPPE_HC_LOCAL]);
+      igTextWrapped("Spacing %.4g    %.0f scales", r[XPPE_HC_SPACING], r[XPPE_HC_SCALES]);
+      igTextWrapped("Scaled residual %.3g    Reciprocal condition %.3g",
+                    r[XPPE_HC_RESIDUAL], r[XPPE_HC_RCOND]);
+      if (isfinite(r[XPPE_HC_COMPANION]))
+        igTextWrapped("Closest other growth magnitude %.4g", r[XPPE_HC_COMPANION]);
+      for (int j = 0; j < a->nvars; ++j)
+        igTextWrapped("%s %.12g", a->vars[j], r[XPPE_HC_POINT+j]);
+      TextWrapped("Local linear evidence only. Check nonlinear criticality separately.");
+      igTreePop();
+    }
+  }
+}
+
 static void selected_actions(App *a) {
   AutoUI *u = &a->au;
   const char *labels[8], *keys[8];
@@ -855,6 +925,7 @@ void ui_auto(App *a) {
                                    NULL, NULL);
     if (igBeginPopup("AUTO controls", 0)) {
       if (Button("Back to plot")) igCloseCurrentPopup();
+      crossing_selector(a);
       selected_actions(a);
       controls(a);
       points_table(a);
@@ -862,6 +933,7 @@ void ui_auto(App *a) {
     }
   } else {
     if (igBeginChild_Str("autoside", V2(18.5f * em, 0), ImGuiChildFlags_ResizeX, 0)) {
+      crossing_selector(a);
       selected_actions(a);
       controls(a);
       points_table(a);

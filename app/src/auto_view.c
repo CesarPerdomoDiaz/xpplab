@@ -55,9 +55,12 @@ void app_auto_index_views(AutoUI *u) {
   u->view_row[0] = u->view_row[1] = 0;
   u->only[0] = u->only[1] = 0;
   u->traversals = u->estimate_row = u->focus_plane = 0;
+  u->crossings = u->crossing_attempt = u->crossing_row = 0;
+  u->crossing_error[0] = 0;
   for (int i = 0; i < u->count; ++i) {
     if (!app_auto_follows(u, i)) ++u->traversals;
     u->diagnostics[i].traversal = u->traversals;
+    if (u->diagnostics[i].crossing_first) ++u->crossings;
     u->view_row[u->diagnostics[i].two_axes] = i + 1;
   }
 }
@@ -200,6 +203,9 @@ void app_auto_view(App *a, int i, bool isolate) {
   free(fixed);
   if (p->label) app_log(a, "  %s #%d", p->type_name[0] ? p->type_name : "Point", p->label);
   if (p->periodic) app_log(a, "  Period=%.17g", p->period);
+  if (d->crossing_first)
+    app_log(a, "  Oscillatory pair changes sign over rows %d-%d. Use auto crossing %d to check.",
+            d->crossing_first, i + 1, i + 1);
   if (d->has_floquet) {
     char report[960];
     app_auto_floquet_report(a, i, report, sizeof report);
@@ -211,7 +217,103 @@ void app_auto_view(App *a, int i, bool isolate) {
     app_auto_view_source(a, two, source, sizeof source);
     echo_line(a, "auto_point = m.auto.diagram[%d]", i);
     if (d->has_floquet) echo_line(a, "floquet = auto_point.floquet");
+    if (d->crossing_first) echo_line(a, "bracket = auto_point.hopf_bracket");
     echo_line(a, "auto_view = %s", source);
   }
   echo_end(a);
+}
+
+/* A row identifies the second end even without an AUTO restart label. */
+void app_auto_list_crossings(App *a) {
+  const AutoUI *u = &a->au;
+  if (!a->model_ok) return;
+  if (a->eng->api.xppe_api_version() < 37) {
+    app_log(a, "error: oscillatory crossing checks need engine API 37.");
+    return;
+  }
+  app_log(a, "Oscillatory crossing intervals: %d. Use auto crossing ROW at an ending row.", u->crossings);
+  for (int i = 0; i < u->count; ++i) {
+    const AutoDiagnostic *d = &u->diagnostics[i];
+    if (!d->crossing_first) continue;
+    const xppe_auto_point_info *p = &u->info[i];
+    char label[48] = "no HB label";
+    if (d->crossing_label) snprintf(label, sizeof label, "HB #%d", d->crossing_label);
+    app_log(a, "  Rows %d-%d: %s %.12g to %.12g, changing pairs %d, %s.",
+            d->crossing_first, i+1, a->eng->api.xppe_auto_parameter_name(p->par1_slot),
+            u->info[d->crossing_first-1].par1, p->par1, d->crossing_pairs, label);
+  }
+  app_log(a, "  Measured intervals only. Further crossings can lie between samples.");
+  if (echo_begin(a)) echo_line(a, "brackets = m.auto.diagram.hopf_brackets()");
+  echo_end(a);
+}
+
+bool app_auto_crossing(App *a, int i) {
+  AutoUI *u = &a->au;
+  if (!a->model_ok || i < 0 || i >= u->count) return false;
+  xpp_engine_api *x = &a->eng->api;
+  if (x->xppe_api_version() < 37) {
+    app_log(a, "error: oscillatory crossing checks need engine API 37.");
+    return false;
+  }
+  if (!u->diagnostics[i].crossing_first || a->nvars > XPPE_HC_MAX_STATES) {
+    app_log(a, "error: no oscillatory crossing interval ends at row %d. Use auto crossing to list them.", i+1);
+    return false;
+  }
+  app_auto_view(a, i, u->only[0] != 0);
+  u->focus_plane = 1;
+  u->crossing_attempt = i+1;
+  u->crossing_row = 0;
+  u->crossing_error[0] = 0;
+  ++a->fit_serial;
+  g_figures[FIG_AUTO].valid = false;
+  a->show_auto = true;
+  snprintf(a->focus, sizeof a->focus, "auto");
+  double *r = u->crossing;
+  int n = XPPE_HC_POINT + a->nvars;
+  int count = x->xppe_auto_point_data(i, XPPE_AUTO_HB_CHECK, r, n);
+  if (count != n) {
+    snprintf(u->crossing_error, sizeof u->crossing_error, "%s",
+             count < 0 ? x->xppe_error() : "Incomplete crossing evidence");
+    app_log(a, "error: %s", u->crossing_error);
+    app_status(a, "Crossing unresolved. Inspect the selected rows and try smaller continuation steps.");
+    return false;
+  }
+  u->crossing_row = i+1;
+  const char *name = app_auto_axis(a, false, false);
+  app_log(a, "Linear crossing at %s=%.17g, angular frequency=%.12g, rate=%.3g, spectral band=%.3g.",
+          name, r[XPPE_HC_PARAMETER], r[XPPE_HC_FREQUENCY], r[XPPE_HC_RATE], r[XPPE_HC_BAND]);
+  app_log(a, "  Rate slope=%.12g at spacing %.5g, coarser slope=%.12g, local tangent=%.12g.",
+          r[XPPE_HC_SLOPE], r[XPPE_HC_SPACING], r[XPPE_HC_COARSE], r[XPPE_HC_LOCAL]);
+  app_log(a, "  Parameter scale=%.5g, scaled residual=%.3g, reciprocal condition=%.3g, %.0f solves, %.0f spacings.",
+          r[XPPE_HC_SCALE], r[XPPE_HC_RESIDUAL], r[XPPE_HC_RCOND], r[XPPE_HC_EVALUATIONS], r[XPPE_HC_SCALES]);
+  if (isfinite(r[XPPE_HC_COMPANION]))
+    app_log(a, "  Other modes: %.0f unstable, closest real part in magnitude %.12g.",
+            r[XPPE_HC_UNSTABLE_OTHERS], r[XPPE_HC_COMPANION]);
+  for (int j = 0; j < a->nvars; ++j)
+    app_log(a, "  %s=%.17g", a->vars[j], r[XPPE_HC_POINT+j]);
+  app_log(a, "  Local linear check only. Verify nonlinear criticality separately. AUTO labels are unchanged.");
+  app_status(a, "Linear crossing near %s=%.9g. See the command window for the checks.", name, r[XPPE_HC_PARAMETER]);
+  if (echo_begin(a)) echo_line(a, "crossing = m.auto.refine_hopf(m.auto.diagram[%d])", i);
+  echo_end(a);
+  return true;
+}
+
+/* The diamond is a diagnostic overlay. Never add it to the branch CSV. */
+bool app_crossing_marker(const App *a, double *x, double *y, char *source, size_t capacity) {
+  const AutoUI *u = &a->au;
+  if (!app_auto_visible(u, u->crossing_row-1, false)) return false;
+  *x = u->crossing[XPPE_HC_PARAMETER];
+  const double *state = u->crossing + XPPE_HC_POINT;
+  if (u->yvar >= 0 && u->yvar < a->nvars) {
+    *y = state[u->yvar];
+    if (source) {
+      char name[160];
+      snprintf(source, capacity, "crossing.state[%s]", echo_str(a->vars[u->yvar], name, sizeof name));
+    }
+  } else {
+    *y = 0.;
+    for (int j = 0; j < a->nvars; ++j) *y = hypot(*y, state[j]);
+    if (source) snprintf(source, capacity, "sum(v*v for v in crossing.state.values())**.5");
+  }
+  return isfinite(*x) && isfinite(*y);
 }

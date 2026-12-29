@@ -147,6 +147,12 @@ CASES = [
         "auto from 2 two bias", "export {out}/before.csv auto-evidence", "auto save {out}/rates.auto",
         "auto reset", "auto load {out}/rates.auto", "auto set nmax=12",
         "auto from 4 resume", "export {out}/after.csv auto-evidence", "then:auto view 92 only"]),
+    ("auto_crossing", "examples/studies/sheared-floquet/sheared.ode", [
+        "set sense=-.03", "auto set ds=.013 dsmax=.013 iads=0 nmax=17 npr=6",
+        "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 itmx=20 itnw=12", "auto steady a",
+        "auto crossing", "auto crossing 8", "export {out}/crossings.csv auto-evidence",
+        "then:show auto", "at:3:export {out}/crossing.svg auto", "at:3:figure from auto",
+        "at:4:show auto"]),
     ("doublezero", "examples/classics/wilson_cowan.ode", [
         "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
         "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
@@ -613,6 +619,9 @@ SCRIPT_HAS = {
                    ("auto_point = m.auto.diagram[14]", 2), ("evidence=True", 1)],
     "auto_resume": [('m.auto.continue_from(4, "resume", parameter="drive", second="bias")', 1),
                     ("evidence=True", 2), ("auto_point = m.auto.diagram[91]", 1)],
+    "auto_crossing": [("brackets = m.auto.diagram.hopf_brackets()", 1),
+                      ("crossing = m.auto.refine_hopf(m.auto.diagram[7])", 1),
+                      ("ax.scatter([crossing.value]", 1), ("fig[0].line([crossing.value]", 1)],
     "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1),
                    ("ax.scatter([estimate.parameters", 1), ("fig[0].line([estimate.parameters", 1)],
     "auto_traversals": [("auto_point = m.auto.diagram[74]", 1), ("evidence=True", 1),
@@ -693,18 +702,27 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
-    if name in ("auto_traversals", "doublezero"):
-        filename = "local.svg" if name == "doublezero" else "arm.svg"
+    if name in ("auto_traversals", "doublezero", "auto_crossing"):
+        filename = {"doublezero": "local.svg", "auto_traversals": "arm.svg",
+                    "auto_crossing": "crossing.svg"}[name]
         svg = d / filename
         if not svg.exists():
             problems.append(f"missing active plot {filename}")
         else:
             drawing = svg.read_text(encoding="utf-8")
-            required = (["BT candidate (local estimate)", ">drive</text>", ">bias</text>"]
-                        if name == "doublezero" else [">r</text>", "stability unknown"])
+            required = {"doublezero": ["BT candidate (local estimate)", ">drive</text>", ">bias</text>"],
+                        "auto_traversals": [">r</text>", "stability unknown"],
+                        "auto_crossing": ["Linear crossing (local estimate)", ">a</text>"]}[name]
             if any(attr not in drawing for attr in required):
                 problems.append(f"incorrect axes or missing scientific evidence in {filename}")
             svg.replace(d / ("desktop-" + filename))
+        if name == "auto_crossing":
+            detail = d / "crossings.csv"
+            rows = list(csv.DictReader(detail.read_text().splitlines())) if detail.exists() else []
+            if (len(rows) != 17 or any(p["type"] == "HB" for p in rows)
+                    or "no HB label" not in text or "Other modes: 2 unstable" not in text
+                    or "Linear crossing at a=" not in text):
+                problems.append("expected an independent crossing between two unstable unlabelled rows")
         if name == "auto_traversals":
             detail = d / "evidence.csv"
             rows = list(csv.DictReader(detail.read_text().splitlines())) if detail.exists() else []
@@ -928,7 +946,7 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         r = subprocess.run([sys.executable, str(script)], cwd=d, env=env,
                            capture_output=True, text=True, timeout=timeout,
                            errors="replace")
-        if name in ("auto_traversals", "doublezero") and not (d / filename).is_file():
+        if name in ("auto_traversals", "doublezero", "auto_crossing") and not (d / filename).is_file():
             problems.append("the Python replay failed to write the selected plot")
         if name == "builder_history" and model_file.read_bytes() != replacement:
             problems.append("replaying the earlier edits changed the current source")

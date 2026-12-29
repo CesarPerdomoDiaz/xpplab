@@ -478,6 +478,13 @@ void echo_figure(App *a, int figure, const char *path) {
           v >= 0 && v < a->nvars ? echo_str(a->vars[v], x, sizeof x) : "\"norm\"";
       app_auto_view_source(a, two, source, sizeof source);
       echo_line(a, "ax = %s.plot(%s)", source, yname);
+      char vertical[240];
+      double cx, cy;
+      if (!two && app_crossing_marker(a, &cx, &cy, vertical, sizeof vertical)) {
+        echo_line(a, "ax.scatter([crossing.value], [%s], marker='D', label='Linear crossing', "
+                     "color='#167b86')", vertical);
+        echo_line(a, "ax.legend()");
+      }
       if (two && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
         echo_line(a, "ax.scatter([estimate.parameters[%s]], [estimate.parameters[%s]], "
                      "marker=\"D\", label=estimate.classification, "

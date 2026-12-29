@@ -246,6 +246,35 @@ with tempfile.TemporaryDirectory() as t:
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
+    sheared = shutil.copy(Path(__file__).resolve().parents[1] /
+                          "examples/studies/sheared-floquet/sheared.ode", tmp)
+    audit = ["set sense=-.03", "auto set ds=.013 dsmax=.013 iads=0 nmax=17 npr=6",
+             "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 itmx=20 itnw=12", "auto steady a",
+             "auto crossing", "export original.csv auto-evidence", "auto crossing 8",
+             "export local.svg auto", "figure from auto", "export checked.csv auto-evidence",
+             "auto crossing 0", "auto crossing 7", "auto crossing 8x", "auto crossing 8 extra",
+             "set sense=0", "auto steady a", "auto crossing 25", "export two.csv auto-evidence",
+             "auto crossing 8", "export original.svg auto"]
+    probe = run([str(sheared), "--keep-going", *[x for c in audit for x in ("-c", c)],
+                 "--script", "crossing.py"], tmp)
+    code = (tmp / "crossing.py").read_text(encoding="utf-8")
+    compile(code, "crossing.py", "exec")
+    found = re.findall(r"Linear crossing at a=([^,]+), angular frequency=([^,]+)", probe.stdout)
+    check(probe.returncode != 0 and "no HB label" in probe.stdout and len(found) == 2
+          and all(abs(float(p)) < 1e-10 and abs(float(w)-1) < 1e-10 for p, w in found)
+          and "Other modes: 2 unstable" in probe.stdout
+          and "another mode is too close" in probe.stdout
+          and probe.stdout.count("auto crossing needs one ending row") == 3
+          and "no oscillatory crossing interval ends at row 7" in probe.stdout,
+          "distinguish an unlabelled crossing, a neutral companion pair and an invalid row")
+    check(code.count("crossing = m.auto.refine_hopf(m.auto.diagram[7])") == 2
+          and ".refine_hopf(m.auto.diagram[24])" not in code
+          and "brackets = m.auto.diagram.hopf_brackets()" in code
+          and "fig[0].line([crossing.value]" in code and "ax.scatter([crossing.value]" in code
+          and "Linear crossing (local estimate)" in (tmp / "local.svg").read_text(encoding="utf-8")
+          and (tmp / "original.csv").read_bytes() == (tmp / "checked.csv").read_bytes()
+          and len((tmp / "two.csv").read_text().splitlines()) == 35,
+          "the linear check overlays a diagnostic on the plot without appending data or labels")
     vdp = shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics/vanderpol.ode", tmp)
     orbit = ["set x=2.00862 y=0 mu=1", "set option t0=0 trans=0 total=6.663296 dt=.01301425 nout=1",
              "auto set ds=.02 dsmax=.02 parmin=.5 parmax=3 nmax=10 npr=3",

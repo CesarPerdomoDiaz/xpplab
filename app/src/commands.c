@@ -63,6 +63,7 @@ const CommandInfo app_command_table[] = {
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
     {"auto view", "[ROW [only]]", "List traversals or inspect a diagram row. Add only to isolate its traversal.", NULL, NEED_BRANCH},
+    {"auto crossing", "[ROW]", "List oscillatory crossings or check the interval ending at this diagram row.", NULL, NEED_BRANCH},
     {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
@@ -1077,6 +1078,17 @@ static void cmd_auto(App *a, char *rest) {
     else if (a->model_ok) {
       a->au.main_par = old_main;
       a->au.second_par = old_second;
+    }
+  } else if (!strcmp(w, "crossing")) {
+    char *arg = next_word(&rest);
+    if (!arg) {
+      app_auto_list_crossings(a);
+    } else {
+      char *end;
+      long row = strtol(arg, &end, 10);
+      if (*end || row <= 0 || row > a->au.count || *skip_space(rest))
+        app_log(a, "error: auto crossing needs one ending row from 1 to %d.", a->au.count);
+      else app_auto_crossing(a, (int)row - 1);
     }
   } else if (!strcmp(w, "view")) {
     char *arg = next_word(&rest);

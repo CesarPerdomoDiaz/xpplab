@@ -66,6 +66,7 @@ short summary of a command instead.
 | [auto orbit](auto-orbit.md) | Show the periodic orbit at a labelled point as the run. |
 | [auto prepare](auto-prepare.md) | Sample a stable labelled orbit for phase analysis. |
 | [auto view](auto-view.md) | Inspect a diagram row on its original axes or isolate a traversal. |
+| [auto crossing](auto-crossing.md) | Check an oscillatory crossing with or without a Hopf label. |
 | [auto doublezero](auto-doublezero.md) | Estimate a double-zero limit of a planar Hopf curve and check its numerical resolution. |
 | [auto criticality](auto-criticality.md) | Inspect the local coefficient and frequency of a planar Hopf point. |
 | [auto save](auto-save.md) | Save the diagram to a file, with what AUTO needs to continue from it later. |

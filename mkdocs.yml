@@ -275,6 +275,7 @@ nav:
       - auto prepare: reference/auto-prepare.md
       - auto criticality: reference/auto-criticality.md
       - auto view: reference/auto-view.md
+      - auto crossing: reference/auto-crossing.md
       - auto doublezero: reference/auto-doublezero.md
       - auto save: reference/auto-save.md
       - auto load: reference/auto-load.md

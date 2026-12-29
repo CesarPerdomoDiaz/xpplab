@@ -125,6 +125,9 @@ jobs:
             build/replay/auto_resume/shot.png
             build/replay/auto_fixed/shot.png
             build/replay/auto_floquet/shot.png
+            build/replay/auto_crossing/shot.png
+            build/replay/auto_crossing/desktop-crossing.svg
+            build/replay/auto_crossing/crossing.svg
             build/replay/auto_cycle/shot.png
             build/replay/auto_cycle/seed.csv
             build/replay/auto_cycle/cycles.csv

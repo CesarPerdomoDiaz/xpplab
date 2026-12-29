@@ -1460,6 +1460,20 @@ bool app_fig_from_plot(App *a, int figure) {
             any = true;
           }
         }
+    double cx, cy;
+    char vertical[240];
+    if (any && app_crossing_marker(a, &cx, &cy, vertical, sizeof vertical)) {
+      char call[400];
+      snprintf(call, sizeof call, "line([crossing.value], [%s]", vertical);
+      FigSeries *point = add_series(a, panel, &cx, &cy, 1, call);
+      if (point) {
+        point->line = FIG_LINE_NONE;
+        point->marker = FIG_MARK_DIAMOND;
+        point->msize = 6;
+        snprintf(point->label, FIG_TEXT, "Linear crossing");
+        echo_series(a, a->fg.panel, call);
+      }
+    }
     snprintf(p->xlabel, FIG_TEXT, "%s", app_auto_axis(a, false, false));
     snprintf(p->ylabel, FIG_TEXT, "%s", y);
   } else if (figure == FIG_AUTO2) {

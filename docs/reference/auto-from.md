@@ -32,6 +32,12 @@ auto from LABEL resume
 
 ## Description
 
+Select a row to check its saved parameters. In a model with more than
+eight parameters, the values outside AUTO's slots can differ between
+runs. Restore the values shown under **Fixed parameters** before
+continuing that row. In Python, read `p.fixed_parameters` on the point.
+A value of `None` means the file or engine lacks that evidence.
+
 [auto steady](auto-steady.md) draws a branch of steady states and labels its
 special points. `auto from` starts a new computation at one of those labels
 and adds the result to the diagram. `LABEL` is the number shown in the

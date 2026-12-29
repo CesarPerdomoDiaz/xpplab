@@ -2,13 +2,110 @@
    vectors after the diagram. A matching set of names does not imply the
    same model. Keep the extra checks in an optional trailing comment so
    XPPAUT and older XPP Lab readers can still use the numerical records. */
+#include <stdlib.h>
 #include "xppe_auto_archive.h"
 #include "xppe_auto_rules.h"
 #include "autlim.h"
 #include "xpplim.h"
 
 extern int NODE, NUPAR, NLINES, METHOD;
-extern char *save_eqn[];
+extern char *save_eqn[], upar_names[MAXPAR][11];
+int get_val(char *name, double *value);
+
+#define FIXED_RECORD "# XPP Lab fixed:"
+
+static int in_slots(const int *slots, int npar, int index) {
+  for (int j = 0; j < npar; ++j)
+    if (slots[j] == index) return 1;
+  return 0;
+}
+
+static xppe_fixed_run *new_run(int start, int npar) {
+  if (NUPAR > MAXPAR || npar < 0 || npar > 8 || NUPAR <= npar) return NULL;
+  xppe_fixed_run *p = calloc(1, sizeof *p + (size_t)(NUPAR - npar) * sizeof p->entries[0]);
+  if (p) p->start = start;
+  return p;
+}
+
+xppe_fixed_run *xppe_capture_fixed(int start, const int *slots, int npar) {
+  xppe_fixed_run *p = new_run(start, npar);
+  if (!p) return NULL;
+  for (int i = 0; i < NUPAR; ++i) {
+    if (in_slots(slots, npar, i)) continue;
+    int j = p->count;
+    if (j >= NUPAR - npar || !get_val(upar_names[i], &p->entries[j].value) ||
+        !isfinite(p->entries[j].value)) {
+      free(p);
+      return NULL;
+    }
+    p->entries[j].index = i;
+    ++p->count;
+  }
+  return p;
+}
+
+void xppe_append_fixed(xppe_fixed_history *h, xppe_fixed_run *p) {
+  if (!p) return;
+  if (h->tail) h->tail->next = p;
+  else h->head = p;
+  h->tail = p;
+  ++h->count;
+}
+
+void xppe_free_fixed(xppe_fixed_history *h) {
+  while (h->head) {
+    xppe_fixed_run *p = h->head;
+    h->head = p->next;
+    free(p);
+  }
+  h->count = 0;
+  h->tail = NULL;
+}
+
+const xppe_fixed_run *xppe_fixed_at(const xppe_fixed_history *h, int row) {
+  const xppe_fixed_run *p = h->head;
+  while (p && p->next && p->next->start <= row) p = p->next;
+  return p && p->start <= row ? p : NULL;
+}
+
+int xppe_same_fixed(const xppe_fixed_run *p, char *why, size_t size) {
+  if (!p) return 1;
+  for (int j = 0; j < p->count; ++j) {
+    int i = p->entries[j].index;
+    double v, saved = p->entries[j].value;
+    if (!get_val(upar_names[i], &v) || v != saved ||
+        (v == 0. && !!signbit(v) != !!signbit(saved))) {
+      snprintf(why, size, "AUTO requires %s=%.17g outside the diagram's parameter slots "
+               "at this point. Restore this value before continuing", upar_names[i], saved);
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static int read_fixed(xppe_restart_settings *r, int npar, const char *line) {
+  int i, start;
+  double v;
+  char name[11], extra;
+  if (!r->present || NUPAR > MAXPAR || NUPAR <= npar ||
+      sscanf(line, FIXED_RECORD " %d %d %10s %lf %c", &start, &i, name, &v, &extra) != 4 ||
+      i < 0 || i >= NUPAR || in_slots(r->slots, npar, i) || strcmp(name, upar_names[i]) ||
+      !isfinite(v) || start < 0 || start >= r->rows) return 0;
+  xppe_fixed_run *p = r->fixed.tail;
+  if (!p || p->start != start) {
+    if (r->fixed.count >= r->runs ||
+        (p ? start <= p->start || p->count != NUPAR - npar : start != 0)) return 0;
+    p = new_run(start, npar);
+    if (!p) return 0;
+    xppe_append_fixed(&r->fixed, p);
+  }
+  int j = p->count;
+  if (j >= NUPAR - npar || (j && i <= p->entries[j-1].index)) return 0;
+  p->entries[j].index = i;
+  p->entries[j].value = v;
+  ++p->count;
+  return 1;
+}
 
 /* These FNV-1a fingerprints detect accidental substitution. They do not
    authenticate a file. Ignore DOS vs Unix line endings and the trailing
@@ -34,7 +131,7 @@ static fingerprint source_hash(void) {
    the bounded slot array, the settings, the stored row indices and every
    numeric field. Old spectra can contain NaNs at unmeasured points. */
 static int check_diagram(FILE *fp, xppe_restart_settings *r, int *slots) {
-  int npar, slot[8], n, v;
+  int npar, *slot = r->slots, n, v;
   double d;
   if (NODE <= 0 || NODE > NAUTO || fscanf(fp, "%d", &npar) != 1 ||
       npar <= 0 || npar > 8) return 0;
@@ -47,7 +144,8 @@ static int check_diagram(FILE *fp, xppe_restart_settings *r, int *slots) {
   }
   if (fscanf(fp, "%d", &n) != 1 || n < 0 || n > 9) return 0;
   for (int i = 0; i < 9; ++i)
-    if (fscanf(fp, "%lf %d", &d, &v) != 2 || !isfinite(d)) return 0;
+    if (fscanf(fp, "%lf %d", &d, &v) != 2 || !isfinite(d) ||
+        (i < n && v != 10 && (v < 0 || v >= npar))) return 0;
   const char *counts[] = {"NTST", "NMAX", "NPR"};
   const char *limits[] = {"DS", "DSMIN", "DSMAX", "PARMIN", "PARMAX", "NORMMIN", "NORMMAX"};
   const char *corrector[] = {"IAD", "MXBF", "IID", "ITMX", "ITNW", "NWTN", "IADS"};
@@ -62,11 +160,16 @@ static int check_diagram(FILE *fp, xppe_restart_settings *r, int *slots) {
   for (int i = 0; i < 2; ++i)
     if (fscanf(fp, "%d", &v) != 1) return 0;
   if (fscanf(fp, "%d", &n) != 1 || n < 1 || n == INT_MAX) return 0;
+  r->rows = n + 1;
   for (int i = 0; i <= n; ++i) {
     int row[12];
     for (int j = 0; j < 12; ++j)
       if (fscanf(fp, "%d", &row[j]) != 1) return 0;
-    if (row[5] != i || row[7] < 0 || row[7] >= npar) return 0;
+    if (row[1] == INT_MIN || row[2] == INT_MIN || row[3] == INT_MIN ||
+        row[5] != i || row[7] < 0 || row[7] >= npar ||
+        /* During a periodic-fold start AUTO uses its internal continuation
+           variable 12 here, before switching to the model's second axis. */
+        (row[11] && (row[8] < 0 || row[8] >= 36))) return 0;
     for (int j = 0; j < 10 + 6 * NODE; ++j)
       if (fscanf(fp, "%lf", &d) != 1) return 0;
   }
@@ -84,9 +187,10 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
     if (!strncmp(line, XPPE_RESTART_RECORD, sizeof XPPE_RESTART_RECORD - 1)) {
       char extra;
       if (r->present ||
-          sscanf(line, XPPE_RESTART_RECORD " 1 %16llx %16llx %d %d %d %d %d %lf %lf %lf %c",
+          sscanf(line, XPPE_RESTART_RECORD " 1 %16llx %16llx %d %d %d %d %d %lf %lf %lf %d %c",
                  &source, &expected, &r->first, &r->second, &r->ips, &r->ncol, &r->suppbp,
-                 &r->epsl, &r->epsu, &r->epss, &extra) != 10 ||
+                 &r->epsl, &r->epsu, &r->epss, &r->runs, &extra) != 11 ||
+          r->runs < 0 || r->runs > r->rows ||
           r->first < 0 || r->first >= npar || r->second < 0 || r->second >= 8 ||
           (r->ips != -1 && r->ips != 1 && r->ips != 2 && r->ips != 4 && r->ips != 9) ||
           xppe_auto_setting_issue("NCOL", r->ncol, 1) ||
@@ -97,6 +201,11 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
         return 0;
       }
       r->present = 1;
+    } else if (!strncmp(line, FIXED_RECORD, sizeof FIXED_RECORD - 1)) {
+      if (!read_fixed(r, npar, line)) {
+        snprintf(why, size, "invalid saved AUTO fixed parameters");
+        return 0;
+      }
     } else if (line[0] != '#' && line[strspn(line, " \t\r\n")]) {
       *hash = line_hash(*hash, line);
       r->empty = 0;
@@ -106,6 +215,11 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
   if (!r->present) return 1;
   if (source != source_hash() || r->missing_slots) {
     snprintf(why, size, "the model source or map type differs from the saved AUTO problem");
+    return 0;
+  }
+  if ((NUPAR > npar) != (r->runs > 0) || r->fixed.count != r->runs ||
+      (r->fixed.tail && r->fixed.tail->count != NUPAR - npar)) {
+    snprintf(why, size, "incomplete saved AUTO fixed parameters");
     return 0;
   }
   if (r->empty || *hash != expected) {
@@ -123,6 +237,7 @@ int xppe_check_archive(FILE *fp, xppe_restart_settings *data, char *why, size_t 
   rewind(fp);
   int ok = check_diagram(fp, data, &npar) && (data->start = ftell(fp)) >= 0 &&
            payload(fp, data, npar, &hash, why, size);
+  if (!ok) xppe_free_fixed(&data->fixed);
   rewind(fp);
   return ok;
 }
@@ -136,7 +251,14 @@ int xppe_write_restart_record(FILE *fp, long start, const xppe_restart_settings 
       check.empty || check.present || fseek(fp, 0, SEEK_END)) return 0;
   /* A legacy diagram without source evidence stays unverified on re-save. */
   if (!data->present) return 1;
-  return fprintf(fp, "\n" XPPE_RESTART_RECORD " 1 %016llx %016llx %d %d %d %d %d %.17g %.17g %.17g\n",
+  if (fprintf(fp, "\n" XPPE_RESTART_RECORD " 1 %016llx %016llx %d %d %d %d %d %.17g %.17g %.17g %d\n",
                  source_hash(), hash, data->first, data->second, data->ips, data->ncol,
-                 data->suppbp, data->epsl, data->epsu, data->epss) > 0;
+                 data->suppbp, data->epsl, data->epsu, data->epss, data->fixed.count) < 0) return 0;
+  for (const xppe_fixed_run *p = data->fixed.head; p; p = p->next)
+    for (int j = 0; j < p->count; ++j) {
+      int i = p->entries[j].index;
+      if (fprintf(fp, FIXED_RECORD " %d %d %s %.17g\n", p->start, i, upar_names[i],
+                  p->entries[j].value) < 0) return 0;
+    }
+  return 1;
 }

@@ -138,7 +138,11 @@ class Point:
         value2 (float | None): its value.
         norm (float): AUTO's L2 norm of the solution.
         period (float): the period of an orbit.
-        parameters (Values): every parameter AUTO knows, by name.
+        parameters (Values): the parameters in AUTO's slots, by name.
+        fixed_parameters (Values or None): model parameters outside those
+            slots, recorded per run in API 35. None if unknown. Restore
+            these with the model's set method before continuing a point
+            from an earlier run with different fixed parameters.
         u0 (Values): the state: the steady state, or the orbit's point at
             the start of its period.
         umax (Values): each variable's largest value over the orbit.
@@ -194,6 +198,7 @@ class Point:
     _native_stability: str | None = field(default=None, repr=False)
     hopf_curve: bool = False
     curve_restart: str | None = None
+    fixed_parameters: dict[str, float] | None = field(default=None, repr=False)
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -1030,6 +1035,10 @@ class Auto:
         diagram missing parameter slots or restart data can only be
         viewed. The checks do not cover external tables or establish
         provenance. Use trusted files with the original parameter set.
+        When the model has more than eight parameters, each run can use
+        different values outside AUTO's eight slots. Check the selected
+        point's fixed_parameters before continuing. The engine identifies
+        the first mismatch.
 
         Args:
             path: the .auto file.
@@ -1071,7 +1080,7 @@ class Auto:
                 current = rows[0]
                 fields = ("label", "index", "type", "type_code", "branch", "point",
                           "periodic", "two_parameter", "hopf_curve", "curve_restart",
-                          "u0", "parameters",
+                          "u0", "parameters", "fixed_parameters",
                           "parameter", "parameter2", "value", "value2", "period", "norm")
                 if all(getattr(point, k) == getattr(current, k) for k in fields):
                     return current
@@ -1596,7 +1605,9 @@ class Auto:
         slots = [E._text(eng._lib.xppe_auto_parameter_name(i))
                  for i in range(npar)]
         info = E.AutoPointInfo()
-        buf = (ctypes.c_double * max(nvar, npar, 1))()
+        names = self._model._parameter_names
+        extras = [(k, name) for k, name in enumerate(names) if name not in slots]
+        buf = (ctypes.c_double * max(nvar, npar, len(names), 1))()
 
         def data(i, what, count):
             eng.call("xppe_auto_point_data", i, what, buf, count)
@@ -1618,6 +1629,11 @@ class Auto:
                     status = eng.call("xppe_auto_point_stability", i).decode("ascii")
                 if eng.api_version >= 35 and info.label and info.two_parameter:
                     restart = eng.call("xppe_auto_point_restart", i).decode("ascii") or None
+                fixed = None if extras else Values()
+                if extras and eng.api_version >= 35:
+                    size = eng.call("xppe_auto_point_data", i, E.AUTO_MODEL_PARAMS, buf, len(names))
+                    if size == len(names):
+                        fixed = Values((name, buf[k]) for k, name in extras)
                 pts.append(Point(
                     index=i, branch=info.branch, point=info.point,
                     type_code=info.type, type=info.type_name.decode(),
@@ -1633,5 +1649,5 @@ class Auto:
                     umin=Values(zip(var, data(i, E.AUTO_UMIN, nvar))),
                     umean=Values(zip(var, data(i, E.AUTO_UMEAN, nvar))),
                     multipliers=ev, termination=reason, _native_stability=status,
-                    curve_restart=restart))
+                    curve_restart=restart, fixed_parameters=fixed))
         return Diagram(pts, self._model.variables)

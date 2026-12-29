@@ -137,8 +137,10 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
     pts = list(diagram)
     if not pts:
         return ax
-    two_par = [p for p in pts if p.two_parameter]
-    one_par = [p for p in pts if not p.two_parameter]
+    # Periodic folds start with AUTO's internal continuation variable.
+    # Only a recorded model parameter can provide a second axis.
+    two_par = [p for p in pts if p.two_parameter and p.parameter2]
+    one_par = [p for p in pts if not (p.two_parameter and p.parameter2)]
     var = y or diagram.variables[0]
 
     def yval(p, which):
@@ -176,7 +178,7 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
 
     if labels:
         for p in diagram.special():
-            if p.two_parameter:
+            if p.two_parameter and p.parameter2:
                 xy = (p.value, p.value2)
             else:
                 xy = (p.value, yval(p, "max"))

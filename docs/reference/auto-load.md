@@ -29,6 +29,15 @@ and trailing spaces may change. Even an edited comment can require the
 original model. A failed check leaves the current diagram and settings
 in place.
 
+AUTO stores up to eight parameters at each point. For a new diagram
+with more parameters, API 35 records the other names and values for
+**each run**. You can reopen the whole diagram for inspection even
+when these differ between branches. [Select the row](auto-view.md)
+and match the extra parameters before continuing. In Python,
+`m.set(**p.fixed_parameters)` restores the known values for point
+`p`. A mismatch identifies the parameter to restore. Legacy files
+may lack this information.
+
 These fingerprints detect accidental changes. They cannot authenticate
 a file or check an external table. Open files from a trusted source.
 Check the model and settings yourself for legacy files. XPPAUT files

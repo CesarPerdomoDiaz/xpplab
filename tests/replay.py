@@ -135,6 +135,12 @@ CASES = [
         "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
         "set drive=-0.08", "auto steady drive", "auto set ntst=60", "auto from 2 periodic", "auto orbit 4",
         "export {out}/periodic.csv", "export {out}/curves.csv auto"]),
+    ("auto_fixed", "tests/models/fixed_auto.ode", [
+        "auto set nmax=15 npr=100 ds=.05 dsmax=.1 parmin=-5 parmax=5",
+        "auto steady a", "set k=10", "auto steady a", "auto save {out}/fixed.auto",
+        "auto reset", "auto load {out}/fixed.auto", "auto view 15 only", "set k=9",
+        "auto set nmax=6", "auto from 2 extend", "set k=10", "auto from 4 extend",
+        "export {out}/fixed.csv auto-evidence", "then:auto view 15 only"]),
     ("auto_resume", "examples/classics/wilson_cowan.ode", [
         "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
         "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=36 parmin=-1.05 parmax=1",
@@ -579,6 +585,8 @@ def auto_set_counts(script):
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
     "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=30", 1), ("ntst=60", 1)],
+    "auto_fixed": [('m.auto.continue_from(2, "extend")', 1), ('m.auto.continue_from(4, "extend")', 1),
+                   ("auto_point = m.auto.diagram[14]", 2), ("evidence=True", 1)],
     "auto_resume": [('m.auto.continue_from(4, "resume", parameter="drive", second="bias")', 1),
                     ("evidence=True", 2), ("auto_point = m.auto.diagram[91]", 1)],
     "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1),
@@ -681,6 +689,13 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                     or rows[0]["auto_stability"] != "unknown"
                     or float(stops[1]["X_max"]) * float(stops[2]["X_max"]) >= 0):
                 problems.append("expected the parent and both opposite pitchfork arms with separate stops")
+    if name == "auto_fixed":
+        path = d / "fixed.csv"
+        rows = list(csv.DictReader(path.read_text().splitlines())) if path.exists() else []
+        if (len(rows) != 42 or {int(r["branch"]) for r in rows} != {1, 2}
+                or not all(abs(float(r["X_max"]) - float(r["value"]) + int(r["branch"])) < 1e-8
+                           for r in rows)):
+            problems.append("expected both starts and both restarts at their own fixed parameter")
     if name == "auto_resume":
         def saved_rows(file):
             return list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []

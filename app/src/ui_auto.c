@@ -250,7 +250,7 @@ static void traversal_controls(App *a, bool two) {
       const xppe_auto_point_info *first = &u->info[i];
       int j = i + 1;
       while (j < u->count && app_auto_follows(u, j)) ++j;
-      if ((first->two_parameter != 0) == two) {
+      if (u->diagnostics[i].two_axes == two) {
         char label[240];
         const char *x = a->eng->api.xppe_auto_parameter_name(first->par1_slot);
         const char *y = two ? a->eng->api.xppe_auto_parameter_name(first->par2_slot) : NULL;
@@ -683,7 +683,7 @@ static void points_table(App *a) {
     if (igSelectable_Bool(lab, u->selected == i,
                           ImGuiSelectableFlags_SpanAllColumns, V2(0, 0))) {
       app_auto_view(a, i, false);
-      u->focus_plane = p->two_parameter ? 2 : 1;
+      u->focus_plane = u->diagnostics[i].two_axes ? 2 : 1;
     }
     if (igIsItemHovered(ImGuiHoveredFlags_DelayShort)) {
       igSetTooltip("%s %s at %s = %.8g%s", describe(p),
@@ -714,6 +714,21 @@ static void selected_actions(App *a) {
   if (u->selected < 0 || u->selected >= u->count) return;
   p = &u->info[u->selected];
   igSeparatorText("Selected row");
+  if (a->npars > a->eng->api.xppe_auto_parameter_count() && igTreeNode_Str("Fixed parameters")) {
+    AutoFixed *fixed;
+    int count = app_auto_fixed(a, u->selected, &fixed);
+    if (count < 0) TextWrapped("This diagram does not record values outside AUTO's eight slots.");
+    for (int j = 0; j < count; ++j) {
+      int k = fixed[j].parameter;
+      igText("%s = %.17g", a->pars[k], fixed[j].value);
+      if (a->par[k].value != fixed[j].value)
+        igTextWrapped("Current value %.17g. Restore the saved value before continuing.", a->par[k].value);
+    }
+    free(fixed);
+    igTreePop();
+  }
+  if (p->two_parameter && !u->diagnostics[u->selected].two_axes)
+    TextWrapped("AUTO used an internal second coordinate at this row. Only the model parameter is shown.");
   if (!p->label) {
     igText("Row %d    Branch %d", u->selected + 1, p->branch);
     igText("Stability: %s", u->diagnostics[u->selected].stability);

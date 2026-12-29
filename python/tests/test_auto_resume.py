@@ -164,3 +164,27 @@ def test_mcp_keeps_both_axes_and_replays_the_same_problem(tmp_path):
             scope["m"].close()
     finally:
         session.close()
+
+
+def test_cycle_fold_start_has_no_false_second_parameter():
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+
+    with model("cycle-fold-curve") as m:
+        start(m, "cycle-fold-curve")
+        points = m.auto.diagram
+        auxiliary = [p for p in points if p.two_parameter and p.parameter2 is None]
+        assert auxiliary and all(p.value2 is None and not p.curve_restart for p in auxiliary)
+        planes = points.planes()
+        assert list(planes) == [("a", None), ("a", "c")]
+        assert auxiliary[0] in planes["a", None].points
+        for (_, y), panel in planes.items():
+            ax = panel.plot()
+            try:
+                assert all(np.isfinite(np.array(line.get_ydata(), dtype=float)).all()
+                           for line in ax.lines)
+                if y:
+                    assert ax.get_ylabel() == "c"
+                    assert all(p.parameter2 == "c" for p in panel)
+            finally:
+                plt.close(ax.figure)

@@ -1,0 +1,4 @@
+par a=-1,b=1,c=2,d=3,e=4,f=5,g=6,h=7,j=8,k=9
+x'=a+j-k-x
+init x=-2
+done

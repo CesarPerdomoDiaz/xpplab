@@ -2975,6 +2975,7 @@ void app_auto_refresh(App *a) {
     x->xppe_auto_point(i, &a->au.info[i]);
     row->stop = x->xppe_auto_point_termination ? x->xppe_auto_point_termination(i) : "";
     const xppe_auto_point_info *point = &a->au.info[i];
+    row->two_axes = point->two_parameter && x->xppe_auto_parameter_name(point->par2_slot);
     row->restart = x->xppe_auto_point_restart && point->label && point->two_parameter
                      ? x->xppe_auto_point_restart(i) : "";
     if (x->xppe_auto_point_stability) {
@@ -3113,7 +3114,7 @@ static void report_auto(App *a, int before) {
   if (specials > 12) app_log(a, "  ... and %d more special points", specials - 12);
   app_log(a, "AUTO computed %d points.", a->au.count - before);
   if (a->au.count > before)
-    a->au.focus_plane = a->au.info[a->au.count - 1].two_parameter ? 2 : 1;
+    a->au.focus_plane = a->au.diagnostics[a->au.count - 1].two_axes ? 2 : 1;
   if (a->eng->api.xppe_auto_termination)
     app_log(a, "AUTO termination: %s", a->eng->api.xppe_auto_termination());
 }

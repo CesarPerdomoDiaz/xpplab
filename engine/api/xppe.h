@@ -817,7 +817,10 @@ XPPE_API int xppe_auto_ungrab(void);
    diagram's labelled points can be grabbed and continued. Loading replaces
    the diagram. Files open in XPPAUT both ways. Since API version 4.
    API 35 adds optional source and restart checks, axis order, tolerances
-   and collocation order. Check xppe_log() for legacy files. A legacy
+   and collocation order. Parameters outside AUTO's eight slots must
+   match the selected point before a restart. Saving retains each run's
+   fixed values even after a parameter edit.
+   Check xppe_log() for legacy files. A legacy
    diagram with missing slots or restart data is for inspection only. */
 XPPE_API int xppe_auto_save(const char *path);
 XPPE_API int xppe_auto_load(const char *path);
@@ -863,7 +866,9 @@ enum {
   XPPE_AUTO_EIG_IM = 5, /* ... imaginary part */
   XPPE_AUTO_PARAMS = 6, /* the values of all AUTO parameter slots */
   XPPE_AUTO_HOPF = 7,  /* planar HB projection at the point's saved parameters */
-  XPPE_AUTO_DOUBLE_ZERO = 8 /* local planar Hopf-curve refinement */
+  XPPE_AUTO_DOUBLE_ZERO = 8, /* local planar Hopf-curve refinement */
+  XPPE_AUTO_MODEL_PARAMS = 9 /* API 35. Model order including values outside
+                                AUTO's slots. Zero if they are unknown. */
 };
 
 enum {

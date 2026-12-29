@@ -19,6 +19,13 @@ auto view ROW only
 
 ## Description
 
+For a labelled point, **Fixed parameters** lists recorded parameters
+outside AUTO's eight slots and marks any mismatch with the model.
+The batch log also shows these values. During the start of a periodic
+fold, AUTO can use an internal coordinate for its second variable.
+Inspect those rows against the primary parameter. The two-parameter
+panel begins when both axes represent model parameters.
+
 An AUTO branch number can cover two arms that leave the same branch
 point in opposite directions. A **traversal** is one sequence of
 consecutive points. A new counter, a change of branch, curve type or

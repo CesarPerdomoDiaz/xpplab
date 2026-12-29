@@ -24,7 +24,13 @@ API 35 adds a comment to new diagrams with the active axis order, problem
 type, collocation order, three precision settings, branch-point suppression
 and fingerprints of the model source and restart data. An older reader
 can still use the numerical rows. Re-saving a file without those checks
-keeps it unverified.
+keeps it unverified. For models with more than eight parameters,
+each new start can use a different combination of fixed values. The file
+records these for each run. Later model edits leave that history intact.
+
+XPP Lab writes the new diagram beside the destination, then replaces
+the destination after the write succeeds. Keep the destination folder
+writable and allow room for both versions during the save.
 
 Save the original equations, external tables and parameter set too.
 Changing the model closes its diagram. Use [auto view](auto-view.md) to

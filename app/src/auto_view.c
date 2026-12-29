@@ -7,6 +7,39 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Multiple runs may share the same slots while holding different
+   model parameters fixed. Read on demand without grabbing the point. */
+int app_auto_fixed(const App *a, int i, AutoFixed **out) {
+  const xpp_engine_api *x = &a->eng->api;
+  int slots = x->xppe_auto_parameter_count();
+  *out = NULL;
+  if (slots >= a->npars) return 0;
+  if (!x->xppe_auto_point_restart || slots < 0 || i < 0 || i >= a->au.count) return -1;
+  double *all = malloc((size_t)a->npars * sizeof *all);
+  if (!all) return -1;
+  if (x->xppe_auto_point_data(i, XPPE_AUTO_MODEL_PARAMS, all, a->npars) != a->npars) {
+    free(all);
+    return -1;
+  }
+  AutoFixed *values = malloc((size_t)a->npars * sizeof *values);
+  if (!values) {
+    free(all);
+    return -1;
+  }
+  int n = 0;
+  for (int j = 0; j < a->npars; ++j) {
+    int k = 0;
+    for (; k < slots; ++k) {
+      const char *name = x->xppe_auto_parameter_name(k);
+      if (name && !strcmp(name, a->pars[j])) break;
+    }
+    if (k == slots) values[n++] = (AutoFixed){j, all[j]};
+  }
+  free(all);
+  *out = values;
+  return n;
+}
+
 bool app_auto_follows(const AutoUI *u, int i) {
   if (i <= 0 || i >= u->count) return false;
   const xppe_auto_point_info *p = &u->info[i], *q = p - 1;
@@ -24,7 +57,7 @@ void app_auto_index_views(AutoUI *u) {
   for (int i = 0; i < u->count; ++i) {
     if (!app_auto_follows(u, i)) ++u->traversals;
     u->diagnostics[i].traversal = u->traversals;
-    u->view_row[u->info[i].two_parameter != 0] = i + 1;
+    u->view_row[u->diagnostics[i].two_axes] = i + 1;
   }
 }
 
@@ -32,7 +65,7 @@ bool app_auto_visible(const AutoUI *u, int i, bool two) {
   int representative = u->view_row[two] - 1;
   if (i < 0 || i >= u->count || representative < 0 || representative >= u->count) return false;
   const xppe_auto_point_info *p = &u->info[i], *v = &u->info[representative];
-  return (p->two_parameter != 0) == two && p->par1_slot == v->par1_slot &&
+  return u->diagnostics[i].two_axes == two && p->par1_slot == v->par1_slot &&
          (!two || p->par2_slot == v->par2_slot) &&
          (!u->only[two] || u->diagnostics[i].traversal == u->only[two]);
 }
@@ -103,7 +136,7 @@ void app_auto_view(App *a, int i, bool isolate) {
   }
   const xppe_auto_point_info *p = &u->info[i];
   const AutoDiagnostic *d = &u->diagnostics[i];
-  bool two = p->two_parameter != 0;
+  bool two = d->two_axes;
   if (!app_auto_visible(u, i, two) || isolate != (u->only[two] != 0)) {
     ++a->fit_serial;
     g_figures[two ? FIG_AUTO2 : FIG_AUTO].valid = false;
@@ -115,6 +148,16 @@ void app_auto_view(App *a, int i, bool isolate) {
           i + 1, d->traversal, isolate ? " only" : "", p->branch, p->point,
           app_auto_axis(a, two, false), p->par1, d->stability);
   if (two) app_log(a, "  %s=%.17g", app_auto_axis(a, true, true), p->par2);
+  else if (p->two_parameter) app_log(a, "  Second coordinate is internal to AUTO.");
+  AutoFixed *fixed;
+  int count = app_auto_fixed(a, i, &fixed);
+  if (count < 0) app_log(a, "  Fixed parameters are unknown for this diagram.");
+  for (int j = 0; j < count; ++j) {
+    int k = fixed[j].parameter;
+    app_log(a, "  Fixed %s=%.17g%s", a->pars[k], fixed[j].value,
+            fixed[j].value == a->par[k].value ? "" : " (restore before continuing)");
+  }
+  free(fixed);
   if (p->label) app_log(a, "  %s #%d", p->type_name[0] ? p->type_name : "Point", p->label);
   if (p->periodic) app_log(a, "  Period=%.17g", p->period);
   if (*d->stop) app_log(a, "  Stop: %s", d->stop);

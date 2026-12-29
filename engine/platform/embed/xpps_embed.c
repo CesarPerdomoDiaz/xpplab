@@ -131,6 +131,9 @@ void xpps_capture_reset(void) {
   }
 }
 
+/* Release the API-owned parameter history with its model. */
+void xppe_auto_clear_fixed(void);
+
 /* Each model loads its own copy of the engine library, and every copy
    shares the process's C runtime. The capture stream belongs to that
    runtime, not to the copy, so a copy unloaded with its stream open left
@@ -147,14 +150,18 @@ void xpps_capture_reset(void) {
 #include <windows.h>
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
   (void)inst;
-  if (reason == DLL_PROCESS_DETACH && reserved == NULL && capture) {
-    fclose(capture);
-    capture = NULL;
+  if (reason == DLL_PROCESS_DETACH && reserved == NULL) {
+    xppe_auto_clear_fixed();
+    if (capture) {
+      fclose(capture);
+      capture = NULL;
+    }
   }
   return TRUE;
 }
 #elif defined(__GNUC__) || defined(__clang__)
 __attribute__((destructor)) static void xpps_capture_unload(void) {
+  xppe_auto_clear_fixed();
   if (capture) {
     fclose(capture);
     capture = NULL;

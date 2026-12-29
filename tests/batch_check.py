@@ -226,6 +226,21 @@ with tempfile.TemporaryDirectory() as t:
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
+    fixed = shutil.copy(Path(__file__).parent.resolve() / "models/fixed_auto.ode", tmp)
+    starts = ["auto set nmax=15 npr=100 ds=.05 dsmax=.1 parmin=-5 parmax=5",
+              "auto steady a", "set k=10", "auto steady a", "auto save fixed.auto",
+              "auto reset", "auto load fixed.auto", "auto view 15 only",
+              "auto from 2 extend", "set k=9", "auto set nmax=6", "auto from 2 extend",
+              "set k=10", "auto from 4 extend", "export fixed.csv auto-evidence"]
+    recovered = run([str(fixed), "--keep-going", *[x for c in starts for x in ("-c", c)],
+                     "--script", "fixed.py"], tmp)
+    script = (tmp / "fixed.py").read_text(encoding="utf-8")
+    rows = list(csv.DictReader((tmp / "fixed.csv").read_text().splitlines()))
+    check(recovered.returncode != 0 and "Fixed k=9 (restore before continuing)" in recovered.stdout
+          and "AUTO requires k=9" in recovered.stdout and script.count("m.auto.continue_from(") == 2
+          and len(rows) == 42 and {int(r["branch"]) for r in rows} == {1, 2}
+          and all(abs(float(r["X_max"]) - float(r["value"]) + int(r["branch"])) < 1e-8
+                  for r in rows), "check fixed values for each start and keep failed restarts out of replay")
     continued = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
                  "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=36 parmin=-1.05 parmax=1",
                  "auto from 2 two bias", "export original.csv auto-evidence", "auto save rates.auto",

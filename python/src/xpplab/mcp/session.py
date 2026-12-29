@@ -3008,6 +3008,7 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         {"branch": run[0].branch, "first_index": run[0].index,
          "last_index": run[-1].index, "points": len(run),
          "from": run[0].value, "to": run[-1].value,
+         "fixed_parameters": run[0].fixed_parameters,
          "termination": run.termination,
          "unclassified": sum(p.stability_description == "unknown" for p in run)}
         for run in runs[:32]]

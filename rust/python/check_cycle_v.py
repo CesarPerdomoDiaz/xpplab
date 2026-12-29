@@ -87,6 +87,36 @@ async def check_equilibrium_switch(temp):
         assert model.switch_equilibrium("a", 0, points=6) == dict(whole, transport="cli")
 
 
+async def check_doubling(temp):
+    path = Path(temp, "flip.ode")
+    path.write_text(
+        "par a=.16,sat=1\nrad=a-x*x-y*y\ndec=-.4-sat*(u*u+v*v)\n"
+        "x'=rad*x-y\ny'=x+rad*y\nu'=dec*u-.5*v+x*u+y*v\nv'=.5*u+dec*v+y*u-x*v\n"
+        "init x=.4,y=0,u=0,v=0\ndone\n", encoding="utf-8")
+    server = create_server(Session(workdir=temp))
+    options = dict(parameter="a", period=math.tau, amplitude=.05, verify_radius=.01, grid=512, tol=1e-10)
+    for saturation, family in [(1, "supercritical_like"), (-1, "subcritical_like"), (0, None)]:
+        request = dict(model=str(path), operation="switch_period_doubling", options=options,
+                       values={"sat": saturation})
+        response = await server.call_tool("scientific_report", request)
+        content = response[0] if isinstance(response, tuple) else response
+        blocks = content if isinstance(content, list) else content.content
+        saved = json.loads(blocks[0].text)
+        namespace = {}
+        exec(saved["python"], namespace)
+        try:
+            assert namespace["report"] == saved["report"] == json.loads(Path(saved["file"]).read_text())
+        finally:
+            namespace["m"].close()
+        report = saved["report"]
+        assert report["family"] == family and report["verification"]["radius"] == .01
+        if family:
+            assert report["termination"] == "completed" and len(report["samples"]) == 513
+        else:
+            assert report["termination"] == "unresolved" and report["stage"] == "scaling"
+            assert report["state"] is None and not report["samples"]
+
+
 async def check_mesh_restart(invoke):
     knots = [t/16+.03*math.sin(math.tau*t/16) for t in range(17)]
     nodes = [[math.cos(math.tau*t), math.sin(math.tau*t)] for t in knots[:-1]]
@@ -126,6 +156,7 @@ def main():
         path = Path(temp, "cycle.ode")
         path.write_text(CYCLE, encoding="utf-8")
         asyncio.run(check_equilibrium_switch(temp))
+        asyncio.run(check_doubling(temp))
         with xs.load(path, backend="rust") as native, xs.load(path, backend="rust", transport="cli") as cli:
             assert reports(native) == reports(cli)
         with xs.load(path, backend="rust", evaluator="register") as registers:

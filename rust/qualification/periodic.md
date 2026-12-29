@@ -75,10 +75,11 @@ The initializer uses the Hopf eigenvector, period 2π/ω and a nonzero amplitude
 |---|---|---|
 | Equilibrium continuation and folds | Bounded pseudo-arclength and candidate localization | Reference engine |
 | Hopf classification | Smooth planar equilibria with transversality and resolved coefficient | Qualified planar projection on labelled Hopf points |
-| Periodic continuation | Bounded single shooting, sampled amplitudes, Floquet modes, turning-point brackets | Collocation, labelled folds, branch restart |
+| Periodic continuation | Bounded single shooting and [mesh continuation with restart](mesh-restart.md) | Collocation, labelled folds, branch restart |
 | Hopf-to-periodic initialization | Seeded planar critical point and amplitude constraint | Restart from labelled HB |
-| Period doubling, torus, codimension two | Floquet evidence only | Continue with retained engine where qualified |
+| Period doubling | [Crossing localization](periodic-mesh.md), [verified switch](verify-doubling.md) and [opposite-node checks](half-period.md) | Switch from labelled PD |
+| Torus and codimension two | [Local torus detection](periodic-mesh.md), further continuation open | Continue with retained engine where qualified |
 | Homoclinic and boundary-value branches | Open | Retained engine |
 | Delay continuation and AUTO restart files | Open | Retain existing workflows and their documented limits |
 
-Multiple shooting or collocation would extend the numerical range for strongly unstable, stiff and long-period solutions. Preserving AUTO restart data and physical-coordinate comparisons keeps C available for studies outside the bounded native workflow.
+[Multiple shooting and collocation](periodic-mesh.md) extend the tested range for strongly unstable and stiff solutions. Preserving AUTO restart data and physical-coordinate comparisons keeps C available for studies outside the bounded native workflow.

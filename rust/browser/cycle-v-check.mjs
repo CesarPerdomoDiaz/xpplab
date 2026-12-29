@@ -283,6 +283,89 @@ async function checkSwitch(page, run) {
         unresolved:unresolved.science.stage, partial:lengths};
 }
 
+async function checkDoubling(page, run) {
+    await page.locator("#example").selectOption("flip");
+    const language = page.locator("#switch-language");
+    const parameters = page.locator("#parameters");
+    const radius = page.locator("#science-verify-radius");
+    const result = await run();
+    const d = result.science;
+    assert.equal(d.family, "supercritical_like");
+    assert.equal(d.stability, "stable");
+    assert.ok(Math.abs(d.period - 4*Math.PI) < 4e-8);
+    assert.ok(Math.abs(d.orbit_parameter - .4025**2) < 1e-9);
+    assert.equal(result.observations.values.length, 513);
+    assert.equal(await page.locator("#state").inputValue(), "3");
+    assert.match(await page.locator("#plot").getAttribute("aria-label"), /half-period/);
+    await page.locator("#switch-summary").click();
+    assert.equal(await page.locator("#switch-rows tr").count(), 16);
+    await language.selectOption("es");
+    assert.match(await page.locator("#measurement").textContent(), /supercrítico/);
+    assert.match(await page.locator("#switch-head").textContent(), /Separación mínima/);
+    assert.match(await page.locator("#plot").getAttribute("aria-label"), /medio periodo/);
+    assert.equal(await page.locator("#switch-details").getAttribute("lang"), "es");
+    const original = page.viewportSize();
+    await page.setViewportSize({width:393, height:850});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
+    if (process.env.AXE_MODULE) {
+        const violations = await page.evaluate(async ()=>(await window.axe.run(document)).violations);
+        assert.deepEqual(violations.map(v=>[v.id,v.nodes.map(n=>n.target)]), []);
+    }
+    if (original) await page.setViewportSize(original);
+    await parameters.fill("sat=-1,A=.16");
+    const sub = (await run()).science;
+    assert.equal(sub.family, "subcritical_like");
+    assert.equal(sub.stability, "unstable");
+    assert.ok(Math.abs(sub.orbit_parameter - .3975**2) < 1e-9);
+    assert.match(await page.locator("#measurement").textContent(), /subcrítico.*inestable/);
+    const prepare = page.locator("#prepare-restart");
+    assert.match(await prepare.textContent(), /órbita doble/);
+    const source = await page.locator("#source").inputValue();
+    await prepare.click();
+    assert.equal(await page.locator("#source").inputValue(), source);
+    assert.equal(await parameters.inputValue(), "sat=-1,a="+sub.orbit_parameter);
+    assert.equal(await page.locator("#science-method").inputValue(), "multiple");
+    assert.equal(await page.locator("#science-segments").inputValue(), "32");
+    assert.equal(await page.locator("#science-ds").inputValue(), "-0.005");
+    assert.equal(await page.locator("#science-ds").evaluate(e=>e===document.activeElement),true);
+    const branch = (await run()).science;
+    assert.equal(branch.parameter, "a");
+    assert.equal(branch.mesh_seed.nodes.length, 32);
+    assert.deepEqual(branch.mesh_seed.nodes, sub.samples.filter((_,i)=>i<512 && !(i%16)));
+    assert.ok(Math.abs(branch.half_period_guard.target - .05)<1e-8);
+    assert.ok(branch.half_period_guard.checks.every(c=>c.accepted));
+    assert.ok(branch.points.at(-1).parameter < sub.orbit_parameter);
+    for (const [j,p] of branch.points.entries()) {
+        assert.ok(Math.abs(p.period - 4*Math.PI)<4e-8);
+        const exact = 2*Math.sqrt(.4-Math.sqrt(p.parameter));
+        assert.ok(Math.abs(exact-branch.half_period_guard.checks[j].minimum)<2e-7);
+    }
+    await page.locator("#example").selectOption("flip");
+    await parameters.fill("sat=0");
+    const neutral = (await run(undefined, "unresolved")).science;
+    assert.equal(neutral.stage, "scaling");
+    assert.equal(neutral.period, null);
+    assert.match(await page.locator("#measurement").textContent(), /ley cuadrática/);
+    assert.equal(await page.locator("#switch-rows tr").count(), 16);
+    for (const id of ["plot", "download", "prepare-restart"])
+        assert.equal(await page.locator("#"+id).isVisible(), false);
+    await language.selectOption("en");
+    assert.match(await page.locator("#measurement").textContent(), /resolution/);
+    await parameters.fill("a=.1601");
+    const offset = (await run(undefined, "unresolved")).science;
+    assert.equal(offset.stage, "crossing");
+    assert.equal(await page.locator("#switch-rows tr").count(), 10);
+    await parameters.fill("");
+    await radius.fill("");
+    const plain = (await run()).science;
+    assert.equal(plain.verification, undefined);
+    assert.equal(await prepare.isVisible(), false);
+    assert.deepEqual(plain.samples, d.samples);
+    assert.equal(await page.locator("#switch-details").isVisible(), false);
+    assert.match(await page.locator("#measurement").textContent(), /Single correction/);
+    return {period:d.period, families:[d.family, sub.family], stops:[neutral.stage, offset.stage], mesh:branch.points.length};
+}
+
 export async function checkCycleV(page) {
     const run = async (analysis,termination="completed") => {
         if (analysis) await page.locator("#analysis").selectOption(analysis);
@@ -298,6 +381,7 @@ export async function checkCycleV(page) {
         return report;
     };
     const switching=await checkSwitch(page,run);
+    const doubling=await checkDoubling(page,run);
     await page.locator("#example").selectOption("cycle");
     const restart=await checkRestarts(page, run);
     const mesh=await run("periodic-multiple");
@@ -355,7 +439,7 @@ export async function checkCycleV(page) {
     const integral=await page.locator("#experiment").evaluate(a=>fetch(a.href).then(r=>r.json()));
     assert.equal(integral.effectiveMethod,"volterra");
     assert.ok(Math.abs(integral.observations.values.at(-1)[1]-(1.0625/.9375)**8)<1e-10);
-    return {restart,switching,boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
+    return {restart,switching,doubling,boundarySlope:boundary.science.states[0][1],volterraEndpoint:integral.observations.values.at(-1)[1],period:mesh.science.period,periodCrossings:section.science.mean_period,
         normalizationError:adjoint.science.normalization_error,locks:drift.science.locks,
         statisticRows:statistics.science.observations, studyTrials:study.science.trials.length, phaseCurves:isochrons.science.curves.length, frequencySamples:mimo.science.frequency_response.length,lambda:spectrum.science.rows.at(-1).rates};
 }

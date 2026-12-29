@@ -577,10 +577,29 @@ class RustModel(RustPhaseMixin, RustSessionMixin, RustStudiesMixin):
             options.extend(["--omega", omega])
         return self._science("mimo", options, at)
 
-    def switch_period_doubling(self, parameter, period, amplitude, *, at=None, grid=512, tol=1e-9):
-        """Switch a resolved period-doubling point onto its doubled-period orbit."""
-        return self._science("periodic-double", [*_grid(period, grid, tol), "--vary", parameter,
-                            "--amplitude", repr(_finite(amplitude))], at)
+    def switch_period_doubling(self, parameter, period, amplitude, *, at=None, grid=512, tol=1e-9,
+                               verify_radius=None):
+        """Correct a doubled orbit near a proposed flip of an autonomous cycle.
+
+        The model parameter must already be at the crossing. Supply the
+        parent period and an initial state on that orbit. The default uses
+        one grid and a projected displacement constraint.
+
+        A positive verify_radius also checks the parent at parameter offsets
+        ±radius and ±radius/2 on two grids. It corrects daughters at
+        amplitude, amplitude/2 and amplitude/4 and compares the parameter
+        shifts, waveforms and Floquet modes. Use a grid divisible by four,
+        128 to 8192 steps, and amplitude above 256 times tol.
+
+        Only a completed verification supplies an orbit. Inspect termination,
+        stage, message and verification for unresolved probes. The family
+        describes local scaling of the flip mode. Check stability separately.
+        """
+        options = [*_grid(period, grid, tol), "--vary", parameter,
+                   "--amplitude", repr(_finite(amplitude))]
+        if verify_radius is not None:
+            options.extend(["--verify-radius", repr(_finite(verify_radius))])
+        return self._science("periodic-double", options, at)
 
     def periodic_multiple(self, period, *, segments=4, nodes=None, grid=256, tol=1e-9,
                           iterations=12, at=None):

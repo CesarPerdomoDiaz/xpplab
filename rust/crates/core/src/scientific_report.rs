@@ -132,7 +132,14 @@ fn allowed(op: &str) -> Option<&'static [&'static str]> {
             "--steps",
             "--tol",
         ],
-        "periodic-double" => &["--vary", "--period", "--amplitude", "--grid", "--tol"],
+        "periodic-double" => &[
+            "--vary",
+            "--period",
+            "--amplitude",
+            "--grid",
+            "--tol",
+            "--verify-radius",
+        ],
         "periodic-restart" => &[
             "--vary",
             "--period",
@@ -263,6 +270,7 @@ pub fn compute(
         return dynamics::mesh(exp, hash, op, &opts, cancel);
     }
     if cancel.load(Ordering::Acquire)
+        && !(op == "periodic-double" && opts.0.contains_key("--verify-radius"))
         && !matches!(
             op,
             "spectrum" | "study" | "statistics" | "convergence" | "switch-equilibrium"

@@ -42,7 +42,10 @@ with xpplab.load("tools/wasm_probe/fixtures/period_doubling.ode", backend="rust"
 ```
 
 The example deliberately uses the original amplitude corrector to study
-small parameter errors. The choice of $A$ as the lower bound means that
+small parameter errors. For a new investigation, first
+[verify the parent crossing and the daughter scaling](verify-doubling.md).
+The two smallest amplitudes here remain unresolved in that check.
+The choice of $A$ as the lower bound means that
 we want to keep at least half the nominal separation. Choose a physically
 meaningful bound for your model. If the branch approaches the parent,
 the true separation also tends to zero. A stop alone cannot distinguish
@@ -138,3 +141,4 @@ El ejemplo muestra que una malla de 64 intervalos puede superar la
 prueba y aun así tener un error del 19,1 % en la separación al parámetro
 calculado. Refina también el cálculo de la órbita de partida. La prueba
 por sí sola no determina el periodo fundamental ni la estabilidad.
+[Comprueba también el cruce y la nueva rama](verify-doubling.md#guía-en-español).

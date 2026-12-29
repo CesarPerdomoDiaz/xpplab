@@ -1,3 +1,4 @@
+// Shared branch-switch controls and numerical evidence tables.
 // An equilibrium branch ID need not identify a single continuous path.
 // Use the separate, signed arms emitted by the corrector for all rendering.
 const element = id => document.getElementById(id);
@@ -16,31 +17,47 @@ export const switchFields = {
     tol: ["Residual tolerance", "Tolerancia del residuo", "1e-10"]
 };
 
+export const doublingFields = {
+    period: ["Parent period", "Periodo inicial", "6.28"],
+    grid: ["Doubled orbit grid", "Pasos en la órbita doble", "256"],
+    vary: ["Parameter", "Parámetro", "mu"],
+    amplitude: ["Projected amplitude", "Amplitud proyectada", "0.05"],
+    tol: ["Residual tolerance", "Tolerancia del residuo", "1e-9"],
+    "verify-radius": ["Verification radius (optional)", "Radio de verificación (opcional)", ""]
+};
+
+const doubling = () => element("analysis").value === "periodic-double";
+
 export function describeSwitch() {
     const lang = element("switch-language").value;
-    for (const id of ["scientific-controls", "switch-description", "switch-details", "switch-title",
+    for (const id of ["scientific-controls", "switch-description", "switch-details", "switch-title", "doubling-title",
                       "status", "measurement", "endpoint", "plot"]) element(id).lang = lang;
     element("switch-title").textContent = local("Switch equilibrium branches", "Cambio de rama de equilibrios");
-    element("switch-description").textContent = local(
+    element("doubling-title").textContent = local("Period-doubling branch switch", "Cambio de rama por duplicación de periodo");
+    element("switch-description").textContent = doubling() ? local(
+        "Start at an isolated crossing of −1 on a periodic orbit. A positive parameter radius checks two grids and three amplitudes. Leave it blank for a single correction. In the example, try sat=-1 for a subcritical flip or sat=0 for a neutral family.",
+        "Empieza en un cruce aislado de −1 en una órbita periódica. Un radio positivo del parámetro activa pruebas en dos mallas y tres amplitudes. Déjalo vacío para una sola corrección. En el ejemplo, prueba sat=-1 para un caso subcrítico o sat=0 para una familia neutra."
+    ) : local(
         "Use an equilibrium at the initial parameter. For a moving parent, enter dx/dp in state order, separated by commas. A blank slope means zero. Start near a simple real crossing. Each arm includes its corrected first point and can contain up to 12 points.",
         "Usa un equilibrio en el parámetro inicial. Si la rama inicial varía, escribe las componentes de dx/dp en orden, separadas por comas. Una pendiente vacía equivale a cero. Empieza cerca de un cruce real simple. Cada lado admite hasta 12 puntos, incluido el primer punto corregido."
     );
-    for (const [key, [en, es]] of Object.entries(switchFields)) {
+    for (const [key, [en, es]] of Object.entries(doubling() ? doublingFields : switchFields)) {
         const input = element("science-" + key);
         input.parentElement.firstChild.textContent = local(en, es);
         input.setAttribute("aria-describedby", "switch-description");
-        input.required = key !== "parent-slope";
+        input.required = !["parent-slope", "verify-radius"].includes(key);
     }
 }
 
 export function resetSwitch() {
+    element("prepare-restart").removeAttribute("lang");
     element("download").textContent = "Trajectory CSV";
     element("download").download = "trajectory.csv";
     element("switch-details").hidden = true;
     element("switch-details").open = false;
     element("switch-rows").replaceChildren();
     for (const id of ["scientific-controls", "status", "measurement", "endpoint", "plot", "trajectory"]) {
-        if (element("analysis").value === "switch-equilibrium") element(id).lang = element("switch-language").value;
+        if (doubling() || element("analysis").value === "switch-equilibrium") element(id).lang = element("switch-language").value;
         else element(id).removeAttribute("lang");
     }
 }
@@ -61,6 +78,8 @@ function status(value) {
 }
 
 export function switchStatus(record) {
+    if (doubling()) return local("Period doubling", "Duplicación de periodo") + " · " +
+        status(record.termination) + " · " + record.samples.length + local(" samples.", " muestras.");
     const count = record.arms.reduce((n, arm) => n + arm.points.length, 0);
     return local("Switch", "Cambio de rama") + " · " + status(record.termination)
         + " · " + count + local(" corrected points.", " puntos corregidos.");
@@ -71,10 +90,15 @@ export function switchReady() {
 }
 
 export function switchComputing() {
+    if (doubling()) return local("Correcting doubled orbits…", "Corrigiendo órbitas de periodo doble…");
     return local("Checking both daughter arms…", "Comprobando los dos lados de la rama nueva…");
 }
 
 export function switchProblem(message) {
+    if (doubling()) return local(message,
+        /radius|verified doubling/.test(message)
+            ? "Para verificar, indica un radio positivo, de 128 a 1024 pasos en múltiplos de cuatro y una amplitud mayor que 256 veces la tolerancia."
+            : "Revisa el modelo, la órbita inicial, el parámetro y la amplitud.");
     const help = [
         [/slope/, "Indica una pendiente finita por cada variable, separadas por comas."],
         [/unknown switch parameter/, "El parámetro indicado no está en el modelo."],
@@ -101,7 +125,25 @@ function unresolved(record) {
     return local(...help[record.stage]);
 }
 
+function prepareTable(summary, caption, labels) {
+    const head = element("switch-head"), body = element("switch-rows");
+    element("switch-details").hidden = false;
+    element("switch-summary").textContent = summary;
+    element("switch-caption").textContent = caption;
+    element("switch-region").setAttribute("aria-label", caption);
+    head.replaceChildren();
+    body.replaceChildren();
+    for (const label of labels) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = label;
+        head.append(th);
+    }
+    return body;
+}
+
 export function showSwitch(record) {
+    if (doubling()) return showDoubling(record);
     const lang = element("switch-language").value;
     element("download").textContent = local("Arm data CSV", "Ramas CSV");
     element("download").download = "equilibrium-arms.csv";
@@ -117,21 +159,11 @@ export function showSwitch(record) {
     const messages = [kind + " · " + record.parameter + " ≈ " + format(record.critical.point.parameter) + ".",
         local("Numerical evidence at three scales. Arm sign measures departure from the parent.",
               "Evidencia numérica en tres escalas. El signo indica la separación respecto a la rama inicial.")];
-    const head = element("switch-head"), body = element("switch-rows");
-    element("switch-details").hidden = false;
-    element("switch-summary").textContent = local("Inspect the corrected points", "Ver los puntos corregidos");
-    element("switch-caption").textContent = local("Signed arms, parameter tangent and local stability",
-        "Lados, componente paramétrica de la tangente y estabilidad local");
-    element("switch-region").setAttribute("aria-label", element("switch-caption").textContent);
-    head.replaceChildren();
-    body.replaceChildren();
-    for (const label of [local("Arm", "Lado"), local("Point", "Punto"), record.parameter, ...record.states,
-        "d" + record.parameter + "/ds", local("Stability", "Estabilidad"), local("Residual", "Residuo")]) {
-        const th = document.createElement("th");
-        th.scope = "col";
-        th.textContent = label;
-        head.append(th);
-    }
+    const body = prepareTable(local("Inspect the corrected points", "Ver los puntos corregidos"),
+        local("Signed arms, parameter tangent and local stability",
+            "Lados, componente paramétrica de la tangente y estabilidad local"),
+        [local("Arm", "Lado"), local("Point", "Punto"), record.parameter, ...record.states,
+         "d" + record.parameter + "/ds", local("Stability", "Estabilidad"), local("Residual", "Residuo")]);
     for (const arm of record.arms) {
         messages.push(local("Arm ", "Lado ") + sign(arm.sign) + " · " +
             local("initial parameter change ", "variación inicial del parámetro ") + sign(arm.parameter_direction)
@@ -195,4 +227,72 @@ export function drawSwitch(ctx, px, py, geometry) {
         "Los cuadrados indican el lado − y los círculos llenos el lado +.");
     return caption + (geometry.parent.length ? local(" The dotted line shows the sampled parent. The open circle marks the crossing.",
         " La línea de puntos muestra la rama inicial muestreada. El círculo vacío señala el cruce.") : "");
+}
+
+
+function doublingTable(record) {
+    const grids = record.verification?.grids;
+    if (!grids?.some(g => g.parent.length)) return;
+    const body = prepareTable(
+        local("Inspect the corrected orbits", "Ver las órbitas corregidas"),
+        local("Trial orbits and the candidate critical multiplier. Gaps are minimum distances half a period apart.",
+            "Órbitas de prueba y multiplicador crítico candidato. La separación mínima se mide a medio periodo."),
+        [local("Orbit", "Órbita"), local("Grid", "Pasos"), local("Amplitude", "Amplitud"), record.parameter,
+         local("Period", "Periodo"), local("Multiplier", "Multiplicador"), local("Minimum gap", "Separación mínima"),
+         "Δ" + record.parameter + "/A²", local("Residual", "Residuo")]);
+    const add = (n, p, d) => {
+        const [real, imaginary] = p.multipliers[p.critical_index];
+        const mode = format(real) + (imaginary ? " " + sign(imaginary) + " " + format(Math.abs(imaginary)) + "i" : "");
+        const row = body.insertRow();
+        for (const cell of [d ? local("Doubled", "Doble") : local("Parent", "Inicial"), n,
+            d ? format(d.amplitude) : "—", format(p.parameter), format(p.period), mode,
+            d ? format(d.minimum_separation) : "—", d ? format(d.parameter_ratio) : "—", p.residual.toExponential(2)])
+            row.insertCell().textContent = cell;
+    };
+    for (const g of grids) {
+        for (const p of g.parent) add(g.parent_grid, p);
+        for (const d of g.daughters) add(g.daughter_grid, d.point, d);
+    }
+}
+
+export function doublingReady(parameter, n) {
+    return local("Set " + parameter + " and copied " + n + " nodes. Check the original phase section, step and minimum gap before running.",
+        "Se ajustó " + parameter + " y se copiaron " + n + " nodos. Revisa la sección de fase original, el paso y la separación mínima antes de continuar.");
+}
+
+function showDoubling(record) {
+    const button = element("prepare-restart");
+    button.lang = element("switch-language").value;
+    button.textContent = local("Use the doubled orbit as a mesh guess", "Usar la órbita doble como aproximación en malla");
+    element("trajectory").lang = element("switch-language").value;
+    element("trajectory").textContent = element("doubling-title").textContent;
+    doublingTable(record);
+    if (record.termination !== "completed") {
+        element("endpoint").textContent = local("No doubled orbit published.", "No se publicó ninguna órbita de periodo doble.");
+        const reason = {
+            parent: "Revisa la órbita inicial, su periodo y el aislamiento del multiplicador.",
+            crossing: "El cruce de −1 no se resolvió en las dos mallas. Revisa el parámetro y el radio.",
+            daughter: "No se pudo confirmar la órbita doble en las dos mallas.",
+            scaling: "Los cambios de parámetro no confirman una ley cuadrática en las tres amplitudes.",
+            stability: "Los multiplicadores no confirman la estabilidad esperada del modo crítico."
+        };
+        return local(record.message, (record.termination === "unresolved" ? reason[record.stage] : status(record.termination))
+            + " Consulta el diagnóstico completo en el informe JSON.");
+    }
+    const kind = record.family === "supercritical_like"
+        ? local("Supercritical-like scaling", "Comportamiento de tipo supercrítico")
+        : local("Subcritical-like scaling", "Comportamiento de tipo subcrítico");
+    const evidence = record.verification
+        ? kind + local(" at three amplitudes on two grids.", " en tres amplitudes y dos mallas.")
+        : local("Single correction. Crossing and scaling unchecked.", "Una corrección. Sin verificar el cruce ni la ley de escala.");
+    return evidence + " " + record.parameter + " ≈ " + format(record.orbit_parameter)
+        + local(" · period ", " · periodo ") + format(record.period)
+        + local(" · half-period gap ", " · separación a medio periodo ") + format(record.half_period_separation)
+        + local(" · orbit ", " · órbita ") + status(record.stability) + ".";
+}
+
+export function doublingCaption(x, y, period, first, half, last) {
+    return y + local(" versus ", " frente a ") + x + ". " + y
+        + local(" at start, half-period and end", " al inicio, a medio periodo y al final")
+        + " (T ≈ " + format(period) + ") = " + [first, half, last].map(format).join(", ") + ".";
 }

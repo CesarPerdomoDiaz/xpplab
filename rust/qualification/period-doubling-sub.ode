@@ -1,0 +1,14 @@
+# Subcritical flip with the same parent as the four-state browser control.
+# The rotating transverse amplitude satisfies p'=(sqrt(a)-.4+p^2)*p at q=0.
+# Nonzero p gives the repelling two-turn branch a=(.4-p^2)^2.
+par a=-.1
+rad=a-x*x-y*y
+dec=-.4+u*u+v*v
+x'=rad*x-y
+y'=x+rad*y
+u'=dec*u-.5*v+x*u+y*v
+v'=.5*u+dec*v+y*u-x*v
+init x=0,y=0,u=0,v=0
+@ ds=.012,dsmax=.025,parmin=-.12,parmax=.30,nmax=100,npr=100
+@ ntst=40,ncol=4,epsl=1e-8,epsu=1e-8,epss=1e-7
+done

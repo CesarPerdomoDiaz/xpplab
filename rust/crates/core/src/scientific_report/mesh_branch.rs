@@ -1,9 +1,9 @@
 use super::*;
 use crate::analysis::periodic::{
     mesh_branch::{
-        continue_mesh_with, Branch, Checkpoint, MeshChange, MeshCheck, MeshStart, Method,
-        PlanarEstimate, PlanarGrid, PlanarReport, Point, TraceOptions, TurnReport,
-        MAX_CHECKPOINT_BYTES,
+        continue_mesh_guarded, Branch, Checkpoint, HalfPeriodCheck, MeshChange, MeshCheck,
+        MeshStart, Method, PlanarEstimate, PlanarGrid, PlanarReport, Point, SegmentGuards,
+        TurnReport, MAX_CHECKPOINT_BYTES,
     },
     BranchOptions, ShootingOptions,
 };
@@ -13,7 +13,7 @@ fn initial(
     a: &Options,
     nodes: Option<&[Vec<f64>]>,
     knots: Option<&[f64]>,
-    guard_defect: Option<f64>,
+    guards: SegmentGuards,
     cancel: &AtomicBool,
 ) -> Result<Branch, Error> {
     let method = a.required("--method")?;
@@ -39,7 +39,7 @@ fn initial(
         tolerance: a.value("--tol", 1e-9)?,
         ..Default::default()
     };
-    continue_mesh_with(
+    continue_mesh_guarded(
         exp,
         parameter,
         period,
@@ -49,14 +49,12 @@ fn initial(
             nodes,
             knots,
         },
-        TraceOptions {
-            options: BranchOptions {
-                shooting: settings,
-                ds,
-                points: count,
-            },
-            guard_defect,
+        BranchOptions {
+            shooting: settings,
+            ds,
+            points: count,
         },
+        guards,
         cancel,
     )
 }
@@ -95,6 +93,15 @@ fn defect_checks(checks: &[MeshCheck]) -> String {
     })
 }
 
+fn half_period_checks(checks: &[HalfPeriodCheck]) -> String {
+    array(checks, |c| {
+        format!(
+            r#"{{"period":{},"parameter":{},"at_section":{},"minimum":{},"maximum":{},"minimum_node":{},"accepted":{}}}"#,
+            c.period, c.parameter, c.at_section, c.minimum, c.maximum, c.minimum_node, c.accepted
+        )
+    })
+}
+
 fn turns(report: &TurnReport) -> String {
     let unresolved = report
         .unresolved_bracket
@@ -110,7 +117,7 @@ fn turns(report: &TurnReport) -> String {
             point(&t.point)
         )
     });
-    let checks = if report.defect_checks.is_empty() {
+    let mut checks = if report.defect_checks.is_empty() {
         String::new()
     } else {
         format!(
@@ -118,6 +125,14 @@ fn turns(report: &TurnReport) -> String {
             defect_checks(&report.defect_checks)
         )
     };
+    if !report.half_period_checks.is_empty() {
+        write!(
+            &mut checks,
+            r#","half_period_checks":{}"#,
+            half_period_checks(&report.half_period_checks)
+        )
+        .unwrap();
+    }
     format!(
         r#"{{"requested_width":{},"work_units":{},"unresolved_bracket":{unresolved},"turns":{turns}{checks}}}"#,
         report.tolerance, report.work_units
@@ -216,7 +231,14 @@ pub(super) fn compute(
     } else {
         None
     };
-    let guard_defect = a.0.get("--guard-defect").map(|v| finite(v)).transpose()?;
+    let guards = SegmentGuards {
+        guard_defect: a.0.get("--guard-defect").map(|v| finite(v)).transpose()?,
+        min_half_period_separation: a
+            .0
+            .get("--min-half-period-separation")
+            .map(|v| finite(v))
+            .transpose()?,
+    };
     let mut nodes = None;
     let mut knots = None;
     let mut result = if let Some(text) = a.0.get("--checkpoint") {
@@ -231,18 +253,19 @@ pub(super) fn compute(
                     | "--stability-grid"
                     | "--stability-blocks"
                     | "--guard-defect"
+                    | "--min-half-period-separation"
             )
         }) {
             return Err(Error::new("mesh checkpoint supplies its own method, parameter, grid, tolerance, period and step size"));
         }
         let bytes = decode(text)?;
         parent = quote(&crate::source_fingerprint(&bytes));
-        Checkpoint::resume_from_bytes_with_guard(
+        Checkpoint::resume_from_bytes_with_guards(
             exp,
             &bytes,
             a.count("--steps", 8)?,
             change,
-            guard_defect,
+            guards,
             cancel,
         )?
     } else {
@@ -261,14 +284,7 @@ pub(super) fn compute(
             }
             knots = Some(text.split(',').map(finite).collect::<Result<Vec<_>, _>>()?);
         }
-        initial(
-            exp,
-            a,
-            nodes.as_deref(),
-            knots.as_deref(),
-            guard_defect,
-            cancel,
-        )?
+        initial(exp, a, nodes.as_deref(), knots.as_deref(), guards, cancel)?
     };
     let trace_termination = quote(result.termination);
     let mut localization = "null".to_owned();
@@ -390,17 +406,37 @@ pub(super) fn compute(
             guard.target, numbers(&guard.scales)
         ).unwrap();
     }
+    if let Some(guard) = &result.half_period_guard {
+        write!(
+            &mut json,
+            r#","half_period_guard":{{"target":{},"checks":{}}}"#,
+            guard.target,
+            half_period_checks(&guard.checks)
+        )
+        .unwrap();
+    }
     if let Some(stability) = stability {
         write!(&mut json, r#","planar_stability":{stability}"#).unwrap();
+    }
+    let mut columns = vec!["parameter".into(), "period".into(), "residual".into()];
+    if result.half_period_guard.is_some() {
+        columns.push("min_half_period_separation".into());
     }
     let rows = result
         .points
         .iter()
-        .map(|p| vec![p.parameter, p.period, p.residual])
+        .enumerate()
+        .map(|(i, p)| {
+            let mut row = vec![p.parameter, p.period, p.residual];
+            if let Some(guard) = &result.half_period_guard {
+                row.push(guard.checks[i].minimum);
+            }
+            row
+        })
         .collect();
     Ok(Report {
         json,
-        columns: vec!["parameter".into(), "period".into(), "residual".into()],
+        columns,
         rows,
         summary: format!(
             "{} corrected {method} points, {}",

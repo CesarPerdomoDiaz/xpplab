@@ -182,6 +182,7 @@ const descriptors = {
     "turn-tol":["Turn bracket width (optional)",""],
     "target-defect":["Anchor defect target (optional)",""], redistributions:["Redistribution passes","0"],
     "guard-defect":["Segment defect limit (optional)",""],
+    "min-half-period-separation":["Minimum half-period gap (optional, even uniform mesh)",""],
     "stability-grid":["Planar stability grid (optional)",""],
     kind:["Coordinate kind","parameter"], name:["Parameter or state","mu"], values:["Trial values","0.5,1,1.5"], steps:["Grid steps","128"], levels:["Refinement levels","3"],
     x:["Signal state","x"], y:["Comparison state","y"], bins:["Histogram bins","16"], "max-lag":["Maximum lag (samples)","16"], frequencies:["Frequencies (cycles/time)","0.1,0.2"],
@@ -200,8 +201,8 @@ const descriptors = {
 const fields = {
     "switch-equilibrium":Object.keys(switchFields),
     bvp:["end","grid","tol"],
-    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","stability-grid","nodes","knots"],
-    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect","stability-grid"],
+    "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","min-half-period-separation","stability-grid","nodes","knots"],
+    "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect","min-half-period-separation","stability-grid"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
     "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
@@ -364,6 +365,13 @@ function meshSummary(report) {
         if (guard.checks.at(-1)?.accepted===false)
             messages.push("The rejected candidate is excluded from the branch and restart.");
     }
+    const separation=report.half_period_guard;
+    if (separation) {
+        const last=separation.checks.at(-1);
+        messages.push("Minimum required gap "+separation.target.toExponential(3)+" between opposite mesh nodes.");
+        if (last?.accepted) messages.push("Last point's smallest gap "+last.minimum.toExponential(3)+".");
+        if (last?.accepted===false) messages.push("The rejected candidate is excluded from the branch and restart.");
+    }
     if (report.restart_sha256 && report.points.length) {
         const [before] = report.mesh_checks;
         const accepted=report.mesh_checks.filter(c=>c.accepted).at(-1);
@@ -405,6 +413,7 @@ function meshSummary(report) {
             showAnalysis();
             byId("science-checkpoint").value=report.checkpoint;
             if (guard) byId("science-guard-defect").value=String(guard.target);
+            if (separation) byId("science-min-half-period-separation").value=String(separation.target);
             if (stability) byId("science-stability-grid").value=String(stability.fine_grid);
             if (guard?.suggested_intervals) byId("science-remesh").value=String(guard.suggested_intervals);
             byId("science-steps").focus();
@@ -569,7 +578,8 @@ form.addEventListener("submit", async e => {
             download("download",native.csv ?? [columns,...rows].map(r=>r.join(",")).join("\n")+"\n","text/csv");
         }
         for (const id of ["axes", "plot", "download"]) byId(id).hidden = !!native.equilibrium ||
-            ((id!=="download" || !!plottedSwitch) && !!native.science && !rows.length);
+            ((id!=="download" || !!plottedSwitch || !!native.science?.half_period_guard) &&
+             !!native.science && !rows.length);
         byId("measurement").textContent = measurement;
         download(
             "experiment",

@@ -147,8 +147,31 @@ async function checkRestarts(page, run) {
     assert.ok(await page.locator("#prepare-restart").isHidden());
     await page.locator("#example").selectOption("logistic");
     await page.locator("#example").selectOption("cycle");
+    await page.locator("#analysis").selectOption("mesh-branch");
+    const gap=page.locator("#science-min-half-period-separation");
+    await gap.fill("1.94");
+    await page.locator("#science-ds").fill("-.1");
+    const limited=await run(undefined,"half_period_limit");
+    const checks=limited.science.half_period_guard.checks;
+    assert.equal(limited.science.checkpoint_index,0);
+    assert.deepEqual(limited.observations.values.map(row=>row[3]),[checks[0].minimum]);
+    assert.equal(limited.observations.names[3],"min_half_period_separation");
+    assert.deepEqual(checks.map(s=>s.accepted),[true,false]);
+    assert.match(await page.locator("#measurement").textContent(),/opposite mesh nodes/);
+    await page.getByRole("button",{name:"Prepare restart from point 1"}).click();
+    assert.equal(await gap.inputValue(),"1.94");
+    const retry=await run(undefined,"half_period_limit");
+    assert.deepEqual(retry.science.half_period_guard.checks, checks);
+    assert.equal(retry.science.checkpoint,limited.science.checkpoint);
+    await gap.fill("2.1");
+    const rejected=await run(undefined,"half_period_limit");
+    assert.equal(rejected.science.checkpoint,null);
+    assert.ok(await page.locator("#prepare-restart").isHidden());
+    assert.ok(await page.locator("#plot").isHidden());
+    assert.ok(await page.locator("#download").isHidden());
     return {start:first.science.segments,resized:resized.science.segments,adapted:trial.intervals,
             minimum:turn.point.parameter,guardedPrefix:stopped.science.points.length,
+            halfPeriodMinimum:checks[1].minimum,
             recoveredIntervals:resumed.science.segments,
             guardedTurn:verified.science.turn_localization.defect_checks[0].scaled_defect,
             planarTurn:neutral.stability,logMultiplier:neutral.fine.log_multiplier};

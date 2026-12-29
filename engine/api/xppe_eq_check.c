@@ -9,6 +9,7 @@
 #include "xppe.h"
 #include "xppe_internal.h"
 #include "gear.h"
+#include "xppe_eq_boundary.h"
 
 extern int NODE, METHOD;
 
@@ -201,6 +202,7 @@ static int at_point(const double *x, const double *re, const double *im,
     }
   }
   out[XPPE_EQ_MARGIN] = closest;
+  flags |= xppe_eq_boundary_check(n, x, a, rr, ri, band, METHOD == 0);
   if (n > 1) {
     out[XPPE_EQ_SEPARATION] = separation;
     if (separation <= 2.*band) flags |= XPPE_EQ_CLUSTER;

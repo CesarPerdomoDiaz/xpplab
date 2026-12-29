@@ -75,6 +75,9 @@ def exact(name, t, initial):
     if name == "rotation":
         quadrants = np.asarray([[1,0],[0,-1],[-1,0],[0,1]])[t.astype(int) % 4]
         return np.column_stack((quadrants, quadrants[:,0]+2*quadrants[:,1]))
+    if name == "equilibrium-switch":
+        # The parent used for the pitchfork switch is an invariant solution.
+        return np.zeros((len(t), 1))
     if name == "decay":
         return np.exp(-0.5*t)[:, None]*2
     if name == "logistic":

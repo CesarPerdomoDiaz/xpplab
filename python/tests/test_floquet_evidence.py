@@ -81,3 +81,80 @@ def test_steady_branches_have_no_phase_slot():
     with xs.load(SOURCE) as model:
         points = model.auto.equilibria("a", nmax=6)
         assert all(p.floquet is None for p in points)
+
+
+PULSES = SOURCE.parent.parent / "floquet-cancellation/pulses.ode"
+
+
+def pulse_branch(m, ntst, settings):
+    m.set(**settings)
+    m.run(dt=math.tau / 512, total=math.tau, nout=1)
+    return m.auto.start("periodic", "gain", ntst=ntst, ncol=4, nmax=4,
+                        ds=.01, dsmax=.01, iads=0, npr=2,
+                        epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12)
+
+
+@pytest.mark.parametrize("settings", [
+    {}, {"angle": .37, "twist": 1},
+    {"rate": -.01, "bias": .02, "mirror": 0, "gain": 12.},
+])
+def test_mode_wise_check_when_contraction_and_expansion_cancel(tmp_path, settings):
+    path = tmp_path / "vary.auto"
+    with xs.load(PULSES) as model:
+        # x=.5*cos(t), y=.5*sin(t). Rotation is periodic and the pulse
+        # has zero integral. Neither changes the exact multiplier pair.
+        rate = settings.get("rate", -1e-6)
+        bias = settings.get("bias", 2e-6)
+        exact = math.exp(math.tau * (rate + bias))
+        assert exact > 1
+        coarse = pulse_branch(model, 32, settings)
+        p = coarse[-1]
+        f = p.floquet
+        v = f.variation
+        assert p.stability_description == "unknown"
+        assert "disputed_variation" in f.issues
+        assert v.clearance <= v.band and v.outside == 1
+        assert abs(v.radius - exact) < 1e-5
+        if not settings.get("gain"):
+            assert v.determinant < 1e-8
+            assert v.difference > 1e-6  # determinant alone misses the error
+        else:
+            assert v.determinant > .01
+        if p.stable:
+            with pytest.raises(xs.EngineError, match="unresolved Floquet"):
+                model.auto.prepare_cycle(p)
+        model.auto.save(path)
+        # Tightening the collocation resolution recovers the true sign.
+        model.auto.reset()
+        resolved = pulse_branch(model, 128, settings)[-1]
+        g = resolved.floquet
+        assert g.flags == 0 and resolved.stability_description == "unstable"
+        assert g.variation.clearance > g.variation.band
+        assert abs(g.radius - exact) < 2e-6
+        assert g.variation.difference < v.difference
+        # An archived check must survive a change of active parameter,
+        # without evaluating it on the new equations or current settings.
+        model.set(gain=2.)
+        again = model.auto.load(path)
+        assert [p.floquet for p in coarse] == [p.floquet for p in again]
+        assert again[-1].stability_description == "unknown"
+        assert "matched spectrum error" in again[-1]._repr_html_()
+
+
+def test_stored_variational_evidence_is_part_of_the_diagram(tmp_path):
+    with xs.load(PULSES) as m:
+        original = pulse_branch(m, 32, {})
+        path = tmp_path / "cycle.auto"
+        m.auto.save(path)
+        lines = path.read_text().splitlines()
+        records = [i for i, line in enumerate(lines) if line.startswith("# XPP Lab variational:")]
+        assert len(records) == len(original) - 1
+        saved = lines[records[0]]
+        fields = saved.split()
+        fields[5] = "0.001"
+        for replacement in (" ".join(fields), "", saved + "\n" + saved):
+            lines[records[0]] = replacement
+            path.write_text("\n".join(lines) + "\n")
+            with pytest.raises(xs.EngineError, match="diagram|variational"):
+                m.auto.load(path)
+            assert m.auto.diagram[-1].floquet == original[-1].floquet

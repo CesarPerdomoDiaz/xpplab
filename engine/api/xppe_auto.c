@@ -656,7 +656,35 @@ static int floquet_evidence(const DIAGRAM *d, double evidence[XPPE_FL_COUNT]) {
     if (hi - lo > 8. * sqrt(DBL_EPSILON) * fmax(fabs(hi), fabs(lo))) moving = 1;
   }
   if (!moving) flags |= XPPE_FL_CONSTANT;
-  return xppe_screen_floquet(NODE, flags, d->ntot < 0, d->evr, d->evi, evidence);
+  flags = xppe_screen_floquet(NODE, flags, d->ntot < 0, d->evr, d->evi, evidence);
+  if (NODE > 2 && !(flags & (XPPE_FL_UNSUPPORTED | XPPE_FL_MISSING))) {
+    const double *v = d->variational;
+    if (!d->has_variational)
+      flags |= XPPE_FL_UNCHECKED;
+    else if (v[XPPE_VAR_CLEARANCE] <= v[XPPE_VAR_BAND] ||
+             v[XPPE_VAR_PHASE] >= 1e-4 ||
+             v[XPPE_VAR_OUTSIDE] != evidence[XPPE_FL_OUTSIDE])
+      flags |= XPPE_FL_DISPUTED;
+  }
+  evidence[XPPE_FL_FLAGS] = flags;
+  return flags;
+}
+
+/* An independent phase estimate may support a new integration of an
+   attracting planar orbit, even if the original pencil's phase error
+   keeps the diagram row unclassified. Never grant this exception near a
+   transverse crossing or without an independently resolved sign. */
+static int phase_ready(const DIAGRAM *d) {
+  if (d->ibr >= 0 || !d->lab || strcmp(point_stability(d), "stable")) return 0;
+  double evidence[XPPE_FL_COUNT];
+  int flags = floquet_evidence(d, evidence);
+  if (!flags) return 1;
+  if (flags != XPPE_FL_PHASE || NODE != 2 || !d->has_variational ||
+      evidence[XPPE_FL_PHASE_ERROR] >= .01) return 0;
+  const double *v = d->variational;
+  return v[XPPE_VAR_PHASE] < 1e-4 && v[XPPE_VAR_CLOSURE] < 1e-4 &&
+         v[XPPE_VAR_REPEAT] < 1e-4 && v[XPPE_VAR_OUTSIDE] == 0. &&
+         v[XPPE_VAR_RADIUS] < 1. && v[XPPE_VAR_CLEARANCE] > v[XPPE_VAR_BAND];
 }
 
 int xppe_auto_point_data(int i, int what, double *out, int n) {
@@ -688,6 +716,16 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
     memcpy(out, evidence, n * sizeof *out);
     return n;
   }
+  case XPPE_AUTO_PHASE_READY:
+    if (!out || n < 1) return XPPE_ERR_RANGE;
+    out[0] = phase_ready(d);
+    return 1;
+  case XPPE_AUTO_VARIATIONAL:
+    if (!d->has_variational) return 0;
+    if (!out || n < 0) return XPPE_ERR_RANGE;
+    if (n > XPPE_VAR_COUNT) n = XPPE_VAR_COUNT;
+    memcpy(out, d->variational, n * sizeof *out);
+    return n;
   case XPPE_AUTO_MODEL_PARAMS: {
     const xppe_fixed_run *run = xppe_fixed_at(&fixed, i);
     if (missing_slots || (NUPAR > NAutoPar && !run)) return 0;
@@ -986,10 +1024,21 @@ int xppe_auto_load(const char *path) {
   load_auto_numerics(fp);
   load_auto_graph(fp);
   if ((status = load_diagram(fp, NODE)) == 1) {
-    DIAGRAM *next = bifd;
+    DIAGRAM *next = bifd, *variation = bifd;
     char line[4096];
-    while (fgets(line, sizeof line, fp))
+    while (fgets(line, sizeof line, fp)) {
       if (!strncmp(line, STOP_RECORD, strlen(STOP_RECORD))) restore_stop(&next, line);
+      if (data.present && !strncmp(line, XPPE_VARIATIONAL_RECORD, sizeof XPPE_VARIATIONAL_RECORD - 1)) {
+        double v[XPPE_VAR_COUNT];
+        int row = xppe_read_variational(line, v);
+        while (variation && variation->index < row) variation = variation->next;
+        if (variation && variation->index == row && variation->ibr < 0) {
+          memcpy(variation->variational, v, sizeof v);
+          variation->has_variational = 1;
+          variation = variation->next;
+        }
+      }
+    }
     legacy_diagram = !data.present;
     xppe_auto_clear_fixed();
     fixed = data.fixed;
@@ -1081,8 +1130,7 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     xppe_set_error("choose a stable labelled orbit on a one-parameter branch", NULL);
     return XPPE_ERR_STATE;
   }
-  double evidence[XPPE_FL_COUNT];
-  if (floquet_evidence(d, evidence)) {
+  if (!phase_ready(d)) {
     xppe_set_error("unresolved Floquet stability. Choose a stable labelled orbit away from "
                    "a crossing and verify the multipliers on a finer mesh", NULL);
     return XPPE_ERR_NUMERIC;

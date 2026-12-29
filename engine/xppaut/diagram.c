@@ -114,6 +114,7 @@ void edit_diagram(d,ibr,ntot,itp,lab,nfpar,a,uhi,ulo,u0,ubar,
      diagram files carry no per-point reason. */
   extern const char *xpplab_auto_row_stop;
   d->termination=xpplab_auto_row_stop;
+  d->has_variational=0; /* XPP Lab: only set for independently checked orbits. */
   xpplab_auto_row_stop=NULL;
   d->calc=TypeOfCalc;
   d->ibr=ibr;

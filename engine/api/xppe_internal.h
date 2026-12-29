@@ -79,4 +79,9 @@ void xppe_match_eigenvalues(int n, const double *pre, const double *pim, double 
 /* Models supported by analysis along a uniformly sampled cycle. */
 int xppe_require_phase_model(const char *what);
 
+/* Read-only derivative probes for equilibrium and cycle diagnostics. */
+size_t xppe_tangent_bytes(int n);
+int xppe_tangent_at(void *workspace, int n, const double *x, const double *f,
+                    double *a, double *noise);
+
 #endif

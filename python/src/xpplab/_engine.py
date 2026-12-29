@@ -53,6 +53,9 @@ AUTO_DOUBLE_ZERO = 8
 AUTO_MODEL_PARAMS = 9
 AUTO_FLOQUET = 10
 FL_COUNT = 7
+AUTO_VARIATIONAL = 11
+VAR_COUNT = 10
+AUTO_PHASE_READY = 12
 AUTO_HOPF_CURVE = 3  # xppe_auto_point_info.two_parameter for a Hopf curve
 
 _ERROR_NAMES = {

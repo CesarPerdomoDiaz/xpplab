@@ -38,9 +38,9 @@ static int xppe_screen_floquet(int n, int flags, int raw_stable,
     }
     if (!isfinite(phase) || !isfinite(band) || !nearest) flags |= XPPE_FL_MISSING;
     if (!(flags & XPPE_FL_MISSING)) {
-      /* AUTO resumes suspended cycle detection below phase error .01.
-         The additional clearance test screens ambiguous radial signs. */
-      if (phase >= .01) flags |= XPPE_FL_PHASE;
+      /* Keep the browser laboratory's stricter existing phase test.
+         AUTO's own event-detection thresholds are independent. */
+      if (phase >= 1e-4) flags |= XPPE_FL_PHASE;
       if (closest <= band) flags |= XPPE_FL_NEAR;
       if (raw_stable != (outside == 0)) flags |= XPPE_FL_CONFLICT;
       out[XPPE_FL_PHASE_ERROR] = phase;

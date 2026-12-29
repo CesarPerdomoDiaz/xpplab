@@ -159,6 +159,8 @@ require SciPy for optimization.
 
 ::: xpplab.FloquetEvidence
 
+::: xpplab.VariationalCheck
+
 ## Analysis
 
 ::: xpplab.Table

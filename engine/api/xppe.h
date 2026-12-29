@@ -879,8 +879,13 @@ enum {
   XPPE_AUTO_DOUBLE_ZERO = 8, /* local planar Hopf-curve refinement */
   XPPE_AUTO_MODEL_PARAMS = 9, /* API 35. Model order, including fixed values.
                                  Zero if they are unknown. */
-  XPPE_AUTO_FLOQUET = 10 /* API 36. XPPE_FL_COUNT fields on periodic rows,
-                            zero fields for a steady point. */
+  XPPE_AUTO_FLOQUET = 10, /* API 36. XPPE_FL_COUNT fields on periodic rows,
+                             zero fields for a steady point. */
+  XPPE_AUTO_VARIATIONAL = 11, /* API 36. XPPE_VAR_COUNT fields when both
+                                 independent variational runs succeeded. */
+  XPPE_AUTO_PHASE_READY = 12 /* API 36. One number. Does the evidence support
+                                attempting a new uniform-time integration?
+                                This does not classify the stored point. */
 };
 
 /* Resolution screen on an autonomous cycle. Any flag withholds a verdict.
@@ -893,7 +898,9 @@ enum {
   XPPE_FL_NEAR = 8,        /* another multiplier near the unit circle */
   XPPE_FL_CONFLICT = 16,   /* raw flag differs from measured transverse signs */
   XPPE_FL_CRITICAL = 32,   /* labelled LP, BP, PD or TR */
-  XPPE_FL_CONSTANT = 64    /* no resolved excursion in the saved state */
+  XPPE_FL_CONSTANT = 64,   /* no resolved excursion in the saved state */
+  XPPE_FL_UNCHECKED = 128, /* missing higher-dimensional variational evidence */
+  XPPE_FL_DISPUTED = 256   /* variational checks do not resolve the sign */
 };
 enum {
   XPPE_FL_FLAGS,
@@ -904,6 +911,24 @@ enum {
   XPPE_FL_RADIUS,          /* max_j>0 |mu[j]| */
   XPPE_FL_OUTSIDE,         /* raw number of transverse moduli above one */
   XPPE_FL_COUNT
+};
+
+/* Two DOP853 integrations of the flow and its tangent on AUTO's accepted
+   cycle, starting at different mesh knots. These are checks only. Distances
+   between two spectra match complex modes one to one, with each distance
+   divided by max(1, modulus of reference). */
+enum {
+  XPPE_VAR_DIFFERENCE,     /* maximum matched distance to AUTO */
+  XPPE_VAR_REPEAT,         /* distance between the two integrations */
+  XPPE_VAR_CLOSURE,        /* worst scaled state mismatch at a mesh knot */
+  XPPE_VAR_DETERMINANT,    /* relative error in Liouville's identity */
+  XPPE_VAR_CLEARANCE,      /* minimum normalized transverse gap */
+  XPPE_VAR_BAND,           /* normalized numerical warning band */
+  XPPE_VAR_RADIUS,         /* transverse spectral radius of second run */
+  XPPE_VAR_OUTSIDE,        /* number outside in second run, excluding phase */
+  XPPE_VAR_PHASE,          /* worst distance from expected phase mode */
+  XPPE_VAR_EVALUATIONS,    /* combined right-hand side evaluation count */
+  XPPE_VAR_COUNT
 };
 
 enum {

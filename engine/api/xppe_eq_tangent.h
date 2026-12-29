@@ -214,15 +214,17 @@ static int tangent_expr(EqDirection *d, const int *pc, int last, int depth,
   return XPPE_EQ_UNSUPPORTED;
 }
 
-static int eq_tangent(int n, const double *x, const double *f, double *a, double *noise) {
-  if (FIX_VAR < 0 || FIX_VAR >= MAXODE1 - n || !fun2[4] || !fun2[5])
+size_t xppe_tangent_bytes(int n) {
+  if (n < 1 || n >= MAXODE1 || FIX_VAR < 0 || FIX_VAR >= MAXODE1 - n) return 0;
+  return sizeof(EqDirection) + sizeof(EqDual) * (size_t)(n + FIX_VAR + 1);
+}
+
+int xppe_tangent_at(void *workspace, int n, const double *x, const double *f,
+                    double *a, double *noise) {
+  if (!workspace || !xppe_tangent_bytes(n) || !fun2[4] || !fun2[5])
     return XPPE_EQ_UNSUPPORTED;
   int last = n + FIX_VAR, rc = 0;
-  EqDirection *d = malloc(sizeof *d + sizeof(EqDual) * (size_t)(last + 1));
-  if (!d) {
-    xppe_set_error("out of memory for the local derivative check", NULL);
-    return XPPE_ERR_RANGE;
-  }
+  EqDirection *d = workspace;
   for (int j = 0; j < n; ++j) {
     d->budget = 65536;
     for (int i = 0; i < n; ++i)
@@ -245,6 +247,18 @@ static int eq_tangent(int n, const double *x, const double *f, double *a, double
     }
   }
 done:
+  return rc;
+}
+
+static int eq_tangent(int n, const double *x, const double *f, double *a, double *noise) {
+  size_t size = xppe_tangent_bytes(n);
+  if (!size) return XPPE_EQ_UNSUPPORTED;
+  void *d = malloc(size);
+  if (!d) {
+    xppe_set_error("out of memory for the local derivative check", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  int rc = xppe_tangent_at(d, n, x, f, a, noise);
   free(d);
   return rc;
 }

@@ -5,6 +5,8 @@
 #include "xpplim.h"
 
 #define XPPE_RESTART_RECORD "# XPP Lab restart:"
+#define XPPE_VARIATIONAL_RECORD "# XPP Lab variational:"
+int xppe_read_variational(const char *line, double *out);
 
 /* XPPAUT stores at most eight parameter values per point. Extra model
    parameters are constant within a run, but can change between runs. */

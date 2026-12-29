@@ -27,7 +27,7 @@ import numpy as np
 from . import _engine as E
 from .model import Values
 
-__all__ = ["Auto", "Diagram", "Point", "FloquetEvidence", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
+__all__ = ["Auto", "Diagram", "Point", "FloquetEvidence", "VariationalCheck", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
 
 # AUTO numerical settings (XPPAUT's AutoNum dialog), with what they mean.
 SETTINGS = {
@@ -105,6 +105,59 @@ def _curve_choice(point, action, parameter, second):
 
 
 @dataclass(frozen=True)
+class VariationalCheck:
+    r"""Two independent integrations along a higher-dimensional AUTO cycle.
+
+    XPPAUT's DOP853 advances the state and a fundamental matrix. At each
+    mesh knot the state is reset to the stored orbit to limit accumulated
+    drift. The second integration changes both tolerance and starting knot.
+    The two spectra and AUTO's spectrum are matched one to one in the
+    complex plane. This is a check, never a replacement for a multiplier.
+
+    Attributes:
+        difference (float): larger of the two maximum matched distances
+            to AUTO. Each distance is divided by max(1, reference modulus).
+        repeat (float): normalized distance between the two integrations.
+        closure (float): largest scaled state mismatch at a mesh knot.
+        determinant (float): relative discrepancy between AUTO's product
+            of moduli and the exponential of the integrated Jacobian trace.
+        clearance (float): minimum normalized transverse gap to the unit circle.
+        band (float): normalized warning band for that gap.
+        radius (float): largest nonphase modulus in the second integration.
+        outside (int): count of nonphase moduli above one in that integration.
+        phase (float): larger phase error across both integrations.
+        evaluations (int): total right-hand side evaluations for the checks.
+
+    Examples:
+        >>> import math
+        >>> m = xs.Model.from_text("par r=.1\ng=1-x*x-y*y\nx'=g*x-y\ny'=x+g*y\nz'=-r*z\ninit x=1\ndone\n")
+        >>> seed = m.run(dt=math.tau / 256, total=math.tau)
+        >>> d = m.auto.start("periodic", "r", ntst=32, nmax=4, ds=.01, dsmax=.01)
+        >>> v = d[-1].floquet.variation
+        >>> v.outside, v.clearance > v.band
+        (0, True)
+        >>> abs(v.radius - math.exp(-math.tau*d[-1].value)) < 1e-6
+        True
+        >>> m.close()
+
+    See also:
+        [auto view](../reference/auto-view.md) and
+        [`FloquetEvidence`][xpplab.FloquetEvidence].
+    """
+
+    difference: float
+    repeat: float
+    closure: float
+    determinant: float
+    clearance: float
+    band: float
+    radius: float
+    outside: int
+    phase: float
+    evaluations: int
+
+
+@dataclass(frozen=True)
 class FloquetEvidence:
     r"""Resolution checks on AUTO's measured cycle multipliers.
 
@@ -121,14 +174,26 @@ class FloquetEvidence:
         gap (float | None): distance of that mode from the unit circle.
         radius (float | None): largest transverse modulus.
         outside (int | None): raw number of transverse moduli greater than one.
+        variation (VariationalCheck | None): independent integrations
+            for smooth cycles in three to eight states, when available.
+            Planar flows have a separate trace calculation. A stable
+            label with excessive phase error also gets the two checks.
+        phase_eligible (bool): the numerical evidence supports trying a
+            fresh uniform-time integration for phase analysis. A planar
+            label with only a phase warning can qualify through the two
+            independent checks while its diagram status stays unknown.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
         >>> hb = m.auto.equilibria("iapp").first("HB")
         >>> d = m.auto.continue_from(hb, "periodic", nmax=50, npr=10)
         >>> f = d.label(8).floquet
-        >>> f.flags, f.nearest, f.gap > f.band
-        (0, 1, True)
+        >>> f.phase_eligible, f.nearest, f.gap > f.band
+        (True, 1, True)
+        >>> f.issues
+        ('phase_error',)
+        >>> f.variation.phase < 1e-4 and f.phase_error > 1e-4
+        True
         >>> m.close()
 
     See also:
@@ -144,18 +209,24 @@ class FloquetEvidence:
     gap: float | None
     radius: float | None
     outside: int | None
+    variation: VariationalCheck | None = None
+    phase_eligible: bool = False
 
     @classmethod
-    def _read(cls, data):
+    def _read(cls, data, check=(), phase_eligible=False):
         flags = int(data[0])
         names = ("unsupported_cycle", "missing_spectrum", "phase_error",
-                 "near_unit_circle", "sign_disagreement", "critical_point", "no_excursion")
+                 "near_unit_circle", "sign_disagreement", "critical_point", "no_excursion",
+                 "unchecked_variation", "disputed_variation")
         issues = tuple(name for j, name in enumerate(names) if flags & (1 << j))
         fields = [v if math.isfinite(v) else None for v in data[1:]]
         for k in (2, 5):
             if fields[k] is not None:
                 fields[k] = int(fields[k])
-        return cls(flags, issues, *fields)
+        variation = None
+        if check:
+            variation = VariationalCheck(*check[:7], int(check[7]), check[8], int(check[9]))
+        return cls(flags, issues, *fields, variation, phase_eligible)
 
 
 @dataclass
@@ -365,8 +436,15 @@ class Point:
                 if f.gap is not None:
                     rows.extend([["phase error", H.fmt(f.phase_error)], ["unit-circle gap", H.fmt(f.gap)],
                                  ["warning band", H.fmt(f.band)]])
+                if f.variation is not None:
+                    v = f.variation
+                    rows.extend([["matched spectrum error", H.fmt(v.difference)],
+                                 ["normalized gap", H.fmt(v.clearance)],
+                                 ["variational band", H.fmt(v.band)]])
                 if f.issues:
                     rows.append(["Floquet checks", ", ".join(f.issues).replace("_", " ")])
+                    if f.phase_eligible:
+                        rows.append(["phase preparation", "independent checks support a new integration"])
         return H.block("Diagram point", H.table(None, rows))
 
 
@@ -1679,7 +1757,7 @@ class Auto:
         info = E.AutoPointInfo()
         names = self._model._parameter_names
         extras = [(k, name) for k, name in enumerate(names) if name not in slots]
-        buf = (ctypes.c_double * max(nvar, npar, len(names), E.FL_COUNT))()
+        buf = (ctypes.c_double * max(nvar, npar, len(names), E.FL_COUNT, E.VAR_COUNT))()
 
         def data(i, what, count):
             eng.call("xppe_auto_point_data", i, what, buf, count)
@@ -1704,7 +1782,13 @@ class Auto:
                     size = eng.call("xppe_auto_point_data", i, E.AUTO_FLOQUET, buf, E.FL_COUNT)
                     if size != E.FL_COUNT:
                         raise E.EngineError("missing Floquet diagnostics on a periodic row")
-                    floquet = FloquetEvidence._read(buf[:size])
+                    measures = buf[:size]
+                    size = eng.call("xppe_auto_point_data", i, E.AUTO_VARIATIONAL, buf, E.VAR_COUNT)
+                    if size not in (0, E.VAR_COUNT):
+                        raise E.EngineError("incomplete variational check on a periodic row")
+                    variation = buf[:size]
+                    eligible = info.label > 0 and bool(data(i, E.AUTO_PHASE_READY, 1)[0])
+                    floquet = FloquetEvidence._read(measures, variation, eligible)
                 if eng.api_version >= 35 and info.label and info.two_parameter:
                     restart = eng.call("xppe_auto_point_restart", i).decode("ascii") or None
                 fixed = None if extras else Values()

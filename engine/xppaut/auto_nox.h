@@ -63,6 +63,9 @@ typedef struct diagram {
   struct diagram *prev;
   struct diagram *next;
   const char *termination; /* XPP Lab: native stop on this row, if recorded. */
+  /* XPP Lab: independent variational checks (XPPE_VAR_COUNT fields). */
+  int has_variational;
+  double variational[10];
 } DIAGRAM;
 
 typedef struct {

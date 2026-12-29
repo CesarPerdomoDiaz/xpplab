@@ -2,11 +2,16 @@
    vectors after the diagram. A matching set of names does not imply the
    same model. Keep the extra checks in an optional trailing comment so
    XPPAUT and older XPP Lab readers can still use the numerical records. */
+#include <float.h>
 #include <stdlib.h>
 #include "xppe_auto_archive.h"
 #include "xppe_auto_rules.h"
 #include "autlim.h"
 #include "xpplim.h"
+#include "xppe.h"
+#include "auto_nox.h"
+
+extern DIAGRAM *bifd;
 
 extern int NODE, NUPAR, NLINES, METHOD;
 extern char *save_eqn[], upar_names[MAXPAR][11];
@@ -209,12 +214,41 @@ static int check_diagram(FILE *fp, xppe_restart_settings *r, int *slots, Archive
   return 1;
 }
 
+/* The extra data belong to rows, not labels. An ordinary unlabelled
+   point has no restart record from which to reconstruct this check. */
+int xppe_read_variational(const char *line, double *out) {
+  const char *s = line + strlen(XPPE_VARIATIONAL_RECORD);
+  char *end;
+  if (NODE < 2 || NODE > 8) return -1;
+  errno = 0;
+  long row = strtol(s, &end, 10);
+  if (s == end || errno || row < 0 || row > INT_MAX) return -1;
+  for (int i = 0; i < XPPE_VAR_COUNT; ++i) {
+    s = end;
+    if (*s != ' ' && *s != '\t') return -1;
+    out[i] = strtod(s, &end);
+    if (s == end || !isfinite(out[i]) || out[i] < 0.) return -1;
+  }
+  if (end[strspn(end, " \t\r\n")] || out[XPPE_VAR_DETERMINANT] > 1. ||
+      out[XPPE_VAR_CLEARANCE] > 1. || out[XPPE_VAR_BAND] < 8.*sqrt(DBL_EPSILON) ||
+      out[XPPE_VAR_OUTSIDE] >= NODE || trunc(out[XPPE_VAR_OUTSIDE]) != out[XPPE_VAR_OUTSIDE] ||
+      out[XPPE_VAR_EVALUATIONS] < 1. || out[XPPE_VAR_EVALUATIONS] > 60000. ||
+      trunc(out[XPPE_VAR_EVALUATIONS]) != out[XPPE_VAR_EVALUATIONS]) return -1;
+  return (int)row;
+}
+
+static fingerprint variation_hash(fingerprint h, int row, const double *v) {
+  h = number_hash(h, row);
+  for (int j = 0; j < XPPE_VAR_COUNT; ++j) h = number_hash(h, v[j]);
+  return h;
+}
+
 /* XPPAUT removes blank lines as it copies the restart data. */
 static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *hash,
                    ArchiveReader *a, char *why, size_t size) {
   char line[4096];
   fingerprint source = 0, expected = 0, snapshot = 0;
-  int version = 0;
+  int version = 0, last_variation = -1;
   *hash = BASIS;
   r->empty = 1;
   while (fgets(line, sizeof line, fp)) {
@@ -225,7 +259,7 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
           sscanf(line, XPPE_RESTART_RECORD " %d %16llx %16llx %d %d %d %d %d %lf %lf %lf %d%n",
                  &version, &source, &expected, &r->first, &r->second, &r->ips, &r->ncol, &r->suppbp,
                  &r->epsl, &r->epsu, &r->epss, &r->runs, &cut) != 12 || cut <= 0 ||
-          (version != 1 && version != 2) ||
+          (version < 1 || version > 3) ||
           r->runs < 0 || r->runs > r->rows ||
           r->first < 0 || r->first >= npar || r->second < 0 || r->second >= 8 ||
           (r->ips != -1 && r->ips != 1 && r->ips != 2 && r->ips != 4 && r->ips != 9) ||
@@ -236,12 +270,21 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
         snprintf(why, size, "invalid saved AUTO restart settings");
         return 0;
       }
-      if ((version == 2 && sscanf(line + cut, "%16llx %c", &snapshot, &extra) != 1) ||
+      if ((version >= 2 && sscanf(line + cut, "%16llx %c", &snapshot, &extra) != 1) ||
           (version == 1 && line[cut + strspn(line + cut, " \t\r\n")])) {
         snprintf(why, size, "invalid saved AUTO diagram fingerprint or settings");
         return 0;
       }
       r->present = 1;
+    } else if (!strncmp(line, XPPE_VARIATIONAL_RECORD, sizeof XPPE_VARIATIONAL_RECORD - 1)) {
+      double v[XPPE_VAR_COUNT];
+      int row = xppe_read_variational(line, v);
+      if (version != 3 || row <= last_variation || row >= r->rows) {
+        snprintf(why, size, "invalid saved AUTO variational check");
+        return 0;
+      }
+      last_variation = row;
+      a->diagram = variation_hash(a->diagram, row, v);
     } else if (!strncmp(line, FIXED_RECORD, sizeof FIXED_RECORD - 1)) {
       if (!read_fixed(r, npar, line)) {
         snprintf(why, size, "invalid saved AUTO fixed parameters");
@@ -273,7 +316,8 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
     snprintf(why, size, "incomplete saved AUTO fixed parameters");
     return 0;
   }
-  if (version == 2 && snapshot != settings_hash(a->diagram, r)) {
+  if ((version == 3 && last_variation < 0) ||
+      (version >= 2 && snapshot != settings_hash(a->diagram, r))) {
     snprintf(why, size, "the saved AUTO diagram, settings or fixed parameters have changed");
     return 0;
   }
@@ -314,13 +358,26 @@ int xppe_write_restart_record(FILE *fp, const xppe_restart_settings *data) {
   if (!ok) return 0;
   /* A legacy diagram without source evidence stays unverified on re-save. */
   if (!data->present) return 1;
+  int version = 2;
+  for (const DIAGRAM *d = bifd; d; d = d->next) {
+    if (!d->has_variational) continue;
+    version = 3;
+    a.diagram = variation_hash(a.diagram, d->index, d->variational);
+  }
   int n = snprintf(record, sizeof record, XPPE_RESTART_RECORD
-                   " 2 %016llx %016llx %d %d %d %d %d %.17g %.17g %.17g %d %016llx\n",
-                   source_hash(), hash, data->first, data->second, data->ips, data->ncol,
+                   " %d %016llx %016llx %d %d %d %d %d %.17g %.17g %.17g %d %016llx\n",
+                   version, source_hash(), hash, data->first, data->second, data->ips, data->ncol,
                    data->suppbp, data->epsl, data->epsu, data->epss, data->fixed.count,
                    settings_hash(a.diagram, data));
   if (n <= 0 || (size_t)n >= sizeof record || fputc('\n', fp) == EOF || fputs(record, fp) == EOF)
     return 0;
+  for (const DIAGRAM *d = bifd; d; d = d->next) {
+    if (!d->has_variational) continue;
+    if (fprintf(fp, XPPE_VARIATIONAL_RECORD " %d", d->index) < 0) return 0;
+    for (int j = 0; j < XPPE_VAR_COUNT; ++j)
+      if (fprintf(fp, " %.17g", d->variational[j]) < 0) return 0;
+    if (fputc('\n', fp) == EOF) return 0;
+  }
   for (const xppe_fixed_run *p = data->fixed.head; p; p = p->next)
     for (int j = 0; j < p->count; ++j) {
       int i = p->entries[j].index;

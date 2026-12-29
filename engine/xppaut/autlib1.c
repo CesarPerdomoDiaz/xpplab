@@ -7226,7 +7226,14 @@ stplbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
     
    
   */
-  addbif(iap,rap, ntots, ibrs, par,icp,labw,&amp, u_high, u_low, u_0, u_bar);  
+  addbif(iap,rap, ntots, ibrs, par,icp,labw,&amp, u_high, u_low, u_0, u_bar);
+  /* XPP Lab: check the full spectrum before the accepted mesh is discarded.
+     The check never supplies a value to AUTO. */
+  if (ibrs < 0 && ips == 2 && (ndim >= 3 || (ndim == 2 && labw && ntots < 0))) {
+    extern void xpplab_check_variation(int n, int intervals, int stride,
+                                       const double *ups, const double *dtm);
+    xpplab_check_variation(ndim, iap->ntst, *ndxloc, ups, dtm);
+  }
   
   
   wrline(iap, rap, par, icp, &icp[jtmp], &ibrs, &ntots,

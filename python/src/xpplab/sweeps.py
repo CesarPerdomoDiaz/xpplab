@@ -353,7 +353,8 @@ class SweepStudy:
         r"""Compare corresponding visits in two ordered paths.
 
         Args:
-            other: sweep with the same ordered coordinates, variable and measure.
+            other: Another sweep or its JSON file. The ordered coordinates,
+                variable and measure must agree.
 
         Returns:
             Agreement of all accepted trials and any failure, plus changes
@@ -369,6 +370,8 @@ class SweepStudy:
         See also:
             [Range](../reference/range.md).
         """
+        if not isinstance(other, SweepStudy):
+            other = read_sweep(other)
         a, b = self.record, other.record
         _check(a)
         _check(b)

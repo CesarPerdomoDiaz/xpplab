@@ -291,6 +291,7 @@ def test_compare_pairs_by_index_and_inspection_is_passive(tmp_path, monkeypatch)
     c = run_sweep(SOURCE, "k", COORDS[::-1], "X", round_trip=True, workdir=tmp_path)
     monkeypatch.setattr(_sweep, "Model", None)
     comparison = read_sweep(a.path).compare(read_sweep(b.path))
+    assert a.compare(b.path) == a.compare(str(b.path)) == comparison
     assert comparison["measured_pairs"] == 3 and comparison["changed_statuses"] == 2
     assert comparison["changed_settings"] == ["continue_runs"] and not comparison["same_results"]
     with pytest.raises(ValueError, match="ordered sweep path"):

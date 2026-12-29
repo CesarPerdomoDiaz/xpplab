@@ -3,6 +3,14 @@
 //! rule here. Zero-denominator XPPAUT substitution is also explicitly refused.
 use crate::{expression::Op, Dynamics, Error, Experiment, Model};
 
+enum Rounding {
+    StartRow,
+    ValueSum(f64, f64),
+    DerivativeSum(f64, f64),
+    Gain(f64),
+}
+use Rounding::{DerivativeSum, Gain, ValueSum};
+
 #[derive(Clone, Copy)]
 struct Dual {
     value: f64,
@@ -17,11 +25,14 @@ impl Dual {
             variable: false,
         }
     }
-    fn power(self, y: Self) -> Result<Self, Error> {
+    fn power(self, y: Self, observe: &mut impl FnMut(Rounding)) -> Result<Self, Error> {
         let x = self.value;
         let value = x.powf(y.value);
         let derivative = if x > 0. {
-            value * (y.derivative * x.ln()) + y.value * x.powf(y.value - 1.) * self.derivative
+            let a = value * (y.derivative * x.ln());
+            let b = y.value * x.powf(y.value - 1.) * self.derivative;
+            observe(DerivativeSum(a, b));
+            a + b
         } else if y.variable || y.value.fract() != 0. || (x == 0. && y.value < 1.) {
             return Err(Error::new(
                 "power derivative unresolved on nonpositive base",
@@ -51,7 +62,13 @@ struct Context<'a> {
 impl Context<'_> {
     // Arguments remain below the callee's frame on the same value stack.
     // Store their offset so stack growth cannot invalidate the caller.
-    fn evaluate(&self, code: &[Op], args: usize, stack: &mut Vec<Dual>) -> Result<Dual, Error> {
+    fn evaluate(
+        &self,
+        code: &[Op],
+        args: usize,
+        stack: &mut Vec<Dual>,
+        observe: &mut impl FnMut(Rounding),
+    ) -> Result<Dual, Error> {
         let frame = stack.len();
         for &op in code {
             let result = match op {
@@ -75,7 +92,7 @@ impl Context<'_> {
                 Op::Argument(i) => stack[args + i],
                 Op::Call(i, argc) => {
                     let first = stack.len() - argc;
-                    let result = self.evaluate(&self.model.functions[i], first, stack)?;
+                    let result = self.evaluate(&self.model.functions[i], first, stack, observe)?;
                     stack.truncate(first);
                     result
                 }
@@ -92,12 +109,22 @@ impl Context<'_> {
                     let y = stack.pop().unwrap();
                     let x = stack.pop().unwrap();
                     let (value, derivative) = match op {
-                        Op::Add => (x.value + y.value, x.derivative + y.derivative),
-                        Op::Subtract => (x.value - y.value, x.derivative - y.derivative),
-                        Op::Multiply => (
-                            x.value * y.value,
-                            x.derivative * y.value + x.value * y.derivative,
-                        ),
+                        Op::Add => {
+                            observe(ValueSum(x.value, y.value));
+                            observe(DerivativeSum(x.derivative, y.derivative));
+                            (x.value + y.value, x.derivative + y.derivative)
+                        }
+                        Op::Subtract => {
+                            observe(ValueSum(x.value, -y.value));
+                            observe(DerivativeSum(x.derivative, -y.derivative));
+                            (x.value - y.value, x.derivative - y.derivative)
+                        }
+                        Op::Multiply => {
+                            observe(Gain(x.value.abs().max(y.value.abs())));
+                            let (a, b) = (x.derivative * y.value, x.value * y.derivative);
+                            observe(DerivativeSum(a, b));
+                            (x.value * y.value, a + b)
+                        }
                         Op::Divide => {
                             if y.value == 0. {
                                 return Err(Error::new(
@@ -105,10 +132,12 @@ impl Context<'_> {
                                 ));
                             }
                             let v = x.value / y.value;
+                            observe(Gain(v.abs().max(1.) / y.value.abs()));
+                            observe(DerivativeSum(x.derivative, -v * y.derivative));
                             (v, (x.derivative - v * y.derivative) / y.value)
                         }
                         Op::Power => {
-                            let v = x.power(y)?;
+                            let v = x.power(y, observe)?;
                             (v.value, v.derivative)
                         }
                         _ => unreachable!(),
@@ -151,6 +180,53 @@ pub(super) fn bounded_jacobian(
     jac.fill(exp, time, state, limit)?;
     Ok(jac.matrix)
 }
+
+/// A slope swallowed by large opposing terms can fool both finite
+/// differences and ordinary dual numbers. Track the scale of cancellation
+/// during this check only. Other AD callers instantiate a no-op observer.
+pub(super) fn equilibrium_error(
+    exp: &Experiment,
+    time: f64,
+    state: &[f64],
+    measured: &[Vec<f64>],
+) -> Result<f64, Error> {
+    let width = super::norm(state).max(1.);
+    let mut cancelled = crate::expression::Cancellation::default();
+    let n = state.len();
+    let mut scratch = Scratch::default();
+    let mut direction = [0.; 8];
+    let mut product = [0.; 8];
+    let mut spread = [0.; 8];
+    let mut gain = 1.;
+    let mut observe = |term| match term {
+        Rounding::StartRow => gain = 1.,
+        ValueSum(a, b) => {
+            gain = 1.;
+            cancelled.sum(a, b, width);
+        }
+        DerivativeSum(a, b) => cancelled.sum(a, b, 1.),
+        Gain(factor) => cancelled.amplify(&mut gain, factor),
+    };
+    for column in 0..n {
+        direction[column] = 1.;
+        scratch.apply(
+            exp,
+            time,
+            state,
+            &direction[..n],
+            &mut product[..n],
+            &mut observe,
+        )?;
+        direction[column] = 0.;
+        for row in 0..n {
+            spread[row] += (product[row] - measured[row][column]).abs();
+        }
+    }
+    Ok(super::norm(&spread)
+        + 64. * f64::EPSILON * n as f64 * cancelled.scale(exp.model().folded_cancellation))
+}
+
+fn ignore_rounding(_: Rounding) {}
 
 /// Reuse allocation across columns, stages and Newton iterations. Every
 /// evaluation resets its direction and recomputes all numerical values.
@@ -201,8 +277,14 @@ impl Jacobian {
         self.direction.fill(0.);
         for column in 0..n {
             self.direction[column] = 1.;
-            self.scratch
-                .apply(exp, time, state, &self.direction, &mut self.product)?;
+            self.scratch.apply(
+                exp,
+                time,
+                state,
+                &self.direction,
+                &mut self.product,
+                &mut ignore_rounding,
+            )?;
             for (row, value) in self.matrix.iter_mut().zip(&self.product) {
                 row[column] = *value;
             }
@@ -222,7 +304,7 @@ pub fn jacobian_vector(
     direction: &[f64],
     out: &mut [f64],
 ) -> Result<(), Error> {
-    Scratch::default().apply(exp, time, state, direction, out)
+    Scratch::default().apply(exp, time, state, direction, out, &mut ignore_rounding)
 }
 
 #[derive(Default)]
@@ -238,6 +320,7 @@ impl Scratch {
         state: &[f64],
         direction: &[f64],
         out: &mut [f64],
+        observe: &mut impl FnMut(Rounding),
     ) -> Result<(), Error> {
         let model = exp.model();
         let n = model.states().len();
@@ -264,12 +347,14 @@ impl Scratch {
             fixed: &mut self.fixed,
         };
         for code in &model.fixed {
-            let val = ctx.evaluate(code, 0, &mut self.stack)?;
+            observe(Rounding::StartRow);
+            let val = ctx.evaluate(code, 0, &mut self.stack, observe)?;
             ctx.fixed.push(val);
         }
         for (row, code) in model.equations.iter().enumerate() {
+            observe(Rounding::StartRow);
             out[row] = ctx
-                .evaluate(code, 0, &mut self.stack)
+                .evaluate(code, 0, &mut self.stack, observe)
                 .map_err(|e| Error::new(format!("{} in '{}' at t={time}", e, model.states()[row])))?
                 .derivative;
         }
@@ -351,11 +436,13 @@ pub(crate) fn algebraic_jacobian(
             fixed: &mut fixed,
         };
         for code in &model.fixed {
-            let value = ctx.evaluate(code, 0, &mut stack)?;
+            let value = ctx.evaluate(code, 0, &mut stack, &mut ignore_rounding)?;
             ctx.fixed.push(value);
         }
         for (row, code) in matrix.iter_mut().zip(constraints) {
-            row[column] = ctx.evaluate(code, 0, &mut stack)?.derivative;
+            row[column] = ctx
+                .evaluate(code, 0, &mut stack, &mut ignore_rounding)?
+                .derivative;
         }
     }
     Ok(matrix)

@@ -55,8 +55,16 @@ pub struct Equilibrium {
     pub iterations: usize,
     /// Row-major Jacobian of the vector field at the returned point.
     pub jacobian: Vec<Vec<f64>>,
+    /// Measured modes, retained even if the stability signs are unresolved.
     pub eigenvalues: Vec<(f64, f64)>,
+    /// A local classification. Check this before interpreting individual signs.
     pub stability: &'static str,
+}
+
+impl Equilibrium {
+    fn stability_resolved(&self) -> bool {
+        matches!(self.stability, "stable" | "unstable" | "saddle")
+    }
 }
 
 fn norm(v: &[f64]) -> f64 {
@@ -240,8 +248,9 @@ fn equilibrium_jacobian(
     time: f64,
     state: &[f64],
     budget: &mut RhsBudget<'_>,
-) -> Result<Vec<Vec<f64>>, Error> {
+) -> Result<(Vec<Vec<f64>>, f64), Error> {
     let n = state.len();
+    let mut spread = [0.; 8];
     let center = budget.eval(exp, time, state)?;
     let mut jac = vec![vec![0.; n]; n];
     for (j, &x) in state.iter().enumerate() {
@@ -285,9 +294,28 @@ fn equilibrium_jacobian(
                 ));
             }
             jac[i][j] = inner;
+            spread[i] += (inner - outer).abs();
         }
     }
-    Ok(jac)
+    Ok((jac, norm(&spread)))
+}
+
+// Preserve the closed-form spectra for one and two states. In the 2x2
+// complex Schur form the off-diagonal magnitude follows from invariance
+// of the Frobenius norm. Bound the inverse on the imaginary axis as in
+// schur::separates_axis, allowing a factor two for the change of basis.
+fn small_axis_clearance(j: &[Vec<f64>], modes: &[(f64, f64)], error: f64) -> bool {
+    let first = modes[0].0.abs();
+    if j.len() == 1 {
+        return error < first;
+    }
+    let second = modes[1].0.abs();
+    let coupling = if modes[0].1 == 0. {
+        (j[0][1] - j[1][0]).abs()
+    } else {
+        (j[0][0] - j[1][1]).hypot(j[0][1] + j[1][0])
+    };
+    2. * error * (1. + coupling / first.max(second)) < first.min(second)
 }
 
 /// Local Newton search. A small residual alone does not establish uniqueness.
@@ -316,12 +344,25 @@ fn equilibrium_with_budget(
     let time = exp.model().settings().t0;
     let (state, residual, iterations) =
         newton(seed.to_vec(), tol, &mut |x| budget.eval(exp, time, x))?;
-    let jacobian = equilibrium_jacobian(exp, time, &state, budget)?;
-    let eigenvalues = spectrum(&jacobian)?;
-    // Near the imaginary axis finite differences cannot certify hyperbolicity.
+    let (jacobian, spread) = equilibrium_jacobian(exp, time, &state, budget)?;
     let scale = jacobian.iter().map(|r| norm(r)).fold(1.0_f64, f64::max);
+    // Compare independent state derivatives. Charge one AD pass per column.
+    // The observed spread and roundoff allowance estimate local numerical error.
+    // Truncation error and distance to an exact root remain unknown.
+    budget.charge(state.len() as u64)?;
+    let error = spread
+        + 64. * f64::EPSILON * state.len() as f64 * scale
+        + dual::equilibrium_error(exp, time, &state, &jacobian).unwrap_or(f64::INFINITY);
+    let (eigenvalues, separated) = if state.len() <= 2 {
+        let modes = spectrum(&jacobian)?;
+        let clear = small_axis_clearance(&jacobian, &modes, error);
+        (modes, clear)
+    } else {
+        let (modes, clear) = schur::checked_modes(&jacobian, Some(error))?;
+        (modes.into_iter().map(|m| m.value).collect(), clear)
+    };
     let band = 2.0 * f64::EPSILON.cbrt().powi(2) * scale;
-    let stability = if eigenvalues.iter().any(|(re, _)| re.abs() <= band) {
+    let stability = if !separated || eigenvalues.iter().any(|(re, _)| re.abs() <= band) {
         "nonhyperbolic_or_unresolved"
     } else if eigenvalues.iter().all(|(re, _)| *re < 0.0) {
         "stable"

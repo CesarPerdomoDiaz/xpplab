@@ -166,7 +166,7 @@ pub fn linearize_mimo(
     let outputs = channels(exp.model().states(), outputs, "measured state")?;
     let time = exp.model().settings().t0;
     let mut budget = RhsBudget::new(exp);
-    let a = equilibrium_jacobian(exp, time, &state, &mut budget)?;
+    let (a, _) = equilibrium_jacobian(exp, time, &state, &mut budget)?;
     let center = budget.eval(exp, time, &state)?;
     let mut b = Vec::new();
     let mut reachable = Vec::new();

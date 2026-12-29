@@ -202,8 +202,73 @@ fn decomposition(original: &[Vec<f64>], scale: f64) -> Result<(Matrix, Matrix), 
     Ok((h, q))
 }
 
+// Work in the same scaled Schur form as the reported eigenvalues. Bound
+// ||Q^-1||∞ by ||Q*||∞ / (1 - ||I-Q*Q||∞) and include the measured
+// decomposition error AQ-QH as well as a perturbation in the input matrix.
+fn separates_axis(a: &[Vec<f64>], scale: f64, h: &Matrix, q: &Matrix, error: f64) -> bool {
+    let n = a.len();
+    let mut norm = 0.0_f64;
+    let mut adjoint = 0.0_f64;
+    let mut defect = 0.0_f64;
+    let mut orthogonality = 0.0_f64;
+    for i in 0..n {
+        norm = norm.max(q[i].iter().map(|x| x.abs()).sum());
+        adjoint = adjoint.max(q.iter().map(|row| row[i].abs()).sum());
+        let (mut row, mut gram) = (0., 0.);
+        for j in 0..n {
+            let mut residual = C::default();
+            let mut inner = C::real(-f64::from(i == j));
+            for k in 0..n {
+                residual = residual + q[k][j].scale(a[i][k] / scale) - q[i][k] * h[k][j];
+                inner = inner + q[k][i].conj() * q[k][j];
+            }
+            row += residual.abs();
+            gram += inner.abs();
+        }
+        if !row.is_finite() || !gram.is_finite() {
+            return false;
+        }
+        defect = defect.max(row);
+        orthogonality = orthogonality.max(gram);
+    }
+    if orthogonality >= 1. {
+        return false;
+    }
+    let radius = adjoint * (defect + norm * (error / scale)) / (1. - orthogonality);
+    if !radius.is_finite() {
+        return false;
+    }
+
+    // Back substitution bounds every row sum of (iyI-H)^-1 on each
+    // half-axis. A pole on the opposite side is at least |lambda| away.
+    // Product below one keeps the entire perturbation path off the axis.
+    for side in [-1., 1.] {
+        let mut rows = [0.; 8];
+        for i in (0..n).rev() {
+            let d = h[i][i];
+            let distance = if side * d.i < 0. { d.abs() } else { d.r.abs() };
+            let mut sum = 1.;
+            for (j, bound) in rows.iter().enumerate().take(n).skip(i + 1) {
+                sum += h[i][j].abs() * bound;
+            }
+            rows[i] = sum / distance;
+            if !rows[i].is_finite() || rows[i] * radius >= 1. {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Complex right eigenpairs for a finite square matrix with one to eight states.
 pub fn modes(matrix: &[Vec<f64>]) -> Result<Vec<Mode>, Error> {
+    Ok(checked_modes(matrix, None)?.0)
+}
+
+pub(super) fn checked_modes(
+    matrix: &[Vec<f64>],
+    error: Option<f64>,
+) -> Result<(Vec<Mode>, bool), Error> {
     let n = matrix.len();
     if !(1..=8).contains(&n)
         || matrix
@@ -271,5 +336,6 @@ pub fn modes(matrix: &[Vec<f64>]) -> Result<Vec<Mode>, Error> {
         }
         modes.push(mode);
     }
-    Ok(modes)
+    let separated = error.is_some_and(|e| separates_axis(matrix, scale, &h, &q, e));
+    Ok((modes, separated))
 }

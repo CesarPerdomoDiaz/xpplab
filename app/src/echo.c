@@ -391,24 +391,24 @@ void echo_figure(App *a, int figure, const char *path) {
       echo_line(a, "ax.plot(sol[%s], sol[%s])", x, y);
       if (notes) echo_line(a, "notes[\"phase\"].draw(ax)");
       echo_line(a, "ax.figure.savefig(%s)", q);
-    } else if (figure == FIG_AUTO) {
+    } else if (figure == FIG_AUTO || figure == FIG_AUTO2) {
+      bool two = figure == FIG_AUTO2;
+      char source[512];
       int v = a->au.yvar;
-      const char *yname = v >= 0 && v < a->nvars ? echo_str(a->vars[v], x, sizeof x) : "\"norm\"";
-      if (notes) {
-        echo_line(a, "ax = m.auto.diagram.plot(%s)", yname);
-        echo_line(a, "notes[\"auto\"].draw(ax)");
-        echo_line(a, "ax.figure.savefig(%s)", q);
-      } else {
-        echo_line(a, "m.auto.diagram.plot(%s).figure.savefig(%s)", yname, q);
+      const char *yname = two ? "" :
+          v >= 0 && v < a->nvars ? echo_str(a->vars[v], x, sizeof x) : "\"norm\"";
+      app_auto_view_source(a, two, source, sizeof source);
+      echo_line(a, "ax = %s.plot(%s)", source, yname);
+      if (two && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
+        echo_line(a, "ax.scatter([estimate.parameters[%s]], [estimate.parameters[%s]], "
+                     "marker=\"D\", label=estimate.classification, "
+                     "color=\"#13796b\" if estimate.classification == \"BT candidate\" else \"#9b580f\")",
+                  echo_str(app_auto_axis(a, true, false), x, sizeof x),
+                  echo_str(app_auto_axis(a, true, true), y, sizeof y));
+        echo_line(a, "ax.legend()");
       }
-    } else if (figure == FIG_AUTO2) {
-      if (notes) {
-        echo_line(a, "ax = m.auto.diagram.plot()");
-        echo_line(a, "notes[\"auto2\"].draw(ax)");
-        echo_line(a, "ax.figure.savefig(%s)", q);
-      } else {
-        echo_line(a, "m.auto.diagram.plot().figure.savefig(%s)", q);
-      }
+      if (notes) echo_line(a, "notes[\"%s\"].draw(ax)", two ? "auto2" : "auto");
+      echo_line(a, "ax.figure.savefig(%s)", q);
     }
   }
   echo_end(a);

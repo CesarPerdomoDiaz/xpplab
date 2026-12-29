@@ -131,7 +131,14 @@ CASES = [
     ("doublezero", "examples/classics/wilson_cowan.ode", [
         "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
         "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
-        "auto from 2 two bias", "auto doublezero 4", "export {out}/diagram.csv auto"]),
+        "auto from 2 two bias", "auto doublezero 4", "export {out}/diagram.csv auto",
+        "then:show auto", "at:3:export {out}/local.svg auto2", "at:3:figure from auto2",
+        "at:4:show auto"]),
+    ("auto_traversals", "engine/xppaut/tstauto/pf.ode", [
+        "auto set ds=.031 dsmax=.05 parmin=-2 parmax=2 nmax=160", "auto steady r",
+        "auto view", "export {out}/all.csv auto", "export {out}/evidence.csv auto-evidence",
+        "then:auto view 75 only", "at:3:export {out}/arm.svg auto", "at:3:figure from auto",
+        "at:4:show auto"]),
     ("hopf_criticality", "examples/studies/hopf-criticality/bautin.ode", [
         "auto steady a", "auto criticality 2", "auto from 2 periodic",
         "export {out}/diagram.csv auto"]),
@@ -551,7 +558,10 @@ def auto_set_counts(script):
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
     "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=30", 1), ("ntst=60", 1)],
-    "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1)],
+    "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1),
+                   ("ax.scatter([estimate.parameters", 1), ("fig[0].line([estimate.parameters", 1)],
+    "auto_traversals": [("auto_point = m.auto.diagram[74]", 1), ("evidence=True", 1),
+                        ("auto_view = m.auto.diagram.traversals()[1]", 1)],
     "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),
     "palette_enter_command": ("m.initial_conditions.update(", 1),
@@ -588,20 +598,29 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         model_file = d / ode
         model_file.write_text(body[0], encoding="utf-8")
     else:
-        model_file = ROOT / model if model.startswith(("tests/", "examples/")) else EXAMPLES / model
+        model_file = ROOT / model if model.startswith(("tests/", "examples/", "engine/")) else EXAMPLES / model
     if name == "unicode_load":
         script = d / UNICODE_DIR / "séssion.py"
         shutil.copy(model_file, d / UNICODE_DIR / ("lécar" + model_file.suffix))
         model_file = d / UNICODE_DIR / ("lécar" + model_file.suffix)
     args = [str(app), str(model_file)]
     for c in cmds:
-        if not c.startswith("then:"):
+        if not c.startswith(("then:", "at:")):
             args += ["--cmd", c.replace("{out}", d.as_posix())]
     for c in cmds:
         if c.startswith("then:"):
             args += ["--then", c[5:].replace("{out}", d.as_posix())]
-    args += ["--then", "script " + script.as_posix(), "--screenshot", str(shot),
-             "--frames", "8", "--log", str(log)]
+    timed = [c.split(":", 2) for c in cmds if c.startswith("at:")]
+    for _, frame, command in timed:
+        args += ["--at", frame, command.replace("{out}", d.as_posix())]
+    if timed:
+        last = max(int(frame) for _, frame, _ in timed)
+        args += ["--at", str(last + 1), "script " + script.as_posix()]
+        frames = last + 11  # six warm-up frames and four after the last command
+    else:
+        args += ["--then", "script " + script.as_posix()]
+        frames = 8
+    args += ["--screenshot", str(shot), "--frames", str(frames), "--log", str(log)]
     problems = []
     try:
         env = dict(os.environ, XPPLAB_DOCUMENTS=str(d))
@@ -616,6 +635,26 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    if name in ("auto_traversals", "doublezero"):
+        filename = "local.svg" if name == "doublezero" else "arm.svg"
+        svg = d / filename
+        if not svg.exists():
+            problems.append(f"missing active plot {filename}")
+        else:
+            drawing = svg.read_text(encoding="utf-8")
+            required = (["BT candidate (local estimate)", ">drive</text>", ">bias</text>"]
+                        if name == "doublezero" else [">r</text>", "stability unknown"])
+            if any(attr not in drawing for attr in required):
+                problems.append(f"incorrect axes or missing scientific evidence in {filename}")
+            svg.replace(d / ("desktop-" + filename))
+        if name == "auto_traversals":
+            detail = d / "evidence.csv"
+            rows = list(csv.DictReader(detail.read_text().splitlines())) if detail.exists() else []
+            stops = [r for r in rows if r["auto_termination"]]
+            if (not rows or len(stops) != 3 or {r["auto_traversal"] for r in rows} != {"1", "2", "3"}
+                    or rows[0]["auto_stability"] != "unknown"
+                    or float(stops[1]["X_max"]) * float(stops[2]["X_max"]) >= 0):
+                problems.append("expected the parent and both opposite pitchfork arms with separate stops")
     if name == "wc_periodic":
         file = d / "periodic.csv"
         samples = list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
@@ -788,6 +827,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         r = subprocess.run([sys.executable, str(script)], cwd=d, env=env,
                            capture_output=True, text=True, timeout=timeout,
                            errors="replace")
+        if name in ("auto_traversals", "doublezero") and not (d / filename).is_file():
+            problems.append("the Python replay failed to write the selected plot")
         if name == "equilibrium_check" and "unresolved EquilibriumEvidence(" not in r.stdout:
             problems.append("the Python replay failed to report the unresolved spectrum")
         if r.returncode != 0:

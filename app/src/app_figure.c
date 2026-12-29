@@ -1098,7 +1098,7 @@ static bool is_aux(App *a, const char *name) {
 bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
   int n = a->au.count, i, k = 0, lo = 0, hi = n - 1;
   double *x, *y, *along = NULL, *along_lo = NULL, *wv = NULL;
-  char call[1200], nm[160], xn[160];
+  char call[1600], nm[160], xn[160], source[512] = "m.auto.diagram";
   size_t c = 0;
   bool aux = is_aux(a, d->y), waux = d->where[0] && is_aux(a, d->where);
   FigSeries *s;
@@ -1160,7 +1160,8 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
     /* as diagram_xy() in xpplab.figure */
 #define KEEP(j)                                                                         \
   ((j) >= lo && (j) <= hi && (!wv || (wv[j] >= d->where_lo && wv[j] <= d->where_hi)) && \
-   (d->stable < 0 || app_auto_stability(&a->au, j) == d->stable) &&                     \
+   (!d->view || app_auto_visible(&a->au, (j), d->view == 2)) &&                         \
+   (d->stable < 0 || app_auto_stability(&a->au, j) == (d->stable == 2 ? -1 : d->stable)) && \
    (d->periodic < 0 || a->au.info[j].periodic == d->periodic) &&                        \
    (d->any_branch || a->au.info[j].branch == d->branch))
 #define FOLLOWS(j) app_auto_follows(&a->au, (j))
@@ -1191,10 +1192,11 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
 #undef YV
   }
 #define ADD(...) c += (size_t)snprintf(call + c, c < sizeof call ? sizeof call - c : 0, __VA_ARGS__)
-  ADD("diagram(m.auto.diagram, %s", echo_str(d->y, nm, sizeof nm));
+  if (d->view) app_auto_view_source(a, d->view == 2, source, sizeof source);
+  ADD("diagram(%s, %s", source, echo_str(d->y, nm, sizeof nm));
   if (d->x[0]) ADD(", x=%s", echo_str(d->x, xn, sizeof xn));
   if (d->which) ADD(", which=\"min\"");
-  if (d->stable >= 0) ADD(", stable=%s", d->stable ? "True" : "False");
+  if (d->stable >= 0) ADD(", stable=%s", d->stable == 2 ? "\"unknown\"" : d->stable ? "True" : "False");
   if (d->periodic >= 0) ADD(", periodic=%s", d->periodic ? "True" : "False");
   if (!d->any_branch) ADD(", branch=%d", d->branch);
   if (d->lab1 && d->lab2) ADD(", between=(%d, %d)", d->lab1, d->lab2);
@@ -1217,7 +1219,7 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
   if (d->stable == 0) s->line = FIG_LINE_DASHED;
   if (d->stable >= 0) {
     /* XPPAUT's colours: steady red/black, orbits green/blue */
-    unsigned col = d->periodic == 1 ? (d->stable == 0 ? 0x1f77b4 : 0x2ca02c)
+    unsigned col = d->stable == 2 ? 0x808080 : d->periodic == 1 ? (d->stable == 0 ? 0x1f77b4 : 0x2ca02c)
                                     : (d->stable == 0 ? 0x000000 : 0xd62728);
     s->color[0] = ((col >> 16) & 255) / 255.0f;
     s->color[1] = ((col >> 8) & 255) / 255.0f;
@@ -1434,48 +1436,57 @@ bool app_fig_from_plot(App *a, int figure) {
     int st, per, w;
     memset(&d, 0, sizeof d);
     snprintf(d.y, sizeof d.y, "%s", y);
+    d.view = 1;
     d.any_branch = true;
     for (per = 0; per <= 1; per++)
-      for (st = 1; st >= 0; st--)
+      for (st = 1; st >= -1; st--)
         for (w = 0; w <= (per && a->au.yvar >= 0 ? 1 : 0); w++) {
           bool have = false;
           int i;
           for (i = 0; i < a->au.count; i++)
-            if (!a->au.info[i].two_parameter && a->au.info[i].periodic == per &&
+            if (app_auto_visible(&a->au, i, false) && a->au.info[i].periodic == per &&
                 app_auto_stability(&a->au, i) == st)
               have = true;
           if (!have) continue;
-          d.stable = st;
+          d.stable = st < 0 ? 2 : st;
           d.periodic = per;
           d.which = w;
           if (app_fig_add_diagram(a, panel, &d)) {
             FigSeries *s = &p->s[p->nseries - 1];
             static const char *names[2][2] = {{"unstable steady states", "stable steady states"},
                                               {"unstable orbits", "stable orbits"}};
-            snprintf(s->label, FIG_TEXT, "%s", w ? "" : names[per][st]);
+            snprintf(s->label, FIG_TEXT, "%s", w ? "" : st < 0 ? "stability unknown" : names[per][st]);
+            if (st < 0 || s->n == 1) s->marker = FIG_MARK_POINT;
             any = true;
           }
         }
-    if (a->au.count > 0) {
-      const char *pn = a->eng->api.xppe_auto_parameter_name(a->au.info[0].par1_slot);
-      snprintf(p->xlabel, FIG_TEXT, "%s", pn ? pn : "");
-    }
+    snprintf(p->xlabel, FIG_TEXT, "%s", app_auto_axis(a, false, false));
     snprintf(p->ylabel, FIG_TEXT, "%s", y);
   } else if (figure == FIG_AUTO2) {
     FigDiagram d;
-    int i;
-    const char *n2 = NULL;
+    if (!a->au.view_row[1]) return false;
     memset(&d, 0, sizeof d);
+    d.view = 2;
     d.any_branch = true;
     d.stable = d.periodic = -1;
-    for (i = 0; i < a->au.count; i++)
-      if (a->au.info[i].two_parameter) {
-        n2 = a->eng->api.xppe_auto_parameter_name(a->au.info[i].par2_slot);
-        break;
-      }
-    if (!n2) return false;
-    snprintf(d.y, sizeof d.y, "%s", n2);
+    snprintf(d.y, sizeof d.y, "%s", app_auto_axis(a, true, true));
     any = app_fig_add_diagram(a, panel, &d);
+    snprintf(p->xlabel, FIG_TEXT, "%s", app_auto_axis(a, true, false));
+    snprintf(p->ylabel, FIG_TEXT, "%s", d.y);
+    if (any && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
+      char call[400], x[160], y[160];
+      double *r = a->au.estimate;
+      snprintf(call, sizeof call, "line([estimate.parameters[%s]], [estimate.parameters[%s]]",
+               echo_str(p->xlabel, x, sizeof x), echo_str(d.y, y, sizeof y));
+      FigSeries *point = add_series(a, panel, r + XPPE_DZ_PAR1, r + XPPE_DZ_PAR2, 1, call);
+      if (point) {
+        point->line = FIG_LINE_NONE;
+        point->marker = FIG_MARK_DIAMOND;
+        point->msize = 6;
+        snprintf(point->label, FIG_TEXT, "%s", r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "Unresolved limit");
+        echo_series(a, a->fg.panel, call);
+      }
+    }
   }
   g->dirty = true;
   app_fig_sync_echo(a);

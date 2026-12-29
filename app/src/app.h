@@ -99,6 +99,7 @@ typedef struct {
 typedef struct {
   const char *stop;
   const char *stability;
+  int traversal; /* one-based in the full diagram */
 } AutoDiagnostic;
 
 typedef struct {
@@ -114,7 +115,10 @@ typedef struct {
   double *umax, *umin; /* count x nvars */
   int selected;        /* index into the points, or -1 */
   int yvar;            /* variable on the vertical axis, -1 = norm */
-  int main_par, second_par;
+  int main_par, second_par; /* pending computation, independent of the displayed axes */
+  int traversals, view_row[2], only[2], focus_plane;
+  int estimate_row; /* one-based, zero without a current local estimate */
+  double estimate[XPPE_DZ_COUNT];
   AutoNumerics num;
 } AutoUI;
 
@@ -379,7 +383,8 @@ typedef struct {
                             im1, ..., mu1_re, mu1_im, mu1_abs, ... */
   char x[APP_NAME_LEN];  /* the same; empty: each point's parameter */
   int which;             /* 0 max, 1 min (orbits) */
-  int stable, periodic;  /* -1 either, 0 no, 1 yes */
+  int stable, periodic;  /* -1 either, 0 no, 1 yes. stable=2: unknown only */
+  int view;              /* 0 manual, 1 or 2 copy the displayed AUTO view */
   bool any_branch;
   int branch;
   int lab1, lab2;        /* between these labels; 0: everywhere */
@@ -808,6 +813,12 @@ bool app_auto_continue(App *a, int point, const char *action);
 void app_auto_reset(App *a);
 void app_auto_refresh(App *a);
 bool app_auto_follows(const AutoUI *u, int i);
+void app_auto_index_views(AutoUI *u);
+bool app_auto_visible(const AutoUI *u, int i, bool two);
+const char *app_auto_axis(const App *a, bool two, bool vertical);
+void app_auto_view_source(const App *a, bool two, char *out, size_t len);
+void app_auto_list_views(App *a);
+void app_auto_view(App *a, int i, bool isolate);
 int app_auto_stability(const AutoUI *u, int i); /* -1 unknown, 0 unstable, 1 stable */
 /* The diagram to and from an .auto file (XPPAUT's AUTO > File > Save and
    Load diagram), and the periodic orbit at a point as the run (Import
@@ -836,7 +847,7 @@ bool app_write_mat(App *a, const char *path, int ncols, const char *const *names
 bool app_export_csv(App *a, const char *path);          /* the last run */
 bool app_write_table(App *a, const char *path, const Trajectory *t);
 bool app_write_csv_table(App *a, const char *path, const Trajectory *t, bool python_floats);
-bool app_export_auto_csv(App *a, const char *path);     /* the diagram's points */
+bool app_export_auto_csv(App *a, const char *path, bool evidence); /* full diagram, optionally with stop and stability */
 bool app_export_analysis_csv(App *a, const char *path); /* the Analysis result */
 bool app_export_range_csv(App *a, const char *path);    /* a measuring Range */
 bool app_export_equilibria_csv(App *a, const char *path); /* app_find_equilibria */

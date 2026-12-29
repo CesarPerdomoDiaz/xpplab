@@ -74,7 +74,7 @@ static void draw_branches(App *a, bool two_param) {
     int j = i, m = 0;
     int status = app_auto_stability(u, i);
     bool per = p0->periodic, st = status == 1;
-    if ((p0->two_parameter != 0) != two_param) {
+    if (!app_auto_visible(u, i, two_param)) {
       i++;
       continue;
     }
@@ -99,7 +99,11 @@ static void draw_branches(App *a, bool two_param) {
                              : per ? (st ? COL_STABLE_PER : COL_UNSTABLE_PER)
                                    : (st ? COL_STABLE_EQ : COL_UNSTABLE_EQ);
       bool both = per && !two_param && a->au.yvar >= 0;
-      if (st || two_param || status < 0) {
+      if (m == 1) {
+        ImPlotSpec_c dot = SpecMarker(c, ImPlotMarker_Circle, 3.2f);
+        ImPlot_PlotScatter_doublePtrdoublePtr("##singleton", xs, ys, 1, dot);
+        if (both) ImPlot_PlotScatter_doublePtrdoublePtr("##singleton2", xs, ys2, 1, dot);
+      } else if (st || two_param || status < 0) {
         ImPlotSpec_c s = Spec(c, status < 0 && !two_param ? 1.2f : 2.2f);
         ImPlot_PlotLine_doublePtrdoublePtr("##br", xs, ys, m, s);
         if (both) ImPlot_PlotLine_doublePtrdoublePtr("##br2", xs, ys2, m, s);
@@ -164,9 +168,12 @@ static void draw_special(App *a, bool two_param) {
   /* Reserve the selected point's label before placing any nearby labels. */
   if (u->selected >= 0 && u->selected < u->count) {
     const xppe_auto_point_info *p = &u->info[u->selected];
-    if (p->label && (p->two_parameter != 0) == two_param) {
+    if (app_auto_visible(u, u->selected, two_param)) {
       char label[32];
-      snprintf(label, sizeof label, "%s #%d", p->type_name[0] ? p->type_name : "Point", p->label);
+      if (p->label)
+        snprintf(label, sizeof label, "%s #%d", p->type_name[0] ? p->type_name : "Point", p->label);
+      else
+        snprintf(label, sizeof label, "Row %d", u->selected + 1);
       double y = two_param ? p->par2 : yvalue(a, u->selected, 0);
       draw_point_label(label, ImPlot_PlotToPixels_double(p->par1, y, ImAxis_X1, ImAxis_Y1),
                        plot, labels, &label_count);
@@ -175,7 +182,7 @@ static void draw_special(App *a, bool two_param) {
   for (int i = 0; i < u->count; ++i) {
     const xppe_auto_point_info *p = &u->info[i];
     bool selected = i == u->selected;
-    if (!p->label || (p->two_parameter != 0) != two_param || (!p->type_name[0] && !selected))
+    if (!app_auto_visible(u, i, two_param) || ((!p->label || !p->type_name[0]) && !selected))
       continue;
     double x = p->par1, y = two_param ? p->par2 : yvalue(a, i, 0);
     ImVec2_c pixel = ImPlot_PlotToPixels_double(x, y, ImAxis_X1, ImAxis_Y1);
@@ -199,26 +206,102 @@ static void draw_special(App *a, bool two_param) {
   }
 }
 
-/* Find the labelled point nearest the pointer in normalized plot coordinates. */
-static int nearby_point(App *a, bool two_param, double radius_squared) {
-  AutoUI *u = &a->au;
-  ImPlotPoint_c m = ImPlot_GetPlotMousePos(ImAxis_X1, ImAxis_Y1);
-  ImPlotRect_c lim = ImPlot_GetPlotLimits(ImAxis_X1, ImAxis_Y1);
-  double sx = lim.X.Max - lim.X.Min, sy = lim.Y.Max - lim.Y.Min;
-  double best = radius_squared;
+/* Select by screen distance. For a periodic orbit the lower envelope
+   identifies the same saved row as the upper envelope. */
+static int nearby_point(App *a, bool two, float radius) {
+  const AutoUI *u = &a->au;
+  ImVec2_c m = igGetMousePos();
   int pick = -1;
+  float best = radius * radius;
   for (int i = 0; i < u->count; ++i) {
+    if (!app_auto_visible(u, i, two)) continue;
     const xppe_auto_point_info *p = &u->info[i];
-    if (!p->label || (p->two_parameter != 0) != two_param) continue;
-    double dx = (p->par1 - m.x) / sx;
-    double dy = ((two_param ? p->par2 : yvalue(a, i, 0)) - m.y) / sy;
-    double distance = dx * dx + dy * dy;
-    if (distance < best) {
-      best = distance;
-      pick = i;
+    int sides = (!two && p->periodic && u->yvar >= 0) ? 2 : 1;
+    for (int j = 0; j < sides; ++j) {
+      double y = two ? p->par2 : yvalue(a, i, j);
+      ImVec2_c pt = ImPlot_PlotToPixels_double(p->par1, y, ImAxis_X1, ImAxis_Y1);
+      float dx = pt.x - m.x, dy = pt.y - m.y;
+      float distance = dx * dx + dy * dy;
+      if (distance < best || (distance == best && pick >= 0 && p->label && !u->info[pick].label)) {
+        best = distance;
+        pick = i;
+      }
     }
   }
   return pick;
+}
+
+static void traversal_controls(App *a, bool two) {
+  AutoUI *u = &a->au;
+  int row = u->view_row[two] - 1;
+  if (row < 0 || row >= u->count) return;
+  const xppe_auto_point_info *p = &u->info[row];
+  int t = u->diagnostics[row].traversal;
+  char current[140];
+  const char *xname = app_auto_axis(a, two, false);
+  const char *yname = two ? app_auto_axis(a, true, true) : "";
+  snprintf(current, sizeof current, "%s%s%s   %s %d   Branch %d", xname,
+           two ? " / " : "", yname, u->only[two] ? "Only" : "Traversal", t, p->branch);
+  float em = igGetFontSize(), w = igGetContentRegionAvail().x;
+  bool wide = w > 26 * em;
+  igSetNextItemWidth(wide ? w - 9 * em : -1);
+  if (igBeginCombo("##traversals", current, ImGuiComboFlags_HeightLarge)) {
+    for (int i = 0; i < u->count;) {
+      const xppe_auto_point_info *first = &u->info[i];
+      int j = i + 1;
+      while (j < u->count && app_auto_follows(u, j)) ++j;
+      if ((first->two_parameter != 0) == two) {
+        char label[240];
+        const char *x = a->eng->api.xppe_auto_parameter_name(first->par1_slot);
+        const char *y = two ? a->eng->api.xppe_auto_parameter_name(first->par2_slot) : NULL;
+        const char *reason = u->diagnostics[j - 1].stop;
+        snprintf(label, sizeof label, "%d    %s%s%s    Branch %d    Rows %d-%d    %s",
+                 u->diagnostics[i].traversal, x ? x : "?", y ? " / " : "", y ? y : "",
+                 first->branch, i + 1, j, *reason ? reason : "unknown stop");
+        if (igSelectable_Bool(label, t == u->diagnostics[i].traversal, 0, V2(0, 0))) {
+          app_auto_view(a, j - 1, u->only[two] != 0);
+          row = j - 1;
+          xname = app_auto_axis(a, two, false);
+          yname = two ? app_auto_axis(a, true, true) : "";
+        }
+      }
+      i = j;
+    }
+    igEndCombo();
+  }
+  Tooltip("Each traversal follows one continuous set of AUTO rows. Opposite arms can share a branch.");
+  if (wide) igSameLine(0, -1);
+  if (Button(u->only[two] ? "All on axes" : "Isolate")) app_auto_view(a, row, !u->only[two]);
+  Tooltip("Show this traversal alone or all traversals with the same axes. CSV retains all rows.");
+  if (u->selected >= 0 && app_auto_visible(u, u->selected, two)) {
+    int i = u->selected, choice = i + 1;
+    int lo = i, hi = i;
+    while (lo > 0 && app_auto_follows(u, lo)) --lo;
+    while (hi + 1 < u->count && app_auto_follows(u, hi + 1)) ++hi;
+    igSetNextItemWidth(wide ? w * .32f : -1);
+    if (igSliderInt("##auto-row", &choice, lo + 1, hi + 1, "Row %d", ImGuiSliderFlags_AlwaysClamp))
+      app_auto_view(a, choice - 1, u->only[two] != 0);
+    Tooltip("Move through this traversal with the arrow keys. Ctrl+click to type a row number.");
+    if (wide) igSameLine(0, -1);
+    i = u->selected;
+    const AutoDiagnostic *d = &u->diagnostics[i];
+    p = &u->info[i];
+    double ordinate = two ? p->par2 : yvalue(a, i, 0);
+    const char *axis = two ? yname : u->yvar < 0 ? "norm" : a->vars[u->yvar];
+    igTextWrapped("%s %.7g    %s %.7g    %s", xname, p->par1, axis, ordinate,
+                  *d->stop ? d->stop : d->stability);
+    if (igIsItemHovered(0))
+      igSetTooltip("Row %d   Branch %d   Point %d\n%s = %.17g\n%s = %.17g\nStability: %s\nStop: %s",
+                   i + 1, p->branch, p->point, xname, p->par1, axis, ordinate, d->stability,
+                   *d->stop ? d->stop : "none recorded");
+  }
+  if (two && app_auto_visible(u, u->estimate_row - 1, true)) {
+    const double *r = u->estimate;
+    igTextWrapped("Diamond: %s    %s %.9g    %s %.9g",
+                  r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "unresolved limit",
+                  xname, r[XPPE_DZ_PAR1], yname, r[XPPE_DZ_PAR2]);
+    Tooltip("Local estimate only. A diamond is not an AUTO label or a restart point.");
+  }
 }
 
 /* Is point i inside the window AUTO was asked to cover? AUTO checks Par
@@ -227,6 +310,10 @@ static int nearby_point(App *a, bool two_param, double radius_squared) {
 static bool in_window(App *a, int i, bool two_param) {
   const AutoUI *u = &a->au;
   const xppe_auto_point_info *p = &u->info[i];
+  /* Keep a whole isolated traversal and the selected row in view. A new
+     parameter window cannot limit the interior of a previous traversal. */
+  if (u->only[two_param] || i == u->selected || app_auto_follows(u, i + 1) ||
+      u->main_par != app_find_par(a, app_auto_axis(a, two_param, false))) return true;
   double margin = 0.1 * (u->num.parmax - u->num.parmin);
   if (u->num.parmax > u->num.parmin &&
       (p->par1 < u->num.parmin - margin || p->par1 > u->num.parmax + margin))
@@ -246,7 +333,7 @@ static void diagram_extent(App *a, bool two_param, double *xlo, double *xhi,
     for (i = 0; i < u->count; i++) {
       const xppe_auto_point_info *p = &u->info[i];
       double y[2];
-      if ((p->two_parameter != 0) != two_param || !isfinite(p->par1)) continue;
+      if (!app_auto_visible(u, i, two_param) || !isfinite(p->par1)) continue;
       if (pass == 0 && !in_window(a, i, two_param)) continue;
       y[0] = two_param ? p->par2 : yvalue(a, i, 0);
       y[1] = two_param ? p->par2 : yvalue(a, i, 1);
@@ -283,7 +370,9 @@ static void diagram_plot(App *a, bool two_param) {
   char ylabel[96];
   AutoUI *u = &a->au;
   PlotView *v = &diagram_view[two_param];
-  const char *xname = u->main_par >= 0 ? a->pars[u->main_par] : "parameter";
+  traversal_controls(a, two_param);
+  const char *xname = app_auto_axis(a, two_param, false);
+  int plotted_parameter = app_find_par(a, xname);
   ui_export_button(a, two_param ? FIG_AUTO2 : FIG_AUTO);
   igSameLine(0, -1);
   ui_notes_menu(a, two_param ? FIG_AUTO2 : FIG_AUTO);
@@ -297,13 +386,13 @@ static void diagram_plot(App *a, bool two_param) {
           "Double-click the plot does the same.");
   ui_view_hint(v, NULL);
   if (two_param)
-    snprintf(ylabel, sizeof ylabel, "%s",
-             u->second_par >= 0 ? a->pars[u->second_par] : "parameter 2");
+    snprintf(ylabel, sizeof ylabel, "%s", app_auto_axis(a, true, true));
   else if (u->yvar < 0)
     snprintf(ylabel, sizeof ylabel, "norm");
   else
     snprintf(ylabel, sizeof ylabel, "%s (max / min)", a->vars[u->yvar]);
-  if (ImPlot_BeginPlot(two_param ? "##auto2" : "##auto", V2(-1, -1),
+  float plot_height = fmaxf(8 * igGetFontSize(), igGetContentRegionAvail().y);
+  if (ImPlot_BeginPlot(two_param ? "##auto2" : "##auto", V2(-1, plot_height),
                        ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
     /* The axes follow the diagram's points inside AUTO's window, as
        autofit did, without a stray end point or rounding noise taking
@@ -314,8 +403,14 @@ static void diagram_plot(App *a, bool two_param) {
     gui_space_y_ticks();
     if (follow) {
       diagram_extent(a, two_param, &xlo, &xhi, &ylo, &yhi);
+      if (two_param && app_auto_visible(u, u->estimate_row - 1, true)) {
+        xlo = fmin(xlo, u->estimate[XPPE_DZ_PAR1]);
+        xhi = fmax(xhi, u->estimate[XPPE_DZ_PAR1]);
+        ylo = fmin(ylo, u->estimate[XPPE_DZ_PAR2]);
+        yhi = fmax(yhi, u->estimate[XPPE_DZ_PAR2]);
+      }
       if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_MAXMIN && a->sw.result_kind == 0 && !a->sw.over_ic &&
-          a->sw.par == u->main_par && u->yvar == a->sw.var) {
+          !u->only[0] && a->sw.par == plotted_parameter && u->yvar == a->sw.var) {
         int k;
         for (k = 0; k < a->sw.n; k++) {
           if (isfinite(a->sw.x[k])) {
@@ -332,7 +427,7 @@ static void diagram_plot(App *a, bool two_param) {
     /* A brute-force sweep of the same parameter and variable, for
        comparison: simulations should sit on the stable branches. */
     if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_MAXMIN && a->sw.result_kind == 0 &&
-        !a->sw.over_ic && a->sw.par == u->main_par && u->yvar == a->sw.var) {
+        !a->sw.over_ic && !u->only[0] && a->sw.par == plotted_parameter && u->yvar == a->sw.var) {
       ImPlotSpec_c s = SpecMarker(V4(0.5f, 0.5f, 0.5f, 0.7f), ImPlotMarker_Circle, 2.2f);
       ImPlot_PlotScatter_doublePtrdoublePtr("##swmax", a->sw.x, a->sw.ymax, a->sw.n, s);
       ImPlot_PlotScatter_doublePtrdoublePtr("##swmin", a->sw.x, a->sw.ymin, a->sw.n, s);
@@ -341,7 +436,7 @@ static void diagram_plot(App *a, bool two_param) {
        each one a dot in AUTO's colours, on AUTO's branches where they
        agree. */
     if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_EQUILIBRIA &&
-        a->sw.par == u->main_par && u->yvar >= 0 && u->yvar < a->nvars &&
+        !u->only[0] && a->sw.par == plotted_parameter && u->yvar >= 0 && u->yvar < a->nvars &&
         a->sw.eqt.ncols > a->nvars + 1) {
       const Trajectory *t = &a->sw.eqt;
       int k;
@@ -356,15 +451,35 @@ static void diagram_plot(App *a, bool two_param) {
     }
     draw_branches(a, two_param);
     draw_special(a, two_param);
+    if (two_param && app_auto_visible(u, u->estimate_row - 1, true)) {
+      double *r = u->estimate;
+      ImPlot_PlotScatter_doublePtrdoublePtr(
+          "##double-zero", r + XPPE_DZ_PAR1, r + XPPE_DZ_PAR2, 1,
+          SpecMarker(r[XPPE_DZ_CANDIDATE] ? HEX(0x13796b) : HEX(0x9b580f),
+                     ImPlotMarker_Diamond, .52f * igGetFontSize()));
+    }
     if (!app_note_armed(a, two_param ? FIG_AUTO2 : FIG_AUTO) && ImPlot_IsPlotHovered()) {
       bool click = igIsMouseClicked_Bool(ImGuiMouseButton_Left, false);
-      int pick = nearby_point(a, two_param, click ? 0.0025 : 0.0004);
+      int pick = nearby_point(a, two_param, (click ? 1.f : .66f) * igGetFontSize());
       if (pick >= 0) {
         const xppe_auto_point_info *p = &u->info[pick];
-        if (click) u->selected = pick;
-        else igSetTooltip("%s #%d\n%s\n%s = %.8g",
-                          p->type_name[0] ? p->type_name : "Point", p->label, describe(p),
-                          xname, p->par1);
+        if (click) app_auto_view(a, pick, u->only[two_param] != 0);
+        else {
+          const AutoDiagnostic *d = &u->diagnostics[pick];
+          igBeginTooltip();
+          igText("Row %d    Branch %d    Traversal %d", pick + 1, p->branch, d->traversal);
+          if (p->label) igText("%s #%d    %s", p->type_name[0] ? p->type_name : "Point",
+                               p->label, describe(p));
+          igText("%s = %.12g", xname, p->par1);
+          if (two_param) igText("%s = %.12g", ylabel, p->par2);
+          else if (p->periodic && u->yvar >= 0)
+            igText("%s min %.12g    max %.12g", a->vars[u->yvar], yvalue(a, pick, 1), yvalue(a, pick, 0));
+          else igText("%s = %.12g", u->yvar < 0 ? "norm" : a->vars[u->yvar], yvalue(a, pick, 0));
+          if (p->periodic) igText("Period = %.12g", p->period);
+          igText("Stability: %s", d->stability);
+          if (*d->stop) igText("Stop: %s", d->stop);
+          igEndTooltip();
+        }
       }
     }
     ui_notes_draw(a, two_param ? FIG_AUTO2 : FIG_AUTO);
@@ -379,15 +494,17 @@ static void controls(App *a) {
   AutoUI *u = &a->au;
   int nmax = u->num.nmax, npr = u->num.npr, ntst = u->num.ntst;
   bool numerics;
-  igSeparatorText("What to vary");
-  igSetNextItemWidth(-90);
+  igSeparatorText("Next continuation");
+  igSetNextItemWidth(-6 * igGetFontSize());
+  int previous = u->main_par;
   Combo("Parameter", &u->main_par, a->pars, a->npars);
-  Tooltip("The continuation parameter: the horizontal axis of the diagram.");
-  igSetNextItemWidth(-90);
+  if (u->main_par != previous && u->main_par == u->second_par) u->second_par = previous;
+  Tooltip("The parameter to vary on the next run. Use the traversal list to view existing rows.");
+  igSetNextItemWidth(-6 * igGetFontSize());
   Combo("2nd param.", &u->second_par, a->pars, a->npars);
   Tooltip("The second parameter, used for two-parameter curves (folds, Hopf "
           "points...).");
-  igSetNextItemWidth(-90);
+  igSetNextItemWidth(-6 * igGetFontSize());
   {
     int choice = u->yvar + 1, i;
     const char *prev = u->yvar < 0 ? "norm" : a->vars[u->yvar];
@@ -406,62 +523,62 @@ static void controls(App *a) {
   DocHover("auto set");
   DocButton(a, "auto set");
   if (numerics) {
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     igInputDouble("Step DS", &u->num.ds, 0, 0, "%.4g", 0);
     Tooltip("The first step. Its sign sets the direction: make it negative "
             "to go towards smaller parameter values.");
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     igInputDouble("DS min", &u->num.dsmin, 0, 0, "%.4g", 0);
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     igInputDouble("DS max", &u->num.dsmax, 0, 0, "%.4g", 0);
     Tooltip("Largest step. Smaller values give smoother, slower curves.");
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     igInputDouble("Par min", &u->num.parmin, 0, 0, "%.4g", 0);
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     igInputDouble("Par max", &u->num.parmax, 0, 0, "%.4g", 0);
     Tooltip("AUTO stops when the parameter leaves [Par min, Par max].");
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     if (igInputInt("Max steps", &nmax, 10, 100, 0)) u->num.nmax = nmax < 1 ? 1 : nmax;
     Tooltip("NMAX: the most steps along one branch.");
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     if (igInputInt("Label every", &npr, 10, 100, 0)) u->num.npr = npr < 0 ? 0 : npr;
     Tooltip("NPR: also save a labelled point every N steps, so you can restart "
             "from there.");
-    igSetNextItemWidth(-90);
+    igSetNextItemWidth(-6 * igGetFontSize());
     if (igInputInt("Mesh NTST", &ntst, 1, 5, 0)) u->num.ntst = ntst < 2 ? 2 : ntst;
     Tooltip("Mesh intervals for periodic orbits. Increase it for orbits with "
             "sharp features.");
     if (igTreeNode_Str("Precision and limits")) {
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputDouble("Norm min", &u->num.normmin, 0, 0, "%.6g", 0);
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputDouble("Norm max", &u->num.normmax, 0, 0, "%.6g", 0);
       Tooltip("Stop if the solution norm goes outside these bounds.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputInt("NCOL", &u->num.ncol, 1, 1, 0);
       Tooltip("Collocation points per mesh interval, from 2 to 7.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputInt("IAD", &u->num.iad, 1, 1, 0);
       Tooltip("Adapt the orbit mesh every IAD steps. Zero retains the current mesh.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputInt("IADS", &u->num.iads, 1, 1, 0);
       Tooltip("Adjust the continuation step every IADS steps. Zero disables step adjustment.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputInt("MXBF", &u->num.mxbf, 1, 1, 0);
       Tooltip("Limit automatic branch switches on steady states. Zero follows only the parent.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputDouble("EPSL", &u->num.epsl, 0, 0, "%.6g", 0);
       Tooltip("Relative tolerance for the free parameter correction.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputDouble("EPSU", &u->num.epsu, 0, 0, "%.6g", 0);
       Tooltip("Relative tolerance for the solution correction.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputDouble("EPSS", &u->num.epss, 0, 0, "%.6g", 0);
       Tooltip("Tolerance used to locate a special point. Compare with a smaller DS max.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputInt("ITMX", &u->num.itmx, 1, 5, 0);
       Tooltip("Maximum iterations to locate a special point.");
-      igSetNextItemWidth(-90);
+      igSetNextItemWidth(-6 * igGetFontSize());
       igInputInt("ITNW", &u->num.itnw, 1, 5, 0);
       Tooltip("Maximum Newton iterations per correction.");
       igTreePop();
@@ -531,8 +648,10 @@ static void points_table(App *a) {
     igTableSetColumnIndex(0);
     snprintf(lab, sizeof lab, "%d##p%d", p->label, i);
     if (igSelectable_Bool(lab, u->selected == i,
-                          ImGuiSelectableFlags_SpanAllColumns, V2(0, 0)))
-      u->selected = i;
+                          ImGuiSelectableFlags_SpanAllColumns, V2(0, 0))) {
+      app_auto_view(a, i, false);
+      u->focus_plane = p->two_parameter ? 2 : 1;
+    }
     if (igIsItemHovered(ImGuiHoveredFlags_DelayShort)) {
       igSetTooltip("%s %s at %s = %.8g%s", describe(p),
                    p->periodic ? "(periodic orbit)" : "(steady state)",
@@ -561,7 +680,13 @@ static void selected_actions(App *a) {
   const xppe_auto_point_info *p;
   if (u->selected < 0 || u->selected >= u->count) return;
   p = &u->info[u->selected];
-  igSeparatorText("Continue from the selected point");
+  igSeparatorText("Selected row");
+  if (!p->label) {
+    igText("Row %d    Branch %d", u->selected + 1, p->branch);
+    igText("Stability: %s", u->diagnostics[u->selected].stability);
+    TextWrapped("This row has no restart data. Choose a numbered point to continue.");
+    return;
+  }
   igText("%s #%d", p->type_name[0] ? p->type_name : "point", p->label);
   igSameLine(0, -1);
   igTextDisabled("%s", describe(p));
@@ -579,8 +704,9 @@ static void selected_actions(App *a) {
     const char *second = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
     if (second) igText("%s = %.8g", second, p->par2);
   }
-  if (p->periodic || p->two_parameter == XPPE_AUTO_HOPF_CURVE)
-    igText("period = %.8g", p->period);
+  if (p->periodic) igText("Period = %.8g", p->period);
+  else if ((p->two_parameter == XPPE_AUTO_HOPF_CURVE || !strcmp(p->type_name, "HB")) && p->period > 0)
+    igText("Linear period = %.8g", p->period);
   n = app_auto_actions(a, u->selected, labels, keys, 8);
   for (i = 0; i < n; i++) {
     igPushID_Int(i);
@@ -646,20 +772,37 @@ void ui_auto(App *a) {
     igEnd();
     return;
   }
-  if (igBeginChild_Str("autoside", V2(270, 0), ImGuiChildFlags_ResizeX, 0)) {
-    controls(a);
-    points_table(a);
-    selected_actions(a);
+  float em = igGetFontSize(), w = igGetContentRegionAvail().x;
+  if (w < 44 * em) {
+    if (Button("Settings and points...")) igOpenPopup_Str("AUTO controls", 0);
+    igSetNextWindowSizeConstraints(V2(fminf(w, 18*em), 5*em),
+                                   V2(fmaxf(w, 22*em), .78f*igGetMainViewport()->WorkSize.y),
+                                   NULL, NULL);
+    if (igBeginPopup("AUTO controls", 0)) {
+      if (Button("Back to plot")) igCloseCurrentPopup();
+      selected_actions(a);
+      controls(a);
+      points_table(a);
+      igEndPopup();
+    }
+  } else {
+    if (igBeginChild_Str("autoside", V2(18.5f * em, 0), ImGuiChildFlags_ResizeX, 0)) {
+      selected_actions(a);
+      controls(a);
+      points_table(a);
+    }
+    igEndChild();
+    igSameLine(0, -1);
   }
-  igEndChild();
-  igSameLine(0, -1);
   if (igBeginChild_Str("autoplot", V2(0, 0), 0, 0)) {
     if (igBeginTabBar("autotabs", 0)) {
-      if (igBeginTabItem("One parameter", NULL, 0)) {
+      int focus = a->au.focus_plane;
+      a->au.focus_plane = 0;
+      if (igBeginTabItem("One parameter", NULL, focus == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
         diagram_plot(a, false);
         igEndTabItem();
       }
-      if (igBeginTabItem("Two parameters", NULL, 0)) {
+      if (igBeginTabItem("Two parameters", NULL, focus == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
         diagram_plot(a, true);
         igEndTabItem();
       }

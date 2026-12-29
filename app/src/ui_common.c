@@ -169,7 +169,7 @@ enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
        DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE,
-       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT };
+       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT, DLG_AUTO_EVIDENCE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -432,11 +432,16 @@ void ui_dialog_poll(App *a) {
     with_data_extension(path, p, sizeof p);
     app_export_analysis_csv(a, p);
   }
+  if (kind == DLG_AUTO_EVIDENCE) {
+    char p[1100];
+    with_extension(path, ".csv", p, sizeof p);
+    app_export_auto_csv(a, p, true);
+  }
   if (kind == DLG_DATA) {
     char p[1100];
     with_data_extension(path, p, sizeof p);
     if (dlg_figure == FIG_AUTO || dlg_figure == FIG_AUTO2)
-      app_export_auto_csv(a, p);
+      app_export_auto_csv(a, p, false);
     else
       app_export_csv(a, p);
   }
@@ -474,6 +479,9 @@ void ui_export_button(App *a, int figure) {
     if (igMenuItem_Bool(diagram ? "Diagram points as CSV or MAT..." : "Run as CSV or MAT...", NULL,
                         false, diagram ? a->au.count > 0 : a->have_traj))
       kind = DLG_DATA;
+    if (diagram && igMenuItem_Bool("Diagram with stability and stops (CSV)...", NULL, false,
+                                    a->au.count > 0))
+      kind = DLG_AUTO_EVIDENCE;
     if (figure == FIG_PHASE &&
         igMenuItem_Bool("Nullclines as CSV or MAT...", NULL, false,
                         a->pp.nullclines || a->pp.nfrozen > 0))
@@ -486,7 +494,7 @@ void ui_export_button(App *a, int figure) {
                              kind == DLG_PNG   ? png_filters
                              : kind == DLG_SVG ? svg_filters
                                                : csv_filters,
-                             kind == DLG_PNG || kind == DLG_SVG ? 1 : 2, NULL);
+                             kind == DLG_PNG || kind == DLG_SVG || kind == DLG_AUTO_EVIDENCE ? 1 : 2, NULL);
     }
     igEndPopup();
   }

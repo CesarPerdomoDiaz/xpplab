@@ -447,7 +447,7 @@ static void svg_auto(App *a, Svg *s, bool two) {
     int status = app_auto_stability(u, i);
     bool per = p0->periodic, st = status == 1;
     const char *c;
-    if ((p0->two_parameter != 0) != two) {
+    if (!app_auto_visible(u, i, two)) {
       i++;
       continue;
     }
@@ -469,7 +469,14 @@ static void svg_auto(App *a, Svg *s, bool two) {
       : per ? (st ? "#2ca02c" : "#1f77b4") : (st ? "#d62728" : "#333333");
     polyline(s, xs, ys, m, 1, c, st || two ? 2.2 : 1.4, status == 0 && !two, 1);
     if (per && !two && u->yvar >= 0) polyline(s, xs, ys2, m, 1, c, st ? 2.2 : 1.4, status == 0, 1);
-    if (!two && m > 1)
+    if (m == 1 && xs[0] >= s->xmin && xs[0] <= s->xmax) {
+      for (int k = 0; k < (per && !two && u->yvar >= 0 ? 2 : 1); ++k) {
+        double y = k ? ys2[0] : ys[0];
+        if (y >= s->ymin && y <= s->ymax)
+          fprintf(s->f, "<circle cx='%.2f' cy='%.2f' r='3.2' fill='%s'/>\n", px(s, xs[0]), py(s, y), c);
+      }
+    }
+    if (!two && m > 0)
       legend_add(s, status < 0 ? "stability unknown" :
                  per ? (st ? "stable periodic orbits" : "unstable periodic orbits")
                      : (st ? "stable steady states" : "unstable steady states"),
@@ -480,7 +487,7 @@ static void svg_auto(App *a, Svg *s, bool two) {
     const xppe_auto_point_info *p = &u->info[i];
     double x, y;
     if (!p->label || !p->type_name[0] || !strcmp(p->type_name, "EP") ||
-        (p->two_parameter != 0) != two)
+        !app_auto_visible(u, i, two))
       continue;
     x = p->par1;
     y = two ? p->par2 : auto_y(a, i, 0);
@@ -488,6 +495,18 @@ static void svg_auto(App *a, Svg *s, bool two) {
     fprintf(s->f, "<circle cx='%.2f' cy='%.2f' r='3.5' fill='#ff7f0e'/>\n"
                   "<text x='%.2f' y='%.2f' fill='#c45f00' font-size='12'>%s</text>\n",
             px(s, x), py(s, y), px(s, x) + 6, py(s, y) - 6, p->type_name);
+  }
+  if (two && app_auto_visible(u, u->estimate_row - 1, true)) {
+    const double *r = u->estimate;
+    double x = r[XPPE_DZ_PAR1], y = r[XPPE_DZ_PAR2];
+    if (x >= s->xmin && x <= s->xmax && y >= s->ymin && y <= s->ymax) {
+      const char *label = r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "Unresolved limit";
+      const char *color = r[XPPE_DZ_CANDIDATE] ? "#13796b" : "#9b580f";
+      fprintf(s->f, "<path d='M%.2f %.2f l6 6 -6 6 -6 -6 z' fill='%s'>"
+                    "<title>%s (local estimate) %.17g, %.17g</title></path>\n",
+              px(s, x), py(s, y) - 6, color, label, x, y);
+      legend_add(s, label, color, false);
+    }
   }
 done:
   free(xs);
@@ -523,7 +542,7 @@ static bool data_limits(App *a, FigureKind kind, FigureState *f) {
   } else {
     for (i = 0; i < a->au.count; i++) {
       const xppe_auto_point_info *p = &a->au.info[i];
-      if ((p->two_parameter != 0) != (kind == FIG_AUTO2)) continue;
+      if (!app_auto_visible(&a->au, i, kind == FIG_AUTO2)) continue;
       fit(&x0, &x1, p->par1);
       if (kind == FIG_AUTO2) {
         fit(&y0, &y1, p->par2);
@@ -533,9 +552,17 @@ static bool data_limits(App *a, FigureKind kind, FigureState *f) {
       }
     }
   }
+  if (kind == FIG_AUTO2 && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
+    fit(&x0, &x1, a->au.estimate[XPPE_DZ_PAR1]);
+    fit(&y0, &y1, a->au.estimate[XPPE_DZ_PAR2]);
+  }
   if (!(x1 >= x0) || !(y1 >= y0)) return false;
   dx = kind == FIG_PHASE ? 0 : 0.05 * (x1 - x0);
   dy = kind == FIG_PHASE ? 0 : 0.05 * (y1 - y0);
+  if (kind == FIG_AUTO || kind == FIG_AUTO2) {
+    if (x1 - x0 <= 1e-6 * fmax(1., fabs(x0))) dx = fmax(0.05 * fabs(x0), 1e-3);
+    if (y1 - y0 <= 1e-6 * fmax(1., fabs(y0))) dy = fmax(0.05 * fabs(y0), 1e-3);
+  }
   f->xmin = x0 - dx;
   f->xmax = x1 + dx;
   f->ymin = y0 - dy;
@@ -564,10 +591,9 @@ bool export_svg(App *a, FigureKind kind, const char *path) {
     xlabel = a->vars[a->pp.xvar];
     snprintf(ylabel, sizeof ylabel, "%s", a->vars[a->pp.yvar]);
   } else if (kind == FIG_AUTO || kind == FIG_AUTO2) {
-    xlabel = a->au.main_par >= 0 ? a->pars[a->au.main_par] : "parameter";
+    xlabel = app_auto_axis(a, kind == FIG_AUTO2, false);
     if (kind == FIG_AUTO2)
-      snprintf(ylabel, sizeof ylabel, "%s",
-               a->au.second_par >= 0 ? a->pars[a->au.second_par] : "");
+      snprintf(ylabel, sizeof ylabel, "%s", app_auto_axis(a, true, true));
     else if (a->au.yvar < 0)
       snprintf(ylabel, sizeof ylabel, "norm");
     else

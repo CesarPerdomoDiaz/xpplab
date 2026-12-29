@@ -61,6 +61,7 @@ const CommandInfo app_command_table[] = {
     {"auto save", "FILE.auto", "Save the diagram, AUTO's settings and restart data.", NULL, NEED_BRANCH},
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
+    {"auto view", "[ROW [only]]", "List traversals or inspect a diagram row. Add only to isolate its traversal.", NULL, NEED_BRANCH},
     {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
@@ -104,7 +105,7 @@ const CommandInfo app_command_table[] = {
     {"new", "[TEMPLATE]", "Start a new model from a template.", NULL, NEED_NONE},
     {"builder", "PAR|INIT|EXPRESSION|UNDO|REDO|WRITE", "Edit or export the model source in the editor.", NULL, NEED_NONE},
     {"save", NULL, "Save the model in the editor and reload it.", NULL, NEED_NONE},
-    {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
+    {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|auto-evidence|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
     {"script", "FILE.py", "Save the session as a Python script that repeats it.", NULL, NEED_NONE},
     {"echo", "on | off", "Show each action as Python in the command window, or not.", NULL, NEED_NONE},
     {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
@@ -943,6 +944,18 @@ static bool *window_flag(App *a, const char *w) {
   return NULL;
 }
 
+/* AUTO labels are positive integers. A missing label must never resolve
+   to one of the many regular rows with label zero. */
+static int auto_label_row(const App *a, const char *text) {
+  if (!text || !*text) return -1;
+  char *end;
+  long label = strtol(text, &end, 10);
+  if (*end || label < 1 || label > INT_MAX) return -1;
+  for (int i = 0; i < a->au.count; ++i)
+    if (a->au.info[i].label == label) return i;
+  return -1;
+}
+
 static void cmd_auto(App *a, char *rest) {
   char *w = next_word(&rest);
   if (!a->model_ok) {
@@ -957,14 +970,25 @@ static void cmd_auto(App *a, char *rest) {
         app_log(a, "error: no parameter %s", par);
         return;
       }
+      if (*skip_space(rest)) {
+        app_log(a, "error: use auto steady PARAM with one parameter");
+        return;
+      }
+      if (i == a->au.second_par) a->au.second_par = a->au.main_par;
       a->au.main_par = i;
     }
     a->show_auto = true;
     app_auto_equilibria(a);
   } else if (!strcmp(w, "from")) {
     char *lab = next_word(&rest), *act = next_word(&rest), *second = next_word(&rest);
-    int i, label = lab ? atoi(lab) : 0, point = -1;
+    int point = auto_label_row(a, lab);
+    bool two = act && (!strcmp(act, "two") || !strcmp(act, "two-parameter") || !strcmp(act, "fixed"));
+    int next_second = a->au.second_par;
     const char *key;
+    if (*skip_space(rest) || (second && !two)) {
+      app_log(a, "error: use auto from LABEL two or fixed for a second parameter");
+      return;
+    }
     if (second) {
       /* auto from LABEL two PAR2: the second parameter of the curve */
       int j = app_find_par(a, second);
@@ -972,10 +996,8 @@ static void cmd_auto(App *a, char *rest) {
         app_log(a, "error: no parameter %s", second);
         return;
       }
-      a->au.second_par = j;
+      next_second = j;
     }
-    for (i = 0; i < a->au.count; i++)
-      if (a->au.info[i].label == label) point = i;
     if (point < 0) {
       app_log(a, "error: no point labelled %s", lab ? lab : "?");
       return;
@@ -983,15 +1005,55 @@ static void cmd_auto(App *a, char *rest) {
     key = action_key(a, point, act ? act : "extend");
     if (!key && strcmp(a->au.info[point].type_name, "LP") == 0) {
       app_log(a, "error: from a fold (LP) AUTO can only follow the fold in two "
-                 "parameters: write auto from %d two", label);
+                 "parameters: write auto from %d two", a->au.info[point].label);
       return;
     }
     if (!key) {
       app_log(a, "error: unknown action %s", act);
       return;
     }
-    a->au.selected = point;
-    app_auto_continue(a, point, key);
+    const xppe_auto_point_info *p = &a->au.info[point];
+    const char *par = a->eng->api.xppe_auto_parameter_name(p->par1_slot);
+    int main = par ? app_find_par(a, par) : -1;
+    if (main < 0) {
+      app_log(a, "error: the labelled point has no continuation parameter");
+      return;
+    }
+    int old_main = a->au.main_par, old_second = a->au.second_par;
+    if (!second && p->two_parameter) {
+      const char *par2 = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
+      if (par2) next_second = app_find_par(a, par2);
+    }
+    if (!second && next_second == main && old_main != main) next_second = old_main;
+    if (two && (next_second < 0 || next_second == main)) {
+      app_log(a, "error: two-parameter continuation needs two distinct parameters");
+      return;
+    }
+    a->au.main_par = main;
+    a->au.second_par = next_second;
+    if (app_auto_continue(a, point, key))
+      a->au.selected = point < a->au.count ? point : -1;
+    else if (a->model_ok) {
+      a->au.main_par = old_main;
+      a->au.second_par = old_second;
+    }
+  } else if (!strcmp(w, "view")) {
+    char *arg = next_word(&rest);
+    if (!arg) {
+      app_auto_list_views(a);
+    } else {
+      char *end, *option = next_word(&rest);
+      long row = strtol(arg, &end, 10);
+      if (*end || row <= 0 || row > a->au.count ||
+          (option && (strcmp(option, "only") || *skip_space(rest))))
+        app_log(a, "error: auto view ROW [only] needs a row from 1 to %d.", a->au.count);
+      else {
+        app_auto_view(a, (int)row - 1, option != NULL);
+        a->au.focus_plane = a->au.info[row - 1].two_parameter ? 2 : 1;
+        a->show_auto = true;
+        snprintf(a->focus, sizeof a->focus, "auto");
+      }
+    }
   } else if (!strcmp(w, "reset")) {
     app_auto_reset(a);
   } else if (!strcmp(w, "save") || !strcmp(w, "load")) {
@@ -1005,10 +1067,10 @@ static void cmd_auto(App *a, char *rest) {
   } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") ||
              !strcmp(w, "criticality") || !strcmp(w, "doublezero")) {
     char *lab = next_word(&rest);
-    int i, label = lab ? atoi(lab) : 0, point = -1;
-    for (i = 0; i < a->au.count; i++)
-      if (a->au.info[i].label == label && label) point = i;
-    if (point < 0)
+    int point = auto_label_row(a, lab);
+    if (strcmp(w, "prepare") && *skip_space(rest))
+      app_log(a, "error: auto %s needs exactly one label", w);
+    else if (point < 0)
       app_log(a, "error: no point labelled %s", lab ? lab : "?");
     else {
       a->au.selected = point;
@@ -2046,6 +2108,8 @@ void app_command(App *a, const char *line_in) {
     size_t n = file ? strlen(file) : 0;
     if (!file) {
       app_log(a, "Write export FILE.csv, or export FILE.svg phase.");
+    } else if (which && !strcmp(which, "auto-evidence")) {
+      app_export_auto_csv(a, file, true);
     } else if (n > 4 && (!SDL_strcasecmp(file + n - 4, ".svg") ||
                          !SDL_strcasecmp(file + n - 4, ".png"))) {
       FigureKind k = FIG_PHASE;
@@ -2068,7 +2132,7 @@ void app_command(App *a, const char *line_in) {
       snprintf(command, sizeof command, "export %s", file);
       rust_experiment_command(a, command);
     } else if (which && !strcmp(which, "auto")) {
-      app_export_auto_csv(a, file);
+      app_export_auto_csv(a, file, false);
     } else if (which && !strcmp(which, "range")) {
       app_export_range_csv(a, file);
     } else if (which && (!strcmp(which, "nullclines") || !strcmp(which, "nc"))) {

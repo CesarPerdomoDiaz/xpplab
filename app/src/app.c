@@ -210,6 +210,7 @@ static void free_model_cache(App *a) {
   a->au.umax = a->au.umin = NULL;
   a->au.count = 0;
   a->au.selected = -1;
+  app_auto_index_views(&a->au);
 }
 
 /* ---- Lifecycle ---------------------------------------------------------- */
@@ -2603,16 +2604,6 @@ bool app_export_nullclines_csv(App *a, const char *path) {
 
 /* ---- AUTO -------------------------------------------------------------------- */
 
-/* AUTO can traverse both arms of a switch with the same branch number.
-   The restart resets the point counter and is a break in the polyline. */
-bool app_auto_follows(const AutoUI *u, int i) {
-  if (i <= 0 || i >= u->count) return false;
-  const xppe_auto_point_info *p = &u->info[i], *q = p - 1;
-  return p->branch == q->branch && p->periodic == q->periodic &&
-         p->two_parameter == q->two_parameter && !u->diagnostics[i - 1].stop[0] &&
-         llabs(p->point) == llabs(q->point) + 1;
-}
-
 int app_auto_stability(const AutoUI *u, int i) {
   if (!strcmp(u->diagnostics[i].stability, "unknown")) return -1;
   return u->info[i].stable != 0;
@@ -2628,6 +2619,7 @@ void app_auto_refresh(App *a) {
   free(a->au.diagnostics);
   free(a->au.umax);
   free(a->au.umin);
+  g_figures[FIG_AUTO].valid = g_figures[FIG_AUTO2].valid = false;
   a->au.count = n;
   a->au.info = calloc((size_t)n + 1, sizeof *a->au.info);
   a->au.diagnostics = calloc((size_t)n + 1, sizeof *a->au.diagnostics);
@@ -2636,6 +2628,7 @@ void app_auto_refresh(App *a) {
   if (!a->au.info || !a->au.diagnostics || !a->au.umax || !a->au.umin) {
     a->au.count = 0;
     a->au.selected = -1;
+    app_auto_index_views(&a->au);
     app_log(a, "Not enough memory to display the AUTO diagram.");
     return;
   }
@@ -2664,6 +2657,7 @@ void app_auto_refresh(App *a) {
                             a->nvars);
   }
   if (a->au.selected >= n) a->au.selected = -1;
+  app_auto_index_views(&a->au);
 }
 
 bool app_auto_push_settings(App *a) {
@@ -2776,6 +2770,8 @@ static void report_auto(App *a, int before) {
   }
   if (specials > 12) app_log(a, "  ... and %d more special points", specials - 12);
   app_log(a, "AUTO computed %d points.", a->au.count - before);
+  if (a->au.count > before)
+    a->au.focus_plane = a->au.info[a->au.count - 1].two_parameter ? 2 : 1;
   if (a->eng->api.xppe_auto_termination)
     app_log(a, "AUTO termination: %s", a->eng->api.xppe_auto_termination());
 }
@@ -2807,6 +2803,13 @@ static bool auto_equilibria(App *a) {
     double *re = malloc(sizeof(double) * (size_t)a->nvars);
     double *im = malloc(sizeof(double) * (size_t)a->nvars);
     int i;
+    if (!g || !re || !im) {
+      free(g);
+      free(re);
+      free(im);
+      app_log(a, "error: not enough memory to find an initial equilibrium for AUTO.");
+      return false;
+    }
     memcpy(g, a->ic, sizeof(double) * (size_t)a->nvars);
     if (x->xppe_equilibrium(g, re, im) == XPPE_OK)
       for (i = 0; i < a->nvars; i++) x->xppe_set_number(a->vars[i], g[i]);
@@ -2875,10 +2878,12 @@ int app_auto_actions(App *a, int point, const char **labels, const char **keys,
     ADD("Two-parameter curve of branch points", "t");
   } else if (strcmp(t, "PD") == 0) {
     ADD("Period-doubled branch", "d");
+    ADD("Continue at fixed period", "f");
     ADD("Two-parameter curve of period doublings", "t");
     ADD("Extend this branch", "e");
   } else if (strcmp(t, "TR") == 0) {
     ADD("Two-parameter curve of torus points", "t");
+    ADD("Continue at fixed period", "f");
     ADD("Extend this branch", "e");
   } else if (p->periodic) {
     ADD("Extend the branch of periodic orbits", "e");
@@ -2902,14 +2907,40 @@ bool app_auto_continue(App *a, int point, const char *key) {
   label = a->au.info[point].label;
   snprintf(type, sizeof type, "%s", a->au.info[point].type_name);
   action = auto_action(type, key);
+  if (!label || !strcmp(type, "MX")) {
+    app_log(a, "error: choose a converged, labelled AUTO point to continue.");
+    return false;
+  }
+  if ((!strcmp(action, "two-parameter") || !strcmp(action, "fixed-period")) &&
+      (a->au.second_par < 0 || a->au.main_par == a->au.second_par)) {
+    app_log(a, "error: two-parameter continuation needs two distinct parameters");
+    return false;
+  }
+  const char *labels[8], *keys[8];
+  int nkeys = app_auto_actions(a, point, labels, keys, 8);
+  /* Give steady BP switches their specific explanation in auto_continue. */
+  bool allowed = !strcmp(type, "BP") && !strcmp(key, "s");
+  for (int i = 0; i < nkeys; ++i)
+    if (!strcmp(keys[i], key)) allowed = true;
+  if (!allowed) {
+    app_log(a, "error: %s is unavailable from %s #%d. See help auto from.",
+            action, type[0] ? type : "point", label);
+    return false;
+  }
+  const char *recorded = a->eng->api.xppe_auto_parameter_name(a->au.info[point].par1_slot);
+  bool changed_axis = recorded && a->au.main_par >= 0 &&
+                      SDL_strcasecmp(recorded, a->pars[a->au.main_par]) != 0;
   outer = echo_begin(a);
   if (outer && label) echo_auto_setup(a);
   ok = auto_continue(a, point, key);
   if (outer && ok) {
-    if (strcmp(action, "two-parameter") == 0 && a->au.second_par >= 0)
-      echo_line(a, "m.auto.continue_from(%d, \"two-parameter\", parameter=%s, second=%s)",
-                label, echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]),
+    if ((!strcmp(action, "two-parameter") || !strcmp(action, "fixed-period")) && a->au.second_par >= 0)
+      echo_line(a, "m.auto.continue_from(%d, \"%s\", parameter=%s, second=%s)",
+                label, action, echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]),
                 echo_str(a->pars[a->au.second_par], name[1], sizeof name[1]));
+    else if (changed_axis)
+      echo_line(a, "m.auto.continue_from(%d, \"%s\", parameter=%s)", label, action,
+                echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]));
     else
       echo_line(a, "m.auto.continue_from(%d, \"%s\")", label, action);
   }
@@ -3045,6 +3076,16 @@ bool app_auto_double_zero(App *a, int point) {
     return false;
   }
   const xppe_auto_point_info *p = &a->au.info[point];
+  a->au.estimate_row = point + 1;
+  memcpy(a->au.estimate, r, sizeof r);
+  a->au.selected = point;
+  a->au.view_row[1] = point + 1;
+  a->au.only[1] = 0;
+  a->au.focus_plane = 2;
+  a->show_auto = true;
+  snprintf(a->focus, sizeof a->focus, "auto");
+  ++a->fit_serial;
+  g_figures[FIG_AUTO2].valid = false;
   const char *classification = r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "unresolved";
   const char *first = a->eng->api.xppe_auto_parameter_name(p->par1_slot);
   const char *second = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
@@ -3421,7 +3462,7 @@ bool app_export_equilibria_csv(App *a, const char *path) {
 
 /* The points of the bifurcation diagram, with the columns xpplab's
    Diagram.to_csv() writes. */
-bool app_export_auto_csv(App *a, const char *path) {
+bool app_export_auto_csv(App *a, const char *path, bool evidence) {
   xpp_engine_api *x;
   FILE *f;
   char num[40];
@@ -3431,6 +3472,10 @@ bool app_export_auto_csv(App *a, const char *path) {
     return false;
   }
   x = &a->eng->api;
+  if (evidence && (strlen(path) < 5 || SDL_strcasecmp(path + strlen(path) - 4, ".csv"))) {
+    app_log(a, "error: use export FILE.csv auto-evidence for the diagram with text diagnostics.");
+    return false;
+  }
   if (app_is_mat(path)) {
     /* the numeric columns of the CSV (not type, parameter, parameter2) */
     static const char *const fixed[] = {"branch", "point", "label", "stable", "periodic",
@@ -3487,6 +3532,7 @@ bool app_export_auto_csv(App *a, const char *path) {
         "parameter2,value2,norm,period", f);
   for (j = 0; j < a->nvars; j++) fprintf(f, ",%s_max", a->vars[j]);
   for (j = 0; j < a->nvars; j++) fprintf(f, ",%s_min", a->vars[j]);
+  if (evidence) fputs(",auto_row,auto_traversal,auto_stability,auto_termination", f);
   fputc('\n', f);
   for (i = 0; i < a->au.count; i++) {
     const xppe_auto_point_info *p = &a->au.info[i];
@@ -3513,11 +3559,28 @@ bool app_export_auto_csv(App *a, const char *path) {
       app_format_double(num, sizeof num, a->au.umin[(size_t)i * a->nvars + j]);
       fprintf(f, ",%s", num);
     }
+    if (evidence) {
+      const AutoDiagnostic *d = &a->au.diagnostics[i];
+      fprintf(f, ",%d,%d,%s,%s", i + 1, d->traversal, d->stability, d->stop);
+    }
     fputc('\n', f);
   }
-  fclose(f);
+  bool failed = ferror(f) != 0;
+  if (fclose(f) != 0 || failed) {
+    app_log(a, "error: could not finish writing the diagram to %s", path);
+    return false;
+  }
   app_log(a, "Exported %d points of the bifurcation diagram to %s", a->au.count, path);
-  echo_export(a, "m.auto.diagram", path);
+  if (evidence) {
+    char p[2100], q[2200];
+    if (echo_begin(a)) {
+      echo_abs_path(path, p, sizeof p);
+      echo_line(a, "m.auto.diagram.to_csv(%s, evidence=True)", echo_str(p, q, sizeof q));
+    }
+    echo_end(a);
+  } else {
+    echo_export(a, "m.auto.diagram", path);
+  }
   return true;
 }
 

@@ -10,7 +10,8 @@
  * runs one after the first few frames, once the windows exist.
  * --screenshot renders N frames (default 12), saves the window to a BMP file
  * (a PNG if the name ends in .png) and exits; it is used to check the
- * interface automatically.
+ * interface automatically. Like --record it accepts --at and --script
+ * commands. Frame 0 for those commands follows six warm-up frames.
  * --record saves N frames (--frames) as DIR/frame_00000.png ... and exits,
  * with time running at --fps frames a second (default 20) whatever the
  * speed of the machine. --at and --script (lines "FRAME command") run
@@ -133,7 +134,7 @@ static const char *absolute(const char *path, char *buf, size_t size) {
   return buf;
 }
 
-/* Commands to run at given frames of a recording (--at, --script). */
+/* Commands after warm-up for a recording or screenshot (--at, --script). */
 typedef struct {
   int frame;
   char *cmd;
@@ -374,7 +375,7 @@ int main(int argc, char **argv) {
         app_log(&app, ">> %s", later[i]);
         app_command(&app, later[i]);
       }
-    if (record && frame >= warmup)
+    if (scripted && frame >= warmup)
       for (i = 0; i < ntimed; i++)
         if (timed[i].frame == frame - warmup) {
           const char *c = timed[i].cmd;

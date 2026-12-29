@@ -57,13 +57,55 @@ with tempfile.TemporaryDirectory() as t:
     commands = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500",
                 "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
                 "auto from 2 two bias", "auto doublezero 4"]
+    commands.extend(["export bt.svg auto2", "figure from auto2", "export branch.csv auto-evidence"])
     estimate = run([rates, *[x for c in commands for x in ("-c", c)], "--script", "bt.py"], tmp)
+    candidate = (tmp / "bt.py").read_text(encoding="utf-8")
+    compile(candidate, "bt.py", "exec")
+    check("BT candidate (local estimate)" in (tmp / "bt.svg").read_text(encoding="utf-8")
+          and 'fig[0].line([estimate.parameters["drive"]]' in candidate
+          and "ax.scatter([estimate.parameters" in candidate, "the double zero is a separate estimate in figures")
     got = re.search(r"BT candidate, drive=([^,]+), bias=(\S+)", estimate.stdout, re.IGNORECASE)
     check(estimate.returncode == 0 and got and "AUTO termination: step_limit" in estimate.stdout
           and abs(float(got[1]) + .82725352276) < 1e-8
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
+    # Changing the next continuation's parameter must not relabel old data.
+    (tmp / "axes.ode").write_text("par a=0,b=1\nx'=a+b-x\ninit x=1\ndone\n", encoding="ascii")
+    axes = ["auto set nmax=6 parmin=-5 parmax=5", "auto steady a", "auto steady b",
+            "auto view", "export latest.svg auto", "auto view 2 only", "export early.svg auto",
+            "figure from auto", "export both.csv auto", "export details.csv auto-evidence"]
+    views = run(["axes.ode", *[x for c in axes for x in ("-c", c)], "--script", "axes.py"], tmp)
+    check(views.returncode == 0 and "Traversal 1, rows 1-6" in views.stdout
+          and "Traversal 2, rows 7-12" in views.stdout and "AUTO row 2, traversal 1 only" in views.stdout,
+          "each run keeps its original axes and row range")
+    early, late = [(tmp / f).read_text(encoding="utf-8") for f in ("early.svg", "latest.svg")]
+    check(">a</text>" in early and ">b</text>" not in early and ">b</text>" in late
+          and ">a</text>" not in late and "stability unknown" in early,
+          "the SVG uses the displayed parameter and includes unclassified rows")
+    session = (tmp / "axes.py").read_text(encoding="utf-8")
+    compile(session, "axes.py", "exec")
+    check('auto_point = m.auto.diagram[1]' in session and 'auto_view = m.auto.diagram.traversals()[0]' in session
+          and 'fig[0].diagram(m.auto.diagram.traversals()[0]' in session and 'stable="unknown"' in session
+          and "evidence=True" in session, "selected arm, stability filter and export are reproducible")
+    with (tmp / "both.csv").open(newline="") as stream:
+        both = list(csv.reader(stream))
+    with (tmp / "details.csv").open(newline="") as stream:
+        details = list(csv.reader(stream))
+    check(len(both) == 13 and [r[:-4] for r in details] == both and details[1][-4:] == ["1", "1", "unknown", ""]
+          and details[6][-1] == details[12][-1] == "step_limit"
+          and details[7][-4:] == ["7", "2", "unknown", ""],
+          "legacy CSV stays complete and extended CSV keeps both stop reasons")
+    bad_views = ["auto view 0", "auto view 10", "auto view 1.5", "auto view 1 only extra",
+                 "auto view 2 bogus", "auto from 0", "auto from 2x", "auto from 2 two a",
+                 "auto from 2 periodic", "auto orbit 1oops", "export no.mat auto-evidence"]
+    recovery = run(["axes.ode", "--keep-going", "-c", axes[0], "-c", axes[1],
+                    *[x for c in bad_views for x in ("-c", c)], "-c", "auto view 3 only",
+                    "-c", "export one.csv auto"], tmp)
+    check(recovery.returncode != 0 and recovery.stdout.count("error:") == len(bad_views)
+          and "AUTO row 3, traversal 1 only" in recovery.stdout and not (tmp / "no.mat").exists()
+          and (tmp / "one.csv").read_text().splitlines() == (tmp / "both.csv").read_text().splitlines()[:7],
+          "invalid and inapplicable actions leave the first run usable and unchanged")
     orbit_commands = [
         "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=60 ncol=7 iad=0 npr=500 "
         "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",

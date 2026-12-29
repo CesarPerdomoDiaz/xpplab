@@ -500,6 +500,7 @@ static const struct {
     {"cmd:auto steady", "continuation branch bifurcation"},
     {"cmd:auto from", "continuation branch bifurcation two-parameter periodic orbit"},
     {"cmd:auto orbit", "branch continuation"},
+    {"cmd:auto view", "traversal isolate arm switch parameter axes inspect row"},
     {"cmd:auto doublezero", "BT Bogdanov Takens double zero Hopf curve two-parameter frequency"},
     {"cmd:auto criticality", "Hopf bifurcation first Lyapunov coefficient supercritical subcritical Bautin"},
     {"cmd:auto prepare", "branch continuation stable cycle adjoint phase isochrons"},

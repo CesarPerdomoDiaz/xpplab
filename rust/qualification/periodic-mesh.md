@@ -41,6 +41,11 @@ The existing pseudo-arclength branch first supplies adjacent corrected points. T
 
 The stock C reference continued from Hopf on the original physical model and both original four-dimensional sources. The public `periodic-branch` operation records `special_points`; `localized_folds` contains confirmed periodic folds. The underlying continuation still uses single shooting. [Square-prism source](../../examples/studies/square-prism-galloping/prism.ode) · [Period-doubling fixture](../../tools/wasm_probe/fixtures/period_doubling.ode) · [Torus fixture](../../tools/wasm_probe/fixtures/torus.ode)
 
+For a localized flip, pass the refined state, parameter and period
+to the [two-grid switch](verify-doubling.md). The verification uses
+parameter derivatives of the critical multiplier. The slope in the
+localization record is taken along arclength.
+
 ## Reproduction
 
 Build the release Rust CLI and the production C library. With NumPy, SciPy and the source Python package available, run the following from the repository root. Select the corresponding DLL or dynamic-library path on other platforms. All source and executable digests are recorded in the JSON receipt.

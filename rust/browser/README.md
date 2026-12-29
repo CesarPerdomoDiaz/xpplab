@@ -13,6 +13,37 @@ python -m http.server --bind 127.0.0.1 --directory browser 8765
 
 Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters, 16 columns including time and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
 
+## Verify a period-doubling switch
+
+Select **Period doubling** and run the example. The plot starts with
+the state having the largest change after one turn. For this model,
+`u` reverses after one turn and returns after two. **Inspect the
+corrected orbits** shows the critical multipliers, parameter shifts
+and opposite-node distances for both grids. The JSON includes every
+probe. Set **Parameter overrides** to `sat=-1` for an unstable daughter
+or `sat=0` for a neutral family. The latter remains unresolved and
+offers no trajectory. A blank verification radius gives the original
+single correction without these checks.
+
+After a successful verification, **Use the doubled orbit as a mesh
+guess** copies the parameter and exact sample subset, retaining the
+other overrides and the original source phase section. The action
+uses the largest even divisor of the grid from 16 through 32 that
+fits the seed field. It is unavailable when no such mesh fits.
+The initial guess uses multiple shooting, a signed step of one tenth
+of the amplitude toward the new branch and a minimum gap of half
+the smallest measured separation on the fine outer orbit. Review
+these choices before running. See the [two model checks and a
+comparison with collocation](../qualification/verify-doubling.md).
+
+**En español** selecciona **Period doubling** y elige **Español**.
+En **Ver las órbitas corregidas** compara los resultados de las dos
+mallas. Con `sat=-1` la órbita doble es inestable. Con `sat=0` el
+resultado queda sin resolver. Si se verifica el cambio de rama,
+**Usar la órbita doble como aproximación en malla** prepara el
+disparo múltiple. Revisa el parámetro, el paso, la sección de fase
+y la separación mínima antes de continuar.
+
 ## Keep two turns distinct
 
 On an even uniform periodic mesh, set **Minimum half-period gap** to

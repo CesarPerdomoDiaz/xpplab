@@ -7,6 +7,7 @@ An opt-in Cargo workspace for native XPPAUT experiments and process-isolated acc
 The [Cycle V handover](cycle-v.md) covers native periodic mesh continuation, bifurcation and phase analysis, new source families and the unified application. It includes the scientific parity matrix, reproducible research cases and links to the measured accuracy and performance.
 
 [Switch at an equilibrium crossing](qualification/equilibrium-switch.md) verifies an affine parent, follows both signed daughter arms and checks the result against analytic curves and C AUTO.
+[Verify a period-doubling switch](qualification/verify-doubling.md) compares corrected orbits on two grids with exact solutions, independent return maps and C AUTO.
 [Check the two turns of a doubled cycle](qualification/half-period.md) detects loss of separation on an even uniform continuation mesh.
 [Start a periodic branch from orbit samples](qualification/mesh-seed.md) uses distributed state guesses on a repelling orbit and uneven time intervals on a stiff oscillator.
 [Check a strongly contracting cycle](qualification/mesh-projection.md) compares bounded native transverse projections at matched and increased integration counts.

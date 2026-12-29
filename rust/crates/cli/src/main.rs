@@ -42,6 +42,7 @@ xpplab-rs linearize|place-poles|lqr|root-locus MODEL --input P [--output X] [--v
 xpplab-rs mimo MODEL --inputs P,Q --outputs X,Y [--omega W0,W1,...]
 xpplab-rs section MODEL --axis X [--level V --direction rising|falling --dt DT --total T]
 xpplab-rs periodic MODEL --period T [--grid N --tol R --initial X=V]
+xpplab-rs periodic-double MODEL --period T --vary PARAM --amplitude A [--grid N --tol R --verify-radius H]
 xpplab-rs periodic-branch MODEL --period T --vary PARAM --ds H --steps N [--grid N --tol R]
 xpplab-rs mesh-branch MODEL --method multiple|collocation --period T --vary PARAM --ds H --steps N [--segments M --nodes MATRIX --knots 0,...,1 --grid N --tol R --redistributions K --turn-tol W --guard-defect G --min-half-period-separation S --stability-grid N --stability-blocks B]
 xpplab-rs mesh-branch MODEL --checkpoint HEX --steps N [--remesh M | --target-defect D] [--turn-tol W --guard-defect G --min-half-period-separation S --stability-grid N --stability-blocks B]

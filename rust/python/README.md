@@ -11,6 +11,13 @@ equilibrium, then inspect each signed arm, its initial parameter direction
 and its termination. Extending a completed report reruns the original solve
 with a longer trace and checks its entire saved prefix.
 
+Use `switch_period_doubling` with a positive `verify_radius` to
+[check a localized flip](../qualification/verify-doubling.md). Both
+transports and `scientific_report` return the trial orbits and the
+stopping reason. Only use the doubled orbit when `termination` is
+`completed`. The `family` field describes the local flip mode, and
+`stability` describes the full orbit.
+
 The development branch also supports [full-state periodic mesh checkpoints](../qualification/mesh-restart.md)
 through `periodic_mesh_branch` on both transports and the MCP `scientific_report`
 tool. Keep the original inputs and the hexadecimal checkpoint with your report.

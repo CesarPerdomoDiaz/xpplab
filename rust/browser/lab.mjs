@@ -1,4 +1,4 @@
-import {switchFields, describeSwitch, resetSwitch, showSwitch, switchStatus, switchReady,
+import {switchFields, doublingFields, doublingCaption, doublingReady, describeSwitch, resetSwitch, showSwitch, switchStatus, switchReady,
         switchGeometry, drawSwitch, switchProblem, switchComputing} from "./equilibrium-switch.mjs";
 
 const byId = id => document.getElementById(id);
@@ -8,6 +8,7 @@ const examples = {
         "par damp=0.2\nforce(q,p)=-q-damp*p\nx'=v\nv'=force(x,v)\naux energy=(x^2+v^2)/2\ninit x=1,v=0\ndone",
     cycle: "par mu=1\nx'=mu*x-y-(x*x+y*y)*x\ny'=x+mu*y-(x*x+y*y)*y\ninit x=1,y=0\ndone",
     fold: "par mu=1\nx'=mu-x*x\ny'=x-y\nz'=y-z\ninit x=1,y=1,z=1\ndone",
+    flip: "par a=.16,sat=1\nrad=a-x*x-y*y\ndec=-.4-sat*(u*u+v*v)\nx'=rad*x-y\ny'=x+rad*y\nu'=dec*u-.5*v+x*u+y*v\nv'=.5*u+dec*v+y*u-x*v\ninit x=.4,y=0,u=0,v=0\ndone",
     pitchfork: "par a=-.4\nx'=x*(a-x*x)\ninit x=0\ndone\n",
     reset: "x'=1\nglobal 1 x-1 {x=0}\ninit x=0\ndone",
     map: "par r=3.2\nx(t+1)=r*x*(1-x)\ninit x=0.2\n@ meth=discrete, dt=1, total=40\ndone",
@@ -15,6 +16,7 @@ const examples = {
 let active = null, rows = [], columns = [], urls = [];
 let plottedStability = null;
 let plottedSwitch = null;
+const switchingAnalysis = kind => ["switch-equilibrium","periodic-double"].includes(kind);
 
 function finish(message) {
     if (active) {
@@ -65,7 +67,7 @@ function draw() {
     canvas.height = Math.round(h * ratio);
     const ctx = canvas.getContext("2d");
     ctx.scale(ratio, ratio);
-    const geometry = plottedSwitch ? switchGeometry(plottedSwitch, points, j, i) : null;
+    const geometry = plottedSwitch?.arms ? switchGeometry(plottedSwitch, points, j, i) : null;
     const samples = geometry?.extent ?? points;
     const extent = index => [Math.min(...samples.map(p => p[index])), Math.max(...samples.map(p => p[index]))];
     const [xmin, xmax] = extent(0), [ymin, ymax] = extent(1);
@@ -126,6 +128,14 @@ function draw() {
         ctx.fill();
         ctx.stroke();
     });
+    if (plottedSwitch?.samples) {
+        const half = rows[(rows.length-1)/2];
+        const caption = doublingCaption(columns[j], columns[i], plottedSwitch.period,
+                                        rows[0][i], half[i], rows.at(-1)[i]);
+        byId("endpoint").textContent = caption;
+        canvas.setAttribute("aria-label", caption);
+        return;
+    }
     const last = rows.at(-1),
           summary = columns[i] + " at " + columns[0] + " " + last[0].toPrecision(6) + " = " + last[i].toPrecision(8) + ".";
     const caption=summary+(showLog ? " Open circles mark unresolved points. Inspect stability by point for the values." : "");
@@ -173,7 +183,7 @@ function compare(left, right, rounded = false) {
 const form = document.querySelector("form");
 form.addEventListener("input", () => {
     clearResult();
-    finish(byId("analysis").value==="switch-equilibrium" ? switchReady() : "Ready.");
+    finish(switchingAnalysis(byId("analysis").value) ? switchReady() : "Ready.");
 });
 const descriptors = {
     end:["Right endpoint","1"],
@@ -204,7 +214,7 @@ const fields = {
     "mesh-branch":["method","vary","period","ds","steps","segments","grid","tol","redistributions","turn-tol","guard-defect","min-half-period-separation","stability-grid","nodes","knots"],
     "mesh-restart":["checkpoint","steps","remesh","target-defect","turn-tol","guard-defect","min-half-period-separation","stability-grid"],
     study:["kind","name","values","dt","steps"], convergence:["dt","steps","levels"], statistics:["x","y","steps","dt","bins","max-lag","frequencies"],
-    "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":["period","grid","vary","amplitude"],
+    "phase-amplitude":["period","grid","delta","times","index"],isochrons:["period","grid","phases","reach","steps","periods"],"periodic-double":Object.keys(doublingFields),
     spectrum:["duration","interval","transient","dt"], "phase-response":["period","grid","tol"],
     "phase-interaction":["period","grid","tol","matrix","lags","strength","detuning"],
     "phase-drift":["odd","period","strength","detuning","phase","times"], hopf:["vary"],
@@ -220,7 +230,8 @@ function showAnalysis() {
     byId("shooting-controls").hidden = !shooting;
     const group=byId("scientific-controls");
     const mesh=["mesh-branch","mesh-restart"].includes(kind);
-    const switching=kind==="switch-equilibrium";
+    const switching=switchingAnalysis(kind);
+    const branchFields=kind==="periodic-double" ? doublingFields : switchFields;
     byId("switch-help").hidden=!switching;
     byId("restart-help").hidden=kind!=="mesh-restart";
     byId("mesh-seed-help").hidden=kind!=="mesh-branch";
@@ -229,11 +240,11 @@ function showAnalysis() {
     group.hidden=!advanced;
     group.replaceChildren(...(fields[kind] ?? []).map(key=>{
         const label=document.createElement("label"), input=document.createElement("input");
-        label.textContent=switching ? switchFields[key][0] : descriptors[key][0];
+        label.textContent=switching ? branchFields[key][0] : descriptors[key][0];
         input.id="science-"+key;
         if(mesh && key==="steps") label.textContent="Points including the anchor";
         if(mesh && key==="grid") label.textContent="Integration grid steps";
-        input.value=switching ? switchFields[key][2] : (kind==="isochrons" || mesh) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
+        input.value=switching ? branchFields[key][2] : (kind==="isochrons" || mesh) && key==="steps" ? "4" : ["periodic-collocation","mesh-branch"].includes(kind) && key==="segments" ? "16" : descriptors[key][1];
         if(key==="checkpoint") {
             label.className="checkpoint";
             input.required=true;
@@ -355,6 +366,43 @@ function offerOrbitGuess(report,analysis) {
         finish("Copied "+report.nodes.length+" orbit nodes. Review the initial state, parameter and step before correcting a new branch.");
     };
 }
+function offerDoubledGuess(report) {
+    if (report.termination!=="completed" || !report.verification) return;
+    const {parameter, orbit_parameter, samples, state, grid, period, tolerance} = report;
+    // Keep the other overrides and the source phase section. Never import
+    // initial values, parameter assignments or code from a downloaded report.
+    const overrides = byId("parameters").value.split(/[,\s]+/).filter(
+        term => term && term.split("=")[0].toLowerCase() !== parameter.toLowerCase());
+    const assignment = parameter + "=" + orbit_parameter;
+    const parameters = [...overrides, assignment].join(",");
+    if (parameters.length > byId("parameters").maxLength) return;
+    const {parent_parameter, grids} = report.verification;
+    const ds = Math.sign(orbit_parameter - parent_parameter) * report.amplitude / 10;
+    const gap = grids.at(-1).daughters[0].minimum_separation / 2;
+    // Copy exact samples and skip the repeated endpoint. Do not silently
+    // interpolate an off-grid point or exceed the browser seed limit.
+    for (let n=32; n>=16; n-=2) {
+        if (grid%n || n*state.length>511) continue;
+        const nodes = Array.from({length:n}, (_, i) => samples[i*(grid/n)].join(",")).join(";");
+        if (nodes.length>7680) continue;
+        const button = byId("prepare-restart");
+        button.hidden = false;
+        button.onclick = () => {
+            byId("analysis").value = "mesh-branch";
+            clearResult();
+            showAnalysis();
+            byId("parameters").value = parameters;
+            const fields = {method:"multiple", vary:parameter, segments:n, period, grid, tol:tolerance, ds, nodes,
+                            "min-half-period-separation":gap};
+            for (const [k,v] of Object.entries(fields)) byId("science-"+k).value=String(v);
+            byId("science-ds").focus();
+            byId("status").lang = byId("switch-language").value;
+            finish(doublingReady(assignment, n));
+        };
+        break;
+    }
+}
+
 function meshSummary(report) {
     const messages=[report.discretization+" · "+report.segments+" intervals."];
     if (report.mesh_seed) messages.push("Started from supplied nodes"+(report.mesh_seed.knots?" and time fractions.":"."));
@@ -433,16 +481,24 @@ byId("example").onchange = () => {
     byId("parameters").value = "";
     byId("event-mode").value = "";
     if (choice==="fold") {byId("analysis").value="branch";byId("dt").value="-0.05";byId("steps").value="40";}
+    else if (choice==="flip") byId("analysis").value="periodic-double";
     else if (choice==="pitchfork") byId("analysis").value="switch-equilibrium";
     else if (choice==="cycle") {byId("analysis").value="periodic";byId("dt").value=".05";byId("steps").value="12";byId("vary").value="mu";}
-    else if (["branch","periodic","periodic-branch","switch-equilibrium"].includes(byId("analysis").value)) byId("analysis").value="trajectory";
+    else if (["branch","periodic","periodic-branch","switch-equilibrium","periodic-double"].includes(byId("analysis").value)) byId("analysis").value="trajectory";
     showAnalysis();
+    if (choice==="flip") {
+        byId("science-period").value=String(2*Math.PI);
+        byId("science-vary").value="a";
+        byId("science-grid").value="512";
+        byId("science-tol").value="1e-10";
+        byId("science-verify-radius").value="0.01";
+    }
 };
 form.addEventListener("submit", async e => {
     e.preventDefault();
     if (active) return;
     clearResult();
-    if (byId("analysis").value==="switch-equilibrium") describeSwitch();
+    if (switchingAnalysis(byId("analysis").value)) describeSwitch();
     const input = {
         source: byId("source").value,
         dt: byId("dt").disabled ? 1 : byId("dt").valueAsNumber,
@@ -466,7 +522,7 @@ form.addEventListener("submit", async e => {
     active = session;
     byId("run").disabled = true;
     byId("cancel").disabled = false;
-    byId("status").textContent = input.analysis==="switch-equilibrium" ? switchComputing() : "Computing…";
+    byId("status").textContent = switchingAnalysis(input.analysis) ? switchComputing() : "Computing…";
     try {
         const files = Array.from(byId("resources").files);
         if (files.length>8 || files.some(f=>f.size>16384)) throw Error("Select up to eight local files, each at most 16 KiB.");
@@ -486,10 +542,12 @@ form.addEventListener("submit", async e => {
             if (native.science) {
                 observations=native.table;
                 measurement=native.summary;
-                if (input.analysis==="switch-equilibrium") {
+                if (switchingAnalysis(input.analysis)) {
                     plottedSwitch=native.science;
+                    if (input.analysis==="periodic-double") offerDoubledGuess(plottedSwitch);
                     measurement=showSwitch(plottedSwitch);
-                    observations={...native.table,names:[plottedSwitch.parameter,...native.table.names.slice(1)]};
+                    if (plottedSwitch.arms)
+                        observations={...native.table,names:[plottedSwitch.parameter,...native.table.names.slice(1)]};
                 } else if (input.analysis==="mesh-branch") {
                     measurement+=". "+meshSummary(native.science);
                     observations=planarTable(native.science,observations);
@@ -563,6 +621,12 @@ form.addEventListener("submit", async e => {
             byId("trajectory").textContent = "Trajectory";
             byId("state").replaceChildren(...columns.slice(1).map((n, i) => new Option(n, String(i + 1))));
             byId("axis").replaceChildren(...columns.map((n, i) => new Option(n, String(i))));
+            if (plottedSwitch?.samples && rows.length) {
+                // Pick the coordinate that best distinguishes the consecutive turns.
+                const middle=rows[(rows.length-1)/2];
+                const gaps=rows[0].slice(1).map((value,k)=>Math.abs(value-middle[k+1]));
+                byId("state").value=String(1+gaps.indexOf(Math.max(...gaps)));
+            }
             if (plottedStability) byId("state").value=String(columns.indexOf("transverse_log_estimate"));
             if (native.method === "discrete" && columns.length === 2 && rows.length === input.steps + 1) {
                 byId("axis").add(new Option("Cobweb", "cobweb"));
@@ -612,7 +676,7 @@ form.addEventListener("submit", async e => {
     } catch (error) {
         if (active === session) {
             clearResult();
-            if (input.analysis==="switch-equilibrium") {
+            if (switchingAnalysis(input.analysis)) {
                 describeSwitch();
                 finish(switchProblem(error.message));
             } else finish(error.message);

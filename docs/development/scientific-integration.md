@@ -266,3 +266,59 @@ A successful CI workflow can include skipped cases.
   importer driver verifies the individual held-out observations and
   source digests as well as model counts. The acceptance run now needs
   to repeat these checks with one build.
+
+### 29 December 2026 · Integrated checks and a second pass through the workflows
+
+- [Combined run on 281eedf](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52546545302)
+  passed all 31 native tests and 2,292 Python tests with zero skips, exact
+  desktop session replay, 45 parity cases and the complete 153-model
+  application inventory. It retained 187 matching XPPAUT trajectories and
+  10 expected no-output cases. Both independent Wilson–Cowan studies and
+  the two period-doubling controls passed.
+- [Browser and documentation evidence](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52546545176)
+  on that revision includes 169 reproduced gallery notebooks, 23 subject
+  notebooks, 92 reference summaries, 13 desktop outcomes and both
+  languages in Chrome and Firefox. The parameter maps agreed with native
+  calculations in 140 cells. The [Windows instrumented event comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52546545405)
+  rejected the new input file hash. Reviewed the change and added two
+  independent requirements for the complete file and the exact historic
+  evaluator with only the new stop-condition query removed.
+- The [Linux 35-cell timings](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52546545302)
+  gave serial/two-worker median seconds of 0.033/0.226, 3.227/1.893 and
+  12.776/6.891 for 512, 524,288 and 2,097,152 steps respectively. All
+  1,260 observations agreed. Two-worker initialization took 0.152 s at
+  the median. Compare the [separate Windows measurements](https://github.com/CesarPerdomoDiaz/xpplab/blob/b55c17fed89893be6096a97f873ef23da2270f46/examples/studies/recoverable-grid/README.md)
+  before choosing worker counts.
+- Added the checked Range in API 34 with isolated numerical evidence per
+  row, preserving the original Newton sequence and columns. The
+  Morris–Lecar trace changes at about 0.2624534452 and 0.4568391781 stayed
+  unresolved on both visits. The nearby signs matched the analytical
+  Jacobian. A harvest model retained uncertain Newton candidates just
+  beyond the fold and recovered after three failed searches. A second
+  review found *eq_flags*, *stable*, *re1* and other legal names could
+  displace a column. Keep user names and qualify conflicting computed
+  labels. Include late cluster warnings even when signs are conclusive.
+- The [equilibrium search example](https://github.com/CesarPerdomoDiaz/xpplab/blob/b55c17fed89893be6096a97f873ef23da2270f46/examples/studies/equilibrium-search/README.md)
+  compares Newton outcomes with independent physical trajectories.
+  Across 64 off-axis starts the Newton solution was the physical sink 16
+  times, a different sink 20 times and a non-sink 28 times. All 243
+  physical dwell comparisons matched, including 17 invariant-axis cases
+  at each horizon. The six-study Windows reproduction passed on the
+  updated C engine. Automatic checks verify the archive hashes.
+- On Windows, each rejected source left one more input stream open.
+  After the parser cleanup, twelve failed loads held the handle count at
+  181 and allowed immediate file removal. The editor now checks a draft
+  separately before saving. A bad expression at line 4 preserved the
+  original bytes, live parameter and all 201 trajectory rows through
+  Check, Save, Save As and Undo. The focused run passed 526 Python tests
+  with 24 desktop examples deferred to the hosted display.
+- Retained C and the existing Rust stack evaluator as defaults. The
+  [opt-in Rust measurements](https://github.com/CesarPerdomoDiaz/xpplab/blob/b55c17fed89893be6096a97f873ef23da2270f46/rust/bench/checked.md) include all
+  106 eligible original sources and Goodwin. The 1,000-state advection
+  instruction and output storage fell from 80,032 to 16,008 bytes. The
+  loaded 64-state reaction–diffusion case was slower. Validate both the
+  paired timings and a same-binary control on a second platform.
+- With API 34 and the new native Rust library the offline import
+  qualification again checked 41,415 SBML observations, 27 jLEMS runs,
+  79 spikes and 160,016 Rust/C NeuroML entries. Repeat after final
+  integration. No hosting or release changes are part of these checks.

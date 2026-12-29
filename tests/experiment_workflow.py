@@ -49,7 +49,64 @@ def read_record(directory):
                 files_verified=count), record
 
 
+CONTINUATION_STUDIES = {
+    "sheared-floquet": ("sheared-floquet/study.py", "sheared.ode", 18),
+    "sheared-hopf": ("sheared-floquet/hopf.py", "sheared.ode", 45),
+    "floquet-cancellation": ("floquet-cancellation/audit.py", "pulses.ode", 27),
+}
+
+
+def check_continuation(name, directory, engine_hash):
+    program, source, expected = CONTINUATION_STUDIES[name]
+    script = STUDIES / program
+    path, = directory.rglob("record.json")
+    record = read(path)
+    if record["software"]["engine_sha256"] != engine_hash:
+        raise ValueError(f"{name} used a different C engine")
+    for key, file in (("script", script), ("model", script.with_name(source))):
+        if not record[key + "_sha256"] == digest(file) == digest(path.with_name(file.name)):
+            raise ValueError(f"{name} changed its {key}")
+    runs = [r for s in record["scans"] for r in [s, *s.get("extensions", [])]]
+    if len(runs) != expected or len({r["archive"] for r in runs}) != expected:
+        raise ValueError(f"{name} did not cover all {expected} runs")
+    for run in runs:
+        file = path.parent / run["archive"]
+        if file.resolve().parent != path.parent or digest(file) != run["sha256"]:
+            raise ValueError(f"{name} archive changed after its check")
+    result = dict(sha256=digest(path), archives=expected)
+    rows = [p for r in runs for p in r["rows"][1:]]
+    if name == "sheared-hopf":
+        simple = [s for s in runs if s["sense"]]
+        if len(simple) != 42 or not all(r["bracket"] is not None for r in simple):
+            raise ValueError("Missing spectral bracket on a simple analytic crossing")
+        result.update(bracketed=len(simple), missed=sum(r["status"] == "missed" for r in simple),
+                      measured=len(rows), max_mode_error=max(p["max_error"] for p in rows))
+    elif name == "floquet-cancellation":
+        wrong = [p for p in rows if p["description"] not in ("unknown", p["reference"])]
+        known = [p for p in rows if p["description"] != "unknown"]
+        if wrong or len(rows) != 81 or {p["description"] for p in known} != {"stable", "unstable"}:
+            raise ValueError("A sign disagreed with the analytic spectrum or all signs were withheld")
+        if any(not p["variation"] for p in known):
+            raise ValueError("Resolved a sign without both independent returns")
+        result.update(measured=len(rows), withheld=len(rows)-len(known), incorrect=len(wrong),
+                      raw_mismatches=sum(p["raw_mismatch"] for p in rows))
+    else:
+        for p in rows:
+            expected = {"attracting": "stable", "repelling": "unstable"}.get(p["diagnosis"])
+            if p["stability_description"] not in (expected, "unknown"):
+                raise ValueError("An independent shear control disputes a reported sign")
+        if not all(any(p["stability_description"] == sign for p in rows)
+                   for sign in ("stable", "unstable")):
+            raise ValueError("The shear controls did not resolve both signs")
+        result.update(measured=len(rows),
+                      withheld=sum(p["stability_description"] == "unknown" for p in rows),
+                      saved_orbits=sum(bool(p["orbit"]) for r in runs for p in r["rows"]))
+    return result
+
+
 def check_study(name, directory, log, engine_hash):
+    if name in CONTINUATION_STUDIES:
+        return check_continuation(name, directory, engine_hash)
     if name == "delay-coverage":
         path, = directory.rglob("record.json")
         record = read(path)
@@ -128,6 +185,7 @@ def main():
                   studies={})
     output.mkdir(parents=True, exist_ok=False)
     cases = {
+        **{name: [] for name in CONTINUATION_STUDIES},
         "delay-coverage": [],
         "equilibrium-search": ["--plot"],
         "ordered-sweep": ["--plot"],
@@ -143,7 +201,8 @@ def main():
     failures = []
     for name, options in cases.items():
         directory, log = output / name, output / f"{name}.log"
-        script = STUDIES / name / "study.py"
+        script = (STUDIES / CONTINUATION_STUDIES[name][0] if name in CONTINUATION_STUDIES
+                  else STUDIES / name / "study.py")
         entry = report["studies"][name] = dict(script_sha256=digest(script), passed=False)
         start = time.monotonic()
         try:

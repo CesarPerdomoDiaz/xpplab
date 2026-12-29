@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 import cmath
 from hashlib import sha256
 from itertools import permutations
@@ -111,7 +112,9 @@ def inspect(model, point, sense, ntst):
     evidence = spectrum(point.multipliers, sense, point.value)
     return dict(index=point.index, point=point.point, label=point.label, type=point.type,
                 crit=point.value, period=point.period, raw_stable=point.stable,
-                stability_description=point.stability_description, orbit=orbit, **evidence)
+                stability_description=point.stability_description,
+                floquet=asdict(point.floquet) if point.floquet is not None else None,
+                orbit=orbit, **evidence)
 
 
 def reopen(source, path, original, branch, sense, ntst):
@@ -121,6 +124,8 @@ def reopen(source, path, original, branch, sense, ntst):
         if len(restored) != len(original) + len(branch):
             raise AssertionError(f"Wrong row count after reloading {path.name}")
         for old, new in zip([*original, *branch], restored):
+            if old.floquet != new.floquet or old.stability_description != new.stability_description:
+                raise AssertionError(f"Changed Floquet evidence at {path.name} row {old.index}")
             for key in ("index", "branch", "point", "type", "label", "value", "period",
                         "parameters", "u0", "stable", "multipliers"):
                 np.testing.assert_equal(getattr(old, key), getattr(new, key),

@@ -4,19 +4,27 @@ from collections import Counter
 import pytest
 
 
-# Hosted run 52556514360 had four similar case counts and a 25 to 66
-# minute spread. The FHN reduction alone took 820 s on the same runner as
-# AUTO. Add a rough cost in ordinary test equivalents for slow modules.
-# These hints affect ordering and placement only. Unknown files still run.
+# Hosted run 52570030776 put 817 s of FHN, 766 s of known-force
+# identification and 339 s of isochrons on a single runner. Weights below
+# are approximate test equivalents, from measured slow calls and the new
+# multi-resolution DOP853 checks. Unknown modules always participate.
 EXTRA_WORK = {
-    "test_auto.py": 440,
-    "test_fhn_phase_lesson.py": 320,
-    "test_learn.py": 260,
-    "test_galloping_study.py": 100,
-    "test_isochrons.py": 80,
-    "test_ordered_sweep.py": 42,
+    "test_learn.py": 470,
+    "test_auto.py": 410,
+    "test_fhn_phase_lesson.py": 400,
+    "test_known_force.py": 370,
+    "test_galloping_study.py": 175,
+    "test_isochrons.py": 165,
+    "test_sheared_floquet_study.py": 145,
+    "test_floquet_cancellation_study.py": 110,
+    "test_floquet_evidence.py": 85,
+    "test_ordered_sweep.py": 75,
+    "test_basin_equilibrium_evidence.py": 60,
+    "test_phase_model.py": 60,
+    "test_auto_resume.py": 50,
+    "test_figure.py": 45,
     "test_equilibrium_search.py": 35,
-    "test_asymptotic_phase.py": 24,
+    "test_asymptotic_phase.py": 30,
 }
 
 

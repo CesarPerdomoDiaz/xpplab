@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 from hashlib import sha256
 from itertools import permutations
 import json
@@ -79,9 +80,12 @@ def compare(point):
                gain=point.value, raw_stable=point.stable, description=point.stability_description,
                flags=f.flags, issues=f.issues, phase_error=f.phase_error, band=f.band,
                radius=f.radius, gap=f.gap, outside=f.outside, expected=target.tolist(),
+               variation=asdict(f.variation) if f.variation is not None else None,
                reference=status, raw_mismatch=("stable" if point.stable else "unstable") != status)
     if len(mu) == 4 and np.isnan(mu).all():
         return dict(row, measured=None, raw_mismatch=None)
+    if row["description"] not in (status, "unknown"):
+        raise AssertionError(f"Incorrect resolved sign at row {point.index}, {status=}")
     return dict(row, **errors(mu, par))
 
 

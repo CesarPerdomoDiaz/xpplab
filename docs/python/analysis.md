@@ -827,6 +827,52 @@ assert study.horizon_changed.sum() == 8
 study.plot().figure.savefig("basins.png", bbox_inches="tight")
 ```
 
+From engine API 33 onward, every returned Newton candidate carries an independent
+[fixed-point check](#check-a-fixed-point). For a sink, both spectra
+must have real parts below `-stability_tol`. A separate checked point must stay within
+one percent of each classification radius of the original state. A
+near-neutral or ill-conditioned candidate remains unresolved. Repeated
+eigenvalues can leave the spectral type uncertain while the stability
+counts still establish attraction.
+
+For a second control, use two independent cubic equations. Each has
+stable roots at $-1$ and $1$ and an unstable root at zero. Of the nine
+planar equilibria, four are sinks, four are saddles and the origin is a
+source. Each off-axis initial condition selects the quadrant's sink.
+Neither invariant axis leads to any of these four sinks.
+
+```python
+from xpplab.basins import run_basins
+
+axis = [-1.25, -.25, 0., .25, 1.25]
+quadrants = run_basins(
+    "x'=x-x^3\ny'=1.5*(y-y^3)\n@ total=8,dt=.0625,nout=2\ndone\n",
+    {"y": axis, "x": axis}, radii=[.03, .03], dwell=1, starts=64, seed=17)
+assert quadrants.counts["consistent"] == 16
+assert quadrants.counts["unresolved"] == 9
+targets = [r for r in quadrants.record["search"] if r["status"] == "sink"]
+assert len(targets) == 4
+for target in targets:
+    check = target["evidence"]
+    assert check["stable_count"] == 2 and check["margin"] > check["neutral_band"]
+    print(target["state"], check["point"], check["issues"])
+print(quadrants.equilibrium_evidence)
+```
+
+The JSON uses the horizontal and vertical axis order for `state` and
+`evidence.point`, here Y then X. The original Newton spectrum is in
+`evidence.raw_eigenvalues`. The independent spectrum is in
+`evidence.eigenvalues`. The target's own `eigenvalues` entry keeps
+the linearization at the original state.
+
+`equilibrium_evidence` reports native stability counts for the search
+and for the target checks across all completed stages. In this example
+there are 64 search attempts and 12 stage checks. `unavailable` includes
+failed searches with no root, older engines and archives that predate
+these checks. When a study resumes, earlier stages retain their original
+evidence. Replay makes new measurements. Comparisons check each piece of
+evidence where both studies have it and report the two coverage summaries.
+
 The first stage integrates at the model's RK4 step and duration.
 The second halves the step and doubles `nout`, preserving the physical
 interval between stored samples. The third uses this finer step and a

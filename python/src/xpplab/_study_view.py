@@ -53,12 +53,16 @@ def _basin_snapshot(study):
     recipe, stages = record["recipe"], record["stages"]
     sinks = [row for row in record["search"] if row["status"] == "sink"]
     evidence = study.dwell_evidence
+    roots = study.equilibrium_evidence
     header = ("XPPLAB-BASIN/1", study.fingerprint, study.stop,
               str(len(x["values"])), str(len(y["values"])), _label(x["name"]), _label(y["name"]),
               str(len(stages)), str(len(sinks)), format(recipe["dwell"], ".17g"))
     summary = (f"Radii {recipe['radii'][0]:.9g}, {recipe['radii'][1]:.9g}. "
                f"Sampled windows checked: {evidence['checked']}. "
-               f"Legacy windows without bounds: {evidence['unavailable']}.")
+               f"Legacy windows without bounds: {evidence['unavailable']}. "
+               f"Newton stability checks resolved {roots['search']['resolved']}, "
+               f"unresolved {roots['search']['unresolved']}, unavailable {roots['search']['unavailable']}. "
+               f"Stage target checks unavailable {roots['stages']['unavailable']}.")
     rows = ["\t".join(header), summary]
     for sink in sinks:
         values = [*sink["state"], max(pair[0] for pair in sink["eigenvalues"])]

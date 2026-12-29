@@ -153,7 +153,7 @@ def _summary(path, record):
         unit, done = "stage", len(record["stages"])
         total = 0 if stop == "no_targets" else len(_basin.STAGES)
         extra.update(newton_starts=len(record["search"]), cells_per_stage=s.status.size,
-                     dwell_evidence=s.dwell_evidence)
+                     equilibrium_evidence=s.equilibrium_evidence, dwell_evidence=s.dwell_evidence)
     elif kind == _calibration.FORMAT:
         counts = _calibration.validate(record)
         recipe, result = record["recipe"], record["result"]

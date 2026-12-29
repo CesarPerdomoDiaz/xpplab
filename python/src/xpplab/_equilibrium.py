@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ctypes
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import math
 
 
@@ -112,3 +112,18 @@ def evidence(engine, x, re, im):
         data[11] if math.isfinite(data[11]) else None, int(data[12]),
         *(d if math.isfinite(d) else None for d in data[13:17]),
         data[17], tuple(data[18:]), values)
+
+
+def evidence_record(eq, order=None):
+    """JSON view of the engine check. A basin uses axis order for the checked point."""
+    check = eq.evidence
+    if check is None:
+        return None
+    data = asdict(check)
+    data["issues"] = list(check.issues)
+    point = dict(zip(eq.values, check.point))
+    data["point"] = [point[key] for key in (eq.values if order is None else order)]
+    data["raw_eigenvalues"] = [[float(z.real), float(z.imag)] for z in eq.eigenvalues]
+    if check.eigenvalues is not None:
+        data["eigenvalues"] = [[z.real, z.imag] for z in check.eigenvalues]
+    return data

@@ -1,5 +1,6 @@
 // Exercise the downloadable comparisons in the generated Learn by example pages.
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -8,6 +9,57 @@ const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
 const subjects = ["neuroscience", "ecology", "genes", "chemistry", "mechanics",
     "control", "phase", "kite", "pendulum-builder"];
+
+// Static hosts can serve the models as text and the notebooks as JSON.
+// A learner pressing Enter should keep the lesson open in both cases.
+async function checkLessonDownloads(page) {
+    await page.route(/\.(ode|ipynb)$/, async route => {
+        const response = await route.fetch();
+        const contentType = route.request().url().endsWith(".ode") ? "text/plain" : "application/json";
+        await route.fulfill({ response, contentType });
+    });
+    const article = page.getByRole("article");
+    async function download(filename) {
+        const url = page.url();
+        // The separate video library card for the budworm has its own links.
+        const link = article.locator('a[download="' + filename + '"]:not(.xl-companion a)');
+        const name = await link.innerText();
+        assert.equal(await article.getByRole("link", { name, exact: true }).count(), 1, name);
+        assert.equal(path.basename(await link.getAttribute("href")), filename);
+        const [file] = await Promise.all([page.waitForEvent("download"), link.press("Enter")]);
+        assert.equal(file.suggestedFilename(), filename);
+        assert.equal(page.url(), url);
+        return (await fs.readFile(await file.path(), "utf8")).replace(/\r\n/g, "\n").trim();
+    }
+    await page.goto(new URL("learn/ecology/", site).href, { waitUntil: "domcontentloaded" });
+    const budworm = await download("budworm.ode");
+    const budwormNotebook = await download("budworm.ipynb");
+
+    await page.goto(new URL("learn/es/practicas/", site).href, { waitUntil: "domcontentloaded" });
+    const index = page.url();
+    const cobweb = JSON.parse(await download("05_map_cobweb.ipynb"));
+    assert.ok(cobweb.cells.some(c => c.cell_type === "code" && c.source.join("").includes("logistic_map.ode")));
+    for (const [label, models] of [["Ecología", ["fish", "lv", "rm", "comp", "budworm"]],
+        ["Neurociencia", ["leak", "theta", "fhn"]]]) {
+        await article.getByRole("link", { name: label, exact: true }).press("Enter");
+        await article.getByRole("heading", { name: new RegExp(label), level: 1 }).waitFor();
+        const examples = await article.locator("pre code").allTextContents();
+        for (const model of models) {
+            const source = await download(model + ".ode");
+            assert.match(source, /^\s*done\s*$/im);
+            const raw = await download(model + ".ipynb");
+            if (model === "budworm") {
+                assert.equal(source, budworm);
+                assert.equal(raw, budwormNotebook);
+            } else {
+                assert.ok(examples.some(code => code.trim() === source), model);
+            }
+            const notebook = JSON.parse(raw);
+            assert.ok(notebook.cells.some(c => c.cell_type === "code" && c.source.join("").includes(source)), model);
+        }
+        await page.goto(index, { waitUntil: "domcontentloaded" });
+    }
+}
 
 for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" }], ["Firefox", firefox, {}]]) {
     const browser = await engine.launch(options);
@@ -51,7 +103,8 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             }
         }
         assert.equal(models.size, 23);
-        console.log(name + " passed all " + models.size + " teaching comparisons.");
+        await checkLessonDownloads(page);
+        console.log(name + " passed all " + models.size + " teaching comparisons and 19 EN/ES lesson downloads.");
     } finally {
         await browser.close();
     }

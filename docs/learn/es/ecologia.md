@@ -22,7 +22,8 @@ Estudiaremos cuatro casos.
 
 Guarda cada modelo con el nombre que figura en la primera línea, en la misma
 carpeta desde la que ejecutarás Python. Ejecuta los fragmentos de código
-en orden dentro de una misma sesión.
+en orden dentro de una misma sesión. Cada cuaderno incluye el modelo
+y las instrucciones en inglés.
 
 ## Cómo se modelan las poblaciones
 
@@ -68,7 +69,8 @@ lentamente alcanza un valor crítico.
 
 ## Ejemplo 1. Una población sometida a capturas
 
-[Descarga el modelo fish.ode](../worked/fish/fish.ode) · [Cuaderno del ejemplo](../worked/fish/fish.ipynb)
+[Descarga el modelo fish.ode](../worked/fish/fish.ode){ download="fish.ode" } ·
+[Cuaderno de la pesquería](../worked/fish/fish.ipynb){ download="fish.ipynb" }
 
 Una población crece de forma logística con capacidad de carga 1.
 Cada unidad de tiempo se extrae una cantidad fija $h$, como en una
@@ -142,7 +144,7 @@ del pliegue desaparece el equilibrio.
 ### Dos umbrales en una plaga forestal
 
 Abre **Spruce budworm outbreaks** en la ventana **Models** de la aplicación
-de escritorio o descarga [budworm.ode](../../gallery/models/budworm.ode).
+de escritorio o descarga [budworm.ode](../../gallery/models/budworm.ode){ download="budworm.ode" }.
 Fija $k=10$ y $r=0.5$. Simula primero con $u(0)=1.99$ y luego con
 $u(0)=2.01$. ¿Por qué dos densidades iniciales tan próximas dan lugar
 a poblaciones finales tan distintas?
@@ -171,7 +173,7 @@ no basta para eliminarla. El umbral de retorno está cerca de $r=0.383971$.
 
 Comprueba las coordenadas de ambos pliegues resolviendo $g=g'=0$.
 La curva resultante es $k=2u^3/(u^2-1)$ y $r=2u^3/(1+u^2)^2$ para $u>1$.
-Repite las dos simulaciones en el [cuaderno de la figura](../../gallery/notebooks/budworm.ipynb)
+Repite las dos simulaciones en el [cuaderno de la plaga forestal](../../gallery/notebooks/budworm.ipynb){ download="budworm.ipynb" }
 y acerca las condiciones iniciales al umbral.
 
 [Localiza ambos pliegues en el navegador](bifurcaciones.md?lesson=budworm).
@@ -186,7 +188,8 @@ y tiempos de crecimiento debes usar el modelo original.
 
 ## Ejemplo 2. El centro de Lotka-Volterra
 
-[Descarga el modelo lv.ode](../worked/lv/lv.ode) · [Cuaderno del ejemplo](../worked/lv/lv.ipynb)
+[Descarga el modelo lv.ode](../worked/lv/lv.ode){ download="lv.ode" } ·
+[Cuaderno de Lotka–Volterra](../worked/lv/lv.ipynb){ download="lv.ipynb" }
 
 Las presas $x$ crecen por sí solas. Los depredadores $y$ necesitan comer
 presas para crecer [MB, cap. 3].
@@ -262,7 +265,8 @@ hamiltoniana [MA, recuadro 8.2, p. 191].
 
 ## Ejemplo 3. La paradoja del enriquecimiento
 
-[Descarga el modelo rm.ode](../worked/rm/rm.ode) · [Cuaderno del ejemplo](../worked/rm/rm.ipynb)
+[Descarga el modelo rm.ode](../worked/rm/rm.ode){ download="rm.ode" } ·
+[Cuaderno de Rosenzweig–MacArthur](../worked/rm/rm.ipynb){ download="rm.ipynb" }
 
 En el modelo de Rosenzweig–MacArthur la presa crece de forma logística
 y la respuesta funcional del depredador se satura.
@@ -356,7 +360,8 @@ tan bajas que una población real se extinga.
 
 ## Ejemplo 4. Dos especies en competencia
 
-[Descarga el modelo comp.ode](../worked/comp/comp.ode) · [Cuaderno del ejemplo](../worked/comp/comp.ipynb)
+[Descarga el modelo comp.ode](../worked/comp/comp.ode){ download="comp.ode" } ·
+[Cuaderno de competencia](../worked/comp/comp.ipynb){ download="comp.ipynb" }
 
 Dos especies compiten por un recurso. Cada población limita su propio
 crecimiento y también el de la otra mediante los coeficientes $a$ y $b$.

@@ -15,6 +15,10 @@ Para variar dos entradas a la vez,
 
 ## Compara trayectorias
 
+En la [práctica de crecimiento logístico](primer-modelo.md), compara los
+valores del CSV en $t=0$, $1$ y $2$ con la tabla de la solución exacta.
+Elige otro modelo en la [lista de prácticas](practicas.md).
+
 La primera gráfica muestra la evolución temporal. Elige **Ninguna** en la
 segunda serie para ver una sola curva. Si hay dos o más variables de salida,
 puedes elegir los ejes del retrato de fases. Los selectores cambian la vista
@@ -23,8 +27,9 @@ sin volver a integrar. **Exportar CSV** guarda todas las columnas.
 Prueba el [atractor de Lorenz](lorenz.md). Fija el tiempo final en 40 y el
 paso en 0.01. Elige **X** en horizontal y **Z** en vertical. Cambia el eje
 vertical a **Y** para observar la misma trayectoria desde otra dirección.
-En la [práctica de ecología](ecologia.md) puedes comparar tres poblaciones
-iniciales muy próximas y ver cuáles evolucionan hacia el mismo equilibrio.
+En la [práctica de ecología](ecologia.md#dos-umbrales-en-una-plaga-forestal),
+compara tres densidades iniciales cercanas a un equilibrio inestable.
+¿Cuál permanece allí? ¿Hacia qué equilibrio evoluciona cada una de las otras dos?
 
 Cada ejecución admite hasta 8000 intervalos de salida y ocho segundos de
 cálculo. CVODE elige sus propios pasos internos. Para resolver una oscilación

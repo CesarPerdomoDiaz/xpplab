@@ -180,7 +180,8 @@ the fold), and then nothing.
 ### Two thresholds for a spruce budworm outbreak
 
 Open **Spruce budworm outbreaks** in the desktop Models window or download
-[budworm.ode](../gallery/models/budworm.ode). Keep $k=10$ and $r=0.5$ fixed.
+[budworm.ode](../gallery/models/budworm.ode){ download="budworm.ode" }.
+Keep $k=10$ and $r=0.5$ fixed.
 Run once with $u(0)=1.99$ and once with $u(0)=2.01$. The two trajectories
 start barely apart. Why do they approach different densities?
 
@@ -208,8 +209,8 @@ in place. The return threshold lies near $r=0.383971$.
 
 Check the two coordinates of each fold by solving $g=g'=0$. The resulting
 curve is $k=2u^3/(u^2-1)$ and $r=2u^3/(1+u^2)^2$ for $u>1$.
-The [figure notebook](../gallery/notebooks/budworm.ipynb) reproduces the
-two runs so you can move the initial conditions closer to the threshold.
+The [budworm notebook](../gallery/notebooks/budworm.ipynb){ download="budworm.ipynb" }
+reproduces the two runs so you can move the initial conditions closer to the threshold.
 
 [Find both folds in your browser](../lab/continuation.md?lesson=budworm).
 Choose **Continue equilibria** and inspect the two **LP** points.

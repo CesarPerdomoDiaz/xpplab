@@ -1,6 +1,8 @@
 # Aprende con ejemplos
 
-Puedes empezar en el navegador. Para usar AUTO en el escritorio, sigue la
+Empieza en el [laboratorio de simulación](laboratorio.md) o sigue una rama
+de equilibrios en el [laboratorio de bifurcaciones](bifurcaciones.md).
+Para usar AUTO en el escritorio, sigue la
 [guía de instalación](instalacion.md) y comprueba el resultado de una
 [simulación en el escritorio y en Python](escritorio-python.md).
 
@@ -19,6 +21,10 @@ modelos del canal. Empieza por el [atractor de Lorenz](lorenz.md).
 | [Epidemiología](epidemias.md) | SIR con renovación demográfica | ¿Dónde intercambian su estabilidad los equilibrios? |
 
 ## Cómo trabajar con los ejemplos
+
+Descarga el [cuaderno del mapa logístico](../../gallery/notebooks/05_map_cobweb.ipynb){ download="05_map_cobweb.ipynb" }
+para reproducir el diagrama de telaraña en Python. El cuaderno incluye
+el modelo y las instrucciones en inglés.
 
 Guarda cada modelo con el nombre de la primera línea de su bloque de código.
 Ejecuta los fragmentos de Python de una práctica en el orden indicado, en

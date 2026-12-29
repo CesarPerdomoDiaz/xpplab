@@ -20,6 +20,7 @@ En el navegador la población inicial vale 1. Lee la curva en $t=2$,
 cambia `rate` a `1.25` y la población inicial a `0.75`. Pulsa
 **Simular** y compara el último valor con la tabla de abajo.
 Usa un punto como separador decimal en la aplicación y en el código.
+El cuaderno incluye el modelo y las instrucciones en inglés.
 
 ## Escribe la ecuación
 

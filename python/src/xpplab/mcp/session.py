@@ -1646,8 +1646,12 @@ class Session:
                      second_parameter: str | None = None,
                      values: dict | None = None, parameter_set: str | None = None,
                      settings: dict | None = None, reset: bool = False, backend="c",
-                     options: dict | None = None) -> dict:
+                     options: dict | None = None, row: int | None = None) -> dict:
         """Follow steady states, a fresh cycle or a labelled branch with AUTO."""
+        if row is not None and action != "refine-hopf":
+            raise ToolError("row applies only to action='refine-hopf'")
+        if action == "refine-hopf" and backend != "c":
+            raise ToolError("refine-hopf needs the C engine and a current AUTO diagram")
         direct = action == "cycle"
         if direct and (backend != "c" or from_label is not None or second_parameter):
             raise ToolError("action='cycle' needs a C model and a single parameter without from_label")
@@ -1696,6 +1700,31 @@ class Session:
                 result["notes"] = notes
             return result
         auto = m.auto
+        if action == "refine-hopf":
+            if (isinstance(row, bool) or not isinstance(row, int) or row < 1
+                    or from_label is not None or reset or parameter is not None
+                    or second_parameter is not None or values is not None or parameter_set is not None
+                    or settings is not None):
+                raise ToolError("refine-hopf needs only the one-based ending row of a current bracket")
+            diagram = auto.diagram
+            if row > len(diagram) or diagram[row - 1].hopf_bracket is None:
+                raise ToolError("no crossing interval ends at that row of the current diagram")
+            point = diagram[row - 1]
+            fixed = dict(point.fixed_parameters or {})
+            lines = [f"point = m.auto.diagram[{row - 1}]"]
+            if fixed:
+                lines.append(f"m.set({_kwargs(fixed)})")
+            with self._using(entry, fixed, None):
+                try:
+                    result = auto.refine_hopf(point)
+                except E.EngineError as err:
+                    raise ToolError(f"{super(E.EngineError, err).__str__()}. "
+                                    "Inspect the other modes. Check smaller ds and dsmax, "
+                                    "and tighten epsu, epsl and epss before comparing again.") from None
+            return dict(model=entry.name, source_row=row, **asdict(result),
+                        notes=[*(notes or []), "Local linear crossing only. Check nonlinear "
+                               "criticality separately. No AUTO label or new row was created."],
+                        python=self._chain(entry, *lines, "crossing = m.auto.refine_hopf(point)"))
         if action == "double-zero":
             if (isinstance(from_label, bool) or not isinstance(from_label, int)
                     or from_label <= 0 or reset or parameter or second_parameter
@@ -3306,6 +3335,19 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         elif pts[1].value < first and vals.max() <= first and first < used["PARMAX"]:
             advice.append(f"the branch went towards smaller {par} from {_r(first)}; "
                           f"run again with a positive ds to cover {par} > {_r(first)}")
+    windows = d.hopf_brackets()
+    if windows:
+        unlabelled = [b for b in windows if b.label is None]
+        report["hopf_brackets"] = {
+            "count": len(windows), "without_label": len(unlabelled),
+            "intervals": [dict(asdict(b), row=b.last + 1) for b in windows[:32]],
+            "note": "First 32 measured sign changes of oscillatory pairs. First and last are "
+                    "zero-based indices. Use row (one-based auto_row) to check a candidate. "
+                    "Phases can be folded. A bracket alone does not establish a Hopf bifurcation."}
+        candidate = (unlabelled or windows)[0]
+        advice.append(f"continuation(model, row={candidate.last + 1}, action='refine-hopf') "
+                      "checks the equilibrium, rate slope and remaining spectrum separately "
+                      "from the AUTO labels.")
     hb = [g for g in groups if g["type"] == "HB"]
     if hb:
         advice.append(f"continuation(model, from_label={hb[0]['label']}, "

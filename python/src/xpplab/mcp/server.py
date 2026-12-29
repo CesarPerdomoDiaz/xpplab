@@ -556,6 +556,8 @@ def create_server(session: Optional[Session] = None):
                 "Instead, continue from this labelled point of the diagram "
                 "(labels come from earlier continuation results)."))] = None,
             action: Annotated[Optional[str], Field(description=(
+                "Use 'refine-hopf' with row alone to inspect a measured crossing of an "
+                "oscillatory pair, including intervals without an HB label. "
                 "Use 'cycle' without a label to integrate a fresh nearly closed period. "
                 "From HB: 'periodic' "
                 "(limit cycles), 'two-parameter', 'extend', 'new'. From LP: "
@@ -585,12 +587,16 @@ def create_server(session: Optional[Session] = None):
                 "Solver controls for action=cycle only. Use t0=0, trans=0, poimap=off, "
                 "total equal to one period, dt equal to the period divided by the "
                 "number of integration steps and nout=1. Use values for the initial state."))] = None,
+            row: Annotated[Optional[int], Field(description=(
+                "Ending row from hopf_brackets.intervals, one-based like auto_row in the CSV. "
+                "Only for action='refine-hopf' on the current C diagram."))] = None,
     ) -> str:
         """AUTO continuation. With parameter: a branch of steady states. With
         action=cycle: integrate one period from current values, check the
         guess and continue corrected cycles. Returns seed_csv and cycle_seed.
-        With
-        from_label: periodic orbits from a Hopf point, two-parameter curves
+        With action=refine-hopf and row, check a candidate linear crossing
+        and its slope without adding an AUTO label. With from_label, follow
+        periodic orbits from a Hopf point, two-parameter curves
         of folds or Hopf points, branch switching, period doubling. Returns
         the special points (HB Hopf, LP fold, BP branch point, PD period
         doubling, TR torus) with their labels, parameter values, stability
@@ -605,7 +611,7 @@ def create_server(session: Optional[Session] = None):
                     from_label=from_label, action=action,
                     second_parameter=second_parameter, values=values,
                     parameter_set=parameter_set, settings=settings, reset=reset, backend=backend,
-                    options=options)
+                    options=options, row=row)
 
     # -- analysis ------------------------------------------------------------------
 

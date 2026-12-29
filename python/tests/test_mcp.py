@@ -547,6 +547,62 @@ def test_backward_sweep_replay_counts_physically_rising_crossings(session, tmp_p
 
 # -- AUTO -------------------------------------------------------------------------
 
+def test_check_missed_hopf_with_full_history_and_no_new_rows(session):
+    from dataclasses import asdict
+
+    source = str(ROOT / "examples/studies/sheared-floquet/sheared.ode")
+    controls = dict(epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12,
+                    ds=.013, dsmax=.013, iads=0, nmax=17, npr=6)
+    r = session.continuation(source, parameter="a", values={"sense": -.03}, settings=controls)
+    intervals = r["hopf_brackets"]
+    assert intervals["count"] == intervals["without_label"] == 1
+    b, = intervals["intervals"]
+    assert b["row"] == b["last"] + 1 and not b["label"]
+    assert any("refine-hopf" in hint and f"row={b['row']}" in hint for hint in r["next"])
+    csv_rows = list(csv.DictReader(Path(r["csv"]).read_text().splitlines()))
+    assert float(csv_rows[b["last"]]["auto_row"]) == b["row"]
+    for kw in (dict(row=True), dict(row=0), dict(row=b["row"]-1), dict(row=b["row"], reset=True),
+               dict(row=b["row"], from_label=2), dict(row=1000), dict(row=b["row"], values={"a": 0})):
+        with pytest.raises(ToolError, match="row"):
+            session.continuation(source, action="refine-hopf", **kw)
+    with pytest.raises(ToolError, match="row"):
+        session.continuation(source, parameter="a", row=b["row"])
+    with pytest.raises(ToolError, match="C engine"):
+        session.continuation(source, action="refine-hopf", row=b["row"], backend="rust")
+    # Change the companion pair, then return to the earlier unlabelled row.
+    second = session.continuation(source, parameter="a", values={"sense": 0}, settings=controls)
+    later, = second["hopf_brackets"]["intervals"]
+    assert later["row"] > r["branch"]["points"]
+    with pytest.raises(ToolError, match="another mode"):
+        session.continuation(source, action="refine-hopf", row=later["row"])
+    h = session.continuation(source, action="refine-hopf", row=b["row"])
+    assert abs(h["value"]) < 1e-10 and h["unstable_others"] == 2
+    assert h["source_row"] == b["row"] and h["bracket"]["label"] is None
+    json.dumps(h, allow_nan=False)
+    ns = {}
+    exec(h["python"], ns)
+    try:
+        assert len(ns["m"].auto.diagram) == 2*controls["nmax"]
+        assert asdict(ns["crossing"]) == {k: h[k] for k in asdict(ns["crossing"])}
+    finally:
+        ns["m"].close()
+
+
+def test_refine_hopf_restores_fixed_parameter_from_selected_run(session):
+    source = "par a=-.1,b=1,c=2,d=3,e=4,f=5,g=6,h=7,bias=.02\nx'=(a-bias)*x-y\ny'=x+(a-bias)*y\ndone\n"
+    r = session.continuation(source, parameter="a", values={"bias": .008},
+                             settings=dict(ds=.013, dsmax=.013, nmax=17, parmin=-.3, parmax=.3,
+                                           epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12))
+    h = session.continuation(source, action="refine-hopf", row=r["hopf_brackets"]["intervals"][0]["row"])
+    assert h["value"] == pytest.approx(.008, abs=1e-10)
+    ns = {}
+    exec(h["python"], ns)
+    try:
+        assert ns["crossing"].value == h["value"]
+    finally:
+        ns["m"].close()
+
+
 def test_continuation_from_a_measured_cycle_and_mesh_refinement(session):
     import math
     from dataclasses import asdict
@@ -1283,6 +1339,17 @@ def test_stdio_round_trip(tmp_path):
                 out = json.loads(_text(r))
                 assert [p["type"] for p in out["special_points"]] == ["HB", "HB"]
                 assert Path(out["csv"]).parent == tmp_path / "out"
+                oscillator = "par a=-.1\nx'=a*x-y\ny'=x+a*y\ndone\n"
+                steady = await client.call_tool("continuation", {
+                    "model": oscillator, "parameter": "a",
+                    "settings": {"ds": .013, "dsmax": .013, "nmax": 17, "parmin": -.3, "parmax": .3,
+                                 "epsl": 1e-9, "epsu": 1e-9, "epss": 1e-9, "itmx": 20, "itnw": 12}})
+                candidate, = json.loads(_text(steady))["hopf_brackets"]["intervals"]
+                measured = await client.call_tool("continuation", {
+                    "model": oscillator, "action": "refine-hopf", "row": candidate["row"]})
+                crossing = json.loads(_text(measured))
+                assert abs(crossing["value"]) < 1e-10 and abs(crossing["slope"] - 1) < 1e-9
+                assert crossing["companion_gap"] is None and "refine_hopf" in crossing["python"]
                 first = await client.call_tool("sweep_grid", {
                     "model": "lecar.ode", "parameter": "iapp", "start": .2, "stop": 0.,
                     "parameter2": "V", "start2": -.2, "stop2": -.1, "variable": "cur",

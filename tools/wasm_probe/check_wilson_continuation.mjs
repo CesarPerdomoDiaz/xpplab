@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { inspectCrossing } from "./check_crossing.mjs";
 
 export async function checkWilsonContinuation({ browser, name, url, output, viewport, axe, parseCsv, near }) {
     const prefix = path.join(output, name + "-wilson-");
@@ -52,6 +53,10 @@ export async function checkWilsonContinuation({ browser, name, url, output, view
         near(hb.min_V, .25, 1e-9);
         near(hb.period, 8 * Math.PI / Math.sqrt(11), 1e-8);
         assert.equal(hb.stability, "marginal");
+        const settings = JSON.parse(await download("settings", "steady-settings.json"));
+        assert.ok(settings.apiVersion >= 37 && settings.crossing.estimate);
+        await inspectCrossing(panel, steady, settings.crossing, es, near);
+        assert.deepEqual(parseCsv(await download("diagram", "inspected.csv")), steady);
         await panel.locator("#auto-special").selectOption(String(steady.indexOf(hb)));
         assert.match(await panel.locator("[data-detail]").textContent(), es ? /periodo lineal/ : /linear period/);
 
@@ -76,14 +81,18 @@ export async function checkWilsonContinuation({ browser, name, url, output, view
         const source = await download("model", "wilson_cowan.ode");
         const python = await download("python", "replay.py");
         assert.match(python, /m\.set\(drive=-0\.08\)/);
-        assert.equal(await panel.locator("[data-desktop]").textContent(), [
+        assert.match(python, /m\.auto\.refine_hopf\(steady\.hopf_brackets\(\)\[0\]\)/);
+        const desktop = await panel.locator("[data-desktop]").textContent();
+        if (!es) await fs.writeFile(prefix + "desktop.txt", desktop + "\n");
+        assert.equal(desktop, [
             "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=60 ncol=7 iad=0 npr=500 " +
                 "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
-            "set drive=-0.08", "auto steady drive", "auto from " + hb.label + " periodic", "auto orbit " + end.label,
+            "set drive=-0.08", "auto steady drive", "auto crossing 16", "auto from " + hb.label + " periodic", "auto orbit " + end.label,
         ].join("\n"));
         const raw = await download("analysis", "analysis.json");
         const analysis = JSON.parse(raw);
         assert.equal(analysis.source, source);
+        assert.deepEqual(analysis.crossing, settings.crossing);
         assert.equal(analysis.parameters.drive, -.08);
         assert.equal(analysis.selected.parameter, end.drive);
         assert.equal(analysis.selected.stable, 1);
@@ -111,6 +120,22 @@ export async function checkWilsonContinuation({ browser, name, url, output, view
             path: prefix + (es ? "es" : "en") + ".png",
             style: ".md-header, .md-tabs, .md-top { visibility: hidden !important; }",
         });
+        // A periodic-only view must allow a keyboard jump back to both
+        // original equilibrium rows. No continuation or fabricated row.
+        await panel.locator("[data-branch]").selectOption(String(end.branch));
+        await inspectCrossing(panel, diagram, analysis.crossing, es, near);
+        assert.deepEqual(parseCsv(await download("diagram", "reopened.csv")), diagram);
+        await panel.locator("[data-crossing]").screenshot({
+            path: prefix + (es ? "es" : "en") + "-crossing.png",
+            style: ".md-header, .md-tabs, .md-top { visibility: hidden !important; }",
+        });
+        await panel.locator("[data-numerics] summary").press("Enter");
+        await panel.locator('[name="limit"]').fill("8");
+        await run('button[type="submit"]');
+        const short = JSON.parse(await download("settings", "short.json"));
+        assert.equal(short.terminations[0].points, 8);
+        assert.equal(short.crossing, null);
+        await inspectCrossing(panel, [], short.crossing, es, near);
         assert.deepEqual(errors, []);
         await page.close();
     }

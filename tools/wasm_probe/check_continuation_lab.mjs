@@ -5,6 +5,7 @@ import {
     checkAnalyticRadius, checkCoarseTorus, checkFloquetRows, checkOrbitFocus, inspectCycle, inspectLecar,
 } from "./check_floquet.mjs";
 import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
+import { checkSheared } from "./check_crossing.mjs";
 import { checkCycleSeed } from "./check_cycle_seed.mjs";
 import { checkWilsonContinuation } from "./check_wilson_continuation.mjs";
 import fs from "node:fs/promises";
@@ -40,10 +41,13 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        if (scope !== "wilson") await checkCycleSeed({ browser, name, url, output, viewport, axe, parseCsv, near });
+        const checks = { browser, name, url, output, viewport, axe, parseCsv, near };
+        if (scope !== "wilson" && scope !== "crossing") await checkCycleSeed(checks);
         if (scope === "cycle") continue;
-        await checkWilsonContinuation({ browser, name, url, output, viewport, axe, parseCsv, near });
+        await checkWilsonContinuation(checks);
         if (scope === "wilson") continue;
+        await checkSheared(checks);
+        if (scope === "crossing") continue;
         const page = await browser.newPage({ viewport, acceptDownloads: true });
         page.setDefaultTimeout(45000);
         const errors = [];
@@ -146,7 +150,12 @@ for (const [name, engine, options, viewport] of [
                 await panel.getByLabel("Visible branch").selectOption("");
                 const hbAnalysis = await download("analysis");
                 await panel.getByLabel("Reopen saved analysis").setInputFiles({ name: "hopf.json", mimeType: "application/json", buffer: Buffer.from(hbAnalysis) });
-                await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+                try {
+                    await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+                } catch (error) {
+                    console.error(name, "Hopf analysis replay", await status.textContent(), errors);
+                    throw error;
+                }
             }
             const first = cycles[0];
             assert.equal(first.stability, "unknown");
@@ -445,6 +454,6 @@ for (const [name, engine, options, viewport] of [
             page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar, torus,
         });
         assert.deepEqual(errors, []);
-        console.log(name + " passed seven fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
+        console.log(name + " passed eight fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }
 }

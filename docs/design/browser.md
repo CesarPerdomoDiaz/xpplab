@@ -492,7 +492,7 @@ Three checks govern the interface.
   stability keys stay independent of the language.
 
 The experimental bifurcation laboratory runs
-one-parameter continuation for seven embedded smooth autonomous ODEs. Its
+one-parameter continuation for eight embedded smooth autonomous ODEs. Its
 point budget applies independently to each branch. The fold lesson offers
 two initial steps. Each lesson specifies its mesh and tolerances. The UI
 offers only the selected model's qualified parameters, seeds and restarts.
@@ -502,6 +502,7 @@ offers only the selected model's qualified parameters, seeds and restarts.
 | [Saddle-node](../lab/continuation.md?lesson=saddle_node) | Choose either root. Vary `a` through the fold or translate the equilibria in `b`. | Equilibria only |
 | [Supercritical Hopf](../lab/continuation.md?lesson=hopf) | The origin loses stability at zero. | The cycle from HB has radius $\sqrt a$ and period $2\pi$. |
 | [Wilson–Cowan](../lab/continuation.md?lesson=wilson_cowan) | Track population rates in the excitatory drive from −0.08 to the crossing at zero. | Compare the linear period with the period and transverse multiplier of a finite cycle. |
+| [Two oscillators](../lab/continuation.md?lesson=sheared) | Follow the origin with an unstable or neutral second pair. | Check an unlabelled growth crossing and a refusal. |
 | [Morris–Lecar](../lab/continuation.md?lesson=lecar) | Two Hopf crossings occur as applied current increases in the `hopf` set. | Follow the first HB for up to 50 points to see the lower and upper folds of cycles. |
 | [Period doubling](../lab/continuation.md?lesson=period_doubling) | Find the primary Hopf bifurcation. | Find the primary cycle, detect PD, and switch to its daughter. Inspect the stored transverse states over two revolutions. |
 | [Van der Pol](../lab/continuation.md?lesson=vanderpol) | Integrate a trial period with RK4 at $\mu=1$. | Test two refused guesses and repeat the periodic branch on three meshes. |
@@ -510,7 +511,7 @@ offers only the selected model's qualified parameters, seeds and restarts.
 Each computation starts a fresh worker with an in-memory filesystem and a
 128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
 with their original settings and validates the selected label and point
-type. The worker accepts the seven bundled lessons and autonomous scalar
+type. The worker accepts the eight bundled lessons and autonomous scalar
 and planar polynomial models through a restricted declaration reader. It checks
 the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
@@ -593,6 +594,41 @@ but the independent phase error reaches $1.08\times10^{-4}$. Mask
 Inspect the raw spectra and adjacent samples when the classification is
 sensitive. A run can stop before writing a terminal point. Its overall
 termination reason appears in the run summary and saved analysis.
+
+### Local oscillatory crossings
+
+In [Wilson–Cowan](../lab/continuation.md?lesson=wilson_cowan) and
+[the two oscillators](../lab/continuation.md?lesson=sheared), expand
+**Check an oscillatory crossing**. The worker asks API 37 for the first
+observed sign change of oscillatory growth (`XPPE_AUTO_HB_WINDOW`).
+The estimate (`XPPE_AUTO_HB_CHECK`) uses fresh equilibria and their
+Jacobian spectra. The local derivative of the growth rate follows
+the equilibrium branch. The engine compares it with centered differences
+at multiple parameter spacings. The resolution scale is empirical.
+The [crossing manual](../reference/auto-crossing.md) details the
+isolation tests. This check alone cannot determine nonlinear Hopf
+criticality.
+
+The buttons select existing rows. The Wilson–Cowan interval spans rows
+14–16 and contains the original HB. The raw flag at HB can depend on
+rounding. In one comparison the stored pair had unit modulus in the
+browser and exceeded one by $1.11\times10^{-10}$ in native AUTO. Both
+builds located the crossing within the empirical parameter resolution
+of zero. The browser comparison checks both raw spectra and keeps the
+labelled point marginal. It verifies the adjacent signs separately.
+
+In the sheared example, the step
+is 0.013 with `IADS=0` and 17 rows. At `sense = -0.03` the branch is
+already unstable. The local check finds $a=0$ between rows 7 and 8,
+without any new label or restart. At `sense = 0` the other pair lies on
+the imaginary axis and the independent check withholds an estimate.
+
+The settings and analysis JSON record `crossing`. A null value means
+there is no measured interval in the sampled rows. A null `estimate`
+within an observed interval preserves its `bracket` and refusal
+`reason`. Row indices in the JSON start at zero. The controls and
+`auto crossing` command count from one. The diagram CSV retains AUTO’s
+original rows, labels, signs and spectrum order.
 
 ### Wilson–Cowan from equilibrium to periodic motion
 
@@ -736,7 +772,7 @@ sample and the selected periodic orbit.
 To reproduce the calculation with native XPPAUT, save the model and
 Python workflow in one directory and run the script with XPP Lab installed.
 
-The public-interface acceptance suite runs all seven lessons and imported
+The public-interface acceptance suite runs all eight lessons and imported
 scalar and planar models in Chrome and Firefox. It checks numeric exports,
 bounded requests, rejected files, cancellation, keyboard and pointer
 selection, and English–Spanish replay in both directions. A native Python

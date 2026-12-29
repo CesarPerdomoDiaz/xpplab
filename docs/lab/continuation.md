@@ -121,6 +121,18 @@ Both rates should be $1/4$ at zero drive. Here the Jacobian has trace
 zero and determinant $11/16$, so the eigenvalues are
 $\pm i\sqrt{11}/4$. Predict the period of a very small oscillation.
 
+Before restarting, open **Check an oscillatory crossing**. Inspect
+rows 14 and 16. The growth rate is the real part of a complex pair.
+How does its sign change across the HB at row 15? The check solves for
+fresh equilibria between the rows. Compare the angular frequency with
+$\sqrt{11}/4$. The growth rate is half the trace here, so its slope
+along the branch at zero drive is $39/44$. Open **Crossing measurements**
+and compare the slopes at $h$ and $2h$ with the slope from the equations.
+The two drive estimates differ from zero by less than the displayed
+resolution. Rounding can change AUTO’s raw stability flag at HB. Use
+the adjacent rows to determine the direction of the crossing. Select
+**HB** again for the periodic branch.
+
 1. Compare $8\pi/\sqrt{11}$ with **linear period** at HB. AUTO
    estimates this period from the linearization at the equilibrium.
 2. Choose **Continue periodic orbits from HB**. Select **Period**
@@ -140,6 +152,31 @@ sets the negative starting drive used for continuation.
 [Download the phase-plane notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
 [Video Library](../videos.md) ·
 [XPP Lab channel](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+
+## Can a pair start growing without an HB label?
+
+[Open the two oscillators](continuation.md?lesson=sheared) and choose
+**Continue equilibria**. The equilibrium stays at the origin. Change
+the diagram variable to see why a flat curve alone tells you little
+about stability.
+
+1. With `sense = -0.03`, open **Check an oscillatory crossing**.
+   Inspect rows 7 and 8. Both equilibria are unstable. The two
+   eigenvalue pairs at the origin are $a\pm i$ and
+   $-\mathrm{sense}/4\pm i\sqrt{2}/4$. Which pair changes its growth
+   sign? Which one already has a positive growth rate of 0.0075?
+2. Compare the local estimate with $a=0$, angular frequency 1 and
+   slope 1. AUTO has no HB label here. The check adds no restart.
+3. Choose `sense = 0` and run again. The second pair is now neutral.
+   The observed interval remains visible, but the check cannot isolate
+   a single crossing. Inspect the diagnostic and the raw spectrum.
+
+The [desktop command `auto crossing 8`](../reference/auto-crossing.md)
+uses the interval’s last row.
+The Python workflow uses `steady.hopf_brackets()[0]`. Both use the
+same underlying check. Save the analysis for the checks and the diagram
+CSV for the original rows. The [numerical notes](../design/browser.md#local-oscillatory-crossings)
+explain how the local checks differ from AUTO’s labels.
 
 ## Save and check a result
 

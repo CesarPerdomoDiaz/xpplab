@@ -66,6 +66,43 @@
   <div id="auto-results" hidden>
     <h2>{{ 'Diagrama de ramas' if es else 'Branch diagram' }}</h2>
     <p data-seed></p>
+    <details data-crossing hidden>
+      <summary>{{ 'Comprobar un cruce oscilatorio' if es else 'Check an oscillatory crossing' }}</summary>
+      <p data-window></p>
+      <div data-crossing-found hidden>
+        <p data-crossing-label></p>
+        <div class="lab-actions">
+          <button type="button" class="md-button" data-first-row></button>
+          <button type="button" class="md-button" data-last-row></button>
+        </div>
+        <p data-crossing-result></p>
+        <details data-crossing-log hidden><summary>{{ 'Diagnóstico original de XPPAUT' if es else 'Original XPPAUT diagnostic' }}</summary><pre lang="en"></pre></details>
+        <details data-crossing-evidence hidden>
+          <summary>{{ 'Medidas del cruce' if es else 'Crossing measurements' }}</summary>
+          <p data-crossing-state></p>
+          <dl>
+            {% for field, english, spanish in [
+              ('rate', 'Growth rate at the estimate', 'Tasa de crecimiento en la estimación'),
+              ('band', 'Spectral warning band', 'Banda de aviso espectral'),
+              ('companion_gap', 'Distance of the other modes to the imaginary axis', 'Distancia de los demás modos al eje imaginario'),
+              ('local_slope', 'Slope from the equation derivatives', 'Pendiente a partir de las derivadas de las ecuaciones'),
+              ('slope', 'Slope at spacing h', 'Pendiente con paso h'),
+              ('coarse_slope', 'Slope at spacing 2h', 'Pendiente con paso 2h'),
+              ('spacing', 'Smallest resolved spacing h', 'Menor paso resuelto h'),
+              ('scales', 'Resolved spacings', 'Pasos resueltos'),
+              ('scale', 'Estimated parameter resolution', 'Resolución estimada del parámetro'),
+              ('residual', 'Scaled equilibrium residual', 'Residuo escalado del equilibrio'),
+              ('rcond', 'Reciprocal condition number', 'Inverso del número de condición'),
+              ('evaluations', 'Equilibrium solves', 'Cálculos del equilibrio')
+            ] %}
+            <div><dt>{{ spanish if es else english }}</dt><dd data-crossing-field="{{ field }}"></dd></div>
+            {% endfor %}
+          </dl>
+          <p>{{ 'Compara la pendiente de las ecuaciones con las dos pendientes calculadas al variar el parámetro. La resolución es una estimación empírica.' if es else 'Compare the slope from the equations with both slopes measured by varying the parameter. The resolution is an empirical estimate.' }}</p>
+        </details>
+        <p>{{ 'Esta comprobación lineal local conserva las filas y etiquetas de AUTO. Para clasificar la bifurcación y la estabilidad de los ciclos hace falta un análisis no lineal.' if es else 'This local linear check preserves AUTO’s rows and labels. Classifying the bifurcation and the stability of any cycles requires nonlinear analysis.' }}</p>
+      </div>
+    </details>
     <div class="lab-fields">
       <div><label for="auto-variable">{{ 'Variable del diagrama' if es else 'Diagram variable' }}</label><select id="auto-variable" data-variable></select></div>
       <div><label for="auto-branch">{{ 'Rama visible' if es else 'Visible branch' }}</label><select id="auto-branch" data-branch></select></div>

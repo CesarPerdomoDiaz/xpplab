@@ -133,6 +133,19 @@ Ambas tasas deberían valer $1/4$ para `drive` igual a cero. Aquí el
 jacobiano tiene traza nula y determinante $11/16$. Sus autovalores son
 $\pm i\sqrt{11}/4$. Predice el periodo de una oscilación muy pequeña.
 
+Antes del reinicio, abre **Comprobar un cruce oscilatorio**. Examina
+las filas 14 y 16. La tasa de crecimiento es la parte real de un par
+complejo. ¿Cómo cambia su signo al pasar por el HB de la fila 15? La
+comprobación calcula nuevos equilibrios entre esas filas. Compara la
+frecuencia angular con $\sqrt{11}/4$. Aquí la tasa es la mitad de la
+traza y su pendiente a lo largo de la rama para `drive` igual a cero
+es $39/44$. Abre **Medidas del cruce** y compara las pendientes con
+pasos $h$ y $2h$ con la que se obtiene de las ecuaciones. Las dos
+estimaciones de `drive` distan de cero menos que la resolución indicada.
+El redondeo puede cambiar el indicador original de estabilidad de AUTO
+en HB. Usa las filas vecinas para determinar el sentido del cruce.
+Vuelve a seleccionar **HB** para seguir la rama periódica.
+
 1. Compara $8\pi/\sqrt{11}$ con el **periodo lineal** en HB. AUTO
    estima este periodo a partir de la linealización en el equilibrio.
 2. Pulsa **Continuar órbitas periódicas desde HB**. Elige **Periodo**
@@ -154,6 +167,34 @@ negativo que usa la continuación.
 [Descargar el cuaderno del plano de fases](cuadernos/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
 [Videoteca](videoteca.md) ·
 [Canal de XPP Lab](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+
+## ¿Puede empezar a crecer un par sin una etiqueta HB?
+
+[Abre los dos osciladores](bifurcaciones.md?lesson=sheared) y pulsa
+**Continuar equilibrios**. El equilibrio permanece en el origen.
+Cambia la variable del diagrama. ¿Qué puedes deducir sobre la
+estabilidad a partir de una curva horizontal?
+
+1. Con `sense = -0.03`, abre **Comprobar un cruce oscilatorio**.
+   Examina las filas 7 y 8. Ambos equilibrios son inestables. En el
+   origen los pares de autovalores son $a\pm i$ y
+   $-\mathrm{sense}/4\pm i\sqrt{2}/4$. ¿Cuál cambia de signo en su
+   parte real? ¿Cuál tiene ya una tasa de crecimiento positiva de 0.0075?
+2. Compara la estimación local con $a=0$, frecuencia angular 1 y
+   pendiente 1. AUTO no asignó una etiqueta HB. La comprobación no
+   añade ningún punto de reinicio.
+3. Elige `sense = 0` y vuelve a calcular. El segundo par es ahora
+   neutro. El intervalo observado sigue visible, pero la comprobación
+   no puede aislar un único cruce. Examina el diagnóstico y el
+   espectro original.
+
+El [comando de escritorio `auto crossing 8` (en inglés)](../../reference/auto-crossing.md)
+usa la última fila del
+intervalo. El programa en Python usa `steady.hopf_brackets()[0]`.
+Ambos aplican la misma comprobación. Guarda el análisis para conservar
+los datos del cruce. Las [notas numéricas (en inglés)](../../design/browser.md#local-oscillatory-crossings)
+explican la diferencia entre las comprobaciones locales y las etiquetas
+de AUTO.
 
 ## Guarda y comprueba el resultado
 

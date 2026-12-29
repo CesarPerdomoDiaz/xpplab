@@ -4,6 +4,7 @@ import { scalarExample, budwormExample, planarExample, importedModel, importNume
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
 import { lessonGuide, description, stateText, stopText, summary, cycleWarning } from "./continuation-text.mjs";
 import { cycleIssues, floquetColumns, floquetRow, variationColumns, variationRow } from "./continuation-floquet.mjs";
+import { showCrossing } from "./continuation-crossing-view.mjs";
 import { branchOrigin, cycleWorkflows, showTrial } from "./continuation-trial.mjs";
 import { clearReport, problem, report } from "./diagnostics.mjs";
 
@@ -66,7 +67,7 @@ function changeModel(updateLink = true) {
     if (updateLink) shareLesson(budworm ? "budworm" : id);
     const cycle = cycleLesson();
     get("[data-cycle-controls]").hidden = !cycle;
-    get("[data-numerics]").hidden = cycle;
+    get("[data-numerics]").hidden = cycle || id === "sheared";
     controls.ntst.value = "64";
     get('label[for="auto-init"]').textContent = cycle ?
         (es ? "Trayectoria de prueba" : "Trial trajectory") : (es ? "Equilibrio inicial" : "Starting equilibrium");
@@ -292,6 +293,15 @@ function showResult(firstNew, saved) {
     const next = points.findIndex((p, i) => i >= firstNew && restart(p, points, settings, result.model));
     const crossing = points.findIndex((p, i) => i >= firstNew && ["LP", "TR"].includes(p.type));
     sample.value = String(view?.index ?? (next >= 0 ? next : crossing >= 0 ? crossing : points.length - 1));
+    showCrossing(get, result, es, index => {
+        // A periodic view may have filtered out both measured equilibrium rows.
+        if (variable.value === "period") variable.value = "0";
+        if (branch.value) branch.value = String(points[index].branch);
+        filterSamples();
+        sample.value = String(index);
+        showPoint();
+        sample.focus();
+    });
     status.textContent = summary(result, es, saved);
     showPoint();
 }
@@ -410,9 +420,15 @@ function reproduction(point) {
         desktop.push("set " + key + "=" + value);
         python.push("m.set(" + key + "=" + value + ")");
     }
-    if (s.seed) { desktop.push("set x=0.4"); python.push("m.set(x=0.4)"); }
+    if (s.model === "saddle_node" && s.seed) { desktop.push("set x=0.4"); python.push("m.set(x=0.4)"); }
     desktop.push("auto steady " + s.parameter);
     python.push('steady = m.auto.equilibria("' + s.parameter + '", ' + numerics.join(", ") + ')');
+    if (result.crossing) {
+        desktop.push("auto crossing " + (result.crossing.bracket.last + 1));
+        const check = "crossing = m.auto.refine_hopf(steady.hopf_brackets()[0])";
+        if (result.crossing.estimate) python.push(check, "print(crossing)");
+        else python.push("try:", "    " + check, "    print(crossing)", "except xs.EngineError as error:", "    print(error)");
+    }
     if (s.hopf) {
         desktop.push("auto from " + s.hopf + " periodic");
         python.push('primary = m.auto.continue_from(steady.first("HB"), "periodic")');
@@ -459,6 +475,7 @@ function download(kind) {
         suffix = "-settings.json"; mime = "application/json";
         text = JSON.stringify({ format: 1, apiVersion: result.apiVersion, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
             ...(result.trial ? { initial: result.initial, parameters: result.parameters, trial: result.trial } : {}),
+            ...(model.crossing ? { crossing: result.crossing } : {}),
             terminations: result.terminations }, null, 2) + "\n";
     }
     if (kind === "diagram") {

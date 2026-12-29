@@ -198,8 +198,10 @@ def main():
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     compare_cycles = runpy.run_path(str(Path(__file__).with_name("compare_cycle_seed.py")))["compare_cycles"]
+    compare_crossings = runpy.run_path(str(Path(__file__).with_name("compare_crossing.py")))["compare_crossings"]
     for browser in ("chrome", "firefox"):
         compare_cycles(args.artifacts, browser)
+        compare_crossings(args.artifacts, browser)
         compare_wilson(args.artifacts, browser)
         compare_budworm(args.artifacts, browser)
         print(f"{browser}: both budworm folds matched native AUTO in physical coordinates")

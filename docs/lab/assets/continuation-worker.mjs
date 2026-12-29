@@ -1,5 +1,6 @@
 import { problem, failure } from "./diagnostics.mjs";
 import createAuto from "./lab_auto.mjs";
+import { firstCrossing } from "./continuation-crossing.mjs";
 import { integrateTrial } from "./continuation-seed.mjs";
 import { FLOQUET, VARIATIONAL, fields, variationFields, readFloquet } from "./continuation-floquet.mjs";
 import { restart, validateRequest } from "./continuation-models.mjs";
@@ -19,6 +20,9 @@ self.onmessage = async ({ data }) => {
         if (!Number.isInteger(apiVersion) || apiVersion < 36)
             throw problem("engine_version", "This laboratory requires continuation engine API 36 or newer. Reload the page.",
                 "Este laboratorio necesita la API 36 o posterior del motor de continuación. Vuelve a cargar la página.");
+        if (lesson.crossing && apiVersion < 37)
+            throw problem("engine_version", "This crossing check requires API 37 or newer. Reload the page.",
+                "Esta comprobación del cruce necesita la API 37 o posterior. Vuelve a cargar la página.");
         if (lesson.integration && apiVersion < 37)
             throw problem("engine_version", "This cycle lesson requires API 37 or newer. Reload the page.",
                 "Esta práctica de ciclos necesita la API 37 o posterior. Vuelve a cargar la página.");
@@ -160,6 +164,9 @@ self.onmessage = async ({ data }) => {
             run(action);
             replay[stage] = source.label;
         }
+        const evidence = lesson.crossing ? {
+            crossing: firstCrossing(engine, points, lesson.variables, data.parameter, buffer, read, call),
+        } : {};
         const orbits = {};
         for (const point of points.filter(p => p.periodic && p.label && p.type !== "MX")) {
             checked("xppe_auto_orbit", ["number"], [point.label]);
@@ -179,7 +186,7 @@ self.onmessage = async ({ data }) => {
         }
         engine._free(buffer);
         self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256,
-            apiVersion, terminations, ...candidate });
+            apiVersion, terminations, ...candidate, ...evidence });
     } catch (error) {
         self.postMessage(failure(error));
     }

@@ -18,6 +18,7 @@ export const lessons = Object.freeze({
         instructions: "Continue the origin in a. At HB near a = 0 the origin loses stability. Select HB, start periodic continuation, then select a saved orbit. Compare its maximum x with √a and its period with 2π.",
     },
     wilson_cowan: {
+        crossing: true,
         title: "Wilson–Cowan population rhythms", titleEs: "Ritmos poblacionales de Wilson y Cowan",
         variables: ["U", "V"], parameters: ["drive"], max: 100, steps: [0.002],
         start: { drive: -0.08 },
@@ -28,6 +29,16 @@ export const lessons = Object.freeze({
         },
         instructions: "Increase drive from −0.08. At HB near zero, both populations should be near 0.25. Compare the linear period with 8π/√11. Continue periodic orbits and inspect the last saved cycle. Compare its period and transverse multiplier with the exercise below.",
         instructionsEs: "Aumenta drive desde −0.08. En HB, cerca de cero, ambas poblaciones deberían estar cerca de 0.25. Compara el periodo lineal con 8π/√11. Continúa las órbitas periódicas y examina el último ciclo guardado. Compara su periodo y su multiplicador transversal con el ejercicio de abajo.",
+    },
+    sheared: {
+        title: "Two oscillators and a missing HB", titleEs: "Dos osciladores y un HB ausente",
+        crossing: true, variables: ["X", "Y", "U", "V"], parameters: ["a"], max: 17,
+        seeds: ["Origin · sense = −0.03", "Origin · sense = 0"],
+        seedsEs: ["Origen · sense = −0.03", "Origen · sense = 0"],
+        numerics: { DS: .013, DSMAX: .013, IADS: 0, NPR: 6, PARMIN: -.3, PARMAX: .3,
+            EPSL: 1e-9, EPSU: 1e-9, EPSS: 1e-9, ITMX: 20, ITNW: 12 },
+        instructions: "Follow the origin for 17 samples with a fixed step of 0.013. Open the crossing check and compare the two rows. Can a pair start growing when the equilibrium is already unstable? Repeat with sense = 0.",
+        instructionsEs: "Sigue el origen durante 17 muestras con paso fijo de 0.013. Abre la comprobación del cruce y compara las dos filas. ¿Puede un par empezar a crecer cuando el equilibrio ya es inestable? Repite con sense = 0.",
     },
     lecar: {
         titleEs: "Membrana de Morris–Lecar",
@@ -58,7 +69,7 @@ export const lessons = Object.freeze({
 });
 
 function canStartPeriodic(settings, model) {
-    if (!isImported(settings.model)) return !["saddle_node", "vanderpol"].includes(settings.model);
+    if (!isImported(settings.model)) return !["saddle_node", "vanderpol", "sheared"].includes(settings.model);
     return Boolean(model.periodicParameter && settings.parameter === model.periodicParameter &&
         model.values[settings.parameter] < 0 && settings.step > 0 &&
         settings.lower >= -1 && settings.upper > 0 && settings.upper <= 1);
@@ -93,6 +104,11 @@ export function validateRequest(input) {
     if (input.hopf && !canStartPeriodic(input, lesson) ||
         input.doubling && (!input.hopf || input.model !== "period_doubling")) throw problem("restart", "Unsupported restart for this lesson.",
             "Este reinicio no está disponible para la práctica elegida.");
+    if (input.model === "sheared") {
+        if (input.limit !== lesson.max) throw problem("point_limit", "This comparison requires 17 samples.",
+            "Esta comparación requiere 17 muestras.");
+        return { ...lesson, start: { sense: input.seed ? 0 : -.03 } };
+    }
     if (input.model === "vanderpol") {
         if (input.limit !== lesson.max || ![16, 32, 64].includes(input.ntst))
             throw problem("mesh", "Choose 16, 32 or 64 intervals and ten diagram samples.",

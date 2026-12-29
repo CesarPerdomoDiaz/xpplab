@@ -136,6 +136,14 @@ on the same Morris–Lecar model. Try the
 [phase notebook](files/04_phase.ipynb){ download="04_phase.ipynb" }
 to study synchronization in two coupled oscillators.
 
+In *First steps*, the first `m.phase_plane()` may report
+`IK out of bounds` at a negative time. To draw the stable manifold of a
+saddle, XPP Lab traces two branches backward in time. One branch stops
+when the potassium current `IK` crosses the numerical bound. Check each
+forward simulation by evaluating `(float(sol.t[-1]), sol.failure)` just
+after `sol = m.run(...)`. Expect `(100.0, None)` for the first run and
+`(300.0, None)` for the second.
+
 ## Where to look things up
 
 - [The .ode file format](../manual/odefile.md): every statement a model can

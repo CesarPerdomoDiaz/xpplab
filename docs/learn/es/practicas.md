@@ -65,6 +65,14 @@ para trabajar con la misma neurona de Morris y Lecar. Con el
 [cuaderno de fase](cuadernos/04_phase.ipynb){ download="04_phase.ipynb" }
 puedes estudiar la sincronización de dos osciladores acoplados.
 
+En *Primeros pasos*, la primera llamada a `m.phase_plane()` puede mostrar
+`IK out of bounds` en un instante negativo. Para dibujar la variedad
+estable de un punto de silla, XPP Lab sigue dos ramas hacia atrás en el
+tiempo. Una rama se detiene cuando la corriente de potasio `IK` supera
+el límite numérico. Comprueba cada simulación hacia delante evaluando
+`(float(sol.t[-1]), sol.failure)` justo después de `sol = m.run(...)`.
+En la primera debes obtener `(100.0, None)` y en la segunda, `(300.0, None)`.
+
 ## Una secuencia para el aula
 
 Sigue el mismo modelo de Morris y Lecar durante las tres actividades. Las

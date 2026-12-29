@@ -42,6 +42,7 @@ Its tools: `check_model`, `describe_model`, `find_examples`, `simulate`,
 `ensemble` (use `checked=True` with an explicit seed for fixed-horizon uncertainty),
 `equilibria`, `find_equilibria` (seeded Monte Carlo search from a box),
 `delay_spectrum` (explicit matrices, local signs and independent positive root count),
+`saddle_manifolds` (checked saddle directions, branch diagnostics and exact replay),
 `equilibrium_sweep` (ordered Newton searches with row-specific checks),
 `continuation` (AUTO, including read-only `action="refine-hopf"` with
 the one-based ending `row` of a measured oscillatory interval and

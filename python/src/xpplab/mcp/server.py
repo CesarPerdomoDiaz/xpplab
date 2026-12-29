@@ -267,6 +267,23 @@ def create_server(session: Optional[Session] = None):
                     parameter_set=parameter_set, checked=checked)
 
     @tool
+    def saddle_manifolds(
+            model: ModelArg,
+            guess: Annotated[Optional[Dict[str, float]], Field(description=(
+                "Starting state for Newton's method. Omitted coordinates use the initial values."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None,
+            options: Annotated[Optional[Dict[str, Union[float, str]]], Field(description=(
+                "Solver controls for this calculation, including dt, total and bound."))] = None,
+    ) -> str:
+        """Follow one-dimensional sides of a saddle with the C engine. Obtain the
+        checked equilibrium, branch diagnostics, full CSVs and Python replay.
+        Flows run forward on unstable branches and backward on stable ones.
+        Maps only offer forward unstable iterates. Check status and warnings
+        for missing directions or partial trajectories before using a result."""
+        return call("saddle_manifolds", model=model, guess=guess, values=values,
+                    parameter_set=parameter_set, options=options)
+
+    @tool
     def equilibria(
             model: ModelArg, values: Values = None,
             parameter_set: ParameterSet = None,

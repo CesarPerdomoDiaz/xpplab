@@ -44,7 +44,7 @@ done
 """
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
-         "ensemble", "equilibria", "find_equilibria", "equilibrium_study", "equilibrium_sweep",
+         "ensemble", "equilibria", "saddle_manifolds", "find_equilibria", "equilibrium_study", "equilibrium_sweep",
          "delay_spectrum",
          "sweep", "continuation", "spectrum", "lyapunov",
          "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
@@ -270,6 +270,61 @@ def test_equilibria_with_guesses(session):
     assert [e["kind"] for e in eqs] == ["stable focus", "saddle", "stable focus"]
     saddle = eqs[1]["eigenvalues"]
     assert saddle[0][0] > 0 > saddle[1][0]
+
+
+def test_saddle_manifold_samples_and_diagnostics_replay(session):
+    src = "par a=1\nx'=a*x+4*y\ny'=-2*y\n@ total=2,dt=.125,meth=rungekutta\ndone\n"
+    result = session.saddle_manifolds(src, guess={"x": 0.}, values={"a": 1.},
+                                      options={"dt": 1/256, "total": .25})
+    assert result["status"] == "completed" and result["expected_branches"] == 4
+    assert result["equilibrium"]["kind"] == "saddle"
+    assert result["equilibrium"]["evidence"]["unstable_count"] == 1
+    assert len({b["csv"] for b in result["branches"]}) == 4
+    json.dumps(result, allow_nan=False)
+    space = {}
+    try:
+        exec(result["python"], space)
+        for rec, (kind, run) in zip(result["branches"], space["branches"], strict=True):
+            assert rec["direction"] == kind and rec["diagnostics"] == run.diagnostics
+            assert rec["termination"] == "completed" and rec["points"] == 65
+            assert rec["diagnostics"]["manifold"] == kind
+            samples = np.loadtxt(rec["csv"], delimiter=",", skiprows=1)
+            np.testing.assert_array_equal(samples, run.to_numpy())
+            rate = 1. if kind == "unstable" else -2.
+            np.testing.assert_allclose(samples[:, 1], samples[0, 1]*np.exp(rate*samples[:, 0]), rtol=2e-7)
+            ratio = 0. if kind == "unstable" else -.75
+            np.testing.assert_allclose(samples[:, 2], ratio*samples[:, 1], atol=1e-10)
+    finally:
+        space["m"].close()
+    digest = result["branches"][2]["samples_sha256"]
+    for script, message in [(result["python"].replace(digest, "-"*64), "samples changed"),
+                            (result["python"].replace("expected_root = ('saddle'", "expected_root = ('node'"),
+                             "uncertainty changed")]:
+        space = {}
+        try:
+            with pytest.raises(ValueError, match=message):
+                exec(script, space)
+        finally:
+            space["m"].close()
+
+
+def test_saddle_manifolds_distinguish_partial_absent_and_forward_only(session):
+    bounded = "x'=x\ny'=-2*y\n@ total=3,dt=.125,bound=.0126\ndone\n"
+    prefix = session.saddle_manifolds(bounded)
+    assert prefix["status"] == "partial" and len(prefix["branches"]) == 4
+    assert all(b["points"] == 1 and b["termination"] == "bound" for b in prefix["branches"])
+    neutral = session.saddle_manifolds("x'=-y\ny'=x\ndone\n")
+    assert neutral["status"] == "unresolved" and neutral["branches"] == []
+    assert session.saddle_manifolds("x'=-x\ny'=-2*y\ndone\n")["status"] == "not_saddle"
+    high = session.saddle_manifolds("x'=-x\ny'=-2*y\nu'=u\nv'=2*v\ndone\n")
+    assert high["status"] == "no_one_dimensional_side" and not high["branches"]
+    mapped = session.saddle_manifolds("x(t+1)=.5*x\ny(t+1)=-2*y\n@ meth=discrete,total=3,dt=1\ndone\n")
+    assert mapped["status"] == "forward_only" and mapped["expected_branches"] == 2
+    assert all(b["t"] == [0., 3.] and b["direction"] == "unstable" for b in mapped["branches"])
+    assert "inverse map" in mapped["warnings"][0]
+    for guess in ({"x": 0, "X": 1}, {"z": 0}, {"x": False}, {"y": float("inf")}, [1, 0]):
+        with pytest.raises(ToolError):
+            session.saddle_manifolds(bounded, guess=guess)
 
 
 def test_equilibria_match_the_package(session):
@@ -1325,6 +1380,13 @@ def test_stdio_round_trip(tmp_path):
                 assert cycle["cycle_seed"]["samples"] == 513
                 assert cycle["branch"]["points"] == 4 and "seed_run1 = m.run()" in cycle["python"]
                 assert Path(cycle["seed_csv"]).parent == tmp_path / "out"
+                shots = await client.call_tool("saddle_manifolds", {
+                    "model": "x'=x+4*y\ny'=-2*y\n@ total=.25,dt=.00390625\ndone\n",
+                    "guess": {"x": 0, "y": 0}})
+                sample = json.loads(_text(shots))
+                assert sample["status"] == "completed" and len(sample["branches"]) == 4
+                assert sample["branches"][2]["diagnostics"]["dt"] == -1/256
+                assert all(Path(b["csv"]).parent == tmp_path / "out" for b in sample["branches"])
                 across = await client.call_tool("equilibrium_sweep", {
                     "model": "par a=0\nx'=a*x-y\ny'=x+a*y\ndone\n",
                     "parameter": "a", "at": [-.1, 0., .1]})

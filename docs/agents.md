@@ -111,6 +111,7 @@ the server saves it under the work folder.
 | `simulate` | One integration: min, max, mean and final value of each column, what the run does in the end (steady, periodic with its period, damped, not settled), warnings, and a CSV file. |
 | `ensemble` | Each call opens a fresh engine. The default CSV contains native population moments. Inspect `warnings` for unreliable values. With `checked=true` and an integer `seed`, each trial starts from the same model inputs. The CSV includes accepted and requested counts, means, sample variances and standard errors. Verify `complete` before using `csv`. A failed trial sets `csv` to null and reports `failed_trial`, `diagnostics` and separate paths for any accepted prefix (`partial_csv`) and rejected trajectory (`rejected_csv`). A stopped prefix can be biased. See [ensemble uncertainty](reference/ensemble.md#fixed-horizon-sampling-uncertainty-in-python). |
 | `delay_spectrum` | Supply `instantaneous`, `lags` and `delayed` for a [linearization with constant delays](python/analysis.md#delay-equilibrium-spectra). The first 16 candidates are shown. The full CSV and replay include individual signs and the independent count of unstable modes. Check `coverage.status`, `coverage.positive_roots` and `coverage.issues` even if all returned roots have negative real parts. A missing count means unresolved. A zero count cannot certify stability. |
+| `saddle_manifolds` | [Trace a saddle](#trace-a-saddle) from a named guess. Inspect each branch's termination, CSV and replay and the separate root evidence. |
 | `equilibrium_sweep` | Follow one equilibrium by Newton searches in the given parameter order. Pass `at=[...]` and an optional `guess`. Returns four outcome counts, a preview with warnings, full CSV and replayable Python. |
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct numerical candidates, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
@@ -401,6 +402,47 @@ processes. Results are accepted in row order. A failure can discard
 already queued work. Check `execution` for restored, submitted and
 accepted counts. Generated Python uses the serial path for independent
 reproduction. See [parallel trials](python/simulation.md#parallel-trials).
+
+## Trace a saddle
+
+Use `saddle_manifolds` with the C engine (API 37 or later). Supply the
+same `values` and `parameter_set` used to find the point. `guess` selects
+the Newton starting state and `options` controls the integration. A
+fresh process-local engine computes the directions for this model.
+
+```python
+from contextlib import closing
+from xpplab.mcp import Session
+
+with closing(Session()) as lab:
+    result = lab.saddle_manifolds(
+        "x'=x+4*y\ny'=-2*y\ndone\n",
+        guess={"x": 0.0, "y": 0.0},
+        options={"dt": 1/256, "total": .25},
+    )
+    print(result["status"], result["expected_branches"])
+    for branch in result["branches"]:
+        print(branch["direction"], branch["termination"], branch["csv"])
+```
+
+This example gives four complete paths of 65 samples each. Check the
+outgoing line $y=0$ and the incoming line $3x+4y=0$. Each branch includes
+a full CSV, a SHA-256 of its little-endian binary64 sample array and the
+solver's diagnostic snapshot. The returned `python` script checks the root,
+spectrum, evidence, directions, diagnostics and samples on replay.
+
+* `partial` covers missing paths, empty output, a stop before the requested
+  horizon or two starts indistinguishable in binary32 output. Inspect
+  `warnings`, `termination`, `last_sample_time` and `pair_visible` in context.
+* `forward_only` means the available unstable map paths completed.
+  `inverse_unavailable` means the only one-dimensional side needs an inverse.
+* `unresolved`, `not_saddle` and `no_one_dimensional_side` distinguish
+  an uncertain sign, a point without mixed signs and a saddle needing
+  a higher-dimensional calculation.
+
+A finite path approximates a branch near the saddle. Repeat with a smaller
+step and inspect [eq](reference/eq.md) and [shoot](reference/shoot.md)
+before interpreting a distant crossing.
 
 ## Verify a completed equilibrium search
 

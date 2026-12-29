@@ -955,6 +955,98 @@ class Session:
             return archive.publish(self.workdir, record, result, csv=path)
 
     @_guarded
+    def saddle_manifolds(self, model: str, guess: dict | None = None,
+                         values: dict | None = None, parameter_set: str | None = None,
+                         options: dict | None = None) -> dict:
+        """Trace one-dimensional saddle branches with a fresh engine and verify the replay."""
+        entry, _ = self._entry(model, fresh=True)
+        with entry.model as m:
+            if m._engine.api_version < 37:
+                raise ToolError("right eigenvector checks require engine API 37 or later")
+            if guess is not None:
+                if not isinstance(guess, dict):
+                    raise ToolError("give the Newton guess as variable names and initial values")
+                keys = {_key(k): k for k in m.variables}
+                start = {}
+                for key, value in guess.items():
+                    name = keys.get(_key(key)) if isinstance(key, str) else None
+                    if not name or name in start:
+                        raise ToolError(f"choose distinct states from {', '.join(m.variables)}")
+                    if (isinstance(value, bool) or not isinstance(value, (int, float))
+                            or not math.isfinite(value)):
+                        raise ToolError("each starting coordinate must be finite")
+                    start[name] = float(value)
+                guess = start
+            self._apply(entry, values, parameter_set)
+            self._set_solver_options(entry, values, options)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", RuntimeWarning)
+                eq, paths = m.manifolds(guess)
+            notes = list(dict.fromkeys(str(w.message) for w in caught))
+            count, n = eq.evidence.unstable_count, len(m.variables)
+            expected = 0
+            if count is None:
+                status = "unresolved"
+            elif count == 0 or count == n:
+                status = "not_saddle"
+            else:
+                expected = 2 * (int(count == 1) + int(not eq.discrete and n - count == 1))
+                if not expected:
+                    status = ("inverse_unavailable" if eq.discrete and n-count == 1
+                              else "no_one_dimensional_side")
+                elif (len(paths) != expected or any(
+                        not len(run) or (run.diagnostics or {}).get("status") != "completed"
+                        or not run.diagnostics.get("pair_visible")
+                        or not np.isfinite(run.to_numpy()).all() for _, run in paths)):
+                    status = "partial"
+                elif eq.discrete:
+                    status = "forward_only"
+                else:
+                    status = "completed"
+            rows, signature = [], []
+            for index, (kind, run) in enumerate(paths, 1):
+                data = np.ascontiguousarray(run.to_numpy(), dtype="<f8")
+                digest = hashlib.sha256(data.tobytes()).hexdigest()
+                termination = (run.diagnostics or {}).get("status", "unavailable")
+                signature.append((kind, run.columns, len(run), run.diagnostics, digest))
+                csv_path = self._write_csv(entry, f"{kind}-branch",
+                                           {k: run[k] for k in run.columns})
+                rows.append(dict(index=index, direction=kind, csv=csv_path,
+                                 termination=termination, samples_sha256=digest,
+                                 **_run_summary(run, m.variables)))
+                notes.extend(_run_warnings(run))
+            out = dict(model=entry.name, backend="c", status=status,
+                       equilibrium=_equilibrium_json(eq, guess if guess else "initial"),
+                       discrete=eq.discrete, expected_branches=expected, branches=rows,
+                       source_sha256=entry.digest)
+            if notes:
+                out["warnings"] = list(dict.fromkeys(notes))
+            from dataclasses import asdict
+            fixed = (eq.kind, eq.discrete, {k: float(v) for k, v in eq.values.items()},
+                     [complex(z) for z in eq.eigenvalues], asdict(eq.evidence))
+            lines = ["import hashlib", "from dataclasses import asdict", "import numpy as np"]
+            if options:
+                lines.append(f"m.set_options({_kwargs(options)})")
+            lines += [
+                f"eq, branches = m.manifolds({guess!r})",
+                f"expected_root = {fixed!r}",
+                "if (eq.kind, eq.discrete, dict(eq.values), list(eq.eigenvalues),",
+                "        asdict(eq.evidence)) != expected_root:",
+                "    raise ValueError('The equilibrium or its uncertainty changed.')",
+                f"expected = {signature!r}",
+                "observed = []",
+                "for direction, run in branches:",
+                "    data = np.ascontiguousarray(run.to_numpy(), dtype='<f8')",
+                "    digest = hashlib.sha256(data.tobytes()).hexdigest()",
+                "    observed.append((direction, run.columns, len(run), run.diagnostics, digest))",
+                "if observed != expected:",
+                "    raise ValueError('Branch labels, outcomes or numerical samples changed.')",
+                "print(eq, eq.evidence, observed)",
+            ]
+            out["python"] = self._snippet(entry, values, parameter_set, *lines)
+            return out
+
+    @_guarded
     def equilibria(self, model: str, values: dict | None = None,
                    parameter_set: str | None = None,
                    guesses: list[dict] | None = None, backend="c") -> dict:

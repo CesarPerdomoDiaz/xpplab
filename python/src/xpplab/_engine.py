@@ -20,12 +20,13 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 36
+API_VERSION = 37
 _ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30,
              "xppe_auto_termination": 31, "xppe_auto_point_termination": 32,
              "xppe_auto_point_stability": 32, "xppe_equilibrium_check": 33,
              "xppe_checked_equilibrium_sweep": 34, "xppe_auto_point_restart": 35,
-             "xppe_get_option": 36, "xppe_set_option": 36}
+             "xppe_get_option": 36, "xppe_set_option": 36,
+             "xppe_auto_seed": 37}
 
 OK = 0
 ERR_STATE = -1
@@ -402,6 +403,7 @@ _SIGNATURES = {
     "xppe_auto_parameters": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_set_workdir": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_reset": ([], ctypes.c_int),
+    "xppe_auto_seed": ([ctypes.POINTER(ctypes.c_double), ctypes.c_int], ctypes.c_int),
     "xppe_auto_run": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_run_form": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_termination": ([], ctypes.c_char_p),

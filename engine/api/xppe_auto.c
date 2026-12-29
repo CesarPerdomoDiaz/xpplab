@@ -10,6 +10,7 @@
  * continuation therefore runs exactly as it would in XPPAUT.
  */
 #include <ctype.h>
+#include <float.h>
 #include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -371,12 +372,118 @@ static const restart_action *curve_action(const DIAGRAM *d) {
   return NULL;
 }
 
+/* AUTO uses the final time as the period, and interpolates a normalized
+   time t at index (storind-1)*t. A plausible orbit on a different time
+   grid can therefore be a very different starting function. */
+static int seed_table(int minimum, int *imported) {
+  extern float **storage;
+  extern int storind;
+  int source = xppe_seed_source();
+  if (source < 0) return source;
+  if (!storage || storind < minimum || xppe_rows() != storind || !storage[0]) {
+    xppe_set_error("AUTO needs a longer trajectory, including both endpoints", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (!(storage[0][storind - 1] > 0.) || !isfinite(storage[0][storind - 1])) {
+    xppe_set_error("AUTO needs a finite positive final time", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  /* get_start_orbit and get_shifted_orbit both consume NODE rows. */
+  for (int j = 0; j <= NODE; ++j) {
+    if (!storage[j]) {
+      xppe_set_error("AUTO trajectory is missing a state column", NULL);
+      return XPPE_ERR_STATE;
+    }
+    for (int i = 0; i < storind; ++i) {
+      if (!isfinite(storage[j][i])) {
+        xppe_set_error("AUTO trajectory contains a nonfinite sample", NULL);
+        return XPPE_ERR_NUMERIC;
+      }
+    }
+  }
+  if (imported) *imported = source == 2;
+  return XPPE_OK;
+}
+
+int xppe_auto_seed(double *out, int length) {
+  extern float **storage;
+  extern int storind;
+  int rc, imported, worst = 0, moving = 0;
+  double grid_error = 0., closure = 0.;
+  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if (!out || length < XPPE_SEED_COUNT) {
+    xppe_set_error("AUTO cycle seed report buffer is too small", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  if ((rc = seed_table(3, &imported)) != XPPE_OK) return rc;
+  const int last = storind - 1;
+  const double period = storage[0][last];
+  if (storage[0][0] != 0.) {
+    xppe_set_error("a periodic start needs time zero as its first sample; use T0=0 and TRANS=0", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int i = 1; i <= last; ++i) {
+    double ti = storage[0][i];
+    grid_error = fmax(grid_error, fabs(ti / period - (double)i / last));
+    if (ti <= storage[0][i - 1] || grid_error > 8. * FLT_EPSILON) {
+      xppe_set_error("a periodic start needs uniform increasing times; integrate one period on a regular grid", NULL);
+      return XPPE_ERR_RANGE;
+    }
+  }
+  /* Check each moving coordinate in its own units. Ignore excursions
+     too small to separate from roundoff in XPPAUT's binary32 table. */
+  for (int j = 1; j <= NODE; ++j) {
+    const float *x = storage[j];
+    double lo = x[0], hi = x[0];
+    for (int i = 1; i <= last; ++i) {
+      lo = fmin(lo, x[i]);
+      hi = fmax(hi, x[i]);
+    }
+    if (hi - lo <= 16. * FLT_EPSILON * fmax(fabs(lo), fabs(hi))) continue;
+    double gap = fabs((double)x[last] - x[0]) / (hi - lo);
+    if (!moving || gap > closure) {
+      worst = j;
+      closure = gap;
+    }
+    ++moving;
+  }
+  if (!moving) {
+    xppe_set_error("a periodic start needs a resolved excursion; the trajectory is stationary", NULL);
+    return XPPE_ERR_STATE;
+  }
+  /* This loose input check is not AUTO's convergence tolerance. */
+  if (closure > 0.1) {
+    char msg[256];
+    snprintf(msg, sizeof msg, "periodic start: endpoints of %s differ by %.6g%% of its range "
+             "(limit 10%%); supply one nearly closed period", uvar_names[worst - 1], 100. * closure);
+    xppe_set_error("%s", msg);
+    return XPPE_ERR_RANGE;
+  }
+  out[XPPE_SEED_SAMPLES] = storind;
+  out[XPPE_SEED_PERIOD] = period;
+  out[XPPE_SEED_TIME_ERROR] = grid_error;
+  out[XPPE_SEED_CLOSURE] = closure;
+  out[XPPE_SEED_COLUMN] = worst;
+  out[XPPE_SEED_MOVING] = moving;
+  out[XPPE_SEED_IMPORTED] = imported;
+  return XPPE_OK;
+}
+
 int xppe_auto_run_form(const char *choice, const char *form) {
   int rc, before, i;
   double saved[MAXPAR];
   xppe_fixed_run *initial = NULL;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if ((rc = auto_paths()) != XPPE_OK) return rc;
+  if (!grabpt.flag && choice && choice[0]) {
+    int key = tolower((unsigned char)choice[0]);
+    if (key == 'p') {
+      double seed[XPPE_SEED_COUNT];
+      if ((rc = xppe_auto_seed(seed, XPPE_SEED_COUNT)) != XPPE_OK) return rc;
+    } else if (key == 'h' || key == 'e' || key == 'b') {
+      if ((rc = seed_table(2, NULL)) != XPPE_OK) return rc;
+    }
+  }
   if ((rc = restart_present()) != XPPE_OK) return rc;
   if (grabpt.flag && (rc = restart_available(grabpt.index)) != XPPE_OK) return rc;
   if (choice && !strcmp(choice, "resume")) {
@@ -1110,6 +1217,7 @@ int xppe_auto_orbit(int label) {
     xppe_set_error("AUTO's restart data has no complete orbit with that label", NULL);
     return XPPE_ERR_STATE;
   }
+  xppe_mark_auto_orbit();
   return XPPE_OK;
 }
 

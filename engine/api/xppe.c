@@ -594,6 +594,9 @@ extern float **storage;
 static char run_diagnostics[6 * sizeof xpplab_batch_error + 1024];
 static unsigned long run_revision;
 static XppeRunInfo run_info;
+static int run_method, run_section;
+static unsigned long orbit_revision;
+static int orbit_imported;
 enum RunValue {
   START_TIME, REQUESTED_END, OUTPUT_STEP, REL_TOL, ABS_TOL, MIN_STEP, MAX_STEP, TRANSIENT,
   SOLVER_TIME, LAST_SAMPLE, RUN_VALUES
@@ -604,6 +607,32 @@ const char *xppe_run_diagnostics(XppeRunInfo *info) {
       my_browser.data != storage) return NULL;
   if (info) *info = run_info;
   return run_diagnostics;
+}
+
+/* refresh_browser also changes the revision on replacement by other data.
+   Retain the actual data source if the user later changes T0 or POIMAP. */
+void xppe_mark_auto_orbit(void) {
+  orbit_revision = xpplab_browser_revision;
+  orbit_imported = 1;
+}
+
+int xppe_seed_source(void) {
+  if (METHOD == 0) {
+    xppe_set_error("AUTO trajectory starts need a flow, not a discrete map", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (orbit_imported && orbit_revision == xpplab_browser_revision && my_browser.data == storage)
+    return 2;
+  if (!xppe_run_diagnostics(NULL)) {
+    xppe_set_error("AUTO needs a completed trajectory or an imported orbit in the current table", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (run_info.status != XPPE_RUN_COMPLETED || run_info.samples != xppe_rows() ||
+      run_method == 0 || run_section) {
+    xppe_set_error("AUTO needs an uninterrupted continuous trajectory without Poincare sampling", NULL);
+    return XPPE_ERR_STATE;
+  }
+  return 1;
 }
 
 /* Preserve the process locale. JSON uses a period and has no NaN literal. */
@@ -687,6 +716,8 @@ static void make_run_diagnostics(int status, int method, int nout, int poimap, i
            cvode, values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
            coordinate, known_method ? methods[method].error_control : "unknown", poimap,
            section_variable, section_sign, plane, history ? "true" : "false");
+  run_method = method;
+  run_section = poimap;
   run_revision = xpplab_browser_revision;
 }
 
@@ -699,6 +730,7 @@ int xppe_integration_result(int status) {
 int xppe_run(void) {
   extern int NKernel;
   int rc, old_suppress;
+  orbit_imported = 0;
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;

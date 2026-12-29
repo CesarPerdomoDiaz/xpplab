@@ -282,6 +282,13 @@ int main(int argc, char **argv) {
   CHECK(xppe_get("no_such_thing", &v) == XPPE_ERR_NAME, "unknown name");
   CHECK(xppe_get_option("no_such_thing", &v) == XPPE_ERR_NAME, "unknown option");
   CHECK(xppe_get_option("DT", &v) == XPPE_OK && isfinite(v), "get time step");
+  {
+    double seed[XPPE_SEED_COUNT];
+    CHECK(xppe_auto_seed(NULL, 0) == XPPE_ERR_RANGE, "seed without buffer");
+    CHECK(xppe_auto_seed(seed, XPPE_SEED_COUNT - 1) == XPPE_ERR_RANGE, "seed buffer");
+    CHECK(xppe_auto_seed(seed, XPPE_SEED_COUNT) == XPPE_ERR_STATE, "missing trajectory");
+    CHECK(xppe_auto_run("p") == XPPE_ERR_STATE && !xppe_auto_count(), "no empty periodic start");
+  }
   CHECK(xppe_set_option("no_such_thing", "0") == XPPE_ERR_NAME, "reject non-option");
 
   rc = xppe_run();

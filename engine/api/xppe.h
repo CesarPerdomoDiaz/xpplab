@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 36
+#define XPPE_API_VERSION 37
 
 enum {
   XPPE_OK = 0,
@@ -788,6 +788,22 @@ XPPE_API int xppe_auto_set_workdir(const char *dir);
 /* Forget the bifurcation diagram. */
 XPPE_API int xppe_auto_reset(void);
 XPPE_API int xppe_auto_run(const char *choice);
+
+/* API 37. Inspect the current trajectory before a periodic start, without
+   changing the diagram, selection, parameters, or trajectory. Supply at
+   least XPPE_SEED_COUNT doubles. COLUMN is the one-based state index of
+   the largest endpoint discrepancy relative to that state's excursion.
+   TIME_ERROR is the largest deviation from a uniform grid divided by
+   the period. IMPORTED is one for an orbit read from AUTO's restart data.
+   Success means a usable initial guess, not a periodic solution or a
+   minimal period. With nothing grabbed, xppe_auto_run("p") applies the
+   same checks. Continuing from an HB does not use a trajectory. */
+enum {
+  XPPE_SEED_SAMPLES, XPPE_SEED_PERIOD, XPPE_SEED_TIME_ERROR,
+  XPPE_SEED_CLOSURE, XPPE_SEED_COLUMN, XPPE_SEED_MOVING, XPPE_SEED_IMPORTED,
+  XPPE_SEED_COUNT
+};
+XPPE_API int xppe_auto_seed(double *out, int length);
 /* Like xppe_auto_run, and answers the dialog some starts open (homoclinic and
    heteroclinic: "Homoclinic info") with `form`, "label=value;label=value",
    for example "dim unstable=1;dim stable=1;X_L=0.14;Y_L=0". */

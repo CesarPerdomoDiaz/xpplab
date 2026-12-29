@@ -47,7 +47,7 @@ add_test(NAME delay_workspace COMMAND delay_workspace)
 add_executable(engine_compat engine_compat.c ${PROJECT_SOURCE_DIR}/engine/api/xpp_instance.c)
 target_include_directories(engine_compat PRIVATE ${PROJECT_SOURCE_DIR}/engine/api)
 target_link_libraries(engine_compat PRIVATE ${CMAKE_DL_LIBS})
-add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 36)
+add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 37)
 
 if(Python3_FOUND)
   foreach(model ode/lecar ode/lorenz ode/fhn tstauto/bob)

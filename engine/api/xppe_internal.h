@@ -17,6 +17,10 @@ int xppe_static_dynamics(const double *x);
 struct diagram;
 int xpps_refine_double_zero(const struct diagram *point, double *out, int n);
 int xppe_integration_result(int status);
+/* AUTO must interpolate a trajectory, not a result table, Poincare data
+   or the prefix of a failed integration. */
+void xppe_mark_auto_orbit(void);
+int xppe_seed_source(void);
 void xppe_set_error(const char *fmt, const char *arg);
 /* A source handle owns its variable-length diagnostic until its next edit or free. */
 void xppe_set_source_error(const char *message);

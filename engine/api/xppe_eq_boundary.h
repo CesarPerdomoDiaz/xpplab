@@ -53,6 +53,66 @@ static int xppe_eq_boundary_lu(int n, const double *a, const double *s,
   return 0;
 }
 
+/* XPPAUT's QR iteration can deflate a small subdiagonal before its
+   product with a large upper entry is negligible. Recheck the spectrum
+   in different units, using exact powers of two for B = D^-1 A D.
+   Start near the state scales and damp large discrepancies between
+   off-diagonal row and column sums. Four bounded sweeps suffice for a
+   second measurement. Convergence of the balancing is not required. */
+static int xppe_eq_units(int n, const double *a, const double *s,
+                         const double *re, const double *im, double band) {
+  double b[XPPE_EQ_CHECK_MAX*XPPE_EQ_CHECK_MAX];
+  double rr[XPPE_EQ_CHECK_MAX], ri[XPPE_EQ_CHECK_MAX];
+  int e[XPPE_EQ_CHECK_MAX], changed = 0;
+  if (n < 2) return 0;
+  for (int i = 0; i < n; ++i) e[i] = ilogb(s[i]);
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j < n; ++j) {
+      double z = a[i*n+j];
+      if (!isfinite(z)) return XPPE_EQ_NUMERIC;
+      if (z && e[i] != e[j]) {
+        z = scalbn(z, e[j]-e[i]);
+        if (!isfinite(z) || scalbn(z, e[i]-e[j]) != a[i*n+j]) return XPPE_EQ_NUMERIC;
+        changed = 1;
+      }
+      b[i*n+j] = z;
+    }
+  }
+  for (int pass = 0; pass < 4; ++pass) {
+    int adjusted = 0;
+    for (int i = 0; i < n; ++i) {
+      double row = 0., column = 0.;
+      for (int j = 0; j < n; ++j) {
+        if (j == i) continue;
+        row += fabs(b[i*n+j]);
+        column += fabs(b[j*n+i]);
+      }
+      if (!isfinite(row) || !isfinite(column)) return XPPE_EQ_NUMERIC;
+      if (!row || !column) continue;
+      int shift = (ilogb(row) - ilogb(column))/2;
+      if (!shift) continue;
+      if (shift > 512) shift = 512;
+      if (shift < -512) shift = -512;
+      for (int j = 0; j < n; ++j) {
+        if (j == i) continue;
+        double u = scalbn(b[i*n+j], -shift), v = scalbn(b[j*n+i], shift);
+        if (!isfinite(u) || !isfinite(v) || scalbn(u, shift) != b[i*n+j] ||
+            scalbn(v, -shift) != b[j*n+i]) return XPPE_EQ_NUMERIC;
+        b[i*n+j] = u;
+        b[j*n+i] = v;
+      }
+      adjusted = changed = 1;
+    }
+    if (!adjusted) break;
+  }
+  if (!changed) return 0;
+  if (xppe_eigenvalues(n, b, rr, ri) != XPPE_OK) return XPPE_EQ_NUMERIC;
+  xppe_match_eigenvalues(n, re, im, rr, ri);
+  for (int i = 0; i < n; ++i)
+    if (hypot(re[i]-rr[i], im[i]-ri[i]) > band) return XPPE_EQ_CONDITION;
+  return 0;
+}
+
 /* Repeated differences can give identical matrices and still agree on
    the wrong stability count for a nonnormal problem. Probe the stability
    boundary at each resolved mode's frequency (flow) or angle (map).
@@ -88,7 +148,8 @@ static int xppe_eq_boundary_check(int n, const double *x, const double *a,
       imag[count++] = w;
     }
   }
-  if (!count) return 0;
+  flag = xppe_eq_units(n, a, s, re, im, band);
+  if (flag || !count) return flag;
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j < n; ++j)
       if (i != j) off[i] += fabs(a[i*n+j])*(s[j]/s[i]);

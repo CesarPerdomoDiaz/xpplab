@@ -1,0 +1,6 @@
+# Dimensionless relaxation to a piecewise constant drive.
+par rate=.8,drive=0
+x'=rate*(drive-x)
+init x=-.5
+@ total=2,dt=.03125,nout=4,meth=rungekutta
+done

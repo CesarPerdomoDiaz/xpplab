@@ -8,7 +8,7 @@ SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
 PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality",
-         "auto doublezero", "auto save",
+         "auto doublezero", "auto view", "auto save",
          "auto load", "auto reset", "run", "rust", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",

@@ -16,6 +16,7 @@ resets needs a stability calculation that includes each jump.
 ```
 auto from LABEL ACTION
 auto from LABEL two PAR2
+auto from LABEL fixed PAR2
 ```
 
 `ACTION` is `periodic`, `two`, `extend`, `switch`, `doubling` or `fixed`.
@@ -45,7 +46,12 @@ table and on the plot. What can be done depends on the kind of point:
 | PD, TR or a periodic orbit | `fixed` | Orbits of that same period, in two parameters. |
 
 `auto from LABEL` alone extends the branch. From a fold (LP) the only
-action is `two`.
+action is `two`. The command uses the labelled point's original
+continuation parameter, even if a later run used a different one.
+Choose a distinct second parameter for a two-parameter curve or a
+fixed-period family. A row number from [auto view](auto-view.md) is
+only for inspection. Pass the label shown on that row to `auto from`.
+A failed corrector (MX) is unsuitable for restarting.
 
 The settings of [auto steady](auto-steady.md#settings) apply: the new
 branch stops at **Par min** or **Par max**, or after **Max steps** points.

@@ -22,8 +22,11 @@ approaches zero? The equilibrium can meet a fold at a Bogdanov–Takens
 (BT) point. A long period by itself does not establish that conclusion.
 
 This command uses the selected point and its predecessors. The estimate
-appears in the command window. It leaves the original AUTO labels, solution,
-parameters and stopping conditions intact. There is no new restart label.
+appears in the command window and as a separate diamond in the
+**Two parameters** plot. The diamond is included in the exported figure.
+It leaves the original AUTO labels, solution, parameters and stopping
+conditions intact. There is no new restart label. Use
+[auto view](auto-view.md) to inspect the nearby computed rows.
 
 ## Examples
 

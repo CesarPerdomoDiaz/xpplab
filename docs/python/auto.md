@@ -32,6 +32,24 @@ counter, type of curve, active parameters and recorded stops. If rows
 have been removed, a gap begins another traversal. A sliced traversal
 has a stop reason only if its last row carries one.
 
+Use [auto view](../reference/auto-view.md) to inspect the same rows
+in the desktop. A command row starts at one, so `auto view 2 only`
+isolates the traversal containing `diagram[1]`. To retain stability,
+stops and row numbers with all values, write
+`diagram.to_csv("results.csv", evidence=True)`. For a subset,
+`auto_row` keeps the original row and `auto_traversal` counts the
+continuous runs in the subset. For a publication figure,
+`fig[0].diagram(arm, "X", stable="unknown", marker=".")` picks
+unclassified points. Choose the adjacent measured pieces with
+`stable=True` and `stable=False`.
+
+A label can be reused after a reset. Pass a `Point` to
+`continue_from`, `orbit`, `prepare_cycle`, `hopf_criticality` or
+`double_zero` to check the original row, state and parameters against
+the live diagram. After loading a checkpoint, use the points of the
+loaded diagram. Continuing a row defaults to the parameter that
+produced it. Set `parameter=` to override that choice.
+
 In an MCP continuation result, `traversals` gives the indices, parameter
 endpoints, counts of unclassified points and individual stop reasons
 for the first 32 runs. The generated script reconstructs the full

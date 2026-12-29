@@ -1,0 +1,180 @@
+{
+  "worked_setup": "Ejecuta las celdas en orden con `xpplab`, NumPy, pandas y Matplotlib. El código conserva las etiquetas en inglés. *Time* indica el tiempo. En cada fila se imprimen el mínimo, el máximo y el valor final.",
+  "notebooks": {
+    "gallery/notebooks/05_map_cobweb.ipynb": {
+      "reviewed_sha256": "97055155852d77e4081a8504fecc5a9e5a61203d0f942fb7e75ef3b2f893600b",
+      "markdown": [
+        [
+          "# Puntos fijos, diagramas de telaraña y un ciclo de periodo dos",
+          "Reserva unos 30 minutos. En la práctica «Mapas y diagramas de telaraña», en la aplicación de escritorio y en Python puedes estudiar el mismo mapa logístico. Predice el comportamiento de la población a largo plazo y comprueba tu predicción con las iteraciones guardadas.",
+          "Trabaja en una carpeta nueva. Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. Se guardarán `logistic_map.ode` y los dos archivos CSV en esa carpeta. Ambas trayectorias parten de $x_0=0.1$."
+        ],
+        [
+          "## Predice y comprueba la estabilidad de un punto fijo",
+          "Para $f(x)=rx(1-x)$, el punto fijo no nulo es $x_*=1-1/r$ y su multiplicador es $2-r$. Si $r=2.5$, ¿cómo cambiarán el signo y la magnitud de $x_n-x_*$? Examina los diez primeros valores antes de mirar el último.",
+          "El eje horizontal muestra el estado actual (*Current state*) y el vertical, el siguiente (*Next state*)."
+        ],
+        [
+          "## Sigue los dos puntos del ciclo",
+          "Para $r=3.2$, el punto fijo no nulo es repulsor. Predice entre qué dos valores alternará la trayectoria después del transitorio.",
+          "Resuelve $f(f(x))=x$ y descarta los puntos fijos. Quedan $x_\\pm=(r+1\\pm\\sqrt{(r-3)(r+1)})/(2r)$. Calcula el multiplicador de una vuelta completa, $f'(x_-)f'(x_+)$, para decidir si el ciclo atrae a las trayectorias cercanas.",
+          "Compara tus resultados con los dos puntos impresos (*Two-cycle states*) y con el multiplicador de retorno (*return multiplier*).",
+          "El segundo ejercicio del navegador parte de $x_0=0.688$. El cuaderno parte de $x_0=0.1$. Las dos trayectorias se acercan al mismo ciclo, pero en las iteraciones 99 y 100 los valores aparecen en orden inverso. Usa la misma condición inicial para comparar las trayectorias fila por fila."
+        ],
+        [
+          "## Comprobaciones para docentes y ampliación",
+          "Para $r=2.5$, el punto fijo no nulo vale $0.6$ y su multiplicador es $-0.5$. Para $r=3.2$, vale $0.6875$ y su multiplicador es $-1.2$. El ciclo atractor pasa por dos valores próximos a $0.5130445$ y $0.7994555$. Su multiplicador de retorno es $0.16$.",
+          "En la telaraña de los últimos ocho pasos, un rectángulo se recorre varias veces. Pide al grupo que explique por qué dos iteraciones distintas pueden trazar el mismo segmento.",
+          "Abre el modelo generado en la aplicación de escritorio, fija `r=3.2` y ejecuta 100 iteraciones. Compara los dos últimos valores de `X` con los del CSV. Después, parte de cero y explica cómo un punto fijo repulsor puede producir una sucesión constante."
+        ]
+      ]
+    },
+    "gallery/notebooks/budworm.ipynb": {
+      "reviewed_sha256": "03588f6ec4c43b8ab50ce6f8f22ee1809f8928bd424bc6ec44a9a50284b0f00c",
+      "markdown": [
+        [
+          "# ¿Cuándo se desencadena una plaga forestal?",
+          "Con $r=0.5$ y $k=10$, la densidad $u=2$ es un equilibrio inestable. Compara dos poblaciones que empiezan en $1.99$ y $2.01$. ¿Por qué una diferencia inicial de solo $0.02$ decide si se desencadena la plaga?",
+          "Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. El cuaderno incluye el modelo y el código de la figura. Acerca ambos valores iniciales a 2 y vuelve a simular. ¿Cuánto tardan en separarse las curvas?",
+          "El eje vertical indica la densidad de la plaga (*Budworm density u*). La línea discontinua marca el umbral inestable (*Unstable threshold*)."
+        ]
+      ]
+    },
+    "gallery/notebooks/first-model.ipynb": {
+      "reviewed_sha256": "fa36ee436d4e35d8658fe483c895ff3bbd25bb667a5f32abeaa4dde32ac110a2",
+      "markdown": [
+        [
+          "# Construye tu primer modelo",
+          "Una población crece de acuerdo con la ecuación logística. La capacidad de carga es 3. La primera población parte de 1 y su tasa de crecimiento es 0,5. La segunda parte de 0,75 y su tasa es 1,25. ¿Cuál será mayor en $t=2$?",
+          "Ejecuta todas las celdas en orden con `xpplab`, NumPy y Matplotlib. El código contrasta cada muestra con la solución exacta. Compara los valores de la tabla en $t=0$, $1$ y $2$ con los del laboratorio.",
+          "En la gráfica, *Time* indica el tiempo y *Population* la población. La tabla y la leyenda distinguen la trayectoria original (*Original*) de la modificada (*Edited*)."
+        ]
+      ]
+    },
+    "gallery/notebooks/lorenz.ipynb": {
+      "reviewed_sha256": "c0b72d9346224141d16aa795151a54a4dae195a2900193f6132ccc5aebae1585",
+      "markdown": [
+        [
+          "# Las dos alas del atractor de Lorenz",
+          "Representa $x$ en el eje horizontal y $z$ en el vertical. Identifica los dos lóbulos de la trayectoria. ¿Qué simetría de las ecuaciones permite intercambiarlos?",
+          "Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. El cuaderno incluye el modelo y el código de la figura. La figura de la galería usa un tiempo final de 60 y un paso de 0,005. Al cambiar el paso, compara la forma de los lóbulos. Las trayectorias pueden separarse con el tiempo."
+        ]
+      ]
+    },
+    "gallery/notebooks/rotating-hoop.ipynb": {
+      "reviewed_sha256": "43c15defb2c3fdd73ff94ecbd2188a10f3b60f38b66961d29cdcd0a778ef72b5",
+      "markdown": [
+        [
+          "# Una cuenta en un aro giratorio",
+          "El ángulo se mide desde la vertical hacia abajo. Compara las posiciones finales de una cuenta que parte en reposo desde tres ángulos distintos. ¿Cómo cambia la estabilidad del punto inferior al aumentar `spin`?",
+          "Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. En la tabla, cada fila corresponde a un ángulo inicial y cada columna a un valor de `spin`, primero 0,5 y luego 2."
+        ],
+        [
+          "Con `spin=2`, una cuenta centrada exactamente en el punto inferior permanece en ese equilibrio inestable. Si se desplaza un poco hacia un lado, se acerca a uno de los dos equilibrios estables. Compara los ángulos finales con $-\\pi/3$ y $\\pi/3$.",
+          "El rozamiento disipa energía. En la gráfica inferior, sigue la energía efectiva $E$ a medida que transcurre el tiempo adimensional."
+        ]
+      ]
+    },
+    "gallery/notebooks/wilson_cowan.ipynb": {
+      "reviewed_sha256": "a694bf11ccc21d2869a190d624fd0fd724698474e391a18c98719b27732b2460",
+      "markdown": [
+        [
+          "# Ritmos de dos poblaciones en el modelo de Wilson y Cowan",
+          "El eje horizontal indica la actividad de la población excitadora, $u$, y el vertical la de la inhibidora, $v$. Con `drive=.08` la trayectoria se acerca a un ciclo. ¿Cómo distinguirías ese ciclo de una espiral que termina en un equilibrio?",
+          "Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. El cuaderno incluye el modelo y el código de la figura. Cambia el parámetro a `drive=-.08` en el modelo y vuelve a ejecutar las celdas para observar oscilaciones amortiguadas."
+        ]
+      ]
+    },
+    "learn/worked/comp/comp.ipynb": {
+      "reviewed_sha256": "202aad553dfc17052734f6d974eb5b5b1b0804b406e563939f311b673560f9e5",
+      "markdown": [
+        [
+          "# ¿Qué especie sobrevive cuando la competencia es intensa?",
+          "Intercambia las abundancias iniciales de las dos especies sin cambiar la intensidad de la competencia. Compara la abundancia final de la primera especie, `X`. ¿Basta una pequeña ventaja inicial para decidir qué especie sobrevive?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Compara los equilibrios cuando ambas especies compiten débilmente y cuando compiten con fuerza. ¿En qué caso es estable el equilibrio de coexistencia?"
+        ]
+      ]
+    },
+    "learn/worked/fhn/fhn.ipynb": {
+      "reviewed_sha256": "988d0485ba11ff409ff7c99d8bdef58f6827a6ca167e131b3642bc8879a7b732",
+      "markdown": [
+        [
+          "# ¿Puede una corriente mantener los disparos de la neurona?",
+          "En el modelo de FitzHugh y Nagumo, compara el voltaje `V` para dos corrientes, `I=0.3` e `I=0.35`. Observa la diferencia entre el máximo y el mínimo una vez pasado el transitorio. ¿Qué ocurre al cruzar el primer punto de Hopf (`HB`)?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Distingue un único disparo de una oscilación sostenida. Localiza los dos puntos de Hopf y comprueba cómo cambia el periodo al reducir `eps`."
+        ]
+      ]
+    },
+    "learn/worked/fish/fish.ipynb": {
+      "reviewed_sha256": "0fe229c5306b6059f938b51538bb28b92e4aa3a55db1b50785d0f6e73b3f6d71",
+      "markdown": [
+        [
+          "# ¿Cómo afecta la cuota de pesca a la población que sobrevive?",
+          "Compara las cuotas `h=0.1` y `h=0.24`. En ambos casos la población inicial supera el umbral inestable. Lee la abundancia final de la población `X` y comprueba para qué cuota detecta AUTO el pliegue (`LP`)."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Compara los dos equilibrios para `h=0.2`. La simulación `gone` parte por debajo del umbral y cruza el cero. Ese cruce representa el agotamiento de la población. La ecuación sigue descontando capturas y puede provocar un aviso de integración incompleta. Los valores negativos carecen de sentido biológico."
+        ]
+      ]
+    },
+    "learn/worked/leak/leak.ipynb": {
+      "reviewed_sha256": "cd19c2e292d60a96b69e363f26de7990c1a52d86281f6a8af474b9e00a5178f8",
+      "markdown": [
+        [
+          "# ¿Cuánto tarda en cargarse la membrana?",
+          "Compara el voltaje `V` de una membrana pasiva con `tau=5` y con `tau=20`. Una constante de tiempo mayor retrasa la subida. ¿Cambia el voltaje de equilibrio o solo el tiempo que tarda la membrana en acercarse a él?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Para `tau=10`, compara la trayectoria con la solución exacta. La variable `err` guarda el mayor error absoluto. Relaciona el autovalor del equilibrio con la constante de tiempo."
+        ]
+      ]
+    },
+    "learn/worked/lv/lv.ipynb": {
+      "reviewed_sha256": "35fbb346a332b36817783b71750c09a4322160ff15ba73583d1fb1f7fba3fa5f",
+      "markdown": [
+        [
+          "# ¿Conserva el método numérico el ciclo de presas y depredadores?",
+          "Compara los valores extremos de la población de presas `X` al final de las simulaciones de Lotka y Volterra. ¿Qué método sigue de cerca la órbita cerrada y cuál se aleja de ella?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "La función `H` es constante a lo largo de la solución exacta. Compara la diferencia entre su máximo y su mínimo al usar Runge–Kutta y Euler. ¿Cómo explicarías el cambio de amplitud que se observa con Euler?"
+        ]
+      ]
+    },
+    "learn/worked/rm/rm.ipynb": {
+      "reviewed_sha256": "3746ca2230fce32ed1d9e2ad7b0cbd20e50f002bf3bf53eb919f1030f5be4ce5",
+      "markdown": [
+        [
+          "# ¿Puede el enriquecimiento desestabilizar la coexistencia?",
+          "En el modelo de Rosenzweig y MacArthur, compara las capacidades de carga `K=1.2` y `K=2.2`. Una vez pasado el transitorio, ¿se reduce la diferencia entre el máximo y el mínimo de la población de presas `X` o persisten las oscilaciones?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Localiza el punto de Hopf (`HB`) y compara las listas `lows` y `highs` para distintos valores de `K`. ¿Cómo afecta una mayor capacidad de carga al mínimo de la población de presas?"
+        ]
+      ]
+    },
+    "learn/worked/theta/theta.ipynb": {
+      "reviewed_sha256": "b3fa8ba8abff110ce07f723d605d463da18fd718f09f26cc3d01f0738eb5ee24",
+      "markdown": [
+        [
+          "# ¿Se detiene la fase de la neurona o sigue girando?",
+          "Compara las corrientes `I=-0.2` e `I=0.1`. La fase `TH` se representa sin reducirla al intervalo de una vuelta. Cada aumento de $2\\pi$ corresponde a una vuelta completa. Si la fase se aproxima a una constante, la neurona tiende al reposo."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Localiza el reposo y el umbral para una corriente negativa. Cuenta las vueltas para una corriente positiva y comprueba dónde se encuentran los dos equilibrios al variar la corriente."
+        ]
+      ]
+    }
+  }
+}

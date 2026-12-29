@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 async function checkLogisticCsv(page, button, output, rate, initial, checkpoints) {
     const [download] = await Promise.all([page.waitForEvent("download"), button.press("Enter")]);
@@ -29,8 +30,10 @@ export async function checkFirstModel(page, labUrl, artifacts, browserName) {
     const mathJax = "**/mathjax@*/es5/*";
     await page.route(mathJax, route => route.abort());
     try {
-        await checkLesson(page, labUrl, artifacts, browserName, false);
-        await checkLesson(page, new URL("../learn/es/laboratorio/", labUrl), artifacts, browserName + "-es", true);
+        const english = await checkLesson(page, labUrl, artifacts, browserName, false);
+        const spanishLab = new URL("../learn/es/laboratorio/", labUrl);
+        const spanish = await checkLesson(page, spanishLab, artifacts, browserName + "-es", true);
+        checkNotebookTranslation(english, spanish, "first-model.ipynb");
     } finally {
         await page.unroute(mathJax);
     }
@@ -49,7 +52,8 @@ async function checkLesson(page, labUrl, artifacts, browserName, es) {
     const [notebook] = await Promise.all([page.waitForEvent("download"),
         article.getByRole("link", { name: es ? "Descargar el cuaderno" : "Download lesson notebook" }).press("Enter")]);
     assert.equal(notebook.suggestedFilename(), "first-model.ipynb");
-    const cells = JSON.parse(await fs.readFile(await notebook.path(), "utf8")).cells;
+    const raw = await fs.readFile(await notebook.path(), "utf8");
+    const cells = JSON.parse(raw).cells;
     assert.ok(cells.some(cell => cell.source.join("").includes(source)));
     for (const [tab, content] of [[es ? "Comandos" : "Command", "builder write logistic-edited.ode"],
         ["Python", "np.testing.assert_allclose"], [es ? "En la aplicación" : "In the app", "Undo source"]]) {
@@ -122,4 +126,5 @@ async function checkLesson(page, labUrl, artifacts, browserName, es) {
     assert.equal(await run.isEnabled(), true);
     assert.equal(await csv.isDisabled(), true);
     assert.deepEqual(await page.pageErrors(), []);
+    return raw;
 }

@@ -48,7 +48,7 @@ cerca de $x_n$ mientras que $x_{n+1}$ queda lejos.
 ## Repite el cálculo
 
 [Descargar el modelo original](../../gallery/models/logistic_map.ode){ .md-button download="logistic_map.ode" }
-[Descargar el cuaderno de telarañas](../../gallery/notebooks/05_map_cobweb.ipynb){ .md-button download="05_map_cobweb.ipynb" }
+[Descargar el cuaderno de telarañas](cuadernos/05_map_cobweb.ipynb){ .md-button download="05_map_cobweb.ipynb" }
 
 Usa el modelo descargado con los valores siguientes para reproducir el
 segundo experimento del navegador. El cuaderno inicia ambas trayectorias

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 const [site, modules] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
@@ -12,7 +13,7 @@ const subjects = ["neuroscience", "ecology", "genes", "chemistry", "mechanics",
 
 // Static hosts can serve the models as text and the notebooks as JSON.
 // A learner pressing Enter should keep the lesson open in both cases.
-async function checkLessonDownloads(page) {
+async function checkLessonDownloads(page, notebooks) {
     await page.route(/\.(ode|ipynb)$/, async route => {
         const response = await route.fetch();
         const contentType = route.request().url().endsWith(".ode") ? "text/plain" : "application/json";
@@ -33,7 +34,7 @@ async function checkLessonDownloads(page) {
     }
     await page.goto(new URL("learn/ecology/", site).href, { waitUntil: "domcontentloaded" });
     const budworm = await download("budworm.ode");
-    const budwormNotebook = await download("budworm.ipynb");
+    notebooks.set("budworm.ipynb", await download("budworm.ipynb"));
 
     await page.goto(new URL("learn/es/practicas/", site).href, { waitUntil: "domcontentloaded" });
     const index = page.url();
@@ -48,12 +49,10 @@ async function checkLessonDownloads(page) {
             const source = await download(model + ".ode");
             assert.match(source, /^\s*done\s*$/im);
             const raw = await download(model + ".ipynb");
-            if (model === "budworm") {
-                assert.equal(source, budworm);
-                assert.equal(raw, budwormNotebook);
-            } else {
-                assert.ok(examples.some(code => code.trim() === source), model);
-            }
+            const filename = model + ".ipynb";
+            checkNotebookTranslation(notebooks.get(filename), raw, filename);
+            if (model === "budworm") assert.equal(source, budworm);
+            else assert.ok(examples.some(code => code.trim() === source), model);
             const notebook = JSON.parse(raw);
             assert.ok(notebook.cells.some(c => c.cell_type === "code" && c.source.join("").includes(source)), model);
         }
@@ -65,7 +64,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
     const browser = await engine.launch(options);
     try {
         const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-        const models = new Set();
+        const models = new Set(), notebooks = new Map();
         for (const subject of subjects) {
             await page.goto(new URL("learn/" + subject + "/", site).href, { waitUntil: "domcontentloaded" });
             for (const exercise of await page.locator("article details.subject-comparison").all()) {
@@ -96,6 +95,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
                     assert.equal(response.status(), 200);
                     if (filename.endsWith(".ipynb")) {
                         assert.ok((await response.json()).cells.length >= 5);
+                        notebooks.set(filename, await response.text());
                     } else {
                         assert.match(await response.text(), /^\s*done\s*$/im);
                     }
@@ -103,7 +103,7 @@ for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" 
             }
         }
         assert.equal(models.size, 23);
-        await checkLessonDownloads(page);
+        await checkLessonDownloads(page, notebooks);
         console.log(name + " passed all " + models.size + " teaching comparisons and 19 EN/ES lesson downloads.");
     } finally {
         await browser.close();

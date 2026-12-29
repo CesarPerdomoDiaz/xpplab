@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 async function lessonResources(page, commandTab, downloadText) {
     const article = page.getByRole("article");
@@ -27,7 +28,9 @@ export async function checkCobweb(page, url, output, browser, downloadText) {
     const spanishLab = await page.getByRole("link", { name: "laboratorio interactivo", exact: true }).evaluate(link => link.href);
     await page.locator(".xl-language").getByRole("link", { name: "English", exact: true }).click();
     const english = await lessonResources(page, "Command", downloadText);
-    assert.deepEqual(english, spanish);
+    assert.equal(english.model, spanish.model);
+    assert.deepEqual(english.table, spanish.table);
+    checkNotebookTranslation(english.notebook, spanish.notebook, "05_map_cobweb.ipynb");
     for (const [content, source] of [[english.model, "../../examples/classics/logistic_map.ode"],
         [english.notebook, "../../notebooks/05_map_cobweb.ipynb"]]) {
         const canonical = await fs.readFile(new URL(source, import.meta.url), "utf8");

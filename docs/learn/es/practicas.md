@@ -22,9 +22,10 @@ modelos del canal. Empieza por el [atractor de Lorenz](lorenz.md).
 
 ## Cómo trabajar con los ejemplos
 
-Descarga el [cuaderno del mapa logístico](../../gallery/notebooks/05_map_cobweb.ipynb){ download="05_map_cobweb.ipynb" }
+Descarga el [cuaderno del mapa logístico](cuadernos/05_map_cobweb.ipynb){ download="05_map_cobweb.ipynb" }
 para reproducir el diagrama de telaraña en Python. El cuaderno incluye
-el modelo y las instrucciones en inglés.
+el modelo y las instrucciones en español. Las etiquetas de los ejes se
+conservan en inglés y se explican en el cuaderno.
 
 Guarda cada modelo con el nombre de la primera línea de su bloque de código.
 Ejecuta los fragmentos de Python de una práctica en el orden indicado, en

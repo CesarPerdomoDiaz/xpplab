@@ -190,6 +190,8 @@ def on_page_content(html, page, config, files):
 
     def href(path):
         source, sep, query = path.partition("?")
+        if page.file.src_uri.startswith("learn/es/") and source.endswith(".ipynb"):
+            source = "learn/es/cuadernos/" + Path(source).name
         target = files.get_file_from_path(source)
         if target is None:
             raise ValueError(f"Missing video resource {source}")

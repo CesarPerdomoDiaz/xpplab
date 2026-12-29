@@ -67,7 +67,7 @@ guarda juntos el modelo y el programa en Python. El archivo de simulación
 parte de un valor positivo de `drive`. El programa fija el valor
 negativo que usa la continuación.
 
-[Descargar el cuaderno del plano de fases](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
+[Descargar el cuaderno del plano de fases](cuadernos/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
 [Videoteca](videoteca.md) ·
 [Canal de XPP Lab](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
 
@@ -98,5 +98,5 @@ explica el cambio de variables. Para simular trayectorias usa la escala
 temporal original.
 
 [Descargar el modelo físico](../../gallery/models/budworm.ode){ download="budworm.ode" } ·
-[Descargar el cuaderno](../../gallery/notebooks/budworm.ipynb){ download="budworm.ipynb" } ·
+[Descargar el cuaderno](cuadernos/budworm.ipynb){ download="budworm.ipynb" } ·
 [Simular en el tiempo](laboratorio.md?lesson=budworm)

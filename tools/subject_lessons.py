@@ -1,5 +1,6 @@
 """Build the worked comparisons and self-contained downloads in Learn by example."""
 
+import hashlib
 import json
 from html import escape
 from pathlib import Path
@@ -439,6 +440,45 @@ def lessons():
             yield key, section, model_sources(key, section)
 
 
+def spanish_notebook(source, record, setup):
+    """Replace instructions only, using the same source object the English site serves."""
+    book = json.loads(source.content_string)
+    cells = [cell for cell in book["cells"] if cell["cell_type"] == "markdown"]
+    # Review the English prose whenever it changes. Ignore JSON formatting
+    # and source line splitting. Code, metadata, figures and outputs stay intact.
+    prose = json.dumps(["".join(cell["source"]) for cell in cells], ensure_ascii=False)
+    digest = hashlib.sha256(prose.encode("utf-8")).hexdigest()
+    if digest != record["reviewed_sha256"]:
+        raise ValueError(f"{source.src_uri}: review the Spanish instructions in learner_notebooks_es.json "
+                         f"before setting reviewed_sha256 to {digest}")
+    if not cells or len(cells) != len(record["markdown"]):
+        raise ValueError(f"{source.src_uri}: expected one translation per Markdown cell")
+    for i, (cell, paragraphs) in enumerate(zip(cells, record["markdown"])):
+        if (not isinstance(paragraphs, list) or not paragraphs
+                or not all(isinstance(p, str) and p.strip() for p in paragraphs)):
+            raise ValueError(f"{source.src_uri}: missing Spanish instructions in Markdown cell {i + 1}")
+        if i == 0 and source.src_uri.startswith("learn/worked/"):
+            if not isinstance(setup, str) or not setup.strip():
+                raise ValueError("Missing Spanish setup instructions for the worked examples")
+            paragraphs = [*paragraphs, setup]
+        cell["source"] = "\n\n".join(paragraphs).splitlines(keepends=True)
+    return json.dumps(book, ensure_ascii=False, indent=1) + "\n"
+
+
+def add_spanish_notebooks(files, config):
+    """Use generated worked examples and gallery files without a second copy of their code."""
+    translations = json.loads(Path(__file__).with_name("learner_notebooks_es.json").read_text(encoding="utf-8"))
+    for path, record in translations["notebooks"].items():
+        source = files.get_file_from_path(path)
+        if source is None:
+            raise ValueError(f"Missing source notebook for the Spanish lesson: {path}")
+        target = "learn/es/cuadernos/" + Path(path).name
+        if files.get_file_from_path(target) is not None:
+            raise ValueError(f"Duplicate Spanish notebook destination: {target}")
+        content = spanish_notebook(source, record, translations["worked_setup"])
+        files.append(File.generated(config, target, content=content.encode("utf-8")))
+
+
 def on_files(files, config):
     global panels
     panels = {}
@@ -451,6 +491,8 @@ def on_files(files, config):
             files.append(File.generated(config, path, content=content.encode("utf-8")))
     if set(panels) != set(COMPARISONS):
         raise ValueError("A worked comparison is missing from its lesson")
+    if any(page.src_uri.startswith("learn/es/") for page in files.documentation_pages()):
+        add_spanish_notebooks(files, config)
     return files
 
 

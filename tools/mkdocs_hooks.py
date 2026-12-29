@@ -160,11 +160,12 @@ def on_page_markdown(markdown, page, config, files):
         for key, title in (("leak", "Membrana pasiva"), ("theta", "Neurona theta"),
                            ("fhn", "FitzHugh y Nagumo")):
             downloads.append(f'- {title} · [Modelo {key}.ode](../worked/{key}/{key}.ode)'
-                             f'{{ download="{key}.ode" }} · [Cuaderno {key}](../worked/{key}/{key}.ipynb)'
+                             f'{{ download="{key}.ode" }} · [Cuaderno {key}](cuadernos/{key}.ipynb)'
                              f'{{ download="{key}.ipynb" }}')
         markdown = "\n\n".join(('<div lang="es" markdown>', markdown.rstrip(),
                                 "## Modelos y cuadernos",
-                                "Cada cuaderno incluye el modelo y las instrucciones en inglés.",
+                                "Cada cuaderno incluye el modelo y las instrucciones en español. "
+                                "Las etiquetas de las figuras y los mensajes del código se conservan en inglés.",
                                 "\n".join(downloads),
                                 "</div>"))
     prompt = "¿Te ha resultado útil esta página?" if spanish else "Was this page helpful?"

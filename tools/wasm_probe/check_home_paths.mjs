@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 const [home, modules, output] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
@@ -53,6 +54,15 @@ async function checkStudies(page, es) {
                 else {
                     assert.match(filename, /\.ipynb$/);
                     assert.ok((await result.json()).cells.some(c => c.cell_type === "code"));
+                    const [file] = await Promise.all([page.waitForEvent("download"), link.press("Enter")]);
+                    assert.equal(file.suggestedFilename(), filename);
+                    const raw = await fs.readFile(await file.path(), "utf8");
+                    assert.equal(raw, await result.text());
+                    if (es) {
+                        const english = await page.request.get(new URL("gallery/notebooks/" + filename, home).href);
+                        assert.ok(english.ok(), filename);
+                        checkNotebookTranslation(await english.text(), raw, filename);
+                    }
                 }
             } else {
                 assert.equal((await result.text()).match(/<html\b[^>]*\blang="([^"]+)"/i)?.[1], es ? "es" : "en");
@@ -129,6 +139,9 @@ async function checkIndex(page, home) {
                     const address = new URL(a.getAttribute("href"), base);
                     address.hash = "";
                     address.search = "";
+                    if (address.pathname.endsWith(".ipynb") && address.origin === location.origin &&
+                        address.href.startsWith(root + "cuadernos/") !== spanish)
+                        throw new Error("Wrong notebook language on " + base + ": " + address.href);
                     if (spanish) spanishLinks.push([base, address.href]);
                     else if (translated.has(address.href))
                         throw new Error("Unexpected Spanish link on " + base + ": " + address.href);

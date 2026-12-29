@@ -993,7 +993,9 @@ class Auto:
         so that [`load`][xpplab.auto.Auto.load] brings back a diagram that
         can be continued from its labelled points. Its last line names the
         model's variables and AUTO's parameters. XPPAUT opens these files
-        too.
+        too. API 35 adds source and restart fingerprints, axis order,
+        problem type, collocation order, tolerances and branch-point
+        suppression to new diagrams. Keep the model and tables too.
 
         Args:
             path: the file to write.
@@ -1021,8 +1023,13 @@ class Auto:
 
         Its settings and restart data come with it, so
         [`continue_from`][xpplab.auto.Auto.continue_from] works on its
-        labels. A file that names another model's variables or parameters
-        is refused, and the diagram shown stays.
+        labels. API 35 checks new files against the model source, including
+        parsed includes, and checks restart data before replacing the
+        diagram. It also checks the variable and parameter names in older
+        XPP Lab files. Inspect the model log for legacy files. A legacy
+        diagram missing parameter slots or restart data can only be
+        viewed. The checks do not cover external tables or establish
+        provenance. Use trusted files with the original parameter set.
 
         Args:
             path: the .auto file.

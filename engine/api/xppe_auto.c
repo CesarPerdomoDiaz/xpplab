@@ -19,6 +19,7 @@
 #include "xppe.h"
 #include "xppe_internal.h"
 #include "xppe_auto_rules.h"
+#include "xppe_auto_archive.h"
 #include "xpps_embed_internal.h"
 #include "auto_scope.h"
 #include "hopf_projection.h"
@@ -52,6 +53,17 @@ int set_val(char *name, double value);
 int plintf(char *fmt, ...);
 
 static char auto_workdir[1024];
+static int legacy_diagram, missing_slots, empty_restart;
+
+/* Old XPPAUT diagrams can be inspected without model identification.
+   Do not assign parameters through slots that have no corresponding
+   parameter in this model or ask AUTO for missing restart vectors. */
+static int restart_available(void) {
+  if (!missing_slots && !empty_restart) return XPPE_OK;
+  xppe_set_error("this diagram is for inspection only. Open the matching model "
+                 "and complete restart file, or reset the diagram", NULL);
+  return XPPE_ERR_STATE;
+}
 
 /* ---- Numerical settings (the AutoNum dialog) ----------------------------- */
 
@@ -147,6 +159,7 @@ static int plan_parameter(int slots[8], int index, int keep) {
 int xppe_auto_parameters(const char *main_par, const char *second_par) {
   int rc = xppe_require_model();
   if (rc != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK) return rc;
   if (NAutoPar <= 0 || NAutoPar > 8) {
     xppe_set_error("AUTO requires between one and eight parameter slots", NULL);
     return XPPE_ERR_STATE;
@@ -265,6 +278,16 @@ int xppe_auto_reset(void) {
   push_workdir();
   XPPE_GUARD_BEGIN(pop_workdir());
   yes_reset_auto();
+  if (missing_slots) {
+    NAutoPar = NUPAR < 8 ? NUPAR : 8;
+    for (int i = 0; i < NAutoPar; ++i) {
+      AutoPar[i] = i;
+      Auto_index_to_array[i] = get_param_index(upar_names[i]);
+    }
+    Auto.icp1 = 0;
+    Auto.icp2 = 1;
+  }
+  legacy_diagram = missing_slots = empty_restart = 0;
   XPPE_GUARD_END;
   pop_workdir();
   xppe_end_call();
@@ -332,6 +355,7 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   int rc, before, i;
   double *saved;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK) return rc;
   if (choice && !strcmp(choice, "resume")) {
     const DIAGRAM *d = grabpt.flag ? labelled_point(grabpt.lab) : NULL;
     const restart_action *action = curve_action(d);
@@ -437,7 +461,7 @@ const char *xppe_auto_point_stability(int i) {
 const char *xppe_auto_point_restart(int i) {
   const DIAGRAM *d = nth_point(i);
   if (!d) return NULL;
-  const restart_action *action = curve_action(d);
+  const restart_action *action = missing_slots || empty_restart ? NULL : curve_action(d);
   return action ? action->name : "";
 }
 
@@ -595,6 +619,8 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
     xppe_set_error("no such diagram point", NULL);
     return XPPE_ERR_RANGE;
   }
+  if ((what == XPPE_AUTO_HOPF || what == XPPE_AUTO_DOUBLE_ZERO) &&
+      restart_available() != XPPE_OK) return XPPE_ERR_STATE;
   switch (what) {
   case XPPE_AUTO_HOPF: return planar_hopf_data(d, out, n);
   case XPPE_AUTO_DOUBLE_ZERO: return xpps_refine_double_zero(d, out, n);
@@ -616,7 +642,7 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
 
 const char *xppe_auto_parameter_name(int slot) {
   if (!xppe_loaded() || slot < 0 || slot >= NAutoPar) return NULL;
-  return upar_names[AutoPar[slot]];
+  return AutoPar[slot] < NUPAR ? upar_names[AutoPar[slot]] : "?";
 }
 
 int xppe_auto_parameter_count(void) { return xppe_loaded() ? NAutoPar : 0; }
@@ -632,6 +658,7 @@ int xppe_auto_grab(int label) {
   DIAGRAM *d;
   int i, rc;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK) return rc;
   if (!DiagFlag) {
     xppe_set_error("the diagram is empty", NULL);
     return XPPE_ERR_STATE;
@@ -788,7 +815,7 @@ static void restore_stop(DIAGRAM **next, const char *line) {
     }
 }
 
-/* The model and stop records are not restart data. */
+/* Remove application comments before handing the stream back to AUTO. */
 static void strip_model_record(void) {
   char path[1100], tmp[1110], line[4096];
   FILE *in, *out;
@@ -802,7 +829,8 @@ static void strip_model_record(void) {
   }
   while (fgets(line, sizeof line, in)) {
     if (!strncmp(line, STOP_RECORD, strlen(STOP_RECORD))) restore_stop(&next, line);
-    else if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD))) fputs(line, out);
+    else if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD)) &&
+             strncmp(line, XPPE_RESTART_RECORD, sizeof XPPE_RESTART_RECORD - 1)) fputs(line, out);
   }
   fclose(in);
   fclose(out);
@@ -814,6 +842,7 @@ int xppe_auto_save(const char *path) {
   FILE *fp = NULL;
   int rc, status = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK) return rc;
   if (NBifs <= 1) {
     xppe_set_error("the diagram is empty", NULL);
     return XPPE_ERR_STATE;
@@ -822,14 +851,22 @@ int xppe_auto_save(const char *path) {
   push_workdir();
   XPPE_GUARD_BEGIN((pop_workdir(), fp ? fclose(fp) : 0));
   create_auto_file_name();
-  if ((fp = xppe_fopen_utf8(path, "w")) != NULL) {
+  if ((fp = xppe_fopen_utf8(path, "w+")) != NULL) {
     save_auto_numerics(fp);
     save_auto_graph(fp);
     if ((status = save_diagram(fp, NODE)) == 1) {
+      long start = ftell(fp);
       save_q_file(fp);
-      write_model_record(fp);
+      xppe_restart_settings data = {
+        .present = !legacy_diagram, .ncol = Auto.ncol, .suppbp = SuppressBP,
+        .first = Auto.icp1, .second = Auto.icp2, .ips = Auto.ips,
+        .epsl = Auto.epsl, .epsu = Auto.epsu, .epss = Auto.epss
+      };
+      if (!xppe_write_restart_record(fp, start, &data)) status = 0;
+      else write_model_record(fp);
     }
-    fclose(fp);
+    if (ferror(fp)) status = 0;
+    if (fclose(fp)) status = 0;
   }
   XPPE_GUARD_END;
   pop_workdir();
@@ -838,7 +875,11 @@ int xppe_auto_save(const char *path) {
     xppe_set_error("cannot write %s", path);
     return XPPE_ERR_RANGE;
   }
-  return status == 1 ? XPPE_OK : XPPE_ERR_STATE;
+  if (status != 1) {
+    xppe_set_error("could not finish writing the AUTO diagram and restart data to %s", path);
+    return XPPE_ERR_STATE;
+  }
+  return XPPE_OK;
 }
 
 /* load_auto() from the path given, without its dialogs: the diagram so far
@@ -856,7 +897,9 @@ int xppe_auto_load(const char *path) {
   }
   /* A diagram of another model loads without complaint, and continuing
      from its labels fails (#131): refuse it, and keep the diagram shown. */
-  if (!model_record_matches(fp, why, sizeof why)) {
+  xppe_restart_settings data;
+  if (!model_record_matches(fp, why, sizeof why) ||
+      !xppe_check_archive(fp, &data, why, sizeof why)) {
     char msg[2048];
     fclose(fp);
     snprintf(msg, sizeof msg, "%s was not loaded: %s", path, why);
@@ -874,6 +917,24 @@ int xppe_auto_load(const char *path) {
   if ((status = load_diagram(fp, NODE)) == 1) {
     make_q_file(fp);
     strip_model_record();
+    legacy_diagram = !data.present;
+    missing_slots = data.missing_slots;
+    empty_restart = data.empty;
+    if (data.present) {
+      Auto.ncol = data.ncol;
+      Auto.epsl = data.epsl;
+      Auto.epsu = data.epsu;
+      Auto.epss = data.epss;
+      SuppressBP = data.suppbp;
+      Auto.icp1 = data.first;
+      Auto.icp2 = data.second;
+      Auto.ips = data.ips;
+    } else {
+      plintf("Legacy AUTO file: source and restart fingerprints unavailable. "
+             "Check the model and numerical settings.\n");
+    }
+    if (missing_slots || empty_restart)
+      plintf("Inspection only: missing parameter slots or AUTO restart vectors.\n");
   }
   fclose(fp);
   XPPE_GUARD_END;
@@ -891,6 +952,7 @@ int xppe_auto_load(const char *path) {
 int xppe_auto_orbit(int label) {
   int rc;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK) return rc;
   const DIAGRAM *d = labelled_point(label);
   if (!d) {
     xppe_set_error("no point with that label", NULL);
@@ -921,6 +983,7 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
   double old[5], values[5], ics[MAXODE], parameters[8], maxstor, poimap;
   int rc = xppe_require_phase_model("AUTO cycle preparation");
   if (rc != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK) return rc;
   const DIAGRAM *d = labelled_point(label);
   if (!d) {
     xppe_set_error("no point with that label", NULL);

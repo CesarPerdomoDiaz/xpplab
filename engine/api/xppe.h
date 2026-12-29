@@ -815,7 +815,10 @@ XPPE_API int xppe_auto_ungrab(void);
 /* XPPAUT's AUTO > File > Save diagram and Load diagram: an .auto file holds
    AUTO's settings, the diagram and AUTO's restart data, so a loaded
    diagram's labelled points can be grabbed and continued. Loading replaces
-   the diagram. Files open in XPPAUT both ways. Since API version 4. */
+   the diagram. Files open in XPPAUT both ways. Since API version 4.
+   API 35 adds optional source and restart checks, axis order, tolerances
+   and collocation order. Check xppe_log() for legacy files. A legacy
+   diagram with missing slots or restart data is for inspection only. */
 XPPE_API int xppe_auto_save(const char *path);
 XPPE_API int xppe_auto_load(const char *path);
 /* Import orbit: the periodic orbit at a labelled point, one period from

@@ -20,14 +20,21 @@ with. The labels of the loaded diagram work as if it had just been
 computed: [auto from](auto-from.md) continues from them, and
 [auto orbit](auto-orbit.md) shows their orbits.
 
-Open the model the diagram was computed from first, with the same
-parameter set. The file holds the diagram, not the model, but it names the
-model's variables and AUTO's parameters, and a file whose names do not
-match the open model is refused: the diagram shown stays.
+Open the original model and apply the same parameter set first. Keep
+the source, included files and external tables with the diagram. A file
+that names different variables or AUTO parameters is refused. API 35
+also checks the parsed model lines, including included equations, the
+map or flow type and the saved restart data for new diagrams. Line endings
+and trailing spaces may change. Even an edited comment can require the
+original model. A failed check leaves the current diagram and settings
+in place.
 
-Files saved by XPPAUT's *AUTO > File > Save diagram*, and by XPP Lab
-before 0.1.4, load too. They do not name the model, so they are not
-checked.
+These fingerprints detect accidental changes. They cannot authenticate
+a file or check an external table. Open files from a trusted source.
+Check the model and settings yourself for legacy files. XPPAUT files
+and XPP Lab files before 0.1.4 lack even the model names. A legacy file
+missing restart vectors or parameter slots opens for inspection only.
+Use [auto reset](auto-reset.md) to start a new diagram.
 
 ## Examples
 

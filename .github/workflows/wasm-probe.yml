@@ -36,6 +36,7 @@ on:
       - 'engine/xppaut/auto_nox.c'
       - 'engine/xppaut/diagram.c'
       - 'engine/api/xppe_auto.c'
+      - 'engine/api/xppe_auto_archive.*'
       - 'tests/auto_smoke.c'
       - 'tools/wasm_probe/*auto*'
       - 'tools/wasm_probe/check_orbit_stability.py'

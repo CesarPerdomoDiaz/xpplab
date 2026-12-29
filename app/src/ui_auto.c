@@ -648,7 +648,7 @@ static void controls(App *a) {
     igSameLine(0, -1);
     if (ButtonW("Open...", w)) ui_dialog_auto_file(a, false);
     Tooltip("Open a diagram saved here or by XPPAUT. It replaces the one "
-            "shown, and its labelled points can be continued.");
+            "shown. Continue labelled points with matching restart data.");
     DocHover("auto load");
     DocButton(a, "auto load");
   }

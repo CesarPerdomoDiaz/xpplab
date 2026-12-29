@@ -20,8 +20,15 @@ stored at each labelled point. [auto load](auto-load.md) brings it back in
 a later session, and the labels can then be continued from as if the
 diagram had just been computed.
 
-A diagram can take minutes to compute and is lost when the model is closed
-or changed. Save it when it is worth keeping.
+API 35 adds a comment to new diagrams with the active axis order, problem
+type, collocation order, three precision settings, branch-point suppression
+and fingerprints of the model source and restart data. An older reader
+can still use the numerical rows. Re-saving a file without those checks
+keeps it unverified.
+
+Save the original equations, external tables and parameter set too.
+Changing the model closes its diagram. Use [auto view](auto-view.md) to
+choose between multiple branches after reopening.
 
 To take the *numbers* of a diagram to another program, use
 `export FILE.csv auto` instead: that writes a table of the points, which

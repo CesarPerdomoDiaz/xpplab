@@ -3407,15 +3407,23 @@ bool app_auto_load(App *a, const char *path) {
     echo_end(a);
     return false;
   }
+  const char *report = a->eng->api.xppe_log();
+  bool legacy = strstr(report, "Legacy AUTO file:") != NULL;
+  bool inspection = strstr(report, "Inspection only:") != NULL;
   if (outer) echo_line(a, "m.auto.load(%s)", echo_str(p, q, sizeof q));
   echo_end(a);
   a->au.selected = -1;
   app_auto_refresh(a);
   read_auto_settings(a); /* the file brings AUTO's settings too */
   a->show_auto = true;
-  app_log(a, "Loaded a bifurcation diagram of %d points from %s; its labelled "
-             "points can be continued.", a->au.count, p);
-  app_status(a, "Loaded the diagram: %d points", a->au.count);
+  app_log(a, "Loaded a bifurcation diagram of %d points from %s.", a->au.count, p);
+  if (legacy)
+    app_log(a, "Legacy AUTO file: verify the source and settings before using its results.");
+  if (inspection)
+    app_log(a, "Inspection only: parameter slots or restart data are missing. "
+               "Reset the diagram before a new calculation.");
+  app_status(a, "%d diagram points%s", a->au.count,
+             inspection ? " (inspection only)" : legacy ? " (check source and settings)" : "");
   return true;
 }
 

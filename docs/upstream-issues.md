@@ -8,6 +8,7 @@ worth reporting to Bard Ermentrout.
 
 | File | Problem | Fix | Effect on results |
 |---|---|---|---|
+| `auto_nox.c` `save_q_file()` and `make_q_file()` | Reading past EOF copied the last line of the restart stream a second time. Repeated saves could accumulate stray rows. | Copy only lines returned by `fgets`. | Restart records keep their original numbers and length. No change to trajectories. |
 | `diagram.c` `load_diagram()` | The first saved row inherited the last run's curve flag. Every row inherited its calculation type. Reopening an equilibrium branch after a two-parameter run moved its first point to the wrong parameter plane. | Restore both fields from each saved record. | The original and reopened traversals agree. Diagram format, solver arithmetic and restart data are unchanged. |
 | `load_eqn.c`, `form_ode.c`, `comline.c`, `tabular.c` | Parser exits bypassed file closure in embedded use. Every rejected equation could leave a stream open and lock the source on Windows. | Track only model inputs in the embedded engine and close outstanding streams on return from the load guard. | No equation or solver changes. Standalone input still uses the C runtime directly. |
 | `gear.c` `do_sing_info()` | An allocation failure returned without setting the error flag. Nonfinite Jacobians or spectra could reach stability classification. | Set the error flag, reject nonfinite data and restore the old guess on failure. | Valid roots and finite spectra are unchanged. A failed search leaves a missing row in a sweep. |

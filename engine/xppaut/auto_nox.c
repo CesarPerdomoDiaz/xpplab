@@ -2857,11 +2857,10 @@ void save_q_file(fp)  /* I am keeping the name q_file even though they are s_fil
     auto_err("Couldnt open s-file");
     return;
   }
-  while(!feof(fq)){
-    fgets(string,500,fq);
+  /* XPP Lab fix: a failed read repeated the last restart vector line
+     at each save. Only copy data actually returned by fgets. */
+  while(fgets(string,500,fq)!=NULL)
     fputs(string,fp);
-    /* break; */
-  }
   fclose(fq);
 }
 
@@ -2878,8 +2877,8 @@ void make_q_file(fp)
     return;
   }
   
-  while(!feof(fp)){
-    fgets(string,500,fp);
+  /* XPP Lab fix: the same final-line duplication on load. */
+  while(fgets(string,500,fp)!=NULL){
     if(!noinfo(string)){
       fputs(string,fq);
     }

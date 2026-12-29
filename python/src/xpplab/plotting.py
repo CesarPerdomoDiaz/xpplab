@@ -159,6 +159,8 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
             style = dict(color=COLORS[(periodic, stable)],
                          linestyle="-" if stable else "--",
                          linewidth=2.0 if stable else 1.2)
+        if len(run) == 1:
+            style.update(marker="o", markersize=4, zorder=4)
         style.update(kw)
         xs = [p.value for p in run]
         ax.plot(xs, [yval(p, "max") for p in run], **style)
@@ -167,6 +169,8 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
 
     for (_, _, stable, _), run in _segments(two_par):
         style = dict(color="#9467bd", linewidth=1.8)
+        if len(run) == 1:
+            style.update(marker="o", markersize=4, zorder=4)
         style.update(kw)
         ax.plot([p.value for p in run], [p.value2 for p in run], **style)
 

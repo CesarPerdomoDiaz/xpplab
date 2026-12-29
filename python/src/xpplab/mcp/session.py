@@ -1526,9 +1526,14 @@ class Session:
                         **asdict(result),
                         notes=[*(notes or []), "Local estimate only. No AUTO label or new branch was created."],
                         python=self._chain(entry, f"estimate = m.auto.double_zero({point.label})"))
-        if reset:
-            auto.reset()
-            entry.steps.clear()
+        if from_label is not None:
+            if isinstance(from_label, bool) or not isinstance(from_label, int) or from_label < 1:
+                raise ToolError("from_label must be a positive integer label")
+            if reset:
+                empty = "The diagram is empty." if not _auto_count(m) else "The current diagram is unchanged."
+                raise ToolError("reset=True cannot be used with from_label. " + empty)
+        elif action or second_parameter:
+            raise ToolError("give from_label for an AUTO action or a second_parameter")
         diagram_before = auto.diagram if from_label is not None else None
         settings = {k.lower(): v for k, v in (settings or {}).items()}
 
@@ -1564,7 +1569,8 @@ class Session:
             kind = point.type if point.type in _ACTIONS and point.type else (
                 "periodic" if point.periodic else "steady")
             choices = list(_ACTIONS[kind])
-            action = action or choices[0]
+            action = action or ("extend" if kind == "BP" and point.type_code % 10 == 1
+                                else choices[0])
             if action not in choices:
                 raise ToolError(f"label {from_label} is a "
                                 f"{TYPE_NAMES.get(point.type, kind)}"
@@ -1584,6 +1590,9 @@ class Session:
             # another branch computed since.
             parameter = (_match(parameter, list(m.parameters), "parameter")
                          if parameter else point.parameter)
+            if (action in ("two-parameter", "fixed-period") and second_parameter
+                    and parameter.casefold() == second_parameter.casefold()):
+                raise ToolError("two-parameter continuation needs two distinct parameters")
             extra = f", parameter={parameter!r}"
             if second_parameter:
                 extra += f", second={second_parameter!r}"
@@ -1609,6 +1618,12 @@ class Session:
                     "a larger ntst, 50 or 100). To go further along a branch "
                     "from its end point, repeat the computation that made it "
                     "with a larger nmax or a wider parmin..parmax instead.")
+            # Validate the request before an explicit reset discards any
+            # recoverable work and its Python script.
+            if reset:
+                auto.reset()
+                entry.steps.clear()
+                before = 0
             try:
                 if start:
                     d = auto.equilibria(parameter)
@@ -2809,6 +2824,8 @@ def _diagram_columns(d, variables: list[str]) -> dict:
         "branch": [p.branch for p in pts], "point": [p.point for p in pts],
         "stable": [int(p.stable) for p in pts],
         "periodic": [int(p.periodic) for p in pts],
+        "auto_row": [p.index + 1 for p in pts],
+        "auto_traversal": [i for i, run in enumerate(d.traversals(), 1) for _ in run],
         "auto_stability": [p.stability_description for p in pts],
         "auto_termination": [p.termination or "" for p in pts]}
     par = pts[0].parameter

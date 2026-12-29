@@ -427,6 +427,8 @@ class Diagram:
         See also:
             [`first`][xpplab.Diagram.first].
         """
+        if isinstance(label, bool) or not isinstance(label, (int, np.integer)) or label <= 0:
+            raise LookupError(f"no point with label {label}")
         for p in self.points:
             if p.label == label:
                 return p
@@ -551,13 +553,18 @@ class Diagram:
             rows.append(r)
         return pd.DataFrame(rows)
 
-    def to_csv(self, path) -> None:
+    def to_csv(self, path, *, evidence: bool = False) -> None:
         """Write the points as a CSV file, every number exact.
 
         The desktop app's ``export FILE.csv auto`` writes the same file.
+        Use ``export FILE.csv auto-evidence`` for the extended columns.
 
         Args:
             path: the file to write.
+            evidence: append one-based original row, one-based traversal in
+                this diagram, measured stability (including ``unknown``) and
+                the recorded stop reason, blank where none was recorded.
+                The legacy ``stable`` column retains XPPAUT's raw flag.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
@@ -576,8 +583,11 @@ class Diagram:
                 "norm", "period"]
         cols += [f"{v}_max" for v in self.variables]
         cols += [f"{v}_min" for v in self.variables]
+        if evidence:
+            cols += ["auto_row", "auto_traversal", "auto_stability", "auto_termination"]
         rows = []
-        for p in self.points:
+        traversal = 0
+        for i, p in enumerate(self.points):
             two = p.two_parameter and p.parameter2
             rows.append([p.branch, p.point, p.type, p.label, p.stable, p.periodic,
                          p.two_parameter, p.parameter, p.value,
@@ -585,6 +595,10 @@ class Diagram:
                          p.norm, p.period]
                         + [p.umax[v] for v in self.variables]
                         + [p.umin[v] for v in self.variables])
+            if evidence:
+                if i == 0 or not p._follows(self.points[i - 1]):
+                    traversal += 1
+                rows[-1].extend([p.index + 1, traversal, p.stability_description, p.termination or ""])
         write_csv(path, cols, rows)
 
     def to_mat(self, path) -> None:
@@ -818,6 +832,13 @@ class Auto:
             whose page says what each setting does;
             [`get`][xpplab.auto.Auto.get].
         """
+        pending = self._validated_settings(settings)
+        for k, v in pending.items():
+            self._eng.call("xppe_auto_set", k.upper().encode(), v)
+        return self
+
+    @staticmethod
+    def _validated_settings(settings: dict) -> dict:
         # Validate the full group before calling even an older API (28–31),
         # where invalid counts were cast directly to int and NCOL > 7 could
         # stop AUTO. Keep the same rules as engine/api/xppe_auto_rules.h.
@@ -849,9 +870,7 @@ class Auto:
             if k == "dsmax" and v == 0:
                 raise ValueError("AUTO dsmax must be nonzero")
             pending[k] = v
-        for k, v in pending.items():
-            self._eng.call("xppe_auto_set", k.upper().encode(), v)
-        return self
+        return pending
 
     @property
     def settings(self) -> dict[str, float]:
@@ -1003,6 +1022,27 @@ class Auto:
         self._eng.call("xppe_auto_load", os.fsencode(Path(path).resolve()))
         return self.diagram
 
+    def _current(self, point: Point | int, operation: str) -> Point:
+        """Resolve a positive label or check the original row before a grab."""
+        label = point.label if isinstance(point, Point) else point
+        if isinstance(label, bool) or not isinstance(label, (int, np.integer)) or label <= 0:
+            raise ValueError(f"{operation} requires a labelled point")
+        if not isinstance(point, Point):
+            return self.diagram.label(int(label))
+        # Compare with the recorded row. Resetting and recomputing can
+        # recycle a label, even on a different equilibrium or parameter.
+        index = point.index
+        if isinstance(index, (int, np.integer)) and 0 <= index < 2**31:
+            rows = self._points(int(index), int(index) + 1)
+            if rows:
+                current = rows[0]
+                fields = ("label", "index", "type", "type_code", "branch", "point",
+                          "periodic", "two_parameter", "hopf_curve", "u0", "parameters",
+                          "parameter", "parameter2", "value", "value2", "period", "norm")
+                if all(getattr(point, k) == getattr(current, k) for k in fields):
+                    return current
+        raise ValueError("the supplied point differs from the current diagram")
+
     def double_zero(self, point: Point | int) -> DoubleZeroEstimate:
         """Refine a possible double-zero limit of a planar AUTO Hopf curve.
 
@@ -1036,18 +1076,7 @@ class Auto:
         """
         if self._eng.api_version < 32:
             raise E.EngineError("double-zero refinement requires engine API 32")
-        label = point.label if isinstance(point, Point) else point
-        if isinstance(label, bool) or not isinstance(label, (int, np.integer)) or label <= 0:
-            raise ValueError("the double-zero estimate requires a labelled point")
-        current = self.diagram.label(int(label))
-        if isinstance(point, Point) and (
-            point.index != current.index or point.type_code != current.type_code
-            or point.branch != current.branch or point.point != current.point
-            or point.u0 != current.u0 or point.parameters != current.parameters
-            or point.parameter != current.parameter or point.parameter2 != current.parameter2
-            or point.period != current.period
-        ):
-            raise ValueError("the supplied point differs from the current diagram")
+        current = self._current(point, "the double-zero estimate")
         raw = (ctypes.c_double * 26)()
         count = self._eng.call("xppe_auto_point_data", current.index, E.AUTO_DOUBLE_ZERO, raw, len(raw))
         if count != len(raw) or not current.parameter2 or not np.isfinite(raw).all():
@@ -1097,13 +1126,7 @@ class Auto:
             [auto criticality](../reference/auto-criticality.md) for the model
             and the independent periodic-branch calculation.
         """
-        label = point.label if isinstance(point, Point) else int(point)
-        if label <= 0:
-            raise ValueError("the Hopf projection requires a labelled point")
-        current = self.diagram.label(label)
-        if isinstance(point, Point) and (point.type != current.type or point.u0 != current.u0
-                                          or point.parameters != current.parameters):
-            raise ValueError("the supplied point differs from the current diagram")
+        current = self._current(point, "the Hopf projection")
         raw = np.empty(17, dtype=np.float64)
         ptr = raw.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
         count = self._eng.call("xppe_auto_point_data", current.index, E.AUTO_HOPF, ptr, len(raw))
@@ -1144,7 +1167,7 @@ class Auto:
             [auto orbit](../reference/auto-orbit.md) in the command window;
             [`along`][xpplab.auto.Auto.along].
         """
-        label = point.label if isinstance(point, Point) else int(point)
+        label = self._current(point, "orbit retrieval").label
         self._eng.call("xppe_auto_orbit", label)
         return self._model._collect()
 
@@ -1177,7 +1200,7 @@ class Auto:
             [`Model.adjoint`][xpplab.Model.adjoint].
         """
         from operator import index
-        label = point.label if isinstance(point, Point) else int(point)
+        label = self._current(point, "cycle preparation").label
         steps = index(intervals)
         if not 8 <= steps <= 20000:
             raise ValueError("use 8 to 20000 output intervals")
@@ -1295,6 +1318,7 @@ class Auto:
             [auto steady](../reference/auto-steady.md) in the command
             window; [`continue_from`][xpplab.auto.Auto.continue_from].
         """
+        settings = self._validated_settings(settings)
         self.parameters(parameter)
         if from_equilibrium:
             try:
@@ -1394,6 +1418,7 @@ class Auto:
             if len(form.encode()) >= 512:
                 raise ValueError(f"the {kind} form is {len(form.encode())} "
                                  "bytes long; the engine reads at most 511")
+        settings = self._validated_settings(settings)
         self.parameters(parameter, second)
         self._eng.call("xppe_auto_ungrab")
         return self._run(key, settings, form)
@@ -1459,7 +1484,7 @@ class Auto:
         See also:
             [auto from](../reference/auto-from.md) in the command window.
         """
-        p = point if isinstance(point, Point) else self.diagram.label(point)
+        p = self._current(point, "continuation")
         kind = p.type if p.type in _ACTIONS and p.type != "" else (
             "periodic" if p.periodic else "steady")
         choices = _ACTIONS[kind]
@@ -1481,10 +1506,17 @@ class Auto:
                 "the other branch is missing, the run met more branch points "
                 "than AUTO follows (MXBF, 5 a run): m.auto.set(mxbf=10) "
                 "follows more.")
-        if parameter or second:
-            self.parameters(parameter or p.parameter, second)
-        if action == "two-parameter" and second is None and kind != "steady":
+        if p.type == "MX":
+            raise ValueError("choose a converged, labelled AUTO point before the failed corrector")
+        if action == "fixed-period" and second is None:
+            second = p.parameter2
+        if action in ("two-parameter", "fixed-period") and not second:
             raise ValueError("two-parameter continuation needs second=<parameter>")
+        primary = p.parameter if parameter is None else parameter
+        if action in ("two-parameter", "fixed-period") and primary.casefold() == second.casefold():
+            raise ValueError("two-parameter continuation needs two distinct parameters")
+        settings = self._validated_settings(settings)
+        self.parameters(primary, second)
         self._eng.call("xppe_auto_grab", p.label)
         return self._run(choices[action], settings)
 
@@ -1507,9 +1539,11 @@ class Auto:
         """
         return self._points(0)
 
-    def _points(self, start: int) -> Diagram:
+    def _points(self, start: int, stop: int | None = None) -> Diagram:
         eng = self._eng
         n = eng.call("xppe_auto_count", check=False)
+        if stop is not None:
+            n = min(n, stop)
         nvar = len(self._model.variables)
         npar = eng.call("xppe_auto_parameter_count", check=False)
         slots = [E._text(eng._lib.xppe_auto_parameter_name(i))

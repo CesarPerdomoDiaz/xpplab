@@ -1168,3 +1168,26 @@ def test_stdio_round_trip(tmp_path):
                 res = await client.read_resource("xpplab://docs/auto")
                 assert "AUTO" in res.contents[0].text
     asyncio.run(asyncio.wait_for(go(), 120))
+
+
+def test_continuation_preflight_preserves_history(session):
+    start = session.continuation("lecar.ode", parameter="iapp", parameter_set="hopf")
+    cases = [
+        dict(from_label=2, reset=True), dict(from_label=0), dict(from_label=True),
+        dict(from_label=2.1), dict(action="periodic", parameter="iapp", reset=True),
+        dict(from_label=2, action="two-parameter", second_parameter="iapp"),
+        dict(parameter="iap", reset=True), dict(parameter="iapp", reset=True, values={"iapp": 3}),
+        dict(parameter="iapp", reset=True, settings={"nmax": 7.5}),
+    ]
+    for bad in cases:
+        with pytest.raises(ToolError):
+            session.continuation("lecar.ode", **bad)
+    cycle = session.continuation("lecar.ode", from_label=2, action="periodic", settings={"nmax": 12})
+    assert cycle["branch"]["points"] == 12
+    ns = {}
+    exec(cycle["python"], ns)
+    try:
+        assert len(ns["d1"]) == start["branch"]["points"]
+        assert len(ns["d2"]) == 12
+    finally:
+        ns["m"].close()

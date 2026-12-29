@@ -72,3 +72,92 @@ def test_parameter_pairs_have_separate_axes_and_no_false_connections():
                        dict(hopf_curve=False), dict(index=q.index + 1)):
         altered = xs.Diagram([p, replace(q, **difference)], diagram.variables)
         assert len(altered.traversals()) == 2
+
+
+def test_csv_keeps_original_row_indices_and_explicit_stops(tmp_path):
+    import csv
+    from xpplab.figure import diagram_xy
+    with xs.Model.from_text(SWITCH) as m:
+        d = m.auto.equilibria("a", ds=.031, dsmax=.05, parmin=-.6, parmax=.6, nmax=140)
+    runs = d.traversals()
+    assert len(runs) == 3
+    d.to_csv(tmp_path / "legacy.csv")
+    d.to_csv(tmp_path / "all.csv", evidence=True)
+    with (tmp_path / "legacy.csv").open(newline="") as stream:
+        old = list(csv.reader(stream))
+    with (tmp_path / "all.csv").open(newline="") as stream:
+        rows = list(csv.reader(stream))
+    assert [r[:-4] for r in rows] == old
+    assert rows[0][-4:] == ["auto_row", "auto_traversal", "auto_stability", "auto_termination"]
+    i = 0
+    for j, run in enumerate(runs, 1):
+        for p in run:
+            i += 1
+            assert rows[i][-4:] == [str(i), str(j), p.stability_description, p.termination or ""]
+    left = runs[1]
+    left.to_csv(tmp_path / "left.csv", evidence=True)
+    with (tmp_path / "left.csv").open(newline="") as stream:
+        arm = list(csv.DictReader(stream))
+    assert int(arm[0]["auto_row"]) == len(runs[0]) + 1
+    assert {r["auto_traversal"] for r in arm} == {"1"}
+    assert arm[0]["auto_stability"] == "unknown"
+    assert arm[-1]["auto_termination"] == "parameter_max"
+    x, y = diagram_xy(left, "x", stable="unknown")
+    assert len(x) and x[0] == left[0].value and y[0] == left[0].umax["X"]
+    with pytest.raises(ValueError, match="stable"):
+        diagram_xy(left, "x", stable="unresolved")
+    # Sampling removes the rows between these endpoints.
+    x, y = diagram_xy(left[::2], "x")
+    assert np.isnan(x).sum() == np.isnan(y).sum() == len(left[::2]) - 1
+
+
+AXES = "par a=0,b=1\nx'=a+b-x\ninit x=1\ndone\n"
+
+
+def test_continue_from_old_axes_after_a_new_run():
+    with xs.Model.from_text(AXES) as m:
+        au = m.auto
+        a = au.equilibria("a", nmax=6, parmin=-5, parmax=5)
+        b = au.equilibria("b", nmax=6)
+        assert [p.parameter for p in au.diagram] == ["a"] * 6 + ["b"] * 6
+        assert list(au.diagram.planes()) == [("a", None), ("b", None)]
+        assert a[-1].label and b[-1].label
+        c = au.continue_from(a[-1], "extend", nmax=5)
+        assert len(c) == 5 and all(p.parameter == "a" for p in c)
+        assert c[0].value == pytest.approx(a[-1].value, abs=1e-6)
+        for p in c:
+            assert p.u0["X"] == pytest.approx(1 + p.value, abs=1e-6)
+        d = au.continue_from(a[-1].label, "extend", parameter="b", nmax=5)
+        assert len(d) == 5 and all(p.parameter == "b" for p in d)
+        for p in d:
+            assert p.u0["X"] == pytest.approx(p.value + a[-1].value, abs=1e-6)
+
+
+def test_never_grab_a_recycled_label_or_bad_request():
+    with xs.load(WC) as m:
+        au = m.auto
+        m.set(drive=-.08)
+        first = au.equilibria("drive").first("HB")
+        before = (dict(m.parameters), dict(m.ics), au.settings, len(au.diagram))
+        with pytest.raises(ValueError, match="distinct"):
+            au.continue_from(first, "two-parameter", second="DRIVE")
+        with pytest.raises(ValueError, match="integer"):
+            au.continue_from(first, "periodic", nmax=4.5)
+        with pytest.raises(ValueError, match="finite"):
+            au.equilibria("bias", ds=float("nan"))
+        for bad in (True, 0, -1, 2.7):
+            with pytest.raises(LookupError):
+                au.diagram.label(bad)
+            with pytest.raises(ValueError, match="labelled"):
+                au.continue_from(bad)
+        assert (dict(m.parameters), dict(m.ics), au.settings, len(au.diagram)) == before
+        au.reset()
+        m.set(drive=-.08, bias=.01)
+        current = au.equilibria("drive").first("HB")
+        assert current.label == first.label and current.u0 != first.u0
+        before = (dict(m.parameters), dict(m.ics), au.settings, len(au.diagram))
+        for operation in (au.continue_from, au.hopf_criticality, au.double_zero,
+                          au.orbit, au.prepare_cycle):
+            with pytest.raises(ValueError, match="differs from the current diagram"):
+                operation(first)
+        assert (dict(m.parameters), dict(m.ics), au.settings, len(au.diagram)) == before

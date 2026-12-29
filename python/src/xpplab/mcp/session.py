@@ -28,7 +28,7 @@ import threading
 import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from functools import partial, wraps
 from pathlib import Path
 
@@ -1360,13 +1360,16 @@ class Session:
                 for j, y in enumerate(b["values"]) for i, x in enumerate(a["values"])]
         attempts = record["search"]
         targets = [row for row in attempts if row["status"] == "sink"]
+        inconclusive = [{**row, "index": i} for i, row in enumerate(attempts)
+                        if row["status"] in ("failed", "unresolved")]
         outcomes = {key: sum(row["status"] == key for row in attempts)
                     for key in ("sink", "duplicate", "unstable", "unresolved", "failed")}
         out = dict(model=record["settings"]["model"], study=str(study.path),
                    source_sha256=record["source_sha256"], record_sha256=record["record_sha256"],
                    shape=list(labels.shape), requested_cells=labels.size, stop=study.stop,
                    complete=study.complete, counts=study.counts, seed=record["recipe"]["seed"],
-                   dwell_evidence=study.dwell_evidence,
+                   equilibrium_evidence=study.equilibrium_evidence, dwell_evidence=study.dwell_evidence,
+                   inconclusive_candidates=inconclusive[:8], inconclusive_truncated=len(inconclusive) > 8,
                    completed_stages=len(record["stages"]), newton_starts=len(attempts), search_counts=outcomes,
                    targets=targets[:30], targets_truncated=len(targets) > 30,
                    step_pairs=int(study.step_checked.sum()), horizon_pairs=int(study.horizon_checked.sum()),
@@ -2765,13 +2768,8 @@ def _equilibrium_json(eq, origin) -> dict:
            "eigenvalues": [[float(z.real), float(z.imag)] for z in shown],
            "from": origin}
     if eq.evidence is not None:
-        check = asdict(eq.evidence)
-        check["issues"] = list(eq.evidence.issues)
-        check["point"] = list(eq.evidence.point)
-        if eq.evidence.eigenvalues is not None:
-            check["eigenvalues"] = [[z.real, z.imag] for z in eq.evidence.eigenvalues]
-            check["raw_eigenvalues"] = [[float(z.real), float(z.imag)] for z in ev]
-        out["evidence"] = check
+        from .._equilibrium import evidence_record
+        out["evidence"] = evidence_record(eq)
     if len(ev) > len(shown):
         key = "moduli" if eq.discrete else "real parts"
         out["eigenvalues_note"] = (f"Showing the {len(shown)} largest {key} of {len(ev)}. "

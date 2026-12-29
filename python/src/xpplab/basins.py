@@ -7,7 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _basin_evidence
 from ._engine import EngineError
+from ._equilibrium import evidence_record
 from .builder import ModelBuilder
 from .model import Model
 from .sensitivity import _parse
@@ -98,6 +100,8 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
     labels correspond to guesses in input order. Zero is unresolved. The
     real part of every sink eigenvalue must be below -stability_tol in inverse
     model time units. Modes too near zero cannot certify an attracting target.
+    With API 33 the native stability check must also resolve a sink. Its
+    evidence is saved in each accepted target, in the specified axis order.
 
     With refine=True, first simulate every other point on odd-sized axes.
     Simulate the remaining points only in cells with disagreeing or unresolved
@@ -147,11 +151,17 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
                     or not np.all(linear.eigenvalues.real < -stability_tol)
                     or not residual <= m.get("NEWT_TOL")):
                 raise ValueError(f"guess {guess} did not locate a hyperbolic sink")
+            check = evidence_record(eq, names)
+            problem = _basin_evidence.issue(check, center, radii, stability_tol, sink=True)
+            if problem:
+                raise ValueError(f"Guess {guess} did not locate a verified sink. {problem}")
             if any(np.all(np.abs(c - center) <= 2 * radii) for c in centers):
                 raise ValueError("sink classification boxes overlap")
             centers.append(center)
             roots.append({"state": center.tolist(), "eigenvalues": [[z.real, z.imag] for z in linear.eigenvalues],
                           "rhs_max_abs": float(residual)})
+            if check is not None:
+                roots[-1]["evidence"] = check
         if not roots:
             raise ValueError("give at least one equilibrium guess")
         width, height = map(len, grid)
@@ -294,6 +304,39 @@ class BasinStudy:
         return _digest(self.record)
 
     @property
+    def equilibrium_evidence(self):
+        r"""Counts of native equilibrium checks during discovery and integration.
+
+        Search counts include every Newton attempt. The stage totals
+        include each target at every completed verification stage.
+        Resolved means that the native check established the stability
+        counts. The basin screens can still reject the candidate.
+        Unavailable includes legacy records and failed Newton searches
+        that returned no equilibrium.
+
+        Examples:
+            >>> from xpplab.basins import run_basins
+            >>> study = run_basins("x'=-x\ny'=-2*y\ndone\n", {"x": [0, 1], "y": [0, 1]},
+            ...                    starts=1, radii=[.1, .1], dwell=1, max_stages=1)
+            >>> study.equilibrium_evidence["search"]
+            {'resolved': 1, 'unresolved': 0, 'unavailable': 0}
+
+        See also:
+            [read_basins][xpplab.basins.read_basins].
+        """
+        def counts(rows):
+            result = dict(resolved=0, unresolved=0, unavailable=0)
+            for row in rows:
+                check = row.get("evidence")
+                key = ("unavailable" if check is None else
+                       "unresolved" if check["unstable_count"] is None else "resolved")
+                result[key] += 1
+            return result
+
+        return dict(search=counts(self.record["search"]),
+                    stages=counts(row for stage in self.record["stages"] for row in stage["targets"]))
+
+    @property
     def dwell_evidence(self):
         r"""Counts of completed trajectories with and without saved dwell bounds.
 
@@ -415,7 +458,9 @@ class BasinStudy:
             classified_pairs for the denominator and inspect changed_status
             separately for changes in coverage. The dwell_evidence entries
             show where an older archive lacks sampled extrema. Compare those
-            extrema only when both stages retain them.
+            extrema only when both stages retain them. Similarly,
+            equilibrium_evidence reports coverage for the native stability
+            checks. Compare those checks where both archives retain them.
 
         Raises:
             ValueError: initial state coordinates differ.
@@ -539,6 +584,8 @@ def run_basins(model, axes, *, radii, dwell, guesses=None, starts=None, seed=1,
     interval in the baseline, half-step and longer-duration integrations.
     The half step uses twice the output stride to preserve the sampling times.
     The result depends on the targets discovered and the observation windows.
+    With API 33, every successful Newton attempt also retains its native
+    equilibrium check. A sink must pass both stability screens.
 
     Args:
         model: path, example name or literal model source.

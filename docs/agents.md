@@ -420,6 +420,8 @@ try:
     whole = session.basin_study(part["study"], "resume")
     assert whole["counts"]["consistent"] == 4
     assert whole["counts"]["unresolved"] == 2
+    assert whole["equilibrium_evidence"]["search"]["resolved"] == 2
+    assert whole["equilibrium_evidence"]["stages"]["resolved"] == 6
     verified = session.basin_study(whole["study"], "replay")
     assert verified["comparison"]["same_results"]
 finally:
@@ -429,6 +431,14 @@ finally:
 Check `search_counts` separately from `counts`. The former describes
 Newton attempts. The latter accounts for every requested initial state.
 A search returning `no_targets` gives no evidence about other attractors.
+Read `equilibrium_evidence` to see how many native stability checks
+resolved, remained uncertain or were unavailable. The search and stage
+counts are separate. With API 33 or later a candidate needs a
+resolved native stability check and sufficient decay for a basin label.
+`inconclusive_candidates` shows up to eight failed or unresolved searches
+and their reasons. Each `targets` entry retains its original state and
+the checked point in horizontal and vertical axis order. The JSON
+includes the full search and the checks at each completed stage.
 For temporal comparisons report `step_changed` out of `step_pairs` and
 `horizon_changed` out of `horizon_pairs`. These counts include only pairs
 of completed integrations. The CSV retains all requested cells, including

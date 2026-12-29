@@ -443,7 +443,8 @@ def create_server(session: Optional[Session] = None):
                 "Pause after this many stages. Continue with basin_study."))] = None,
     ) -> str:
         """Check finite-time attraction to sinks of a planar polynomial ODE.
-        Candidate sinks come from Newton searches. A positive label requires the
+        Inspect equilibrium_evidence and inconclusive_candidates. With API 33
+        every target requires native stability checks. A positive label requires the
         same sink under baseline RK4, half-step and longer-duration integrations.
         Inspect unresolved, failed and unsampled counts before interpreting the map.
         Returns an all-cell CSV, a JSON study and a verified Python replay."""

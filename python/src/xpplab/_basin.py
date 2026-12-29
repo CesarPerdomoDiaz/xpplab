@@ -12,8 +12,9 @@ from uuid import uuid4
 
 import numpy as np
 
-from . import __version__
+from . import __version__, _basin_evidence
 from ._engine import EngineError
+from ._equilibrium import evidence_record
 from ._grid import settings_for
 from .basins import BasinStudy, _OPTIONS, _planar_source, equilibrium_basins
 from .model import Model
@@ -120,6 +121,8 @@ def _inputs(parameters, values):
 def _candidate(model, guess, names, origin, recipe):
     row = dict(origin=origin, guess=guess, status="unresolved", label=None, state=None,
                rhs_max_abs=None, eigenvalues=None, correction=None, message=None)
+    if model._engine.api_version >= 33:
+        row["evidence"] = None
     try:
         eq = model.equilibrium(guess)
         point = np.array([eq[name] for name in names])
@@ -127,6 +130,8 @@ def _candidate(model, guess, names, origin, recipe):
             row["message"] = "Nonfinite Newton point"
             return row
         row["state"] = point.tolist()
+        if eq.evidence is not None:
+            row["evidence"] = evidence_record(eq, names)
         rhs = model.rhs(eq.values)
         linear = model.linearize(eq.values)
         eigenvalues = linear.eigenvalues
@@ -150,6 +155,11 @@ def _candidate(model, guess, names, origin, recipe):
                 row["message"] = "Local Newton correction too large for these radii"
             else:
                 row["status"] = "sink"
+        if row["status"] in ("sink", "unstable"):
+            problem = _basin_evidence.issue(row.get("evidence"), point, recipe["radii"],
+                                            recipe["stability_tol"], sink=row["status"] == "sink")
+            if problem:
+                row.update(status="unresolved", message=problem)
     except (EngineError, np.linalg.LinAlgError) as error:
         row.update(status="failed", message=str(error))
     return row
@@ -231,8 +241,11 @@ def _stage(path, record, index):
                           diagnostics=grid.diagnostics[pos], dwell=grid.dwell[pos]))
     targets = [{**target, "eigenvalues": [[float(x) for x in z] for z in target["eigenvalues"]]}
                for target in grid.equilibria]
-    return dict(name=STAGES[index], options=grid.options, targets=targets, cells=cells,
-                dwell_evidence=1)
+    stage = dict(name=STAGES[index], options=grid.options, targets=targets, cells=cells,
+                 dwell_evidence=1)
+    if record["settings"]["api"] >= 33:
+        stage["equilibrium_evidence"] = 1
+    return stage
 
 
 def _publish(path, record):
@@ -315,8 +328,12 @@ def _execute(source, name, workdir, axes, request, values, limit, previous=None,
                     raise ValueError("Resume requires the same engine binary, API, XPP Lab and NumPy versions")
             if previous is not None and not replay:
                 record.update(search=original["search"], stages=list(original["stages"]))
+                if "equilibrium_evidence" in original:
+                    record["equilibrium_evidence"] = original["equilibrium_evidence"]
             else:
                 record["search"] = _discover(model, axes, recipe)
+                if settings["api"] >= 33:
+                    record["equilibrium_evidence"] = 1
         start = len(record["stages"])
         end = len(original["stages"]) if replay else min(len(STAGES), start + limit)
         record["stop"] = _termination(record)
@@ -355,7 +372,9 @@ def _check_search(record):
         raise ValueError("Incomplete basin Newton search")
     targets = []
     radii = np.array(recipe["radii"])
+    checked = _basin_evidence.enabled(record, record["settings"]["api"])
     for index, row in enumerate(rows):
+        _basin_evidence.validate(row, recipe, checked)
         guess = _point(row["guess"], names)
         if index < len(provided):
             if row["origin"] != "provided" or guess != provided[index]:
@@ -437,7 +456,9 @@ def _check_stage(record, index, stage, size, targets):
         raise ValueError("Incomplete or reordered basin stages")
     radii = np.asarray(recipe["radii"])
     centers = []
+    checked = _basin_evidence.enabled(stage, record["settings"]["api"])
     for candidate, requested in zip(stage["targets"], targets):
+        _basin_evidence.validate(candidate, recipe, checked, target=True)
         if (not _verified_sink(candidate, recipe)
                 or np.any(abs(np.array(candidate["state"]) - requested) > .01 * radii)):
             raise ValueError("Stage changed the selected basin targets")
@@ -594,14 +615,27 @@ def check_views(study):
         raise ValueError("The basin labels, statuses or counts were edited after opening the study")
 
 
+def _same_candidates(a, b, key):
+    """Compare native evidence only where both records retain it."""
+    if ("equilibrium_evidence" in a) == ("equilibrium_evidence" in b):
+        return a[key] == b[key]
+    older, newer = (b, a) if "equilibrium_evidence" in a else (a, b)
+    return older[key] == [{k: v for k, v in row.items() if k != "evidence"} for row in newer[key]]
+
+
 def _stage_agreement(a, b):
     """Compare every shared measurement, including bounds when both have them."""
-    if ("dwell_evidence" in a) == ("dwell_evidence" in b):
-        return a == b
-    older, newer = (b, a) if "dwell_evidence" in a else (a, b)
-    cells = [{k: v for k, v in cell.items() if k != "dwell"} for cell in newer["cells"]]
-    return older == {k: (cells if k == "cells" else v) for k, v in newer.items()
-                     if k != "dwell_evidence"}
+    if not _same_candidates(a, b, "targets"):
+        return False
+
+    def shared(stage):
+        common = {k: v for k, v in stage.items() if k not in ("targets", "equilibrium_evidence")}
+        if "dwell_evidence" not in a or "dwell_evidence" not in b:
+            common.pop("dwell_evidence", None)
+            common["cells"] = [{k: v for k, v in cell.items() if k != "dwell"} for cell in stage["cells"]]
+        return common
+
+    return shared(a) == shared(b)
 
 
 def compare(left, right):
@@ -612,6 +646,7 @@ def compare(left, right):
         raise ValueError("Compare basin studies on the same initial coordinates")
     keys = ("parameters", "initial_conditions", "options", "overrides")
     same_targets = _targets(a) == _targets(b)
+    same_search = _same_candidates(a, b, "search")
     paired = (left.status == "consistent") & (right.status == "consistent")
     same_software = (all(a[key] == b[key] for key in ("xpplab", "numpy"))
                      and all(a["settings"][key] == b["settings"][key]
@@ -619,10 +654,11 @@ def compare(left, right):
     return dict(same_source=a["source_sha256"] == b["source_sha256"], same_targets=same_targets,
                 same_inputs=a["recipe"] == b["recipe"] and all(
                     a["settings"][key] == b["settings"][key] for key in keys),
-                same_software=same_software, same_search=a["search"] == b["search"],
-                same_results=(a["search"] == b["search"] and a["stop"] == b["stop"]
+                same_software=same_software, same_search=same_search,
+                same_results=(same_search and a["stop"] == b["stop"]
                               and len(a["stages"]) == len(b["stages"])
                               and all(_stage_agreement(x, y) for x, y in zip(a["stages"], b["stages"]))),
+                equilibrium_evidence=[left.equilibrium_evidence, right.equilibrium_evidence],
                 dwell_evidence=[left.dwell_evidence, right.dwell_evidence],
                 coverage=[left.counts, right.counts], stop=[left.stop, right.stop],
                 classified_pairs=int(np.count_nonzero(paired)) if same_targets else None,

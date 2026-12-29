@@ -35,7 +35,9 @@ auxiliary, function body or algebraic residual, it replaces the
 expression at the displayed source line.
 It keeps the rest of the source, including comments,
 spacing and opaque statements. `builder write` writes a copy of the draft
-and leaves the original file and loaded model in place.
+and leaves the original file and loaded model in place. Choose a separate
+path for that copy. To replace the open model, [save](save.md) checks
+the equations before applying them.
 
 Choose **Add declaration** to insert one equation, map, parameter, initial
 value, constant, function, auxiliary, fixed expression, integration

@@ -613,6 +613,7 @@ bool app_check_editor(App *a);
 void app_echo_draft_check(App *a);
 bool app_apply_editor(App *a);  /* save the editor text and reload */
 bool app_save_editor(App *a, const char *path);
+bool app_copy_draft(App *a, const char *path);
 bool app_builder_sync(App *a);
 void app_builder_backend(App *a, bool use_rust);
 void app_builder_compile_rust(App *a);

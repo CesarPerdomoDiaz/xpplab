@@ -363,18 +363,7 @@ bool app_builder_history(App *a, bool redo) {
 }
 
 bool app_builder_write(App *a, const char *path) {
-  if (!app_builder_sync(a)) return false;
-  FILE *out = app_fopen_utf8(path, "wb");
-  if (!out) {
-    app_log(a, "error: cannot write %s", path);
-    return false;
-  }
-  bool ok = fputs(a->editor, out) != EOF;
-  ok = fclose(out) == 0 && ok;
-  if (!ok) {
-    app_log(a, "error: could not finish writing %s", path);
-    return false;
-  }
+  if (!app_builder_sync(a) || !app_copy_draft(a, path)) return false;
   char absolute[2100], quoted[4300];
   bool outer = echo_begin(a);
   if (outer) {

@@ -901,13 +901,16 @@ static void copy_companions(const App *a, const char *copy) {
   SDL_EnumerateDirectory(src, copy_companion, &c);
 }
 
-static bool current_source_changed(const App *a, const char *path) {
-  if (!a->editor_disk) return false;
+static bool current_source_path(const App *a, const char *path) {
 #if defined(_WIN32) || defined(__APPLE__)
-  if (SDL_strcasecmp(path, a->model_path)) return false;
+  return SDL_strcasecmp(path, a->model_path) == 0;
 #else
-  if (strcmp(path, a->model_path)) return false;
+  return strcmp(path, a->model_path) == 0;
 #endif
+}
+
+static bool current_source_changed(const App *a, const char *path) {
+  if (!a->editor_disk || !current_source_path(a, path)) return false;
   size_t n = 0;
   char *disk = read_file(path, &n);
   bool changed = !disk || n != strlen(a->editor_disk) || memcmp(disk, a->editor_disk, n);
@@ -925,7 +928,10 @@ static bool draft_error(App *a, const char *reason) {
    open file sits inside the application bundle. On Save it is a sibling of
    the target so it can be renamed in one operation after compilation.
    XPPAUT reads includes and tables relative to the intended model folder. */
-static bool edit_model(App *a, const char *path, bool save, bool report) {
+typedef enum { CHECK_DRAFT, SAVE_MODEL, COPY_DRAFT } EditorAction;
+
+static bool edit_model(App *a, const char *path, EditorAction action, bool report) {
+  bool save = action != CHECK_DRAFT;
   char file[1024], dir[1024], stage[1200], message[1200], err[512];
   if (a->editor_has_nul)
     return draft_error(a, "the source has embedded NUL bytes and cannot be saved from the editor");
@@ -934,6 +940,8 @@ static bool edit_model(App *a, const char *path, bool save, bool report) {
     snprintf(message, sizeof message, "cannot write %s. Check the directory and file name.", path);
     return draft_error(a, message);
   }
+  if (action == COPY_DRAFT && current_source_path(a, file))
+    return draft_error(a, "builder write needs a separate file. Use Save to check and apply this draft.");
   if (save && app_is_example(a, file))
     return draft_error(a, "the installed examples are read-only. Save to your own folder.");
   if (save && !app_regular_target_utf8(file)) {
@@ -944,8 +952,9 @@ static bool edit_model(App *a, const char *path, bool save, bool report) {
   dir_of(file, dir, sizeof dir);
   char *cwd = SDL_GetCurrentDirectory();
   if (!cwd) return draft_error(a, "cannot determine the current directory");
-  xpp_instance *probe = xpp_instance_open(a->engine_path, err, sizeof err);
-  if (!probe) {
+  xpp_instance *probe = action == COPY_DRAFT ? NULL :
+                        xpp_instance_open(a->engine_path, err, sizeof err);
+  if (action != COPY_DRAFT && !probe) {
     SDL_free(cwd);
     return draft_error(a, err);
   }
@@ -973,6 +982,17 @@ static bool edit_model(App *a, const char *path, bool save, bool report) {
   if (!written) {
     draft_error(a, "could not finish writing the draft. The previous file is unchanged.");
     goto done;
+  }
+  /* A copy may contain unfinished equations. Never load it, mark it as
+     the active file or discard the live trajectory. */
+  if (action == COPY_DRAFT) {
+    if (!app_replace_utf8(stage, file)) {
+      snprintf(message, sizeof message, "cannot write %s. Check permissions or choose another name.", file);
+      draft_error(a, message);
+      goto done;
+    }
+    SDL_free(cwd);
+    return true;
   }
   if (!change_dir_utf8(dir)) {
     draft_error(a, "cannot open the folder for the model's includes and tables");
@@ -1056,11 +1076,15 @@ done:
 }
 
 bool app_check_editor(App *a) {
-  return edit_model(a, a->model_path[0] ? a->model_path : "untitled.ode", false, true);
+  return edit_model(a, a->model_path[0] ? a->model_path : "untitled.ode", CHECK_DRAFT, true);
 }
 
 bool app_save_editor(App *a, const char *path) {
-  return edit_model(a, path, true, true);
+  return edit_model(a, path, SAVE_MODEL, true);
+}
+
+bool app_copy_draft(App *a, const char *path) {
+  return edit_model(a, path, COPY_DRAFT, false);
 }
 
 bool app_apply_editor(App *a) {
@@ -1073,7 +1097,7 @@ bool app_apply_editor(App *a) {
   }
   if (app_is_example(a, a->model_path)) {
     char copy[1024];
-    if (!edit_model(a, a->model_path, false, false)) return false;
+    if (!edit_model(a, a->model_path, CHECK_DRAFT, false)) return false;
     if (!app_example_copy_path(a, copy, sizeof copy)) {
       app_log(a, "error: cannot make a folder for your copy in Documents: %s",
               SDL_GetError());

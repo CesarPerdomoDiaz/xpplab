@@ -68,6 +68,14 @@ with tempfile.TemporaryDirectory() as t:
           == (tmp / "after-undo.csv").read_bytes() and
           not list(tmp.glob("xpplab_draft_*.ode")),
           "failed Check, Save and Save As keep files, live settings, Undo and trajectory")
+    blocked_copy = run([editor.name, "--keep-going", "-c", "builder expression 4 missing",
+                        "-c", "builder write ./" + editor.name,
+                        "-c", "builder write scratch.ode", "-c", "get rate"], tmp)
+    check(blocked_copy.returncode == 1 and "separate file" in blocked_copy.stdout
+          and "rate = 0.5" in blocked_copy.stdout and editor.read_bytes() == original
+          and "missing" in (tmp / "scratch.ode").read_text().lower()
+          and not list(tmp.glob("xpplab_draft_*.ode")),
+          "a raw draft copy can save a mistake without overwriting the open model")
     sub = tmp / "saving"
     sub.mkdir()
     second = run([editor.name, "-c", "builder par rate 2", "-c", "builder check",

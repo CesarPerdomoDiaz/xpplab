@@ -44,7 +44,7 @@ done
 """
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
-         "ensemble", "equilibria", "find_equilibria", "sweep", "continuation", "spectrum", "lyapunov",
+         "ensemble", "equilibria", "find_equilibria", "equilibrium_study", "sweep", "continuation", "spectrum", "lyapunov",
          "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "estimate_parameters", "calibrate",
          "calibration_study", "bvp", "linearize",

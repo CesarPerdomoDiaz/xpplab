@@ -113,6 +113,7 @@ the server saves it under the work folder.
 | `equilibrium_sweep` | Follow one equilibrium by Newton searches in the given parameter order. Pass `at=[...]` and an optional `guess`. Returns four outcome counts, a preview with warnings, full CSV and replayable Python. |
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
 | `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
+| [`equilibrium_study`](#verify-a-completed-equilibrium-search) | Inspect or compare completed C searches. Replay checks all saved outcomes from a trusted source. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
 | `sweep_path` | Ordered parameter visits, optional reverse path and state carryover. Pause, recover and compare paired visits. |
 | `sweep_study` | Inspect and compare saved paths, replay trusted models or verify the full prefix and resume. |
@@ -399,6 +400,37 @@ processes. Results are accepted in row order. A failure can discard
 already queued work. Check `execution` for restored, submitted and
 accepted counts. Generated Python uses the serial path for independent
 reproduction. See [parallel trials](python/simulation.md#parallel-trials).
+
+## Verify a completed equilibrium search
+
+Both C search tools return `study`, `record_sha256` and `coverage`.
+For `equilibria`, `all_attempts` includes the initial conditions, every
+named starting guess, failures and grouped candidates. For
+`find_equilibria`, `distinct_roots_only` means XPPAUT returned the
+unique roots without a record for each random guess. Keep the JSON
+alongside the raw CSV to preserve the checked spectrum and uncertainty
+flags. A null `stable` field means the test was inconclusive.
+
+```python
+from contextlib import closing
+from xpplab.mcp import Session
+
+with closing(Session(workdir="checks")) as session:
+    first = session.equilibria("x'=x-x^3\ndone\n", guesses=[{"x": -1}, {"x": 1}])
+    print(session.equilibrium_study(first["study"])["counts"])
+    again = session.equilibrium_study(first["study"], action="replay")
+    print(again["comparison"])
+```
+
+`inspect` and `compare` read only JSON. For `compare`, supply `other` as
+a second JSON path. Use `replay` only for trusted source with no
+`replay_issue`. It starts a fresh C engine, saves new outputs and checks
+all recorded values, including attempts and raw and checked spectra.
+Use `comparison.first_result_difference` to locate a changed measurement.
+The tool previews up to 30 roots with 16 state variables each and up to
+30 ordered attempts when available. For full data use the
+[Python equilibrium reader](python/analysis.md#save-and-verify-an-equilibrium-search).
+These are completed searches. Only the C backend writes this format.
 
 ## Explore attraction to equilibria
 

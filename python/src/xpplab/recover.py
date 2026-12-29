@@ -13,16 +13,18 @@ import tempfile
 
 import numpy as np
 
-from . import __version__, _basin, _calibration, _returns, studies, sweeps
+from . import __version__, _basin, _calibration, _equilibria, _returns, studies, sweeps
 from .basins import read_basins
 from .calibration import read_calibration
+from .equilibria import read_equilibria
 from .recurrence import read_returns
 
 
 READERS = {studies.FORMAT: studies.read_grid, sweeps._FORMAT: sweeps.read_sweep,
-           _basin.FORMAT: read_basins, _returns.FORMAT: read_returns, _calibration.FORMAT: read_calibration}
+           _basin.FORMAT: read_basins, _returns.FORMAT: read_returns, _calibration.FORMAT: read_calibration,
+           _equilibria.FORMAT: read_equilibria}
 PATTERNS = ("*-sweep_grid-*.json", "sweep-path-*.json", "basins-*.json", "basin-returns-*.json",
-            "calibration-*.json")
+            "calibration-*.json", "equilibria-*.json")
 MAX_FILE = 16 * 1024**2
 MAX_TOTAL = 64 * 1024**2
 MAX_ENTRIES = 2048
@@ -109,6 +111,8 @@ def _actions(record, stop):
     """Check only the archive. Model syntax and the actual engine require a trusted action."""
     settings = record["settings"]
     options = settings["options"]
+    if record.get("format") == _equilibria.FORMAT and record["replay_issue"]:
+        return dict(resume="terminal", replay="unsupported_model")
     if (settings["backend"] != "c" or options.get("DELAY", 0) != 0
             or options.get("METH") == "volterra"):
         return dict(resume="unsupported_model", replay="unsupported_model")
@@ -154,6 +158,13 @@ def _summary(path, record):
         total = 0 if stop == "no_targets" else len(_basin.STAGES)
         extra.update(newton_starts=len(record["search"]), cells_per_stage=s.status.size,
                      equilibrium_evidence=s.equilibrium_evidence, dwell_evidence=s.dwell_evidence)
+    elif kind == _equilibria.FORMAT:
+        counts = _equilibria.validate(record)
+        unit, done = (("root", counts["roots"]) if record["attempts"] is None
+                      else ("start", counts["recorded_attempts"]))
+        total, stop = done, "completed"
+        extra.update(coverage=record["coverage"], method=record["request"]["method"],
+                     replay_issue=(record["replay_issue"] or "")[:300] or None)
     elif kind == _calibration.FORMAT:
         counts = _calibration.validate(record)
         recipe, result = record["recipe"], record["result"]

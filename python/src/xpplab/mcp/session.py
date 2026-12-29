@@ -871,6 +871,8 @@ class Session:
                         tol: float = 0.001, seed: int | None = None,
                         values: dict | None = None, parameter_set: str | None = None) -> dict:
         """Search from random starts in a box using XPPAUT's Monte Carlo routine."""
+        from .. import _equilibria as archive
+        values = _study_overrides(values)
         # A fresh search can retain up to MAXFP (400) distinct roots in XPPAUT.
         if type(guesses) is not int or not 1 <= guesses <= 400:
             raise ToolError("guesses must be an integer from 1 through 400")
@@ -894,6 +896,8 @@ class Session:
                     raise ToolError(f"box for {var} needs ordered finite bounds and width")
                 supplied.add(var)
                 domain[var] = [float(lo), float(hi)]
+            record = archive.capture(entry, values, parameter_set, "find_equilibria",
+                                     guesses=guesses, box=domain, tol=float(tol), seed=seed)
             found = m.find_equilibria(guesses=guesses, box=domain, tol=tol)
             rows = []
             for eq in found:
@@ -904,26 +908,35 @@ class Session:
                 norm = float(np.linalg.norm(residual, ord=np.inf))
                 row["residual_inf_at_t0"] = norm if math.isfinite(norm) else None
                 rows.append(row)
+                record["roots"].append(dict(archive.root(eq), residual_inf_at_t0=row["residual_inf_at_t0"]))
             path = self._output(entry, "equilibria", "csv")
+            path.touch(exist_ok=False)
             found.to_csv(path)
-            return {"model": entry.name, "guesses": guesses, "box": domain, "seed": seed,
-                    "tol": tol, "roots_found": len(found), "equilibria": rows,
-                    "diagnostic": "XPPAUT reports distinct roots. Per-guess Newton "
-                                  "outcomes are unavailable; the search may miss equilibria.",
-                    "csv": str(path),
-                    "python": self._snippet(entry, values, parameter_set, *code,
-                                            f"result = m.find_equilibria(guesses={guesses}, "
-                                            f"box={domain!r}, tol={tol!r})")}
+            result = {"model": entry.name, "guesses": guesses, "box": domain, "seed": seed,
+                      "tol": tol, "roots_found": len(found), "equilibria": rows,
+                      "diagnostic": "XPPAUT reports distinct roots. Per-guess Newton "
+                                    "outcomes are unavailable; the search may miss equilibria.",
+                      "csv": str(path),
+                      "python": self._snippet(entry, values, parameter_set, *code,
+                                              f"result = m.find_equilibria(guesses={guesses}, "
+                                              f"box={domain!r}, tol={tol!r})")}
+            return archive.publish(self.workdir, record, result, csv=path)
 
     @_guarded
     def equilibria(self, model: str, values: dict | None = None,
                    parameter_set: str | None = None,
                    guesses: list[dict] | None = None, backend="c") -> dict:
         """Newton's method from the initial conditions and from each guess."""
+        from .. import _equilibria as archive
+        if backend == "c":
+            values = _study_overrides(values)
         entry, notes = self._entry(model, backend=backend)
         m = entry.model
         found, failures, attempts, starts, outcomes = [], [], [], [], []
+        grouped = {}
         with self._using(entry, values, parameter_set):
+            record = (archive.capture(entry, values, parameter_set, "equilibria")
+                      if backend == "c" else None)
             for g in [None] + list(guesses or []):
                 if g is not None:
                     bad = [k for k in g if _key(k) not in map(_key, m.variables)]
@@ -952,13 +965,14 @@ class Session:
                     outcomes.append("nonfinite")
                     continue
                 index = next((i for i, (other, previous, _) in enumerate(found)
-                              if _same_candidate(vec, eq, other, previous)), len(found))
+                              if archive.same_candidate(vec, eq, other, previous)), len(found))
                 attempt = {"from": origin, "index": index}
                 if index == len(found):
                     found.append((vec, eq, origin))
                 else:
                     # Preserve the numerical outcome of every grouped attempt.
                     attempt["grouped"] = _equilibrium_json(eq, origin)
+                    grouped[len(attempts)] = eq
                 attempts.append(attempt)
                 outcomes.append(eq.kind)
         eqs = [_equilibrium_json(eq, origin) for _, eq, origin in found]
@@ -990,6 +1004,9 @@ class Session:
         out["python"] = self._snippet(entry, values, parameter_set, *body)
         if notes:
             out["notes"] = notes
+        if record is not None:
+            archive.named(record, starts, found, attempts, grouped)
+            return archive.publish(self.workdir, record, out)
         return out
 
     @_guarded
@@ -1056,6 +1073,15 @@ class Session:
         if notes:
             result["notes"] = notes
         return result
+
+    @_guarded
+    def equilibrium_study(self, path: str, action="inspect", other=None) -> dict:
+        """Inspect, compare or rerun a trusted, complete C equilibrium search."""
+        from ..equilibria import read_equilibria
+        from .._equilibria import summarize
+        if action == "resume":
+            raise ToolError("A completed equilibrium search has no checkpoint to resume")
+        return self._study_action(path, action, other, read_equilibria, summarize)
 
     @_guarded
     def sweep(self, model: str, parameter: str, start: float | None = None,
@@ -2804,24 +2830,6 @@ def _behaviour(sol, variables: list[str], discrete: bool) -> dict:
     elif a3 > 0 and a4 > 1.1 * a3:
         out["kind"] = "growing oscillation"
     return out
-
-
-def _same_candidate(vec, eq, other, previous):
-    """Group only like outcomes within the measured local correction scale."""
-    if eq.kind != previous.kind or eq.discrete != previous.discrete:
-        return False
-    if np.array_equal(vec, other):
-        return True
-    if eq.stable is None:
-        return False
-    checks = (eq.evidence, previous.evidence)
-    if all(c and c.scaled_correction is not None for c in checks):
-        vec, other = (np.asarray(c.point) for c in checks)
-        radius = 128 * np.finfo(float).eps + 4 * sum(c.scaled_correction for c in checks)
-    else:
-        radius = 1e-10
-    scale = np.maximum(1., np.maximum(np.abs(vec), np.abs(other)))
-    return bool(np.all(np.abs(vec - other) <= radius * scale))
 
 
 def _equilibrium_json(eq, origin) -> dict:

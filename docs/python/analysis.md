@@ -130,6 +130,73 @@ search always starts at the last uncorrected XPPAUT root. A branch
 may turn or end between visits. Use [AUTO](../reference/auto-steady.md)
 to examine a suspected fold.
 
+## Save and verify an equilibrium search
+
+The C tools `equilibria` and `find_equilibria` write a JSON `study` alongside
+their existing results. The [equilibrium_study tool](../agents.md#verify-a-completed-equilibrium-search)
+and [`read_equilibria`](reference.md#xpplab.equilibria.read_equilibria)
+inspect the study without opening a model. Each returned root retains
+the full state in model order, the complete original spectrum and the
+stability check from API 33 or later. A null stability decision stays
+unresolved. Older engines have no separate check.
+
+```python
+from contextlib import closing
+from xpplab.mcp import Session
+from xpplab.equilibria import read_equilibria
+
+model = "x'=x-x^3\ny'=1.5*(y-y^3)\ndone\n"
+box = {"x": [-1.5, 1.5], "y": [-1.5, 1.5]}
+with closing(Session(workdir="checks")) as session:
+    result = session.find_equilibria(model, guesses=200, box=box, seed=17)
+
+study = read_equilibria(result["study"])
+print(study.counts)
+for root in study.roots:
+    print(root.values, root.kind, root.evidence)
+
+# Run only trusted source.
+repeat = study.replay(workdir="repeat")
+print(study.compare(repeat))
+```
+
+In each coordinate the scalar roots are $-1, 0, 1$. The Jacobian has
+diagonal entries $1-3x^2$ and $1.5(1-3y^2)$. This gives four sinks, four
+saddles and one source. Check the returned values against those nine
+combinations. On a Windows API 33 run this seeded search found all
+nine. The default 100 starts across $[-10,10]^2$ found eight and the
+replay reproduced exactly those eight. Check coverage independently
+when the equations allow it. The initial box restricts
+the starting guesses, and Newton's iterates can leave the box. Reaching a
+root this way tells you nothing about physical attraction from the start.
+Use [basin experiments](#finite-time-attraction-basins) for that question.
+
+The `coverage` field explains which observations are available.
+
+* `distinct_roots_only` records the requested number of Monte Carlo
+  starts, the full box, tolerance, optional seed and the distinct roots
+  XPPAUT returned. Counts of failed or grouped starts are unavailable.
+  The CSV retains the original spectrum and its unstable sign count.
+  `study.roots.to_csv("copy.csv")` can reproduce it from the JSON.
+* `all_attempts` records the initial conditions followed by each explicit
+  Newton guess. Read `study.record["attempts"]` in order. A successful
+  `index` refers to `study.roots` from zero. Each grouped attempt also
+  retains its own candidate. Failures retain the message and engine
+  code when available.
+
+The study records the source bytes, effective parameters, initial
+conditions, options, engine identity and search inputs. `compare` reports
+software changes separately and checks ordered results exactly, including
+the original CSV digest when present. `first_result_difference`
+identifies the first changed field by position, for example
+`roots[0].evidence.repeat_difference`. Reading verifies checksums and
+internal consistency. Only `replay` runs the model and checks the actual
+numerical evidence. Use it with trusted, self-contained deterministic
+models. A `replay_issue` such as a required include file limits the
+study to inspection and comparison. A replay writes fresh files and
+reports any disagreement, including a change in ordering or rounding.
+These completed searches have no intermediate checkpoint.
+
 ## Spectra
 
 ```python

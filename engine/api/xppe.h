@@ -220,7 +220,9 @@ XPPE_API int xppe_equilibrium(double *x, double *re, double *im);
    XPPE_OK reports completion of the check, not a stability verdict.
    Read the flags. Only XPPE_EQ_CLUSTER alone permits a stability count
    with the individual spectral types unresolved. These checks are
-   empirical screens, not enclosures of the mathematical eigenvalues. */
+   empirical screens, not enclosures of the mathematical eigenvalues.
+   Stop-only flags are screened near the equilibrium. The verdict applies
+   to the local flow before a stop. State and parameter resets are excluded. */
 enum {
   XPPE_EQ_UNSUPPORTED = 1, XPPE_EQ_RESIDUAL = 2, XPPE_EQ_CORRECTION = 4,
   XPPE_EQ_CONDITION = 8, XPPE_EQ_NEUTRAL = 16, XPPE_EQ_DISAGREE = 32,

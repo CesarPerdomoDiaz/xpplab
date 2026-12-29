@@ -3,6 +3,8 @@
 
 
 /* flags.c */
+/* XPP Lab: inspect a stop-only condition without applying its events. */
+int *xpplab_stop_condition(int i);
 void xpplab_clear_halt_flag(void);
 int xpplab_halt_flag(void);
 int add_global(char *cond, int sign, char *rest);

@@ -11,7 +11,9 @@ int xppe_loaded(void);
 int xppe_require_model(void);
 /* Require a model whose equations fit the selected XPPAUT method. */
 int xppe_require_integrator(void);
-int xppe_static_dynamics(void);
+#define XPPE_EQ_CHECK_MAX 32
+/* 1 if supported here, 0 if outside scope, or a negative engine error. */
+int xppe_static_dynamics(const double *x);
 struct diagram;
 int xpps_refine_double_zero(const struct diagram *point, double *out, int n);
 int xppe_integration_result(int status);

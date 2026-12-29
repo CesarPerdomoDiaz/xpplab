@@ -37,8 +37,14 @@ platform rounding.
 
 **What gets checked.** Engine API 33 screens explicit deterministic
 autonomous equations with up to 32 states. The checks reject unknown
-dependencies, switches, delays, events, folding, stochastic dynamics
-and implicit constraints. A local probe cannot prove smoothness or
+dependencies, switches, delays, state or parameter resets, folding,
+stochastic dynamics and implicit constraints. For stop-only events
+(`arret`), the local verdict describes the flow before stopping. Each
+condition must be autonomous, finite and farther than $10^{-10}$ from
+zero at the root and on both sides of each coordinate at scaled steps
+$10^{-4}$ and $5\times10^{-5}$. A sign change or a failed check leaves
+stability unresolved. These samples can miss a nearby stopping surface.
+A local probe cannot prove smoothness or
 exclude distant roots. Earlier engines report no evidence. Use the
 separate [delay spectrum](#delay-equilibrium-spectra) for supported
 constant delays.

@@ -57,6 +57,11 @@ decision. A cluster still leaves the spectral type unresolved. Inspect the repor
 displacement and repeat with tighter solver settings before using a
 sensitive result. A finite random search can miss roots.
 
+A stop-only event such as `global -1 tension {arret=1}` can leave the
+local flow near a kite equilibrium unchanged. The check samples the
+stopping condition around the point. A zero or crossing near the root,
+a reset or a time-dependent condition leaves stability unresolved.
+
 ## Examples
 
 ### Three equilibria, three starts

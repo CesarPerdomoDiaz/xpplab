@@ -12,7 +12,7 @@
 
 extern int NODE, METHOD;
 
-#define CHECK_MAX 32
+#define CHECK_MAX XPPE_EQ_CHECK_MAX
 
 static double margin(double re, double im) {
   return METHOD == 0 ? hypot(re, im) - 1.0 : re;
@@ -95,7 +95,9 @@ static int at_point(const double *x, const double *re, const double *im,
   }
   for (int j = 0; j < XPPE_EQ_EVIDENCE; ++j) out[j] = NAN;
   for (int j = 0; j < n; ++j) checked_re[j] = checked_im[j] = NAN;
-  if (n > CHECK_MAX || !xppe_static_dynamics()) {
+  rc = xppe_static_dynamics(x);
+  if (rc < 0) return rc;
+  if (!rc) {
     out[XPPE_EQ_FLAGS] = XPPE_EQ_UNSUPPORTED;
     return XPPE_OK;
   }

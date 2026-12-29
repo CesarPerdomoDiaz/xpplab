@@ -49,6 +49,11 @@ def test_separated_linear_spectra(flow, stable, counts):
     ("x'=-x+1e10*y\ny'=-y", "ill_conditioned"),
     ("x(t+1)=-x\n@ meth=discrete", "near_neutral"),
     ("x'=sin(t)-x", "unsupported_model"),
+    ("x'=-x\nglobal 1 x {arret=1}", "unsupported_model"),
+    ("x'=-x\nglobal 1 x-.00007 {arret=1}", "unsupported_model"),
+    ("x'=-x\nglobal 1 x-1 {x=2}", "unsupported_model"),
+    ("x'=-x\nglobal 1 t-1 {arret=1}", "unsupported_model"),
+    ("x'=-x\nglobal 1 abs(x)-1 {arret=1}", "unsupported_model"),
     ("x'=-2*x+delay(x,1)\nx(0)=0\n@ delay=2", "unsupported_model"),
     ("d=delay(x,1)\nx'=-2*x+d\nx(0)=0\n@ delay=2", "unsupported_model"),
     ("x'=abs(x)-2*x", "unsupported_model"),
@@ -64,6 +69,17 @@ def test_unresolved_spectra_do_not_become_sinks(flow, issue):
         assert "unresolved" in e._repr_html_()
         if issue == "unsupported_model":
             assert q.eigenvalues is q.rcond is q.residual_inf is None
+
+
+def test_stopping_surface_keeps_local_flow_and_event_history():
+    with model("z=x-1\nx'=-x\nglobal -1 z {arret=1}\ninit x=2\n@ dt=.01,total=2") as m:
+        before = m.run()
+        assert before.event == 1
+        e = m.equilibrium({"x": 0.})
+        assert e.stable and e.evidence.flags == 0
+        assert e.evidence.eigenvalues == pytest.approx([-1])
+        after = m.run()
+        assert after.event == 1 and np.array_equal(after["x"], before["x"])
 
 
 def test_repeated_type_with_same_stability():

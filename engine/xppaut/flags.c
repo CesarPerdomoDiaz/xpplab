@@ -831,6 +831,17 @@ const char *xpplab_flag_condition(int i, int *sign)
   return flag[i].cond;
 }
 
+/* XPP Lab: local stability can be checked away from a stopping surface.
+   Never offer a reset, output event or altered interpolation as a stop. */
+int *xpplab_stop_condition(int i)
+{
+  int j;
+  if(i<0||i>=NFlags||flag[i].nointerp||flag[i].nevents<1)return NULL;
+  for(j=0;j<flag[i].nevents;j++)
+    if(flag[i].type[j]!=3)return NULL;
+  return flag[i].comcond;
+}
+
 void xpplab_clear_halt_flag(void)
 {
   xpplab_halted=0;

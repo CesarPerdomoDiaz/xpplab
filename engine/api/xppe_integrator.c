@@ -2,7 +2,12 @@
 #include "xppe.h"
 #include "xppe_internal.h"
 
+#include <math.h>
+#include <string.h>
+
 #include "extra.h"
+#include "flags.h"
+#include "xpplim.h"
 #include "my_rhs.h"
 #include "parserslow.h"
 
@@ -61,15 +66,51 @@ static int supported(const int *pc, int last, int nargs, int depth, int *budget,
   return 0;
 }
 
+/* The vector field is unchanged by a stop-only rule. Check its condition
+   at the supplied point and two neighbouring scales along each coordinate.
+   set_fix_rhs updates the fixed variables used by the condition, without
+   advancing a trajectory, triggering an event or changing a parameter.
+   This empirical check describes the local flow, never a post-event state. */
+static int clear_of_stops(const double *x) {
+  double z[XPPE_EQ_CHECK_MAX], reference[MAXFLAG];
+  int clear = 1;
+  memcpy(z, x, sizeof(double) * (size_t)NODE);
+  set_fix_rhs(0., z);
+  for (int i = 0; i < NFlags; ++i) {
+    double v = evaluate(xpplab_stop_condition(i));
+    if (!isfinite(v) || fabs(v) <= 1e-10) return 0;
+    reference[i] = v;
+  }
+  for (int j = 0; j < NODE && clear; ++j) {
+    double h = 5e-5 * fmax(1., fabs(x[j]));
+    for (int k = -2; k <= 2 && clear; ++k) {
+      if (!k) continue;
+      z[j] = x[j] + k*h;
+      if (!isfinite(z[j])) { clear = 0; break; }
+      set_fix_rhs(0., z);
+      for (int i = 0; i < NFlags; ++i) {
+        double v = evaluate(xpplab_stop_condition(i));
+        if (!isfinite(v) || fabs(v) <= 1e-10 || (v < 0.) != (reference[i] < 0.)) {
+          clear = 0;
+          break;
+        }
+      }
+    }
+    z[j] = x[j];
+  }
+  set_fix_rhs(0., z);
+  return clear;
+}
+
 /* Restrict extra probes to explicit autonomous deterministic equations.
    XPPAUT evaluates fixed expressions even if no state reads their values.
    Inspect those as well to avoid changing random streams during a check. */
-int xppe_static_dynamics(void) {
+int xppe_static_dynamics(const double *x) {
   /* @ delay can reserve history even for a memoryless system. Look for
      an actual history dependency in the expressions: supported() rejects
      DELSYM, shifts, indirect lookups and unknown instructions. No history
      initialization or integration takes place in these extra probes. */
-  if (NODE < 1 || rhs != my_rhs || NFlags || TORUS || NKernel ||
+  if (NODE < 1 || NODE > XPPE_EQ_CHECK_MAX || rhs != my_rhs || TORUS || NKernel ||
       NMarkov || NWiener || nsvar || naeqn || n_network || xpp_has_external_rhs())
     return 0;
   int budget = 65536;
@@ -77,7 +118,16 @@ int xppe_static_dynamics(void) {
     int last = j < NODE ? NODE + FIX_VAR : j;
     if (!supported(my_ode[j], last, -1, 0, &budget, LOCAL_LINEARIZATION)) return 0;
   }
-  return 1;
+  if (!NFlags) return 1;
+  if (NFlags < 0 || NFlags > MAXFLAG) return 0;
+  for (int i = 0; i < NFlags; ++i)
+    if (!supported(xpplab_stop_condition(i), NODE + FIX_VAR, -1, 0, &budget,
+                   LOCAL_LINEARIZATION)) return 0;
+  int clear;
+  XPPE_GUARD_BEGIN((void)0);
+  clear = clear_of_stops(x);
+  XPPE_GUARD_END;
+  return clear;
 }
 
 int xppe_require_integrator(void) {

@@ -15,11 +15,11 @@ import numpy as np
 from . import __version__, _basin_evidence
 from ._engine import EngineError
 from ._equilibrium import evidence_record
-from ._grid import _check_study_overrides, settings_for
+from ._grid import _check_study_overrides, _set_study_options, settings_for
 from .basins import BasinStudy, _OPTIONS, _planar_source, _split_inputs, equilibrium_basins
 from .model import Model
-from .studies import (MAX_GRID_RUNS, _digest, _name, _number, _save_grid, _scalar,
-                      _settings_valid, _unique_fields)
+from .studies import (MAX_GRID_RUNS, _check_study_values, _digest, _name, _number,
+                      _save_grid, _scalar, _settings_valid, _unique_fields)
 
 
 FORMAT = "xpplab.equilibrium-basins/1"
@@ -313,7 +313,8 @@ def _execute(source, name, workdir, axes, request, values, limit, previous=None,
                 # by the caller could be ambiguous.
                 _check_study_overrides(model, values)
             coefficients, controls = _split_inputs(overrides)
-            model.set(**coefficients).set_options(**controls)
+            model.set(**coefficients)
+            _set_study_options(model, **controls)
             if model.get_option("METH") != "rungekutta" or model.get_option("DT") <= 0:
                 raise ValueError("Basin verification requires forward RK4")
             settings = settings_for(model, overrides, None)
@@ -552,6 +553,8 @@ def _validate(record):
             or axes != record["axes"] or _recipe(axes, settings["options"]["TOTAL"], **recipe) != recipe
             or _inputs(settings["parameters"], settings["overrides"]) != settings["overrides"]):
         raise ValueError("Inconsistent basin setup")
+    _, controls = _split_inputs(settings["overrides"])
+    _check_study_values((), controls, settings["options"])
     _check_interval(settings["options"], recipe)
     _check_search(record)
     targets = _targets(record)

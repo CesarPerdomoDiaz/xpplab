@@ -8,7 +8,7 @@ from uuid import uuid4
 import numpy as np
 
 from . import _engine as E
-from ._grid import _check_source, _check_study_overrides, _controls, _failure, _restore
+from ._grid import _capture_overrides, _check_source, _controls, _failure, _restore
 from .model import Model, SweepError
 from .studies import _digest, _grid_record, _save_grid, _scalar, grid_measure
 from .sweeps import _FORMAT, _check, _check_times, SweepProgress, read_sweep
@@ -57,7 +57,7 @@ def execute(model, source, settings, axis, variable, measure, transient, round_t
     record.update(format=_FORMAT, trials=rows, continue_runs=continue_runs, round_trip=round_trip,
                   restored=restored, verified=0)
     if not checked_source:
-        _check_study_overrides(model, settings["overrides"])
+        _capture_overrides(model, settings)
         _check_source(record, ordered=True)
     folder = Path(workdir).resolve()
     folder.mkdir(parents=True, exist_ok=True)

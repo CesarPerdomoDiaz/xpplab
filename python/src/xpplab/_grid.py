@@ -11,8 +11,8 @@ from uuid import uuid4
 from .builder import ModelBuilder
 from .model import Model, OPTIONS, SweepError
 from .sensitivity import _parse
-from .studies import (GridProgress, MAX_GRID_RUNS, MAX_GRID_WORKERS, _checked_grid, _digest,
-                      _grid_record, _save_grid, _scalar, grid_measure, read_grid)
+from .studies import (GridProgress, MAX_GRID_RUNS, MAX_GRID_WORKERS, _check_study_values,
+                      _checked_grid, _digest, _grid_record, _save_grid, _scalar, grid_measure, read_grid)
 
 
 def settings_for(model, overrides, parameter_set):
@@ -30,17 +30,29 @@ def _check_study_overrides(model, overrides):
     hidden = names.intersection(OPTIONS)
     if hidden and model._engine.api_version < 36:
         raise ValueError(f"Archiving the hidden solver option {min(hidden)} requires engine API 36")
-    # XPPAUT also accepts these option aliases. An auxiliary column can
-    # intercept a legacy set even though it cannot itself be an axis.
+    # An auxiliary column can intercept a legacy set even though it cannot
+    # itself be an axis.
     names.update(name.upper() for name in model.columns[1:])
-    shared = names.intersection((*OPTIONS, "METHOD", "NJMP", "TOLER", "ATOLER"))
-    for name in overrides or ():
-        if name.strip().upper() in shared:
-            raise ValueError(
-                f"Ambiguous study override {name!r}. The model and solver share this name. "
-                "Declare the coefficient with par or the state with init and set the solver "
-                "option on an @ line. Study axes always select model values."
-            )
+    _check_study_values(names, overrides)
+
+
+def _capture_overrides(model, settings):
+    """Keep assignment order even if a JSON transport sorts every dictionary."""
+    overrides = settings["overrides"]
+    _check_study_overrides(model, overrides)
+    if overrides:
+        settings["override_order"] = list(overrides)
+
+
+def _set_study_options(model, **controls):
+    """Set the method first for normalized basin and calibration controls.
+
+    While switching away from a map or adaptive solver, XPPAUT's do_meth
+    can still reset DT or NOUT on each assignment before the method change.
+    """
+    if "meth" in controls:
+        model.set_options(meth=controls.pop("meth"))
+    model.set_options(**controls)
 
 
 def _path(workdir, name):
@@ -75,7 +87,7 @@ def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials
     max_trials, checkpoint_every, workers = map(_scalar, (max_trials, checkpoint_every, workers))
     _controls(max_trials, checkpoint_every, progress, cancelled, workers)
     if not checked_source:
-        _check_study_overrides(model, record["settings"]["overrides"])
+        _capture_overrides(model, record["settings"])
         if workers > 1:
             _check_source(record)
     x, y = record["axes"]
@@ -257,8 +269,12 @@ def _restore(model, record, *, strict=True):
     requested = record["settings"]
     if requested["parameter_set"]:
         model.apply_set(requested["parameter_set"])
-    model.set(**requested["overrides"])
-    settings = settings_for(model, requested["overrides"], requested["parameter_set"])
+    order = requested.get("override_order", requested["overrides"])
+    overrides = {name: requested["overrides"][name] for name in order}
+    model.set(**overrides)
+    settings = settings_for(model, overrides, requested["parameter_set"])
+    if "override_order" in requested:
+        settings["override_order"] = list(order)
     for key in ("parameters", "initial_conditions", "options", "backend"):
         if settings[key] != requested[key]:
             raise ValueError(f"Restored grid {key} differ from the archive")

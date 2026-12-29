@@ -10,7 +10,7 @@ import numpy as np
 from . import _basin_evidence
 from ._engine import EngineError
 from ._equilibrium import evidence_record
-from ._grid import _check_study_overrides
+from ._grid import _check_study_overrides, _set_study_options
 from .builder import ModelBuilder
 from .model import Model
 from .sensitivity import _parse
@@ -157,7 +157,7 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
             raise ValueError("Specify each basin option once")
         _check_study_overrides(m, settings)
         m.set(**coefficients)
-        m.set_options(**controls, **qualified)
+        _set_study_options(m, **controls, **qualified)
         if m.get_option("METH") != "rungekutta" or m.get_option("DT") <= 0 or m.get_option("TOTAL") < dwell:
             raise ValueError("use forward RK4 with a duration covering the dwell interval")
         parameters = dict(m.parameters)

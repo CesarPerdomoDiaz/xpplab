@@ -507,6 +507,42 @@ def _name(value):
     return isinstance(value, str) and value.strip() and "\x00" not in value
 
 
+def _check_study_values(names, overrides, options=None):
+    """Check flat inputs and, when available, the effective numerical controls."""
+    from .model import METHODS, OPTIONS
+
+    aliases = {"METHOD": "METH", "NJMP": "NOUT", "TOLER": "TOL", "ATOLER": "ATOL"}
+    seen = set()
+    for name, value in (overrides or {}).items():
+        raw = name.strip().upper()
+        key = aliases.get(raw, raw)
+        if key not in OPTIONS:
+            continue
+        if raw in names:
+            raise ValueError(
+                f"Ambiguous study override {name!r}. The model and solver share this name. "
+                "Declare the coefficient with par or the state with init and set the solver "
+                "option on an @ line. Study axes always select model values."
+            )
+        if key in seen:
+            raise ValueError(f"Specify solver option {key} only once, including aliases")
+        seen.add(key)
+        if key in ("NOUT", "MAXSTOR") and not (1 <= float(value) < 2**31 and float(value).is_integer()):
+            raise ValueError(f"{name} must be a positive integer in the supported range")
+        if options is None:
+            continue
+        if key == "METH":
+            method = METHODS.get(value.lower()) if isinstance(value, str) else None
+            applied = method is not None and method == METHODS.get(options.get(key))
+        else:
+            applied = float(value) == options.get(key)
+        if not applied:
+            raise ValueError(
+                f"Requested solver option {name}={value!r} did not take effect. "
+                "Check the method and set numerical controls on an @ line in the model."
+            )
+
+
 def _settings_valid(settings):
     for key in ("model", "backend", "engine"):
         if not _name(settings[key]):
@@ -525,12 +561,18 @@ def _settings_valid(settings):
                 return False
         if len({name.strip().casefold() for name in settings[key]}) != len(settings[key]):
             return False
+    names = {name.strip().upper() for key in ("parameters", "initial_conditions")
+             for name in settings[key]}
+    if "override_order" in settings:
+        order, overrides = settings["override_order"], settings["overrides"]
+        if (not isinstance(order, list) or not all(map(_name, order))
+                or len(order) != len(overrides) or set(order) != set(overrides)):
+            return False
+        _check_study_values(names, overrides, settings["options"])
     if settings["backend"] == "c" and settings["api"] >= 36:
         # Even an empty checkpoint must retain both meanings of a shared
         # name. An older engine could not read the hidden solver option.
         from .model import OPTIONS
-        names = {name.strip().upper() for key in ("parameters", "initial_conditions")
-                 for name in settings[key]}
         for key in names.intersection(OPTIONS):
             value = settings["options"].get(key)
             if not (_name(value) if key == "METH" else _number(value)):

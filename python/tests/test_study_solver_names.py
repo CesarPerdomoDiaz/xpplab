@@ -87,6 +87,23 @@ def test_parameter_axis_and_storage_growth_survive_scripts_and_recovery(tmp_path
             read_sweep(tmp_path / "edited.json")
 
 
+def test_old_engine_cannot_archive_a_hidden_control_left_at_its_default(tmp_path, monkeypatch):
+    pytest.importorskip("scipy")
+    original = xs.Model.__init__
+
+    def legacy(model, *args, **kwargs):
+        original(model, *args, **kwargs)
+        model._engine.api_version = 35
+
+    monkeypatch.setattr(xs.Model, "__init__", legacy)
+    src = tmp_path / "rate.ode"
+    src.write_text("par nout=1\nx'=nout\n@ dt=.125,total=1,nout=2\ndone\n")
+    with pytest.raises(ValueError, match="API 36"):
+        run_calibration(src, [Observation([1.], {"X": [1.]})], bounds={"nout": (0., 4.)},
+                        starts=[{"nout": 1.}], workdir=tmp_path)
+    assert not list(tmp_path.glob("*.json"))
+
+
 def test_empty_checkpoint_requires_both_meanings_of_a_shared_name(tmp_path, monkeypatch):
     empty = run_grid(SOURCE, ("dt", 1, 2, 2), ("X", 0, 1, 2), "X",
                      cancelled=lambda: True, workdir=tmp_path)
@@ -98,6 +115,74 @@ def test_empty_checkpoint_requires_both_meanings_of_a_shared_name(tmp_path, monk
         _save_grid(tmp_path / "edited.json", edited)
         with pytest.raises(ValueError):
             read_grid(tmp_path / "edited.json")
+
+
+@pytest.mark.parametrize("kind", ["grid", "path"])
+def test_sorted_json_cannot_change_solver_assignment_order(tmp_path, kind):
+    # A map enforces DT=1 until the method changes. Reordering dictionary
+    # keys used to set dt first and silently undo the requested step.
+    source = "par k=0\nx'=k*x\ninit x=1\n@ meth=discrete,total=1\ndone\n"
+    kwargs = dict(values={"meth": "rk4", "dt": .125}, max_trials=1, workdir=tmp_path)
+    z = np.array([.5, 1.]) / 8
+    gain = (1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24)**8
+    if kind == "grid":
+        partial = run_grid(source, ("k", .5, 1, 2), ("X", 1, 2, 2), "X", measure="final", **kwargs)
+        expected, reader = np.array([gain, 2*gain]), read_grid
+    else:
+        partial = run_sweep(source, "k", [.5, 1], "X", **kwargs)
+        expected, reader = gain, read_sweep
+    ordered = tmp_path / "sorted.json"
+    ordered.write_text(json.dumps(partial.record, sort_keys=True))
+    saved = reader(ordered)
+    assert saved.fingerprint == partial.fingerprint
+    assert list(saved.record["settings"]["overrides"]) == ["dt", "meth"]
+    assert saved.record["settings"]["override_order"] == ["meth", "dt"]
+    complete = saved.resume()
+    assert complete.compare(complete.replay())["same_results"]
+    np.testing.assert_array_equal(complete.values, expected.astype(np.float32))
+    invalid = deepcopy(saved.record)
+    invalid["settings"]["override_order"] = ["dt", "dt"]
+    _save_grid(ordered, invalid)
+    with pytest.raises(ValueError):
+        reader(ordered)
+    invalid = deepcopy(saved.record)
+    invalid["settings"]["overrides"]["dt"] = 1.
+    _save_grid(ordered, invalid)
+    with pytest.raises(ValueError, match="did not take effect"):
+        reader(ordered)
+
+
+@pytest.mark.parametrize("values", [{"NOUT": 1, "NJMP": 2}, {"TOL": .1, "toler": .2},
+                                    {"ATOL": .1, "ATOLER": .2}, {"njmp": 0},
+                                    {"njmp": 2.5}, {"poimap": 1}])
+def test_aliased_or_ignored_solver_controls_do_not_start_trials(tmp_path, monkeypatch, values):
+    source = "par k=0\nx'=k\n@ dt=.125,total=1,poivar=x,poipln=.25\ndone\n"
+    monkeypatch.setattr(xs.Model, "run", lambda *a, **k: pytest.fail("invalid study ran"))
+    with pytest.raises(ToolError):
+        run_grid(source, ("k", 1, 2, 2), ("X", 0, .125, 2), "X",
+                 measure="final", values=values, workdir=tmp_path)
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_rk4_only_studies_choose_the_method_before_assigning_the_step(tmp_path):
+    pytest.importorskip("scipy")
+    src = tmp_path / "default-map.ode"
+    src.write_text("par k=1\nx'=k\ny'=-y\n@ meth=discrete,total=1\ndone\n")
+    options = dict(dt=.125, meth="rk4")
+    fit = run_calibration(src, [Observation([.5, 1.], {"X": [.75, 1.5]})],
+                          bounds={"k": (0., 4.)}, starts=[{"k": 1.5}], settings=options, workdir=tmp_path)
+    assert fit.record["settings"]["options"]["DT"] == .125
+    assert fit.estimate.parameters == {"k": 1.5}
+    edited = deepcopy(fit.record)
+    edited["recipe"]["settings"]["meth"] = "euler"
+    edited["settings"]["overrides"]["meth"] = "euler"
+    _save_grid(tmp_path / "edited.json", edited)
+    with pytest.raises(ValueError, match="solver option"):
+        read_calibration(tmp_path / "edited.json")
+    src.write_text(DECAY.replace("@ dt=", "@ meth=discrete,dt="))
+    basin = equilibrium_basins(src, **BASIN, options=options)
+    assert basin.options["dt"] == .125 and basin.options["meth"] == "rungekutta"
+    assert basin.parameters["dt"] == 2 and basin.parameters["meth"] == .4
 
 
 def test_flat_shared_name_never_silently_changes_a_model(tmp_path, monkeypatch):
@@ -174,6 +259,11 @@ def test_state_named_dt_and_section_controls_through_all_basin_stages(tmp_path, 
     assert basin.status.tolist() == [["consistent", "unresolved"]] * 2
     assert basin.record["settings"]["initial_conditions"]["DT"] == .1
     assert basin.record["settings"]["parameters"]["newt_tol"] == .75
+    edited = deepcopy(basin.record)
+    edited["settings"]["overrides"]["dt"] = 1.
+    _save_grid(tmp_path / "edited.json", edited)
+    with pytest.raises(ValueError, match="solver option"):
+        read_basins(tmp_path / "edited.json")
     for stage, h, stride, total in zip(basin.record["stages"], [1/32, 1/64, 1/64], [2, 4, 4], [64, 64, 128]):
         o = stage["options"]
         assert (o["dt"], o["nout"], o["total"], o["newt_tol"]) == (h, stride, total, 1e-10)

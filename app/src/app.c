@@ -768,8 +768,10 @@ bool app_open_text(App *a, const char *text, const char *name) {
     app_log(a, "error: cannot write %s", path);
     return false;
   }
-  fputs(text, f);
-  fclose(f);
+  if (!app_finish_write(f, text, strlen(text))) {
+    app_log(a, "error: could not finish writing %s", path);
+    return false;
+  }
   return app_open(a, path);
 }
 
@@ -926,6 +928,11 @@ static bool edit_model(App *a, const char *path, bool save, bool report) {
   }
   if (save && app_is_example(a, file))
     return draft_error(a, "the installed examples are read-only. Save to your own folder.");
+  if (save && !app_regular_target_utf8(file)) {
+    snprintf(message, sizeof message, "could not finish writing %s. Select a regular file. "
+             "The editor cannot write to a device, directory or symbolic link.", file);
+    return draft_error(a, message);
+  }
   dir_of(file, dir, sizeof dir);
   char *cwd = SDL_GetCurrentDirectory();
   if (!cwd) return draft_error(a, "cannot determine the current directory");
@@ -953,8 +960,7 @@ static bool edit_model(App *a, const char *path, bool save, bool report) {
     return draft_error(a, message);
   }
   size_t len = strlen(a->editor);
-  bool written = fwrite(a->editor, 1, len, fp) == len;
-  if (fclose(fp) != 0) written = false;
+  bool written = app_finish_write(fp, a->editor, len);
   bool changed_dir = false, ok = false;
   if (!written) {
     draft_error(a, "could not finish writing the draft. The previous file is unchanged.");

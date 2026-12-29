@@ -188,6 +188,12 @@ if(Python3_FOUND AND TARGET xpplab)
   set_tests_properties(app_console PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 endif()
 
+# The stage is a regular file. Exercise an actual short write independently
+# of the editor's early refusal to replace devices.
+add_executable(file_write_check file_write_check.c ${PROJECT_SOURCE_DIR}/app/src/file_utf8.c)
+target_include_directories(file_write_check PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
+add_test(NAME file_write COMMAND file_write_check)
+
 # The SHA-256 that checks the console's downloaded Python.
 add_executable(sha256_check sha256_check.c ${PROJECT_SOURCE_DIR}/app/src/sha256.c)
 target_include_directories(sha256_check PRIVATE ${PROJECT_SOURCE_DIR}/app/src)

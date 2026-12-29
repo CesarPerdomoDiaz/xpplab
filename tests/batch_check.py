@@ -352,7 +352,8 @@ with tempfile.TemporaryDirectory() as t:
               "analytic nullcline x = %g in set %s" % (expected, index))
     if sys.platform.startswith("linux") and Path("/dev/full").exists():
         r = run([str(examples / "lecar.ode"), "-c", "save /dev/full"], tmp)
-        check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr),
+        check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr)
+              and "regular file" in r.stdout + r.stderr and Path("/dev/full").is_char_device(),
               "a failed model write is reported before the editor marks the draft saved")
 
     # XPPAUT's -silent, model by model

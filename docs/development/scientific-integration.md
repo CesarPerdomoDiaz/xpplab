@@ -464,3 +464,83 @@ A successful CI workflow can include skipped cases.
   the entire equilibrium can remain unstable across a genuine crossing.
   Preserve the measured eigenvalues and distinguish a candidate interval
   from an actual AUTO label when evaluating this case.
+
+### 2026-12-29 · Measured cycles and oscillatory crossings
+
+- The [integrated workflow at a81d4b9](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52586171774)
+  passed all 33 native cases in the combined job, 197 original
+  comparisons, all desktop replays, 45 parity cases and ten archived
+  investigations. Of the 153 shipped example imports 145 loaded, eight
+  were refused and none crashed. The Python suite had one failure,
+  2,588 passes, zero skips and 23 warnings. The [platform runs](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52586171819)
+  showed the same legacy-delay failure on Windows, Linux, macOS and
+  Valgrind part four. The other three partitions, ASan and the enlarged
+  Linux desktop passed. Nine separate workflows passed, including
+  [Rust](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52586171766)
+  and the [browser](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52586171780).
+  The optional Miri job still needs a separate run.
+- The legacy test had hidden the history option through the old
+  general getter while leaving the API 36 solver getter active. Exercise
+  both old and current dispatch paths and retain the original warning
+  and trajectory checks. Build ten real pinned libraries for the C
+  loader and Python client. Two API 28 commits distinguish a capability
+  change within the same ABI. On Windows seven builds refused incomplete
+  delay history. Three warned and restarted. All ten recovered the
+  expected uninterrupted history.
+- API 37 checks the clock, excursions and scaled closure of a fresh
+  [cycle guess](../reference/auto-cycle.md) before handing it to AUTO.
+  With van der Pol, 513 samples gave a 6.6632962-unit trial. For nine
+  corrected points at each of 16, 32 and 64 intervals, independent
+  full-period return gaps decreased from 2.01 × 10⁻⁶ to 4.51 × 10⁻¹¹
+  or less. The finest period and transverse multiplier discrepancies
+  were below 3.74 × 10⁻¹¹ and 2.18 × 10⁻¹². The EN and ES browser
+  trials also ran in Chrome and Firefox. Six exported batch sessions
+  reproduced the row diagnostics and the 65, 129 and 257 orbit samples
+  within 3.73 × 10⁻⁹. An input may still span several turns.
+- Fixed high-resolution AUTO restart records, cross-platform line
+  endings and five-digit branches. The 2,500-interval, four-point
+  collocation case returned 10,001 samples after coarsening and
+  refinement. The largest error in squared radius was 3.09 × 10⁻⁸.
+  A short record or ambiguous header cannot replace the active diagram.
+- The [oscillatory crossing check](../reference/auto-crossing.md)
+  reads measured sign changes independently of the AUTO labels.
+  On the four-state control, all 1,020 original spectra and the raw
+  labels were preserved in 45 runs. Of 42 simple crossings, AUTO missed
+  20 labels. The new check resolved 36, including 14 without an HB.
+  Six simple cases and three with a neutral companion remained
+  unresolved. All 45 saved diagrams reproduced their checks. No
+  estimate is inserted into a branch or used as a restart.
+- Testing exposed a false positive with two agreeing coarse
+  slopes for `a*tanh(a/d)^2` at `d=1e-5`, a reversed slope for
+  `a*(1-2*exp(-a*a/(d*d)))`, an exchange of modes within one step
+  and an intervening excursion to another root. Add mixed equation
+  derivatives along the moving equilibrium, inspect 31 interior
+  locations and halve parameter offsets down to the spectral band.
+  These counterexamples are now withheld. For the 36 resolved controls
+  the two measured slopes differed from 1 by at most 1.8 × 10⁻¹² over
+  6 to 16 spacings. Finite probes cannot guarantee global branch
+  identity. On Wilson–Cowan the observed slope was 0.886363634882,
+  compared with 39/44. Both that 44-row run and the 17-row unlabelled
+  example reproduced their full CSV exports in desktop batch replay.
+
+- A branch switch with a Newton iteration alternating between zero
+  and one exposed an unbounded loop. Correct the counter and release the
+  workspace on each successful return. A second loop retried failed
+  one- or two-iteration corrections at the same maximum step. Limit a
+  retry to a finite, strictly smaller magnitude. On the exact parabola
+  a = x² the two directions now stop with MX at the specified minimum
+  or converge at a smaller step when allowed. On x′ = −x the same six
+  successive parameter values in each direction agreed exactly between
+  the archived API 36 engine and the corrected build for ITNW 1, 2 and 8.
+- The combined Windows Python selection passed 692 cases with nine
+  expected warnings. The 24 desktop examples skipped locally require
+  the hosted display. The subsequent 78 AUTO, restart and crossing
+  cases passed with the expected ALPHA_DEG bound warning. The 187
+  original trajectories and ten empty results still match. All five
+  targeted Newton budget cases and all four selected native tests passed.
+- Independent controls found two remaining false stable classifications.
+  An eight-dimensional flow has a growing eigenvector with rate
+  2⁻¹⁷, and a six-dimensional map has multiplier −1 − 2⁻¹². Both
+  spectra are simple but highly sensitive. Checking the conditioning
+  of the equilibrium equations alone did not expose these failures.
+  Keep stability acceptance open for this family.

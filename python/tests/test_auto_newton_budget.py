@@ -77,6 +77,24 @@ def test_failed_short_correctors_shrink_in_either_direction(tmp_path):
             assert all(abs(p["x"]**2 - p["a"]) < 1.e-9 for p in run)
 
 
+def test_short_successful_corrections_keep_the_original_step_growth(tmp_path):
+    # A converged one-iteration solve is different from hitting ITNW.
+    # This regular straight branch reproduces AUTO's initial growth rule.
+    cases = [("par a=0\nx'=-x\ndone\n",
+              dict(ADAPT, ds=.01 * sign, dsmin=1.e-6, itnw=budget))
+             for sign in (1, -1) for budget in (1, 2, 8)]
+    results = bounded(tmp_path, *cases)
+    assert len(results) == 6
+    for i, sign in ((0, 1), (3, -1)):
+        assert results[i] == results[i+1] == results[i+2]
+        assert results[i]["stop"] == "step_limit"
+        run, = results[i]["runs"]
+        assert all(point["x"] == 0. for point in run)
+        assert [point["a"] for point in run] == pytest.approx(
+            [sign * .01 * 1.0000001 * k for k in (0, 2, 4, 8, 16, 32)],
+            rel=1.e-13, abs=1.e-15)
+
+
 def test_zero_default_and_underflow_are_distinct(tmp_path):
     # A zero DS requests AUTO's ordinary default. With a subnormal DS,
     # DSMIN and the first retry both round to zero instead.

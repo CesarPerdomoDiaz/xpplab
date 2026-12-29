@@ -200,6 +200,36 @@ def _predictions(curves, observations):
             raise ValueError("Prediction missing or inconsistent with recorded observations")
 
 
+def _errors(predicted, measured, sigma):
+    with np.errstate(over="ignore", invalid="ignore"):
+        errors = (np.asarray(predicted, dtype=float) - np.asarray(measured, dtype=float)) / sigma
+    if not np.isfinite(errors).all():
+        raise ValueError("Nonfinite standardized prediction error")
+    return errors
+
+
+def _residuals(curves, observations):
+    values = [_errors(curve[name], samples, obs.sigma.get(name, 1.))
+              for curve, obs in zip(curves, observations) for name, samples in obs.values.items()]
+    return np.concatenate(values) if values else np.empty(0)
+
+
+def _rms(vector):
+    if not vector.size:
+        return None
+    scale = float(np.max(np.abs(vector)))
+    return scale * float(np.sqrt(np.mean((vector / scale)**2))) if scale else 0.
+
+
+def validation(record):
+    """Distinguish equal predictions with different held-out measurements or weights."""
+    if record["result"] is None or not record["recipe"]["held_out"]:
+        return None, None
+    held = arguments(record["recipe"])["held_out"]
+    errors = _residuals(record["result"]["held_out"], held)
+    return residual_digest(errors), _rms(errors)
+
+
 def _result(record, request, best):
     result = record["result"]
     chosen = record["attempts"][best]
@@ -210,14 +240,10 @@ def _result(record, request, best):
     _predictions(result["held_out"], request["held_out"])
     # The final solve evaluates the selected coefficients again. Compare
     # every weighted training residual with the optimizer's saved digest.
-    with np.errstate(over="ignore", invalid="ignore"):
-        residual = np.concatenate([
-            (np.asarray(curve[name], dtype=float) - np.asarray(values, dtype=float)) / obs.sigma.get(name, 1.)
-            for curve, obs in zip(result["predictions"], request["observations"])
-            for name, values in obs.values.items()
-        ])
-    if not np.isfinite(residual).all() or residual_digest(residual) != record["residual_sha256"][best]:
+    residual = _residuals(result["predictions"], request["observations"])
+    if residual_digest(residual) != record["residual_sha256"][best]:
         raise ValueError("Selected predictions differ from the optimizer's training residuals")
+    _residuals(result["held_out"], request["held_out"])
     if (not _matrix(result["weighted_jacobian"], m, p)
             or not isinstance(result["parameters"], dict)
             or not all(map(_number, result["parameters"].values()))
@@ -350,10 +376,7 @@ def _measurements(fit, observations, held_out, writer=None):
             for name, measured in record.values.items():
                 curve = predicted[name]
                 sigma = np.broadcast_to(np.asarray(record.sigma.get(name, 1.), dtype=float), curve.shape)
-                with np.errstate(over="ignore", invalid="ignore"):
-                    err = (curve - np.asarray(measured, dtype=float)) / sigma
-                if not np.isfinite(err).all():
-                    raise ValueError("Nonfinite standardized prediction error")
+                err = _errors(curve, measured, sigma)
                 errors.append(err)
                 if writer is not None:
                     for i, t in enumerate(record.times):
@@ -362,10 +385,6 @@ def _measurements(fit, observations, held_out, writer=None):
                         writer.writerow([group, index, name, t, measured[i], sigma[i],
                                          curve[i], err[i], *jac])
                 offset += len(curve)
-        rms = None
-        if errors:
-            vector = np.concatenate(errors)
-            scale = float(np.max(np.abs(vector)))
-            rms = scale * float(np.sqrt(np.mean((vector / scale)**2))) if scale else 0.
+        rms = _rms(np.concatenate(errors)) if errors else None
         summary[group] = dict(records=len(records), measurements=offset, standardized_rms=rms)
     return summary

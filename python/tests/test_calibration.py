@@ -288,6 +288,26 @@ def test_restored_fit_wins_tie_and_keeps_its_active_bounds(tmp_path):
     assert finished.compare(finished.replay())["same_results"]
 
 
+def test_held_out_error_direction_and_scale_change_the_comparison(tmp_path):
+    options = dict(starts=BASE["starts"][:1])
+    fit = run(tmp_path, **options)
+    opposite = Observation(HELD.times, {"y": [2.75, 2.]}, initial=HELD.initial, sigma=HELD.sigma)
+    shifted = run(tmp_path, **options, held_out=[opposite])
+    assert fit.record["result"] == shifted.record["result"]
+    report = fit.compare(shifted)
+    assert not report["same_results"] and not report["same_inputs"]
+    assert report["same_validation_residuals"] is False
+    np.testing.assert_allclose(report["validation_standardized_rms"], [3/np.sqrt(2)]*2)
+    doubled = Observation(HELD.times, HELD.values, initial=HELD.initial, sigma={"y": .25})
+    report = fit.compare(run(tmp_path, **options, held_out=[doubled]))
+    np.testing.assert_allclose(report["validation_standardized_rms"], [3/np.sqrt(2), 6/np.sqrt(2)])
+    assert not report["same_results"] and not report["same_validation_residuals"]
+    none = run(tmp_path, **options, held_out=[])
+    assert none.compare(none)["same_validation_residuals"] is None
+    assert none.compare(none)["validation_standardized_rms"] == [None, None]
+    assert none.compare(none)["same_results"]
+
+
 def test_reject_edited_evidence_even_with_new_digest(tmp_path, monkeypatch):
     s = run(tmp_path)
     p = tmp_path / "changed.json"
@@ -306,6 +326,7 @@ def test_reject_edited_evidence_even_with_new_digest(tmp_path, monkeypatch):
         (("recipe", "observations", 0, "times"), [0., 0.]),
         (("recipe", "starts", 0, "a"), 1.55),
         (("recipe", "held_out", 0, "initial"), {"absent": 2}),
+        (("recipe", "held_out", 0, "sigma", "y"), 1e-320),
         (("recipe", "known_noise"), 1),
         (("attempts", 0, "success"), False),
         (("attempts", 0, "cost_delta"), .25),

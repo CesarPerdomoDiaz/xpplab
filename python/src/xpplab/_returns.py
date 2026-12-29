@@ -9,7 +9,7 @@ import numpy as np
 
 from . import __version__, _basin
 from ._engine import EngineError
-from ._grid import settings_for
+from ._grid import _set_study_options, settings_for
 from .basins import _planar_source, _split_inputs
 from .model import Model
 from .studies import MAX_GRID_RUNS, _digest, _name, _number, _save_grid, _scalar, _settings_valid
@@ -333,7 +333,8 @@ def _check_inputs(model, saved):
     original = saved["settings"]
     overrides = _basin._inputs(model.parameters, original["overrides"])
     coefficients, controls = _split_inputs(overrides)
-    model.set(**coefficients).set_options(**controls)
+    model.set(**coefficients)
+    _set_study_options(model, **controls)
     current = settings_for(model, overrides, None)
     current["model"] = original["model"]
     if any(current[key] != original.get(key) for key in current

@@ -14,6 +14,7 @@ import re
 import numpy as np
 
 from ._engine import EngineError
+from ._grid import _check_study_overrides, _set_study_options
 from .model import Model
 from .sensitivity import augmented_text
 
@@ -369,6 +370,9 @@ def _fit(path, observations, *, bounds, starts, settings, held_out, loss, f_scal
         states = list(original.variables)
         params = list(original.parameters)
         if journal is not None:
+            # A checkpoint needs all effective options, including the ones
+            # that the request leaves at the model defaults.
+            _check_study_overrides(original, None)
             base = dict(parameters=dict(original.parameters),
                         initial_conditions=dict(original.initial_conditions))
         if not set(names) <= {name.lower() for name in params}:
@@ -418,7 +422,7 @@ def _fit(path, observations, *, bounds, starts, settings, held_out, loss, f_scal
             raise ValueError("initial conditions must name declared states")
         if any(np.ndim(value) or not np.isfinite(value) for value in record.initial.values()):
             raise ValueError("each initial condition must be a finite number")
-        model.set_options(**normalized)
+        _set_study_options(model, **normalized)
         model.set(**record.initial)
         if model.get_option("METH") != "rungekutta" or model.get_option("POIMAP") or model.get_option("DT") <= 0:
             raise ValueError("identification requires forward RK4 ordinary physical-time output")

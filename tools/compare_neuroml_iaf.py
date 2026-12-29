@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
+from import_observations import require_trajectory
 from xpplab import _neuroml, import_model
 
 
@@ -55,6 +56,35 @@ def check_trace(times, voltage, name, start_tol, end_tol):
         raise ValueError(f"{name}: incomplete or nonfinite 100 ms trace")
 
 
+def reference_grid(trace, step, recovery):
+    """Check all reference records before interpolation, including the final one."""
+    rows = round(100 / step) + 1
+    if trace.shape != (3 if recovery else 2, rows) or not np.isfinite(trace).all():
+        raise ValueError(f"jLEMS requires {rows} finite time and state rows")
+    time = trace[0] * 1000  # seconds to milliseconds
+    # jLEMS writes seconds in single precision. The decimal text differs
+    # from the ideal 100 ms grid by at most 4e-6 ms in the pinned profiles.
+    if (time[0] != 0 or time[-1] != 100
+            or not np.allclose(time, np.arange(rows) * step, rtol=0, atol=1e-5)):
+        raise ValueError("jLEMS reference times are outside the requested grid")
+    return time
+
+
+def spike_times(lines):
+    times = []
+    for line in lines:
+        if not line.strip():
+            continue
+        fields = line.split()
+        if len(fields) != 2 or fields[0] != "0":
+            raise ValueError("jLEMS spike does not identify the isolated cell")
+        time = float(fields[1]) * 1000
+        if not 0 <= time <= 100 or (times and time <= times[-1]):
+            raise ValueError("invalid or unordered jLEMS spike time")
+        times.append(time)
+    return np.array(times)
+
+
 def lems_run(directory, jar, element, current, step, recovery):
     voltage = '<OutputColumn id="v" quantity="pop[0]/v"/>'
     columns = voltage + ('<OutputColumn id="u" quantity="pop[0]/u"/>' if recovery else "")
@@ -74,7 +104,7 @@ def lems_run(directory, jar, element, current, step, recovery):
     subprocess.run(["java", "-Djava.awt.headless=true", "-Xmx1g", "-jar", str(jar), "run.xml", "-nogui"],
                    cwd=directory, check=True, stdout=subprocess.DEVNULL, timeout=180)
     trace = np.loadtxt(directory / "trace.dat", unpack=True)
-    time = trace[0] * 1000  # seconds to milliseconds
+    time = reference_grid(trace, step, recovery)
     values = {"V": trace[1] * 1000}  # volts to millivolts
     if recovery:
         values["U"] = trace[2] * 1e12  # amperes to picoamperes
@@ -82,8 +112,7 @@ def lems_run(directory, jar, element, current, step, recovery):
         check_trace(time, state, "jLEMS", 1e-6, step * 2)
     if np.max(np.diff(time)) > step * 1.15:
         raise ValueError("jLEMS reference grid contains a gap")
-    events = np.array([float(line.split()[1]) * 1000 for line in
-                       (directory / "events.dat").read_text().splitlines() if line.strip()])
+    events = spike_times((directory / "events.dat").read_text(encoding="utf-8").splitlines())
     return time, values, events
 
 
@@ -99,7 +128,8 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
     with import_model(source, format="neuroml-point-cell", current_pa=current_pa) as model:
         run = model.run()
         t = run["T"]
-        np.testing.assert_allclose(t, np.arange(10001) * 0.01, rtol=0, atol=1e-5)
+        require_trajectory(run, np.arange(10001) * 0.01, backend="native",
+                           method="rungekutta", atol=1e-5)
         increments = np.diff(run["SPIKES"])
         if run["SPIKES"][0] != 0 or not np.isin(increments, [0, 1]).all():
             raise ValueError(f"{name}: invalid cumulative spike count")
@@ -114,7 +144,10 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
             use &= np.abs(t - event) > 0.02
         result = {"case": name, "component": component, "jLEMS_step_ms": step, "spikes": len(events),
                   "spike_times_jLEMS_ms": events.tolist(), "output_points": len(t),
-                  "points_outside_resets": int(use.sum()),
+                  "points_outside_resets": int(use.sum()), "jLEMS_points": len(time),
+                  "state_observations": int(use.sum()) * len(states),
+                  "spike_times_XPPAUT_ms": spikes.tolist(), "current_pA": current_pa,
+                  "termination": run.diagnostics["status"],
                   "max_spike_time_error_ms": float(np.max(np.abs(spikes - events))) if len(events) else 0.0}
         for state, reference in states.items():
             check_trace(t, run[state], name, 1e-6, 0.002)
@@ -136,6 +169,7 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
                     raise ValueError(f"{name}: missing samples inside refractory interval")
                 held |= inside
             if len(events):
+                np.testing.assert_array_equal(run["HOLD"][held], 1)
                 np.testing.assert_allclose(run["V"][held], reset, rtol=0, atol=1e-5)
                 np.testing.assert_allclose(np.interp(t[held], time, states["V"]), reset, rtol=0, atol=1e-5)
             result["refractory_samples"] = int(held.sum())

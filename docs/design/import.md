@@ -199,6 +199,50 @@ file. For MCP, install `xpplab[mcp,sbml]` and pass the local path to
 `import_sbml`. The returned `.ode` path works in the desktop Editor and in
 the other MCP model tools. An existing output file is preserved.
 
+### Offline replay of both importers
+
+This optional check runs from a source checkout. It needs NumPy,
+`python-libsbml==5.21.2`, Java on the path, a built C engine, the local
+[semantic suite](#conformance-target) and the [pinned jNeuroML JAR](#neuroml-point-cell-comparison).
+It does not download data. When testing the Rust ABI as well, install
+pytest for its shared cell fixtures and supply `--rust-library` as shown.
+Omit that option for the default C comparison. On Windows, substitute
+the paths to `libxppe.dll` and `xpplab_native.dll`.
+
+```sh
+python tools/qualify_imports.py \
+    --suite build/sbml-test-suite/cases/semantic \
+    --jar build/jNeuroML.jar \
+    --engine build/engine/libxppe.so \
+    --rust-library rust/target/release/libxpplab_native.so \
+    --output build/import-replay.json
+```
+
+Choose a **new output file**. Only a successful replay writes the combined
+report. It includes binary and source digests, dependency versions, the
+individual case reports and these checks.
+
+- **SBML** compares 41,415 requested state values at 13,562 output times
+  across the 292 supported models. The other cases require 1,400 documented
+  refusals and 131 missing variants. A single SHA-256 covers all 1,823
+  settings files, all reference tables and all 1,692 L3V2 inputs.
+  The digest treats CRLF and LF as the same line ending. The separate
+  archived XML and translation checks still apply.
+- **NeuroML** compares 439,536 state values outside reset windows,
+  79 spike times and 14,094 refractory samples over 27 runs. It checks all
+  270,027 native timestamps and all 15,000,027 jLEMS timestamps before
+  interpolation. These totals count repeated profiles at different steps.
+- **Optional Rust ABI** repeats the same 41,415 SBML comparisons against
+  the official references with DOPRI5. It compares all 160,016 table values
+  including time and auxiliary columns for three point cells with C at
+  the C output table's binary32 precision. The spike counts are 4, 4 and 2.
+  These are separate comparisons from the 27 jLEMS runs.
+
+The native checks require successful termination, the expected engine,
+solver and full output grid, finite columns and the configured solver
+tolerances for SBML. A stopped run with a plausible prefix fails.
+The experiment does not expand the subset of supported model formats.
+
 ### NeuroML point-cell comparison
 
 Run `python tools/compare_neuroml_iaf.py JAR --report reference.json`

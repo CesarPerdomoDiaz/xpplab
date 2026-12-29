@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from import_observations import require_trajectory
 from sbml_scope import inventory
 from xpplab import EngineError, Model
 from xpplab.sbml import _compile_sbml
@@ -24,7 +25,7 @@ def _c_run(source, dt, end, capacity):
                          bound=1e30, maxstor=capacity)
 
 
-def compare_case(directory, case, translated, simulate=_c_run):
+def compare_case(directory, case, translated, simulate=_c_run, *, backend="native", report=None):
     with (directory / f"{case}-settings.txt").open(encoding="utf-8-sig") as stream:
         settings = dict((key.strip(), value.strip())
                         for key, value in (line.split(":", 1) for line in stream if ":" in line))
@@ -66,8 +67,13 @@ def compare_case(directory, case, translated, simulate=_c_run):
         raise ValueError("reference times are outside the fixed output grid")
 
     run = simulate(translated.source, dt, float(times[-1]), int(indices[-1]) + 3)
-    if len(run) <= indices[-1]:
-        raise ValueError(f"only {len(run)} XPPAUT output rows, need {indices[-1] + 1}")
+    method = "cvode" if backend == "native" else "dopri5"
+    require_trajectory(run, dt * np.arange(indices[-1] + 1), backend=backend,
+                       method=method, rtol=2e-7, atol=abs(dt) * 2e-7)
+    diagnostics = run.diagnostics
+    tolerances = (("effective_rtol", "effective_atol") if backend == "native" else ("rtol", "atol"))
+    if [diagnostics.get(key) for key in tolerances] != [1e-10, 1e-12]:
+        raise ValueError(f"{backend} {method} used different integration tolerances")
     if not np.allclose(run["T"][indices], times, rtol=2e-7, atol=abs(dt) * 2e-7):
         raise ValueError("XPPAUT produced different output times")
     actual = np.column_stack([run[col][indices] for col in columns.values()])
@@ -82,6 +88,10 @@ def compare_case(directory, case, translated, simulate=_c_run):
         row, col = np.argwhere(error > allowed)[0]
         raise ValueError(f"{names[col]} at t={times[row]:g}: XPPAUT {actual[row, col]:g}, "
                          f"reference {expected[row, col]:g}, allowed {allowed[row, col]:g}")
+    if report is not None:
+        report.update(samples=len(times), observations=int(actual.size), variables=names,
+                      first_time=float(times[0]), last_time=float(times[-1]),
+                      method=method, termination=diagnostics["status"])
     return largest
 
 
@@ -105,7 +115,7 @@ def verify(suite):
             continue
         record["ode_sha256"] = hashlib.sha256(translated.source.encode("utf-8")).hexdigest()
         try:
-            record["max_absolute_error"] = compare_case(directory, case, translated)
+            record["max_absolute_error"] = compare_case(directory, case, translated, report=record)
             record["status"] = "passed"
         except (ValueError, KeyError, EngineError) as error:
             record["status"] = "comparison_failed"

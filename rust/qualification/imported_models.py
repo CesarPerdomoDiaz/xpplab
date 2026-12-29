@@ -11,6 +11,7 @@ import tempfile
 import numpy as np
 from compare import ROOT,sha,xpplab
 sys.path.insert(0,str(ROOT/"tools"))
+from import_observations import require_trajectory
 from sbml_scope import inventory
 from sbml_conformance import compare_case
 from xpplab.rust import RustModel
@@ -43,7 +44,7 @@ def main():
                 return model.run(meth="dopri5",rtol=1e-10,atol=1e-12,bound=1e30,
                                  dt=dt,total=end,maxstor=capacity)
             try:
-                error=compare_case(path.parent,case,translation,simulate)
+                error=compare_case(path.parent,case,translation,simulate,backend="rust",report=res)
                 res.update(result="official-tolerance-pass",max_absolute_error=error)
             except (ValueError,KeyError,xpplab.EngineError) as exc:
                 res.update(result="trajectory-failure",error=str(exc))
@@ -60,11 +61,17 @@ def main():
                                      backend="rust") as native, xpplab.load(path) as reference:
                 c=reference.run()
                 y=native.run(event_mode="xppaut8")
+                times=np.arange(10001)*0.01
+                require_trajectory(c,times,backend="native",method="rungekutta",atol=1e-5)
+                require_trajectory(y,times,backend="rust",method="rk4",atol=1e-5)
+                if c.columns!=y.columns:
+                    raise ValueError(f"{label}: C/Rust columns differ")
                 a=np.column_stack([y[k] for k in c.columns])
                 b=np.column_stack([c[k] for k in c.columns])
                 equal=np.array_equal(a.astype("f4"),b.astype("f4"))
                 report["neuroml"][label]=dict(xml_sha256=sha(xml),source_sha256=sha(path),
-                    rows=len(a),spikes=float(y["spikes"][-1]),binary32_equal=bool(equal))
+                    rows=len(a),columns=c.columns,observations=int(a.size),
+                    spikes=float(y["spikes"][-1]),binary32_equal=bool(equal))
                 if not equal:
                     raise ValueError(f"{label}: C/Rust trajectory regression")
     args.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8",newline="\n")

@@ -19,6 +19,7 @@
 #include "xppe.h"
 #include "xppe_internal.h"
 #include "xppe_auto_rules.h"
+#include "xppe_auto_floquet.h"
 #include "xppe_auto_archive.h"
 #include "xpps_embed_internal.h"
 #include "auto_scope.h"
@@ -639,6 +640,25 @@ static int planar_hopf_data(const DIAGRAM *d, double *out, int n) {
   return n;
 }
 
+static int floquet_evidence(const DIAGRAM *d, double evidence[XPPE_FL_COUNT]) {
+  int flags = 0;
+  if (d->ibr >= 0 || d->itp % 10 == -9 || d->flag2 || !isfinite(d->per) ||
+      d->per <= 0. || !xpps_floquet_flow_supported())
+    flags |= XPPE_FL_UNSUPPORTED;
+  switch (d->itp % 10) {
+    case 1: case 2: case 5: case 6: case 7: case 8:
+      flags |= XPPE_FL_CRITICAL;
+  }
+  int moving = 0;
+  for (int j = 0; j < NODE; ++j) {
+    double hi = d->uhi[j], lo = d->ulo[j];
+    if (!isfinite(hi) || !isfinite(lo)) flags |= XPPE_FL_MISSING;
+    if (hi - lo > 8. * sqrt(DBL_EPSILON) * fmax(fabs(hi), fabs(lo))) moving = 1;
+  }
+  if (!moving) flags |= XPPE_FL_CONSTANT;
+  return xppe_screen_floquet(NODE, flags, d->ntot < 0, d->evr, d->evi, evidence);
+}
+
 int xppe_auto_point_data(int i, int what, double *out, int n) {
   DIAGRAM *d = nth_point(i);
   const double *src = NULL;
@@ -659,6 +679,15 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
   case XPPE_AUTO_EIG_RE: src = d->evr; break;
   case XPPE_AUTO_EIG_IM: src = d->evi; break;
   case XPPE_AUTO_PARAMS: src = d->par; len = NAutoPar; break;
+  case XPPE_AUTO_FLOQUET: {
+    if (d->ibr >= 0) return 0;
+    double evidence[XPPE_FL_COUNT];
+    floquet_evidence(d, evidence);
+    if (!out || n < 0) return XPPE_ERR_RANGE;
+    if (n > XPPE_FL_COUNT) n = XPPE_FL_COUNT;
+    memcpy(out, evidence, n * sizeof *out);
+    return n;
+  }
   case XPPE_AUTO_MODEL_PARAMS: {
     const xppe_fixed_run *run = xppe_fixed_at(&fixed, i);
     if (missing_slots || (NUPAR > NAutoPar && !run)) return 0;
@@ -1052,8 +1081,14 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     xppe_set_error("choose a stable labelled orbit on a one-parameter branch", NULL);
     return XPPE_ERR_STATE;
   }
-  if ((rc = xppe_get_option_value("MAXSTOR", &maxstor)) != XPPE_OK) return rc;
-  if ((rc = xppe_get_option_value("POIMAP", &poimap)) != XPPE_OK) return rc;
+  double evidence[XPPE_FL_COUNT];
+  if (floquet_evidence(d, evidence)) {
+    xppe_set_error("unresolved Floquet stability. Choose a stable labelled orbit away from "
+                   "a crossing and verify the multipliers on a finer mesh", NULL);
+    return XPPE_ERR_NUMERIC;
+  }
+  if ((rc = xppe_get_option("MAXSTOR", &maxstor)) != XPPE_OK) return rc;
+  if ((rc = xppe_get_option("POIMAP", &poimap)) != XPPE_OK) return rc;
   if (intervals < 8 || intervals > 20000 || (double)intervals + 1 > maxstor || poimap != 0) {
     xppe_set_error("use 8 to 20000 intervals, room in MAXSTOR for both endpoints, and no Poincare section", NULL);
     return XPPE_ERR_RANGE;
@@ -1067,7 +1102,7 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     return XPPE_ERR_RANGE;
   }
   for (int i = 0; i < 5; ++i)
-    if ((rc = xppe_get_option_value(settings[i], &old[i])) != XPPE_OK) return rc;
+    if ((rc = xppe_get_option(settings[i], &old[i])) != XPPE_OK) return rc;
   for (int i = 0; i < NODE; ++i) {
     if (!isfinite(d->u0[i])) {
       xppe_set_error("the AUTO point has non-finite state values", NULL);

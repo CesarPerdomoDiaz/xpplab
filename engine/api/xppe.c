@@ -9,6 +9,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <locale.h>
+#include <limits.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -342,12 +343,15 @@ int xppe_get(const char *name, double *value) {
       convert(buf, upper);
       if (get_val(upper, value)) return XPPE_OK;
     }
-  return xppe_get_option_value(name, value);
+  return xppe_get_option(name, value);
 }
 
 /* Internal callers that need a solver control refer to the option itself.
    The public getter must keep resolving user-defined names first. */
-int xppe_get_option_value(const char *name, double *value) {
+int xppe_get_option(const char *name, double *value) {
+  int rc = xppe_require_model();
+  if (rc != XPPE_OK) return rc;
+  if (!name || !value) return XPPE_ERR_RANGE;
   for (int i = 0; i < (int)(sizeof option_table / sizeof option_table[0]); i++)
     if (xppe_same_name(name, option_table[i].name)) {
       *value = option_table[i].d ? *option_table[i].d
@@ -406,17 +410,33 @@ static int set_value(const char *name, const char *value, int option_only) {
   }
   strcpy(n, name);
   strcpy(v, value);
-  if (xppe_same_name(n, "SEED") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
+  if (!option_only && xppe_same_name(n, "SEED") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
     xppe_set_error("An auxiliary column named SEED hides the random seed option", NULL);
     return XPPE_ERR_NAME;
   }
-  if (xppe_same_name(n, "MAXSTOR") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
+  if (!option_only && xppe_same_name(n, "MAXSTOR") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
     xppe_set_error("An auxiliary column named MAXSTOR hides the trajectory size option", NULL);
     return XPPE_ERR_NAME;
   }
   int user_value = !option_only && (find_user_name(IC_BOX, n) >= 0 ||
                                     find_user_name(PARAM_BOX, n) >= 0);
-  if (user_value || numeric_option(n)) {
+  if (!user_value && xppe_same_name(n, "POIVAR")) {
+    int col = -1;
+    if (strlen(v) < 25) find_variable(v, &col);
+    if (col < 0) {
+      xppe_set_error("POIVAR needs a variable name or T", NULL);
+      return XPPE_ERR_NAME;
+    }
+  }
+  if (option_only && xppe_same_name(n, "POIMAP") && !xppe_same_name(v, "section") &&
+      !xppe_same_name(v, "max") && !xppe_same_name(v, "period") &&
+      !xppe_same_name(v, "off") && !xppe_same_name(v, "none") && strcmp(v, "0")) {
+    xppe_set_error("POIMAP needs off, section, max or period", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  if (user_value || numeric_option(n) || (option_only &&
+      (xppe_same_name(n, "POIPLN") || xppe_same_name(n, "DDEHIST") ||
+       xppe_same_name(n, "CVODEOLD")))) {
     double x = strtod(v, &end);
     while (*end && isspace((unsigned char)*end)) end++;
     if (end == v || *end || !isfinite(x)) {
@@ -424,6 +444,13 @@ static int set_value(const char *name, const char *value, int option_only) {
       snprintf(msg, sizeof msg, "%s=%s: the value must be a number", n, v);
       xppe_set_error("%s", msg);
       return XPPE_ERR_RANGE;
+    }
+    if (!user_value && xppe_same_name(n, "NOUT")) {
+      if (x < 1 || x > INT_MAX || trunc(x) != x) {
+        xppe_set_error("NOUT must be a positive whole number of steps", NULL);
+        return XPPE_ERR_RANGE;
+      }
+      snprintf(v, sizeof v, "%d", (int)x);
     }
   }
   /* XPPAUT takes a method by the first letter of its name and ignores any
@@ -433,17 +460,17 @@ static int set_value(const char *name, const char *value, int option_only) {
   xppe_begin_call();
   XPPE_GUARD_BEGIN(if (METHOD < 0) METHOD = method);
   xpplab_option_error = NULL;
-  if (option_only) {
+  /* XPPAUT's POIMAP option knows only section/max/period. Also accept
+     0, "off" or "none" to switch Poincare maps off again. */
+  if (!user_value && xppe_same_name(n, "POIMAP") &&
+      (v[0] == '0' || v[0] == 'o' || v[0] == 'O' || v[0] == 'n' || v[0] == 'N'))
+    POIMAP = 0;
+  else if (option_only) {
     /* The option path in do_intern_set, without looking up a user name. */
     set_option(n, v, 1, NULL);
     alloc_meth();
     do_meth();
   }
-  /* XPPAUT's POIMAP option knows only section/max/period. Also accept
-     0, "off" or "none" to switch Poincare maps off again. */
-  else if (!user_value && xppe_same_name(n, "POIMAP") &&
-      (v[0] == '0' || v[0] == 'o' || v[0] == 'O' || v[0] == 'n' || v[0] == 'N'))
-    POIMAP = 0;
   /* do_intern_set resolves a user parameter or state first. MAXSTOR
      itself now reserves the rows here and when applying a model preset. */
   else
@@ -490,6 +517,18 @@ static int set_value(const char *name, const char *value, int option_only) {
 
 int xppe_set(const char *name, const char *value) {
   return set_value(name, value, 0);
+}
+
+int xppe_set_option(const char *name, const char *value) {
+  if (!name || !value) return XPPE_ERR_RANGE;
+  if (!numeric_option(name) && !xppe_same_name(name, "METH") &&
+      !xppe_same_name(name, "POIMAP") && !xppe_same_name(name, "POIVAR") &&
+      !xppe_same_name(name, "POIPLN") && !xppe_same_name(name, "DDEHIST") &&
+      !xppe_same_name(name, "CVODEOLD")) {
+    xppe_set_error("unknown numerical option %s", name);
+    return XPPE_ERR_NAME;
+  }
+  return set_value(name, value, 1);
 }
 
 int xppe_set_cycle_option(const char *name, double value) {

@@ -19,7 +19,7 @@ enum operand { STATE, CONSTANT, NATURAL_LITERAL };
    earlier fixed expressions, matching my_rhs's evaluation order. Unknown
    operations, indirect reads and side effects cannot establish autonomy. */
 static int smooth_rhs(const int *code, int last_variable, int nargs,
-                      int depth, int *budget, const char *parameters)
+                      int depth, int *budget, const char *parameters, int screen)
 {
     enum operand stack[200];  /* capacity of XPPAUT's RPN value stack */
     int size = 0;
@@ -57,7 +57,10 @@ static int smooth_rhs(const int *code, int last_variable, int nargs,
         case FUN1TYPE:
             /* sin, cos, atan, sinh, tanh, cosh, exp, negation, erf, erfc */
             if (!size || !(index == 0 || index == 1 || (index >= 5 && index <= 8) ||
-                           index == 10 || index == 14 || index == 21 || index == 22)) return 0;
+                           index == 10 || index == 14 || index == 21 || index == 22 ||
+                           /* Only the screen also accepts sqrt of a literal
+                              nonnegative integer, e.g. a fixed frequency. */
+                           (screen && index == 13 && stack[size-1] == NATURAL_LITERAL))) return 0;
             if (stack[size-1] != STATE) stack[size-1] = CONSTANT;
             break;
         case FUN2TYPE:
@@ -73,7 +76,7 @@ static int smooth_rhs(const int *code, int last_variable, int nargs,
         case UFUNTYPE: {
             int count = *code++;
             if (index >= NFUN || count < 0 || count > size || count != narg_fun[index] ||
-                !smooth_rhs(ufun[index], last_variable, count, depth+1, budget, parameters)) return 0;
+                !smooth_rhs(ufun[index], last_variable, count, depth+1, budget, parameters, screen)) return 0;
             size -= count;
             if (size == 200) return 0;
             stack[size++] = STATE;
@@ -86,9 +89,9 @@ static int smooth_rhs(const int *code, int last_variable, int nargs,
     return 0;
 }
 
-int xpps_planar_flow_supported(void)
+static int smooth_flow(int screen)
 {
-    if (NODE != 2 || METHOD == 0 || rhs != my_rhs || NFlags || TORUS ||
+    if (NODE < 2 || METHOD == 0 || rhs != my_rhs || NFlags || TORUS ||
         DelayFlag || NKernel || NMarkov || NWiener || nsvar || naeqn || nderived ||
         n_network || NTable || xpp_has_external_rhs()) return 0;
     /* CONTYPE also encodes mutable animator inputs and the sum index. */
@@ -101,8 +104,18 @@ int xpps_planar_flow_supported(void)
     }
     int budget = 16384;  /* bound expansion of nested user functions */
     for (int i = NODE; i < NODE + FIX_VAR; ++i)
-        if (!smooth_rhs(my_ode[i], i, -1, 0, &budget, parameters)) return 0;
+        if (!smooth_rhs(my_ode[i], i, -1, 0, &budget, parameters, screen)) return 0;
     for (int i = 0; i < NODE; ++i)
-        if (!smooth_rhs(my_ode[i], NODE + FIX_VAR, -1, 0, &budget, parameters)) return 0;
+        if (!smooth_rhs(my_ode[i], NODE + FIX_VAR, -1, 0, &budget, parameters, screen)) return 0;
     return 1;
+}
+
+int xpps_planar_flow_supported(void)
+{
+    return NODE == 2 && smooth_flow(0);
+}
+
+int xpps_floquet_flow_supported(void)
+{
+    return smooth_flow(1);
 }

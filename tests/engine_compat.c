@@ -25,6 +25,8 @@ int main(int argc, char **argv) {
            (api->xppe_equilibrium_check != NULL) == (version >= 33) &&
            (api->xppe_checked_equilibrium_sweep != NULL) == (version >= 34) &&
            (api->xppe_auto_point_restart != NULL) == (version >= 35) &&
+           (api->xppe_get_option != NULL) == (version >= 36) &&
+           (api->xppe_set_option != NULL) == (version >= 36) &&
            api->xppe_eigenvalues(2, matrix, re, im) == XPPE_OK &&
            fabs(re[0]+re[1]-5) < 1e-10 && fabs(im[0])+fabs(im[1]) < 1e-10;
   xpp_instance_close(instance);

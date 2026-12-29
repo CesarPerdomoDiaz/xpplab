@@ -280,6 +280,9 @@ int main(int argc, char **argv) {
   CHECK(xppe_get("dt", &v) == XPPE_OK, "get dt");
   printf(" dt=%g\n", v);
   CHECK(xppe_get("no_such_thing", &v) == XPPE_ERR_NAME, "unknown name");
+  CHECK(xppe_get_option("no_such_thing", &v) == XPPE_ERR_NAME, "unknown option");
+  CHECK(xppe_get_option("DT", &v) == XPPE_OK && isfinite(v), "get time step");
+  CHECK(xppe_set_option("no_such_thing", "0") == XPPE_ERR_NAME, "reject non-option");
 
   rc = xppe_run();
   rows = xppe_rows();

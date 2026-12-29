@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 35
+#define XPPE_API_VERSION 36
 
 enum {
   XPPE_OK = 0,
@@ -134,6 +134,11 @@ XPPE_API int xppe_get(const char *name, double *value);
    and parameters take precedence over the storage option. */
 XPPE_API int xppe_set(const char *name, const char *value);
 XPPE_API int xppe_set_number(const char *name, double value);
+/* API 36. Read a built-in option or write a numerical solver option
+   even when its spelling is also a state or parameter name. As in
+   xppe_set, pass METH, POIMAP and POIVAR by name. */
+XPPE_API int xppe_get_option(const char *name, double *value);
+XPPE_API int xppe_set_option(const char *name, const char *value);
 /* Apply the named set from the model file. */
 XPPE_API int xppe_apply_set(const char *set_name);
 
@@ -802,7 +807,8 @@ XPPE_API const char *xppe_auto_termination(void);
 XPPE_API const char *xppe_auto_point_termination(int i);
 /* AUTO's signed flag as "stable" or "unstable" on a measured, one-parameter
    point. "unknown" for MX, two-parameter curves and missing spectra. This
-   is a report of AUTO's flag, not a resolution test near neutrality. */
+   is a report of AUTO's flag. For orbits, use XPPE_AUTO_FLOQUET
+   to check whether the transverse signs are numerically separated. */
 XPPE_API const char *xppe_auto_point_stability(int i);
 /* API 35. Available two-parameter restart for a labelled output point or
    ordinary endpoint. Static "hopf-curve", "fold-curve", "cycle-fold-curve"
@@ -871,8 +877,33 @@ enum {
   XPPE_AUTO_PARAMS = 6, /* the values of all AUTO parameter slots */
   XPPE_AUTO_HOPF = 7,  /* planar HB projection at the point's saved parameters */
   XPPE_AUTO_DOUBLE_ZERO = 8, /* local planar Hopf-curve refinement */
-  XPPE_AUTO_MODEL_PARAMS = 9 /* API 35. Model order including values outside
-                                AUTO's slots. Zero if they are unknown. */
+  XPPE_AUTO_MODEL_PARAMS = 9, /* API 35. Model order, including fixed values.
+                                 Zero if they are unknown. */
+  XPPE_AUTO_FLOQUET = 10 /* API 36. XPPE_FL_COUNT fields on periodic rows,
+                            zero fields for a steady point. */
+};
+
+/* Resolution screen on an autonomous cycle. Any flag withholds a verdict.
+   Neither a zero mask nor the measured band proves convergence. Unavailable
+   values are NaN. Raw signed point numbers and stored multipliers survive. */
+enum {
+  XPPE_FL_UNSUPPORTED = 1, /* smooth autonomous one-parameter cycle required */
+  XPPE_FL_MISSING = 2,     /* incomplete or failed eigensolve */
+  XPPE_FL_PHASE = 4,       /* phase estimate too far from +1 */
+  XPPE_FL_NEAR = 8,        /* another multiplier near the unit circle */
+  XPPE_FL_CONFLICT = 16,   /* raw flag differs from measured transverse signs */
+  XPPE_FL_CRITICAL = 32,   /* labelled LP, BP, PD or TR */
+  XPPE_FL_CONSTANT = 64    /* no resolved excursion in the saved state */
+};
+enum {
+  XPPE_FL_FLAGS,
+  XPPE_FL_PHASE_ERROR,     /* |mu[0] - 1|, using the deflated phase slot */
+  XPPE_FL_BAND,            /* 8 * max(sqrt(DBL_EPSILON), phase error) */
+  XPPE_FL_NEAREST,         /* zero-based nonphase index nearest the circle */
+  XPPE_FL_GAP,             /* min_j>0 | |mu[j]| - 1 | */
+  XPPE_FL_RADIUS,          /* max_j>0 |mu[j]| */
+  XPPE_FL_OUTSIDE,         /* raw number of transverse moduli above one */
+  XPPE_FL_COUNT
 };
 
 enum {

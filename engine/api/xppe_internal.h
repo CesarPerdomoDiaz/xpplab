@@ -36,9 +36,7 @@ int xppe_close_stage(FILE *fp, const char *stage, const char *path, int commit);
    page (XPPAUT's). Left as it is when there is no short name, and elsewhere. */
 void xppe_ascii_path(char *path, size_t size);
 
-/* Qualified access for internal cycle preparation on a loaded model.
-   Write only TOTAL, T0, TRANS, DT and NOUT through the option path. */
-int xppe_get_option_value(const char *name, double *value);
+/* Qualified numeric input for cycle preparation. */
 int xppe_set_cycle_option(const char *name, double value);
 
 /* Start and finish a call that may print: resets, then collects, the log. */

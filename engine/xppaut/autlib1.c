@@ -6774,7 +6774,8 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
 
 /*  Compute the Floquet multipliers */
 
-  flowkm(&ndim, p0, p1, &iid, wrk, ev);
+  /* XPP Lab fix: withhold a failed eigensolve from the diagram. */
+  int failed_spectrum = flowkm(&ndim, p0, p1, &iid, wrk, ev);
   free(wrk);
   int planar = xAuto.planar_flow_supported && ndim == 2 && iap->ips == 2 &&
                funi == fnps && par[10] > 0. &&
@@ -6790,7 +6791,8 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
   }
   /* FLOWKM puts its phase estimate first. Keep that independent accuracy
      check when the transverse mode was computed on the accepted orbit. */
-  send_mult(ibr,ntot+1,ndim,(doublecomplex *)&ev[0]);
+  /* XPP Lab fix: a failed measurement belongs to this point alone. */
+  send_mult(ibr,ntot+1,ndim,failed_spectrum ? NULL : (doublecomplex *)&ev[0]);
   amin = RLARGE;
   for (j = 0; !planar && j < ndim; ++j) {
     doublecomplex tmp;

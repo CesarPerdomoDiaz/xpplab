@@ -2262,7 +2262,9 @@ swpnt(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *r
     return 0;
   }
 
-  for (i = 0; i < nbif; ++i) {
+  /* XPP Lab fix: only nbif-1 points remain. The extra source index
+     read an unused slot, or one past the end when the queue was full. */
+  for (i = 0; i + 1 < nbif; ++i) {
     stla[i] = stla[i + 1];
     stld[i] = stld[i + 1];
     for (i1 = 0; i1 < ndim; ++i1) {

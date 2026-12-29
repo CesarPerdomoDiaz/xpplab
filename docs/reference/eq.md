@@ -57,6 +57,15 @@ decision. A cluster still leaves the spectral type unresolved. Inspect the repor
 displacement and repeat with tighter solver settings before using a
 sensitive result. A finite random search can miss roots.
 
+An excellent residual and agreeing finite differences can still give
+the wrong sign. Consider $x'=x(s^2-x^2)/(s^2+x^2)$ at $x=0$ with
+$s=10^{-8}$. The exact slope is $+1$, but a centered difference with
+step $h$ gives $(s^2-h^2)/(s^2+h^2)$, close to $-1$ for $hgg s$.
+Both samples can lie beyond the attracting equilibria at $pm s$.
+The engine compares against a local derivative through the compiled
+equations and marks this result unresolved. A change of state units
+can help separate the scales before repeating the analysis.
+
 A stop-only event such as `global -1 tension {arret=1}` can leave the
 local flow near a kite equilibrium unchanged. The check samples the
 stopping condition around the point. A zero or crossing near the root,

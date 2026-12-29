@@ -57,12 +57,21 @@ constant delays.
 2. Compare the original spectrum with XPPAUT's eigensolver on the
    Ridders linearization. Repeat with relative central steps $10^{-4}$
    and $5\times10^{-5}$. Match the closest remaining eigenvalue pairs
-   and measure the largest absolute complex discrepancies.
+   and measure the largest absolute complex discrepancies. On the current
+   engine, also propagate a first derivative at the candidate along each
+   state direction through the compiled expressions. Check that the values
+   agree with the engine. A state-dependent `lgamma` or a missing derivative
+   leaves stability unresolved.
 3. The empirical band is the largest of twice the original discrepancy,
    four times either repeat discrepancy or the scaled derivative error,
    and $8\sqrt{\epsilon}\max(1,\lVert S^{-1}AS\rVert_\infty)$,
    where $S$ is diagonal with entries $s_i$ and $A$ is the checked
-   dynamics Jacobian. Require agreement in the signs of the real parts
+   dynamics Jacobian. The derivative error includes the Ridders estimate,
+   the scaled discrepancy from the local derivative plus an estimated
+   roundoff contribution, and the difference between their spectra.
+   The local derivative can withhold a classification. It leaves the
+   reported coordinates and spectra intact.
+   Require agreement in the signs of the real parts
    or of the moduli minus one, and a checked distance to the boundary
    larger than the band. If two eigenvalues lie within twice the band
    of each other, withhold their type. This is a numerical diagnostic.
@@ -399,7 +408,7 @@ rounding scale of the binary32 output.
 The bounded dense solver accepts 1–16 states, up to 32 constant
 discrete lags, 10–40 Chebyshev intervals and up to 256 total collocation
 unknowns. This operation requires engine API 30 or later. The current
-Python and native loaders accept APIs 28 through 33 for the
+Python and native loaders accept APIs 28 through 35 for the
 operations those versions provide. [Python reference](reference.md#xpplab.delay_spectrum)
 
 ## Phase response curves

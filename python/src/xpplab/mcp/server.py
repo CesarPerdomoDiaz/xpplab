@@ -276,7 +276,8 @@ def create_server(session: Optional[Session] = None):
         their zero-based index into equilibria. Stability can be null.
         With C API 33, inspect evidence for residual, correction, root
         conditioning, the checked spectrum and possible disagreement with
-        XPPAUT. The replay checks every starting point and outcome."""
+        XPPAUT. C saves a JSON study with all attempts. Use equilibrium_study
+        for exact verification of their raw and checked values."""
         return call("equilibria", model=model, values=values,
                     parameter_set=parameter_set, guesses=guesses, backend=backend)
 
@@ -294,9 +295,24 @@ def create_server(session: Optional[Session] = None):
     ) -> str:
         """Search from uniform random guesses in a fresh XPPAUT engine. Returns distinct
         Newton roots, stability, residuals at t=0, a full precision CSV and Python replay.
-        The box bounds the starts. Newton can converge to roots outside it."""
+        The JSON study records distinct roots only. Individual attempts are
+        unavailable. The box bounds the starts. Newton can converge to roots
+        outside it."""
         return call("find_equilibria", model=model, guesses=guesses, box=box, tol=tol,
                     seed=seed, values=values, parameter_set=parameter_set)
+
+    @tool
+    def equilibrium_study(
+            path: Annotated[str, Field(description="JSON study from equilibria or find_equilibria.")],
+            action: Annotated[Literal["inspect", "compare", "replay"], Field(description=(
+                "Read, compare or repeat a completed search with a trusted model."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second study for compare.")] = None,
+    ) -> str:
+        """Inspect or compare completed C equilibrium searches without running
+        a model. Replay runs the trusted archived source, saves new outputs
+        and checks every recorded outcome and stability measurement exactly.
+        See coverage for the distinction between all attempts and unique roots."""
+        return call("equilibrium_study", path=path, action=action, other=other)
 
     @tool
     def sweep(

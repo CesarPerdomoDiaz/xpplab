@@ -408,6 +408,7 @@ the earlier MCP `xpplab-estimate-v1` summaries use different formats.
 | `xpplab.sweep-path/1` | `sweep-path-*.json` | Ordered visit |
 | `xpplab.equilibrium-basins/1` | `basins-*.json` | [Whole basin stage](analysis.md#finite-time-attraction-basins) |
 | `xpplab.basin-returns/1` | `basin-returns-*.json` | [Eligible return cell](analysis.md#return-visits-to-a-section) |
+| `xpplab.equilibria/1` | `equilibria-*.json` | [Newton attempt or distinct Monte Carlo root](analysis.md#save-and-verify-an-equilibrium-search) |
 | `xpplab.calibration/1` | `calibration-*.json` | [Optimizer start](analysis.md#calibration-checkpoints) |
 
 Select a renamed file directly. The command accepts regular UTF-8 JSON
@@ -418,6 +419,10 @@ before relying on a listing. A truncated listing can omit valid records.
 
 `stored.completed` counts saved units. `counts` distinguishes measurements,
 unresolved outcomes, failures and unrun work in the study's own terms.
+Equilibrium searches are complete. They record either every named
+Newton start or only the distinct roots returned by the Monte Carlo
+routine. Check `coverage` and `replay_issue`. A missing per-start
+count is `null`.
 A basin stage can contain several hundred cells. Return studies exclude
 cells already classified by the basin experiment. Calibration counts
 include failed as well as converged starts. Check `fit_available` and

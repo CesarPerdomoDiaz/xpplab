@@ -1,6 +1,7 @@
 // The same teaching model links the population lesson, phase plane and AUTO.
 // Independent shooting and native replay run from these actual browser files.
 import assert from "node:assert/strict";
+import { countDownloads, pairedDownloads } from "./downloads.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { inspectCrossing } from "./check_crossing.mjs";
@@ -29,14 +30,8 @@ export async function checkWilsonContinuation({ browser, name, url, output, view
             await panel.locator(action).press("Enter");
             await status.filter({ hasText: es ? /muestras del diagrama/ : /diagram samples/ }).waitFor();
         };
-        const download = async (kind, file) => {
-            const [item] = await Promise.all([page.waitForEvent("download"),
-                panel.locator('[data-download="' + kind + '"]').click()]);
-            const raw = await fs.readFile(await item.path(), "utf8");
-            if (es) assert.equal(raw, await fs.readFile(prefix + file, "utf8"), file);
-            else await fs.writeFile(prefix + file, raw);
-            return raw;
-        };
+        const checkCount = countDownloads(page);
+        const download = pairedDownloads(page, panel, prefix, es, "click");
 
         await run('button[type="submit"]');
         const steady = parseCsv(await download("diagram", "steady.csv"));
@@ -137,6 +132,7 @@ export async function checkWilsonContinuation({ browser, name, url, output, view
         assert.equal(short.crossing, null);
         await inspectCrossing(panel, [], short.crossing, es, near);
         assert.deepEqual(errors, []);
+        checkCount(10);
         await page.close();
     }
     console.log(name + " verified the Wilson–Cowan crossing, the saved cycle and bilingual analysis replay.");

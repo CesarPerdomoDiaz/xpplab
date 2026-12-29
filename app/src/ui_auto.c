@@ -370,7 +370,24 @@ static void diagram_plot(App *a, bool two_param) {
   char ylabel[96];
   AutoUI *u = &a->au;
   PlotView *v = &diagram_view[two_param];
-  traversal_controls(a, two_param);
+  /* Keep the plot and its axis labels above the fold at large text
+     sizes. The full row selector is one action away. */
+  int row = u->view_row[two_param] - 1;
+  if (row >= 0 && row < u->count && igGetContentRegionAvail().y < 18 * igGetFontSize()) {
+    char label[80];
+    snprintf(label, sizeof label, "Row %d...###rows", row + 1);
+    if (Button(label)) igOpenPopup_Str("row-selector", 0);
+    Tooltip("Inspect this point, choose another traversal or isolate this one.");
+    igSetNextWindowSize(V2(fminf(32 * igGetFontSize(), .95f * igGetMainViewport()->WorkSize.x), 0),
+                        ImGuiCond_Always);
+    if (igBeginPopup("row-selector", 0)) {
+      traversal_controls(a, two_param);
+      if (Button("Back to plot")) igCloseCurrentPopup();
+      igEndPopup();
+    }
+    if (igGetContentRegionAvail().x > 24 * igGetFontSize()) igSameLine(0, -1);
+  } else
+    traversal_controls(a, two_param);
   const char *xname = app_auto_axis(a, two_param, false);
   int plotted_parameter = app_find_par(a, xname);
   ui_export_button(a, two_param ? FIG_AUTO2 : FIG_AUTO);
@@ -773,7 +790,7 @@ void ui_auto(App *a) {
     return;
   }
   float em = igGetFontSize(), w = igGetContentRegionAvail().x;
-  if (w < 44 * em) {
+  if (w < 46 * em || igGetContentRegionAvail().y < 23 * em) {
     if (Button("Settings and points...")) igOpenPopup_Str("AUTO controls", 0);
     igSetNextWindowSizeConstraints(V2(fminf(w, 18*em), 5*em),
                                    V2(fmaxf(w, 22*em), .78f*igGetMainViewport()->WorkSize.y),

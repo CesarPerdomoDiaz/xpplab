@@ -3678,7 +3678,7 @@ void app_load_settings(App *a) {
     }
   }
   fclose(f);
-  if (a->ui_scale < 0.5f || a->ui_scale > 3.0f) a->ui_scale = 1.0f;
+  if (!isfinite(a->ui_scale) || a->ui_scale < 0.5f || a->ui_scale > 3.0f) a->ui_scale = 1.0f;
 }
 
 const char *app_method_name(int i) {

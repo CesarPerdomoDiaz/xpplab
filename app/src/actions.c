@@ -277,7 +277,7 @@ const Action app_actions[] = {
          "Find any action or command by typing part of its name.", NULL, act_palette, 0,
          NULL, NULL),
     ITEM("view.reset_layout", "View", true, "Reset window layout", NULL,
-         "Put the windows back where they start.", NULL, act_reset_layout, 0, NULL, NULL),
+         "Fit the default panels to this window and text size. This replaces your dock layout.", NULL, act_reset_layout, 0, NULL, NULL),
     ITEM("view.beside", "View", false, "Phase plane beside time series", NULL,
          "Show the phase plane next to the time series instead of in tabs.", NULL, act_beside,
          0, NULL, chk_beside),

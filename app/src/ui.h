@@ -82,6 +82,7 @@ bool ui_run_shortcut(void);
 void ui_classic_keys(App *a);
 void ui_menu_bar(App *a);
 /* Measure the required height, or draw the toolbar at the same width. */
+void ui_panels(App *a, bool menu);
 float ui_toolbar(App *a, float width, bool draw);
 void ui_status_bar(App *a, float height);
 void ui_browser(App *a);

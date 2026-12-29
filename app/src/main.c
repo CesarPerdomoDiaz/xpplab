@@ -4,7 +4,7 @@
  *   xpplab [model.ode] [--cmd "command"]... [--then "command"]...
  *             [--screenshot out.bmp] [--frames N] [--size WxH] [--reset-layout]
  *             [--record DIR [--fps N] [--script FILE] [--at FRAME "command"]...]
- *             [--log FILE] [--serve | --no-serve] [--import-sbml INPUT OUTPUT | --import-neuroml INPUT OUTPUT]
+ *             [--log FILE] [--layout-report FILE] [--serve | --no-serve] [--import-sbml INPUT OUTPUT | --import-neuroml INPUT OUTPUT]
  *
  * --cmd runs a command-window command after start-up (repeatable); --then
  * runs one after the first few frames, once the windows exist.
@@ -20,11 +20,13 @@
  * tools/make_demo.py turns recordings into the README's animations.
  * --log writes the command window to FILE when the app exits, so that a
  * script can check what the commands did (tests/parity.py).
+ * --layout-report writes the visible plot rectangles as JSON for a screenshot.
  * The app lets Python connect (channel.c) unless --no-serve is given; a
  * screenshot or recording does so only with --serve.
  */
 #include "rust_experiment.h"
 #include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,9 +82,10 @@ static ImFont *add_font(const unsigned char *data, unsigned int size) {
 static float interface_scale(SDL_Window *window) {
   float scale = SDL_GetWindowDisplayScale(window);
   float density = SDL_GetWindowPixelDensity(window);
-  if (scale <= 0) scale = 1;
-  if (density <= 0) density = 1;
-  return scale / density;
+  if (!isfinite(scale) || scale <= 0) scale = 1;
+  if (!isfinite(density) || density <= 0) density = 1;
+  float dpi = scale / density;
+  return isfinite(dpi) && dpi > 0 ? dpi : 1;
 }
 
 static void apply_scale(App *a, float dpi) {
@@ -172,15 +175,38 @@ static bool read_script(const char *path) {
   return true;
 }
 
+/* Measure the same frame as the screenshot. In particular a plot may
+   exist in the layout, be behind another tab or extend below a child. */
+static bool write_layout_report(const App *a, const char *path) {
+  FILE *f = app_fopen_utf8(path, "wb");
+  if (!f) return false;
+  ImVec2_c size = igGetIO_Nil()->DisplaySize;
+  fprintf(f, "{\"size\":[%.9g,%.9g],\"text_scale\":%.9g,\"plots\":{",
+          size.x, size.y, a->ui_scale);
+  const char *sep = "";
+  for (int i = 0; i < FIG_COUNT; ++i) {
+    if (!figure_on_screen(i)) continue;
+    const FigureState *fig = &g_figures[i];
+    const float *p = fig->plot, *v = fig->visible;
+    fprintf(f, "%s\"%s\":{\"data\":[%.9g,%.9g,%.9g,%.9g],"
+               "\"visible\":[%.9g,%.9g,%.9g,%.9g]}",
+            sep, figure_name(i), p[0], p[1], p[2], p[3], v[0], v[1], v[2], v[3]);
+    sep = ",";
+  }
+  fputs("}}\n", f);
+  bool ok = !ferror(f);
+  return fclose(f) == 0 && ok;
+}
+
 int main(int argc, char **argv) {
   static App app;
   static char ini_path[1100], shot_path[1100], rec_path[1100], script_path[1100],
-      log_path[1100], sbml_path[1100], ode_path[1100];
+      log_path[1100], layout_path[1100], sbml_path[1100], ode_path[1100];
   SDL_Window *window;
   SDL_Renderer *renderer;
   const char *base;
   const char *model = NULL, *shot = NULL, *record = NULL, *script = NULL, *logfile = NULL;
-  const char *import_source = NULL, *converted = NULL;
+  const char *import_source = NULL, *converted = NULL, *layout_report = NULL;
   bool point_cell = false;
   const char *cmds[32], *later[32];
   int ncmds = 0, nlater = 0, frames = 12, width = 1500, height = 920, frame = 0, i;
@@ -208,6 +234,8 @@ int main(int argc, char **argv) {
       script = argv[++i];
     else if (!strcmp(argv[i], "--log") && i + 1 < argc)
       logfile = argv[++i];
+    else if (!strcmp(argv[i], "--layout-report") && i + 1 < argc)
+      layout_report = argv[++i];
     else if ((!strcmp(argv[i], "--import-sbml") || !strcmp(argv[i], "--import-neuroml")) && i + 2 < argc) {
       point_cell = !strcmp(argv[i], "--import-neuroml");
       import_source = argv[++i];
@@ -234,6 +262,11 @@ int main(int argc, char **argv) {
   shot = absolute(shot, shot_path, sizeof shot_path);
   record = absolute(record, rec_path, sizeof rec_path);
   logfile = absolute(logfile, log_path, sizeof log_path);
+  layout_report = absolute(layout_report, layout_path, sizeof layout_path);
+  if (layout_report && !shot) {
+    fprintf(stderr, "--layout-report requires --screenshot\n");
+    return 1;
+  }
   import_source = absolute(import_source, sbml_path, sizeof sbml_path);
   converted = absolute(converted, ode_path, sizeof ode_path);
   scripted = shot || record;
@@ -408,6 +441,10 @@ int main(int argc, char **argv) {
       bool png = len > 4 && SDL_strcasecmp(shot + len - 4, ".png") == 0;
       if (!s || !(png ? export_surface_png(s, shot) : SDL_SaveBMP(s, shot)))
         fail("screenshot");
+      if (layout_report && !write_layout_report(&app, layout_report)) {
+        SDL_SetError("cannot write %s", layout_report);
+        fail("layout-report");
+      }
       SDL_DestroySurface(s);
       app.quit = true;
       shot_taken = true;

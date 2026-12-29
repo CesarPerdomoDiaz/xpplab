@@ -64,7 +64,7 @@ jobs:
           test -s shot.bmp
       - name: Phase plots clear when a model closes
         run: python tests/parity.py --app build/app/xpplab.exe --only phase phase_export_blank --out build/figure-parity
-      - name: Render compact plots and run diagnostics at 200 percent
+      - name: Measure plots at 150 and 200 percent and replay diagnostics
         run: python tests/desktop_run_report.py build/app/xpplab.exe build/desktop-report
       - name: A session saved as Python repeats it bit for bit
         run: python tests/replay.py --app build/app/xpplab.exe
@@ -81,6 +81,7 @@ jobs:
             build/app/shot.bmp
             build/desktop-report/*.png
             build/desktop-report/*.log
+            build/desktop-report/*.json
           if-no-files-found: ignore
 
   unix:
@@ -185,14 +186,16 @@ jobs:
           build/toolbox-env/bin/python -m pip install numpy
           XPPLAB_ENGINE="$PWD/build/engine/libxppe.so" xvfb-run -a \
             build/toolbox-env/bin/python tests/toolbox_workflow.py build/app/xpplab
-      - name: Render compact plots and run diagnostics at 200 percent under Xvfb
+      - name: Measure plots at 150 and 200 percent and replay diagnostics under Xvfb
         run: xvfb-run -a build/toolbox-env/bin/python tests/desktop_run_report.py build/app/xpplab build/desktop-report
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: linux-desktop-large-text
           path: |
             build/desktop-report/*.png
             build/desktop-report/*.log
+            build/desktop-report/*.json
       - name: If the app crashed, show where (gdb, valgrind)
         if: failure()
         run: |

@@ -167,30 +167,125 @@ static bool tool(Toolbar *bar, const char *label, const char *tip, bool enabled,
   return clicked;
 }
 
+static void run_button(App *a, Toolbar *bar) {
+  if (bar->draw) {
+    igPushStyleColor_Vec4(ImGuiCol_Button, HEX(0x2e7d32));
+    igPushStyleColor_Vec4(ImGuiCol_ButtonHovered, HEX(0x388e3c));
+    igPushStyleColor_Vec4(ImGuiCol_Text, HEX(0xffffff));
+  }
+  if (tool(bar, "  Run  ", "Integrate from the current initial values (" MOD "R, F5, or I G).",
+           a->model_ok, "run"))
+    app_run_selected(a);
+  if (bar->draw) igPopStyleColor(3);
+}
+
+static void run_settings(App *a, Toolbar *bar) {
+  const ImGuiStyle *style = igGetStyle();
+  const float gap = style->ItemSpacing.x;
+  const float inner = style->ItemInnerSpacing.x;
+  const float frame = igGetFrameHeight();
+  const float total_input = 5.0f * igGetFontSize();
+  const float method_input = 7.0f * igGetFontSize();
+  const float total_width = label_width("Total time") + inner + total_input;
+  const float method_width = label_width("Method") + inner + method_input;
+  const float live_width = frame + inner + label_width("Live");
+  const float keep_width = frame + inner + label_width("Keep curves");
+  const float settings_width = total_width + method_width + live_width + keep_width + 3 * gap;
+  const float section_gap = bar->rows == 1 ? 2 * gap : gap;
+
+  /* Keep the numerical settings together when a whole row can hold them. */
+  if (settings_width <= bar->width && bar->used + section_gap + settings_width > bar->width)
+    bar->used = 0;
+
+  if (toolbar_item(bar, total_width, section_gap)) {
+    double total = a->total;
+    igAlignTextToFramePadding();
+    igTextUnformatted("Total time", NULL);
+    igSameLine(0, inner);
+    igSetNextItemWidth(total_input);
+    if (InputDouble("##total", &total, "%g")) {
+      char v[64];
+      snprintf(v, sizeof v, "%.17g", total);
+      app_set_option(a, "TOTAL", v);
+    }
+    Tooltip("How long to integrate (the TOTAL option).");
+  }
+  if (toolbar_item(bar, method_width, gap)) {
+    igAlignTextToFramePadding();
+    igTextUnformatted("Method", NULL);
+    igSameLine(0, inner);
+    igSetNextItemWidth(method_input);
+    if (igBeginCombo("##meth", app_method_name(a->meth), 0)) {
+      int i;
+      for (i = 0; i < 15; i++)
+        if (igSelectable_Bool(app_method_name(i), i == a->meth, 0, V2(0, 0)))
+          app_set_option(a, "METH", app_method_name(i));
+      igEndCombo();
+    }
+    Tooltip("The integrator. See Help > Numerical methods for advice.");
+  }
+  if (toolbar_item(bar, live_width, gap)) {
+    igCheckbox("Live", &a->live);
+    Tooltip("Rerun automatically whenever you change a parameter or an "
+            "initial value.");
+  }
+  if (toolbar_item(bar, keep_width, gap)) {
+    igCheckbox("Keep curves", &a->keep_curves);
+    Tooltip("Keep earlier trajectories on the plots so you can compare "
+            "them. Use E (erase) to clear.");
+  }
+}
+
+/* Leave room for the graph on small screens. All commands are still in
+   the menu bar and palette. Panels brings an existing tab forward without
+   toggling it off as the View menu would do. */
+static void compact_toolbar(App *a, Toolbar *bar) {
+  if (tool(bar, "Panels", "Open a panel or bring its tab to the front.", true, NULL))
+    igOpenPopup_Str("panels", 0);
+  if (bar->draw && igBeginPopup("panels", 0)) {
+    ui_panels(a, true);
+    igEndPopup();
+  }
+  if (bar->width >= 24 * igGetFontSize() &&
+      tool(bar, "Open", "Open an XPPAUT .ode file (" MOD "O).", true, "open"))
+    ui_dialog_open(a);
+  run_button(a, bar);
+  if (tool(bar, "Settings", "Integration time, method, Live and Keep curves.",
+           a->model_ok, NULL))
+    igOpenPopup_Str("run-settings", 0);
+  if (bar->draw && igBeginPopup("run-settings", 0)) {
+    Toolbar settings = {.width = 14 * igGetFontSize(), .draw = true};
+    run_settings(a, &settings);
+    igEndPopup();
+  }
+  if (bar->width >= 24 * igGetFontSize() &&
+      tool(bar, "Tools", "Find equilibria, nullclines, bifurcations and analyses.",
+           a->model_ok, NULL))
+    igOpenPopup_Str("tools", 0);
+  if (bar->draw && igBeginPopup("tools", 0)) {
+    draw_menu(a, "Run");
+    igEndPopup();
+  }
+}
+
 float ui_toolbar(App *a, float width, bool draw) {
   Toolbar bar = {.width = width, .draw = draw};
   ImGuiStyle *style = igGetStyle();
-  const float gap = style->ItemSpacing.x;
-  const float inner = style->ItemInnerSpacing.x;
   const float frame = igGetFrameHeight();
   const bool ok = a->model_ok;
   const bool has_bvp = ok && a->nbcs > 0;
   const bool has_animation = ok && a->ani.loaded;
 
+  if (width < 60 * igGetFontSize()) {
+    compact_toolbar(a, &bar);
+    return bar.rows * frame + (bar.rows - 1) * style->ItemSpacing.y;
+  }
   if (tool(&bar, "New", "Start a new model from a template (" MOD "N).", true, "new"))
     app_new_model(a);
   if (tool(&bar, "Open", "Open an XPPAUT .ode file (" MOD "O).", true, "open")) ui_dialog_open(a);
   if (tool(&bar, "Save", "Save the model and reload it (" MOD "S).", a->editor[0] != 0, "save"))
     app_apply_editor(a);
-  if (draw) {
-    igPushStyleColor_Vec4(ImGuiCol_Button, HEX(0x2e7d32));
-    igPushStyleColor_Vec4(ImGuiCol_ButtonHovered, HEX(0x388e3c));
-    igPushStyleColor_Vec4(ImGuiCol_Text, HEX(0xffffff));
-  }
-  if (tool(&bar, "  Run  ", "Integrate from the current initial values (" MOD "R, F5, or I G).",
-           ok, "run"))
-    app_run_selected(a);
-  if (draw) igPopStyleColor(3);
+  run_button(a, &bar);
   if (tool(&bar, "Equilibrium",
            "Find a steady state near the current initial values with "
            "Newton's method, and show its stability (S G).",
@@ -231,58 +326,7 @@ float ui_toolbar(App *a, float width, bool draw) {
     a->show_ani = true;
     igSetWindowFocus_Str(WIN_ANI);
   }
-  if (ok) {
-    const float total_input = 5.0f * igGetFontSize();
-    const float method_input = 7.0f * igGetFontSize();
-    const float total_width = label_width("Total time") + inner + total_input;
-    const float method_width = label_width("Method") + inner + method_input;
-    const float live_width = frame + inner + label_width("Live");
-    const float keep_width = frame + inner + label_width("Keep curves");
-    const float settings_width = total_width + method_width + live_width + keep_width + 3 * gap;
-    const float section_gap = bar.rows == 1 ? 2 * gap : gap;
-
-    /* Keep the numerical settings together when a whole row can hold them. */
-    if (settings_width <= width && bar.used + section_gap + settings_width > width)
-      bar.used = 0;
-
-    if (toolbar_item(&bar, total_width, section_gap)) {
-      double total = a->total;
-      igAlignTextToFramePadding();
-      igTextUnformatted("Total time", NULL);
-      igSameLine(0, inner);
-      igSetNextItemWidth(total_input);
-      if (InputDouble("##total", &total, "%g")) {
-        char v[64];
-        snprintf(v, sizeof v, "%.17g", total);
-        app_set_option(a, "TOTAL", v);
-      }
-      Tooltip("How long to integrate (the TOTAL option).");
-    }
-    if (toolbar_item(&bar, method_width, gap)) {
-      igAlignTextToFramePadding();
-      igTextUnformatted("Method", NULL);
-      igSameLine(0, inner);
-      igSetNextItemWidth(method_input);
-      if (igBeginCombo("##meth", app_method_name(a->meth), 0)) {
-        int i;
-        for (i = 0; i < 15; i++)
-          if (igSelectable_Bool(app_method_name(i), i == a->meth, 0, V2(0, 0)))
-            app_set_option(a, "METH", app_method_name(i));
-        igEndCombo();
-      }
-      Tooltip("The integrator. See Help > Numerical methods for advice.");
-    }
-    if (toolbar_item(&bar, live_width, gap)) {
-      igCheckbox("Live", &a->live);
-      Tooltip("Rerun automatically whenever you change a parameter or an "
-              "initial value.");
-    }
-    if (toolbar_item(&bar, keep_width, gap)) {
-      igCheckbox("Keep curves", &a->keep_curves);
-      Tooltip("Keep earlier trajectories on the plots so you can compare "
-              "them. Use E (erase) to clear.");
-    }
-  }
+  if (ok) run_settings(a, &bar);
   return bar.rows * frame + (bar.rows - 1) * style->ItemSpacing.y;
 }
 

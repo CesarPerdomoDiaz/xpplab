@@ -485,7 +485,7 @@ void ui_phase_plot(App *a) {
     igEnd();
     return;
   }
-  compact = igGetContentRegionAvail().x < 25 * igGetFontSize();
+  compact = igGetContentRegionAvail().x < 40 * igGetFontSize();
   igSetNextItemWidth(axis_width);
   if (Combo("x", &p->xvar, a->vars, a->nvars)) {
     p->nc_dirty = true;

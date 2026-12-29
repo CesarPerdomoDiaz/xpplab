@@ -21,6 +21,8 @@ typedef enum { FIG_TIME, FIG_PHASE, FIG_AUTO, FIG_AUTO2, FIG_COUNT } FigureKind;
    plots are drawn. */
 typedef struct {
   float x0, y0, x1, y1;      /* in ImGui (window) coordinates */
+  /* The data area inside the axes, before and after the window clip. */
+  float plot[4], visible[4];
   double xmin, xmax, ymin, ymax;
   bool valid;
   int frame; /* the ImGui frame it was last drawn in */

@@ -24,6 +24,14 @@ for (const [invalid, code] of [
     [{ parameter: "x" }, "seed"], [{ seed: 3 }, "seed"], [{ step: .02 }, "step"], [{ hopf: 1 }, "restart"],
     [{ doubling: 2 }, "restart"], [{ source: "x'=0" }, "unsupported_option"], [{ total: 99 }, "unsupported_option"],
 ]) assert.throws(() => validateRequest({ ...start, ...invalid }), rejected(code));
+const shear = { model: "sheared", parameter: "a", seed: 0, step: null, limit: 17, hopf: 0, doubling: 0 };
+assert.equal(validateRequest(shear).start.sense, -.03);
+assert.equal(validateRequest({ ...shear, seed: 1 }).start.sense, 0);
+for (const [invalid, code] of [
+    [{ seed: 2 }, "seed"], [{ step: .02 }, "step"], [{ parameter: "sense" }, "seed"],
+    [{ limit: 16 }, "point_limit"], [{ limit: 18 }, "point_limit"], [{ hopf: 2 }, "restart"],
+    [{ sense: 1 }, "unsupported_option"], [{ crossing: { label: 2 } }, "unsupported_option"],
+]) assert.throws(() => validateRequest({ ...shear, ...invalid }), rejected(code));
 const population = { model: "wilson_cowan", parameter: "drive", seed: 0, step: .002, limit: 100, hopf: 0, doubling: 0 };
 assert.equal(validateRequest(population).start.drive, -.08);
 for (const [invalid, code] of [

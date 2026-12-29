@@ -37,6 +37,7 @@ export function analysis(result, view) {
         (variable === "period" ? !p.periodic : !variables.includes(variable)) ||
         !variables.includes(orbitVariable)) throw invalid();
     return { ...saved, version: 2, equilibrium: result.equilibrium, view: { variable, branch, orbitVariable, index },
+        ...(result.model.crossing ? { crossing: result.crossing } : {}),
         selected: checkpoint(p), endpoints: result.points.filter(q => q.termination).map(checkpoint) };
 }
 
@@ -49,7 +50,7 @@ export function readAnalysis(text) {
         typeof saved.engineSha256 !== "string" || !/^[0-9a-f]{64}$/.test(saved.engineSha256) || !Array.isArray(saved.steps) ||
         !saved.request || typeof saved.request !== "object" || "source" in saved.request ||
         (saved.version === 2 ? !saved.view || typeof saved.view !== "object" : "view" in saved)) throw invalid();
-    if (saved.request.model === "vanderpol" && saved.version !== 2) throw invalid();
+    if (["vanderpol", "sheared"].includes(saved.request.model) && saved.version !== 2) throw invalid();
     const settings = { ...saved.request };
     if (isImported(settings.model)) settings.source = saved.source;
     validateRequest(settings);

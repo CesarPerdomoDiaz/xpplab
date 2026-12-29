@@ -68,7 +68,7 @@ if(EMSCRIPTEN)
     -sSTACK_SIZE=4194304
   )
 
-  # A separate, lazy-loaded worker carries only the seven qualified models.
+  # A separate, lazy-loaded worker carries only the eight qualified models.
   # Embed their canonical sources so a lesson and its download use identical bytes.
   add_executable(lab_auto EXCLUDE_FROM_ALL lab_auto.c)
   target_link_libraries(lab_auto PRIVATE "-Wl,--whole-archive" xppengine "-Wl,--no-whole-archive")
@@ -79,9 +79,11 @@ if(EMSCRIPTEN)
     -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64
     -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=134217728 -sSTACK_SIZE=4194304
   )
-  foreach(fixture IN ITEMS saddle_node hopf period_doubling torus lecar wilson_cowan vanderpol)
+  foreach(fixture IN ITEMS saddle_node hopf period_doubling torus lecar wilson_cowan vanderpol sheared)
     if(fixture STREQUAL "wilson_cowan" OR fixture STREQUAL "vanderpol")
       set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/classics/${fixture}.ode")
+    elseif(fixture STREQUAL "sheared")
+      set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/studies/sheared-floquet/sheared.ode")
     elseif(fixture STREQUAL "lecar")
       set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/xppaut/ode/lecar.ode")
     else()

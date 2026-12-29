@@ -13,10 +13,13 @@ as a library. Its MCP server, `xpplab`, gives you these tools:
 | Write and fix a model | `check_model` (parse errors with line numbers), `describe_model`, `find_examples` |
 | Simulate | `simulate`, `plot_simulation`, `plot_phase_plane` |
 | Stochastic trials | `ensemble(model, trials, seed=...)` returns a full-precision time, mean and variance CSV. Each call starts a fresh stream. Omitting the seed uses the model's own initialization. |
-| Equilibria | `equilibria` (Newton, eigenvalues, stability) |
+| Equilibria | `equilibria` reports convergence and a separate local stability check. Read the residual, correction and margin before classifying a root. |
 | Search a box for equilibria | `find_equilibria(model, guesses=100, box={"x": [0, 4]}, seed=17)` starts Newton at uniformly sampled points. Read the residuals, stability and exact CSV. A finite search can miss roots. |
 | Bifurcations | `continuation` (AUTO), `plot_bifurcation` |
-| Brute force | `sweep` (XPPAUT's Range: max/min, period, Liapunov per value), `sweep_grid` (two axes, sampled minimum or maximum, up to 400 trials) |
+| Parameter scans | `sweep` for XPPAUT Range. Use `sweep_path` and `sweep_study` for ordered visits. Compare a carried state with a reset at each value. |
+| Parameter maps | `sweep_grid` and `grid_study` for two-axis studies, checkpoints, comparison and replay. |
+| Basins | `equilibrium_basins` and `basin_study` for three finite-horizon tests. Use `basin_returns` to investigate recurrent crossings in unresolved cells. |
+| Calibration | `estimate_parameters` for a complete SciPy fit. Use `calibrate` for checkpoints after each optimizer start and `calibration_study` to inspect, compare, resume or replay. |
 | Oscillations | `limit_cycle`, `phase_response`, `asymptotic_phase`, `isochrons`, `phase_model`, `phase_locks`, `spectrum`, `lyapunov` |
 | Data | `fit` (Levenberg-Marquardt), `bvp` (shooting), `plot_table` |
 | Control design | `linearize`, `place_poles`, `lqr`, `root_locus`, `sensitivity` |
@@ -34,10 +37,18 @@ MCP server" below.
 - `values` sets parameters, initial conditions and options for **one call**:
   `{"I": 0.5, "v": -1, "total": 500, "meth": "stiff"}`. The next call starts
   from the file again. Put values the user settles on into the file.
-- AUTO's diagram is the only state kept between calls. `continuation` adds
-  branches with numbered labels; `continuation(from_label=N, ...)` continues
-  from label N with the values and settings that produced it. Editing the
-  file clears the diagram; so does `reset=true`.
+- AUTO keeps the diagram between calls. `continuation(from_label=N, ...)`
+  continues from label N with the values and settings that produced it.
+  Editing the source or starting again with `reset=true` clears the
+  diagram. Keep the saved label distinct from the original CSV row.
+  Inspect each traversal's stop reason and unknown stability rows.
+  A planar Hopf curve with falling frequency can be checked with
+  `action="double-zero"`. Treat the estimate as a separate candidate.
+- Study JSON files preserve inputs, results and incomplete work. Compare
+  them before resuming. Use only a trusted model for execution. A
+  missing cell, failed start or unresolved trajectory must stay explicit.
+  Successful fitting alone says little about identifiability. Check
+  the sensitivity rank and errors on separate validation observations.
 - Results are short JSON. Full data is in the CSV file named in `csv`.
   Every result has a `python` entry: show it to the user when they want to
   repeat or extend the analysis.

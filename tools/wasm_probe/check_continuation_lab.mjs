@@ -1,5 +1,6 @@
 // Exercise the published UI, exported numbers, and real AUTO worker at any site prefix.
 import assert from "node:assert/strict";
+import { countDownloads, receiveDownload } from "./downloads.mjs";
 import "./check_lab_contracts.mjs";
 import {
     checkAnalyticRadius, checkCoarseTorus, checkFloquetRows, checkOrbitFocus, inspectCycle, inspectLecar,
@@ -77,17 +78,12 @@ for (const [name, engine, options, viewport] of [
             await status.filter({ hasText: /diagram samples|failed|unexpected|invalid|unavailable|exceeded|Incomplete|outside|worker could not/i }).waitFor();
             assert.match(await status.textContent(), /diagram samples/);
         }
+        const checkCount = countDownloads(page);
         async function download(kind, stage = "") {
-            // Chromium can suppress bursts of programmatic downloads. Keep
-            // repeated export clicks below the rate of that limiter on fast runners.
-            if (name === "chrome") await new Promise(resolve => setTimeout(resolve, 300));
-            const [file] = await Promise.all([
-                page.waitForEvent("download"),
-                panel.locator('[data-download="' + kind + '"]').click(),
-            ]);
-            const text = await fs.readFile(await file.path(), "utf8");
-            await fs.writeFile(path.join(output, [name, stage, file.suggestedFilename()].filter(Boolean).join("-")), text);
-            return text;
+            const button = panel.locator('[data-download="' + kind + '"]');
+            const { name: filename, bytes } = await receiveDownload(page, button, { action: "click", artifact: stage || kind });
+            await fs.writeFile(path.join(output, [name, stage, filename].filter(Boolean).join("-")), bytes);
+            return bytes.toString("utf8");
         }
         async function select(label, rows) {
             const index = rows.findIndex(p => p.label === label);
@@ -453,6 +449,7 @@ for (const [name, engine, options, viewport] of [
         await checkBilingualContinuation({
             page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar, torus,
         });
+        checkCount(60);
         assert.deepEqual(errors, []);
         console.log(name + " passed eight fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }

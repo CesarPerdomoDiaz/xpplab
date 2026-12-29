@@ -1,6 +1,7 @@
 // Start from the real XPPAUT time table, then inspect rejection and the
 // uncorrected row separately from the collocation meshes stored by AUTO.
 import assert from "node:assert/strict";
+import { countDownloads, pairedDownloads } from "./downloads.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { inspectCycle } from "./check_floquet.mjs";
@@ -105,14 +106,8 @@ export async function checkCycleSeed({ browser, name, url, output, viewport, axe
         const other = page.locator(".xl-language a[hreflang=" + (es ? "en" : "es") + "]");
         const otherUrl = es ? url : new URL("../../learn/es/bifurcaciones/", url).href;
         assert.equal(await other.evaluate(a => a.href), otherUrl + "?lesson=vanderpol");
-        const download = async (control, file) => {
-            const button = typeof control === "string" ? panel.locator('[data-download="' + control + '"]') : control;
-            const [item] = await Promise.all([page.waitForEvent("download"), button.press("Enter")]);
-            const raw = await fs.readFile(await item.path(), "utf8");
-            if (es) assert.equal(raw, await fs.readFile(prefix + file, "utf8"), file);
-            else await fs.writeFile(prefix + file, raw);
-            return raw;
-        };
+        const checkCount = countDownloads(page);
+        const download = pairedDownloads(page, panel, prefix, es, "Enter");
         const file = page.getByRole("link", { name: es ? "Descargar el oscilador" : "Download the oscillator", exact: true });
         const modelText = await download(file, "model.ode");
         const csv = panel.getByRole("button", { name: es ? "Descargar prueba en CSV" : "Download trial CSV" });
@@ -226,6 +221,7 @@ export async function checkCycleSeed({ browser, name, url, output, viewport, axe
         await page.locator("h1#auto-cycle").filter({ hasText: /^auto cycle/ }).waitFor();
         assert.match(await page.locator("article").textContent(), /auto cycle mu/);
         assert.deepEqual(errors, []);
+        checkCount(25);
         await page.close();
     }
     console.log(name + " verified bilingual cycle starts, two refused trajectories, three meshes and replay.");

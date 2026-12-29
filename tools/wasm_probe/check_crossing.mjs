@@ -1,6 +1,7 @@
 // Check the local equilibrium analysis against the original unsorted
 // exp(lambda) spectra and the analytic pairs for these two lessons.
 import assert from "node:assert/strict";
+import { countDownloads, pairedDownloads } from "./downloads.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -130,14 +131,8 @@ export async function checkSheared({ browser, name, url, output, viewport, axe, 
         assert.ok(await panel.locator("[data-numerics]").isHidden());
         const open = panel.locator('[name="analysisFile"]');
         const seed = panel.locator("#auto-init");
-        const download = async (key, file) => {
-            const [item] = await Promise.all([page.waitForEvent("download"),
-                panel.locator('[data-download="' + key + '"]').press("Enter")]);
-            const raw = await fs.readFile(await item.path(), "utf8");
-            if (es) assert.equal(raw, await fs.readFile(prefix + file, "utf8"), file);
-            else await fs.writeFile(prefix + file, raw);
-            return raw;
-        };
+        const checkCount = countDownloads(page);
+        const download = pairedDownloads(page, panel, prefix, es, "Enter");
         for (const [k, which] of ["isolated", "neutral"].entries()) {
             await seed.selectOption(String(k));
             await panel.getByRole("button", { name: es ? "Continuar equilibrios" : "Continue equilibria" }).press("Enter");
@@ -195,6 +190,7 @@ export async function checkSheared({ browser, name, url, output, viewport, axe, 
         assert.ok(await panel.locator("[data-restart]").isHidden());
         assert.equal(await download("analysis", "reopened.json"), await fs.readFile(file, "utf8"));
         assert.deepEqual(errors, []);
+        checkCount(12);
         await page.close();
     }
     console.log(name + " verified the unlabelled oscillatory pair, the neutral companion refusal and bilingual replay.");

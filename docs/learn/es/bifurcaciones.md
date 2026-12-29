@@ -6,8 +6,8 @@ template: continuation.html
 
 Sigue equilibrios y órbitas periódicas al variar un parámetro. Este laboratorio
 experimental ejecuta el motor de continuación de XPPAUT en tu dispositivo.
-Cada práctica parte de un equilibrio y ofrece los reinicios de rama que se
-han comprobado para ese modelo.
+Parte de un equilibrio o [prueba con un ciclo medido](bifurcaciones.md?lesson=vanderpol).
+Los reinicios disponibles dependen del modelo.
 
 <!-- continuation panel -->
 
@@ -37,6 +37,53 @@ y el periodo antes de examinar una órbita.
 Al reiniciar una rama puede faltar el espectro. Examina las muestras cercanas
 con datos. Una marca como **HB** identifica un cruce. Para clasificar las
 órbitas hace falta más información, como la ecuación radial del ejemplo.
+
+## ¿Una vuelta permite predecir una rama entera?
+
+[Abre la práctica de van der Pol](bifurcaciones.md?lesson=vanderpol).
+Para $\dot x=y$ y $\dot y=\mu(1-x^2)y-x$, ¿crece el periodo al aumentar
+$\mu$ a partir de 1? Empieza cerca de un máximo en $x=2.00862$, $y=0$.
+
+1. Elige **Una vuelta**, conserva **64** intervalos de malla y pulsa
+   **Empezar desde un ciclo**. RK4 da 512 pasos de 0.01301425. Las
+   513 muestras guardadas incluyen ambos extremos. Examina la curva
+   y compara los extremos. La mayor diferencia es de alrededor
+   del 0.000335% del rango de **Y**.
+2. Selecciona la primera muestra. AUTO usa la trayectoria casi cerrada
+   como **estimación inicial**. Aún no se han medido los multiplicadores.
+   Con el indicador original `stable = 0` la estabilidad aquí queda
+   **sin determinar**. Pasa a la muestra siguiente para examinar un
+   ciclo corregido.
+3. En el paso 10, lee $\mu$, el periodo y las **Comprobaciones de
+   Floquet**. Se obtienen valores cercanos a 1.158 y 6.786 y un módulo
+   transversal cercano a 0.000210. ¿Qué ocurre con una pequeña
+   perturbación transversal en una vuelta? En esta malla el ciclo es
+   estable. El cálculo termina al alcanzar el máximo de puntos.
+4. Prueba **Media vuelta**. La diferencia entre extremos abarca todo el
+   rango de **X**. Con **En reposo**, el origen permanece inmóvil. AUTO
+   rechaza ambas pruebas y conserva el último diagrama aceptado.
+   **Descargar prueba en CSV** guarda la última trayectoria de prueba.
+   **Exportar órbita en CSV** guarda el ciclo seleccionado en la rama
+   aceptada.
+
+La diferencia entre extremos puede alcanzar el 10% del rango de cada
+estado que varía. Dos vueltas también podrían pasar la prueba. Comprueba
+en la gráfica que solo haya una oscilación. Una diferencia pequeña por
+sí sola no permite determinar el periodo ni la estabilidad. Para
+comparar, dos integraciones independientes en $\mu=1$ dan un periodo
+de unas 6.663287 unidades. ¿Cuánto se desvía tu estimación inicial?
+
+Repite **Una vuelta** con 16 y 32 intervalos. Compara el número de filas
+del CSV de la última órbita con $4\,\mathrm{NTST}+1$. El valor final
+de $\mu$ cambia un poco con la malla. Para comprobar la precisión, elige
+una fila corregida del diagrama e integra desde `start_X` y `start_Y`
+con el $\mu$ **de esa fila** durante el periodo indicado. ¿A
+qué distancia del inicio acaba la trayectoria? En un ciclo plano exacto
+el multiplicador transversal vale $\exp(\int_0^T \mu(1-x(t)^2)\,dt)$.
+
+[Descargar el oscilador](../../gallery/models/vanderpol.ode){ download="vanderpol.ode" } ·
+[Repetir con auto cycle (en inglés)](../../reference/auto-cycle.md) ·
+[Comparar errores de malla (en inglés)](../../design/browser.md#van-der-pol-from-a-measured-period)
 
 ## ¿Cuándo se puede determinar la estabilidad de un ciclo?
 

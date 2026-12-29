@@ -68,20 +68,20 @@ if(EMSCRIPTEN)
     -sSTACK_SIZE=4194304
   )
 
-  # A separate, lazy-loaded worker carries only the six qualified models.
+  # A separate, lazy-loaded worker carries only the seven qualified models.
   # Embed their canonical sources so a lesson and its download use identical bytes.
   add_executable(lab_auto EXCLUDE_FROM_ALL lab_auto.c)
   target_link_libraries(lab_auto PRIVATE "-Wl,--whole-archive" xppengine "-Wl,--no-whole-archive")
   set_target_properties(lab_auto PROPERTIES SUFFIX ".mjs")
   target_link_options(lab_auto PRIVATE
     -flto --no-entry -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=worker
-    -sEXPORTED_FUNCTIONS=_lab_auto_point,_xppe_api_version,_xppe_load,_xppe_apply_set,_xppe_auto_set_workdir,_xppe_auto_set,_xppe_auto_get,_xppe_auto_parameters,_xppe_equilibrium,_xppe_rhs,_xppe_set_number,_xppe_count,_xppe_name,_xppe_get,_xppe_auto_run,_xppe_auto_termination,_xppe_auto_point_termination,_xppe_auto_point_stability,_xppe_auto_grab,_xppe_auto_count,_xppe_auto_point_data,_xppe_auto_orbit,_xppe_rows,_xppe_column,_xppe_error,_malloc,_free
+    -sEXPORTED_FUNCTIONS=_lab_auto_point,_xppe_api_version,_xppe_set_option,_xppe_run,_xppe_run_diagnostics,_xppe_auto_seed,_xppe_load,_xppe_apply_set,_xppe_auto_set_workdir,_xppe_auto_set,_xppe_auto_get,_xppe_auto_parameters,_xppe_equilibrium,_xppe_rhs,_xppe_set_number,_xppe_count,_xppe_name,_xppe_get,_xppe_auto_run,_xppe_auto_termination,_xppe_auto_point_termination,_xppe_auto_point_stability,_xppe_auto_grab,_xppe_auto_count,_xppe_auto_point_data,_xppe_auto_orbit,_xppe_rows,_xppe_column,_xppe_error,_malloc,_free
     -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64
     -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=134217728 -sSTACK_SIZE=4194304
   )
-  foreach(fixture IN ITEMS saddle_node hopf period_doubling torus lecar wilson_cowan)
-    if(fixture STREQUAL "wilson_cowan")
-      set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/classics/wilson_cowan.ode")
+  foreach(fixture IN ITEMS saddle_node hopf period_doubling torus lecar wilson_cowan vanderpol)
+    if(fixture STREQUAL "wilson_cowan" OR fixture STREQUAL "vanderpol")
+      set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/classics/${fixture}.ode")
     elseif(fixture STREQUAL "lecar")
       set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/xppaut/ode/lecar.ode")
     else()

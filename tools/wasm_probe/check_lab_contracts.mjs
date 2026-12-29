@@ -16,6 +16,14 @@ const rejected = (code, line) => error => error.code === code && error.line === 
     typeof error.es === "string" && error.es !== error.message;
 assert.throws(() => validateRequest({ ...settings, model: ["hopf"] }), rejected("lesson"));
 assert.throws(() => validateRequest({ ...settings, upper: -.2 }), rejected("bounds"));
+const start = { model: "vanderpol", parameter: "mu", seed: 0, step: null, limit: 10, hopf: 0, doubling: 0, ntst: 64 };
+assert.equal(validateRequest(start).start.X, 2.00862);
+assert.equal(validateRequest({ ...start, seed: 2 }).start.X, 0);
+for (const [invalid, code] of [
+    [{ ntst: 32.5 }, "mesh"], [{ ntst: 1e9 }, "mesh"], [{ ntst: "64" }, "mesh"], [{ limit: 9 }, "mesh"],
+    [{ parameter: "x" }, "seed"], [{ seed: 3 }, "seed"], [{ step: .02 }, "step"], [{ hopf: 1 }, "restart"],
+    [{ doubling: 2 }, "restart"], [{ source: "x'=0" }, "unsupported_option"], [{ total: 99 }, "unsupported_option"],
+]) assert.throws(() => validateRequest({ ...start, ...invalid }), rejected(code));
 const population = { model: "wilson_cowan", parameter: "drive", seed: 0, step: .002, limit: 100, hopf: 0, doubling: 0 };
 assert.equal(validateRequest(population).start.drive, -.08);
 for (const [invalid, code] of [
@@ -49,6 +57,7 @@ const band = 8 * Math.sqrt(Number.EPSILON);
 const cycle = { ...measured, point: -2, branch: -1, periodic: 1, stable: 1, real: [1, .8], imag: [0, 0],
     floquet: readFloquet([0, 0, band, 1, .2, .8, 0]) };
 assert.equal(stability(cycle), "stable");
+assert.equal(stability({ ...cycle, guess: true }), "unknown");
 assert.deepEqual(floquetRow(cycle), [0, 0, band, 1, .2, .8, 0, ""]);
 assert.equal(stability({ ...cycle, point: 2, stable: 0, nativeStability: "unstable", real: [1, 1.2],
     floquet: readFloquet([0, 0, band, 1, .2, 1.2, 1]) }), "unstable");

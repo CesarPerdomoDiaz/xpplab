@@ -5,6 +5,7 @@ import {
     checkAnalyticRadius, checkCoarseTorus, checkFloquetRows, checkOrbitFocus, inspectCycle, inspectLecar,
 } from "./check_floquet.mjs";
 import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
+import { checkCycleSeed } from "./check_cycle_seed.mjs";
 import { checkWilsonContinuation } from "./check_wilson_continuation.mjs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -27,7 +28,7 @@ function parseCsv(text) {
         const cells = line.split(",");
         assert.equal(cells.length, fields.length);
         return Object.fromEntries(cells.map((v, i) => [fields[i],
-            ["type", "stability", "termination", "native_stability", "floquet_issues"].includes(fields[i]) ?
+            ["type", "stability", "termination", "native_stability", "floquet_issues", "stage"].includes(fields[i]) ?
                 v : v === "" ? null : Number(v)]));
     });
     if (fields.includes("native_stability")) checkFloquetRows(rows);
@@ -39,6 +40,8 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
+        if (scope !== "wilson") await checkCycleSeed({ browser, name, url, output, viewport, axe, parseCsv, near });
+        if (scope === "cycle") continue;
         await checkWilsonContinuation({ browser, name, url, output, viewport, axe, parseCsv, near });
         if (scope === "wilson") continue;
         const page = await browser.newPage({ viewport, acceptDownloads: true });
@@ -442,6 +445,6 @@ for (const [name, engine, options, viewport] of [
             page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar, torus,
         });
         assert.deepEqual(errors, []);
-        console.log(name + " passed six fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
+        console.log(name + " passed seven fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }
 }

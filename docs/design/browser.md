@@ -492,24 +492,25 @@ Three checks govern the interface.
   stability keys stay independent of the language.
 
 The experimental bifurcation laboratory runs
-one-parameter continuation for six embedded smooth autonomous ODEs. Its
+one-parameter continuation for seven embedded smooth autonomous ODEs. Its
 point budget applies independently to each branch. The fold lesson offers
 two initial steps. Each lesson specifies its mesh and tolerances. The UI
 offers only the selected model's qualified parameters, seeds and restarts.
 
-| Lesson | Equilibrium continuation | Periodic continuation and inspection |
+| Lesson | Starting point | Periodic continuation and inspection |
 | --- | --- | --- |
 | [Saddle-node](../lab/continuation.md?lesson=saddle_node) | Choose either root. Vary `a` through the fold or translate the equilibria in `b`. | Equilibria only |
 | [Supercritical Hopf](../lab/continuation.md?lesson=hopf) | The origin loses stability at zero. | The cycle from HB has radius $\sqrt a$ and period $2\pi$. |
 | [Wilson–Cowan](../lab/continuation.md?lesson=wilson_cowan) | Track population rates in the excitatory drive from −0.08 to the crossing at zero. | Compare the linear period with the period and transverse multiplier of a finite cycle. |
 | [Morris–Lecar](../lab/continuation.md?lesson=lecar) | Two Hopf crossings occur as applied current increases in the `hopf` set. | Follow the first HB for up to 50 points to see the lower and upper folds of cycles. |
 | [Period doubling](../lab/continuation.md?lesson=period_doubling) | Find the primary Hopf bifurcation. | Find the primary cycle, detect PD, and switch to its daughter. Inspect the stored transverse states over two revolutions. |
+| [Van der Pol](../lab/continuation.md?lesson=vanderpol) | Integrate a trial period with RK4 at $\mu=1$. | Test two refused guesses and repeat the periodic branch on three meshes. |
 | [Torus onset](../lab/continuation.md?lesson=torus) | Find the primary Hopf bifurcation. | Follow the primary periodic branch to TR and inspect the complex multiplier pair and adjacent samples. |
 
 Each computation starts a fresh worker with an in-memory filesystem and a
 128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
 with their original settings and validates the selected label and point
-type. The worker accepts the six bundled lessons and autonomous scalar
+type. The worker accepts the seven bundled lessons and autonomous scalar
 and planar polynomial models through a restricted declaration reader. It checks
 the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
@@ -620,6 +621,52 @@ and integrates the divergence to recover the transverse multiplier.
 The comparison includes all stored samples, using a fresh DOP853 solve
 from the first binary32 row.
 
+### Van der Pol from a measured period
+
+The [one-cycle exercise](../lab/continuation.md?lesson=vanderpol) uses
+the [gallery oscillator](../gallery/models/vanderpol.ode). The browser
+sets $x=2.00862$, $y=0$ and $\mu=1$ before calling `xppe_run`. A
+completed ordinary RK4 integration with `DT=0.01301425` and `NOUT=1`
+must include the requested end time. The 513 stored samples include
+both ends of a trial period of 6.663296. The WebAssembly worker calls
+`xppe_auto_seed` (API 37) on this same table before starting AUTO.
+The [auto cycle manual](../reference/auto-cycle.md) gives the spacing,
+excursion and endpoint criteria. With half the duration the two
+endpoints differ by the entire range of **X**. Starting at the origin
+gives a stationary trace. A refusal keeps the trial CSV and any earlier
+accepted diagram available separately.
+
+The accepted guess occupies the first row. Its raw `stable` flag is
+zero and checked stability is unknown. The diagram CSV records `stage`
+and the AUTO initial state `start_X`, `start_Y` on every row. The
+workflow starts periodic continuation directly. `DS=DSMAX=0.02`,
+`NMAX=10` and `NCOL=4` are fixed. The saved analysis includes the
+trial options, measured endpoints, run diagnostics and seed report.
+
+The two-language browser checks and native replay run from
+`check_continuation_lab.mjs` and `compare_continuation_exports.py`.
+For a focused check, pass `cycle` as the last argument to the Node
+command below and run
+`python tools/wasm_probe/compare_cycle_seed.py build/hosted-continuation-check`
+with SciPy and the tested native engine. The checker verifies the model
+and script text before executing each download in a temporary directory.
+It reuses the independent return and divergence checks in
+`tests/verify_cycle_seed.py` at **each corrected row’s own parameter**.
+The table reports maximum absolute errors across the nine corrected
+rows in each run on Chrome and Firefox.
+
+| NTST | Period | State after one return | Transverse multiplier |
+| ---: | ---: | ---: | ---: |
+| 16 | 2.15e−6 | 2.00e−6 | 6.34e−9 |
+| 32 | 9.01e−9 | 1.10e−8 | 1.55e−10 |
+| 64 | 3.73e−11 | 4.50e−11 | 2.26e−12 |
+
+An additional DOP853 integration compares every saved time on the
+final orbit with the coordinates from AUTO. Across the 65, 129 and 257
+binary32 samples, the largest state discrepancy drops from 4.06e−4
+to 8.06e−6 and then 1.31e−6. This comparison includes rounding of
+the exported time coordinates.
+
 ### Imported planar equilibria and radial Hopf orbits
 
 Select **Your planar model** in the [bifurcation laboratory](../lab/continuation.md?lesson=planar).
@@ -678,8 +725,8 @@ lower branch. Try a different initial guess to start on the upper branch.
 **Save replayable analysis** records the source, initial state, parameter
 values, effective AUTO numerics, ordered restarts, stop reasons and SHA-256
 digest of the WebAssembly binary that ran. Version 2 also records the solved
-equilibrium, selected solution and endpoints with their spectra, branch
-filter and axes. **Reopen saved analysis** computes the diagram again and
+equilibrium or trial measurements, selected solution and endpoints with
+their spectra, branch filter and axes. **Reopen saved analysis** computes the diagram again and
 checks those fields before displaying it. Numeric checkpoints allow a
 difference of $10^{-10}\max(1, |x|)$ for a recomputed value $x$.
 Version 1 files retain their original checks. Both formats require the
@@ -689,7 +736,7 @@ sample and the selected periodic orbit.
 To reproduce the calculation with native XPPAUT, save the model and
 Python workflow in one directory and run the script with XPP Lab installed.
 
-The public-interface acceptance suite runs all six lessons and imported
+The public-interface acceptance suite runs all seven lessons and imported
 scalar and planar models in Chrome and Firefox. It checks numeric exports,
 bounded requests, rejected files, cancellation, keyboard and pointer
 selection, and English–Spanish replay in both directions. A native Python

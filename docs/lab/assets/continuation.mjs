@@ -4,6 +4,7 @@ import { scalarExample, budwormExample, planarExample, importedModel, importNume
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
 import { lessonGuide, description, stateText, stopText, summary, cycleWarning } from "./continuation-text.mjs";
 import { cycleIssues, floquetColumns, floquetRow, variationColumns, variationRow } from "./continuation-floquet.mjs";
+import { branchOrigin, cycleWorkflows, showTrial } from "./continuation-trial.mjs";
 import { clearReport, problem, report } from "./diagnostics.mjs";
 
 const panel = document.querySelector(".continuation-lab");
@@ -13,7 +14,8 @@ const status = get("[role=status]"), results = get("#auto-results");
 const sample = get("[data-sample]"), special = get("[data-special]"), variable = get("[data-variable]");
 const branch = get("[data-branch]"), orbitVariable = get("[data-orbit-variable]"), restartButton = get("[data-restart]");
 const es = document.documentElement.lang === "es";
-let active, timer, result;
+let active, timer, result, attempt;
+const cycleLesson = () => controls.model.value === "vanderpol";
 const importSources = { scalar: scalarExample, planar: planarExample };
 
 function options(select, choices) {
@@ -23,14 +25,28 @@ function readSettings() {
     return { model: controls.model.value, parameter: controls.parameter.value,
         ...(isImported(controls.model.value) ? { source: importSources[controls.model.value],
             lower: controls.lower.valueAsNumber, upper: controls.upper.valueAsNumber } : {}),
+        ...(cycleLesson() ? { ntst: Number(controls.ntst.value) } : {}),
         seed: Number(controls.seed.value), limit: controls.limit.valueAsNumber,
         step: controls.step.value === "" ? null : Number(controls.step.value), hopf: 0, doubling: 0 };
 }
 function clearResult() {
     result = null;
     results.hidden = true;
+    if (cycleLesson()) { prepareTrial(); return; }
+    attempt = null;
+    get("[data-trial]").hidden = true;
     clearReport(panel);
     status.textContent = es ? "Elige una práctica y continúa sus equilibrios." : "Choose a lesson and continue its equilibria.";
+}
+
+// Refusing a trajectory does not invalidate the last accepted diagram.
+// Its exports always use the settings that produced it.
+function prepareTrial() {
+    clearReport(panel);
+    attempt = null;
+    get("[data-trial]").hidden = true;
+    status.textContent = (es ? "Inicia el cálculo para comprobar la trayectoria." : "Start to check the trial trajectory.") +
+        (result ? (es ? " Se conserva el último diagrama aceptado." : " The last accepted diagram is still shown.") : "");
 }
 
 function shareLesson(id) {
@@ -48,6 +64,14 @@ function changeModel(updateLink = true) {
     const id = controls.model.value, imported = isImported(id);
     const budworm = id === "scalar" && importSources.scalar === budwormExample;
     if (updateLink) shareLesson(budworm ? "budworm" : id);
+    const cycle = cycleLesson();
+    get("[data-cycle-controls]").hidden = !cycle;
+    get("[data-numerics]").hidden = cycle;
+    controls.ntst.value = "64";
+    get('label[for="auto-init"]').textContent = cycle ?
+        (es ? "Trayectoria de prueba" : "Trial trajectory") : (es ? "Equilibrio inicial" : "Starting equilibrium");
+    get('button[type="submit"]').textContent = cycle ?
+        (es ? "Empezar desde un ciclo" : "Start from one cycle") : (es ? "Continuar equilibrios" : "Continue equilibria");
     get("[data-planar-guide]").hidden = id !== "planar";
     get("[data-import]").hidden = get("[data-import]").disabled = !imported;
     if (imported) {
@@ -89,6 +113,7 @@ function restoreSettings(settings) {
     changeModel();
     controls.parameter.value = settings.parameter;
     controls.seed.value = settings.seed;
+    if (cycleLesson()) controls.ntst.value = settings.ntst;
     controls.step.value = settings.step ?? "";
     controls.limit.value = settings.limit;
 }
@@ -114,8 +139,8 @@ controls.source.oninput = () => {
     if (step !== null) controls.step.value = String(step);
     if (Number.isFinite(limit)) controls.limit.value = limit;
 };
-for (const input of [controls.seed, controls.limit, controls.parameter, controls.step, controls.lower, controls.upper])
-    input.addEventListener("input", clearResult);
+for (const input of [controls.seed, controls.limit, controls.parameter, controls.step, controls.lower, controls.upper, controls.ntst])
+    input.addEventListener("input", () => cycleLesson() ? prepareTrial() : clearResult());
 
 function start(job) {
     active = job;
@@ -192,6 +217,12 @@ function compute(settings, saved = null) {
             "No se pudo completar la continuación. Comprueba que el motor esté disponible y vuelve a intentarlo."));
         worker.onmessage = ({ data }) => {
             if (job !== active) return;
+            if (data.refusal && !saved) {
+                stop();
+                attempt = data;
+                showTrial(get, attempt, es, result);
+                return;
+            }
             if (data.error) { fail(data); return; }
             const completed = { ...data, settings, model };
             // Commit the form and the plotted result together. Until verification
@@ -212,7 +243,7 @@ function compute(settings, saved = null) {
 form.onsubmit = event => { event.preventDefault(); compute(readSettings()); };
 
 function pointName(p) {
-    const name = p.type || (p.label ? (es ? "Guardado" : "Saved") : (es ? "Muestra" : "Sample"));
+    const name = p.guess ? (es ? "Estimación inicial" : "Initial guess") + (p.type ? " (" + p.type + ")" : "") : p.type || (p.label ? (es ? "Guardado" : "Saved") : (es ? "Muestra" : "Sample"));
     return [name, p.label ? "#" + p.label : "", (es ? "· rama " : "· branch ") + p.branch,
         (es ? "· paso " : "· step ") + Math.abs(p.point), "· " + fmt(p.parameter)].filter(Boolean).join(" ");
 }
@@ -228,17 +259,23 @@ function showResult(firstNew, saved) {
     results.hidden = false;
     const { points, equilibrium, settings } = result;
     const vars = result.model.variables;
-    const approximate = equilibrium.residual > 1e-7;
-    const origin = approximate ? (es ? "Punto de partida aproximado de Newton" : "Approximate Newton starting point") :
-        (es ? "Equilibrio inicial" : "Starting equilibrium");
-    get("[data-seed]").textContent = origin + " · " +
-        vars.map((v, i) => v + " = " + fmt(equilibrium.state[i])).join(", ") +
-        (es ? ". Autovalores del jacobiano · " : ". Jacobian eigenvalues · ") +
-        equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + "." +
-        (equilibrium.residual !== undefined ? (es ? " Residuo absoluto · " : " Absolute residual · ") +
-            fmt(equilibrium.residual) + "." : "") +
-        (approximate ? (es ? " Examina los puntos vecinos para determinar la estabilidad." :
-            " Inspect nearby samples to assess stability.") : "");
+    if (result.trial) {
+        attempt = result;
+        showTrial(get, attempt, es, result);
+        get("[data-seed]").textContent = branchOrigin(result, es);
+    } else {
+        const approximate = equilibrium.residual > 1e-7;
+        const origin = approximate ? (es ? "Punto de partida aproximado de Newton" : "Approximate Newton starting point") :
+            (es ? "Equilibrio inicial" : "Starting equilibrium");
+        get("[data-seed]").textContent = origin + " · " +
+            vars.map((v, i) => v + " = " + fmt(equilibrium.state[i])).join(", ") +
+            (es ? ". Autovalores del jacobiano · " : ". Jacobian eigenvalues · ") +
+            equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + "." +
+            (equilibrium.residual !== undefined ? (es ? " Residuo absoluto · " : " Absolute residual · ") +
+                fmt(equilibrium.residual) + "." : "") +
+            (approximate ? (es ? " Examina los puntos vecinos para determinar la estabilidad." :
+                " Inspect nearby samples to assess stability.") : "");
+    }
     options(variable, [...vars.map((name, i) => [i, name]),
         ...(points.some(p => p.periodic) ? [["period", es ? "Periodo" : "Period"]] : [])]);
     options(branch, [["", es ? "Todas las ramas" : "All branches"],
@@ -249,7 +286,8 @@ function showResult(firstNew, saved) {
         branch.value = view.branch ?? "";
         variable.value = view.variable === "period" ? "period" : vars.indexOf(view.variable);
         orbitVariable.value = vars.indexOf(view.orbitVariable);
-    } else if (settings.doubling) orbitVariable.value = "2";
+    } else if (result.trial) variable.value = "period";
+    else if (settings.doubling) orbitVariable.value = "2";
     filterSamples();
     const next = points.findIndex((p, i) => i >= firstNew && restart(p, points, settings, result.model));
     const crossing = points.findIndex((p, i) => i >= firstNew && ["LP", "TR"].includes(p.type));
@@ -326,10 +364,12 @@ function showPoint() {
         (es ? ", máximo " : ", maximum ") + fmt(p.high[axis]) + (es ? ", periodo " : ", period ") + fmt(p.period) :
         ", " + vars[axis] + " = " + fmt(p.high[axis]) +
         (p.type === "HB" && p.period > 0 ? (es ? ", periodo lineal " : ", linear period ") + fmt(p.period) : "");
-    const kind = p.periodic ? (es ? "Órbita periódica" : "Periodic orbit") : (es ? "Equilibrio" : "Equilibrium");
+    const kind = p.guess ? (es ? "Trayectoria sin corregir" : "Uncorrected trajectory") :
+        result.trial ? (es ? "Ciclo corregido por AUTO" : "AUTO-corrected cycle") :
+        p.periodic ? (es ? "Órbita periódica" : "Periodic orbit") : (es ? "Equilibrio" : "Equilibrium");
     const detail = get("[data-detail]");
     detail.toggleAttribute("data-unresolved", state === "unknown" || state === "marginal");
-    detail.textContent = pointName(p) + description(p, es) + ". " + (p.type === "MX" ? "" : kind + amplitude + ". ") +
+    detail.textContent = pointName(p) + (p.guess ? "" : description(p, es)) + ". " + (p.type === "MX" ? "" : kind + amplitude + ". ") +
         (p.periodic ? (es ? "Estabilidad comprobada · " : "Checked stability · ") :
             (es ? "Estabilidad · " : "Stability · ")) + stateText(state, es) +
         (state === "marginal" ? (es ? " (examina las muestras cercanas)." : " (inspect neighboring samples).") : ".") +
@@ -342,7 +382,7 @@ function showPoint() {
     if (action) restartButton.textContent = action === "hopf" ?
         (es ? "Continuar órbitas periódicas desde HB" : "Continue periodic orbits from HB") :
         (es ? "Cambiar a la rama de periodo doble desde PD" : "Switch to doubled branch from PD");
-    const mesh = orbits[p.label];
+    const mesh = !p.guess && orbits[p.label];
     get("[data-orbit-panel]").hidden = !mesh;
     if (mesh) {
         const col = Number(orbitVariable.value);
@@ -358,6 +398,7 @@ for (const [selector, direction] of [["[data-back]", -1], ["[data-forward]", 1]]
     };
 }
 function reproduction(point) {
+    if (result.trial) return cycleWorkflows(get, result, point);
     const { settings: s, points } = result;
     const model = result.model;
     const values = isImported(s.model) ? importNumerics(s) : { ...model.numerics, ...(s.step ? { DS: s.step } : {}) };
@@ -417,26 +458,36 @@ function download(kind) {
     if (kind === "settings") {
         suffix = "-settings.json"; mime = "application/json";
         text = JSON.stringify({ format: 1, apiVersion: result.apiVersion, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
+            ...(result.trial ? { initial: result.initial, parameters: result.parameters, trial: result.trial } : {}),
             terminations: result.terminations }, null, 2) + "\n";
     }
     if (kind === "diagram") {
+        const stage = p => p.guess ? "guess" : p.type === "MX" ? "failed" : "corrected";
         suffix = "-diagram.csv"; mime = "text/csv";
         text = asCsv([["branch", "point", "type", "label", settings.parameter, "period", "stability",
             ...vars.map(v => "min_" + v), ...vars.map(v => "max_" + v),
             ...vars.map((_, i) => "spectrum_real_" + (i + 1)), ...vars.map((_, i) => "spectrum_imag_" + (i + 1)),
-            "termination", "native_stability", "stable", ...floquetColumns, ...variationColumns],
+            "termination", "native_stability", "stable", ...floquetColumns, ...variationColumns,
+            ...(result.trial ? ["stage", "start_X", "start_Y"] : [])],
             ...points.map(p => [p.branch, p.point, p.type, p.label, p.parameter, p.period, stability(p),
                 ...p.low, ...p.high, ...p.real, ...p.imag, p.termination, p.nativeStability, p.stable,
-                ...floquetRow(p), ...variationRow(p)])]);
+                ...floquetRow(p), ...variationRow(p), ...(result.trial ? [stage(p), ...p.start] : [])])]);
     }
     if (kind === "orbit") {
         const p = points[Number(sample.value)], cols = orbits[p.label];
         suffix = "-orbit-" + p.label + ".csv"; mime = "text/csv";
         text = asCsv([["T", ...vars], ...cols[0].map((_, i) => cols.map(col => col[i]))]);
     }
+    save(settings.model + suffix, text, mime);
+}
+get("[data-trial-download]").onclick = () => {
+    const cols = attempt.trace;
+    save("vanderpol-trial.csv", asCsv([["T", "X", "Y"], ...cols[0].map((_, i) => cols.map(col => col[i]))]), "text/csv");
+};
+function save(filename, text, mime) {
     const a = document.createElement("a");
     const url = URL.createObjectURL(new Blob([text], { type: mime }));
-    a.href = url; a.download = settings.model + suffix; a.click();
+    a.href = url; a.download = filename; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 for (const button of panel.querySelectorAll("[data-download]")) button.onclick = () => download(button.dataset.download);

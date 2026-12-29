@@ -11,7 +11,7 @@ function append(svg, name, attrs, text) {
 }
 
 export function stability(p) {
-    if (p.periodic) return cycleIssues(p).length ? "unknown" : p.nativeStability;
+    if (p.periodic) return p.guess || cycleIssues(p).length ? "unknown" : p.nativeStability;
     // Equilibrium spectra already use exp(lambda), except the independent
     // Newton eigenvalues at the starting state. Missing restart measurements
     // cannot be reconstructed from the signed AUTO point number.
@@ -29,7 +29,7 @@ export function stability(p) {
     return state;
 }
 
-function axes(svg, xs, ys) {
+function axes(svg, xs, ys, trial = false) {
     svg.replaceChildren();
     const width = Math.min(640, Math.max(300, svg.getBoundingClientRect().width || 640));
     const left = width < 450 ? 71 : 80, right = width - 35;
@@ -43,7 +43,11 @@ function axes(svg, xs, ys) {
         const pad = Math.max((max - min) * 0.08, scale * 0.025) || 0.008;
         return [min - pad, max + pad];
     };
-    const [xmin, xmax] = extent(xs), [ymin, ymax] = extent(ys);
+    // The trial starts at t = 0 and ends at the measured return time.
+    // Symmetric X ticks make the zero crossing easy to identify.
+    const [xmin, xmax] = trial ? [xs[0], xs.at(-1)] : extent(xs);
+    const amplitude = trial ? Math.max(...ys.map(Math.abs)) : 0;
+    const [ymin, ymax] = trial ? extent([-amplitude, amplitude]) : extent(ys);
     const x = n => left + (n - xmin) * (right - left) / (xmax - xmin);
     const y = n => 272 - (n - ymin) * 246 / (ymax - ymin);
     append(svg, "path", { d: "M" + left + " 26V272H" + right, class: "axis" });
@@ -71,7 +75,7 @@ export function diagram(svg, points, index, variable, period, select) {
         for (const p of points) {
             if (previous && previous.branch === p.branch && previous.type !== "MX" && p.type !== "MX" &&
                 (field === "high" || p.periodic)) {
-                const style = stability(p);
+                const style = previous.guess ? "unknown" : stability(p);
                 if (style !== lastStyle || !path) {
                     flush();
                     lastStyle = style;
@@ -111,9 +115,9 @@ export function diagram(svg, points, index, variable, period, select) {
     };
 }
 
-export function orbit(svg, cols, variable) {
+export function orbit(svg, cols, variable, trial = false) {
     const times = cols[0], values = cols[variable + 1];
-    const { x, y } = axes(svg, times, values);
+    const { x, y } = axes(svg, times, values, trial);
     const d = times.map((t, i) => (i ? "L" : "M") + x(t) + " " + y(values[i])).join("");
     append(svg, "path", { d, class: "branch" });
 }

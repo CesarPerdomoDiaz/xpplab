@@ -133,3 +133,21 @@ def test_basin_numbers_require_identical_ordered_targets(tmp_path):
         assert not result["comparison"]["same_targets"]
     finally:
         session.close()
+
+
+def test_overflow_rejected_even_without_hardware_exception_flags(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+
+    near_limit = np.finfo(float).max
+    a = grid(tmp_path, "max", [1., near_limit, 3.])
+    b = grid(tmp_path, "min", [2., -near_limit, 4.])
+    zero = grid(tmp_path, "zero", [0., 0., 0.])
+    with np.errstate(over="ignore"):
+        # Simulate the missing floating-point status flags seen under Valgrind.
+        monkeypatch.setattr(np, "errstate", lambda **kw: nullcontext())
+        for first, second in ((a, b), (b, a)):
+            with pytest.raises(ValueError, match="binary64"):
+                first.compare(second)
+            with pytest.raises(ValueError, match="binary64"):
+                compare_cells(first, second)
+        assert compare_cells(zero, a).rows[1][-1] == near_limit

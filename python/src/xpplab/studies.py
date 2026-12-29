@@ -340,11 +340,13 @@ class GridStudy:
                 raise ValueError(f"Cannot compare grids with different {key}")
         common = (self.status == "measured") & (other.status == "measured")
         left, right = self.values[common], other.values[common]
-        with np.errstate(over="raise"):
-            try:
-                maximum = float(np.max(np.abs(left - right))) if left.size else None
-            except FloatingPointError as error:
-                raise ValueError("Grid differences exceed binary64 range") from error
+        # Some emulators do not propagate IEEE exception flags to NumPy.
+        # Inspect the values themselves before returning a report or CSV.
+        with np.errstate(over="ignore", invalid="ignore"):
+            differences = np.abs(left - right)
+        if not np.isfinite(differences).all():
+            raise ValueError("Grid differences exceed binary64 range")
+        maximum = float(np.max(differences)) if differences.size else None
         status_changes = int(np.count_nonzero(self.status != other.status))
         value_changes = int(np.count_nonzero(left.view(np.uint64) != right.view(np.uint64)))
         same_results = (not status_changes and not value_changes and self.stop == other.stop

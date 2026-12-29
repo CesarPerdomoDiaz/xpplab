@@ -209,3 +209,36 @@ jobs:
           name: experiment-measurements
           path: build/studies/
           if-no-files-found: error
+
+  engine-history:
+    name: C and Python clients against ten historical engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CMAKE_GENERATOR: Ninja
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the current C loader and check the Python environment
+        run: |
+          python -m pip install ninja numpy scipy
+          python -m pip check
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DXPPS_BUILD_TESTS=ON -DXPPS_BUILD_CLI=ON -DXPPS_BUILD_APP=OFF
+          cmake --build build --parallel 3 --target engine_compat
+      - name: Rebuild pinned libraries locally and verify both clients
+        run: |
+          python tests/engine_history.py --loader build/tests/engine_compat \
+            --output build/engine-history.json --jobs 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: engine-history
+          path: build/engine-history.json
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 r"""Opt-in ABI check using the current clients and ten local historical engines.
 
-Run from a full checkout in a path without spaces, with CMake, Git, a C
+Run from a full checkout with CMake, Git, a C
 compiler and the Python client's dependencies installed. Build the current
 engine_compat target first, then for example run
 
@@ -9,6 +9,8 @@ engine_compat target first, then for example run
 
 The script uses local Git objects and the current checkout's Python client.
 Each pinned source archive and CMake tree lives temporarily under build/.
+Old build systems cannot quote a checkout path containing spaces. In that
+case use a private directory under the system temporary folder instead.
 """
 from __future__ import annotations
 
@@ -175,13 +177,22 @@ def check_clients(row, library, loader, work):
         row.update(loader_exit=native.returncode, python_exit=client.returncode)
 
 
+def build_parent():
+    if not any(c.isspace() for c in str(BUILD)):
+        return BUILD
+    parent = Path(tempfile.gettempdir()).resolve()
+    if any(c.isspace() for c in str(parent)):
+        raise ValueError("set TMPDIR to a directory without spaces for historical builds")
+    return parent
+
+
 def check_revision(api, revision, history, loader, jobs):
     row = dict(case=case_name(api, history), api=api, revision=revision, has_ddehist=history,
                loader="not_run", python="not_run", status="failed")
     started = time.monotonic()
     stage = "build"
     try:
-        with tempfile.TemporaryDirectory(dir=BUILD, prefix=f"abi-{api}-") as folder:
+        with tempfile.TemporaryDirectory(dir=build_parent(), prefix=f"abi-{api}-") as folder:
             work = Path(folder)
             library = build(work, revision, jobs)
             stage = "clients"
@@ -230,8 +241,7 @@ def main(argv=None):
             raise ValueError("the required API 28 through 36 pins are incomplete")
         if not loader.is_file() or not os.access(loader, os.X_OK):
             raise ValueError("build the current engine_compat executable and pass it with --loader")
-        if any(c.isspace() for c in str(BUILD)):
-            raise ValueError("historical CMake builds require a checkout path without spaces")
+        build_parent()
         if BUILD.resolve() != BUILD:
             raise ValueError("use a local ignored build directory for the historical sources")
         report.update(loader_sha256=digest(loader), script_sha256=digest(Path(__file__)),

@@ -77,3 +77,14 @@ def test_history_needs_both_clients_and_every_sample(history, tmp_path, monkeypa
     assert row["case"] == ("api-28-with-ddehist" if modern else "api-28-without-ddehist")
     assert row["status"] == ("passed" if issue is None else "failed")
     assert tmp_path.name not in json.dumps(row) and "private child log" not in json.dumps(row)
+
+
+def test_history_with_checkout_spaces_uses_a_private_temporary_build(history, monkeypatch, tmp_path):
+    monkeypatch.setattr(history, "BUILD", tmp_path / "input path")
+    base = Path.cwd().anchor
+    simple = Path(base) / "staging"
+    monkeypatch.setattr(history.tempfile, "gettempdir", lambda: str(simple))
+    assert history.build_parent() == simple.resolve()
+    monkeypatch.setattr(history.tempfile, "gettempdir", lambda: str(tmp_path / "temporary path"))
+    with pytest.raises(ValueError, match="TMPDIR"):
+        history.build_parent()

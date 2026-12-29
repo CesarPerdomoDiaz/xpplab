@@ -20,10 +20,11 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 33
+API_VERSION = 34
 _ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30,
              "xppe_auto_termination": 31, "xppe_auto_point_termination": 32,
-             "xppe_auto_point_stability": 32, "xppe_equilibrium_check": 33}
+             "xppe_auto_point_stability": 32, "xppe_equilibrium_check": 33,
+             "xppe_checked_equilibrium_sweep": 34}
 
 OK = 0
 ERR_STATE = -1
@@ -264,6 +265,9 @@ _SIGNATURES = {
     "xppe_equilibrium_sweep": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double),
                                 ctypes.c_int, ctypes.POINTER(ctypes.c_double)],
                                ctypes.c_int),
+    "xppe_checked_equilibrium_sweep": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double),
+                                        ctypes.c_int, ctypes.POINTER(ctypes.c_double)],
+                                       ctypes.c_int),
     "xppe_find_equilibria": ([ctypes.c_int, ctypes.c_double,
                               ctypes.POINTER(ctypes.c_double),
                               ctypes.POINTER(ctypes.c_double)], ctypes.c_int),

@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 33
+#define XPPE_API_VERSION 34
 
 enum {
   XPPE_OK = 0,
@@ -291,6 +291,14 @@ XPPE_API int xppe_manifold(int k, int *type);
    parameter is restored afterwards. Since API version 3. */
 XPPE_API int xppe_equilibrium_sweep(const char *parameter, const double *values,
                                     int n, const double *guess);
+/* API 34. Same searches, guesses and raw columns. Append the evidence
+   at each parameter before advancing to the next root. Offset each
+   XPPE_EQ_* field by NODE + 3. This includes XPPE_EQ_POINT + j for
+   each checked coordinate. The verified point is never carried into the
+   next search. Failed searches have NaN in every column except the input.
+   A finite raw root with NaN checked counts has unresolved stability. */
+XPPE_API int xppe_checked_equilibrium_sweep(const char *parameter, const double *values,
+                                            int n, const double *guess);
 /* Root locus over a parameter: the same steps as xppe_equilibrium_sweep()
    for steps values evenly from from to to (the last exactly to), keeping
    the eigenvalues at each equilibrium. Each step's eigenvalues are put in

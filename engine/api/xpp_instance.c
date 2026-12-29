@@ -212,6 +212,7 @@ xpp_instance *xpp_instance_open(const char *library_path, char *err,
   if (version >= 31) { XPP_ENGINE_FUNCTIONS_31(XPP_CHECK) }
   if (version >= 32) { XPP_ENGINE_FUNCTIONS_32(XPP_CHECK) }
   if (version >= 33) { XPP_ENGINE_FUNCTIONS_33(XPP_CHECK) }
+  if (version >= 34) { XPP_ENGINE_FUNCTIONS_34(XPP_CHECK) }
 #undef XPP_CHECK
   e->api.xppe_auto_set_workdir(e->workdir);
   return e;

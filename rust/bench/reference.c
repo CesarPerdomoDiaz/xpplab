@@ -30,8 +30,8 @@ static xpp_instance *load(const char *path) {
     char err[512] = {0};
     xpp_instance *m = xpp_instance_open(getenv("XPPLAB_ENGINE"), err, sizeof err);
     if (!m) fail(err);
-    if (m->api.xppe_api_version() < 30 || m->api.xppe_api_version() > 33)
-        fail("expected API 30 through 33");
+    if (m->api.xppe_api_version() < 30 || m->api.xppe_api_version() > 34)
+        fail("expected API 30 through 34");
     if (m->api.xppe_load(path, 0, NULL)) fail(m->api.xppe_error());
     return m;
 }

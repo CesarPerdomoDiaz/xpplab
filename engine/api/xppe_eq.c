@@ -61,12 +61,37 @@ static void count_stability(const double *re, const double *im, int n,
   }
 }
 
+/* The guard uses one global jump target. Finish a single XPPAUT step
+   before invoking the independently guarded derivative and root checks. */
+static int range_step(char *name, double value, double *x, double *re,
+                      double *im, int *ierr) {
+  XPPE_GUARD_BEGIN((void)0);
+  set_val(name, value);
+  evaluate_derived();
+  redo_all_fun_tables();
+  if (x)
+    do_sing_info(x, NEWT_ERR, EVEC_ERR, BOUND, EVEC_ITER, NODE, re, im, ierr);
+  XPPE_GUARD_END;
+  return XPPE_OK;
+}
+
+/* Same order as XPPE_EQ_FLAGS through XPPE_EQ_DRIFT in xppe.h. */
+static const char *const check_names[] = {
+    "eq_flags", "eq_residual", "eq_scaled_residual", "eq_correction", "eq_rcond",
+    "eq_raw_difference", "eq_repeat_difference", "eq_band", "eq_margin",
+    "eq_stable", "eq_unstable", "eq_separation", "eq_raw_flags", "eq_raw_residual",
+    "eq_raw_scaled_residual", "eq_raw_correction", "eq_raw_rcond", "eq_drift"};
+_Static_assert(sizeof check_names / sizeof *check_names == XPPE_EQ_POINT,
+               "equilibrium evidence column count");
+
 /* do_eq_range() (integrate.c) with the values given rather than equal
    steps, the results in the result table rather than the data browser, and
    the parameter restored at the end. */
-int xppe_equilibrium_sweep(const char *parameter, const double *values, int n,
-                           const double *guess) {
-  static const char *names[MAXODE + 3];
+static int equilibrium_sweep(const char *parameter, const double *values, int n,
+                            const double *guess, int checked) {
+  static const char *names[2 * MAXODE + 3 + XPPE_EQ_POINT];
+  static char labels[MAXODE][24];
+  static double rr[MAXODE], ri[MAXODE], evidence[XPPE_EQ_POINT + MAXODE];
   char name[256];
   double x[MAXODE], re[MAXODE], im[MAXODE], old = 0;
   int rc, i, j, ierr, unstable, stable;
@@ -98,33 +123,59 @@ int xppe_equilibrium_sweep(const char *parameter, const double *values, int n,
       xppe_set_error("equilibrium sweep needs finite parameter values", NULL);
       return XPPE_ERR_RANGE;
     }
-  if ((rc = xppe_result_start(n, NODE + 3, names)) != XPPE_OK) return rc;
+  int offset = NODE + 3;
+  int extra = checked ? XPPE_EQ_POINT + NODE : 0;
+  if (checked) {
+    for (j = 0; j < XPPE_EQ_POINT; ++j) names[offset + j] = check_names[j];
+    for (j = 0; j < NODE; ++j) {
+      snprintf(labels[j], sizeof labels[j], "checked_%s", uvar_names[j]);
+      names[offset + XPPE_EQ_POINT + j] = labels[j];
+    }
+  }
+  if ((rc = xppe_result_start(n, offset + extra, names)) != XPPE_OK) return rc;
   get_val(name, &old);
   for (j = 0; j < NODE; j++) x[j] = guess[j];
   xppe_begin_call();
-  XPPE_GUARD_BEGIN((void)0);
   for (i = 0; i < n; i++) {
-    set_val(name, values[i]);
-    evaluate_derived();
-    redo_all_fun_tables();
     ierr = 0;
     /* Each search starts where the last one ended, or after a failure
        from the last equilibrium found, as in do_eq_range(). */
-    do_sing_info(x, NEWT_ERR, EVEC_ERR, BOUND, EVEC_ITER, NODE, re, im, &ierr);
-    if (!ierr) count_stability(re, im, NODE, &unstable, &stable);
+    rc = range_step(name, values[i], x, re, im, &ierr);
+    if (rc != XPPE_OK) break;
+    if (!ierr) {
+      count_stability(re, im, NODE, &unstable, &stable);
+      if (checked) {
+        rc = xppe_equilibrium_check(x, re, im, rr, ri, evidence, extra);
+        if (rc != XPPE_OK) break;
+      }
+    }
     xppe_result_put(0, i, values[i]);
     for (j = 0; j < NODE; j++) xppe_result_put(j + 1, i, ierr ? NAN : x[j]);
     xppe_result_put(NODE + 1, i, ierr ? NAN : (double)unstable);
     xppe_result_put(NODE + 2, i, ierr ? NAN : (double)stable);
+    for (j = 0; j < extra; ++j)
+      xppe_result_put(offset + j, i, ierr ? NAN : evidence[j]);
   }
-  set_val(name, old);
-  evaluate_derived();
-  redo_all_fun_tables();
-  XPPE_GUARD_END;
-  xppe_end_call();
-  return XPPE_OK;
+  /* A fatal exit already ended the call and invalidated the model.
+     Never publish an unfilled tail as a partially successful table. */
+  if (rc != XPPE_ERR_FATAL) {
+    int restore = range_step(name, old, NULL, NULL, NULL, NULL);
+    if (restore == XPPE_OK) xppe_end_call();
+    else rc = restore;
+  }
+  if (rc != XPPE_OK) xppe_result_start(0, 0, NULL);
+  return rc;
 }
 
+int xppe_equilibrium_sweep(const char *parameter, const double *values, int n,
+                           const double *guess) {
+  return equilibrium_sweep(parameter, values, n, guess, 0);
+}
+
+int xppe_checked_equilibrium_sweep(const char *parameter, const double *values, int n,
+                                   const double *guess) {
+  return equilibrium_sweep(parameter, values, n, guess, 1);
+}
 
 /* The eigenvalues along a branch of equilibria (Sing pts > Range with the
    eigenvalues kept), matched from step to step. */

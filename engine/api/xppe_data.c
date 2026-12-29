@@ -74,7 +74,8 @@ float *get_data_col(int c);
 
 /* an adjoint has one per variable; a phase model also phase, H, H_odd,
    H_even, locked and stable */
-#define MAX_RESULT_COLS (MAXODE + 6)
+/* Checked equilibrium sweeps keep the supplied and checked roots. */
+#define MAX_RESULT_COLS (2 * MAXODE + 3 + XPPE_EQ_POINT)
 
 static double *res[MAX_RESULT_COLS];
 static char res_names[MAX_RESULT_COLS][32];

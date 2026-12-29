@@ -26,8 +26,8 @@
 #define MAX_ARGS 3
 _Static_assert(sizeof(double) == 8 && sizeof(int) == 4,
                "unsupported wire types");
-/* APIs 31 through 33 append AUTO and equilibrium queries. Wire payloads are unchanged. */
-_Static_assert(XPPE_API_VERSION == 33,
+/* APIs 31 through 34 append AUTO and equilibrium queries. Wire payloads are unchanged. */
+_Static_assert(XPPE_API_VERSION == 34,
                "review the Rust adapter before changing ABI");
 
 typedef struct {
@@ -126,8 +126,8 @@ static int command(int op, unsigned count, Arg a[], Buffer *out,
       *error = why;
       return BAD_INPUT;
     }
-    if (API.xppe_api_version() < 30 || API.xppe_api_version() > 33) {
-      *error = "expected C engine API 30 through 33";
+    if (API.xppe_api_version() < 30 || API.xppe_api_version() > 34) {
+      *error = "expected C engine API 30 through 34";
       return BAD_INPUT;
     }
     int rc = API.xppe_load(str(a[1]), 0, NULL);

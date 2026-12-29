@@ -49,6 +49,26 @@ static void check_linearize(int n, const double *x, const double *re,
   if (xppe_count(XPPE_PARAMETERS) < 1) return;
   in[0] = xppe_name(XPPE_PARAMETERS, 0);
   xppe_get(in[0], &before);
+  double values[] = {before, before};
+  double flags[2], counts[2];
+  rc = xppe_checked_equilibrium_sweep(in[0], values, 2, x);
+  int offset = n + 3;
+  CHECK(rc == XPPE_OK && xppe_result_count() == offset + XPPE_EQ_POINT + n &&
+        xppe_result_rows() == 2, "checked equilibrium range: %d %s", rc, xppe_error());
+  CHECK(!strcmp(xppe_result_name(offset + XPPE_EQ_FLAGS), "eq_flags") &&
+        !strcmp(xppe_result_name(offset + XPPE_EQ_UNSTABLE), "eq_unstable") &&
+        !strncmp(xppe_result_name(offset + XPPE_EQ_POINT), "checked_", 8),
+        "checked range column names");
+  if (xppe_result_column(offset + XPPE_EQ_FLAGS, flags, 2) == 2 &&
+      xppe_result_column(offset + XPPE_EQ_UNSTABLE, counts, 2) == 2)
+    for (j = 0; j < 2; ++j)
+      CHECK((!isfinite(flags[j]) || ((int)flags[j] & ~XPPE_EQ_CLUSTER)) ?
+                isnan(counts[j]) : isfinite(counts[j]),
+            "checked range stability flags in row %d", j);
+  else
+    CHECK(0, "could not read checked range counts");
+  xppe_get(in[0], &after);
+  CHECK(before == after, "checked range changed %s", in[0]);
   rc = xppe_linearize(x, 1, in, 0.0, A, B, Ae, Be);
   CHECK(rc == XPPE_OK, "linearize: %d %s", rc, xppe_error());
   xppe_get(in[0], &after);

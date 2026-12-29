@@ -1039,7 +1039,12 @@ static int install_restart(FILE *fp, long start, size_t lines) {
   int ok = 1;
   while (lines && fgets(line, sizeof line, fp)) {
     if (line[0] == '#' || !line[strspn(line, " \t\r\n")]) continue;
-    if (fputs(line, out) == EOF || (!strchr(line, '\n') && fputc('\n', out) == EOF)) {
+    /* The source is binary. Write one native line ending per record, even
+       when the archive came from a system with different line endings. */
+    size_t n = strlen(line);
+    while (n && (line[n - 1] == '\r' || line[n - 1] == '\n')) --n;
+    line[n] = '\0';
+    if (fputs(line, out) == EOF || fputc('\n', out) == EOF) {
       ok = 0;
       break;
     }
@@ -1102,7 +1107,9 @@ int xppe_auto_load(const char *path) {
   char why[1024];
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if ((rc = auto_paths()) != XPPE_OK) return rc;
-  if ((fp = xppe_fopen_utf8(path, "r")) == NULL) {
+  /* Archive validation records the restart offset with ftell. On Windows,
+     text mode can seek to the wrong byte for a file with Unix newlines. */
+  if ((fp = xppe_fopen_utf8(path, "rb")) == NULL) {
     xppe_set_error("cannot read %s", path);
     return XPPE_ERR_LOAD;
   }

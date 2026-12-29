@@ -189,6 +189,12 @@ CASES = [
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
+    ("auto_cycle", "examples/classics/vanderpol.ode", [
+        "set x=2.00862 y=0 mu=1", "set option t0=0 trans=0 total=6.663296 dt=.01301425 nout=1",
+        "auto set ds=.02 dsmax=.02 parmin=.5 parmax=3 nmax=10 npr=3",
+        "auto set ntst=64 ncol=4 epsl=1e-9 epsu=1e-9 epss=1e-9 itnw=12 itmx=20",
+        "auto cycle mu", "export {out}/seed.csv", "export {out}/cycles.csv auto-evidence",
+        "then:auto view 10"]),
     ("auto_floquet", "lecar.ode", [
         "use hopf", "auto steady iapp", "auto set nmax=50 npr=10", "auto from 2 periodic",
         "auto save {out}/phases.auto", "auto reset", "auto load {out}/phases.auto",
@@ -456,6 +462,8 @@ CASES = [
 # expressions): the lines of the action that the case is about, so that the
 # case fails when the action is skipped.
 SCRIPT_LINES = {
+    "auto_cycle": [r"^seed = m\.auto\.cycle_seed\(\)", r'^m\.auto\.start\("periodic", "mu"\)',
+                   r"^m\.auto\.diagram\.to_csv\(.*evidence=True\)", r"^auto_point = m\.auto\.diagram\[9\]"],
     "auto_floquet": [r"^auto_point = m\.auto\.diagram\[58\]", r"^floquet = auto_point\.floquet",
                      r"^auto_point = m\.auto\.diagram\[78\]", r"^floquet = auto_point\.floquet",
                      r"^m\.auto\.diagram\.to_csv\(.*evidence=True\)"],
@@ -705,6 +713,18 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                     or rows[0]["auto_stability"] != "unknown"
                     or float(stops[1]["X_max"]) * float(stops[2]["X_max"]) >= 0):
                 problems.append("expected the parent and both opposite pitchfork arms with separate stops")
+    if name == "auto_cycle":
+        def samples(file):
+            return list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
+        seed = samples(d / "seed.csv")
+        rows = samples(d / "cycles.csv")
+        if (len(seed) != 513 or len(rows) != 10 or rows[0]["auto_stability"] != "unknown"
+                or float(seed[-1]["T"]) != float(rows[0]["period"])
+                or rows[-1]["auto_termination"] != "step_limit"
+                or rows[-1]["auto_stability"] != "stable"
+                or abs(float(rows[-1]["value"]) - 1.15785612) > 1e-7
+                or abs(float(rows[-1]["period"]) - 6.78608826) > 1e-7):
+            problems.append("expected a fresh van der Pol trajectory and nine corrected cycle samples")
     if name == "auto_fixed":
         path = d / "fixed.csv"
         rows = list(csv.DictReader(path.read_text().splitlines())) if path.exists() else []

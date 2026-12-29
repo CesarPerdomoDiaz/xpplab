@@ -48,7 +48,7 @@ branch of steady states, then the periodic branch from the Hopf point.
 | equation file and `c.` file | the `.ode` file; File > Open... | `m = xs.load("switch.ode")` | The model is written in XPPAUT's language, see [the `.ode` file format](odefile.md). |
 | `run(...)` of a steady branch, `IPS=1` | **Follow steady states** | `m.auto.equilibria("lam")` | Newton's method first moves the initial values onto an equilibrium. |
 | `IPS=2` from a Hopf point, with `IRS` the label | select the point, **Periodic orbits from this Hopf point** | `m.auto.continue_from(hb, "periodic")` | `hb` is a point or its label. |
-| `IPS=2` from an orbit | not in the app | `m.auto.start("periodic", "lam")` | Continues the current run as an orbit. |
+| `IPS=2` from an orbit | [Start from one cycle](../reference/auto-cycle.md) | `m.auto.start("periodic", "lam")` | The app integrates one period afresh. Python checks the current trajectory. |
 | `IPS=4` (boundary value problems) | not in the app | `m.auto.start("bvp", "l")` | The conditions are the `b` lines of the `.ode` file; see [AUTO](auto.md). |
 | `IPS=9` (HomCont) | not in the app | `m.auto.start("homoclinic", "a", second="b", left=[0, 0])` | Also `"heteroclinic"`. |
 | `ICP=['lam']` | **Parameter** | `m.auto.equilibria("lam")` | One parameter, by name. |

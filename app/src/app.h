@@ -122,6 +122,7 @@ typedef struct {
   int yvar;            /* variable on the vertical axis, -1 = norm */
   int main_par, second_par; /* pending computation, independent of the displayed axes */
   int traversals, view_row[2], only[2], focus_plane;
+  char cycle_status[272]; /* latest trajectory check, cleared on a new diagram */
   int estimate_row; /* one-based, zero without a current local estimate */
   double estimate[XPPE_DZ_COUNT];
   AutoNumerics num;
@@ -831,6 +832,7 @@ bool app_ani_grab(App *a, double x, double y, double x2, double y2);
 
 /* AUTO */
 bool app_auto_equilibria(App *a);
+bool app_auto_cycle(App *a);
 bool app_auto_continue(App *a, int point, const char *action);
 void app_auto_reset(App *a);
 void app_auto_refresh(App *a);

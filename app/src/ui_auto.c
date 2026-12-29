@@ -630,6 +630,12 @@ static void controls(App *a) {
           "points.");
   DocHover("auto steady");
   DocButton(a, "auto steady");
+  if (ButtonW("Start from one cycle", -DocWidth())) app_auto_cycle(a);
+  Tooltip("Run the current initial values for one period from time zero. "
+          "Check the endpoint gap and continue the orbit in the selected parameter.");
+  DocHover("auto cycle");
+  DocButton(a, "auto cycle");
+  if (a->au.cycle_status[0]) igTextWrapped("%s", a->au.cycle_status);
   if (ButtonW("Clear diagram", -DocWidth())) app_auto_reset(a);
   DocHover("auto reset");
   DocButton(a, "auto reset");

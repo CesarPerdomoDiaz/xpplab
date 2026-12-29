@@ -2988,6 +2988,7 @@ int app_auto_stability(const AutoUI *u, int i) {
 }
 
 void app_auto_refresh(App *a) {
+  a->au.cycle_status[0] = 0;
   xpp_engine_api *x;
   int i, n;
   if (!a->model_ok) return;
@@ -3172,7 +3173,7 @@ static void report_auto(App *a, int before) {
     app_log(a, "AUTO termination: %s", a->eng->api.xppe_auto_termination());
 }
 
-static bool auto_equilibria(App *a);
+static bool auto_start(App *a, bool cycle);
 
 bool app_auto_equilibria(App *a) {
   bool outer, ok;
@@ -3180,7 +3181,7 @@ bool app_auto_equilibria(App *a) {
   if (!a->model_ok) return false;
   outer = echo_begin(a);
   if (outer) echo_auto_setup(a);
-  ok = auto_equilibria(a);
+  ok = auto_start(a, false);
   if (outer && ok)
     echo_line(a, "m.auto.equilibria(%s)",
               echo_str(a->pars[a->au.main_par], name, sizeof name));
@@ -3188,13 +3189,55 @@ bool app_auto_equilibria(App *a) {
   return ok;
 }
 
-static bool auto_equilibria(App *a) {
+bool app_auto_cycle(App *a) {
+  double seed[XPPE_SEED_COUNT];
+  char name[160];
+  if (!a->model_ok) return false;
+  xpp_engine_api *x = &a->eng->api;
+  if (!x->xppe_auto_seed) {
+    app_log(a, "error: starting a cycle from a trajectory needs engine API 37.");
+    return false;
+  }
+  if (a->au.main_par < 0) {
+    app_log(a, "error: AUTO needs a parameter to vary.");
+    return false;
+  }
+  /* Recompute from the visible controls. The engine's last table may
+     belong to an analysis, or to an older parameter or IC selection. */
+  a->au.cycle_status[0] = 0;
+  if (!app_run(a)) return false;
+  if (x->xppe_auto_seed(seed, XPPE_SEED_COUNT) != XPPE_OK) {
+    snprintf(a->au.cycle_status, sizeof a->au.cycle_status, "%s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", a->au.cycle_status);
+    app_status(a, "%s", a->au.cycle_status);
+    return false;
+  }
+  bool outer = echo_begin(a);
+  if (outer) echo_auto_setup(a);
+  bool ok = auto_start(a, true);
+  if (ok) {
+    snprintf(a->au.cycle_status, sizeof a->au.cycle_status,
+             "Initial guess: %d samples, T=%.9g. Largest endpoint gap %.5g%% of the %s range.",
+             (int)seed[XPPE_SEED_SAMPLES], seed[XPPE_SEED_PERIOD],
+             100. * seed[XPPE_SEED_CLOSURE], a->vars[(int)seed[XPPE_SEED_COLUMN] - 1]);
+    app_log(a, "%s", a->au.cycle_status);
+    if (outer) {
+      echo_line(a, "seed = m.auto.cycle_seed()");
+      echo_line(a, "m.auto.start(\"periodic\", %s)",
+                echo_str(a->pars[a->au.main_par], name, sizeof name));
+    }
+  }
+  echo_end(a);
+  return ok;
+}
+
+static bool auto_start(App *a, bool cycle) {
   xpp_engine_api *x;
   int before, rc;
   if (!a->model_ok || !app_auto_push_settings(a)) return false;
   x = &a->eng->api;
-  /* Start from a nearby equilibrium, as one does in XPPAUT. */
-  {
+  /* Only a steady start may replace the state with an equilibrium. */
+  if (!cycle) {
     double *g = malloc(sizeof(double) * (size_t)a->nvars);
     double *re = malloc(sizeof(double) * (size_t)a->nvars);
     double *im = malloc(sizeof(double) * (size_t)a->nvars);
@@ -3219,8 +3262,9 @@ static bool auto_equilibria(App *a) {
   }
   x->xppe_auto_ungrab();
   before = x->xppe_auto_count();
-  app_log(a, "AUTO: steady states as %s varies ...", a->pars[a->au.main_par]);
-  if ((rc = x->xppe_auto_run("s")) != XPPE_OK) {
+  app_log(a, "AUTO: %s as %s varies ...", cycle ? "periodic orbits" : "steady states",
+          a->pars[a->au.main_par]);
+  if ((rc = x->xppe_auto_run(cycle ? "p" : "s")) != XPPE_OK) {
     app_log(a, "error: AUTO: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL)
       recover_engine(a, "AUTO");
@@ -3233,14 +3277,19 @@ static bool auto_equilibria(App *a) {
   report_auto(a, before);
   /* Stopped at once without converging: say why and what to try. */
   if (a->au.count - before <= 3 && a->au.count > before &&
-      strcmp(a->au.info[a->au.count - 1].type_name, "MX") == 0)
-    app_log(a, "AUTO stopped at once (MX: no convergence). It follows a "
+      strcmp(a->au.info[a->au.count - 1].type_name, "MX") == 0) {
+    if (cycle)
+      app_log(a, "AUTO did not correct the initial orbit. Check the period and initial state, "
+                 "then refine the trajectory step and the AUTO mesh.");
+    else
+      app_log(a, "AUTO stopped at once (MX: no convergence). It follows a "
                "steady state, so it must start from one: run the model until "
                "it settles, take its end as the initial values (ic last, or "
                "I L), and try again. If no steady state can be found at all, "
                "the model's steady states may not be isolated: some variables "
                "(a position, a running total) can rest at any value, and AUTO "
                "cannot follow such steady states.");
+  }
   app_status(a, "AUTO: %d points", a->au.count);
   return true;
 }

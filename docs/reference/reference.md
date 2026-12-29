@@ -60,6 +60,7 @@ short summary of a command instead.
 | Page | What it does |
 |---|---|
 | [auto steady](auto-steady.md) | Follow steady states as a parameter varies, and find where they fold or lose stability. |
+| [auto cycle](auto-cycle.md) | Check a simulated period and use it to start a periodic branch. |
 | [auto from](auto-from.md) | Continue from a labelled point: periodic orbits from a Hopf point, a curve of bifurcations in two parameters, the rest of a branch. |
 | [auto set](auto-set.md) | Set AUTO's numerical settings: the parameter's range, the step along a branch, how far a branch may go. |
 | [auto orbit](auto-orbit.md) | Show the periodic orbit at a labelled point as the run. |

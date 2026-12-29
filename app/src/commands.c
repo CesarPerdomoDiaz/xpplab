@@ -55,6 +55,7 @@ const CommandInfo app_command_table[] = {
     {"use", "SET", "Apply a named parameter set of the model.", NULL, NEED_MODEL},
     {"sets", NULL, "List the model's named parameter sets.", NULL, NEED_MODEL},
     {"auto steady", NULL, "Follow steady states as a parameter varies (AUTO).", NULL, NEED_MODEL},
+    {"auto cycle", "[PAR]", "Integrate one period and continue the resulting cycle in PAR.", NULL, NEED_MODEL},
     {"auto from", "LABEL ACTION [PAR2]", "Continue from a labelled point of the diagram: periodic, two, extend, switch, doubling.", NULL, NEED_BRANCH},
     {"auto set", "DS=0.01 ...", "Set AUTO steps, limits, mesh and precision. See help auto set.", NULL, NEED_MODEL},
     {"auto reset", NULL, "Clear the bifurcation diagram.", NULL, NEED_NONE},
@@ -985,7 +986,8 @@ static void cmd_auto(App *a, char *rest) {
     app_log(a, "No model loaded.");
     return;
   }
-  if (!w || !strcmp(w, "steady") || !strcmp(w, "eq")) {
+  if (!w || !strcmp(w, "steady") || !strcmp(w, "eq") || !strcmp(w, "cycle")) {
+    bool cycle = w && !strcmp(w, "cycle");
     char *par = next_word(&rest);
     if (par) {
       int i = app_find_par(a, par);
@@ -994,14 +996,15 @@ static void cmd_auto(App *a, char *rest) {
         return;
       }
       if (*skip_space(rest)) {
-        app_log(a, "error: use auto steady PARAM with one parameter");
+        app_log(a, "error: use auto %s PARAM with one parameter", cycle ? "cycle" : "steady");
         return;
       }
       if (i == a->au.second_par) a->au.second_par = a->au.main_par;
       a->au.main_par = i;
     }
     a->show_auto = true;
-    app_auto_equilibria(a);
+    if (cycle) app_auto_cycle(a);
+    else app_auto_equilibria(a);
   } else if (!strcmp(w, "from")) {
     char *lab = next_word(&rest), *act = next_word(&rest), *second = next_word(&rest);
     int point = auto_label_row(a, lab);

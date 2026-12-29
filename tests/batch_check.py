@@ -246,6 +246,26 @@ with tempfile.TemporaryDirectory() as t:
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
+    vdp = shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics/vanderpol.ode", tmp)
+    orbit = ["set x=2.00862 y=0 mu=1", "set option t0=0 trans=0 total=6.663296 dt=.01301425 nout=1",
+             "auto set ds=.02 dsmax=.02 parmin=.5 parmax=3 nmax=10 npr=3",
+             "auto set ntst=64 ncol=4 epsl=1e-9 epsu=1e-9 epss=1e-9 itnw=12 itmx=20",
+             "auto cycle mu", "export orbit.csv auto-evidence",
+             "set option t0=.5", "auto cycle mu", "set option t0=0 total=3.331648",
+             "auto cycle mu", "set x=0 y=0", "auto cycle mu",
+             "export kept.csv auto-evidence", "set x=2.00862 total=6.663296", "auto cycle",
+             "export again.csv auto-evidence"]
+    direct = run([str(vdp), "--keep-going", *[x for c in orbit for x in ("-c", c)],
+                  "--script", "cycle.py"], tmp)
+    code = (tmp / "cycle.py").read_text(encoding="utf-8")
+    check(direct.returncode != 0 and direct.stdout.count("Initial guess: 513 samples") == 2
+          and "time zero" in direct.stdout and "endpoints of" in direct.stdout
+          and "stationary" in direct.stdout and code.count("seed = m.auto.cycle_seed()") == 2
+          and code.count('m.auto.start("periodic", "mu")') == 2,
+          "check a new orbit before appending any rows and record only successful AUTO starts")
+    check((tmp / "orbit.csv").read_bytes() == (tmp / "kept.csv").read_bytes()
+          and len((tmp / "again.csv").read_text().splitlines()) == 21,
+          "recover a periodic continuation after offset, open and stationary trajectories")
     source = shutil.copy(examples / "lecar.ode", tmp / "filtered.ode")
     inspect = ["use hopf", "auto steady iapp", "auto set nmax=50 npr=10", "auto from 2 periodic",
                "auto save filtered.auto", "auto reset", "auto load filtered.auto",

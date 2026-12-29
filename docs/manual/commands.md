@@ -75,7 +75,7 @@ by area:
   [dirfield](../reference/dirfield.md), [eq](../reference/eq.md),
   [eq all](../reference/eq-all.md), [shoot](../reference/shoot.md).
 - **Bifurcations with AUTO**: [auto steady](../reference/auto-steady.md),
-  [auto from](../reference/auto-from.md), [auto set](../reference/auto-set.md),
+  [auto cycle](../reference/auto-cycle.md), [auto from](../reference/auto-from.md), [auto set](../reference/auto-set.md),
   [auto save](../reference/auto-save.md), [auto load](../reference/auto-load.md).
 - **Analysing a run**: [mean](../reference/mean.md),
   [hist](../reference/hist.md), [spectrum](../reference/spectrum.md),

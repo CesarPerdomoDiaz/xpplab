@@ -1,4 +1,4 @@
-//! Experimental process-isolated bindings to XPP Lab C engine APIs 30 through 34.
+//! Experimental process-isolated bindings to XPP Lab C engine APIs 30 through 35.
 //! Every model owns a worker. Values returned to Rust are owned snapshots.
 #![forbid(unsafe_code)]
 
@@ -246,8 +246,8 @@ impl LegacyModel {
             _scratch: scratch,
         };
         obj.request(b'O', &[&library, &model], |r| {
-            if !matches!(r.u32()?, 30..=34) {
-                return Err(Error::Invalid("expected C API 30 through 34"));
+            if !matches!(r.u32()?, 30..=35) {
+                return Err(Error::Invalid("expected C API 30 through 35"));
             }
             Ok(())
         })?;

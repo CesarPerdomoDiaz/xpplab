@@ -174,11 +174,13 @@ extern "C" {
 #define XPP_ENGINE_FUNCTIONS_34(X)                                            \
   X(int, xppe_checked_equilibrium_sweep,                                      \
     (const char *, const double *, int, const double *))
+#define XPP_ENGINE_FUNCTIONS_35(X)                                            \
+  X(const char *, xppe_auto_point_restart, (int))
 #define XPP_ENGINE_FUNCTIONS(X)                                               \
   XPP_ENGINE_FUNCTIONS_28(X) XPP_ENGINE_FUNCTIONS_29(X)                        \
   XPP_ENGINE_FUNCTIONS_30(X) XPP_ENGINE_FUNCTIONS_31(X)                        \
   XPP_ENGINE_FUNCTIONS_32(X) XPP_ENGINE_FUNCTIONS_33(X)                        \
-  XPP_ENGINE_FUNCTIONS_34(X)
+  XPP_ENGINE_FUNCTIONS_34(X) XPP_ENGINE_FUNCTIONS_35(X)
 
 typedef struct {
 #define XPP_FIELD(ret, name, params) ret(*name) params;

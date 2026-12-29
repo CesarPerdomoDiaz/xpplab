@@ -292,11 +292,65 @@ static void restore_parameters(const double *before) {
   if (changed) redo_stuff();
 }
 
+static const DIAGRAM *labelled_point(int label) {
+  for (const DIAGRAM *d = DiagFlag && label ? bifd : NULL; d; d = d->next)
+    if (d->lab == label) return d;
+  return NULL;
+}
+
+/* XPPAUT records the family of a two-parameter curve in flag2 and
+   the tens digit of itp. The units digit alone (4 for a regular label,
+   9 for an endpoint) cannot select the continuation problem. Restrict
+   shortcuts to the combinations checked against analytical curves.
+   The numbers are LPE2, LPP2, HB2 and FP2 from auto_nox.c. */
+typedef struct {
+  int flag, tens;
+  const char *name, *key;
+} restart_action;
+
+static const restart_action *curve_action(const DIAGRAM *d) {
+  static const restart_action actions[] = {
+    {1, 2, "fold-curve", ""},
+    {2, 5, "cycle-fold-curve", ""},
+    {XPPE_AUTO_HOPF_CURVE, 3, "hopf-curve", "t"},
+    {7, 0, "fixed-period", "f"}
+  };
+  if (!d || d->lab <= 0 || !d->flag2 || !d->ibr ||
+      (d->itp % 10 != 4 && d->itp % 10 != 9) ||
+      d->icp1 < 0 || d->icp1 >= NAutoPar || d->icp2 < 0 || d->icp2 >= NAutoPar ||
+      d->icp1 == d->icp2 || NAutoPar > 8 ||
+      !isfinite(d->par[d->icp1]) || !isfinite(d->par[d->icp2])) return NULL;
+  if (d->flag2 != 1 && (!isfinite(d->per) || d->per <= 0.0)) return NULL;
+  if ((d->flag2 == 7) != (d->ibr < 0)) return NULL;
+  for (size_t j = 0; j < sizeof actions / sizeof *actions; ++j)
+    if (actions[j].flag == d->flag2 && actions[j].tens == d->itp / 10)
+      return &actions[j];
+  return NULL;
+}
+
 int xppe_auto_run_form(const char *choice, const char *form) {
   int rc, before, i;
   double *saved;
-  clear_termination();
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if (choice && !strcmp(choice, "resume")) {
+    const DIAGRAM *d = grabpt.flag ? labelled_point(grabpt.lab) : NULL;
+    const restart_action *action = curve_action(d);
+    if (!action || d->ibr != grabpt.ibr || d->itp != grabpt.itp ||
+        d->ntot != grabpt.ntot || (form && *form)) {
+      xppe_set_error("select a labelled, supported two-parameter curve point to resume", NULL);
+      return XPPE_ERR_STATE;
+    }
+    if (Auto.icp1 != d->icp1 || Auto.icp2 != d->icp2) {
+      xppe_set_error("resume requires the two recorded axes in their original order", NULL);
+      return XPPE_ERR_STATE;
+    }
+    if (Auto.ips == 9 || (Auto.ips == 4 && d->flag2 == 2)) {
+      xppe_set_error("resume the curve outside a homoclinic or boundary value run", NULL);
+      return XPPE_ERR_STATE;
+    }
+    choice = action->key;
+  }
+  clear_termination();
   /* A model option or saved diagram may have bypassed xppe_auto_set. */
   for (i = 0; i < N_AUTO_OPTIONS; i++) {
     const auto_option *o = &auto_options[i];
@@ -380,6 +434,13 @@ const char *xppe_auto_point_stability(int i) {
   return point_stability(nth_point(i));
 }
 
+const char *xppe_auto_point_restart(int i) {
+  const DIAGRAM *d = nth_point(i);
+  if (!d) return NULL;
+  const restart_action *action = curve_action(d);
+  return action ? action->name : "";
+}
+
 int xppe_auto_count(void) {
   DIAGRAM *d;
   int n = 0;
@@ -456,7 +517,7 @@ int xppe_auto_point(int i, xppe_auto_point_info *info) {
   info->par1_slot = d->icp1;
   info->par2_slot = d->icp2;
   info->par1 = d->par[d->icp1];
-  info->par2 = d->icp2 < NAutoPar ? d->par[d->icp2] : 0.0;
+  info->par2 = d->icp2 >= 0 && d->icp2 < NAutoPar ? d->par[d->icp2] : 0.0;
   info->norm = d->norm;
   info->period = d->per;
   snprintf(info->type_name, sizeof info->type_name, "%s",
@@ -823,12 +884,6 @@ int xppe_auto_load(const char *path) {
     return XPPE_ERR_LOAD;
   }
   return XPPE_OK;
-}
-
-static const DIAGRAM *labelled_point(int label) {
-  for (const DIAGRAM *d = DiagFlag && label ? bifd : NULL; d; d = d->next)
-    if (d->lab == label) return d;
-  return NULL;
 }
 
 /* load_auto_orbitx() (Import orbit): the periodic orbit at a labelled point,

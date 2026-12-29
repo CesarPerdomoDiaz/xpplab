@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 34
+#define XPPE_API_VERSION 35
 
 enum {
   XPPE_OK = 0,
@@ -757,6 +757,10 @@ XPPE_API int xppe_ani_grab_end(int *index, int *runnow);
  *   periodic point:   e extend, f fixed period
  *   branch point:     s switch, e extend, n new point, t two-parameter
  *   limit point and ordinary steady states need no choice.
+ *   API 35: "resume" after selecting a supported two-parameter label and
+ *   its two recorded axes uses the matching XPPAUT continuation menu.
+ *   Choose DS with care. Its sign determines the initial orientation of
+ *   the new run, which can retrace an existing arc.
  */
 
 /* Numerical settings: NTST, NMAX, NPR, DS, DSMIN, DSMAX, PARMIN, PARMAX,
@@ -798,6 +802,12 @@ XPPE_API const char *xppe_auto_point_termination(int i);
    point. "unknown" for MX, two-parameter curves and missing spectra. This
    is a report of AUTO's flag, not a resolution test near neutrality. */
 XPPE_API const char *xppe_auto_point_stability(int i);
+/* API 35. Available two-parameter restart for a labelled output point or
+   ordinary endpoint. Static "hopf-curve", "fold-curve", "cycle-fold-curve"
+   or "fixed-period". "" when unsupported, NULL on an invalid index.
+   This checks the diagram record only. Missing restart data or a failure
+   of the corrector can still prevent the next run. */
+XPPE_API const char *xppe_auto_point_restart(int i);
 /* Select the point with this label as the start of the next run. */
 XPPE_API int xppe_auto_grab(int label);
 XPPE_API int xppe_auto_ungrab(void);

@@ -255,6 +255,11 @@ int main(int argc, char **argv) {
   if (rc != XPPE_OK) return 1;
 
   n = xppe_count(XPPE_VARIABLES);
+  CHECK(!xppe_auto_point_restart(-1) && !xppe_auto_point_restart(0),
+        "no restart before computing a diagram");
+  CHECK(xppe_auto_run("resume") == XPPE_ERR_STATE &&
+            !strcmp(xppe_auto_termination(), "not_run"),
+        "empty restart refused before running AUTO");
   printf("variables (%d):", n);
   for (i = 0; i < n; i++) printf(" %s", xppe_name(XPPE_VARIABLES, i));
   printf("\nparameters (%d):", xppe_count(XPPE_PARAMETERS));

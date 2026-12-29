@@ -1,0 +1,19 @@
+# A circular orbit with independently known transverse multipliers.
+par a=.25,rate=-.000001,bias=.000002,gain=5,mirror=1,angle=0,twist=0
+r2=x*x+y*y
+g=a-r2
+yd=x+g*y
+pulse=gain*(2*x+2*(x*x-y*y))
+phi=angle+twist*y
+cp=cos(phi)
+sp=sin(phi)
+du=(rate+(bias+pulse))*(cp*u+sp*v)
+dv=(rate-(bias+mirror*pulse))*(-sp*u+cp*v)
+x'=g*x-y
+y'=yd
+u'=cp*du-sp*dv-twist*yd*v
+v'=sp*du+cp*dv+twist*yd*u
+init x=.5,y=0,u=0,v=0
+@ meth=rungekutta,dt=.01,total=10,maxstor=10000
+@ ds=.01,dsmax=.01,nmax=4,parmin=-100,parmax=100
+done

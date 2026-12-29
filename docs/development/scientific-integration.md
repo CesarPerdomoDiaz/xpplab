@@ -221,3 +221,48 @@ A successful CI workflow can include skipped cases.
   switched. Tested the original data after refusal and after saving,
   resetting and reopening. The 54 AUTO checks and four native checks
   passed, including the 421-sample Wilson–Cowan periodic export.
+
+### 29 December 2026 · cross-client checks and recovery
+
+- The [combined run on e3d0703](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52536988494)
+  passed the native suite, 187 trajectory comparisons, ten expected empty
+  cases and all 45 desktop parity checks. The higher-order Wilson–Cowan
+  mesh test passed. The original adaptive mesh missed at least one target
+  at 15, 30 and 60 intervals. Retain those misses in the report.
+- Five Python checks failed out of 2,187. The kite's stop condition was
+  disabling checks even far from the surface. The native checker now
+  distinguishes a pure stop from a reset, and requires a neighbourhood
+  clear of the stopping surface. The ecology example has a repeated
+  positive eigenvalue. Its sign is clear but the numerical node or focus
+  distinction is unreliable. The conservative pendulum is linearly
+  neutral. Both language versions and the MATLAB guide now explain the
+  evidence. The [platform runs](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52536988450)
+  include two failing Valgrind partitions with the same tests.
+- The periodic desktop replay had tried to detect an edit of NTST to
+  the value the model already used. Exercise an actual 30 to 60 change
+  and check both edits and all 421 orbit samples. The
+  [Rust qualification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52536988602)
+  exposed a fixture without explicit time settings. Use a one-unit
+  interval with 128 RK4 steps and require all 129 rows of the known
+  parent solution.
+- Added a traversal selector and `auto view ROW [only]`. Keep row
+  selection separate from a restart label, and use the recorded axes in
+  the plot, figure and exported Python. Preserve the original CSV and
+  provide `auto-evidence` for row, traversal, stability and stop metadata.
+  Replayed both opposite arms, a mixed-axis example and the two-parameter
+  Wilson–Cowan trace with the Windows batch client.
+- In the [Linux 200% capture](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52536988450)
+  the time-series data occupied about 120 pixels vertically at 1024 × 768.
+  Fit the default layout to the available text widths, keep saved layouts
+  intact, and measure visible plot interiors directly on Windows and Linux.
+- Verified positive and negative period-doubling controls against physical
+  section returns, analytic solutions and C AUTO. The 64-interval
+  collocation waveform missed the 5e-8 node target by about a factor of
+  20 even when separation passed. A fresh multiple-shooting calculation
+  at the same parameters brought the largest error below 8.5e-9. See the
+  [independent switch study](https://github.com/CesarPerdomoDiaz/xpplab/blob/codex/xpp-scientific-integration/rust/qualification/verify-doubling.md).
+- Integrated interrupted multistart calibration, signed validation errors,
+  passive comparisons and a measured relaxation experiment. A new
+  importer driver verifies the individual held-out observations and
+  source digests as well as model counts. The acceptance run now needs
+  to repeat these checks with one build.

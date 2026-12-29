@@ -1,5 +1,6 @@
 import { problem, failure } from "./diagnostics.mjs";
 import createAuto from "./lab_auto.mjs";
+import { FLOQUET, fields, readFloquet } from "./continuation-floquet.mjs";
 import { restart, validateRequest } from "./continuation-models.mjs";
 import { isImported, importNumerics } from "./continuation-scalar.mjs";
 
@@ -13,6 +14,10 @@ self.onmessage = async ({ data }) => {
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", wasmBinary));
         const engineSha256 = Array.from(digest, n => n.toString(16).padStart(2, "0")).join("");
         const engine = await createAuto({ wasmBinary, print() {}, printErr() {} });
+        const apiVersion = engine._xppe_api_version?.();
+        if (!Number.isInteger(apiVersion) || apiVersion < 36)
+            throw problem("engine_version", "This laboratory requires continuation engine API 36 or newer. Reload the page.",
+                "Este laboratorio necesita la API 36 o posterior del motor de continuación. Vuelve a cargar la página.");
         const call = (name, type, types, args) => engine.ccall(name, type, types, args);
         const checked = (name, types, args) => {
             if (call(name, "number", types, args) !== 0) {
@@ -95,6 +100,12 @@ self.onmessage = async ({ data }) => {
                 "Faltan datos de un punto del diagrama.");
                     p[field] = read(buffer, dimension);
                 }
+                if (p.periodic) {
+                    const count = engine._xppe_auto_point_data(i, FLOQUET, buffer, fields.length);
+                    if (count !== fields.length) throw problem("floquet", "Incomplete Floquet diagnostics.",
+                        "Faltan datos del diagnóstico de Floquet.");
+                    p.floquet = readFloquet(read(buffer, count));
+                }
                 if (![p.parameter, p.period, ...p.high, ...p.low].every(Number.isFinite))
                     throw problem("coordinate", "AUTO returned a nonfinite diagram coordinate. Try a smaller continuation interval.",
                 "AUTO devolvió una coordenada no finita. Reduce el intervalo de continuación.");
@@ -139,7 +150,7 @@ self.onmessage = async ({ data }) => {
             orbits[point.label] = columns;
         }
         engine._free(buffer);
-        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256, terminations });
+        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256, apiVersion, terminations });
     } catch (error) {
         self.postMessage(failure(error));
     }

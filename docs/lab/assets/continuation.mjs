@@ -2,7 +2,8 @@ import { lessons, restart, validateRequest } from "./continuation-models.mjs";
 import { diagram, fmt, orbit, stability } from "./continuation-plot.mjs";
 import { scalarExample, budwormExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
-import { lessonGuide, description, stateText, stopText, summary } from "./continuation-text.mjs";
+import { lessonGuide, description, stateText, stopText, summary, cycleWarning } from "./continuation-text.mjs";
+import { cycleIssues, floquetColumns, floquetRow } from "./continuation-floquet.mjs";
 import { clearReport, problem, report } from "./diagnostics.mjs";
 
 const panel = document.querySelector(".continuation-lab");
@@ -278,9 +279,26 @@ function spectrum(p) {
         "The starting equilibrium uses the Newton spectrum.";
     const title = p.periodic ? (es ? "Multiplicadores de Floquet" : "Floquet multipliers") : "AUTO exp(λ)";
     const measured = [...p.real, ...p.imag].every(Number.isFinite);
-    return title + " · " + (measured ? p.real.map((re, i) => complex(re, p.imag[i]) +
+    return title + " · " + (measured ? p.real.map((re, i) => (p.periodic ? "#" + (i + 1) + " " : "") + complex(re, p.imag[i]) +
         (es ? " (módulo " : " (modulus ") + fmt(Math.hypot(re, p.imag[i])) + ")").join(", ") :
         (es ? "sin medir en esta muestra" : "unmeasured at this sample")) + ".";
+}
+function showFloquet(p) {
+    const section = get("[data-floquet]");
+    section.hidden = !p.periodic;
+    if (!p.periodic) {
+        section.open = false;
+        return;
+    }
+    get("[data-raw-sign]").textContent = (es ? "Indicador original de AUTO" : "Raw AUTO flag") +
+        " · stable = " + p.stable + ". " + (es ? "Lectura del motor" : "Native reading") +
+        " · " + stateText(p.nativeStability, es) + ".";
+    for (const cell of section.querySelectorAll("[data-evidence]")) {
+        const key = cell.dataset.evidence, value = p.floquet[key];
+        // The panel numbers the spectrum from one, like the CSV header.
+        cell.textContent = !Number.isFinite(value) ? (es ? "sin medir" : "unmeasured") :
+            key === "nearest" ? "#" + (value + 1) : String(Number(value.toPrecision(12)));
+    }
 }
 function showPoint() {
     const { points, settings, orbits } = result;
@@ -305,10 +323,13 @@ function showPoint() {
     const detail = get("[data-detail]");
     detail.toggleAttribute("data-unresolved", state === "unknown" || state === "marginal");
     detail.textContent = pointName(p) + description(p, es) + ". " + (p.type === "MX" ? "" : kind + amplitude + ". ") +
-        (es ? "Estabilidad · " : "Stability · ") + stateText(state, es) +
+        (p.periodic ? (es ? "Estabilidad comprobada · " : "Checked stability · ") :
+            (es ? "Estabilidad · " : "Stability · ")) + stateText(state, es) +
         (state === "marginal" ? (es ? " (examina las muestras cercanas)." : " (inspect neighboring samples).") : ".") +
+        (p.periodic ? cycleWarning(cycleIssues(p), es) : "") +
         (p.termination ? (es ? " Parada de la rama · " : " Branch stopped at ") + stopText(p.termination, es) + "." : "");
     get("[data-spectrum]").textContent = spectrum(p);
+    showFloquet(p);
     const action = restart(p, points, settings, result.model);
     restartButton.hidden = !action;
     if (action) restartButton.textContent = action === "hopf" ?
@@ -388,7 +409,7 @@ function download(kind) {
     if (kind === "python") { suffix = "-replay.py"; text = get("[data-python]").textContent + "\n"; mime = "text/plain"; }
     if (kind === "settings") {
         suffix = "-settings.json"; mime = "application/json";
-        text = JSON.stringify({ format: 1, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
+        text = JSON.stringify({ format: 1, apiVersion: result.apiVersion, ...settings, parameterSet: model.set ?? null, numerics, equilibrium,
             terminations: result.terminations }, null, 2) + "\n";
     }
     if (kind === "diagram") {
@@ -396,9 +417,9 @@ function download(kind) {
         text = asCsv([["branch", "point", "type", "label", settings.parameter, "period", "stability",
             ...vars.map(v => "min_" + v), ...vars.map(v => "max_" + v),
             ...vars.map((_, i) => "spectrum_real_" + (i + 1)), ...vars.map((_, i) => "spectrum_imag_" + (i + 1)),
-            "termination", "native_stability"],
+            "termination", "native_stability", "stable", ...floquetColumns],
             ...points.map(p => [p.branch, p.point, p.type, p.label, p.parameter, p.period, stability(p),
-                ...p.low, ...p.high, ...p.real, ...p.imag, p.termination, p.nativeStability])]);
+                ...p.low, ...p.high, ...p.real, ...p.imag, p.termination, p.nativeStability, p.stable, ...floquetRow(p)])]);
     }
     if (kind === "orbit") {
         const p = points[Number(sample.value)], cols = orbits[p.label];

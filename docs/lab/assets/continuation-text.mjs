@@ -68,3 +68,35 @@ export function stateText(state, es) {
     if (!es) return state;
     return { stable: "estable", unstable: "inestable", unknown: "sin determinar", marginal: "marginal" }[state];
 }
+
+const floquetWarnings = {
+    unsupported_cycle: ["This sample does not meet the conditions for an autonomous cycle.",
+        "La muestra no cumple las condiciones de un ciclo autónomo."],
+    missing_spectrum: ["The multiplier spectrum is missing or incomplete.",
+        "Falta el espectro de multiplicadores o está incompleto."],
+    phase_error: ["The phase multiplier is too far from +1.",
+        "El multiplicador de fase se aleja demasiado de +1."],
+    near_unit_circle: ["A transverse multiplier is within the warning band around the unit circle.",
+        "Hay un multiplicador transversal dentro de la banda de aviso en torno a la circunferencia unidad."],
+    sign_disagreement: ["AUTO’s sign disagrees with the measured transverse multipliers.",
+        "El signo de AUTO discrepa de los multiplicadores transversales medidos."],
+    critical_point: ["The label marks a critical cycle. Compare the samples on either side.",
+        "La etiqueta señala un ciclo crítico. Compara las muestras a ambos lados."],
+    no_excursion: ["No state has a resolved oscillation.",
+        "La resolución no permite distinguir una oscilación en ningún estado."],
+    unchecked_variation: ["An independent integration of the variational equations is missing.",
+        "Falta una integración independiente de las ecuaciones variacionales."],
+    disputed_variation: ["Independent integrations of the variational equations do not resolve stability.",
+        "Las integraciones independientes de las ecuaciones variacionales no permiten determinar la estabilidad."],
+    browser_phase_error: ["The phase error reaches the lab’s limit of 0.0001.",
+        "El error de fase alcanza el límite de 0.0001 del laboratorio."],
+    browser_near_unit_circle: ["A transverse multiplier is too close to the unit circle for this lab.",
+        "Un multiplicador transversal está demasiado cerca de la circunferencia unidad para este laboratorio."],
+    missing_evidence: ["Incomplete cycle diagnostics.", "Faltan datos del diagnóstico del ciclo."],
+    unknown_flag: ["The engine reports an additional numerical warning.",
+        "El motor indica otra advertencia numérica."],
+};
+
+export function cycleWarning(issues, es) {
+    return issues.map(key => " " + (floquetWarnings[key] ?? floquetWarnings.unknown_flag)[es ? 1 : 0]).join("");
+}

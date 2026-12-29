@@ -86,6 +86,10 @@ export async function checkWilsonContinuation({ browser, name, url, output, view
         assert.equal(analysis.source, source);
         assert.equal(analysis.parameters.drive, -.08);
         assert.equal(analysis.selected.parameter, end.drive);
+        assert.equal(analysis.selected.stable, 1);
+        assert.equal(analysis.selected.nativeStability, "stable");
+        assert.equal(analysis.selected.floquet.flags, 0);
+        assert.equal(analysis.selected.floquet.gap, end.floquet_gap);
         assert.equal(analysis.steps[1].period, hb.period);
         assert.equal(analysis.view.variable, "period");
         for (const [k, n] of Object.entries({ NTST: 60, NCOL: 7, IAD: 0, PARMAX: .084, DS: .002, DSMAX: .012,

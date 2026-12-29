@@ -2,9 +2,10 @@
 // from this browser's first, English-language continuation run.
 import assert from "node:assert/strict";
 import path from "node:path";
+import { inspectCycle } from "./check_floquet.mjs";
 
 export async function checkBilingualContinuation({
-    page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh,
+    page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar,
 }) {
     const panel = page.locator(".continuation-lab"), status = panel.getByRole("status");
     const route = new URL("../../learn/es/bifurcaciones/", url).href;
@@ -111,6 +112,7 @@ export async function checkBilingualContinuation({
         style: ".md-header, .md-tabs, .md-top { visibility: hidden !important }",
     });
 
+    await inspectCycle(panel, radialBranches[filtered.view.index], true);
     await page.addScriptTag({ content: axe });
     await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
     for (const scheme of ["default", "slate"]) {
@@ -135,6 +137,28 @@ export async function checkBilingualContinuation({
     await panel.getByRole("button", { name: "Continuar órbitas periódicas desde HB" }).press("Enter");
     await panel.locator("[data-orbit-panel]").waitFor();
     assert.deepEqual(parseCsv(await download("diagram", "es-rerun")), radialBranches);
+
+    // Reopen the ordinary but unresolved Morris–Lecar cycle. Its raw sign,
+    // the reason for withholding it and every numeric column survive translation.
+    await reopen(lecar.saved);
+    assert.equal(await sample.inputValue(), String(lecar.index));
+    await inspectCycle(panel, lecar.diagram[lecar.index], true);
+    assert.match(await detail.textContent(), /multiplicador de fase se aleja demasiado de \+1/);
+    assert.match(await panel.locator("[data-raw-sign]").textContent(), /Lectura del motor · inestable/);
+    assert.deepEqual(parseCsv(await download("diagram", "es-ambiguous")), lecar.diagram);
+    const changed = JSON.parse(lecar.saved);
+    changed.selected.floquet.flags = 0;
+    await open.setInputFiles(file(JSON.stringify(changed)));
+    await status.filter({ hasText: "difieren del análisis guardado" }).waitFor();
+    assert.equal(await download("analysis", "es-retained-cycle"), lecar.saved);
+    const first = lecar.diagram.findIndex(p => p.branch < 0);
+    await sample.selectOption(String(first));
+    await inspectCycle(panel, lecar.diagram[first], true);
+    assert.match(await detail.textContent(), /Falta el espectro de multiplicadores/);
+    await panel.getByRole("button", { name: "Muestra anterior" }).press("Enter");
+    assert.ok(await panel.locator("[data-floquet]").isHidden());
+    await panel.getByRole("button", { name: "Muestra siguiente" }).press("Enter");
+    await inspectCycle(panel, lecar.diagram[first], true);
 
     // The counterpart must reflect the current lesson even after a selection
     // change. It must not contain the editor text or any other model inputs.

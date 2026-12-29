@@ -5,6 +5,7 @@ import { analysis, readAnalysis, verifyReplay } from "../../docs/lab/assets/cont
 import { validateRequest } from "../../docs/lab/assets/continuation-models.mjs";
 import { importedModel, scalarExample } from "../../docs/lab/assets/continuation-scalar.mjs";
 import { stability } from "../../docs/lab/assets/continuation-plot.mjs";
+import { cycleIssues, floquetRow, readFloquet } from "../../docs/lab/assets/continuation-floquet.mjs";
 import { summary } from "../../docs/lab/assets/continuation-text.mjs";
 import { fileSettings, prepareFile, prepareSource, sourceFor } from "../../docs/lab/assets/models.mjs";
 
@@ -41,6 +42,39 @@ for (const change of [{ type: "MX" }, { nativeStability: "unknown" }, { nativeSt
     assert.equal(stability({ ...measured, ...change }), "unknown");
 }
 assert.equal(stability({ ...measured, real: [1.000002] }), "marginal");
+
+// The phase estimate always occupies slot zero. A transverse +1 must
+// never replace a badly resolved phase, even when AUTO's raw flag is set.
+const band = 8 * Math.sqrt(Number.EPSILON);
+const cycle = { ...measured, point: -2, branch: -1, periodic: 1, stable: 1, real: [1, .8], imag: [0, 0],
+    floquet: readFloquet([0, 0, band, 1, .2, .8, 0]) };
+assert.equal(stability(cycle), "stable");
+assert.deepEqual(floquetRow(cycle), [0, 0, band, 1, .2, .8, 0, ""]);
+assert.equal(stability({ ...cycle, point: 2, stable: 0, nativeStability: "unstable", real: [1, 1.2],
+    floquet: readFloquet([0, 0, band, 1, .2, 1.2, 1]) }), "unstable");
+const unresolved = { ...cycle, real: [1.02, 1], floquet: readFloquet([12, .02, .16, 1, 0, 1, 0]) };
+assert.equal(stability(unresolved), "unknown");
+assert.deepEqual(cycleIssues(unresolved), ["phase_error", "near_unit_circle"]);
+assert.deepEqual(floquetRow(unresolved), [12, .02, .16, 1, 0, 1, 0, "phase_error|near_unit_circle"]);
+for (const flags of [1, 2, 4, 8, 16, 32, 64, 128, 136, 256, 4096]) {
+    const flagged = { ...cycle, floquet: { ...cycle.floquet, flags } };
+    assert.equal(stability(flagged), "unknown");
+    assert.equal(floquetRow(flagged)[0], flags);
+}
+assert.deepEqual(cycleIssues({ ...cycle, floquet: { ...cycle.floquet, flags: 136 } }),
+    ["near_unit_circle", "unchecked_variation"]);
+assert.deepEqual(cycleIssues({ ...cycle, floquet: { ...cycle.floquet, flags: 768 } }),
+    ["disputed_variation", "unknown_flag"]);
+for (const change of [{ floquet: undefined }, { type: "MX" }, { type: "LP" }, { stable: 0 },
+    { nativeStability: "unknown" }, { real: [1, NaN] }, { imag: [] }])
+    assert.equal(stability({ ...cycle, ...change }), "unknown");
+for (const evidence of [{ phase_error: 1e-4 }, { gap: 1e-5 }, { nearest: 0 }, { nearest: 2 },
+    { radius: NaN }, { outside: 1 }, { flags: null }])
+    assert.equal(stability({ ...cycle, floquet: { ...cycle.floquet, ...evidence } }), "unknown");
+assert.deepEqual(floquetRow({ ...cycle, floquet: readFloquet([2, NaN, NaN, NaN, NaN, NaN, NaN]) }),
+    [2, "", "", "", "", "", "", "missing_spectrum"]);
+assert.ok(floquetRow(measured).every(value => value === ""));
+
 const result = { settings, model, source: scalarExample, engineSha256: "a".repeat(64), initial: { X: -.25 },
     equilibrium: { state: [-.3], real: [-.8], imag: [0], residual: 0 }, parameters: model.values,
     numerics: { NMAX: settings.limit }, terminations: [{ action: "s", reason: "step_limit", points: 2 }],

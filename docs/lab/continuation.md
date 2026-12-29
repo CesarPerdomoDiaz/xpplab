@@ -35,6 +35,30 @@ At a restart the spectrum can be missing. Check nearby measured samples.
 A marker such as **HB** identifies a crossing. Classifying the resulting
 orbits requires more evidence, such as the radial equation above.
 
+## When does a cycle have a clear stability result?
+
+[Open Morris–Lecar](continuation.md?lesson=lecar), continue equilibria
+and start periodic orbits from the first **HB**. Select the first **LP**
+near `iapp = 0.2484`. Open **Floquet checks** with Enter. AUTO marks a
+fold here. The checked result is **unknown** at the labelled cycle.
+Use **Previous sample** and **Next sample** to compare the two sides.
+
+Move to step 10 on the periodic branch. On the default mesh the first
+multiplier is about 1.0153. It represents a shift along the orbit, so
+it should equal +1. Its error of about 0.0153 exceeds the lab’s limit of
+0.0001. The raw flag suggests instability, but the phase check fails.
+
+The other multipliers measure transverse growth per turn. A modulus
+above one means growth. Near the unit circle, compare the smallest
+distance to the circle with the warning band. A distance at or below
+the band leaves the sign unresolved. Compare a finer mesh on the
+desktop before drawing a conclusion.
+
+The diagram CSV keeps the original `stable` bit, the engine reading
+`native_stability` and the checked `stability` result. A nonzero
+`floquet_flags` mask always withholds a verdict. Read `floquet_issues`
+for the reasons. Blank measurements differ from a measured zero.
+
 ## When do the populations oscillate?
 
 [Open the Wilson–Cowan lesson](continuation.md?lesson=wilson_cowan) and

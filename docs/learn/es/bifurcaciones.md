@@ -38,6 +38,34 @@ Al reiniciar una rama puede faltar el espectro. Examina las muestras cercanas
 con datos. Una marca como **HB** identifica un cruce. Para clasificar las
 órbitas hace falta más información, como la ecuación radial del ejemplo.
 
+## ¿Cuándo se puede determinar la estabilidad de un ciclo?
+
+[Abre Morris–Lecar](bifurcaciones.md?lesson=lecar), continúa los
+equilibrios y sigue las órbitas periódicas desde el primer **HB**.
+Elige el primer **LP**, cerca de `iapp = 0.2484`. Pulsa Intro para abrir
+**Comprobaciones de Floquet**. AUTO señala aquí un pliegue. La estabilidad
+del ciclo etiquetado queda **sin determinar**. Usa **Muestra anterior**
+y **Muestra siguiente** para comparar ambos lados.
+
+Ve al paso 10 de la rama periódica. Con la malla predeterminada el primer
+multiplicador vale aproximadamente 1.0153. Representa un desplazamiento
+a lo largo de la órbita, por lo que debería valer +1. Su error, cercano
+a 0.0153, supera el límite de 0.0001 del laboratorio. El indicador
+original sugiere inestabilidad, pero falla la comprobación de fase.
+
+Los demás multiplicadores miden el crecimiento transversal en cada
+vuelta. Un módulo mayor que uno indica crecimiento. Cerca de la
+circunferencia unidad, compara la distancia mínima a la circunferencia
+con la banda de aviso. Si la distancia es menor o igual que la banda,
+el signo queda sin determinar. Compara los resultados con una malla
+más fina en la aplicación de escritorio antes de sacar conclusiones.
+
+El CSV del diagrama conserva el indicador original `stable`, la lectura
+del motor `native_stability` y la estabilidad tras las comprobaciones
+en `stability`. Si la máscara `floquet_flags` es distinta de cero, la
+estabilidad queda sin determinar. Consulta los motivos en `floquet_issues`.
+Una medición en blanco se distingue de un cero medido.
+
 ## ¿Cuándo oscilan las poblaciones?
 
 [Abre la práctica de Wilson y Cowan](bifurcaciones.md?lesson=wilson_cowan)

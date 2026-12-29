@@ -518,21 +518,43 @@ Use the point selector or step through the visible samples with the previous
 and next buttons. Click or tap near a plotted sample to select it. All three
 methods show the same extrema and spectra without rerunning the solver.
 
-The diagram CSV keeps the signed AUTO point number, the API 32
-`native_stability` flag and each endpoint's `termination` code. A separate
-`stability` column applies the browser's spectral checks. At the starting
-equilibrium an independent Newton solve can supply the Jacobian eigenvalues
-when the coordinates agree. AUTO's remaining steady spectra store
-$\exp(\lambda)$, while periodic spectra are Floquet multipliers.
+The diagram CSV preserves the signed AUTO point number, the raw
+`stable` bit, the API 32 `native_stability` reading, each endpoint's
+`termination` code and the stored spectra in their original order.
+The `stability` column gives the checked result shown on the diagram.
 
-- An MX row or an unmeasured restart is unknown. A conflict between a
-  decisive spectrum and AUTO's flag also yields unknown.
-- For a cycle, one multiplier must be within $10^{-4}$ of 1. The test
-  removes the closest such multiplier to account for the phase shift.
-  Without a remaining transverse mode the result is unknown.
-- A measured bifurcation marker is marginal. For ordinary samples, a
-  mode within $10^{-5}$ of unit modulus is marginal when no other mode
-  is clearly unstable.
+At the starting equilibrium the independent Newton solve can supply
+Jacobian eigenvalues when the coordinates agree. AUTO's remaining
+steady spectra store $\exp(\lambda)$. A measured equilibrium crossing
+is marginal. At ordinary steady samples a modulus within $10^{-5}$
+of one is marginal if no other mode is clearly unstable. Missing
+measurements, MX and contradictory signs yield `unknown`.
+
+For cycles the worker requests `XPPE_AUTO_FLOQUET` (API 36). The first
+stored Floquet multiplier is the deflated phase estimate $\mu_0$.
+Its slot stays fixed even if another multiplier is closer to $+1$.
+The remaining modes measure transverse growth over a period.
+
+| CSV field | Interpretation on periodic rows |
+| --- | --- |
+| `floquet_phase_error` | Distance $e=\lvert\mu_0-1\rvert$ |
+| `floquet_band` | Warning band $8\max(\sqrt{\epsilon},e)$ using binary64 machine epsilon |
+| `floquet_gap` | Smallest transverse distance $\min_{j>0}\lvert\lvert\mu_j\rvert-1\rvert$ |
+| `floquet_nearest` | Zero-based index of that transverse mode. Index 1 is multiplier #2 in the panel and `spectrum_real_2` in the CSV. |
+| `floquet_radius` | Largest transverse modulus |
+| `floquet_outside` | Number of transverse moduli above one before checking the gap |
+| `floquet_flags` | Numerical mask returned by the engine. Any nonzero value withholds the sign. |
+| `floquet_issues` | Reasons separated by a vertical bar, including any stricter browser checks. |
+
+The browser withholds the sign when phase error reaches $10^{-4}$
+or when a transverse mode is within $10^{-5}$ of unit modulus and no
+other mode clearly grows. The engine can also withhold a sign because
+the gap is at most the warning band, a spectrum is incomplete, a cycle
+is unsupported or constant, or signs disagree. The periodic markers
+**LP**, **BP**, **PD** and **TR** retain their labels and get `unknown`.
+A warning does not prevent an otherwise qualified branch restart.
+Missing measurements stay blank and steady rows have no Floquet fields.
+The band is a resolution check. Assess mesh convergence separately.
 
 Inspect the raw spectra and adjacent samples when the classification is
 sensitive. A run can stop before writing a terminal point. Its overall

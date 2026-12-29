@@ -1,6 +1,7 @@
 // Exercise the published UI, exported numbers, and real AUTO worker at any site prefix.
 import assert from "node:assert/strict";
 import "./check_lab_contracts.mjs";
+import { checkFloquetRows, inspectCycle, inspectLecar } from "./check_floquet.mjs";
 import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
 import { checkWilsonContinuation } from "./check_wilson_continuation.mjs";
 import fs from "node:fs/promises";
@@ -20,8 +21,15 @@ function near(actual, expected, tolerance) {
 function parseCsv(text) {
     const [header, ...lines] = text.trim().split(/\r?\n/);
     const fields = header.split(",");
-    return lines.map(line => Object.fromEntries(line.split(",").map((v, i) =>
-        [fields[i], ["type", "stability", "termination", "native_stability"].includes(fields[i]) ? v : Number(v)])));
+    const rows = lines.map(line => {
+        const cells = line.split(",");
+        assert.equal(cells.length, fields.length);
+        return Object.fromEntries(cells.map((v, i) => [fields[i],
+            ["type", "stability", "termination", "native_stability", "floquet_issues"].includes(fields[i]) ?
+                v : v === "" ? null : Number(v)]));
+    });
+    if (fields.includes("native_stability")) checkFloquetRows(rows);
+    return rows;
 }
 for (const [name, engine, options, viewport] of [
     ["chrome", chromium, { channel: "chrome" }, { width: 1366, height: 900 }],
@@ -78,6 +86,7 @@ for (const [name, engine, options, viewport] of [
             await special.selectOption(String(index));
             assert.equal(await sample.inputValue(), String(index));
         }
+        let lecar;
         for (const id of ["saddle_node", "hopf", "lecar", "period_doubling", "torus"]) {
             await model.selectOption(id);
             await run(go);
@@ -87,6 +96,7 @@ for (const [name, engine, options, viewport] of [
             assert.match(ode, /^done\s*$/m);
             const settings = JSON.parse(await download("settings"));
             assert.equal(settings.model, id);
+            assert.ok(settings.apiVersion >= 36);
             assert.equal(settings.limit, settings.numerics.NMAX);
             assert.equal(settings.terminations.length, 1);
             assert.equal(settings.terminations[0].points, steady.length);
@@ -144,6 +154,7 @@ for (const [name, engine, options, viewport] of [
                 await select(folds[0].label, diagram);
                 const mesh = parseCsv(await download("orbit"));
                 assert.ok(Math.max(...mesh.map(p => p.V)) - Math.min(...mesh.map(p => p.V)) > 0.1);
+                lecar = await inspectLecar(panel, diagram, folds[0], download);
                 continue;
             }
             const endpoint = cycles.at(-1);
@@ -165,7 +176,10 @@ for (const [name, engine, options, viewport] of [
             assert.equal(cycles[i + 1].stability, "unstable");
             const eig = [1, 2, 3, 4].map(n => [event["spectrum_real_" + n], event["spectrum_imag_" + n]]);
             await select(event.label, diagram);
-            assert.match(await panel.locator("[data-detail]").textContent(), /marginal/);
+            assert.equal(event.stability, "unknown");
+            assert.equal(event.floquet_flags & 40, 40);
+            await inspectCycle(panel, event, false);
+            assert.match(await panel.locator("[data-detail]").textContent(), /critical cycle/);
             if (type === "TR") {
                 const pair = eig.filter(([, im]) => Math.abs(im) > 0.1);
                 assert.equal(pair.length, 2);
@@ -413,7 +427,7 @@ for (const [name, engine, options, viewport] of [
         }
         console.log(name + " reproduced both budworm folds and the original equilibrium equation.");
         await checkBilingualContinuation({
-            page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh,
+            page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar,
         });
         assert.deepEqual(errors, []);
         console.log(name + " passed six fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");

@@ -13,7 +13,8 @@ function checkpoint(p) {
     const finite = value => Number.isFinite(value) ? value : null;
     return { branch: p.branch, point: p.point, label: p.label, type: p.type, parameter: p.parameter,
         period: p.period, low: p.low, high: p.high, real: p.real.map(finite), imag: p.imag.map(finite),
-        termination: p.termination || null };
+        termination: p.termination || null,
+        ...(p.periodic ? { stable: p.stable, nativeStability: p.nativeStability, floquet: p.floquet } : {}) };
 }
 
 export function analysis(result, view) {

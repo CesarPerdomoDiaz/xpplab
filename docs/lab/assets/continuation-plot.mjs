@@ -1,3 +1,5 @@
+import { cycleIssues } from "./continuation-floquet.mjs";
+
 const ns = "http://www.w3.org/2000/svg";
 export const fmt = number => Number.isFinite(number) ? Number(number.toPrecision(6)).toString() : "unmeasured";
 
@@ -9,22 +11,16 @@ function append(svg, name, attrs, text) {
 }
 
 export function stability(p) {
+    if (p.periodic) return cycleIssues(p).length ? "unknown" : p.nativeStability;
     // Equilibrium spectra already use exp(lambda), except the independent
     // Newton eigenvalues at the starting state. Missing restart measurements
     // cannot be reconstructed from the signed AUTO point number.
     if (p.type === "MX" || (!p.newtonReal && p.nativeStability === "unknown")) return "unknown";
     if (p.newtonReal && !p.newtonReal.every(Number.isFinite)) return "unknown";
-    let moduli = p.newtonReal ? p.newtonReal.map(re => Math.exp(re)) :
+    const moduli = p.newtonReal ? p.newtonReal.map(re => Math.exp(re)) :
         p.real.map((re, i) => Math.hypot(re, p.imag[i]));
     if (!moduli.length || !moduli.every(Number.isFinite)) return "unknown";
-    if (!p.periodic && !p.newtonReal && moduli.every(m => m === 0)) return "unknown";
-    if (p.periodic) {
-        const distances = p.real.map((re, i) => Math.hypot(re - 1, p.imag[i]));
-        const phase = distances.indexOf(Math.min(...distances));
-        if (distances[phase] >= 1e-4) return "unknown";
-        moduli = moduli.filter((_, i) => i !== phase);
-        if (!moduli.length) return "unknown";
-    }
+    if (!p.newtonReal && moduli.every(m => m === 0)) return "unknown";
     if (["HB", "LP", "PD", "TR", "BP"].includes(p.type)) return "marginal";
     const state = moduli.some(m => m > 1 + 1e-5) ? "unstable" :
         moduli.some(m => Math.abs(m - 1) <= 1e-5) ? "marginal" : "stable";

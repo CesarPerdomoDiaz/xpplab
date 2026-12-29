@@ -73,6 +73,28 @@
     </div>
     <p data-detail id="auto-detail" aria-live="polite" aria-atomic="true"></p>
     <p data-spectrum></p>
+    <details data-floquet hidden>
+      <summary>{{ 'Comprobaciones de Floquet' if es else 'Floquet checks' }}</summary>
+      <p data-raw-sign></p>
+      <dl>
+        {% for field, english, spanish in [
+          ('phase_error', 'Phase error', 'Error de fase'),
+          ('band', 'Warning band', 'Banda de aviso'),
+          ('gap', 'Gap to the unit circle', 'Distancia a la circunferencia unidad'),
+          ('nearest', 'Nearest transverse multiplier', 'Multiplicador transversal más cercano'),
+          ('radius', 'Largest transverse modulus', 'Mayor módulo transversal'),
+          ('outside', 'Transverse moduli above one', 'Módulos transversales mayores que uno'),
+          ('flags', 'Engine warning mask', 'Máscara de avisos del motor')
+        ] %}
+        <div><dt>{{ spanish if es else english }}</dt><dd data-evidence="{{ field }}"></dd></div>
+        {% endfor %}
+      </dl>
+      {% if es %}
+      <p>El primer multiplicador mide el desplazamiento en fase y debería valer +1. Compara el error de fase con el límite de 0.0001 y la distancia transversal con la banda de aviso. Repite con una malla más fina antes de aceptar la estabilidad.</p>
+      {% else %}
+      <p>The first multiplier measures a phase shift and should equal +1. Compare the phase error with the limit of 0.0001 and the transverse gap with the warning band. Check a finer mesh before accepting the stability result.</p>
+      {% endif %}
+    </details>
     <button class="md-button md-button--primary" data-restart hidden></button>
     <div data-orbit-panel hidden>
       <h3>{{ 'Órbita periódica' if es else 'Periodic orbit' }}</h3>

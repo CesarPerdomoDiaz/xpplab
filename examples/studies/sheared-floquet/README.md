@@ -160,3 +160,41 @@ were unstable. Counting changes of the raw stable flag would overlook
 this crossing. The `sense=+0.03` label at the same step had a measured
 real part near $+2.98\times10^{-5}$ with `epss=1e-9`. The requested
 special-point tolerance alone cannot establish the location accuracy.
+
+### Check the changing pair independently
+
+With engine API 37 the same script also screens the saved spectra, then
+repeats the calculation after reopening each diagram. For a short example
+run the following beside `sheared.ode`.
+
+```python
+import xpplab as xs
+
+with xs.load("sheared.ode") as m:
+    m.set(sense=-.03)
+    d = m.auto.equilibria("a", ds=.013, dsmax=.013, iads=0, npr=6,
+                          nmax=17, epsl=1e-9, epsu=1e-9, epss=1e-9,
+                          itmx=20, itnw=12)
+    b, = d.hopf_brackets()
+    print(b.values, b.rates, b.label)
+    h = m.auto.refine_hopf(b)
+    print(h.value, h.frequency, h.slope, h.unstable_others)
+```
+
+On Windows the endpoints were approximately $-0.009$ and $0.004$. The
+local solves found $a=0$, angular frequency $1$, rate slope $1$ and two
+other unstable eigenvalues. The original rows had no HB in that interval.
+In `record.json`, `checked.bracket` describes the observed pair,
+`checked.estimate` gives the independent result, and `checked.reason`
+explains each withheld result. The existing `bracket` remains the
+separate test against the exact spectrum.
+
+All 45 runs retained the earlier raw spectra and labels. The check resolved
+36 crossings, including 14 of the 20 missed by AUTO. The largest absolute
+location error was $5.21\times10^{-18}$ or less. This is a linear test
+with a known zero equilibrium. Six further simple crossings had a
+companion pair only $2.5\times10^{-10}$ from the axis, inside the spectral
+warning band. The three remaining runs had a neutral companion pair.
+The estimate was withheld in all nine. See the [method and
+limitations](../../../docs/reference/auto-crossing.md) before applying
+this check to a new model.

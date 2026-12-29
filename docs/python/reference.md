@@ -157,6 +157,10 @@ require SciPy for optimization.
 
 ::: xpplab.Point
 
+::: xpplab.HopfBracket
+
+::: xpplab.HopfRefinement
+
 ::: xpplab.CycleSeed
 
 ::: xpplab.FloquetEvidence

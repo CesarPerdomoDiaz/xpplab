@@ -16,6 +16,7 @@ int xppe_require_integrator(void);
 int xppe_static_dynamics(const double *x);
 struct diagram;
 int xpps_refine_double_zero(const struct diagram *point, double *out, int n);
+int xppe_hopf_crossing(const struct diagram *point, int refine, double *out, int n);
 int xppe_integration_result(int status);
 /* AUTO must interpolate a trajectory, not a result table, Poincare data
    or the prefix of a failed integration. */

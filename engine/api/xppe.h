@@ -899,9 +899,37 @@ enum {
                              zero fields for a steady point. */
   XPPE_AUTO_VARIATIONAL = 11, /* API 36. XPPE_VAR_COUNT fields when both
                                  independent variational runs succeeded. */
-  XPPE_AUTO_PHASE_READY = 12 /* API 36. One number. Does the evidence support
+  XPPE_AUTO_PHASE_READY = 12, /* API 36. One number. Does the evidence support
                                 attempting a new uniform-time integration?
                                 This does not classify the stored point. */
+  XPPE_AUTO_HB_WINDOW = 13, /* API 37. XPPE_HW_FIELDS or zero if no
+                                candidate interval ends at this row. */
+  XPPE_AUTO_HB_CHECK = 14   /* API 37. XPPE_HC_POINT + NODE fields for a
+                                separately checked oscillatory crossing. */
+};
+
+/* Equilibrium spectra are stored as exp(lambda). PHASE therefore lies
+   in (0, pi) and may be aliased. The two rows and their parameter
+   coordinates follow continuation order, which can be decreasing.
+   Both row indices are zero-based. LABEL is zero and NATIVE is NaN
+   without a measured AUTO HB in this interval. COMPANION is NaN for
+   a planar problem. One interval may contain several changing pairs.
+   No computed annotation inserts an AUTO point or a restart label. */
+enum {
+  XPPE_HW_FIRST, XPPE_HW_LAST, XPPE_HW_P0, XPPE_HW_P1,
+  XPPE_HW_RATE0, XPPE_HW_RATE1, XPPE_HW_PHASE0, XPPE_HW_PHASE1,
+  XPPE_HW_PAIRS, XPPE_HW_LABEL, XPPE_HW_NATIVE, XPPE_HW_COMPANION,
+  XPPE_HW_FIELDS
+};
+/* Local refinement on a smooth equilibrium branch. SLOPE and COARSE
+   use two symmetric parameter spacings. SCALE is the empirical spectral
+   warning band converted to parameter units. It is not a rigorous bound.
+   A successful check alone cannot certify nonlinear Hopf criticality. */
+enum {
+  XPPE_HC_PARAMETER, XPPE_HC_FREQUENCY, XPPE_HC_RATE, XPPE_HC_BAND,
+  XPPE_HC_SLOPE, XPPE_HC_COARSE, XPPE_HC_SPACING, XPPE_HC_SCALE,
+  XPPE_HC_RESIDUAL, XPPE_HC_RCOND, XPPE_HC_COMPANION,
+  XPPE_HC_UNSTABLE_OTHERS, XPPE_HC_EVALUATIONS, XPPE_HC_POINT
 };
 
 /* Resolution screen on an autonomous cycle. Any flag withholds a verdict.

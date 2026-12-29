@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 from hashlib import sha256
 from itertools import permutations
 import json
@@ -51,6 +52,35 @@ def measure(point, sense):
     return dict(row, matched=[[float(z.real), float(z.imag)] for z in best], max_error=error)
 
 
+def check_pair(model, branch, sense):
+    """Compare the interval and local refinement with the analytic spectrum."""
+    b, = branch.hopf_brackets()
+    if not (b.values[0] < 0 < b.values[1] and b.pairs == 1
+            and max(abs(r-a) for r, a in zip(b.rates, b.values)) < 1e-9
+            and max(abs(z-1.) for z in b.phases) < 1e-9
+            and abs(b.companion_gap - abs(sense)/4.) < 1e-9):
+        raise AssertionError(f"Unmatched observed oscillatory interval: {b}")
+    before = len(branch)
+    try:
+        h = model.auto.refine_hopf(b)
+    except xs.EngineError as error:
+        # At |sense|=1e-9 the fixed pair's real part is 2.5e-10,
+        # inside the floor on spectral resolution. At zero it is neutral.
+        if abs(sense) > 1e-9 or "another mode is too close" not in str(error):
+            raise
+        return dict(bracket=asdict(b), estimate=None, reason=str(error).splitlines()[0])
+    if not (abs(sense) > 1e-9 and abs(h.value) < 1e-10 and abs(h.frequency - 1.) < 1e-10
+            and abs(h.slope - 1.) < 1e-9 and abs(h.coarse_slope - 1.) < 1e-9
+            and abs(h.rate) < h.band < h.companion_gap and h.rcond > 0
+            and h.residual <= 1e-10 and 0 < h.scale < 1e-6
+            and h.unstable_others == (2 if sense < 0 else 0)
+            and max(abs(v) for v in h.state.values()) < 1e-10):
+        raise AssertionError(f"Incorrect or unresolved linear crossing: {h}")
+    if len(model.auto.diagram) != before:
+        raise AssertionError("A local check changed the recorded branch")
+    return dict(bracket=asdict(b), estimate=asdict(h), reason=None)
+
+
 def scan(source, sense, ds):
     settings = dict(AUTO, ds=ds, dsmax=ds, nmax=int(.2/ds) + 2)
     archive = source.with_name(f"sense-{sense:g}-ds-{ds:g}.auto")
@@ -58,7 +88,12 @@ def scan(source, sense, ds):
         model.set(sense=sense)
         branch = model.auto.equilibria("a", **settings)
         rows = [measure(p, sense) for p in branch]
+        checked = check_pair(model, branch, sense)
         model.auto.save(archive)
+    with xs.load(source) as model:
+        model.auto.load(archive)
+        if check_pair(model, model.auto.diagram, sense) != checked:
+            raise AssertionError("Crossing diagnostic changed on disk")
 
     # Omit the narrow central band when finding a measured sign bracket.
     # A companion pair can be unstable on both sides, hiding the crossing in raw flags.
@@ -76,7 +111,7 @@ def scan(source, sense, ds):
     status = ("degenerate" if sense == 0. else "unbracketed" if bracket is None else
               "labelled" if labels else "missed")
     return dict(sense=sense, ds=ds, fixed_real=-sense/4., status=status, bracket=bracket,
-                hb_a=labels, settings=settings, termination=branch.termination, rows=rows,
+                hb_a=labels, checked=checked, settings=settings, termination=branch.termination, rows=rows,
                 archive=archive.name, sha256=digest(archive))
 
 
@@ -110,4 +145,7 @@ if __name__ == "__main__":
         entries = [", ".join(f"{a:+.5g}" for a in r["hb_a"]) or r["status"]
                    for r in scans if r["sense"] == sense]
         print(f"{sense:8g}", *(f"{entry:>15}" for entry in entries))
+    resolved = [s for s in scans if s["checked"]["estimate"] is not None]
+    print(f"Linear crossings resolved {len(resolved)}/{len(scans)}, "
+          f"including {sum(s['status'] == 'missed' for s in resolved)} without a native HB")
     print(output)

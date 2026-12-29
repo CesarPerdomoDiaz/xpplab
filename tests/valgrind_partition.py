@@ -22,6 +22,7 @@ EXTRA_WORK = {
     "test_basin_equilibrium_evidence.py": 60,
     "test_phase_model.py": 60,
     "test_auto_resume.py": 50,
+    "test_auto_wide_headers.py": 50,
     "test_figure.py": 45,
     "test_equilibrium_search.py": 35,
     "test_asymptotic_phase.py": 30,

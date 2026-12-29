@@ -802,10 +802,18 @@ int xppe_auto_point_data(int i, int what, double *out, int n) {
     xppe_set_error("no such diagram point", NULL);
     return XPPE_ERR_RANGE;
   }
-  if ((what == XPPE_AUTO_HOPF || what == XPPE_AUTO_DOUBLE_ZERO) &&
+  if ((what == XPPE_AUTO_HOPF || what == XPPE_AUTO_DOUBLE_ZERO || what == XPPE_AUTO_HB_CHECK) &&
       restart_available(i) != XPPE_OK) return XPPE_ERR_STATE;
   switch (what) {
   case XPPE_AUTO_HOPF: return planar_hopf_data(d, out, n);
+  case XPPE_AUTO_HB_WINDOW:
+    return xppe_hopf_crossing(d, 0, out, n);
+  case XPPE_AUTO_HB_CHECK:
+    if (legacy_diagram) {
+      xppe_set_error("a crossing check needs the original model and parameter record", NULL);
+      return XPPE_ERR_STATE;
+    }
+    return xppe_hopf_crossing(d, 1, out, n);
   case XPPE_AUTO_DOUBLE_ZERO: return xpps_refine_double_zero(d, out, n);
   case XPPE_AUTO_U0: src = d->u0; break;
   case XPPE_AUTO_UMAX: src = d->uhi; break;

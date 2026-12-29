@@ -79,7 +79,15 @@ def check_continuation(name, directory, engine_hash):
         simple = [s for s in runs if s["sense"]]
         if len(simple) != 42 or not all(r["bracket"] is not None for r in simple):
             raise ValueError("Missing spectral bracket on a simple analytic crossing")
+        resolved = [s for s in runs if s["checked"]["estimate"] is not None]
+        if (len(rows) != 1020 or len(resolved) != 36
+                or any((s["checked"]["estimate"] is not None) != (abs(s["sense"]) > 1e-9)
+                       for s in runs)):
+            raise ValueError("Missing or unwarranted crossing estimate")
         result.update(bracketed=len(simple), missed=sum(r["status"] == "missed" for r in simple),
+                      resolved=len(resolved), withheld=len(runs) - len(resolved),
+                      resolved_without_hb=sum(s["status"] == "missed" for s in resolved),
+                      max_location_error=max(abs(s["checked"]["estimate"]["value"]) for s in resolved),
                       measured=len(rows), max_mode_error=max(p["max_error"] for p in rows))
     elif name == "floquet-cancellation":
         wrong = [p for p in rows if p["description"] not in ("unknown", p["reference"])]

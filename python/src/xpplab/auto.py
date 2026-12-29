@@ -27,7 +27,7 @@ import numpy as np
 from . import _engine as E
 from .model import Values
 
-__all__ = ["Auto", "Diagram", "Point", "CycleSeed", "FloquetEvidence", "VariationalCheck", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
+__all__ = ["Auto", "Diagram", "Point", "CycleSeed", "FloquetEvidence", "VariationalCheck", "HopfBracket", "HopfRefinement", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
 
 # AUTO numerical settings (XPPAUT's AutoNum dialog), with what they mean.
 SETTINGS = {
@@ -268,6 +268,96 @@ class FloquetEvidence:
         return cls(flags, issues, *fields, variation, phase_eligible)
 
 
+@dataclass(frozen=True)
+class HopfBracket:
+    """One sign change of oscillatory growth on a steady traversal.
+
+    The zero-based indices ``first`` and ``last`` refer to the full diagram.
+    ``values``, ``rates`` and ``phases`` give endpoint pairs in traversal
+    order. AUTO stores exp(lambda), so phases can be folded. If ``pairs``
+    exceeds one, the endpoint data describe the first changing pair.
+    ``label`` and ``native_value`` identify an HB inside the interval,
+    when present. ``companion_gap`` is the smallest absolute growth rate
+    of another mode at the sampled rows, or None in two dimensions.
+
+    Examples:
+        >>> m = xs.load(xs.example("classics/wilson_cowan")).set(drive=-.08)
+        >>> d = m.auto.equilibria("drive", epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12)
+        >>> b, = d.hopf_brackets()
+        >>> b.parameter, b.values[0] < 0 < b.values[1], b.pairs
+        ('drive', True, 1)
+        >>> m.close()
+
+    See also:
+        [auto crossing](../reference/auto-crossing.md) and
+        [refine_hopf][xpplab.auto.Auto.refine_hopf].
+    """
+
+    parameter: str
+    first: int
+    last: int
+    values: tuple[float, float]
+    rates: tuple[float, float]
+    phases: tuple[float, float]
+    pairs: int
+    label: int | None
+    native_value: float | None
+    companion_gap: float | None
+
+    @classmethod
+    def _read(cls, parameter, row):
+        return cls(parameter, int(row[0]), int(row[1]),
+                   tuple(row[2:4]), tuple(row[4:6]), tuple(row[6:8]),
+                   int(row[8]), int(row[9]) or None,
+                   row[10] if math.isfinite(row[10]) else None,
+                   row[11] if math.isfinite(row[11]) else None)
+
+
+@dataclass(frozen=True)
+class HopfRefinement:
+    """A local linear crossing estimate, separate from AUTO's labels.
+
+    ``value`` is the parameter at the corrected equilibrium ``state``.
+    ``frequency`` is angular frequency. ``rate`` is the real part of that
+    pair, compared with ``band`` from the repeated spectral checks. The
+    derivative of the rate with respect to the parameter is ``slope`` at
+    ``spacing`` and ``coarse_slope`` at twice that spacing. ``scale`` converts
+    the warning band into parameter units. It is an empirical resolution
+    scale. ``residual`` is the scaled equilibrium residual and ``rcond`` the
+    estimated reciprocal condition number of the equilibrium Jacobian.
+    ``companion_gap`` and ``unstable_others`` summarize the remaining modes
+    at the estimated crossing. ``evaluations`` counts equilibrium solves.
+
+    Examples:
+        >>> m = xs.load(xs.example("classics/wilson_cowan")).set(drive=-.08)
+        >>> d = m.auto.equilibria("drive", epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12)
+        >>> h = m.auto.refine_hopf(d.hopf_brackets()[0])
+        >>> round(h.frequency, 5), round(h.slope, 5), h.unstable_others
+        (0.82916, 0.88636, 0)
+        >>> m.close()
+
+    See also:
+        [auto crossing](../reference/auto-crossing.md) and
+        [HopfBracket][xpplab.HopfBracket].
+    """
+
+    bracket: HopfBracket
+    value: float
+    frequency: float
+    rate: float
+    band: float
+    slope: float
+    coarse_slope: float
+    spacing: float
+    scale: float
+    residual: float
+    rcond: float
+    companion_gap: float | None
+    unstable_others: int
+    evaluations: int
+    state: dict[str, float]
+
+
 @dataclass
 class Point:
     """One computed point of a bifurcation diagram: a steady state or a
@@ -314,6 +404,8 @@ class Point:
         umean (Values): each variable's mean over the orbit.
         floquet (FloquetEvidence | None): API 36 cycle diagnostics. None
             on a steady state or when the engine lacks the checks.
+        hopf_bracket (HopfBracket | None): API 37 candidate if a
+            measured oscillatory crossing interval ends at this point.
         multipliers (numpy.ndarray): what XPPAUT's AUTO stores, on the unit
             circle's terms: $e^{\\lambda}$ for steady states and the
             Floquet multipliers for orbits. A point is stable when all of
@@ -366,6 +458,7 @@ class Point:
     curve_restart: str | None = None
     fixed_parameters: dict[str, float] | None = field(default=None, repr=False)
     floquet: FloquetEvidence | None = field(default=None, repr=False)
+    hopf_bracket: HopfBracket | None = field(default=None, repr=False)
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -676,6 +769,40 @@ class Diagram:
         for p in self.points:
             out.setdefault(p.branch, []).append(p)
         return {b: Diagram(ps, self.variables) for b, ps in out.items()}
+
+    def hopf_brackets(self) -> list[HopfBracket]:
+        """Find measured growth sign changes in oscillatory pairs.
+
+        API 37 screens steady traversals of up to 32 variables. It can
+        find a pair even when both endpoints are unstable. A gap in a
+        slice breaks a bracket. An empty list cannot rule out a crossing
+        between samples, a frequency collision, a map or an older engine.
+
+        Returns:
+            Candidate intervals in traversal order. The original points
+            and the special labels are unchanged.
+
+        Examples:
+            >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
+            >>> d = m.auto.equilibria("iapp", epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12)
+            >>> [b.label for b in d.hopf_brackets()]
+            [2, 3]
+            >>> m.close()
+
+        See also:
+            [auto crossing](../reference/auto-crossing.md) and
+            [refine_hopf][xpplab.auto.Auto.refine_hopf].
+        """
+        found = []
+        start = 0
+        for i, point in enumerate(self.points):
+            if i and not point._follows(self.points[i - 1]):
+                start = i
+            bracket = point.hopf_bracket
+            if (bracket is not None and bracket.last == point.index
+                    and self.points[start].index <= bracket.first):
+                found.append(bracket)
+        return found
 
     def traversals(self) -> list["Diagram"]:
         r"""Split a diagram at restarts, stops and gaps in the saved sequence.
@@ -1258,6 +1385,9 @@ class Auto:
             raise ValueError(f"{operation} requires a labelled point")
         if not isinstance(point, Point):
             return self.diagram.label(int(label))
+        return self._current_row(point)
+
+    def _current_row(self, point: Point) -> Point:
         # Compare with the recorded row. Resetting and recomputing can
         # recycle a label, even on a different equilibrium or parameter.
         index = point.index
@@ -1272,6 +1402,60 @@ class Auto:
                 if all(getattr(point, k) == getattr(current, k) for k in fields):
                     return current
         raise ValueError("the supplied point differs from the current diagram")
+
+    def refine_hopf(self, crossing: HopfBracket | Point) -> HopfRefinement:
+        """Check an isolated oscillatory crossing with fresh equilibria.
+
+        The engine follows one pair on a smooth autonomous flow. The
+        compiled equation tangent, repeated differences and centered
+        parameter slopes must agree. Raw AUTO labels remain available.
+        This checks a local linear crossing. To classify a nonlinear
+        Hopf bifurcation, also check the nonlinear coefficients.
+
+        Args:
+            crossing: A current bracket or the point at its final row.
+                No AUTO label is needed.
+
+        Returns:
+            The equilibrium, frequency, rate slope and diagnostic scales.
+            Raises EngineError when independent checks leave it unresolved.
+
+        Examples:
+            >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
+            >>> d = m.auto.equilibria("iapp", epsl=1e-9, epsu=1e-9, epss=1e-9, itmx=20, itnw=12)
+            >>> [round(m.auto.refine_hopf(b).value, 6) for b in d.hopf_brackets()]
+            [0.262453, 0.456839]
+            >>> m.close()
+
+        See also:
+            [auto crossing](../reference/auto-crossing.md) and
+            [hopf_criticality][xpplab.auto.Auto.hopf_criticality].
+        """
+        if self._eng.api_version < 37:
+            raise E.EngineError("crossing refinement requires engine API 37")
+        if isinstance(crossing, Point):
+            point = self._current_row(crossing)
+            bracket = point.hopf_bracket
+            if bracket is None or bracket != crossing.hopf_bracket:
+                raise ValueError("select the ending row of a current oscillatory crossing interval")
+        elif isinstance(crossing, HopfBracket):
+            index = crossing.last
+            if not isinstance(index, int) or not 0 <= index < 2**31:
+                raise ValueError("invalid crossing row")
+            current = self._points(index, index + 1)
+            if not current or current[0].hopf_bracket != crossing:
+                raise ValueError("the supplied bracket differs from the current diagram")
+            bracket = crossing
+        else:
+            raise TypeError("supply a HopfBracket or its ending Point")
+        names = self._model.variables
+        raw = (ctypes.c_double * (E.HC_POINT + len(names)))()
+        size = self._eng.call("xppe_auto_point_data", bracket.last, E.AUTO_HB_CHECK, raw, len(raw))
+        if (size != len(raw) or not all(math.isfinite(v) for i, v in enumerate(raw)
+                                       if i != 10 or len(names) > 2)):
+            raise E.EngineError("incomplete crossing estimate")
+        return HopfRefinement(bracket, *raw[:10], raw[10] if len(names) > 2 else None,
+                              int(raw[11]), int(raw[12]), dict(zip(names, raw[E.HC_POINT:])))
 
     def double_zero(self, point: Point | int) -> DoubleZeroEstimate:
         """Refine a possible double-zero limit of a planar AUTO Hopf curve.
@@ -1839,7 +2023,7 @@ class Auto:
         info = E.AutoPointInfo()
         names = self._model._parameter_names
         extras = [(k, name) for k, name in enumerate(names) if name not in slots]
-        buf = (ctypes.c_double * max(nvar, npar, len(names), E.FL_COUNT, E.VAR_COUNT))()
+        buf = (ctypes.c_double * max(nvar, npar, len(names), E.FL_COUNT, E.VAR_COUNT, E.HW_FIELDS))()
 
         def data(i, what, count):
             eng.call("xppe_auto_point_data", i, what, buf, count)
@@ -1859,6 +2043,13 @@ class Auto:
                 if eng.api_version >= 32:
                     reason = eng.call("xppe_auto_point_termination", i).decode("ascii") or None
                     status = eng.call("xppe_auto_point_stability", i).decode("ascii")
+                bracket = None
+                if not info.periodic and not info.two_parameter and eng.api_version >= 37:
+                    size = eng.call("xppe_auto_point_data", i, E.AUTO_HB_WINDOW, buf, E.HW_FIELDS)
+                    if size == E.HW_FIELDS:
+                        bracket = HopfBracket._read(slots[info.par1_slot], buf[:size])
+                    elif size:
+                        raise E.EngineError("incomplete oscillatory crossing interval")
                 floquet = None
                 if info.periodic and eng.api_version >= 36:
                     size = eng.call("xppe_auto_point_data", i, E.AUTO_FLOQUET, buf, E.FL_COUNT)
@@ -1893,5 +2084,6 @@ class Auto:
                     umin=Values(zip(var, data(i, E.AUTO_UMIN, nvar))),
                     umean=Values(zip(var, data(i, E.AUTO_UMEAN, nvar))),
                     multipliers=ev, termination=reason, _native_stability=status,
-                    curve_restart=restart, fixed_parameters=fixed, floquet=floquet))
+                    curve_restart=restart, fixed_parameters=fixed, floquet=floquet,
+                    hopf_bracket=bracket))
         return Diagram(pts, self._model.variables)

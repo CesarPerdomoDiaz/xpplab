@@ -69,6 +69,17 @@
       "lab": "lab/index.md?lesson=hoop",
       "category": "physics"
     },
+    "wilson-cowan": {
+      "titles": [
+        "How do excitation and inhibition shape a population rhythm?",
+        "¿Cómo influyen la excitación y la inhibición en un ritmo poblacional?"
+      ],
+      "tutorial": "learn/neuroscience.md",
+      "model": "gallery/models/wilson_cowan.ode",
+      "notebook": "gallery/notebooks/wilson_cowan.ipynb",
+      "lab": "lab/parameter-maps.md?lesson=wilson_cowan",
+      "category": "modelling"
+    },
     "budworm": {
       "titles": [
         "When does a forest outbreak become hard to reverse?",

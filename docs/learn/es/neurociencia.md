@@ -395,9 +395,12 @@ real exacta es cero. Compárala con el espectro comprobado y la banda
 de neutralidad. En este valor del parámetro, la linealización por sí
 sola no determina la estabilidad no lineal.
 
-[Descarga el modelo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
-[Descarga el modelo de escritorio con ajustes de AUTO](../../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
-[Reproduce la figura en un cuaderno](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }
+[Descarga el modelo para el navegador](../files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" }
+
+Los enlaces siguientes llevan al mapa de estímulo y sesgo, al modelo de
+escritorio con ajustes de AUTO y al cuaderno que reproduce la figura.
+
+<!-- xpplab-study -->
 
 Los dos modelos usan la misma función de respuesta. El archivo para el
 navegador la escribe dentro de cada ecuación y guarda 6401 muestras

@@ -10,7 +10,8 @@ portrait. Download the exact model and settings to reproduce a run in
 the desktop application.
 
 To follow equilibria or periodic orbits as a parameter changes, open the
-[bifurcation laboratory](continuation.md).
+[bifurcation laboratory](continuation.md). For two inputs at once,
+[compare a grid of trajectories](parameter-maps.md).
 
 <!-- simulation panel -->
 

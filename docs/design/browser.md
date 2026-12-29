@@ -48,6 +48,59 @@ each executable's elapsed time, including process startup. It does not
 measure peak memory. The full inventory does not qualify arbitrary
 models for bitwise use, and the native golden gate stays unchanged.
 
+## Replaying a two-axis parameter map
+
+The [parameter maps](../lab/parameter-maps.md) and
+[mapas de parámetros](../learn/es/mapas-de-parametros.md) share the simulator's
+model generator. Each request selects one of two bounded experiments.
+Both use XPPAUT RK4, time zero, unit output stride and independent
+initial conditions at each coordinate. A worker sets and reads back
+each coordinate before integration. There is no native library switch.
+
+| Experiment | Coordinates, first varied fastest | Measurement |
+| --- | --- | --- |
+| Harmonic oscillator | $\omega=0.5,0.75,\ldots,2$ and $X(0)=-1,-0.5,\ldots,1$ at $Y(0)=0$ | Final $X(8)$ on 513 points with step $1/64$. |
+| Wilson–Cowan | $\mathrm{drive}=(-3,\ldots,3)/32$ and $\mathrm{bias}=(-2,\ldots,2)/32$ at $(U,V)=(0.27,0.25)$ | Sampled maximum $U$ on $[64,128]$. The full run stores 4,097 points with step $1/32$. |
+
+Both time grids are binary fractions. A measured cell requires a completed
+native status, matching method and time settings, full sample count,
+exact requested, solver and stored end times, all timestamps on schedule,
+the expected initial state at storage precision and finite states. With
+a native failure the attempted cell is failed. With inconsistent evidence
+after a successful call it is unresolved. Both stop the study. A cancellation
+discards the in-flight trial. New work starts from the first unrun cell.
+The first row appears at the bottom of the map, as in the Python plot.
+The desktop viewer displays row one at the top. CSV uses one-based row and
+column indices in calculation order, including all unrun cells.
+
+The browser JSON stores the engine digest, exact model source, grid,
+solver settings, per-cell observations, diagnostics, stop reason and
+selected index. Inputs must match a reviewed preset. The page never
+executes source from the archive. Reopening runs every attempted trial
+again and compares the resulting record with the file before installing
+it. A different engine or a difference in any observation or diagnostic
+leaves the previous map available. This is a reproducibility check. It
+does not authenticate the file's author or the original interruption.
+
+For a map with a measured prefix and no failures, the downloaded Python
+script uses `run_grid` with that trial budget. It reopens its native archive
+and checks every status, time grid summary and value exactly. Keep the
+original browser JSON to preserve its stop reason. Use the resulting
+[study archive](../reference/study.md) in the desktop app and MCP.
+
+`check_parameter_maps.mjs` runs both languages in headless Chrome and
+Firefox. It cancels after ten cells and verifies a mid-row restart,
+modified files, a deliberately low native bound, keyboard navigation and
+both color schemes. `compare_grid_exports.py` executes the downloaded
+workflows, resumes the seven-cell native file and compares both cell
+models and every grid entry. For the oscillator the independent bound
+is $512(2/64)^5/120$ plus one binary32 epsilon and $64\cdot512$ binary64
+epsilons for storage and arithmetic. For Wilson–Cowan the independent
+logistic equations and DOP853 check all 35 maxima and the actual sample
+marked in each run, within one binary32 epsilon on the unit rate scale.
+Close peaks may change order after rounding. No test equates these
+sampled times with the times of continuous extrema.
+
 ## Discrete maps
 
 The lab runs the Hénon map, the logistic map and local models written with `x(t+1)=...` through

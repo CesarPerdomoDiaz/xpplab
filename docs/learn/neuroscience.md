@@ -478,9 +478,12 @@ with a zero residual. The exact real part is zero. Compare it with
 the checked spectrum and the neutral band. At this parameter, the
 linearization alone cannot determine nonlinear stability.
 
-[Download the browser model](files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" } ·
-[Download the desktop model with AUTO settings](../gallery/models/wilson_cowan.ode){ download="wilson_cowan.ode" } ·
-[Reproduce the figure in a notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" }
+[Download the browser model](files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" }
+
+Use the links below for the drive–bias map, the desktop model with AUTO
+settings and the notebook that reproduces the figure.
+
+<!-- xpplab-study -->
 
 Both models use the same response function. The browser file writes it
 inside each equation and records 6,401 samples from 0 to 200 at intervals

@@ -8,6 +8,9 @@ Elige un modelo, cambia un parámetro o el estado inicial y pulsa **Simular**.
 XPPAUT calcula la trayectoria en este dispositivo. Descarga el modelo con
 los ajustes de la simulación para repetirla en el escritorio o en Python.
 
+Para variar dos entradas a la vez,
+[compara las trayectorias de un mapa de parámetros](mapas-de-parametros.md).
+
 <!-- simulation panel -->
 
 ## Compara trayectorias

@@ -108,6 +108,7 @@ extra:
       index.md: [learn/es/index.md, Inicio]
       lab/index.md: [learn/es/laboratorio.md, Laboratorio de simulación]
       lab/continuation.md: [learn/es/bifurcaciones.md, Laboratorio de bifurcaciones]
+      lab/parameter-maps.md: [learn/es/mapas-de-parametros.md, Mapas de parámetros]
       videos.md: [learn/es/videoteca.md, Videoteca]
       learn/lorenz.md: [learn/es/lorenz.md, Atractor de Lorenz]
       learn/hoop.md: [learn/es/aro.md, Cuenta en un aro giratorio]
@@ -165,6 +166,7 @@ nav:
       - Measure numerical convergence: learn/numerical-convergence.md
       - Browser laboratory: lab/index.md
       - Bifurcation laboratory: lab/continuation.md
+      - Parameter maps: lab/parameter-maps.md
       - Neuroscience: learn/neuroscience.md
       - Ecology: learn/ecology.md
       - Epidemiology: learn/epidemics.md

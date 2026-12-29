@@ -79,8 +79,55 @@ The selection displays stiffness even though the last run varied
 damping. The two step limits describe the requested length of the
 runs. They give no evidence for a fold or a loss of stability.
 
+## Settings
+
+Choose a row to select its parameter axes. Add `only` to hide the other
+traversals on those axes. Selecting the row again without `only` restores
+them. The one- and two-parameter plots have separate selections.
+
+## Results
+
+In the spring example, rows 1–6 belong to the stiffness run and rows
+7–12 to damping. The selected point is the second point in the first
+run. The exported table still has twelve data rows.
+
+## More about
+
+A fold reverses the direction of motion along a parameter axis. Two
+points can therefore have the same parameter value and different
+states. Inspect the row and its neighbours before choosing a restart.
+
+## Tips
+
+Use `auto view` after opening a saved diagram to locate each run. Zoom
+in on one traversal for a figure. Keep the full evidence CSV alongside
+it so another reader can identify which rows are visible.
+
+## Algorithms
+
+The viewer reads points in storage order. Within a traversal the
+absolute point number increases by one at each step. The sign of a
+point number can change on crossing a stability boundary. Sorting
+by the parameter or drawing across a reset would create false lines.
+
+## When it fails
+
+Open or compute a diagram first. A row outside the listed range leaves
+the selection unchanged. An older archive may lack stopping reasons.
+An unknown stop or unresolved stability gives no evidence that the
+last sample is a bifurcation.
+
+## References
+
+The [AUTO manual](../manual/auto.md) explains the branch, point and
+label numbers used for continuation and restart.
+
 ## See also
 
 - [auto steady](auto-steady.md) starts a new branch.
 - [auto save](auto-save.md) saves the solutions needed for a restart.
 - [export](export.md) describes the two CSV formats.
+
+## Version history
+
+Added in development alongside the extended diagram CSV.

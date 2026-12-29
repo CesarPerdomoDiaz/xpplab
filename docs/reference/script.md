@@ -19,8 +19,16 @@ package. `script FILE.py` writes that record as a script. Run with Python,
 it repeats the session's computations, number for number: the same runs,
 the same equilibria, the same diagrams, and the same exported files.
 
-The script starts with a comment saying when it was saved, then loads the
-model by its full path and follows the session's actions in order.
+The script records when it was saved and follows the session's actions
+in order. Unedited files load by their full paths. When the editor saves
+over a model, the script embeds the main source of each recorded revision,
+including the one used before the first edit. `xs.Model.from_snapshot`
+loads those bytes in a private file. Replay leaves the current model file
+alone. Keep the original folder, includes, tables and any other inputs
+available. Move or update the paths when sharing a session.
+
+The script contains model source and file paths. Review it before sharing.
+Exports run again at the paths in the script and can replace earlier data.
 
 ## Examples
 

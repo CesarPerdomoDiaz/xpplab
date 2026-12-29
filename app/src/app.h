@@ -457,6 +457,8 @@ typedef struct {
   int sweep_kind;     /* and how: one value (0), a line (1), a grid (2) */
   char sweep_name[APP_NAME_LEN], sweep_name2[APP_NAME_LEN], sweep_var[APP_NAME_LEN];
   const char *load_line; /* the next model load's line, if not m = xs.load() */
+  struct EchoInput *first_input, *last_input;
+  bool incomplete; /* a line or an input could not be recorded */
 } Echo;
 
 /* The command palette (actions.c, ui_palette.c). */
@@ -884,6 +886,8 @@ bool echo_begin(App *a);
 void echo_end(App *a);
 void echo_line(App *a, const char *fmt, ...);
 void echo_model_loaded(App *a); /* m = xs.load(...) */
+void echo_saved_model(App *a);
+void echo_free_inputs(App *a);
 void echo_values(App *a);       /* write the values that changed */
 /* Once a frame: write what waits (a changed value, a live rerun) unless a
    control is still held (busy). */

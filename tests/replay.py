@@ -98,6 +98,9 @@ CASES = [
         "auto from 2 periodic", "export {out}/diagram.csv auto",
         "auto reset", "auto steady iapp", "export {out}/again.csv auto"]),
     # Counts are echoed as integers (nmax=600, not 600.0).
+    ("builder_history", "tests/models/logistic-builder.ode", [
+        "export {out}/first.csv", "builder par rate 1.25", "save", "export {out}/second.csv",
+        "builder par rate 2", "save", "export {out}/third.csv", "then:show editor"]),
     ("builder_save", "tests/models/logistic-builder.ode", [
         "set rate=1.5", "run", "export {out}/before.csv", "builder par rate 2",
         "builder check", "export {out}/unchanged.csv", "save {out}/replacement.ode",
@@ -582,6 +585,7 @@ SCRIPT_HAS = {
                    ("ax.scatter([estimate.parameters", 1), ("fig[0].line([estimate.parameters", 1)],
     "auto_traversals": [("auto_point = m.auto.diagram[74]", 1), ("evidence=True", 1),
                         ("auto_view = m.auto.diagram.traversals()[1]", 1)],
+    "builder_history": [("m = xs.Model.from_snapshot(", 3), ("sol = m.run()", 3)],
     "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),
     "palette_enter_command": ("m.initial_conditions.update(", 1),
@@ -619,6 +623,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         model_file.write_text(body[0], encoding="utf-8")
     else:
         model_file = ROOT / model if model.startswith(("tests/", "examples/", "engine/")) else EXAMPLES / model
+    if name == "builder_history":
+        model_file = Path(shutil.copy(model_file, d / "working.ode"))
     if name == "unicode_load":
         script = d / UNICODE_DIR / "séssion.py"
         shutil.copy(model_file, d / UNICODE_DIR / ("lécar" + model_file.suffix))
@@ -806,6 +812,19 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     exported = sorted(list(d.glob("*.csv")) + list(d.glob("*.mat"))
                       + list(d.glob(UNICODE_DIR + "/*.mat"))
                       + list(d.glob(UNICODE_DIR + "/*.csv")))
+    if name == "builder_history":
+        original = (ROOT / model).read_bytes()
+        if model_file.read_bytes() != original.replace(b".5,", b"2,"):
+            problems.append("the last in-place edit should be on disk")
+        # A later revision must survive replay and cannot supply its equations.
+        replacement = b"x'=-x\ndone\n"
+        model_file.write_bytes(replacement)
+        for file, rate in (("first.csv", .5), ("second.csv", 1.25), ("third.csv", 2.)):
+            path = d / file
+            rows = list(csv.DictReader(path.read_text().splitlines())) if path.exists() else []
+            expected = 3 / (1 + 2 * math.exp(-rate * 2))
+            if len(rows) != 201 or abs(float(rows[-1]["X"]) - expected) > 2e-7:
+                problems.append(f"missing or incorrect logistic revision at rate={rate}")
     if name == "builder_source":
         edited = d / "edited.ode"
         expected = model_file.read_bytes().replace(b".5,", b"1.25,").replace(b"x=1", b"x=.75")
@@ -860,6 +879,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                            errors="replace")
         if name in ("auto_traversals", "doublezero") and not (d / filename).is_file():
             problems.append("the Python replay failed to write the selected plot")
+        if name == "builder_history" and model_file.read_bytes() != replacement:
+            problems.append("replaying the earlier edits changed the current source")
         if name == "equilibrium_range" and "unresolved ('near_neutral',)" not in r.stdout:
             problems.append("the Python replay lost the unresolved row or its reason")
         if name == "equilibrium_check" and "unresolved EquilibriumEvidence(" not in r.stdout:

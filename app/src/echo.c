@@ -25,10 +25,7 @@
 #include "app.h"
 #include "export.h"
 
-#ifdef _WIN32
-#include <direct.h>
-#define getcwd _getcwd
-#else
+#ifndef _WIN32
 #include <unistd.h>
 #endif
 
@@ -107,7 +104,9 @@ const char *echo_str(const char *s, char *buf, size_t len) {
 
 void echo_abs_path(const char *path, char *out, size_t len) {
 #ifdef _WIN32
-  if (!_fullpath(out, path, len)) snprintf(out, len, "%s", path);
+  /* _fullpath encodes the current directory with the Windows ANSI code
+     page. Relative exports must remain UTF-8 in the saved Python file. */
+  if (!app_destination_utf8(path, out, len)) snprintf(out, len, "%s", path);
 #else
   char cwd[1024];
   if (path[0] == '/' || !getcwd(cwd, sizeof cwd))
@@ -126,7 +125,10 @@ static void append(Echo *e, const char *line) {
     char *t;
     while (e->len + n + 2 > cap) cap *= 2;
     t = realloc(e->text, cap);
-    if (!t) return;
+    if (!t) {
+      e->incomplete = true;
+      return;
+    }
     e->text = t;
     e->cap = cap;
   }
@@ -317,6 +319,79 @@ void echo_frame(App *a, bool busy) {
   sync_script(a);
 }
 
+/* The channel reads incremental lines from Echo.text by byte offset.
+   Keep those lines intact. At script export substitute private snapshots
+   only for loads whose source path the editor has since saved. */
+typedef struct EchoInput {
+  struct EchoInput *next;
+  size_t start, after;
+  bool embed;
+  const char *source;
+  char path[];
+} EchoInput;
+
+static void remember_input(App *a, size_t start) {
+  Echo *e = &a->echo;
+  if (!a->editor_disk || a->editor_has_nul) return;
+  size_t n = strlen(a->model_path) + 1, bytes = strlen(a->editor_disk) + 1;
+  EchoInput *input = calloc(1, sizeof *input + n + bytes);
+  if (!input) {
+    e->incomplete = true;
+    return;
+  }
+  input->start = start;
+  input->after = e->len;
+  memcpy(input->path, a->model_path, n);
+  input->source = memcpy(input->path + n, a->editor_disk, bytes);
+  if (e->last_input) e->last_input->next = input;
+  else e->first_input = input;
+  e->last_input = input;
+}
+
+void echo_saved_model(App *a) {
+  for (EchoInput *input = a->echo.first_input; input; input = input->next) {
+#if defined(_WIN32) || defined(__APPLE__)
+    if (!SDL_strcasecmp(input->path, a->model_path)) input->embed = true;
+#else
+    if (!strcmp(input->path, a->model_path)) input->embed = true;
+#endif
+  }
+}
+
+void echo_free_inputs(App *a) {
+  EchoInput *input = a->echo.first_input;
+  while (input) {
+    EchoInput *next = input->next;
+    free(input);
+    input = next;
+  }
+  a->echo.first_input = a->echo.last_input = NULL;
+}
+
+static void write_session(FILE *f, const Echo *e) {
+  static const char digits[] = "0123456789abcdef";
+  size_t cursor = 0;
+  for (const EchoInput *input = e->first_input; input; input = input->next) {
+    if (!input->embed) continue;
+    fwrite(e->text + cursor, 1, input->start - cursor, f);
+    char path[4300];
+    fputs("# An edited source revision. Keep its original companion files.\n"
+          "m = xs.Model.from_snapshot(bytes.fromhex(\n", f);
+    const unsigned char *p = (const unsigned char *)input->source;
+    do {
+      fputs("    \"", f);
+      for (int i = 0; i < 48 && *p; ++i, ++p) {
+        fputc(digits[*p >> 4], f);
+        fputc(digits[*p & 15], f);
+      }
+      fputs("\"\n", f);
+    } while (*p);
+    fprintf(f, "), %s)\n", echo_str(input->path, path, sizeof path));
+    cursor = input->after;
+  }
+  if (cursor < e->len) fwrite(e->text + cursor, 1, e->len - cursor, f);
+}
+
 void echo_model_loaded(App *a) {
   Echo *e = &a->echo;
   char path[2100];
@@ -334,8 +409,11 @@ void echo_model_loaded(App *a) {
   e->loaded = e->par && e->ic;
   if (e->load_line)
     echo_line(a, "%s", e->load_line);
-  else
+  else {
+    size_t start = e->len;
     echo_line(a, "m = xs.load(%s)", echo_str(a->model_path, path, sizeof path));
+    remember_input(a, start);
+  }
   sync_script(a);
 }
 
@@ -424,6 +502,10 @@ bool echo_save(App *a, const char *path) {
     flush(a);
     sync_script(a);
   }
+  if (e->incomplete) {
+    app_log(a, "error: not enough memory to record the entire session.");
+    return false;
+  }
   f = app_fopen_utf8(path, "wb");
   if (!f) {
     app_log(a, "error: cannot write %s", path);
@@ -436,8 +518,12 @@ bool echo_save(App *a, const char *path) {
         f);
   if (e->plt) fputs("# The figures also need matplotlib: pip install matplotlib\n", f);
   fputs("\nimport xpplab as xs\n\n", f);
-  if (e->text) fwrite(e->text, 1, e->len, f);
-  fclose(f);
+  write_session(f, e);
+  bool ok = !ferror(f);
+  if (fclose(f) != 0 || !ok) {
+    app_log(a, "error: could not finish writing %s", path);
+    return false;
+  }
   app_log(a, "Saved the session as a Python script: %s", path);
   app_status(a, "Saved the session as %s", path);
   return true;

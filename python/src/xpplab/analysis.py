@@ -1439,7 +1439,7 @@ class AnalysisMixin:
         from .animation import Animation
         p = Path(path)
         if not p.is_absolute():
-            p = self.path.parent / p
+            p = self._engine.cwd / p
         return Animation(self, p)
 
     # -- Curve fitting -------------------------------------------------------

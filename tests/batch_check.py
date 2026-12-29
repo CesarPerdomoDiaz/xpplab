@@ -80,6 +80,21 @@ with tempfile.TemporaryDirectory() as t:
           "draft_info = b.check(" in (sub / "checked.py").read_text(encoding="utf-8") and
           not list(sub.glob("xpplab_draft_*.ode")),
           "Save As adopts the checked draft, working folder and script exactly once")
+    historic = tmp / "historia á"
+    historic.mkdir()
+    model = Path(shutil.copy(editor, historic / "working.ode"))
+    revisions = ["export first.csv", "builder par rate 1.25", "save", "export second.csv",
+                 "builder par rate 2", "save", "export third.csv"]
+    history = run([model.name, *[x for c in revisions for x in ("-c", c)],
+                   "--script", "history.py"], historic)
+    replay = (historic / "history.py").read_text(encoding="utf-8")
+    compile(replay, "history.py", "exec")
+    check(history.returncode == 0 and replay.count("m = xs.Model.from_snapshot(") == 3
+          and "m = xs.load(" not in replay and replay.count("historia á") == 6
+          and model.read_bytes() == original.replace(b".5,", b"2,")
+          and len({(historic / name).read_bytes() for name in
+                   ("first.csv", "second.csv", "third.csv")}) == 3,
+          "each in-place save keeps the earlier source and UTF-8 paths in the script")
     editor.chmod(0o600)
     applied = run([editor.name, "-c", "builder par rate 1.25", "-c", "save", "-c", "get rate"], tmp)
     check(applied.returncode == 0 and "rate = 1.25" in applied.stdout and

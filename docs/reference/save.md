@@ -20,7 +20,10 @@ Both commands check the draft with XPPAUT before replacing anything.
 `save` updates the current file. Installed examples go to a new copy
 in Documents/XPP Lab. `save FILE.ode` uses that file's directory to
 resolve tables and includes. A successful save starts a fresh model
-using the new equations, parameters and options.
+using the new equations, parameters and options. A [session script](script.md)
+can reproduce results from both sides of an in-place edit. It includes
+the model source for each saved revision. Keep external includes and
+tables available in their original folder.
 
 ## Examples
 

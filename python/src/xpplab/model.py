@@ -141,6 +141,8 @@ class Model(AnalysisMixin):
     Args:
         path: the .ode file. Files it includes, tables and data files are
             looked up in its folder.
+        working_directory: directory for relative paths in the model.
+            By default use the directory containing the source file.
         options: XPPAUT command-line options, such as ``["-silent"]``.
         engine_library: the engine's shared library; by default the one
             in the package, or ``$XPPLAB_ENGINE``.
@@ -187,19 +189,29 @@ class Model(AnalysisMixin):
     backend = "c"
 
     def __init__(self, path: str | os.PathLike, *, options: list[str] = (),
-                 engine_library: str | None = None):
+                 engine_library: str | None = None,
+                 working_directory: str | os.PathLike | None = None):
         self.path = Path(path).resolve()
         self._options = list(options)
         self._engine_library = engine_library
         if not self.path.exists():
             raise FileNotFoundError(self.path)
+        directory = (self.path.parent if working_directory is None
+                     else Path(working_directory).resolve())
+        if not directory.is_dir():
+            raise FileNotFoundError(directory)
+        # XPPAUT reads an explicit input filename while resolving tables
+        # and includes relative to its working directory.
+        filename = os.fsencode(self.path.name if directory == self.path.parent else self.path)
+        if len(filename) >= 255:
+            raise ValueError("the input file name is too long for XPPAUT")
         self._engine = E.Engine(engine_library)
-        self._engine.cwd = self.path.parent
+        self._engine.cwd = directory
         opts = [os.fsencode(o) if i and self._options[i - 1] == "-setfile" else _b(o)
                 for i, o in enumerate(self._options)]
         argv = (ctypes.c_char_p * max(1, len(opts)))(*opts)
         try:
-            self._engine.call("xppe_load", os.fsencode(self.path.name), len(opts), argv)
+            self._engine.call("xppe_load", filename, len(opts), argv)
         except E.EngineError:
             self._engine.close()
             raise
@@ -258,6 +270,51 @@ class Model(AnalysisMixin):
         if backend != "c":
             raise ValueError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
         return cls._from_source_bytes(text.encode("utf-8"), name, **kw)
+
+    @classmethod
+    def from_snapshot(cls, source: bytes, path: str | os.PathLike, **kw) -> "Model":
+        r"""Replay saved model bytes with relative paths based at the original file.
+
+        Load the captured equations from a private file, even if an edit has
+        since replaced the original. The desktop session script uses this
+        for each revision of an edited model. Keep the original folder,
+        tables and include files available. Only the main source is embedded.
+
+        Args:
+            source: original file bytes.
+            path: original model path. The file itself may be absent.
+            **kw: additional options for [`Model`][xpplab.Model].
+
+        Returns:
+            A loaded C model whose `path` points to the private copy.
+            Closing the model removes that copy.
+
+        Raises:
+            FileNotFoundError: the original directory is missing.
+            ValueError: the source is empty, contains a NUL or has no filename.
+            EngineError: XPPAUT failed to load the model or an include.
+
+        Examples:
+            >>> draft = b"x'=-x\ninit x=1\n@ total=1,dt=.01\ndone\n"
+            >>> with xs.Model.from_snapshot(draft, "trial.ode") as m:
+            ...     print(f"{m.run()['X'][-1]:.5f}")
+            0.36788
+
+        See also:
+            [save](../reference/save.md) and [script](../reference/script.md).
+        """
+        if not isinstance(source, bytes):
+            raise TypeError("model snapshot requires bytes")
+        target = Path(path).absolute()
+        if not source or b"\0" in source or not target.name or target.is_dir():
+            raise ValueError("model snapshot requires a filename and nonempty source without NUL")
+        model = cls._from_source_bytes(source, target.name,
+                                       working_directory=target.parent, **kw)
+        for line in model.load_log.splitlines():
+            if "Cant open include file <" in line:
+                model.close()
+                raise E.EngineError(line.strip(), log=model.load_log)
+        return model
 
     @classmethod
     def _from_source_bytes(cls, source: bytes, name: str, **kw) -> "Model":

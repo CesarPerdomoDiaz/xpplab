@@ -283,6 +283,7 @@ void app_shutdown(App *a) {
   free(a->editor);
   free(a->editor_disk);
   free(a->log);
+  echo_free_inputs(a);
   free(a->echo.text);
   free(a->echo.par);
   free(a->echo.ic);
@@ -720,12 +721,16 @@ static bool open_source(App *a, const char *path) {
   /* Keep the absolute path: the working directory follows the model. */
   {
 #ifdef _WIN32
-    char *full = _fullpath(NULL, path, 0);
+    if (!app_destination_utf8(path, a->model_path, sizeof a->model_path)) {
+      app_log(a, "error: cannot resolve the full model path for %s", path);
+      free(text);
+      return false;
+    }
 #else
     char *full = realpath(path, NULL);
-#endif
     snprintf(a->model_path, sizeof a->model_path, "%s", full ? full : path);
     free(full);
+#endif
   }
   snprintf(a->model_name, sizeof a->model_name, "%s", base_of(path));
   set_editor_text(a, text);
@@ -792,11 +797,12 @@ bool app_is_example(const App *a, const char *path) {
   size_t n;
   bool in;
 #ifdef _WIN32
-  char *dir = _fullpath(NULL, a->examples_dir, 0);
+  char dir[2048];
+  if (!app_destination_utf8(a->examples_dir, dir, sizeof dir)) return false;
 #else
   char *dir = realpath(a->examples_dir, NULL);
-#endif
   if (!dir) return false;
+#endif
   n = strlen(dir);
 #if defined(_WIN32) || defined(__APPLE__) /* case-insensitive file systems */
   in = SDL_strncasecmp(path, dir, n) == 0;
@@ -804,7 +810,9 @@ bool app_is_example(const App *a, const char *path) {
   in = strncmp(path, dir, n) == 0;
 #endif
   in = in && (path[n] == '/' || path[n] == '\\');
+#ifndef _WIN32
   free(dir);
+#endif
   return in;
 }
 
@@ -1029,6 +1037,7 @@ static bool edit_model(App *a, const char *path, bool save, bool report) {
   app_add_recent(a, file);
   app_log(a, "Saved %s", file);
   populate_model(a);
+  echo_saved_model(a);
   app_log(a, "Reloaded %s.", a->model_name);
   app_status(a, "Reloaded %s", a->model_name);
   if (app_run(a) && outer) echo_line(a, "sol = m.run()");

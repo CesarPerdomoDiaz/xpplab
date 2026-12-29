@@ -31,6 +31,36 @@ async function checkContentLinks(page) {
     assert.deepEqual(broken, []);
 }
 
+async function checkStudies(page, es) {
+    const studies = page.locator(".xl-studies");
+    const cards = studies.locator("section[id^='study-']");
+    assert.ok(await cards.count() > 0);
+    for (const card of await cards.all()) {
+        const title = await card.getByRole("heading", { level: 3 }).innerText();
+        const links = card.getByRole("link");
+        assert.equal(await links.count(), 4);
+        for (const link of await links.all()) {
+            const name = await link.innerText() + " · " + title;
+            assert.equal(await studies.getByRole("link", { name, exact: true }).count(), 1, name);
+            const url = new URL(await link.getAttribute("href"), page.url());
+            assert.equal(url.origin, new URL(page.url()).origin);
+            const result = await page.request.get(url.href);
+            assert.ok(result.ok(), url.href);
+            const filename = await link.getAttribute("download");
+            if (filename) {
+                assert.equal(filename, url.pathname.split("/").at(-1));
+                if (filename.endsWith(".ode")) assert.match(await result.text(), /\bdone\b/i);
+                else {
+                    assert.match(filename, /\.ipynb$/);
+                    assert.ok((await result.json()).cells.some(c => c.cell_type === "code"));
+                }
+            } else {
+                assert.equal((await result.text()).match(/<html\b[^>]*\blang="([^"]+)"/i)?.[1], es ? "es" : "en");
+            }
+        }
+    }
+}
+
 async function checkIndex(page, home) {
     const index = page.getByRole("navigation", { name: "All documentation pages" });
     await index.waitFor();
@@ -212,6 +242,7 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
                     channel + "?sub_confirmation=1");
                 assert.equal(await page.locator("iframe[src*='youtube']").count(), 0);
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                if (device === "desktop") await checkStudies(page, es);
                 const guide = page.locator(".xl-studies a[href$='/lorenz/']");
                 await follow(guide);
                 await page.waitForURL(new URL(es ? "learn/es/lorenz/" : "learn/lorenz/", home).href);

@@ -30,9 +30,11 @@ def validate(data, translations, paths):
         require(labels(study["titles"]) and study["category"] in topics, f"invalid study {key}")
         guide = study["tutorial"]
         require(guide in translations, f"pair the guide for {key} in mkdocs.yml")
+        lab = study["lab"].partition("?")[0]
+        require(lab in translations, f"pair the lab for {key} in mkdocs.yml")
         for path, suffix in [(guide, ".md"), (translations[guide][0], ".md"),
                              (study["model"], ".ode"), (study["notebook"], ".ipynb"),
-                             (study["lab"].partition("?")[0], ".md")]:
+                             (lab, ".md"), (translations[lab][0], ".md")]:
             require(path in paths and path.endswith(suffix), f"missing or invalid resource {path}")
         require(re.fullmatch(r"[^?#]+\.md(?:\?lesson=[a-z0-9_-]+)?", study["lab"]),
                 f"invalid lab link for {key}")
@@ -75,20 +77,27 @@ def render(data, translations, source, href):
         key = item["tutorial"]
         return translations[key][0] if es else key
 
-    def link(path, label, *, anchor="", download=False):
+    def link(path, label, *, anchor="", download=False, context=""):
         extra = f' download="{escape(Path(path).name)}"' if download else ""
+        if context:
+            # Preserve the visible label first for voice control. Include
+            # the experiment when screen readers list links out of context.
+            extra += f' aria-label="{escape(label)} · {escape(context)}"'
         return f'<a href="{escape(href(path) + anchor)}"{extra}>{escape(label)}</a>'
 
     def resources(key):
         item = studies[key]
-        links = [link(guide(item), "Guía" if es else "Guide")] if source != guide(item) else []
+        title = item["titles"][es]
+        links = []
+        if source != guide(item):
+            links.append(link(guide(item), "Guía" if es else "Guide", context=title))
         lab, sep, query = item["lab"].partition("?")
-        if es and lab in translations:
+        if es:
             lab = translations[lab][0]
-        links.extend([link(lab + sep + query, "Laboratorio" if es else "Open lab"),
-                      link(item["model"], "Modelo .ode" if es else "Model .ode", download=True),
-                      link(item["notebook"], "Cuaderno" if es else "Notebook", download=True)])
-        return (f'<div class="xl-study-links" role="group" aria-label="{escape(item["titles"][es])}">'
+        links.extend([link(lab + sep + query, "Laboratorio" if es else "Open lab", context=title),
+                      link(item["model"], "Modelo .ode" if es else "Model .ode", download=True, context=title),
+                      link(item["notebook"], "Cuaderno" if es else "Notebook", download=True, context=title)])
+        return (f'<div class="xl-study-links" role="group" aria-label="{escape(title)}">'
                 + "".join(links) + "</div>")
 
     def card(video):
@@ -100,7 +109,7 @@ def render(data, translations, source, href):
                           for key in video["studies"])
         return (f'<section class="xl-video" id="video-{identifier}" data-youtube="{identifier}"><h3>{title}</h3>'
                 f'<p>{escape(video["description"])}</p>'
-                f'<a href="https://www.youtube.com/watch?v={identifier}">{label}</a> '
+                f'<a href="https://www.youtube.com/watch?v={identifier}" aria-label="{label} · {title}">{label}</a> '
                 f'<button type="button" hidden aria-label="{action} · {title}">{action}</button>'
                 f'{related}</section>')
 
@@ -191,6 +200,10 @@ def on_page_content(html, page, config, files):
 
     fragment = render(config.extra["outreach"], config.extra["spanish"]["pages"],
                       page.file.src_uri, href)
+    # MkDocs collected Markdown anchors before this hook ran. Register
+    # only IDs actually emitted by the generated study and recording cards.
+    if page.file.src_uri in LIBRARY and page.present_anchor_ids is not None:
+        page.present_anchor_ids.update(re.findall(r' id="([^"]+)"', fragment))
     for marker in ("<!-- xpplab-videos -->", "<!-- xpplab-study -->"):
         if marker in html:
             return html.replace(marker, fragment)

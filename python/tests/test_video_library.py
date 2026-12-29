@@ -31,7 +31,8 @@ def fixture_video(language="en"):
 def routes(data):
     return {path for s in data["studies"].values()
             for path in (s["tutorial"], PAIRS[s["tutorial"]][0], s["model"],
-                         s["notebook"], s["lab"].partition("?")[0])}
+                         s["notebook"], s["lab"].partition("?")[0],
+                         PAIRS[s["lab"].partition("?")[0]][0])}
 
 
 @pytest.mark.parametrize("es", [False, True])
@@ -47,6 +48,11 @@ def test_video_resources_work_before_publication(data, es):
     lab = "learn/es/laboratorio.md" if es else "lab/index.md"
     assert lab + "?lesson=lorenz" in page
     assert lab + "?lesson=budworm" in page
+    labels = (["Guía", "Laboratorio", "Modelo .ode", "Cuaderno"] if es else
+              ["Guide", "Open lab", "Model .ode", "Notebook"])
+    for study in data["studies"].values():
+        for label in labels:
+            assert page.count(f'aria-label="{label} · {study["titles"][es]}"') == 1
     assert data["channel"] in render(library.HOME[es])
     assert library.LIBRARY[es] in render(PAIRS["learn/lorenz.md"][0] if es else "learn/lorenz.md")
 
@@ -71,6 +77,13 @@ def test_reject_broken_entries(data, invalid):
     data["videos"][1].update(invalid or {"id": data["videos"][0]["id"]})
     with pytest.raises(ValueError):
         library.validate(data, PAIRS, routes(data))
+
+
+def test_reject_untranslated_or_missing_lab(data):
+    with pytest.raises(ValueError, match="pair the lab"):
+        library.validate(data, {k: v for k, v in PAIRS.items() if k != "lab/index.md"}, routes(data))
+    with pytest.raises(ValueError, match="learn/es/laboratorio.md"):
+        library.validate(data, PAIRS, routes(data) - {"learn/es/laboratorio.md"})
 
 
 def test_reject_broken_download(data):

@@ -327,6 +327,8 @@ class HopfRefinement:
     estimated reciprocal condition number of the equilibrium Jacobian.
     ``companion_gap`` and ``unstable_others`` summarize the remaining modes
     at the estimated crossing. ``evaluations`` counts equilibrium solves.
+    ``local_slope`` uses the mixed equation derivatives along the branch.
+    ``scales`` counts resolved centered spacings, ending at ``spacing``.
 
     Examples:
         >>> m = xs.load(xs.example("classics/wilson_cowan")).set(drive=-.08)
@@ -355,6 +357,8 @@ class HopfRefinement:
     companion_gap: float | None
     unstable_others: int
     evaluations: int
+    local_slope: float
+    scales: int
     state: dict[str, float]
 
 
@@ -1455,7 +1459,8 @@ class Auto:
                                        if i != 10 or len(names) > 2)):
             raise E.EngineError("incomplete crossing estimate")
         return HopfRefinement(bracket, *raw[:10], raw[10] if len(names) > 2 else None,
-                              int(raw[11]), int(raw[12]), dict(zip(names, raw[E.HC_POINT:])))
+                              int(raw[11]), int(raw[12]), raw[13], int(raw[14]),
+                              dict(zip(names, raw[E.HC_POINT:])))
 
     def double_zero(self, point: Point | int) -> DoubleZeroEstimate:
         """Refine a possible double-zero limit of a planar AUTO Hopf curve.

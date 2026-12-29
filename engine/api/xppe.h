@@ -922,14 +922,18 @@ enum {
   XPPE_HW_FIELDS
 };
 /* Local refinement on a smooth equilibrium branch. SLOPE and COARSE
-   use two symmetric parameter spacings. SCALE is the empirical spectral
+   use the two smallest resolved symmetric spacings out of SCALES.
+   LOCAL differentiates the compiled equations along the equilibrium.
+   SCALE is the empirical spectral
    warning band converted to parameter units. It is not a rigorous bound.
    A successful check alone cannot certify nonlinear Hopf criticality. */
 enum {
   XPPE_HC_PARAMETER, XPPE_HC_FREQUENCY, XPPE_HC_RATE, XPPE_HC_BAND,
   XPPE_HC_SLOPE, XPPE_HC_COARSE, XPPE_HC_SPACING, XPPE_HC_SCALE,
   XPPE_HC_RESIDUAL, XPPE_HC_RCOND, XPPE_HC_COMPANION,
-  XPPE_HC_UNSTABLE_OTHERS, XPPE_HC_EVALUATIONS, XPPE_HC_POINT
+  XPPE_HC_UNSTABLE_OTHERS, XPPE_HC_EVALUATIONS, XPPE_HC_LOCAL,
+  XPPE_HC_SCALES, XPPE_HC_POINT,
+  XPPE_HC_MAX_STATES = 32
 };
 
 /* Resolution screen on an autonomous cycle. Any flag withholds a verdict.

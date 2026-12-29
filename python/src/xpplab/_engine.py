@@ -60,7 +60,7 @@ AUTO_PHASE_READY = 12
 AUTO_HB_WINDOW = 13
 AUTO_HB_CHECK = 14
 HW_FIELDS = 12
-HC_POINT = 13
+HC_POINT = 15
 AUTO_HOPF_CURVE = 3  # xppe_auto_point_info.two_parameter for a Hopf curve
 
 _ERROR_NAMES = {

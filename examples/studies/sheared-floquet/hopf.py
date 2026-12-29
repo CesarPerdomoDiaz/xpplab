@@ -71,6 +71,8 @@ def check_pair(model, branch, sense):
         return dict(bracket=asdict(b), estimate=None, reason=str(error).splitlines()[0])
     if not (abs(sense) > 1e-9 and abs(h.value) < 1e-10 and abs(h.frequency - 1.) < 1e-10
             and abs(h.slope - 1.) < 1e-9 and abs(h.coarse_slope - 1.) < 1e-9
+            and abs(h.local_slope - 1.) < 1e-9 and h.scales >= 2
+            and 0 < h.spacing <= 4*h.scale
             and abs(h.rate) < h.band < h.companion_gap and h.rcond > 0
             and h.residual <= 1e-10 and 0 < h.scale < 1e-6
             and h.unstable_others == (2 if sense < 0 else 0)

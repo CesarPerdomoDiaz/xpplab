@@ -20,12 +20,13 @@
 extern int NODE, FIX_VAR, NAutoPar, Auto_index_to_array[8];
 extern double constants[], variables[];
 
-#define LIMIT XPPE_EQ_CHECK_MAX
+#define LIMIT XPPE_HC_MAX_STATES
+_Static_assert(LIMIT <= XPPE_EQ_CHECK_MAX, "all crossing states must fit the equilibrium check");
 #define WINDOW 4
 #define RATE_FLOOR (8. * sqrt(DBL_EPSILON))
 
 typedef struct {
-  double rate, phase, companion;
+  double rate, phase, companion, spacing;
 } Mode;
 
 typedef struct {
@@ -68,7 +69,7 @@ static int mode_at(const DIAGRAM *p, int k, Mode *m) {
   if (!(im > RATE_FLOOR * modulus)) return 0;
   m->rate = log(modulus);
   m->phase = angle(p, k);
-  m->companion = INFINITY;
+  m->companion = m->spacing = INFINITY;
   int conjugate = 0;
   for (int j = 0; j < NODE; ++j) {
     if (j == k) continue;
@@ -76,6 +77,8 @@ static int mode_at(const DIAGRAM *p, int k, Mode *m) {
       conjugate = 1;
       continue;
     }
+    if (p->evi[j] > 0.)
+      m->spacing = fmin(m->spacing, fabs(angle(p, j)-m->phase));
     m->companion = fmin(m->companion, fabs(log(hypot(p->evr[j], p->evi[j]))));
   }
   return conjugate;
@@ -236,7 +239,12 @@ static int sample(Check *check, double parameter, Sample *s) {
       k = i;
     } else second = fmin(second, distance);
   }
-  if (k < 0 || first > .5 * phase || first + 2.*s->band >= second ||
+  /* A second frequency can move into the original pair's place
+     between the measured endpoints. Stay within half the separation
+     from its nearest endpoint competitor and require a unique match. */
+  double separation = fmin(c->first.spacing, c->last.spacing);
+  if (k < 0 || first > .5 * phase || 2.*(first + s->band) >= separation ||
+      2.*(first + s->band) >= second ||
       im[k] <= s->band || im[k] + s->band >= acos(-1.))
     return fail(check, "frequency is folded, nearly real or ambiguous");
   s->rate = re[k];
@@ -265,6 +273,102 @@ static int endpoint(const Mode *mode, const Sample *s) {
          hypot(s->rate - mode->rate, s->omega - mode->phase) <= 8. * s->band;
 }
 
+/* Evaluate a simple eigenvalue of the tangent pencil J+t*J'. Unlike
+   stepping the continuation parameter, this cannot step over a narrow
+   parameter dependence in the model. Check identity at both offsets. */
+static int pencil_rate(Check *check, const Sample *s, const double *a, const double *da,
+                       double t, double *rate) {
+  double test[LIMIT*LIMIT], re[LIMIT], im[LIMIT];
+  for (int i = 0; i < NODE*NODE; ++i) {
+    test[i] = a[i] + t*da[i];
+    if (!isfinite(test[i])) return 0;
+  }
+  if (!ok(check, xppe_eigenvalues(NODE, test, re, im))) return 0;
+  double best = INFINITY, next = INFINITY;
+  int k = -1;
+  for (int i = 0; i < NODE; ++i) {
+    double distance = hypot(re[i]-s->rate, im[i]-s->omega);
+    if (distance < best) {
+      next = best;
+      best = distance;
+      k = i;
+    } else next = fmin(next, distance);
+  }
+  if (k < 0 || best > .05*s->omega || best + 2.*s->band >= next || 4.*best >= next)
+    return 0;
+  *rate = re[k];
+  return 1;
+}
+
+static int local_slope(Check *check, const Sample *s, double *result) {
+  double a[LIMIT*LIMIT], da[LIMIT*LIMIT], f[LIMIT], noise[LIMIT] = {0};
+  int parameter = Auto_index_to_array[check->crossing->left->icp1];
+  constants[parameter] = s->parameter;
+  if (!ok(check, xppe_rhs(0., s->x, f)) ||
+      xppe_tangent_at(check->scratch, NODE, s->x, f, a, noise) != XPPE_OK ||
+      xppe_branch_tangent(check->scratch, NODE, parameter, s->x, f, a, da) != XPPE_OK)
+    return 0;
+  if (NODE == 2) {
+    /* The only pair is conjugate, so its growth rate is trace(J)/2. */
+    *result = .5*da[0] + .5*da[3];
+    return isfinite(*result) && fabs(*result) > sqrt(DBL_EPSILON)*fmax(fabs(da[0]), fabs(da[3]));
+  }
+  double norm = 0., change = 0.;
+  for (int i = 0; i < NODE; ++i) {
+    double r = 0., dr = 0.;
+    for (int j = 0; j < NODE; ++j) {
+      double ratio = fmax(1., fabs(s->x[j])) / fmax(1., fabs(s->x[i]));
+      r += fabs(a[i*NODE+j])*ratio;
+      dr += fabs(da[i*NODE+j])*ratio;
+    }
+    norm = fmax(norm, r);
+    change = fmax(change, dr);
+  }
+  if (!(norm > 0) || !(change > 0) || !isfinite(norm) || !isfinite(change)) return 0;
+  double h = cbrt(DBL_EPSILON) * norm / change, coarse = 0.;
+  for (int i = 0; i < 2; ++i, h *= .5) {
+    double plus, minus;
+    if (!(h > 0.) || !isfinite(h) || !pencil_rate(check, s, a, da, h, &plus) ||
+        !pencil_rate(check, s, a, da, -h, &minus) ||
+        fabs(plus-minus) <= 256.*DBL_EPSILON*norm) return 0;
+    *result = (plus-minus)/(2.*h);
+    if (!isfinite(*result) || !*result) return 0;
+    if (i && fabs(*result-coarse) > .001*fabs(*result)) return 0;
+    coarse = *result;
+  }
+  return 1;
+}
+
+/* Re-solve across the measured interval before trusting a local root.
+   A narrow excursion can hide additional crossings or make independent
+   Newton corrections land on another equilibrium. Sampling is a veto,
+   not a proof of global branch identity between observations. */
+static int track_interval(Check *check, const Sample *l, const Sample *r) {
+  Sample previous = *l;
+  int passed = 0;
+  for (int i = 1; i <= 32; ++i) {
+    double t = i / 32.;
+    Sample current;
+    if (i == 32) current = *r;
+    else if (!sample(check, (1.-t)*l->parameter + t*r->parameter, &current)) return 0;
+    if (current.outside != l->outside)
+      return fail(check, "another mode changes stability in the measured interval");
+    if (fabs(current.rate) > current.band) {
+      if ((current.rate > 0.) == (r->rate > 0.)) passed = 1;
+      else if (passed)
+        return fail(check, "additional crossings in this interval, reduce the continuation step");
+    }
+    for (int j = 0; j < NODE; ++j) {
+      double magnitude = fmax(1., fmax(fabs(l->x[j]), fabs(r->x[j])));
+      double allowance = 1e-5*magnitude + .25*fabs(r->x[j]-l->x[j]);
+      if (fabs(current.x[j]-previous.x[j]) > allowance)
+        return fail(check, "corrected states do not follow a single local branch");
+    }
+    previous = current;
+  }
+  return 1;
+}
+
 static int refine(Check *check, double *out) {
   const Crossing *c = check->crossing;
   const int slot = c->left->icp1;
@@ -274,6 +378,7 @@ static int refine(Check *check, double *out) {
   if (!sample(check, start, &l) || !sample(check, end, &r)) return 0;
   if (!endpoint(&c->first, &l) || !endpoint(&c->last, &r) || l.outside != r.outside)
     return fail(check, "the fresh endpoint spectra do not isolate this crossing");
+  if (!track_interval(check, &l, &r)) return 0;
   double orientation = (r.rate-l.rate)/(end-start);
   int located = 0;
   for (int it = 0; it < 52; ++it) {
@@ -292,35 +397,43 @@ static int refine(Check *check, double *out) {
     else r = mid;
   }
   if (!located) return fail(check, "growth rate did not approach zero");
-  /* Reject a tangency or a flat odd crossing. The two centered slopes
-     must agree, and the measured signs must clear the local warning band
-     at both offsets. Test the surrounding modes as well. */
+  /* Two broad scales can agree while missing a flat or reversed slope
+     near the root. Reconstruct the derivative at the corrected point
+     and halve real offsets until the observed signs reach the band. */
+  double tangent;
+  if (!local_slope(check, &mid, &tangent) || (tangent > 0.) != (orientation > 0.))
+    return fail(check, "a transverse crossing is unresolved in the local equation tangent");
+  double resolution = fmax(floor, mid.band / fabs(tangent));
   double h = .25 * fmin(fabs(mid.parameter - start), fabs(mid.parameter - end));
-  double coarse = 0., slope = 0.;
-  int resolved = 0;
-  for (int k = 0; k < 7 && h > floor; ++k, h *= .5) {
+  double coarse = 0., slope = 0., spacing = 0.;
+  int scales = 0;
+  for (int k = 0; k < 52 && h > floor; ++k, h *= .5) {
     Sample a, b;
     if (!sample(check, mid.parameter - h, &a) || !sample(check, mid.parameter + h, &b)) return 0;
-    if (a.outside != mid.outside || b.outside != mid.outside ||
-        fabs(a.rate) <= a.band || fabs(b.rate) <= b.band ||
-        (a.rate > 0.) == (b.rate > 0.)) break;
+    if (a.outside != mid.outside || b.outside != mid.outside)
+      return fail(check, "another mode changes stability near the crossing");
+    if (fabs(a.rate) <= a.band || fabs(b.rate) <= b.band) break;
+    if ((a.rate > 0.) == (b.rate > 0.) || (b.rate > 0.) != (tangent > 0.))
+      return fail(check, "a transverse crossing is unresolved as the parameter step shrinks");
     coarse = slope;
     slope = (b.rate-a.rate) / (b.parameter-a.parameter);
-    if (!isfinite(slope) || (slope > 0.) != (orientation > 0.)) break;
-    if (k && fabs(slope - coarse) <= .1 * fabs(slope)) {
-      resolved = 1;
-      break;
-    }
+    if (!isfinite(slope)) return fail(check, "nonfinite growth rate slope");
+    spacing = h;
+    ++scales;
   }
-  if (!resolved) return fail(check, "a transverse crossing is unresolved at two parameter scales");
+  if (scales < 2 || !(spacing <= 4.*resolution) || !isfinite(resolution)
+      || fabs(slope-coarse) > .1*fabs(slope) || fabs(slope-tangent) > .01*fabs(tangent))
+    return fail(check, "a transverse crossing is unresolved at the local parameter scale");
   out[XPPE_HC_PARAMETER] = mid.parameter;
   out[XPPE_HC_FREQUENCY] = mid.omega;
   out[XPPE_HC_RATE] = mid.rate;
   out[XPPE_HC_BAND] = mid.band;
   out[XPPE_HC_SLOPE] = slope;
   out[XPPE_HC_COARSE] = coarse;
-  out[XPPE_HC_SPACING] = h;
-  out[XPPE_HC_SCALE] = fmax(floor, mid.band / fabs(slope));
+  out[XPPE_HC_SPACING] = spacing;
+  out[XPPE_HC_SCALE] = resolution;
+  out[XPPE_HC_LOCAL] = tangent;
+  out[XPPE_HC_SCALES] = scales;
   out[XPPE_HC_RESIDUAL] = mid.residual;
   out[XPPE_HC_RCOND] = mid.rcond;
   out[XPPE_HC_COMPANION] = isfinite(mid.gap) ? mid.gap : NAN;

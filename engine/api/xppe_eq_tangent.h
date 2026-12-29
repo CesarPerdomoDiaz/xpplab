@@ -24,7 +24,61 @@ typedef struct {
   int depends;
 } EqDual;
 
-static int tangent_unary(int op, EqDual a, EqDual *z) {
+/* Along an equilibrium branch, p differentiates a value in direction
+   (x'(parameter), 1) and xp differentiates a state partial in the same
+   direction. Maintain a second stack only for the explicit crossing
+   audit. The original state derivatives and solver never read it. */
+typedef struct {
+  double p, xp, p_weight, xp_weight;
+} EqPath;
+
+static void path_unary(EqDual a, double k, double dk, EqPath *b) {
+  EqPath q = *b;
+  b->p = k*q.p;
+  b->xp = k*q.xp + dk*a.slope*q.p;
+  b->p_weight = fabs(b->p) + fabs(k)*q.p_weight;
+  b->xp_weight = fabs(b->xp) + fabs(k)*q.xp_weight +
+                 fabs(dk)*(fabs(a.slope)*q.p_weight + fabs(q.p)*a.weight);
+}
+
+/* smooth_flow has already excluded all other binary operators. */
+static int path_binary(int op, EqDual a, EqDual b, EqDual z,
+                       EqPath u, EqPath v, EqPath *r) {
+  if (op == 0 || op == 1) {
+    r->p = op ? u.p-v.p : u.p+v.p;
+    r->xp = op ? u.xp-v.xp : u.xp+v.xp;
+    r->p_weight = u.p_weight + v.p_weight;
+    r->xp_weight = u.xp_weight + v.xp_weight;
+  } else if (op == 2) {
+    r->p = u.p*b.value + a.value*v.p;
+    r->xp = u.xp*b.value + a.slope*v.p + u.p*b.slope + a.value*v.xp;
+    r->p_weight = u.p_weight*fabs(b.value) + v.p_weight*fabs(a.value) +
+                  fabs(u.p)*b.value_weight + fabs(v.p)*a.value_weight;
+    r->xp_weight = u.xp_weight*fabs(b.value) + v.xp_weight*fabs(a.value) +
+                   fabs(a.slope)*v.p_weight + fabs(b.slope)*u.p_weight +
+                   fabs(u.p)*b.weight + fabs(v.p)*a.weight +
+                   fabs(u.xp)*b.value_weight + fabs(v.xp)*a.value_weight;
+  } else if (op == 3 && !b.slope && !v.xp) {
+    /* Only state-independent denominators. Differentiate z*b = a. */
+    r->p = (u.p - z.value*v.p)/b.value;
+    r->xp = (u.xp - z.slope*v.p)/b.value;
+    r->p_weight = (u.p_weight + fabs(z.value)*v.p_weight + z.value_weight*fabs(v.p)
+                   + fabs(r->p)*b.value_weight)/fabs(b.value);
+    r->xp_weight = (u.xp_weight + fabs(z.slope)*v.p_weight + z.weight*fabs(v.p)
+                    + fabs(r->xp)*b.value_weight)/fabs(b.value);
+  } else if (op == 5 && !b.depends && b.value >= 0. && b.value == trunc(b.value)) {
+    double n = b.value;
+    *r = u;
+    path_unary(a, n == 0. ? 0. : n*fun2[5](a.value, n-1.),
+               n < 2. ? 0. : n*(n-1.)*fun2[5](a.value, n-2.), r);
+    return 0;
+  } else return XPPE_EQ_UNSUPPORTED;
+  r->p_weight += fabs(r->p);
+  r->xp_weight += fabs(r->xp);
+  return 0;
+}
+
+static int tangent_unary(int op, EqDual a, EqDual *z, EqPath *path) {
   if (op < 0 || !((op <= 14 && op != 9) || op == 21 || op == 22 || op == 25)
       || !fun1[op]) return XPPE_EQ_UNSUPPORTED;
   double x = a.value, y = fun1[op](x), k, dk;
@@ -73,6 +127,7 @@ static int tangent_unary(int op, EqDual a, EqDual *z) {
       break;
     default: return XPPE_EQ_UNSUPPORTED;            /* lgamma */
   }
+  if (path) path_unary(a, k, dk, path);
   z->slope = k * a.slope;
   z->value_weight += fabs(k) * a.value_weight;
   z->weight = fabs(k) * a.weight + DBL_MIN * fabs(a.slope);
@@ -151,25 +206,29 @@ static int tangent_binary(int op, EqDual a, EqDual b, EqDual *z) {
    limits as xppe_static_dynamics apply across the expression tree. */
 enum { EQ_STACK = 200 };
 typedef struct {
-  int budget;
+  int budget, parameter;
+  EqPath *path;
   EqDual stack[EQ_STACK];
   EqDual vars[];
 } EqDirection;
 
 static int tangent_expr(EqDirection *d, const int *pc, int last, int depth,
-                        int base, int nargs, EqDual *out) {
+                        int base, int nargs, EqDual *out, EqPath *along) {
   int sp = base;
+  EqPath *path = d->path;
   if (!pc || depth > 16 || base < 0 || base >= EQ_STACK || nargs > base)
     return XPPE_EQ_UNSUPPORTED;
   while (--d->budget > 0) {
     int word = *pc++, type = word / MAXTYPE, index = word % MAXTYPE;
     EqDual z;
+    EqPath w = {0};
     int rc = 0;
     if (word < 0) return XPPE_EQ_UNSUPPORTED;
     if (word == ENDEXP || word == ENDFUN) {
       if (sp != base + 1 || (word == ENDEXP ? nargs >= 0 :
           nargs < 0 || *pc != nargs || pc[1] != ENDEXP)) return XPPE_EQ_UNSUPPORTED;
       *out = d->stack[base];
+      if (path) *along = path[base];
       return 0;
     }
     if (word == NUMSYM) {
@@ -180,21 +239,31 @@ static int tangent_expr(EqDirection *d, const int *pc, int last, int depth,
       pc += 2;
     } else if (type == CONTYPE && index < NCON && index < MAXPAR) {
       z = (EqDual){constants[index], 0, 0, 0, 0};
+      if (path && index == d->parameter) {
+        z.depends = 1;
+        w.p = w.p_weight = 1.;
+      }
     } else if (type == VARTYPE && index >= 1 && index <= last) {
       z = d->vars[index];
+      if (path) w = path[EQ_STACK+index];
     } else if (type == USTACKTYPE && index < nargs) {
       z = d->stack[base - nargs + index];
+      if (path) w = path[base - nargs + index];
     } else if (type == UFUNTYPE && index < NFUN && index < MAXUFUN) {
       int count = *pc++;
       if (count < 0 || count > MAXARG || count > sp - base || count != narg_fun[index])
         return XPPE_EQ_UNSUPPORTED;
-      rc = tangent_expr(d, ufun[index], last, depth+1, sp, count, &z);
+      rc = tangent_expr(d, ufun[index], last, depth+1, sp, count, &z, &w);
       sp -= count;
     } else if (type == FUN1TYPE && sp > base) {
-      rc = tangent_unary(index, d->stack[--sp], &z);
+      --sp;
+      if (path) w = path[sp];
+      rc = tangent_unary(index, d->stack[sp], &z, path ? &w : NULL);
     } else if (type == FUN2TYPE && sp >= base + 2) {
       sp -= 2;
       rc = tangent_binary(index, d->stack[sp], d->stack[sp+1], &z);
+      if (!rc && path)
+        rc = path_binary(index, d->stack[sp], d->stack[sp+1], z, path[sp], path[sp+1], &w);
     } else return XPPE_EQ_UNSUPPORTED;
     if (rc) return rc;
     /* Even an apparent zero can come from underflow. One subnormal
@@ -209,6 +278,12 @@ static int tangent_expr(EqDirection *d, const int *pc, int last, int depth,
         !isfinite(z.value_weight) || DBL_EPSILON * z.value_weight >= scale(z.value))
       return XPPE_EQ_NUMERIC;
     if (sp >= EQ_STACK) return XPPE_EQ_UNSUPPORTED;
+    if (path) {
+      if (!isfinite(w.p) || !isfinite(w.xp) || !isfinite(w.p_weight) || !isfinite(w.xp_weight)
+          || sqrt(DBL_EPSILON)*w.p_weight > scale(w.p)
+          || sqrt(DBL_EPSILON)*w.xp_weight > scale(w.xp)) return XPPE_EQ_NUMERIC;
+      path[sp] = w;
+    }
     d->stack[sp++] = z;
   }
   return XPPE_EQ_UNSUPPORTED;
@@ -225,18 +300,19 @@ int xppe_tangent_at(void *workspace, int n, const double *x, const double *f,
     return XPPE_EQ_UNSUPPORTED;
   int last = n + FIX_VAR, rc = 0;
   EqDirection *d = workspace;
+  d->path = NULL;
   for (int j = 0; j < n; ++j) {
     d->budget = 65536;
     for (int i = 0; i < n; ++i)
       d->vars[i+1] = (EqDual){x[i], i == j, 0, i == j, 1};
     /* As in my_rhs, evaluate fixed expressions first in declaration order. */
     for (int i = n; i < last; ++i) {
-      rc = tangent_expr(d, my_ode[i], i, 0, 0, -1, &d->vars[i+1]);
+      rc = tangent_expr(d, my_ode[i], i, 0, 0, -1, &d->vars[i+1], NULL);
       if (rc) goto done;
     }
     for (int i = 0; i < n; ++i) {
       EqDual z;
-      rc = tangent_expr(d, my_ode[i], last, 0, 0, -1, &z);
+      rc = tangent_expr(d, my_ode[i], last, 0, 0, -1, &z, NULL);
       if (rc) goto done;
       if (z.value != f[i]) {
         rc = XPPE_EQ_NUMERIC;
@@ -247,6 +323,66 @@ int xppe_tangent_at(void *workspace, int n, const double *x, const double *f,
     }
   }
 done:
+  return rc;
+}
+
+/* On a regular equilibrium, J*x' = -f_p. Propagate this tangent through
+   the same expressions a second time to obtain J' = f_xp + f_xx x'.
+   No parameter offsets enter these derivatives. */
+int xppe_branch_tangent(void *workspace, int n, int parameter, const double *x,
+                        const double *f, const double *a, double *da) {
+  if (!workspace || !xppe_tangent_bytes(n) || n > XPPE_EQ_CHECK_MAX ||
+      parameter < 0 || parameter >= NCON || parameter >= MAXPAR)
+    return XPPE_EQ_UNSUPPORTED;
+  int last = n + FIX_VAR, rc = 0;
+  EqDirection *d = workspace;
+  EqPath *path = calloc((size_t)(EQ_STACK + last + 1), sizeof(EqPath));
+  if (!path) return XPPE_EQ_NUMERIC;
+  d->path = path;
+  d->parameter = parameter;
+  double velocity[XPPE_EQ_CHECK_MAX] = {0};
+  for (int j = -1; j < n; ++j) {
+    d->budget = 65536;
+    for (int i = 0; i < n; ++i) {
+      d->vars[i+1] = (EqDual){x[i], i == j, 0, i == j, 1};
+      path[EQ_STACK+i+1] = (EqPath){velocity[i], 0, fabs(velocity[i]), 0};
+    }
+    for (int i = n; i < last; ++i) {
+      rc = tangent_expr(d, my_ode[i], i, 0, 0, -1, &d->vars[i+1], &path[EQ_STACK+i+1]);
+      if (rc) goto done;
+    }
+    for (int i = 0; i < n; ++i) {
+      EqDual z;
+      EqPath w;
+      rc = tangent_expr(d, my_ode[i], last, 0, 0, -1, &z, &w);
+      if (rc) goto done;
+      if (z.value != f[i] || (j >= 0 && z.slope != a[i*n+j])) {
+        rc = XPPE_EQ_NUMERIC;
+        goto done;
+      }
+      if (j < 0) velocity[i] = -w.p;
+      else da[i*n+j] = w.xp;
+    }
+    if (j < 0) {
+      double lu[XPPE_EQ_CHECK_MAX * XPPE_EQ_CHECK_MAX], b[XPPE_EQ_CHECK_MAX];
+      int pivots[XPPE_EQ_CHECK_MAX], info;
+      for (int i = 0; i < n; ++i) {
+        b[i] = velocity[i] / scale(x[i]);
+        for (int k = 0; k < n; ++k)
+          lu[i*n+k] = a[i*n+k] * (scale(x[k])/scale(x[i]));
+      }
+      sgefa(lu, n, n, pivots, &info);
+      if (info != -1) { rc = XPPE_EQ_CONDITION; goto done; }
+      sgesl(lu, n, n, pivots, b, 0);
+      for (int i = 0; i < n; ++i) {
+        velocity[i] = b[i] * scale(x[i]);
+        if (!isfinite(velocity[i])) { rc = XPPE_EQ_NUMERIC; goto done; }
+      }
+    }
+  }
+done:
+  d->path = NULL;
+  free(path);
   return rc;
 }
 

@@ -336,6 +336,8 @@ class _Step:
     settings: dict
     first: int
     last: int
+    # None for starts other than a cycle. An empty dict uses model defaults.
+    seed_options: dict | None = None
 
 
 @dataclass
@@ -558,6 +560,26 @@ class Session:
             raise ToolError(str(err)) from None
         return applied
 
+    @staticmethod
+    def _set_solver_options(entry, values, options):
+        """Keep each solver option unique even if a model uses the same spelling."""
+        m = entry.model
+        if options:
+            if m.backend != "c":
+                raise ToolError("qualified numerical options require the C engine")
+            hidden = {_key(k) for k in entry.defaults}
+            from_values = {_option_key(k) for k in values or {} if _key(k) not in hidden}
+            requested = {_option_key(k) for k in options}
+            duplicate = from_values & requested
+            if duplicate:
+                raise ToolError(f"option {sorted(duplicate)[0]} occurs in both values and options")
+            if len(requested) != len(options):
+                raise ToolError("repeated numerical option")
+            if any(isinstance(v, bool) or not isinstance(v, (int, float, str))
+                   for v in options.values()):
+                raise ToolError("A numerical option needs a number or a supported name")
+            m.set_options(**options)
+
     @contextmanager
     def _using(self, entry: _Entry, values: dict | None,
                parameter_set: str | None, settings: dict | None = None):
@@ -771,21 +793,7 @@ class Session:
         m = entry.model
         run_options = {k:v for k,v in (("storage",storage),("event_mode",event_mode)) if v is not None}
         with self._using(entry, values, parameter_set):
-            if options:
-                if backend != "c":
-                    raise ToolError("qualified numerical options require the C engine")
-                hidden = {_key(k) for k in entry.defaults}
-                from_values = {_option_key(k) for k in values or {} if _key(k) not in hidden}
-                requested = {_option_key(k) for k in options}
-                duplicate = from_values & requested
-                if duplicate:
-                    raise ToolError(f"option {sorted(duplicate)[0]} occurs in both values and options")
-                if len(requested) != len(options):
-                    raise ToolError("repeated numerical option")
-                if any(isinstance(v, bool) or not isinstance(v, (int, float, str))
-                       for v in options.values()):
-                    raise ToolError("A numerical option needs a number or a supported name")
-                m.set_options(**options)
+            self._set_solver_options(entry, values, options)
             try:
                 sol = m.run(**run_options)
             except E.EngineError as error:
@@ -1637,10 +1645,14 @@ class Session:
                      from_label: int | None = None, action: str | None = None,
                      second_parameter: str | None = None,
                      values: dict | None = None, parameter_set: str | None = None,
-                     settings: dict | None = None, reset: bool = False, backend="c") -> dict:
-        """AUTO: follow steady states in a parameter, or continue from a
-        labelled point of the diagram (periodic orbits from a Hopf point,
-        two-parameter curves, branch switching)."""
+                     settings: dict | None = None, reset: bool = False, backend="c",
+                     options: dict | None = None) -> dict:
+        """Follow steady states, a fresh cycle or a labelled branch with AUTO."""
+        direct = action == "cycle"
+        if direct and (backend != "c" or from_label is not None or second_parameter):
+            raise ToolError("action='cycle' needs a C model and a single parameter without from_label")
+        if options is not None and not direct:
+            raise ToolError("continuation options apply only to an integrated cycle start")
         entry, notes = self._entry(model, backend=backend)
         m = entry.model
         if backend == "rust":
@@ -1704,7 +1716,7 @@ class Session:
             if reset:
                 empty = "The diagram is empty." if not _auto_count(m) else "The current diagram is unchanged."
                 raise ToolError("reset=True cannot be used with from_label. " + empty)
-        elif action or second_parameter:
+        elif (action and not direct) or second_parameter:
             raise ToolError("give from_label for an AUTO action or a second_parameter")
         diagram_before = auto.diagram if from_label is not None else None
         settings = {k.lower(): v for k, v in (settings or {}).items()}
@@ -1717,7 +1729,8 @@ class Session:
             eff_values = dict(values or {})
             eff_set = parameter_set
             eff_settings = dict(settings)
-            code = f"m.auto.equilibria({parameter!r})"
+            code = (f"m.auto.start('periodic', {parameter!r})" if direct
+                    else f"m.auto.equilibria({parameter!r})")
             start = True
         else:
             try:
@@ -1790,6 +1803,12 @@ class Session:
                         f"at once. Pass settings={{'parmin': ..., 'parmax': ...}} "
                         f"around the range to explore, or set {parameter} inside "
                         f"it with values.")
+            if direct:
+                self._set_solver_options(entry, eff_values, options)
+                seed_run = m.run()
+                # In particular this must precede reset=True. A failed
+                # guess must not erase the previous diagram or the script.
+                seed = auto.cycle_seed()
             hint = (" The start is probably not an equilibrium: check that "
                     "equilibria converges for these values, or start from the "
                     "end of a simulate run that settles." if start else
@@ -1797,6 +1816,9 @@ class Session:
                     "a larger ntst, 50 or 100). To go further along a branch "
                     "from its end point, repeat the computation that made it "
                     "with a larger nmax or a wider parmin..parmax instead.")
+            if direct:
+                hint = (" Check that the trajectory covers one period, refine its time step "
+                        "and compare AUTO mesh resolutions.")
             # Validate the request before an explicit reset discards any
             # recoverable work and its Python script.
             if reset:
@@ -1804,7 +1826,9 @@ class Session:
                 entry.steps.clear()
                 before = 0
             try:
-                if start:
+                if direct:
+                    d = auto.start("periodic", parameter)
+                elif start:
                     d = auto.equilibria(parameter)
                 else:
                     d = auto.continue_from(point, action, parameter=parameter,
@@ -1820,7 +1844,7 @@ class Session:
             raise ToolError("AUTO computed no points." + hint + _log_hint(log))
         step = _Step(code=code, start=start, values=eff_values,
                      parameter_set=eff_set, settings=eff_settings,
-                     first=before, last=after)
+                     first=before, last=after, seed_options=dict(options or {}) if direct else None)
         entry.steps.append(step)
         out = _branch_report(d, m.variables, used, start)
         out = {"model": entry.name, **out}
@@ -1828,6 +1852,12 @@ class Session:
         out["partial"] = (None if d.termination in (None, "unknown") else
                           d.termination in ("corrector_failure", "numerical_failure", "cancelled"))
         out["csv"] = self._write_csv(entry, "continuation", _diagram_columns(d, m.variables))
+        if direct:
+            out["cycle_seed"] = asdict(seed)
+            out["seed_csv"] = self._write_csv(entry, "cycle-seed",
+                                              {k: seed_run[k] for k in seed_run.columns})
+            out["next"].insert(0, "Compare the corrected orbits on finer meshes. "
+                                   "A nearly closed guess can span several turns.")
         out["python"] = self._chain(entry)
         if notes:
             out["notes"] = notes
@@ -1839,6 +1869,7 @@ class Session:
         starts = sum(1 for s in entry.steps if s.start)
         if starts > 1:
             lines.append("defaults = {**m.parameters, **m.initial_conditions}")
+            lines.append("solver_defaults = m.options")
         cur_vals: dict = {}
         cur_set = None
         cur_auto: dict = {}
@@ -1848,6 +1879,7 @@ class Session:
                 n_start += 1
                 if n_start > 1:
                     lines.append("m.set(**defaults)")
+                    lines.append("m.set_options(**solver_defaults)")
                     cur_vals, cur_set = {}, None
             if s.parameter_set and s.parameter_set != cur_set:
                 lines.append(f"m.apply_set({s.parameter_set!r})")
@@ -1866,6 +1898,11 @@ class Session:
             if adiff:
                 lines.append(f"m.auto.set({_kwargs(adiff)})")
             cur_auto = dict(s.settings)
+            if s.seed_options is not None:
+                if s.seed_options:
+                    lines.append(f"m.set_options({_kwargs(s.seed_options)})")
+                lines.append(f"seed_run{k} = m.run()")
+                lines.append(f"seed{k} = m.auto.cycle_seed()")
             lines.append(f"d{k} = {s.code}")
         lines += tail
         return "\n".join(lines)
@@ -2813,7 +2850,7 @@ def _default_of(entry: _Entry, name: str):
     for k, v in entry.defaults.items():
         if _key(k) == _key(name):
             return v
-    v = entry.options.get(_key(name))
+    v = entry.options.get(_option_key(name))
     return v if isinstance(v, str) or v is None else float(v)
 
 

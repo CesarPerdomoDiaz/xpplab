@@ -592,6 +592,31 @@ supercritical Hopf, folds of cycles, SNICs), and the pitfalls (AUTO's
 parameter range, the sign of `ds`, `ntst` for spiky orbits, closed loops of
 orbits, stiff systems). Other agents can be pointed at the same file.
 
+### Starting from an observed period
+
+For a fresh C run, use `action="cycle"` without a label. For example,
+after opening the van der Pol model the following call integrates one
+approximate period and follows the branch in the damping coefficient.
+
+```python
+result = session.continuation(
+    "classics/vanderpol.ode", parameter="mu", action="cycle",
+    values={"x": 2.00862, "y": 0, "mu": 1},
+    options={"dt": .01301425, "total": 6.663296, "nout": 1, "t0": 0, "trans": 0},
+    settings={"ntst": 64, "ncol": 4, "ds": .02, "dsmax": .02,
+              "parmin": .5, "parmax": 3, "nmax": 10, "npr": 3,
+              "epsl": 1e-9, "epsu": 1e-9, "epss": 1e-9, "itnw": 12, "itmx": 20})
+```
+
+Pass the path to the model if the example directory is unavailable.
+Read the 513 sampled rows in `seed_csv` and the per-state endpoint check
+in `cycle_seed`. The branch CSV has ten rows. The first is a guess with
+unknown stability. A second call at another mesh resolution adds a new
+branch. Run the returned Python to reproduce both from their own start
+settings. `reset=True` clears earlier work only after the new input
+passes the checks. Correction can still fail, so inspect `termination`.
+For an existing Hopf label, use `from_label` and `action="periodic"`.
+
 ### Inspecting numerical evidence
 
 On the C backend, `simulate` accepts `options={"dt": 0.0625, "nout": 1}`

@@ -547,6 +547,76 @@ def test_backward_sweep_replay_counts_physically_rising_crossings(session, tmp_p
 
 # -- AUTO -------------------------------------------------------------------------
 
+def test_continuation_from_a_measured_cycle_and_mesh_refinement(session):
+    import math
+    from dataclasses import asdict
+
+    source = str(ROOT / "examples/studies/floquet-cancellation/pulses.ode")
+    steps = dict(dt=math.tau / 512, total=math.tau, nout=1, trans=0, t0=0, poimap="off")
+    controls = dict(ncol=4, nmax=4, npr=2, ds=.01, dsmax=.01, iads=0, itmx=20,
+                    itnw=12, epsl=1e-9, epsu=1e-9, epss=1e-9)
+    reports = []
+    for ntst in (32, 128):
+        r = session.continuation(source, parameter="gain", action="cycle",
+                                 values=dict(angle=.37, twist=1), options=steps,
+                                 settings=dict(controls, ntst=ntst))
+        reports.append(r)
+        assert r["branch"]["kind"] == "periodic orbits"
+        assert r["cycle_seed"]["samples"] == 513 and r["cycle_seed"]["closure"] < 1e-8
+        assert r["termination"] == "step_limit" and not r["partial"]
+        assert "several turns" in r["next"][0]
+        with pytest.raises(ToolError, match="endpoints of X"):
+            session.continuation(source, parameter="gain", action="cycle", reset=True,
+                                 options=dict(steps, total=math.pi))
+    assert reports[0]["floquet"]["issue_counts"]["disputed_variation"] == 3
+    assert reports[1]["floquet"]["unclassified"] == 1
+    ns = {}
+    exec(r["python"], ns)
+    try:
+        # The intervening rejected reset leaves the full script intact.
+        for i, out in enumerate(reports, 1):
+            assert out["cycle_seed"] == asdict(ns[f"seed{i}"])
+            data = ns[f"seed_run{i}"]
+            matrix = np.loadtxt(out["seed_csv"], delimiter=",", skiprows=1)
+            np.testing.assert_array_equal(matrix, np.column_stack([data[k] for k in data.columns]))
+            rows = list(csv.DictReader(Path(out["csv"]).read_text().splitlines()))
+            assert len(rows) == 4 == len(ns[f"d{i}"])
+            for p, row in zip(ns[f"d{i}"], rows):
+                assert float(row["auto_row"]) == p.index + 1
+                assert float(row["period"]) == p.period
+                assert row["auto_stability"] == p.stability_description
+        assert ns["d1"][-1].stability_description == "unknown"
+        assert ns["d2"][-1].stability_description == "unstable"
+    finally:
+        ns["m"].close()
+
+
+def test_direct_start_resets_the_clock_in_a_multistart_script(session):
+    import math
+
+    source = CLOCK.replace("par w=1", "par w=1,dt=.3").replace(
+        "total=100,dt=0.01", f"total={math.tau},dt={math.tau/512}")
+    opt = dict(nmax=5, ds=.01, parmin=0, parmax=3)
+    a = session.continuation(source, parameter="w", action="cycle", settings=opt,
+                             values={"dt": 3}, options={"dt": math.tau / 256})
+    assert a["cycle_seed"]["samples"] == 257
+    for bad in (dict(from_label=1, action="cycle"), dict(action="cycle", second_parameter="dt"),
+                dict(options={"dt": .1}), dict(action="cycle", options={"t0": 1}),
+                dict(action="cycle", options={"njmp": 2}, values={"nout": 4})):
+        with pytest.raises(ToolError):
+            session.continuation(source, parameter="w", reset=True, **bad)
+    b = session.continuation(source, parameter="w", action="cycle", settings=opt)
+    assert b["cycle_seed"]["samples"] == 513
+    ns = {}
+    exec(b["python"], ns)
+    try:
+        assert len(ns["seed_run1"]) == 257 and len(ns["seed_run2"]) == 513
+        assert ns["m"].get("dt") == .3
+        assert ns["m"].get_option("DT") == math.tau / 512
+    finally:
+        ns["m"].close()
+
+
 def test_continuation_hopf_to_periodic(session):
     r = session.continuation("lecar.ode", parameter="iapp", parameter_set="hopf")
     assert r["branch"]["kind"] == "steady states"
@@ -1191,6 +1261,14 @@ def test_stdio_round_trip(tmp_path):
                     "model": SOLVER_NAMES, "values": {"dt": 3}, "points": 17,
                     "options": {"dt": .0625, "nout": 1, "maxstor": 64}})
                 assert json.loads(_text(custom))["arrays"]["X"] == list(3 * np.arange(17) / 16)
+                launch = await client.call_tool("continuation", {
+                    "model": CLOCK, "parameter": "w", "action": "cycle",
+                    "settings": {"nmax": 4, "ds": .01, "parmin": 0, "parmax": 2},
+                    "options": {"dt": float(2 * np.pi / 512), "total": float(2 * np.pi)}})
+                cycle = json.loads(_text(launch))
+                assert cycle["cycle_seed"]["samples"] == 513
+                assert cycle["branch"]["points"] == 4 and "seed_run1 = m.run()" in cycle["python"]
+                assert Path(cycle["seed_csv"]).parent == tmp_path / "out"
                 across = await client.call_tool("equilibrium_sweep", {
                     "model": "par a=0\nx'=a*x-y\ny'=x+a*y\ndone\n",
                     "parameter": "a", "at": [-.1, 0., .1]})

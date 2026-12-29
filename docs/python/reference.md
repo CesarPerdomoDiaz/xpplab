@@ -157,6 +157,8 @@ require SciPy for optimization.
 
 ::: xpplab.Point
 
+::: xpplab.CycleSeed
+
 ::: xpplab.FloquetEvidence
 
 ::: xpplab.VariationalCheck

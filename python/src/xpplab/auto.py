@@ -27,7 +27,7 @@ import numpy as np
 from . import _engine as E
 from .model import Values
 
-__all__ = ["Auto", "Diagram", "Point", "FloquetEvidence", "VariationalCheck", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
+__all__ = ["Auto", "Diagram", "Point", "CycleSeed", "FloquetEvidence", "VariationalCheck", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
 
 # AUTO numerical settings (XPPAUT's AutoNum dialog), with what they mean.
 SETTINGS = {
@@ -102,6 +102,45 @@ def _curve_choice(point, action, parameter, second):
             raise ValueError(f"resume requires the recorded axes {point.parameter}, "
                              f"{point.parameter2} in their original order")
     return "resume"
+
+
+@dataclass(frozen=True)
+class CycleSeed:
+    r"""Measured properties of one initial guess for periodic continuation.
+
+    A nearly closed trajectory can make several turns or drift slowly.
+    Check the orbit and its period after AUTO correction and refinement.
+
+    Attributes:
+        samples (int): stored samples, including both endpoints.
+        period (float): final stored time, measured from zero.
+        time_error (float): largest deviation from uniform time divided by the period.
+        closure (float): largest endpoint gap divided by the same state's range.
+        variable (str): moving state with that largest relative gap.
+        moving (int): states with excursion resolved in the stored table.
+        imported (bool): whether the data came from an imported AUTO orbit.
+
+    Examples:
+        >>> import math
+        >>> m = xs.Model.from_text("par w=1\nx'=-w*y\ny'=w*x\ninit x=1\ndone\n")
+        >>> orbit = m.run(dt=math.tau/256, total=math.tau)
+        >>> seed = m.auto.cycle_seed()
+        >>> seed.samples, seed.moving, seed.closure < 1e-6
+        (257, 2, True)
+        >>> m.close()
+
+    See also:
+        [auto cycle](../reference/auto-cycle.md) and
+        [`cycle_seed`][xpplab.auto.Auto.cycle_seed].
+    """
+
+    samples: int
+    period: float
+    time_error: float
+    closure: float
+    variable: str
+    moving: int
+    imported: bool
 
 
 @dataclass(frozen=True)
@@ -1521,6 +1560,40 @@ class Auto:
         self._eng.call("xppe_auto_ungrab")
         return self._run("s", settings)
 
+    def cycle_seed(self) -> CycleSeed:
+        r"""Check the current trajectory before starting periodic continuation.
+
+        This read-only check needs engine API 37. The trajectory must cover
+        a nearly closed excursion on an increasing uniform grid from time
+        zero. The relative endpoint gap may be at most 0.1 in each moving
+        state. This is a starting guess. A multiple period can pass.
+
+        Returns:
+            A [`CycleSeed`][xpplab.CycleSeed] with the observed period and gaps.
+
+        Raises:
+            EngineError: missing, interrupted, stationary, nonuniform or
+                insufficiently closed data, or a library predating the check.
+
+        Examples:
+            >>> import math
+            >>> m = xs.Model.from_text("par a=1\ng=a-x*x-y*y\nx'=g*x-y\ny'=x+g*y\ninit x=1\ndone\n")
+            >>> orbit = m.run(dt=math.tau/512, total=math.tau)
+            >>> candidate = m.auto.cycle_seed()
+            >>> abs(candidate.period - math.tau) < 1e-6 and candidate.time_error < 1e-6
+            True
+            >>> m.close()
+
+        See also:
+            [auto cycle](../reference/auto-cycle.md),
+            [`start`][xpplab.auto.Auto.start] and
+            [`limit_cycle`][xpplab.Model.limit_cycle].
+        """
+        raw = (ctypes.c_double * 7)()
+        self._eng.call("xppe_auto_seed", raw, len(raw))
+        return CycleSeed(int(raw[0]), raw[1], raw[2], raw[3],
+                         self._model.variables[int(raw[4]) - 1], int(raw[5]), bool(raw[6]))
+
     def start(self, kind: str, parameter: str, *, second: str | None = None,
               left=None, right=None, unstable: int | None = None,
               stable: int | None = None, **settings) -> Diagram:
@@ -1530,7 +1603,9 @@ class Auto:
         A ``"steady"`` start continues the steady state at the initial
         conditions, as [`equilibria`][xpplab.auto.Auto.equilibria] does
         without moving them. A ``"periodic"`` start continues the last run,
-        which must be one period of an orbit. A ``"bvp"`` start continues
+        which must be one period of an orbit. From API 37 the trajectory
+        is checked by [`cycle_seed`][xpplab.auto.Auto.cycle_seed] before
+        changing the current selection. A ``"bvp"`` start continues
         the boundary-value problem of the model's ``b`` lines from the last
         run. A ``"homoclinic"`` or ``"heteroclinic"`` start continues the
         last run, a long periodic orbit (see [`orbit`][xpplab.auto.Auto.orbit]),
@@ -1612,6 +1687,13 @@ class Auto:
                 raise ValueError(f"the {kind} form is {len(form.encode())} "
                                  "bytes long; the engine reads at most 511")
         settings = self._validated_settings(settings)
+        if kind == "periodic" and self._eng.api_version >= 37:
+            self.cycle_seed()
+        elif (self._eng.api_version < 37 and kind != "steady"
+              and self._eng.call("xppe_rows", check=False) < 2):
+            # Legacy libraries read the final time without checking for
+            # an empty table. Newer engines validate all four starts.
+            raise E.EngineError("AUTO needs a completed trajectory or an imported orbit")
         self.parameters(parameter, second)
         self._eng.call("xppe_auto_ungrab")
         return self._run(key, settings, form)

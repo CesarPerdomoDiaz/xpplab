@@ -556,7 +556,8 @@ def create_server(session: Optional[Session] = None):
                 "Instead, continue from this labelled point of the diagram "
                 "(labels come from earlier continuation results)."))] = None,
             action: Annotated[Optional[str], Field(description=(
-                "What to do from the labelled point. From HB: 'periodic' "
+                "Use 'cycle' without a label to integrate a fresh nearly closed period. "
+                "From HB: 'periodic' "
                 "(limit cycles), 'two-parameter', 'extend', 'new'. From LP: "
                 "'two-parameter'. From BP: 'switch' (a BP of periodic "
                 "orbits; at a BP of steady states AUTO has already followed "
@@ -580,8 +581,15 @@ def create_server(session: Optional[Session] = None):
             reset: Annotated[bool, Field(description=(
                 "Clear this model's diagram first."))] = False,
             backend: Backend = "c",
+            options: Annotated[Optional[Dict[str, Union[float, str]]], Field(description=(
+                "Solver controls for action=cycle only. Use t0=0, trans=0, poimap=off, "
+                "total equal to one period, dt equal to the period divided by the "
+                "number of integration steps and nout=1. Use values for the initial state."))] = None,
     ) -> str:
         """AUTO continuation. With parameter: a branch of steady states. With
+        action=cycle: integrate one period from current values, check the
+        guess and continue corrected cycles. Returns seed_csv and cycle_seed.
+        With
         from_label: periodic orbits from a Hopf point, two-parameter curves
         of folds or Hopf points, branch switching, period doubling. Returns
         the special points (HB Hopf, LP fold, BP branch point, PD period
@@ -596,7 +604,8 @@ def create_server(session: Optional[Session] = None):
         return call("continuation", model=model, parameter=parameter,
                     from_label=from_label, action=action,
                     second_parameter=second_parameter, values=values,
-                    parameter_set=parameter_set, settings=settings, reset=reset, backend=backend)
+                    parameter_set=parameter_set, settings=settings, reset=reset, backend=backend,
+                    options=options)
 
     # -- analysis ------------------------------------------------------------------
 

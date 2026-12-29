@@ -156,6 +156,21 @@ script checks the fingerprint of the original record before using it.
 Compare archives with `study.compare(other)` and continue the unfinished
 prefix with `study.resume()` in Python.
 
+### Solver names in archived experiments
+
+A coefficient declared as `par dt=2` and a time step declared as
+`@ dt=.125` are independent. Axes refer to model variables and
+parameters. New grid and path studies refuse a flat override when
+its meaning would be ambiguous. Put coefficients and initial states
+on `par` and `init` lines, and solver settings on `@` lines. The
+`method` and `njmp` spellings are accepted on model option lines.
+
+Archives record override order when it affects the computation.
+Readers compare the section and integration diagnostics with the
+recorded settings, including the tolerances actually used by CVODE.
+Older files can lack some settings. A replay must reproduce the
+recorded evidence. The reader cannot infer missing controls.
+
 ## Algorithms
 
 The viewer shares validation with [read_grid and read_basins](../python/reference.md). The archive fingerprint is a SHA-256

@@ -566,6 +566,12 @@ With the substitution $u = \sqrt{\mu}\, x$, the model becomes the more common
 form $\ddot{x} - \mu\, (1 - x^2)\, \dot{x} + x = 0$, whose cycle has amplitude about 2 for
 every $\mu$.
 
+For $\mu>0$, set $v=\sqrt{\mu}\,y$ as well.
+[Start van der Pol from one cycle](../lab/continuation.md?lesson=vanderpol)
+in these $x,y$ coordinates. You can compare periods directly because
+the change of variables preserves time. Multiply the measured $x$
+amplitude by $\sqrt{\mu}$ before comparing it with $u$ in `vdp.ode`.
+
 !!! note "Exercises"
     1. Derive the averaged equation for $a$. Hint: substitute $u$ and $v$
        into $\dot{v} = \dots$, and use $\langle \sin^2\theta \rangle = 1/2$ and

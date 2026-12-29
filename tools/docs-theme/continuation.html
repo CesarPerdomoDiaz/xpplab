@@ -34,7 +34,12 @@
       <div><label for="auto-par">{{ 'Parámetro de continuación' if es else 'Continuation parameter' }}</label><select id="auto-par" name="parameter"></select></div>
       <div><label for="auto-init">{{ 'Equilibrio inicial' if es else 'Starting equilibrium' }}</label><select id="auto-init" name="seed"></select></div>
     </div>
-    <details><summary>{{ 'Ajustes numéricos' if es else 'Numerical settings' }}</summary>
+    <div data-cycle-controls hidden>
+      <label for="auto-mesh">{{ 'Intervalos de malla (NTST)' if es else 'Mesh intervals (NTST)' }}</label>
+      <select id="auto-mesh" name="ntst" aria-describedby="cycle-settings"><option>16</option><option>32</option><option selected>64</option></select>
+      <p id="cycle-settings">{{ 'AUTO usa 4 puntos de colocación por intervalo, un paso inicial de 0.02 y un máximo de 10 muestras en el diagrama.' if es else 'AUTO uses 4 collocation points per interval, an initial step of 0.02 and up to 10 diagram samples.' }}</p>
+    </div>
+    <details data-numerics><summary>{{ 'Ajustes numéricos' if es else 'Numerical settings' }}</summary>
       <label>{{ 'Máximo de puntos por rama' if es else 'Maximum points per branch' }} <input name="limit" type="number" step="1" min="8" required></label>
       <label for="auto-step">{{ 'Paso inicial' if es else 'Initial step' }}</label><select name="step" id="auto-step"></select>
       <p>{{ 'AUTO adapta el paso a lo largo de la rama. Al aumentar el número de puntos puedes alcanzar otra bifurcación. El modelo fija la malla y las tolerancias.' if es else 'AUTO adapts the step as it follows the branch. Increasing the point budget can bring another bifurcation into reach. The model supplies the mesh and tolerances.' }}</p>
@@ -47,6 +52,17 @@
   </form>
   <p role="status" aria-live="polite" aria-atomic="true"></p>
   <details data-engine-log hidden><summary>{{ 'Diagnóstico original de XPPAUT' if es else 'Original XPPAUT diagnostic' }}</summary><pre lang="en"></pre></details>
+  <section data-trial hidden>
+    <h2>{{ 'Trayectoria de prueba' if es else 'Trial trajectory' }}</h2>
+    <p data-trial-info></p>
+    <p data-trial-endpoints id="trial-endpoints"></p>
+    <p data-trial-check></p>
+    <figure>
+      <figcaption id="trial-caption">{{ 'X frente al tiempo de integración' if es else 'X versus integration time' }}</figcaption>
+      <svg data-trace role="img" aria-labelledby="trial-caption" aria-describedby="trial-endpoints"></svg>
+    </figure>
+    <div class="lab-actions"><button type="button" class="md-button" data-trial-download>{{ 'Descargar prueba en CSV' if es else 'Download trial CSV' }}</button></div>
+  </section>
   <div id="auto-results" hidden>
     <h2>{{ 'Diagrama de ramas' if es else 'Branch diagram' }}</h2>
     <p data-seed></p>

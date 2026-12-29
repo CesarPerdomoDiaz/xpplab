@@ -5,8 +5,9 @@ template: continuation.html
 # Bifurcation laboratory
 
 Follow equilibria and periodic orbits as a parameter changes. This experimental
-lab runs the XPPAUT continuation engine on your device. Each lesson starts with
-an equilibrium and offers the branch restarts qualified for that model.
+lab runs the XPPAUT continuation engine on your device. Start from an
+equilibrium or [try a measured cycle](continuation.md?lesson=vanderpol).
+The available restarts depend on the model.
 
 <!-- continuation panel -->
 
@@ -34,6 +35,48 @@ radius and period before inspecting an orbit.
 At a restart the spectrum can be missing. Check nearby measured samples.
 A marker such as **HB** identifies a crossing. Classifying the resulting
 orbits requires more evidence, such as the radial equation above.
+
+## Can one turn predict a whole branch?
+
+[Open the van der Pol lesson](continuation.md?lesson=vanderpol). For
+$\dot x=y$ and $\dot y=\mu(1-x^2)y-x$, does the period increase as
+$\mu$ grows from 1? Start near a maximum at $x=2.00862$, $y=0$.
+
+1. Choose **One turn**, keep **64** mesh intervals and press **Start
+   from one cycle**. RK4 takes 512 steps of 0.01301425. The 513 stored
+   samples include both endpoints. Examine the trace and compare the
+   endpoints. The largest gap is about 0.000335% of the range of **Y**.
+2. Select the first sample. AUTO takes the nearly closed trajectory as
+   an **initial guess**. It has no measured multipliers. Read both the
+   raw flag `stable = 0` and the checked result **unknown**.
+   Move to the next sample to inspect a corrected cycle.
+3. At step 10, read $\mu$, the period and **Floquet checks**. Expect
+   about 1.158, 6.786 and a transverse modulus near 0.000210. What
+   happens to a small transverse displacement over a turn? On this mesh
+   the cycle is stable. The point limit ends the run.
+4. Try **Half turn**. The endpoints differ by the entire range of **X**.
+   With **Stationary** the origin never moves. AUTO refuses both and
+   keeps the last accepted diagram. **Download trial CSV** gives the
+   latest attempted trajectory. **Export orbit CSV** gives the selected
+   saved cycle on the accepted branch.
+
+XPPAUT permits an endpoint gap of at most 10% of each moving
+state’s range. Two turns could also pass. Check the trace for a single
+oscillation. A small gap alone cannot establish the period or stability.
+For comparison, two independent integrations at $\mu=1$ give a period
+of about 6.663287. How far is your guess from that estimate?
+
+Repeat **One turn** with 16 and 32 intervals. Check the number of rows
+in the final orbit CSV against $4\,\mathrm{NTST}+1$. The last values
+of $\mu$ shift slightly with the mesh. To check accuracy, integrate
+from `start_X` and `start_Y` in a corrected diagram row at **that
+row’s** $\mu$ for its reported period. How close is the return? For
+an exact planar cycle the transverse multiplier equals
+$\exp(\int_0^T \mu(1-x(t)^2)\,dt)$.
+
+[Download the oscillator](../gallery/models/vanderpol.ode){ download="vanderpol.ode" } ·
+[Repeat with auto cycle](../reference/auto-cycle.md) ·
+[Compare the mesh errors](../design/browser.md#van-der-pol-from-a-measured-period)
 
 ## When does a cycle have a clear stability result?
 

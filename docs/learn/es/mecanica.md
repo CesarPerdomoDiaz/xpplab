@@ -536,6 +536,13 @@ requiere otro análisis [Strogatz, cap. 7]. Con $u=\sqrt\mu\,x$ para
 $\mu>0$, se obtiene la forma habitual
 $\ddot x-\mu(1-x^2)\dot x+x=0$, con ciclo de amplitud próxima a dos.
 
+Para $\mu>0$, toma también $v=\sqrt{\mu}\,y$.
+[Empezar van der Pol desde un ciclo](bifurcaciones.md?lesson=vanderpol)
+permite trabajar con estas coordenadas $x,y$. Puedes comparar los periodos
+directamente porque el cambio de variables conserva el tiempo. Multiplica
+la amplitud de $x$ por $\sqrt{\mu}$ antes de compararla con la de $u$ en
+`vdp.ode`.
+
 !!! note "Ejercicios"
     1. Deduce la ecuación promediada de $a$. Usa
        $\langle\sin^2\theta\rangle=1/2$ y

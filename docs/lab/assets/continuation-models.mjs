@@ -41,6 +41,14 @@ export const lessons = Object.freeze({
         title: "Period doubling", variables: ["X", "Y", "U", "V"], parameters: ["a"], max: 100,
         instructions: "Start at the origin, continue from HB, then find PD near a = 0.16. A real transverse Floquet multiplier passes through −1. Select PD and switch to the doubled branch. Inspect its endpoint in U versus time. One primary revolution reverses U and V; the new cycle closes after two revolutions.",
     },
+    vanderpol: {
+        title: "Van der Pol from one cycle", titleEs: "Van der Pol a partir de un ciclo",
+        instructions: "Start at μ = 1 and y = 0. Integrate a trial trajectory with RK4 and step 0.01301425. If it nearly closes, AUTO takes the guess and computes nine more samples. Does the period grow with μ? Compare with half a turn or the stationary origin.",
+        instructionsEs: "Empieza con μ = 1, y = 0. Integra una trayectoria de prueba con RK4 y paso 0.01301425. Si casi se cierra, AUTO usa la estimación y calcula nueve muestras más. ¿Crece el periodo con μ? Compara con media vuelta o con el origen en reposo.",
+        variables: ["X", "Y"], parameters: ["mu"], max: 10,
+        seeds: ["One turn · x = 2.00862", "Half turn · x = 2.00862", "Stationary · x = 0"],
+        seedsEs: ["Una vuelta · x = 2.00862", "Media vuelta · x = 2.00862", "En reposo · x = 0"],
+    },
     torus: {
         titleEs: "Aparición de un toro",
         instructionsEs: "Continúa el origen hasta HB y sigue el ciclo primario. En TR, cerca de a = 0.20, un par de multiplicadores complejos conjugados cruza la circunferencia unidad. Compara sus módulos en las muestras ordinarias de ambos lados. Esta práctica detecta el cruce en la órbita primaria.",
@@ -50,7 +58,7 @@ export const lessons = Object.freeze({
 });
 
 function canStartPeriodic(settings, model) {
-    if (!isImported(settings.model)) return settings.model !== "saddle_node";
+    if (!isImported(settings.model)) return !["saddle_node", "vanderpol"].includes(settings.model);
     return Boolean(model.periodicParameter && settings.parameter === model.periodicParameter &&
         model.values[settings.parameter] < 0 && settings.step > 0 &&
         settings.lower >= -1 && settings.upper > 0 && settings.upper <= 1);
@@ -62,12 +70,13 @@ export function validateRequest(input) {
     const imported = isImported(input.model);
     const keys = ["model", "parameter", "seed", "limit", "step", "hopf", "doubling"];
     if (imported) keys.push("source", "lower", "upper");
+    if (input.model === "vanderpol") keys.push("ntst");
     if (!Object.keys(input).every(key => keys.includes(key))) throw problem("unsupported_option", "Unsupported continuation option.",
             "La opción de continuación no está disponible en este laboratorio.");
     const lesson = imported ? importedModel(input.source, input.model) : lessons[input.model];
     if (!lesson.parameters.includes(input.parameter) || !Number.isInteger(input.seed) ||
-        input.seed < 0 || input.seed >= (lesson.seeds?.length ?? 1)) throw problem("seed", "Invalid starting equilibrium or parameter.",
-            "Elige un equilibrio inicial y un parámetro de la práctica.");
+        input.seed < 0 || input.seed >= (lesson.seeds?.length ?? 1)) throw problem("seed", "Invalid starting point or parameter.",
+            "Elige un punto inicial y un parámetro de la práctica.");
     if (!Number.isInteger(input.limit) || input.limit < 8 || input.limit > lesson.max) throw problem("point_limit", "Point limit is outside the lesson range.",
             "El máximo de puntos está fuera del intervalo de la práctica.");
     if (!(lesson.steps ?? [null]).includes(input.step)) throw problem("step", "Unqualified initial step.",
@@ -84,6 +93,15 @@ export function validateRequest(input) {
     if (input.hopf && !canStartPeriodic(input, lesson) ||
         input.doubling && (!input.hopf || input.model !== "period_doubling")) throw problem("restart", "Unsupported restart for this lesson.",
             "Este reinicio no está disponible para la práctica elegida.");
+    if (input.model === "vanderpol") {
+        if (input.limit !== lesson.max || ![16, 32, 64].includes(input.ntst))
+            throw problem("mesh", "Choose 16, 32 or 64 intervals and ten diagram samples.",
+                "Elige 16, 32 o 64 intervalos y diez muestras del diagrama.");
+        return { ...lesson, start: { X: input.seed === 2 ? 0 : 2.00862, Y: 0, mu: 1 },
+            integration: { t0: 0, trans: 0, total: input.seed === 1 ? 3.331648 : 6.663296, dt: .01301425, nout: 1 },
+            numerics: { DS: .02, DSMAX: .02, PARMIN: .5, PARMAX: 3, NPR: 3, NTST: input.ntst,
+                NCOL: 4, EPSL: 1e-9, EPSU: 1e-9, EPSS: 1e-9, ITNW: 12, ITMX: 20 } };
+    }
     return lesson;
 }
 

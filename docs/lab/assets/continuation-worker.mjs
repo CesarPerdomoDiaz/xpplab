@@ -1,5 +1,6 @@
 import { problem, failure } from "./diagnostics.mjs";
 import createAuto from "./lab_auto.mjs";
+import { integrateTrial } from "./continuation-seed.mjs";
 import { FLOQUET, VARIATIONAL, fields, variationFields, readFloquet } from "./continuation-floquet.mjs";
 import { restart, validateRequest } from "./continuation-models.mjs";
 import { isImported, importNumerics } from "./continuation-scalar.mjs";
@@ -18,6 +19,9 @@ self.onmessage = async ({ data }) => {
         if (!Number.isInteger(apiVersion) || apiVersion < 36)
             throw problem("engine_version", "This laboratory requires continuation engine API 36 or newer. Reload the page.",
                 "Este laboratorio necesita la API 36 o posterior del motor de continuación. Vuelve a cargar la página.");
+        if (lesson.integration && apiVersion < 37)
+            throw problem("engine_version", "This cycle lesson requires API 37 or newer. Reload the page.",
+                "Esta práctica de ciclos necesita la API 37 o posterior. Vuelve a cargar la página.");
         const call = (name, type, types, args) => engine.ccall(name, type, types, args);
         const checked = (name, types, args) => {
             if (call(name, "number", types, args) !== 0) {
@@ -45,7 +49,7 @@ self.onmessage = async ({ data }) => {
         if (lesson.set) checked("xppe_apply_set", ["string"], [lesson.set]);
         for (const [name, value] of Object.entries(lesson.start ?? {}))
             checked("xppe_set_number", ["string", "number"], [name, value]);
-        if (data.seed) checked("xppe_set_number", ["string", "number"], ["X", 0.4]);
+        if (data.model === "saddle_node" && data.seed) checked("xppe_set_number", ["string", "number"], ["X", 0.4]);
         if (engine._xppe_count(0) !== dimension) throw problem("dimension", "Unexpected model dimension.",
                 "La dimensión del modelo difiere de lo esperado.");
         const getValues = names => Object.fromEntries(names.map(name => {
@@ -55,22 +59,33 @@ self.onmessage = async ({ data }) => {
         const parameterNames = Array.from({ length: engine._xppe_count(1) }, (_, i) =>
             call("xppe_name", "string", ["number", "number"], [1, i]));
         const parameters = getValues(parameterNames), initial = getValues(lesson.variables);
-        lesson.variables.forEach((name, i) => { engine.HEAPF64[buffer / 8 + i] = initial[name]; });
-        const real = buffer + 8 * dimension, imaginary = real + 8 * dimension;
-        checked("xppe_equilibrium", ["number", "number", "number"], [buffer, real, imaginary]);
-        const equilibrium = { state: read(buffer, dimension), real: read(real, dimension), imag: read(imaginary, dimension) };
-        if (!Object.values(equilibrium).flat().every(Number.isFinite)) throw problem("newton", "Newton returned a nonfinite equilibrium or spectrum.",
-                "El equilibrio o el espectro de Newton contiene valores no finitos. Revisa las condiciones iniciales.");
-        if (imported || lesson.start) {
-            checked("xppe_rhs", ["number", "number", "number"], [0, buffer, real]);
-            equilibrium.residual = Math.max(...read(real, dimension).map(Math.abs));
-            if (imported && !(equilibrium.residual <= 1e-7)) throw problem("residual", "Newton residual exceeds 1e-7. Change the initial state.",
-                "El residuo de Newton supera 1e-7. Cambia el estado inicial.");
+        let equilibrium = null, candidate;
+        if (lesson.integration) {
+            candidate = integrateTrial(engine, lesson, buffer, read, call, checked);
+            if (candidate.refusal) {
+                engine._free(buffer);
+                self.postMessage({ ...candidate, apiVersion, engineSha256 });
+                return;
+            }
+        } else {
+            lesson.variables.forEach((name, i) => { engine.HEAPF64[buffer / 8 + i] = initial[name]; });
+            const real = buffer + 8 * dimension, imaginary = real + 8 * dimension;
+            checked("xppe_equilibrium", ["number", "number", "number"], [buffer, real, imaginary]);
+            equilibrium = { state: read(buffer, dimension), real: read(real, dimension), imag: read(imaginary, dimension) };
+            if (!Object.values(equilibrium).flat().every(Number.isFinite)) throw problem("newton", "Newton returned a nonfinite equilibrium or spectrum.",
+                    "El equilibrio o el espectro de Newton contiene valores no finitos. Revisa las condiciones iniciales.");
+            if (imported || lesson.start) {
+                checked("xppe_rhs", ["number", "number", "number"], [0, buffer, real]);
+                equilibrium.residual = Math.max(...read(real, dimension).map(Math.abs));
+                if (imported && !(equilibrium.residual <= 1e-7)) throw problem("residual", "Newton residual exceeds 1e-7. Change the initial state.",
+                    "El residuo de Newton supera 1e-7. Cambia el estado inicial.");
+            }
         }
         const overrides = imported ? importNumerics(data) : lesson.numerics ?? {};
         for (const [key, value] of Object.entries(overrides))
             checked("xppe_auto_set", ["string", "number"], [key, value]);
-        lesson.variables.forEach((name, i) => checked("xppe_set_number", ["string", "number"], [name, equilibrium.state[i]]));
+        if (equilibrium) lesson.variables.forEach((name, i) =>
+            checked("xppe_set_number", ["string", "number"], [name, equilibrium.state[i]]));
         checked("xppe_auto_parameters", ["string", "number"], [data.parameter, 0]);
         checked("xppe_auto_set", ["string", "number"], ["NMAX", data.limit]);
         if (data.step !== null) checked("xppe_auto_set", ["string", "number"], ["DS", data.step]);
@@ -116,7 +131,15 @@ self.onmessage = async ({ data }) => {
                 "AUTO devolvió una coordenada no finita. Reduce el intervalo de continuación.");
                 // The initial steady sample has no AUTO spectral measurement.
                 // Its independent Newton spectrum is included in equilibrium.
-                if (i === 0) {
+                if (candidate) {
+                    // U0 is the corrected state used to check a complete return at this row's own parameter.
+                    if (engine._xppe_auto_point_data(i, 0, buffer, dimension) !== dimension)
+                        throw problem("point", "Missing orbit start.", "Falta el estado inicial de la órbita.");
+                    p.start = read(buffer, dimension);
+                    if (!p.start.every(Number.isFinite))
+                        throw problem("point", "Nonfinite orbit start.", "La órbita empieza con valores no finitos.");
+                    p.guess = i === 0;
+                } else if (i === 0) {
                     p.real.fill(NaN);
                     p.imag.fill(NaN);
                     if ((equilibrium.residual ?? 0) <= 1e-7 &&
@@ -126,7 +149,7 @@ self.onmessage = async ({ data }) => {
                 points.push(p);
             }
         }
-        run("s");
+        run(candidate ? "p" : "s");
         const replay = { ...data, hopf: 0, doubling: 0 };
         for (const [stage, action] of [["hopf", "p"], ["doubling", "d"]]) {
             if (!data[stage]) continue;
@@ -155,7 +178,8 @@ self.onmessage = async ({ data }) => {
             orbits[point.label] = columns;
         }
         engine._free(buffer);
-        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256, apiVersion, terminations });
+        self.postMessage({ points, orbits, source, equilibrium, numerics, initial, parameters, engineSha256,
+            apiVersion, terminations, ...candidate });
     } catch (error) {
         self.postMessage(failure(error));
     }

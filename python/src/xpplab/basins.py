@@ -63,6 +63,8 @@ def _planar_source(path):
     with ModelBuilder(source) as draft:
         declarations = draft.items
     names, equations = set(), []
+    # METHOD and NJMP are model-file aliases for METH and NOUT.
+    source_options = _OPTIONS | {"method", "njmp"}
     for item in declarations:
         if item.kind in {"blank", "comment", "done", "trailer"}:
             continue
@@ -72,7 +74,7 @@ def _planar_source(path):
             name = source[slice(*key)].decode().lower()
             value = source[slice(*expression)].decode().strip()
             if item.kind == "option":
-                if name not in _OPTIONS:
+                if name not in source_options:
                     raise ValueError(f"line {item.first_line}: unsupported basin model option {name}")
             elif item.kind != "init":
                 names.add(name)

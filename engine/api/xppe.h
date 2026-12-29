@@ -816,8 +816,9 @@ XPPE_API int xppe_auto_ungrab(void);
    AUTO's settings, the diagram and AUTO's restart data, so a loaded
    diagram's labelled points can be grabbed and continued. Loading replaces
    the diagram. Files open in XPPAUT both ways. Since API version 4.
-   API 35 adds optional source and restart checks, axis order, tolerances
-   and collocation order. Parameters outside AUTO's eight slots must
+   API 35 validates the labelled restart records and adds optional
+   checks on the model, settings, diagram and restart vectors. It stores
+   the axis order, tolerances and collocation order. Parameters outside AUTO's eight slots must
    match the selected point before a restart. Saving retains each run's
    fixed values even after a parameter edit.
    Check xppe_log() for legacy files. A legacy

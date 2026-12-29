@@ -127,69 +127,105 @@ static fingerprint source_hash(void) {
   return h;
 }
 
+#include "xppe_auto_records.h"
+
+/* Use a fixed byte order for the extra settings. They are encoded to
+   binary64 by the reader, including signed zeros in fixed parameters. */
+static fingerprint number_hash(fingerprint h, double value) {
+  uint64_t bits;
+  memcpy(&bits, &value, sizeof bits);
+  for (int j = 0; j < 8; ++j, bits >>= 8) h = (h ^ (bits & 255)) * PRIME;
+  return h;
+}
+
+static fingerprint settings_hash(fingerprint h, const xppe_restart_settings *r) {
+  const double settings[] = {r->first, r->second, r->ips, r->ncol, r->suppbp,
+                             r->epsl, r->epsu, r->epss, r->fixed.count};
+  for (size_t j = 0; j < sizeof settings / sizeof *settings; ++j)
+    h = number_hash(h, settings[j]);
+  for (const xppe_fixed_run *p = r->fixed.head; p; p = p->next) {
+    h = number_hash(h, p->start);
+    for (int j = 0; j < p->count; ++j) {
+      h = number_hash(h, p->entries[j].index);
+      h = number_hash(h, p->entries[j].value);
+    }
+  }
+  return h;
+}
+
 /* Seek to the restart stream, without changing any AUTO globals. Check
    the bounded slot array, the settings, the stored row indices and every
    numeric field. Old spectra can contain NaNs at unmeasured points. */
-static int check_diagram(FILE *fp, xppe_restart_settings *r, int *slots) {
+static int check_diagram(FILE *fp, xppe_restart_settings *r, int *slots, ArchiveReader *a) {
   int npar, *slot = r->slots, n, v;
   double d;
-  if (NODE <= 0 || NODE > NAUTO || fscanf(fp, "%d", &npar) != 1 ||
+  a->diagram = BASIS;
+  if (NODE <= 0 || NODE > NAUTO || !read_integer(fp, a, &npar) ||
       npar <= 0 || npar > 8) return 0;
   *slots = npar;
   for (int i = 0; i < npar; ++i) {
-    if (fscanf(fp, "%d", &slot[i]) != 1 || slot[i] < 0 || slot[i] >= MAXPAR) return 0;
+    if (!read_integer(fp, a, &slot[i]) || slot[i] < 0 || slot[i] >= MAXPAR) return 0;
     for (int k = 0; k < i; ++k)
       if (slot[i] == slot[k]) return 0;
     if (slot[i] >= NUPAR) r->missing_slots = 1;
   }
-  if (fscanf(fp, "%d", &n) != 1 || n < 0 || n > 9) return 0;
+  if (!read_integer(fp, a, &n) || n < 0 || n > 9) return 0;
   for (int i = 0; i < 9; ++i)
-    if (fscanf(fp, "%lf %d", &d, &v) != 2 || !isfinite(d) ||
+    if (!read_number(fp, a, &d) || !read_integer(fp, a, &v) || !isfinite(d) ||
         (i < n && v != 10 && (v < 0 || v >= npar))) return 0;
   const char *counts[] = {"NTST", "NMAX", "NPR"};
   const char *limits[] = {"DS", "DSMIN", "DSMAX", "PARMIN", "PARMAX", "NORMMIN", "NORMMAX"};
   const char *corrector[] = {"IAD", "MXBF", "IID", "ITMX", "ITNW", "NWTN", "IADS"};
   for (int i = 0; i < 3; ++i)
-    if (fscanf(fp, "%d", &v) != 1 || xppe_auto_setting_issue(counts[i], v, 1)) return 0;
+    if (!read_integer(fp, a, &v) || xppe_auto_setting_issue(counts[i], v, 1)) return 0;
   for (int i = 0; i < 7; ++i)
-    if (fscanf(fp, "%lf", &d) != 1 || xppe_auto_setting_issue(limits[i], d, 0)) return 0;
+    if (!read_number(fp, a, &d) || xppe_auto_setting_issue(limits[i], d, 0)) return 0;
   for (int i = 0; i < 7; ++i)
-    if (fscanf(fp, "%d", &v) != 1 || xppe_auto_setting_issue(corrector[i], v, 1)) return 0;
+    if (!read_integer(fp, a, &v) || xppe_auto_setting_issue(corrector[i], v, 1)) return 0;
   for (int i = 0; i < 4; ++i)
-    if (fscanf(fp, "%lf", &d) != 1) return 0;
+    if (!read_number(fp, a, &d)) return 0;
   for (int i = 0; i < 2; ++i)
-    if (fscanf(fp, "%d", &v) != 1) return 0;
-  if (fscanf(fp, "%d", &n) != 1 || n < 1 || n == INT_MAX) return 0;
+    if (!read_integer(fp, a, &v)) return 0;
+  if (!read_integer(fp, a, &n) || n < 1 || n == INT_MAX) return 0;
   r->rows = n + 1;
   for (int i = 0; i <= n; ++i) {
     int row[12];
     for (int j = 0; j < 12; ++j)
-      if (fscanf(fp, "%d", &row[j]) != 1) return 0;
+      if (!read_integer(fp, a, &row[j])) return 0;
     if (row[1] == INT_MIN || row[2] == INT_MIN || row[3] == INT_MIN ||
         row[5] != i || row[7] < 0 || row[7] >= npar ||
         /* During a periodic-fold start AUTO uses its internal continuation
            variable 12 here, before switching to the model's second axis. */
         (row[11] && (row[8] < 0 || row[8] >= 36))) return 0;
-    for (int j = 0; j < 10 + 6 * NODE; ++j)
-      if (fscanf(fp, "%lf", &d) != 1) return 0;
+    if (!remember_label(a, row)) return 0;
+    for (int j = 0; j < 10 + 6 * NODE; ++j) {
+      /* XPPAUT never measures the initial spectrum. Old writers left
+         stale values here and the loader deliberately discards them. */
+      int unmeasured = abs(row[2]) == 1 && j >= 10 && (j - 10) % 6 >= 4;
+      if (!read_number(fp, unmeasured ? NULL : a, &d)) return 0;
+    }
   }
+  if (a->count > 1) qsort(a->labels, a->count, sizeof *a->labels, compare_label);
   return 1;
 }
 
 /* XPPAUT removes blank lines as it copies the restart data. */
 static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *hash,
-                   char *why, size_t size) {
+                   ArchiveReader *a, char *why, size_t size) {
   char line[4096];
-  fingerprint source = 0, expected = 0;
+  fingerprint source = 0, expected = 0, snapshot = 0;
+  int version = 0;
   *hash = BASIS;
   r->empty = 1;
   while (fgets(line, sizeof line, fp)) {
     if (!strncmp(line, XPPE_RESTART_RECORD, sizeof XPPE_RESTART_RECORD - 1)) {
       char extra;
+      int cut = 0;
       if (r->present ||
-          sscanf(line, XPPE_RESTART_RECORD " 1 %16llx %16llx %d %d %d %d %d %lf %lf %lf %d %c",
-                 &source, &expected, &r->first, &r->second, &r->ips, &r->ncol, &r->suppbp,
-                 &r->epsl, &r->epsu, &r->epss, &r->runs, &extra) != 11 ||
+          sscanf(line, XPPE_RESTART_RECORD " %d %16llx %16llx %d %d %d %d %d %lf %lf %lf %d%n",
+                 &version, &source, &expected, &r->first, &r->second, &r->ips, &r->ncol, &r->suppbp,
+                 &r->epsl, &r->epsu, &r->epss, &r->runs, &cut) != 12 || cut <= 0 ||
+          (version != 1 && version != 2) ||
           r->runs < 0 || r->runs > r->rows ||
           r->first < 0 || r->first >= npar || r->second < 0 || r->second >= 8 ||
           (r->ips != -1 && r->ips != 1 && r->ips != 2 && r->ips != 4 && r->ips != 9) ||
@@ -200,6 +236,11 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
         snprintf(why, size, "invalid saved AUTO restart settings");
         return 0;
       }
+      if ((version == 2 && sscanf(line + cut, "%16llx %c", &snapshot, &extra) != 1) ||
+          (version == 1 && line[cut + strspn(line + cut, " \t\r\n")])) {
+        snprintf(why, size, "invalid saved AUTO diagram fingerprint or settings");
+        return 0;
+      }
       r->present = 1;
     } else if (!strncmp(line, FIXED_RECORD, sizeof FIXED_RECORD - 1)) {
       if (!read_fixed(r, npar, line)) {
@@ -207,11 +248,21 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
         return 0;
       }
     } else if (line[0] != '#' && line[strspn(line, " \t\r\n")]) {
+      int accepted = restart_line(a, line);
+      if (!accepted) {
+        snprintf(why, size, "invalid or incomplete AUTO restart data");
+        return 0;
+      }
+      if (accepted == 1) ++r->restart_lines;
       *hash = line_hash(*hash, line);
       r->empty = 0;
     }
   }
   if (ferror(fp)) return 0;
+  if (a->remaining || (!r->empty && a->complete != a->count)) {
+    snprintf(why, size, "incomplete AUTO restart data for the labelled points");
+    return 0;
+  }
   if (!r->present) return 1;
   if (source != source_hash() || r->missing_slots) {
     snprintf(why, size, "the model source or map type differs from the saved AUTO problem");
@@ -220,6 +271,10 @@ static int payload(FILE *fp, xppe_restart_settings *r, int npar, fingerprint *ha
   if ((NUPAR > npar) != (r->runs > 0) || r->fixed.count != r->runs ||
       (r->fixed.tail && r->fixed.tail->count != NUPAR - npar)) {
     snprintf(why, size, "incomplete saved AUTO fixed parameters");
+    return 0;
+  }
+  if (version == 2 && snapshot != settings_hash(a->diagram, r)) {
+    snprintf(why, size, "the saved AUTO diagram, settings or fixed parameters have changed");
     return 0;
   }
   if (r->empty || *hash != expected) {
@@ -235,30 +290,43 @@ int xppe_check_archive(FILE *fp, xppe_restart_settings *data, char *why, size_t 
   memset(data, 0, sizeof *data);
   snprintf(why, size, "incomplete or invalid AUTO diagram or settings");
   rewind(fp);
-  int ok = check_diagram(fp, data, &npar) && (data->start = ftell(fp)) >= 0 &&
-           payload(fp, data, npar, &hash, why, size);
+  ArchiveReader a = {0};
+  int ok = check_diagram(fp, data, &npar, &a) && (data->start = ftell(fp)) >= 0 &&
+           payload(fp, data, npar, &hash, &a, why, size);
+  free(a.labels);
   if (!ok) xppe_free_fixed(&data->fixed);
   rewind(fp);
   return ok;
 }
 
-int xppe_write_restart_record(FILE *fp, long start, const xppe_restart_settings *data) {
+int xppe_write_restart_record(FILE *fp, const xppe_restart_settings *data) {
   xppe_restart_settings check = {0};
+  ArchiveReader a = {0};
   fingerprint hash;
-  char why[128];
-  if (start < 0 || fflush(fp) || fseek(fp, start, SEEK_SET) ||
-      !payload(fp, &check, 8, &hash, why, sizeof why) ||
-      check.empty || check.present || fseek(fp, 0, SEEK_END)) return 0;
+  int npar;
+  char why[128], record[384];
+  if (fflush(fp) || fseek(fp, 0, SEEK_SET)) return 0;
+  int ok = check_diagram(fp, &check, &npar, &a) &&
+           payload(fp, &check, npar, &hash, &a, why, sizeof why) &&
+           !check.empty && !check.present && !fseek(fp, 0, SEEK_END);
+  free(a.labels);
+  xppe_free_fixed(&check.fixed);
+  if (!ok) return 0;
   /* A legacy diagram without source evidence stays unverified on re-save. */
   if (!data->present) return 1;
-  if (fprintf(fp, "\n" XPPE_RESTART_RECORD " 1 %016llx %016llx %d %d %d %d %d %.17g %.17g %.17g %d\n",
-                 source_hash(), hash, data->first, data->second, data->ips, data->ncol,
-                 data->suppbp, data->epsl, data->epsu, data->epss, data->fixed.count) < 0) return 0;
+  int n = snprintf(record, sizeof record, XPPE_RESTART_RECORD
+                   " 2 %016llx %016llx %d %d %d %d %d %.17g %.17g %.17g %d %016llx\n",
+                   source_hash(), hash, data->first, data->second, data->ips, data->ncol,
+                   data->suppbp, data->epsl, data->epsu, data->epss, data->fixed.count,
+                   settings_hash(a.diagram, data));
+  if (n <= 0 || (size_t)n >= sizeof record || fputc('\n', fp) == EOF || fputs(record, fp) == EOF)
+    return 0;
   for (const xppe_fixed_run *p = data->fixed.head; p; p = p->next)
     for (int j = 0; j < p->count; ++j) {
       int i = p->entries[j].index;
-      if (fprintf(fp, FIXED_RECORD " %d %d %s %.17g\n", p->start, i, upar_names[i],
-                  p->entries[j].value) < 0) return 0;
+      n = snprintf(record, sizeof record, FIXED_RECORD " %d %d %s %.17g\n",
+                   p->start, i, upar_names[i], p->entries[j].value);
+      if (n <= 0 || (size_t)n >= sizeof record || fputs(record, fp) == EOF) return 0;
     }
   return 1;
 }

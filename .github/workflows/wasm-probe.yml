@@ -37,6 +37,7 @@ on:
       - 'engine/xppaut/diagram.c'
       - 'engine/api/xppe_auto.c'
       - 'engine/api/xppe_auto_archive.*'
+      - 'engine/api/xppe_auto_records.h'
       - 'engine/api/xpp_atomic_file.h'
       - 'engine/api/xppe_file.c'
       - 'tests/auto_smoke.c'

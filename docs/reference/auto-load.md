@@ -29,6 +29,13 @@ and trailing spaces may change. Even an edited comment can require the
 original model. A failed check leaves the current diagram and settings
 in place.
 
+The loader matches each restart record to its branch, point, type
+and label. It checks the mesh, tangent and parameter blocks before
+installing any of them. A partial set of records is an error even
+if the file ends exactly between two complete records. Older writers
+sometimes repeated the last line at the end of the file. The loader
+recognizes these exact copies and omits them from the new restart data.
+
 AUTO stores up to eight parameters at each point. For a new diagram
 with more parameters, API 35 records the other names and values for
 **each run**. You can reopen the whole diagram for inspection even
@@ -42,7 +49,7 @@ These fingerprints detect accidental changes. They cannot authenticate
 a file or check an external table. Open files from a trusted source.
 Check the model and settings yourself for legacy files. XPPAUT files
 and XPP Lab files before 0.1.4 lack even the model names. A legacy file
-missing restart vectors or parameter slots opens for inspection only.
+with no restart vectors or missing parameter slots opens for inspection only.
 Use [auto reset](auto-reset.md) to start a new diagram.
 
 ## Examples

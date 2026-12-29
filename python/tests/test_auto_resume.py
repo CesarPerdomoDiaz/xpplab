@@ -96,6 +96,38 @@ def test_endpoint_regular_label_and_saved_restart(tmp_path, kind):
         np.testing.assert_allclose(first, second, rtol=0, atol=1e-8)
 
 
+def test_mesh_record_layout_is_checked_even_in_legacy_files(tmp_path):
+    saved, bad = tmp_path / "periodic.auto", tmp_path / "changed.auto"
+    with model("fixed-period") as m:
+        curve = start(m, "fixed-period")
+        m.auto.save(saved)
+        lines = saved.read_bytes().split(b"# XPP Lab restart:")[0].splitlines()
+        # Two variables, four physical lines per diagram row. The first
+        # fort.8 block has 30*4+1 mesh samples, including both endpoints.
+        header = 16 + 4*(1+int(lines[15]))
+        count = int(lines[header].split()[6])
+        assert count == 121
+        icp = header + 1 + count
+        assert len(lines[icp].split()) == 2
+        for change in ("shift", "index", "nan", "end"):
+            data = list(lines)
+            if change == "shift":
+                pair = lines[header+1].split() + lines[header+2].split()
+                data[header+1] = b" ".join(pair[:2])
+                data[header+2] = b" ".join(pair[2:])
+            elif change == "index":
+                data[icp] = b" 0 36"
+            elif change == "nan":
+                data[header+1] = b" 0 nan 1"
+            else:
+                data = data[:icp+1]
+            bad.write_bytes(b"\n".join(data))
+            with pytest.raises(xs.EngineError, match="restart data"):
+                m.auto.load(bad)
+            assert m.auto.diagram[-1].label == curve[-1].label
+        check_run(m.auto, curve[-1], "fixed-period", "resume")
+
+
 def test_wrong_problem_or_axes_preserve_the_label_and_last_stop():
     with model("hopf-curve") as m:
         p = start(m, "hopf-curve")[-1]

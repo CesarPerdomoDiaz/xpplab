@@ -31,6 +31,7 @@ int xppe_same_fixed(const xppe_fixed_run *p, char *why, size_t size);
 
 typedef struct {
   long start;
+  size_t restart_lines;
   int slots[8], rows, runs;
   xppe_fixed_history fixed;
   int present, missing_slots, empty;
@@ -41,5 +42,5 @@ typedef struct {
 /* Read the complete diagram before releasing the one that is open. */
 int xppe_check_archive(FILE *fp, xppe_restart_settings *data, char *why, size_t size);
 /* Attach the source and restart fingerprints to the native stream. */
-int xppe_write_restart_record(FILE *fp, long start, const xppe_restart_settings *data);
+int xppe_write_restart_record(FILE *fp, const xppe_restart_settings *data);
 #endif

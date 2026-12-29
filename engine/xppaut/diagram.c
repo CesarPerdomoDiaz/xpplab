@@ -626,20 +626,22 @@ int load_diagram(fp,node)
   int n;
   int calc,ibr,ntot,itp,lab,index,nfpar,icp1,icp2,icp3,icp4,flag2;
   DIAGRAM *loaded;
-  fscanf(fp,"%d",&n);
-  if(n==0){
+  /* XPP Lab fix: stop on failed reads instead of using stale fields or
+     looping forever after a short diagram. */
+  if(fscanf(fp,"%d",&n)!=1 || n<=0){
 /*    start_diagram(NODE); */
     return(-1);
   }
     
   while(1){
-    fscanf(fp,"%d %d %d %d %d %d %d %d %d %d %d %d",
-	   &calc,&ibr,&ntot,&itp,&lab,&index,&nfpar,
-	   &icp1,&icp2,&icp3,&icp4,&flag2);
-    for(i=0;i<8;i++)fscanf(fp,"%lg ",&par[i]);
-    fscanf(fp,"%lg %lg ",&norm,&per);
-    for(i=0;i<node;i++)fscanf(fp,"%lg %lg %lg %lg %lg %lg",&u0[i],&uhi[i],&ulo[i],
-			      &ubar[i],&evr[i],&evi[i]);
+    if(fscanf(fp,"%d %d %d %d %d %d %d %d %d %d %d %d",
+              &calc,&ibr,&ntot,&itp,&lab,&index,&nfpar,
+              &icp1,&icp2,&icp3,&icp4,&flag2)!=12)return(-1);
+    for(i=0;i<8;i++)if(fscanf(fp,"%lg ",&par[i])!=1)return(-1);
+    if(fscanf(fp,"%lg %lg ",&norm,&per)!=2)return(-1);
+    for(i=0;i<node;i++)
+      if(fscanf(fp,"%lg %lg %lg %lg %lg %lg",&u0[i],&uhi[i],&ulo[i],
+                &ubar[i],&evr[i],&evi[i])!=6)return(-1);
     /* XPP Lab fix: earlier files retained the preceding spectrum for the initial
        row. Both algebraic and periodic branches write it before measuring. */
     if (ntot == 1 || ntot == -1)

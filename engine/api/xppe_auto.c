@@ -856,19 +856,22 @@ static void restore_stop(DIAGRAM **next, const char *line) {
 
 /* Install only the numeric restart stream in XPPAUT's private file.
    The current diagram and its restart file stay usable if writing fails. */
-static int install_restart(FILE *fp, long start) {
+static int install_restart(FILE *fp, long start, size_t lines) {
   char path[1100], tmp[1200], line[4096];
   if (fseek(fp, start, SEEK_SET)) return 0;
   snprintf(path, sizeof path, "%s.s", this_auto_file);
   FILE *out = xppe_open_stage(path, tmp, sizeof tmp);
   if (!out) return 0;
   int ok = 1;
-  while (fgets(line, sizeof line, fp))
-    if (line[0] != '#' && line[strspn(line, " \t\r\n")] && fputs(line, out) == EOF) {
+  while (lines && fgets(line, sizeof line, fp)) {
+    if (line[0] == '#' || !line[strspn(line, " \t\r\n")]) continue;
+    if (fputs(line, out) == EOF || (!strchr(line, '\n') && fputc('\n', out) == EOF)) {
       ok = 0;
       break;
     }
-  ok = ok && !ferror(fp) && !fseek(fp, 0, SEEK_SET);
+    --lines;
+  }
+  ok = ok && !lines && !ferror(fp) && !fseek(fp, 0, SEEK_SET);
   return xppe_close_stage(out, tmp, path, ok);
 }
 
@@ -894,14 +897,13 @@ int xppe_auto_save(const char *path) {
   save_auto_numerics(fp);
   save_auto_graph(fp);
   if (save_diagram(fp, NODE) == 1) {
-    long start = ftell(fp);
     save_q_file(fp);
     xppe_restart_settings data = {
       .present = !legacy_diagram, .fixed = fixed, .ncol = Auto.ncol, .suppbp = SuppressBP,
       .first = Auto.icp1, .second = Auto.icp2, .ips = Auto.ips,
       .epsl = Auto.epsl, .epsu = Auto.epsu, .epss = Auto.epss
     };
-    if (!ferror(fp) && xppe_write_restart_record(fp, start, &data)) {
+    if (!ferror(fp) && xppe_write_restart_record(fp, &data)) {
       write_model_record(fp);
       status = 1;
     }
@@ -941,7 +943,7 @@ int xppe_auto_load(const char *path) {
     xppe_set_error("%s", msg);
     return XPPE_ERR_LOAD;
   }
-  if (!install_restart(fp, data.start)) {
+  if (!install_restart(fp, data.start, data.restart_lines)) {
     xppe_free_fixed(&data.fixed);
     fclose(fp);
     xppe_set_error("cannot install the restart data from %s in the AUTO work directory", path);

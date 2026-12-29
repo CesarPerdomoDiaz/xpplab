@@ -22,8 +22,12 @@ diagram had just been computed.
 
 API 35 adds a comment to new diagrams with the active axis order, problem
 type, collocation order, three precision settings, branch-point suppression
-and fingerprints of the model source and restart data. An older reader
-can still use the numerical rows. Re-saving a file without those checks
+and fingerprints of the model source and restart data. Version 2 of
+the comment also covers the coordinates, numerical settings and fixed
+values for each run. It excludes the unused initial spectrum and the
+optional stop annotations. XPP Lab APIs 31 through 34 read the numerical
+rows. The interim API 35 reader for version 1 of the comment rejects
+version 2. Current builds read both versions. Re-saving a file without those checks
 keeps it unverified. For models with more than eight parameters,
 each new start can use a different combination of fixed values. The file
 records these for each run. Later model edits leave that history intact.

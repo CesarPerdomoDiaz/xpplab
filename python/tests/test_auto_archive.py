@@ -132,6 +132,13 @@ def test_incomplete_or_changed_archive_keeps_current_data_and_settings(tmp_path)
         bad_record = record.split()
         bad_record[10] = b"8"  # invalid NCOL
         bad_options = b" ".join(bad_record) + b"\n"
+        bad_record[10] = b"3"  # valid NCOL, different from the one saved
+        changed_options = b" ".join(bad_record) + b"\n"
+        endpoint = 16 + int(rows[15])*3 + 1
+        values = rows[endpoint].split()
+        values[0] = b"1234"
+        altered = b"".join(rows[:endpoint]) + b" ".join(values) + b"\n" + b"".join(rows[endpoint+1:])
+        assert altered != saved
         # Deliberately change one restart vector without touching the
         # coordinates drawn in the diagram.
         changed = saved.replace(latest + b"\r\n", b"       9.0\r\n") if b"\r\n" in saved else (
@@ -140,6 +147,8 @@ def test_incomplete_or_changed_archive_keeps_current_data_and_settings(tmp_path)
         before = evidence(au)
         for data, why in ((b"".join(rows[:22]), "incomplete"),
                           (b"".join(rows[:10]), "incomplete"),
+                          (altered, "diagram"),
+                          (saved.replace(record, changed_options), "settings"),
                           (saved.replace(record, bad_options), "settings"),
                           (saved.replace(record, record*2), "settings"),
                           (changed, "restart data")):
@@ -150,6 +159,65 @@ def test_incomplete_or_changed_archive_keeps_current_data_and_settings(tmp_path)
         follow = au.continue_from(label, "resume", nmax=12, ds=.008, dsmax=.02)
         assert len(follow) == 12 and follow[-1].label > label
         assert np.isfinite([p.value for p in follow]).all()
+
+
+def test_complete_restart_set_required_even_without_archive_metadata(tmp_path):
+    """Truncation can remove the checksum and leave a valid-looking last label."""
+    good, short = tmp_path / "intact.auto", tmp_path / "partial.auto"
+    with xs.Model.from_text(SOURCE) as model:
+        au = model.auto
+        label = compute(model, good)
+        before = evidence(au)
+        rows = good.read_bytes().splitlines(keepends=True)
+        s = 16 + 3*(1+int(rows[15]))
+        payload = restart_lines(good)
+        first = 1 + int(payload[0].split()[8])
+        assert 1 < first < len(payload)
+        # Header only, incomplete data, one complete record, or all but
+        # the very last line. No metadata survives any of these cuts.
+        for n in (1, 2, first, len(payload) - 1):
+            short.write_bytes(b"".join(rows[:s]) + b"\n".join(payload[:n]) + b"\n")
+            with pytest.raises(xs.EngineError, match="restart data"):
+                au.load(short)
+            assert evidence(au) == before
+        # Neither an invented label nor two records for one label is valid.
+        fields = payload[0].split()
+        for invalid in (b"2147483647", payload[first].split()[3]):
+            fields[3] = invalid
+            short.write_bytes(b"".join(rows[:s]) + b" ".join(fields) + b"\n" +
+                              b"\n".join(payload[1:]) + b"\n")
+            with pytest.raises(xs.EngineError, match="restart data"):
+                au.load(short)
+            assert evidence(au) == before
+        assert len(au.continue_from(label, "resume", nmax=5, ds=.01)) == 5
+
+
+def test_rewrite_previous_layout_and_legacy_eof_duplicate(tmp_path):
+    good, old, updated = (tmp_path / f"{stem}.auto" for stem in ("new", "old", "copy"))
+    with xs.Model.from_text(SOURCE) as model:
+        au = model.auto
+        label = compute(model, good)
+        original = good.read_bytes()
+        record = next(line for line in original.splitlines(keepends=True) if line.startswith(EXTRA))
+        v1 = record.split()[:-1]
+        assert v1[4] == b"2"
+        v1[4] = b"1"
+        old.write_bytes(original.replace(record, b" ".join(v1) + b"\n"))
+        assert au.load(old)[-1].label == label
+        au.save(updated)
+        assert EXTRA + b" 2 " in updated.read_bytes()
+        # Old XPPAUT saved the last line twice. Those extraneous copies
+        # must not turn into junk headers after the next continuation.
+        old.write_bytes(original.split(EXTRA)[0] + (restart_lines(good)[-1] + b"\n") * 2)
+        assert au.load(old)[-1].label == label
+        au.save(updated)
+        assert EXTRA not in updated.read_bytes()
+        assert restart_lines(updated) == restart_lines(good)
+        assert au.load(updated)[-1].label == label
+        curve = au.continue_from(label, "resume", nmax=5, ds=.01)
+        assert max(abs(p.value + p.value2**2/4) for p in curve) < 1e-8
+        au.save(updated)
+        assert au.load(updated)[-1].label > label
 
 
 def test_missing_restart_vectors_allow_legacy_inspection_only(tmp_path):

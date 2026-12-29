@@ -113,7 +113,8 @@ def test_non_slot_parameters_follow_the_diagram_not_the_open_model(tmp_path):
             au.continue_from(restored[-1], nmax=5)
         model.set(**restored[-1].fixed_parameters)
         bad = tmp_path / "missing.auto"
-        for changed in (b"", fixed[0], fixed[1]*2, fixed[1].replace(b"k", b"b")):
+        for changed in (b"", fixed[0], fixed[1]*2, fixed[1].replace(b"k", b"b"),
+                        fixed[1].replace(b"k 9", b"k 8")):
             bad.write_bytes(original.replace(fixed[1], changed))
             with pytest.raises(xs.EngineError, match="fixed parameters"):
                 au.load(bad)

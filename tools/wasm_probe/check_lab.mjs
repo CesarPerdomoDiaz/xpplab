@@ -12,6 +12,7 @@ import { checkFirstModel } from "./check_first_model.mjs";
 import { checkGeneLesson } from "./check_gene_lab.mjs";
 import { checkStationary } from "./check_stationary.mjs";
 import { checkMaps } from "./check_maps.mjs";
+import { receiveDownload } from "./downloads.mjs";
 import { checkCobweb } from "./check_cobweb.mjs";
 
 const [url, modules, artifacts, scope] = process.argv.slice(2);
@@ -34,19 +35,9 @@ async function setPalette(page, scheme) {
     }, scheme);
 }
 
-async function downloadText(page, button, mark = () => {}) {
-    // Observe both outcomes immediately. An unhandled event timeout can
-    // otherwise mask a failed click before its actionable target is known.
-    const [download] = await Promise.all([
-        page.waitForEvent("download").then(item => {
-            mark("download", item.suggestedFilename());
-            return item;
-        }),
-        button.click().then(() => mark("click")),
-    ]);
-    const file = await download.path();
-    mark("saved");
-    return fs.readFile(file, "utf8");
+async function downloadText(page, button, mark) {
+    const { bytes } = await receiveDownload(page, button, { action: "click", mark });
+    return bytes.toString("utf8");
 }
 
 const selectedLabel = select => select.locator("option:checked").textContent();
@@ -319,7 +310,7 @@ for (const [name, engine, options, viewport] of [
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
         await checkStationary(page, panel, setPalette, downloadText);
-        await checkMaps(page, panel, artifacts, name, setPalette);
+        await checkMaps(page, panel, artifacts, name, setPalette, downloadText);
         assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
         console.log(`${name} passed plot selection, downloads, CVODE, limits and both themes with harmonic error ${maxError}`);

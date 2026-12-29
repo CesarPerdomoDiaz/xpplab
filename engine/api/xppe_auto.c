@@ -55,6 +55,12 @@ int plintf(char *fmt, ...);
 static char auto_workdir[1024];
 static int legacy_diagram, missing_slots, empty_restart;
 
+static int auto_paths(void) {
+  if (xpplab_auto_paths(auto_workdir)) return XPPE_OK;
+  xppe_set_error("AUTO needs a shorter work directory or model filename", NULL);
+  return XPPE_ERR_RANGE;
+}
+
 /* Old XPPAUT diagrams can be inspected without model identification.
    Do not assign parameters through slots that have no corresponding
    parameter in this model or ask AUTO for missing restart vectors. */
@@ -355,6 +361,7 @@ int xppe_auto_run_form(const char *choice, const char *form) {
   int rc, before, i;
   double *saved;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = auto_paths()) != XPPE_OK) return rc;
   if ((rc = restart_available()) != XPPE_OK) return rc;
   if (choice && !strcmp(choice, "resume")) {
     const DIAGRAM *d = grabpt.flag ? labelled_point(grabpt.lab) : NULL;
@@ -710,7 +717,6 @@ int xppe_auto_ungrab(void) {
 /* ---- Files: AUTO > File > Save diagram, Load diagram, Import orbit -------- */
 
 #include "diagram.h"
-void create_auto_file_name(void);
 
 /* save_auto() (auto_nox.c) to the path given, without its file dialog: the
    settings, the plot, the diagram and AUTO's restart data (its .s file). */
@@ -815,67 +821,60 @@ static void restore_stop(DIAGRAM **next, const char *line) {
     }
 }
 
-/* Remove application comments before handing the stream back to AUTO. */
-static void strip_model_record(void) {
-  char path[1100], tmp[1110], line[4096];
-  FILE *in, *out;
-  DIAGRAM *next = bifd;
+/* Install only the numeric restart stream in XPPAUT's private file.
+   The current diagram and its restart file stay usable if writing fails. */
+static int install_restart(FILE *fp, long start) {
+  char path[1100], tmp[1200], line[4096];
+  if (fseek(fp, start, SEEK_SET)) return 0;
   snprintf(path, sizeof path, "%s.s", this_auto_file);
-  snprintf(tmp, sizeof tmp, "%s.tmp", path);
-  if ((in = fopen(path, "r")) == NULL) return;
-  if ((out = fopen(tmp, "w")) == NULL) {
-    fclose(in);
-    return;
-  }
-  while (fgets(line, sizeof line, in)) {
-    if (!strncmp(line, STOP_RECORD, strlen(STOP_RECORD))) restore_stop(&next, line);
-    else if (strncmp(line, MODEL_RECORD, strlen(MODEL_RECORD)) &&
-             strncmp(line, XPPE_RESTART_RECORD, sizeof XPPE_RESTART_RECORD - 1)) fputs(line, out);
-  }
-  fclose(in);
-  fclose(out);
-  remove(path);
-  rename(tmp, path);
+  FILE *out = xppe_open_stage(path, tmp, sizeof tmp);
+  if (!out) return 0;
+  int ok = 1;
+  while (fgets(line, sizeof line, fp))
+    if (line[0] != '#' && line[strspn(line, " \t\r\n")] && fputs(line, out) == EOF) {
+      ok = 0;
+      break;
+    }
+  ok = ok && !ferror(fp) && !fseek(fp, 0, SEEK_SET);
+  return xppe_close_stage(out, tmp, path, ok);
 }
 
 int xppe_auto_save(const char *path) {
-  FILE *fp = NULL;
+  char stage[4096];
   int rc, status = 0;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  if ((rc = restart_available()) != XPPE_OK) return rc;
+  if ((rc = restart_available()) != XPPE_OK || (rc = auto_paths()) != XPPE_OK) return rc;
   if (NBifs <= 1) {
     xppe_set_error("the diagram is empty", NULL);
     return XPPE_ERR_STATE;
   }
-  xppe_begin_call();
-  push_workdir();
-  XPPE_GUARD_BEGIN((pop_workdir(), fp ? fclose(fp) : 0));
-  create_auto_file_name();
-  if ((fp = xppe_fopen_utf8(path, "w+")) != NULL) {
-    save_auto_numerics(fp);
-    save_auto_graph(fp);
-    if ((status = save_diagram(fp, NODE)) == 1) {
-      long start = ftell(fp);
-      save_q_file(fp);
-      xppe_restart_settings data = {
-        .present = !legacy_diagram, .ncol = Auto.ncol, .suppbp = SuppressBP,
-        .first = Auto.icp1, .second = Auto.icp2, .ips = Auto.ips,
-        .epsl = Auto.epsl, .epsu = Auto.epsu, .epss = Auto.epss
-      };
-      if (!xppe_write_restart_record(fp, start, &data)) status = 0;
-      else write_model_record(fp);
-    }
-    if (ferror(fp)) status = 0;
-    if (fclose(fp)) status = 0;
-  }
-  XPPE_GUARD_END;
-  pop_workdir();
-  xppe_end_call();
+  FILE *fp = xppe_open_stage(path, stage, sizeof stage);
   if (!fp) {
     xppe_set_error("cannot write %s", path);
     return XPPE_ERR_RANGE;
   }
-  if (status != 1) {
+  xppe_begin_call();
+  push_workdir();
+  XPPE_GUARD_BEGIN((pop_workdir(), xppe_close_stage(fp, stage, path, 0)));
+  save_auto_numerics(fp);
+  save_auto_graph(fp);
+  if (save_diagram(fp, NODE) == 1) {
+    long start = ftell(fp);
+    save_q_file(fp);
+    xppe_restart_settings data = {
+      .present = !legacy_diagram, .ncol = Auto.ncol, .suppbp = SuppressBP,
+      .first = Auto.icp1, .second = Auto.icp2, .ips = Auto.ips,
+      .epsl = Auto.epsl, .epsu = Auto.epsu, .epss = Auto.epss
+    };
+    if (!ferror(fp) && xppe_write_restart_record(fp, start, &data)) {
+      write_model_record(fp);
+      status = 1;
+    }
+  }
+  XPPE_GUARD_END;
+  pop_workdir();
+  xppe_end_call();
+  if (!xppe_close_stage(fp, stage, path, status)) {
     xppe_set_error("could not finish writing the AUTO diagram and restart data to %s", path);
     return XPPE_ERR_STATE;
   }
@@ -891,6 +890,7 @@ int xppe_auto_load(const char *path) {
   int rc, status = 0;
   char why[1024];
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = auto_paths()) != XPPE_OK) return rc;
   if ((fp = xppe_fopen_utf8(path, "r")) == NULL) {
     xppe_set_error("cannot read %s", path);
     return XPPE_ERR_LOAD;
@@ -906,17 +906,23 @@ int xppe_auto_load(const char *path) {
     xppe_set_error("%s", msg);
     return XPPE_ERR_LOAD;
   }
+  if (!install_restart(fp, data.start)) {
+    fclose(fp);
+    xppe_set_error("cannot install the restart data from %s in the AUTO work directory", path);
+    return XPPE_ERR_LOAD;
+  }
   xppe_begin_call();
   push_workdir();
   clear_termination();
   XPPE_GUARD_BEGIN((pop_workdir(), fclose(fp)));
-  create_auto_file_name();
-  if (NBifs > 1) yes_reset_auto();
+  if (NBifs > 1) xpplab_reset_auto(1);
   load_auto_numerics(fp);
   load_auto_graph(fp);
   if ((status = load_diagram(fp, NODE)) == 1) {
-    make_q_file(fp);
-    strip_model_record();
+    DIAGRAM *next = bifd;
+    char line[4096];
+    while (fgets(line, sizeof line, fp))
+      if (!strncmp(line, STOP_RECORD, strlen(STOP_RECORD))) restore_stop(&next, line);
     legacy_diagram = !data.present;
     missing_slots = data.missing_slots;
     empty_restart = data.empty;
@@ -952,6 +958,7 @@ int xppe_auto_load(const char *path) {
 int xppe_auto_orbit(int label) {
   int rc;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if ((rc = auto_paths()) != XPPE_OK) return rc;
   if ((rc = restart_available()) != XPPE_OK) return rc;
   const DIAGRAM *d = labelled_point(label);
   if (!d) {
@@ -966,7 +973,6 @@ int xppe_auto_orbit(int label) {
   xppe_begin_call();
   push_workdir();
   XPPE_GUARD_BEGIN(pop_workdir());
-  create_auto_file_name();
   load_auto_orbitx(d->ibr, 1, d->lab, d->per);
   XPPE_GUARD_END;
   pop_workdir();

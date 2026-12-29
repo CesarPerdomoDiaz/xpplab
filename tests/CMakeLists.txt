@@ -191,7 +191,8 @@ endif()
 # The stage is a regular file. Exercise an actual short write independently
 # of the editor's early refusal to replace devices.
 add_executable(file_write_check file_write_check.c ${PROJECT_SOURCE_DIR}/app/src/file_utf8.c)
-target_include_directories(file_write_check PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
+target_include_directories(file_write_check PRIVATE
+  ${PROJECT_SOURCE_DIR}/app/src ${PROJECT_SOURCE_DIR}/engine/api)
 add_test(NAME file_write COMMAND file_write_check)
 
 # The SHA-256 that checks the console's downloaded Python.

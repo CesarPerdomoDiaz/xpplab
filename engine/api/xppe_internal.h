@@ -27,6 +27,9 @@ const char *xppe_workdir(void);
 
 /* fopen() by a UTF-8 name, also on Windows (xppe_file.c). */
 FILE *xppe_fopen_utf8(const char *path, const char *mode);
+/* Finish or discard an exclusive sibling. Only call close after a successful open. */
+FILE *xppe_open_stage(const char *path, char *stage, size_t capacity);
+int xppe_close_stage(FILE *fp, const char *stage, const char *path, int commit);
 
 /* Windows: replace a UTF-8 directory path that has non-ASCII characters by
    its short (8.3) name, which is ASCII, for code that reads the ANSI code

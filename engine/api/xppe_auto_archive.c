@@ -121,7 +121,8 @@ int xppe_check_archive(FILE *fp, xppe_restart_settings *data, char *why, size_t 
   memset(data, 0, sizeof *data);
   snprintf(why, size, "incomplete or invalid AUTO diagram or settings");
   rewind(fp);
-  int ok = check_diagram(fp, data, &npar) && payload(fp, data, npar, &hash, why, size);
+  int ok = check_diagram(fp, data, &npar) && (data->start = ftell(fp)) >= 0 &&
+           payload(fp, data, npar, &hash, why, size);
   rewind(fp);
   return ok;
 }

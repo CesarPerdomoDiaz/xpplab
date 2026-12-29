@@ -6,6 +6,7 @@
 #define XPPE_RESTART_RECORD "# XPP Lab restart:"
 
 typedef struct {
+  long start;
   int present, missing_slots, empty;
   int ncol, suppbp, first, second, ips;
   double epsl, epsu, epss;

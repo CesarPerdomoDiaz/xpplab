@@ -589,50 +589,41 @@ void close_auto(flg)  /* labels compatible with A2K  */
  
 }
 
+/* XPP Lab fix: check the whole set of paths before starting, including
+   the suffix used in the 200-byte restart buffer in open_auto. The old
+   strdup copies in both callers were never freed. */
+int xpplab_auto_paths(const char *workdir)
+{
+  char basec[XPP_MAX_NAME],dirc[XPP_MAX_NAME];
+  const char *home = workdir && *workdir ? workdir : getenv("HOME");
+  strcpy(basec,this_file);
+  strcpy(dirc,this_file);
+  const char *bname=basename(basec);
+  if(home==NULL)home=dirname(dirc);
+  if(strlen(home)+1+strlen(bname)+sizeof ".s">sizeof this_auto_file ||
+     strlen(home)+sizeof "/__tmp__">sizeof TMPSWAP)return 0;
+  sprintf(this_auto_file,"%s/%s",home,bname);
+  sprintf(fort3,"%s/fort.3",home);
+  sprintf(fort7,"%s/fort.7",home);
+  sprintf(fort8,"%s/fort.8",home);
+  sprintf(fort9,"%s/fort.9",home);
+  sprintf(TMPSWAP,"%s/__tmp__",home);
+  return 1;
+}
+
 void create_auto_file_name()
 {
-  char string[200];
- char *basec,*bname,*dirc,*dname;
-
-  basec = strdup(this_file);
-  dirc  = strdup(this_file);
-  bname = (char*)basename(basec);
-  dname = (char*)dirname(dirc);
-  
-  char* HOME = getenv("HOME");
-
-  if (HOME == NULL)
-  {
-  	HOME = dname;
-  }
- 
-  sprintf(this_auto_file,"%s/%s",HOME,bname);
-
+  if(!xpplab_auto_paths(NULL))auto_err("AUTO file path is too long");
 }
-  
+
 void open_auto(flg) /* compatible with new auto */
      int flg;
 {
   char string[200];
-  char *basec,*bname,*dirc,*dname;
-
-  basec = strdup(this_file);
-  dirc  = strdup(this_file);
-  bname = (char*)basename(basec);
-  dname = (char*)dirname(dirc);
-  
-  char* HOME = getenv("HOME");
-  if (HOME == NULL)
-  {
-  	HOME = dname;
+  if(!xpplab_auto_paths(NULL)){
+    auto_err("AUTO file path is too long");
+    return;
   }
- 
-  sprintf(this_auto_file,"%s/%s",HOME,bname);
-  sprintf(fort3,"%s/%s",HOME,"fort.3");
-  sprintf(fort7,"%s/%s",HOME,"fort.7");
-  sprintf(fort8,"%s/%s",HOME,"fort.8");
-  sprintf(fort9,"%s/%s",HOME,"fort.9");
-  sprintf(TMPSWAP,"%s/%s",HOME,"__tmp__");
   is_3_there=flg;
 
   if(flg==1){
@@ -1665,7 +1656,9 @@ void plot_stab(evr,evi,n)
     
 
 
-int yes_reset_auto()
+/* XPP Lab: preserve a successfully staged .s while discarding the
+   old diagram. The ordinary XPPAUT reset still removes all files. */
+int xpplab_reset_auto(int keep_restart)
 {
   char string[256];
   if(NBifs<=1)return(0);
@@ -1677,10 +1670,16 @@ int yes_reset_auto()
     deletef(string);
     sprintf(string,"%s.d",this_auto_file);
     deletef(string);
-    sprintf(string,"%s.s",this_auto_file);
-    deletef(string);
+    if(!keep_restart){
+      sprintf(string,"%s.s",this_auto_file);
+      deletef(string);
+    }
     mark_flag=0;
     return 1;
+}
+int yes_reset_auto()
+{
+  return xpplab_reset_auto(0);
 }
 int reset_auto()
 {

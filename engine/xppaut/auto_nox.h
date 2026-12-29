@@ -115,6 +115,9 @@ void keep_last_plot(int flag);
 void init_auto_win(void);
 void plot_stab(double *evr, double *evi, int n);
 int yes_reset_auto(void);
+/* XPP Lab: preflight scratch paths and retain an installed restart. */
+int xpplab_auto_paths(const char *workdir);
+int xpplab_reset_auto(int keep_restart);
 int reset_auto(void);
 void auto_grab(void);
 

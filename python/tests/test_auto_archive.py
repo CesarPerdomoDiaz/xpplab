@@ -1,4 +1,7 @@
 """What a new diagram can verify, and what a legacy file cannot."""
+import os
+import stat
+
 import numpy as np
 import pytest
 
@@ -169,3 +172,53 @@ def test_missing_restart_vectors_allow_legacy_inspection_only(tmp_path):
         assert saved.read_bytes() == original
         au.reset()
         assert len(au.equilibria("a", nmax=5)) == 5
+
+
+def test_save_and_install_failures_keep_the_previous_files(tmp_path):
+    p = tmp_path / "intacto á.auto"
+    with xs.Model.from_text(SOURCE) as model:
+        au = model.auto
+        label = compute(model, p)
+        original = p.read_bytes()
+        before = evidence(au)
+        eng = au._eng
+        empty = tmp_path / "empty"
+        empty.mkdir()
+
+        def set_workdir(path):
+            eng.call("xppe_auto_set_workdir", os.fsencode(path))
+
+        # A file in the user's directory cannot be mistaken for our stage.
+        existing = tmp_path / f".xpplab-{os.getpid()}-0.tmp"
+        existing.write_bytes(b"belongs to someone else")
+        # No .s in an otherwise usable directory. Failure happens after
+        # writing the numerical rows to an exclusive sibling.
+        set_workdir(empty)
+        with pytest.raises(xs.EngineError, match="restart data"):
+            au.save(p)
+        assert p.read_bytes() == original
+        # No writable work directory for the incoming restart stream.
+        set_workdir(empty / "nonexistent")
+        with pytest.raises(xs.EngineError, match="install the restart data"):
+            au.load(p)
+        assert evidence(au) == before
+        # Never pass an overflowing scratch name to XPPAUT.
+        set_workdir(empty / ("x"*201))
+        with pytest.raises(xs.EngineError, match="shorter work directory"):
+            au.load(p)
+        set_workdir(eng.workdir)
+        d = au.continue_from(label, nmax=5, ds=.01)
+        assert len(d) == 5
+        mode = p.stat().st_mode
+        try:
+            p.chmod(stat.S_IREAD)
+            with pytest.raises(xs.EngineError, match="(write|writing)"):
+                au.save(p)
+            assert p.read_bytes() == original
+        finally:
+            p.chmod(mode)
+        au.save(p)
+        assert p.read_bytes() != original
+        assert au.load(p)[-1].label > label
+        assert existing.read_bytes() == b"belongs to someone else"
+        assert list(tmp_path.glob(".xpplab-*.tmp")) == [existing]

@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import "./check_lab_contracts.mjs";
 import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
+import { checkWilsonContinuation } from "./check_wilson_continuation.mjs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-const [url, modules, output] = process.argv.slice(2);
+const [url, modules, output, scope] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
 const { source: axe } = require("axe-core");
@@ -28,6 +29,8 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
+        await checkWilsonContinuation({ browser, name, url, output, viewport, axe, parseCsv, near });
+        if (scope === "wilson") continue;
         const page = await browser.newPage({ viewport, acceptDownloads: true });
         page.setDefaultTimeout(45000);
         const errors = [];
@@ -413,6 +416,6 @@ for (const [name, engine, options, viewport] of [
             page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh,
         });
         assert.deepEqual(errors, []);
-        console.log(name + " passed five fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
+        console.log(name + " passed six fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }
 }

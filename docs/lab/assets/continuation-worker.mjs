@@ -22,7 +22,7 @@ self.onmessage = async ({ data }) => {
             }
         };
         const dimension = lesson.variables.length;
-        // The largest qualified collocation mesh is 40 x 4, plus its closing row.
+        // The largest qualified collocation mesh is 60 x 7, plus its closing row.
         // Leave room for Morris-Lecar's default mesh, and reject larger responses.
         const rowLimit = 1024;
         const buffer = engine._malloc(rowLimit * 8);
@@ -38,6 +38,8 @@ self.onmessage = async ({ data }) => {
         checked("xppe_load", ["string", "number", "number"], [file, 0, 0]);
         checked("xppe_auto_set_workdir", ["string"], ["/run"]);
         if (lesson.set) checked("xppe_apply_set", ["string"], [lesson.set]);
+        for (const [name, value] of Object.entries(lesson.start ?? {}))
+            checked("xppe_set_number", ["string", "number"], [name, value]);
         if (data.seed) checked("xppe_set_number", ["string", "number"], ["X", 0.4]);
         if (engine._xppe_count(0) !== dimension) throw problem("dimension", "Unexpected model dimension.",
                 "La dimensión del modelo difiere de lo esperado.");
@@ -54,20 +56,22 @@ self.onmessage = async ({ data }) => {
         const equilibrium = { state: read(buffer, dimension), real: read(real, dimension), imag: read(imaginary, dimension) };
         if (!Object.values(equilibrium).flat().every(Number.isFinite)) throw problem("newton", "Newton returned a nonfinite equilibrium or spectrum.",
                 "El equilibrio o el espectro de Newton contiene valores no finitos. Revisa las condiciones iniciales.");
-        if (imported) {
+        if (imported || lesson.start) {
             checked("xppe_rhs", ["number", "number", "number"], [0, buffer, real]);
             equilibrium.residual = Math.max(...read(real, dimension).map(Math.abs));
-            if (!(equilibrium.residual <= 1e-7)) throw problem("residual", "Newton residual exceeds 1e-7. Change the initial state.",
+            if (imported && !(equilibrium.residual <= 1e-7)) throw problem("residual", "Newton residual exceeds 1e-7. Change the initial state.",
                 "El residuo de Newton supera 1e-7. Cambia el estado inicial.");
-            for (const [key, value] of Object.entries(importNumerics(data)))
-                checked("xppe_auto_set", ["string", "number"], [key, value]);
         }
+        const overrides = imported ? importNumerics(data) : lesson.numerics ?? {};
+        for (const [key, value] of Object.entries(overrides))
+            checked("xppe_auto_set", ["string", "number"], [key, value]);
         lesson.variables.forEach((name, i) => checked("xppe_set_number", ["string", "number"], [name, equilibrium.state[i]]));
         checked("xppe_auto_parameters", ["string", "number"], [data.parameter, 0]);
         checked("xppe_auto_set", ["string", "number"], ["NMAX", data.limit]);
         if (data.step !== null) checked("xppe_auto_set", ["string", "number"], ["DS", data.step]);
         const numerics = {};
-        for (const key of ["NMAX", "NPR", "DS", "DSMIN", "DSMAX", "PARMIN", "PARMAX", "NTST", "NCOL", "EPSL", "EPSU", "EPSS", "MXBF"]) {
+        const keys = ["NMAX", "NPR", "DS", "DSMIN", "DSMAX", "PARMIN", "PARMAX", "NTST", "NCOL", "EPSL", "EPSU", "EPSS", "MXBF"];
+        for (const key of new Set([...keys, ...Object.keys(lesson.numerics ?? {})])) {
             checked("xppe_auto_get", ["string", "number"], [key, buffer]);
             numerics[key] = read(buffer, 1)[0];
         }
@@ -99,7 +103,8 @@ self.onmessage = async ({ data }) => {
                 if (i === 0) {
                     p.real.fill(NaN);
                     p.imag.fill(NaN);
-                    if (p.high.every((value, j) => Math.abs(value - equilibrium.state[j]) <= 1e-7))
+                    if ((equilibrium.residual ?? 0) <= 1e-7 &&
+                        p.high.every((value, j) => Math.abs(value - equilibrium.state[j]) <= 1e-7))
                         p.newtonReal = equilibrium.real;
                 }
                 points.push(p);

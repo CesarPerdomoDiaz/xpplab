@@ -406,6 +406,11 @@ pulsa **Aplicar ajustes del archivo** para repetir el primer experimento.
 El archivo de escritorio llega a 120 con 12 000 pasos de 0,01. Esa cifra
 supera el límite del navegador.
 
+[Continuar equilibrios de Wilson y Cowan](bifurcaciones.md?lesson=wilson_cowan)
+en el navegador. En HB compara el periodo lineal con tu predicción.
+Continúa las órbitas periódicas y mide cuánto disminuye una perturbación
+transversal pequeña en un ciclo.
+
 En la aplicación de escritorio, inicia la rama de equilibrios con
 `drive = -0.08` y aumenta este parámetro en [AUTO](../../manual/auto.md).
 Compara la primera etiqueta HB con tu predicción.

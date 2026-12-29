@@ -35,6 +35,37 @@ At a restart the spectrum can be missing. Check nearby measured samples.
 A marker such as **HB** identifies a crossing. Classifying the resulting
 orbits requires more evidence, such as the radial equation above.
 
+## When do the populations oscillate?
+
+[Open the Wilson–Cowan lesson](continuation.md?lesson=wilson_cowan) and
+press **Continue equilibria**. The drive starts at $-0.08$ with zero
+bias. Read **U** and **V** at the selected **HB** and compare the
+neighboring stability labels.
+
+Both rates should be $1/4$ at zero drive. Here the Jacobian has trace
+zero and determinant $11/16$, so the eigenvalues are
+$\pm i\sqrt{11}/4$. Predict the period of a very small oscillation.
+
+1. Compare $8\pi/\sqrt{11}$ with **linear period** at HB. AUTO
+   estimates this period from the linearization at the equilibrium.
+2. Choose **Continue periodic orbits from HB**. Select **Period**
+   and inspect the last saved orbit. Does the period change as the
+   oscillation grows? Read the final drive. AUTO stops just past 0.084.
+3. Switch the orbit variable between **U** and **V**. The multiplier
+   near one reflects a small shift in time. The other gives the factor
+   by which a small transverse displacement changes in one period.
+   Estimate the remaining fraction after three periods by cubing it.
+
+The [population experiment](../learn/neuroscience.md#where-does-each-population-stop-changing)
+lets you compare the same equilibrium with the nullclines. For the
+desktop replay, save the model and the Python workflow together. The
+model's simulation default is a positive drive. The workflow explicitly
+sets the negative starting drive used for continuation.
+
+[Download the phase-plane notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
+[Video Library](../videos.md) ·
+[XPP Lab channel](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+
 ## Save and check a result
 
 **Save replayable analysis** stores the model, settings, engine identifier

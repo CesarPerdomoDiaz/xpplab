@@ -488,6 +488,11 @@ of 0.03125. Open it as a local model and press **Apply file settings** to
 repeat the first experiment. The desktop file uses 12,000 steps of 0.01
 to reach 120. That grid exceeds the browser limit.
 
+[Continue Wilson–Cowan equilibria](../lab/continuation.md?lesson=wilson_cowan)
+in the browser. At HB compare the linear period with your prediction.
+Then continue the periodic orbits and measure how much a small transverse
+disturbance shrinks in one cycle.
+
 In the desktop app, start the steady branch at `drive = -0.08` and follow
 increasing drive in [AUTO](../manual/auto.md). Compare the first HB label
 with your prediction.

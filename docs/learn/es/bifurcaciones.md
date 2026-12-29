@@ -38,6 +38,39 @@ Al reiniciar una rama puede faltar el espectro. Examina las muestras cercanas
 con datos. Una marca como **HB** identifica un cruce. Para clasificar las
 órbitas hace falta más información, como la ecuación radial del ejemplo.
 
+## ¿Cuándo oscilan las poblaciones?
+
+[Abre la práctica de Wilson y Cowan](bifurcaciones.md?lesson=wilson_cowan)
+y pulsa **Continuar equilibrios**. El parámetro `drive` parte de $-0.08$
+con sesgo nulo. Lee **U** y **V** en el **HB** seleccionado y compara
+las etiquetas de estabilidad de los puntos vecinos.
+
+Ambas tasas deberían valer $1/4$ para `drive` igual a cero. Aquí el
+jacobiano tiene traza nula y determinante $11/16$. Sus autovalores son
+$\pm i\sqrt{11}/4$. Predice el periodo de una oscilación muy pequeña.
+
+1. Compara $8\pi/\sqrt{11}$ con el **periodo lineal** en HB. AUTO
+   estima este periodo a partir de la linealización en el equilibrio.
+2. Pulsa **Continuar órbitas periódicas desde HB**. Elige **Periodo**
+   e inspecciona la última órbita guardada. ¿Cambia el periodo al
+   crecer la oscilación? Lee el valor final de `drive`. AUTO se
+   detiene justo después de rebasar 0.084.
+3. Alterna la variable de la órbita entre **U** y **V**. El multiplicador
+   próximo a uno refleja un pequeño desfase temporal. El otro mide el
+   factor de cambio de una pequeña perturbación transversal en un
+   periodo. Elévalo al cubo para estimar la fracción que queda al
+   cabo de tres periodos.
+
+En la [práctica sobre poblaciones](neurociencia.md#donde-deja-de-cambiar-cada-poblacion) puedes comparar el
+mismo equilibrio con las nulclinas. Para repetir el análisis en tu equipo,
+guarda juntos el modelo y el programa en Python. El archivo de simulación
+parte de un valor positivo de `drive`. El programa fija el valor
+negativo que usa la continuación.
+
+[Descargar el cuaderno del plano de fases](../../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
+[Videoteca](videoteca.md) ·
+[Canal de XPP Lab](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+
 ## Guarda y comprueba el resultado
 
 **Guardar análisis reproducible** conserva el modelo, los ajustes, el

@@ -227,12 +227,17 @@ function showResult(firstNew, saved) {
     results.hidden = false;
     const { points, equilibrium, settings } = result;
     const vars = result.model.variables;
-    get("[data-seed]").textContent = (es ? "Equilibrio inicial · " : "Starting equilibrium · ") +
+    const approximate = equilibrium.residual > 1e-7;
+    const origin = approximate ? (es ? "Punto de partida aproximado de Newton" : "Approximate Newton starting point") :
+        (es ? "Equilibrio inicial" : "Starting equilibrium");
+    get("[data-seed]").textContent = origin + " · " +
         vars.map((v, i) => v + " = " + fmt(equilibrium.state[i])).join(", ") +
         (es ? ". Autovalores del jacobiano · " : ". Jacobian eigenvalues · ") +
         equilibrium.real.map((re, i) => complex(re, equilibrium.imag[i])).join(", ") + "." +
         (equilibrium.residual !== undefined ? (es ? " Residuo absoluto · " : " Absolute residual · ") +
-            fmt(equilibrium.residual) + "." : "");
+            fmt(equilibrium.residual) + "." : "") +
+        (approximate ? (es ? " Examina los puntos vecinos para determinar la estabilidad." :
+            " Inspect nearby samples to assess stability.") : "");
     options(variable, [...vars.map((name, i) => [i, name]),
         ...(points.some(p => p.periodic) ? [["period", es ? "Periodo" : "Period"]] : [])]);
     options(branch, [["", es ? "Todas las ramas" : "All branches"],
@@ -294,7 +299,8 @@ function showPoint() {
         (es ? " frente a " : " versus ") + settings.parameter;
     const amplitude = p.periodic ? ", " + vars[axis] + (es ? " mínimo " : " minimum ") + fmt(p.low[axis]) +
         (es ? ", máximo " : ", maximum ") + fmt(p.high[axis]) + (es ? ", periodo " : ", period ") + fmt(p.period) :
-        ", " + vars[axis] + " = " + fmt(p.high[axis]);
+        ", " + vars[axis] + " = " + fmt(p.high[axis]) +
+        (p.type === "HB" && p.period > 0 ? (es ? ", periodo lineal " : ", linear period ") + fmt(p.period) : "");
     const kind = p.periodic ? (es ? "Órbita periódica" : "Periodic orbit") : (es ? "Equilibrio" : "Equilibrium");
     const detail = get("[data-detail]");
     detail.toggleAttribute("data-unresolved", state === "unknown" || state === "marginal");
@@ -326,11 +332,15 @@ for (const [selector, direction] of [["[data-back]", -1], ["[data-forward]", 1]]
 function reproduction(point) {
     const { settings: s, points } = result;
     const model = result.model;
-    const values = isImported(s.model) ? importNumerics(s) : s.step ? { DS: s.step } : {};
+    const values = isImported(s.model) ? importNumerics(s) : { ...model.numerics, ...(s.step ? { DS: s.step } : {}) };
     const numerics = Object.entries({ NMAX: s.limit, ...values }).map(([key, value]) => key.toLowerCase() + "=" + value);
     const desktop = ["auto set " + numerics.join(" ")];
     const python = ["import xpplab as xs", 'm = xs.load("' + s.model + '.ode")'];
     if (model.set) { desktop.push("use " + model.set); python.push('m.apply_set("' + model.set + '")'); }
+    for (const [key, value] of Object.entries(model.start ?? {})) {
+        desktop.push("set " + key + "=" + value);
+        python.push("m.set(" + key + "=" + value + ")");
+    }
     if (s.seed) { desktop.push("set x=0.4"); python.push("m.set(x=0.4)"); }
     desktop.push("auto steady " + s.parameter);
     python.push('steady = m.auto.equilibria("' + s.parameter + '", ' + numerics.join(", ") + ')');

@@ -15,6 +15,13 @@ const rejected = (code, line) => error => error.code === code && error.line === 
     typeof error.es === "string" && error.es !== error.message;
 assert.throws(() => validateRequest({ ...settings, model: ["hopf"] }), rejected("lesson"));
 assert.throws(() => validateRequest({ ...settings, upper: -.2 }), rejected("bounds"));
+const population = { model: "wilson_cowan", parameter: "drive", seed: 0, step: .002, limit: 100, hopf: 0, doubling: 0 };
+assert.equal(validateRequest(population).start.drive, -.08);
+for (const [invalid, code] of [
+    [{ parameter: "bias" }, "seed"], [{ seed: 1 }, "seed"], [{ step: .01 }, "step"],
+    [{ limit: 101 }, "point_limit"], [{ start: { drive: .08 } }, "unsupported_option"],
+    [{ numerics: { IAD: 3 } }, "unsupported_option"], [{ hopf: 2, doubling: 3 }, "restart"],
+]) assert.throws(() => validateRequest({ ...population, ...invalid }), rejected(code));
 for (const [invalid, code, line] of [
     ["#include local.ode\n" + scalarExample, "external", 1],
     ["# include local.ode\n" + scalarExample, "external", 1],

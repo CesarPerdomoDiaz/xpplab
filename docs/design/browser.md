@@ -424,15 +424,16 @@ Three checks govern the interface.
   stability keys stay independent of the language.
 
 The experimental bifurcation laboratory runs
-one-parameter continuation for five embedded smooth autonomous ODEs. Its
+one-parameter continuation for six embedded smooth autonomous ODEs. Its
 point budget applies independently to each branch. The fold lesson offers
-two initial steps. The model supplies the mesh and tolerances. The UI
+two initial steps. Each lesson specifies its mesh and tolerances. The UI
 offers only the selected model's qualified parameters, seeds and restarts.
 
 | Lesson | Equilibrium continuation | Periodic continuation and inspection |
 | --- | --- | --- |
 | [Saddle-node](../lab/continuation.md?lesson=saddle_node) | Choose either root. Vary `a` through the fold or translate the equilibria in `b`. | Equilibria only |
 | [Supercritical Hopf](../lab/continuation.md?lesson=hopf) | The origin loses stability at zero. | The cycle from HB has radius $\sqrt a$ and period $2\pi$. |
+| [Wilson–Cowan](../lab/continuation.md?lesson=wilson_cowan) | Track population rates in the excitatory drive from −0.08 to the crossing at zero. | Compare the linear period with the period and transverse multiplier of a finite cycle. |
 | [Morris–Lecar](../lab/continuation.md?lesson=lecar) | Two Hopf crossings occur as applied current increases in the `hopf` set. | Follow the first HB for up to 50 points to see the lower and upper folds of cycles. |
 | [Period doubling](../lab/continuation.md?lesson=period_doubling) | Find the primary Hopf bifurcation. | Find the primary cycle, detect PD, and switch to its daughter. Inspect the stored transverse states over two revolutions. |
 | [Torus onset](../lab/continuation.md?lesson=torus) | Find the primary Hopf bifurcation. | Follow the primary periodic branch to TR and inspect the complex multiplier pair and adjacent samples. |
@@ -440,7 +441,7 @@ offers only the selected model's qualified parameters, seeds and restarts.
 Each computation starts a fresh worker with an in-memory filesystem and a
 128 MiB WebAssembly memory ceiling. A restart replays the preceding steps
 with their original settings and validates the selected label and point
-type. The worker accepts the five bundled lessons and autonomous scalar
+type. The worker accepts the six bundled lessons and autonomous scalar
 and planar polynomial models through a restricted declaration reader. It checks
 the grammar, bounds and point budget again inside the worker. Cancelling or
 exceeding 45 seconds terminates it and preserves the last completed diagram.
@@ -468,6 +469,33 @@ $\exp(\lambda)$, while periodic spectra are Floquet multipliers.
 Inspect the raw spectra and adjacent samples when the classification is
 sensitive. A run can stop before writing a terminal point. Its overall
 termination reason appears in the run summary and saved analysis.
+
+### Wilson–Cowan from equilibrium to periodic motion
+
+The browser embeds the [gallery source](../gallery/models/wilson_cowan.ode)
+and changes `drive` from its simulation default to $-0.08$. The same
+override appears in the desktop commands and the downloaded Python
+workflow. The Newton guess can have residual above $10^{-7}$. In that
+case the initial sample has no stability verdict. The neighboring AUTO
+measurements provide the evidence of a change in stability.
+
+The HB table row preserves AUTO's positive linear period. The period
+chart still requires periodic orbits. Both continuation stages use
+`DS=0.002`, `DSMAX=0.012`, `PARMAX=0.084` and a uniform mesh with
+`NTST=60`, `NCOL=7`, `IAD=0`. Each saved orbit has 421 rows counting
+the closing sample. Both stages record the effective numerical settings.
+An endpoint one accepted step beyond the bound is expected.
+
+`check_wilson_continuation.mjs` follows the link from the population
+lesson in both languages and checks numerical files, the saved orbit and
+the reopened analysis. `compare_continuation_exports.py` also runs the
+downloaded Python workflow. It compares the physical Hopf coordinates
+and linear period with $(1/4,1/4)$ and $8\pi/\sqrt{11}$. At the
+actual endpoint drive, the independent shooting calculation from
+`examples/studies/wilson-cowan/verify.py` uses the logistic response
+and integrates the divergence to recover the transverse multiplier.
+The comparison includes all stored samples, using a fresh DOP853 solve
+from the first binary32 row.
 
 ### Imported planar equilibria and radial Hopf orbits
 
@@ -538,7 +566,7 @@ sample and the selected periodic orbit.
 To reproduce the calculation with native XPPAUT, save the model and
 Python workflow in one directory and run the script with XPP Lab installed.
 
-The public-interface acceptance suite runs all five lessons and imported
+The public-interface acceptance suite runs all six lessons and imported
 scalar and planar models in Chrome and Firefox. It checks numeric exports,
 bounded requests, rejected files, cancellation, keyboard and pointer
 selection, and English–Spanish replay in both directions. A native Python

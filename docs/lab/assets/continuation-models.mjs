@@ -17,6 +17,18 @@ export const lessons = Object.freeze({
         title: "Supercritical Hopf", variables: ["X", "Y"], parameters: ["a"], max: 100,
         instructions: "Continue the origin in a. At HB near a = 0 the origin loses stability. Select HB, start periodic continuation, then select a saved orbit. Compare its maximum x with √a and its period with 2π.",
     },
+    wilson_cowan: {
+        title: "Wilson–Cowan population rhythms", titleEs: "Ritmos poblacionales de Wilson y Cowan",
+        variables: ["U", "V"], parameters: ["drive"], max: 100, steps: [0.002],
+        start: { drive: -0.08 },
+        seeds: ["Population rates at drive = −0.08"], seedsEs: ["Tasas de actividad con drive = −0.08"],
+        numerics: {
+            DSMAX: 0.012, PARMAX: 0.084, NTST: 60, NCOL: 7, IAD: 0, NPR: 500,
+            EPSL: 1e-9, EPSU: 1e-9, EPSS: 1e-9, ITMX: 20, ITNW: 12,
+        },
+        instructions: "Increase drive from −0.08. At HB near zero, both populations should be near 0.25. Compare the linear period with 8π/√11. Continue periodic orbits and inspect the last saved cycle. Compare its period and transverse multiplier with the exercise below.",
+        instructionsEs: "Aumenta drive desde −0.08. En HB, cerca de cero, ambas poblaciones deberían estar cerca de 0.25. Compara el periodo lineal con 8π/√11. Continúa las órbitas periódicas y examina el último ciclo guardado. Compara su periodo y su multiplicador transversal con el ejercicio de abajo.",
+    },
     lecar: {
         titleEs: "Membrana de Morris–Lecar",
         instructionsEs: "Varía la corriente aplicada con el conjunto de parámetros hopf. Selecciona el HB de menor corriente, cerca de 0.26246, y continúa órbitas periódicas. Localiza el primer LP cerca de 0.2484. A ambos lados de este pliegue, los ciclos interior y exterior tienen distintas amplitudes de voltaje y distinta estabilidad.",

@@ -393,6 +393,36 @@ static void copy_names(xpp_instance *e, int kind, int n,
   }
 }
 
+/* Keep solver and plot settings distinct from names in the model. */
+static bool hides_option(App *a, const char *name) {
+  return app_find_par(a, name) >= 0 || app_find_var(a, name) >= 0;
+}
+
+int app_read_option(App *a, const char *name, double *v) {
+  if (!a->eng) return XPPE_ERR_NAME;
+  xpp_engine_api *x = &a->eng->api;
+  if (x->xppe_get_option) return x->xppe_get_option(name, v);
+  if (hides_option(a, name)) return XPPE_ERR_NAME;
+  return x->xppe_get(name, v);
+}
+
+static double option_value(App *a, const char *name) {
+  double v = 0;
+  app_read_option(a, name, &v);
+  return v;
+}
+
+int app_put_option_number(App *a, const char *name, double value) {
+  xpp_engine_api *x = &a->eng->api;
+  if (!x->xppe_set_option) {
+    if (hides_option(a, name)) return XPPE_ERR_NAME;
+    return x->xppe_set_number(name, value);
+  }
+  char buf[64];
+  snprintf(buf, sizeof buf, "%.17g", value);
+  return x->xppe_set_option(name, buf);
+}
+
 static double get_value(App *a, const char *name) {
   double v = 0;
   if (a->eng) a->eng->api.xppe_get(name, &v);
@@ -405,20 +435,20 @@ void app_refresh_values(App *a) {
   a->pp.nc_dirty = a->pp.field_dirty = true;
   for (i = 0; i < a->npars; i++) a->par[i].value = get_value(a, a->pars[i]);
   for (i = 0; i < a->nvars; i++) a->ic[i] = get_value(a, a->vars[i]);
-  a->total = get_value(a, "TOTAL");
-  a->dt = get_value(a, "DT");
-  a->t0 = get_value(a, "T0");
-  a->trans = get_value(a, "TRANS");
-  a->bound = get_value(a, "BOUND");
-  a->tol = get_value(a, "TOL");
-  a->atol = get_value(a, "ATOL");
-  a->nout = (int)get_value(a, "NOUT");
-  a->meth = (int)get_value(a, "METH");
-  a->poimap = (int)get_value(a, "POIMAP");
-  a->poivar = (int)get_value(a, "POIVAR");
-  a->poisgn = (int)get_value(a, "POISGN");
-  a->poistop = (int)get_value(a, "POISTOP");
-  a->poipln = get_value(a, "POIPLN");
+  a->total = option_value(a, "TOTAL");
+  a->dt = option_value(a, "DT");
+  a->t0 = option_value(a, "T0");
+  a->trans = option_value(a, "TRANS");
+  a->bound = option_value(a, "BOUND");
+  a->tol = option_value(a, "TOL");
+  a->atol = option_value(a, "ATOL");
+  a->nout = (int)option_value(a, "NOUT");
+  a->meth = (int)option_value(a, "METH");
+  a->poimap = (int)option_value(a, "POIMAP");
+  a->poivar = (int)option_value(a, "POIVAR");
+  a->poisgn = (int)option_value(a, "POISGN");
+  a->poistop = (int)option_value(a, "POISTOP");
+  a->poipln = option_value(a, "POIPLN");
 }
 
 bool app_slider_bounds_valid(double lo, double hi) {
@@ -663,9 +693,9 @@ static bool populate_model(App *a) {
   /* Start the phase plane where the model file says (@ xp, yp, xlo, ...),
      as XPPAUT does. XP and YP count columns from 1; 0 means time. */
   {
-    int xp = (int)get_value(a, "XP"), yp = (int)get_value(a, "YP");
-    double xlo = get_value(a, "XLO"), xhi = get_value(a, "XHI");
-    double ylo = get_value(a, "YLO"), yhi = get_value(a, "YHI");
+    int xp = (int)option_value(a, "XP"), yp = (int)option_value(a, "YP");
+    double xlo = option_value(a, "XLO"), xhi = option_value(a, "XHI");
+    double ylo = option_value(a, "YLO"), yhi = option_value(a, "YHI");
     if (xp >= 1 && xp <= a->nvars && yp >= 1 && yp <= a->nvars && xp != yp) {
       a->pp.xvar = xp - 1;
       a->pp.yvar = yp - 1;
@@ -1253,18 +1283,28 @@ bool app_set_ic(App *a, int i, double v) {
 
 bool app_set_option(App *a, const char *name, const char *value) {
   if (!a->model_ok) return false;
-  if (a->eng->api.xppe_set(name, value) != XPPE_OK) {
+  return app_set_solver_option(a, name, value, hides_option(a, name));
+}
+
+bool app_set_solver_option(App *a, const char *name, const char *value, bool qualified) {
+  if (!a->model_ok) return false;
+  xpp_engine_api *x = &a->eng->api;
+  if (qualified && !x->xppe_set_option) {
+    app_log(a, "error: set option requires engine API 36 or newer");
+    return false;
+  }
+  if ((qualified ? x->xppe_set_option(name, value) : x->xppe_set(name, value)) != XPPE_OK) {
     app_log(a, "error: %s", a->eng->api.xppe_error());
     return false;
   }
   /* The options the echo follows are written when they differ; any other
      is written as it was given. */
-  if (a->echo.depth == 0 && a->echo.loaded && !echo_knows(a, name)) {
+  if (a->echo.depth == 0 && a->echo.loaded && !echo_tracks_option(name)) {
     char low[64], v[600];
     int k;
     for (k = 0; name[k] && k < 63; k++) low[k] = (char)tolower((unsigned char)name[k]);
     low[k] = '\0';
-    echo_line(a, "m.set(%s=%s)", low, echo_str(value, v, sizeof v));
+    echo_line(a, "m.%s(%s=%s)", qualified ? "set_options" : "set", low, echo_str(value, v, sizeof v));
   }
   app_refresh_values(a);
   after_change(a);
@@ -1367,14 +1407,14 @@ static void fetch_run(App *a, Trajectory *t) {
   const char *info = x->xppe_run_diagnostics(NULL);
   t->diagnostics = info ? SDL_strdup(info) : NULL;
   double mode = 0, method = 0;
-  x->xppe_get("POIMAP", &mode);
-  x->xppe_get("METH", &method);
+  app_read_option(a, "POIMAP", &mode);
+  app_read_option(a, "METH", &method);
   t->discrete = method == 0;
   t->volterra = method == 6;
   t->poincare_mode = (int)mode;
-  x->xppe_get("POIVAR", &t->section_variable);
-  x->xppe_get("POISGN", &t->section_sign);
-  x->xppe_get("POIPLN", &t->section_plane);
+  app_read_option(a, "POIVAR", &t->section_variable);
+  app_read_option(a, "POISGN", &t->section_sign);
+  app_read_option(a, "POIPLN", &t->section_plane);
   if (info) {
     char field[32];
     app_snapshot_value(info, "poincare_mode", field, sizeof field);
@@ -1552,7 +1592,7 @@ bool app_ic_last(App *a, bool shift) {
       if (SDL_strcasecmp(a->traj.names[j], a->vars[i]) == 0)
         app_set_ic(a, i, a->traj.cols[j][a->traj.nrows - 1]);
   /* Shift: the time goes on from where the run ended. */
-  if (shift) a->eng->api.xppe_set_number("T0", a->traj.cols[0][a->traj.nrows - 1]);
+  if (shift) app_put_option_number(a, "T0", a->traj.cols[0][a->traj.nrows - 1]);
   a->live = live;
   /* The values as the run holds them, which Model.ic_last() would take
      from the engine in another precision: written as values. */
@@ -1644,11 +1684,11 @@ static bool continue_run(App *a, double more) {
   bool keep = a->keep_curves;
   int i, j;
   double delay = 0, history, mode = 0, method = 0, variable = 0, sign = 0, plane = 0;
-  a->eng->api.xppe_get("POIMAP", &mode);
-  a->eng->api.xppe_get("POIVAR", &variable);
-  a->eng->api.xppe_get("POISGN", &sign);
-  a->eng->api.xppe_get("POIPLN", &plane);
-  a->eng->api.xppe_get("METH", &method);
+  app_read_option(a, "POIMAP", &mode);
+  app_read_option(a, "POIVAR", &variable);
+  app_read_option(a, "POISGN", &sign);
+  app_read_option(a, "POIPLN", &plane);
+  app_read_option(a, "METH", &method);
   const char *reason = NULL;
   if (a->traj.poincare_mode == 3 || mode == 3)
     reason = "A return interval cannot restart the physical clock. Use one longer period-map run.";
@@ -1662,8 +1702,8 @@ static bool continue_run(App *a, double more) {
   else if (a->traj.volterra || method == 6)
     reason = "Volterra continuation needs the complete history interval. Use one longer run.";
   else if (a->traj.history_required ||
-           (a->eng->api.xppe_get("DELAY", &delay) == XPPE_OK && delay > 0)) {
-    int rc = a->eng->api.xppe_get("DDEHIST", &history);
+           (app_read_option(a, "DELAY", &delay) == XPPE_OK && delay > 0)) {
+    int rc = app_read_option(a, "DDEHIST", &history);
     if (rc == XPPE_ERR_NAME)
       app_log(a, "warning: This older engine restarts the prescribed prehistory. Use one longer run to preserve delay history.");
     else
@@ -1689,8 +1729,8 @@ static bool continue_run(App *a, double more) {
   a->have_traj = false;
   t_end = old.cols[0][old.nrows - 1];
   memcpy(ic_saved, a->ic, sizeof(double) * (size_t)a->nvars);
-  a->eng->api.xppe_set_number("T0", t_end);
-  a->eng->api.xppe_set_number("TOTAL", more);
+  app_put_option_number(a, "T0", t_end);
+  app_put_option_number(a, "TOTAL", more);
   for (i = 0; i < a->nvars; i++)
     for (j = 1; j < old.ncols; j++)
       if (SDL_strcasecmp(old.names[j], a->vars[i]) == 0)
@@ -1734,8 +1774,8 @@ static bool continue_run(App *a, double more) {
     a->have_traj = true;
   }
   a->keep_curves = keep;
-  a->eng->api.xppe_set_number("T0", t0);
-  a->eng->api.xppe_set_number("TOTAL", total);
+  app_put_option_number(a, "T0", t0);
+  app_put_option_number(a, "TOTAL", total);
   for (i = 0; i < a->nvars; i++) a->eng->api.xppe_set_number(a->vars[i], ic_saved[i]);
   free(ic_saved);
   app_refresh_values(a);
@@ -2529,10 +2569,10 @@ static bool shown_window(App *a, double w[4]) {
 
 bool app_phase_window(App *a, double w[4]) {
   if (shown_window(a, w)) return true;
-  w[0] = get_value(a, "XLO"); /* XPPAUT's plot window */
-  w[1] = get_value(a, "XHI");
-  w[2] = get_value(a, "YLO");
-  w[3] = get_value(a, "YHI");
+  w[0] = option_value(a, "XLO"); /* XPPAUT's plot window */
+  w[1] = option_value(a, "XHI");
+  w[2] = option_value(a, "YLO");
+  w[3] = option_value(a, "YHI");
   return w[1] > w[0] && w[3] > w[2];
 }
 

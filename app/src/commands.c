@@ -868,6 +868,8 @@ static void cmd_set(App *a, char *rest) {
             a->par[i].lo, a->par[i].hi, a->par[i].custom ? "custom" : "automatic", a->par[i].value);
     return;
   }
+  bool qualified = !SDL_strncasecmp(rest, "option", 6) && isspace((unsigned char)rest[6]);
+  if (qualified) rest = skip_space(rest + 6);
   char *tok = strtok(rest, " ,;");
   while (tok) {
     char *eq = strchr(tok, '=');
@@ -877,8 +879,9 @@ static void cmd_set(App *a, char *rest) {
       int i;
       double v;
       *eq = '\0';
-      i = app_find_par(a, tok);
-      if (i >= 0) {
+      if (qualified) {
+        app_set_solver_option(a, tok, eq + 1, true);
+      } else if ((i = app_find_par(a, tok)) >= 0) {
         if (set_number(a, tok, eq + 1, &v)) app_set_param(a, i, v);
       } else if ((i = app_find_var(a, tok)) >= 0) {
         if (set_number(a, tok, eq + 1, &v)) app_set_ic(a, i, v);
@@ -1623,8 +1626,12 @@ void app_command(App *a, const char *line_in) {
   } else if (!strcmp(cmd, "get")) {
     char *n = next_word(&rest);
     double v = 0;
-    if (n && a->model_ok && a->eng->api.xppe_get(n, &v) == XPPE_OK) {
-      if (!SDL_strcasecmp(n, "meth") || !SDL_strcasecmp(n, "method"))
+    bool qualified = n && !SDL_strcasecmp(n, "option") && *skip_space(rest);
+    if (qualified) n = next_word(&rest);
+    if (n && a->model_ok &&
+        (qualified ? app_read_option(a, n, &v) : a->eng->api.xppe_get(n, &v)) == XPPE_OK) {
+      if ((qualified || (app_find_var(a, n) < 0 && app_find_par(a, n) < 0)) &&
+          (!SDL_strcasecmp(n, "meth") || !SDL_strcasecmp(n, "method")))
         app_log(a, "%s = %s", n, app_method_name((int)v)); /* not its number */
       else
         app_log(a, "%s = %.10g", n, v);

@@ -270,6 +270,10 @@ CASES = [
     ("bvp_tol", "cable.ode", [
         "set total=1 dt=0.01 a=0 b=1", "bvp tol=1e-8 maxit=40",
         "export {out}/bvp.csv"]),
+    ("solver_names", "tests/models/solver_names.ode", [
+        "set dt=3", "set option meth=euler dt=.0625 nout=1 maxstor=64",
+        "run", "export {out}/solver.csv", "set option dt=.125 nout=2",
+        "set meth=2.5", "run", "export {out}/second.csv"]),
     ("range_column_names", "tests/models/column_names.ode", [
         "range eq_flags .2 .4 3 eq stable", "export {out}/raw.csv range",
         "export {out}/data.csv range-evidence", "export {out}/data.mat range-evidence",
@@ -447,6 +451,10 @@ CASES = [
 # expressions): the lines of the action that the case is about, so that the
 # case fails when the action is skipped.
 SCRIPT_LINES = {
+    "solver_names": [r'^m\.set_options\(maxstor="64"\)', r'^m\.set_options\(meth="euler"\)',
+                     r'^m\.set_options\(dt=0\.0625, nout=1\.0\)', r'^m\.parameters\["dt"\] = 3\.0',
+                     r'^sol = m\.run\(\)', r'^m\.set_options\(dt=0\.125, nout=2\.0\)',
+                     r'^m\.parameters\["meth"\] = 2\.5', r'^sol = m\.run\(\)'],
     "detuned_locks": [r"^adj = m\.adjoint\(\)", r"^reduced = m\.phase_model\(phase_coupling\)",
                      r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=.*?\)",
                      r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=-",

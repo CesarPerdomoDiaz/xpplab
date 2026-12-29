@@ -160,9 +160,8 @@ static bool is_model_name(const App *a, const char *name) {
   return false;
 }
 
-bool echo_knows(App *a, const char *name) {
+bool echo_tracks_option(const char *name) {
   int k;
-  if (is_model_name(a, name)) return true;
   for (k = 0; k < ECHO_NOPTS; k++)
     if (SDL_strcasecmp(option_names[k], name) == 0) return true;
   return false;
@@ -174,11 +173,10 @@ static double value_of(App *a, const char *name) {
   return v;
 }
 
-/* xppe_get() looks among the variables and parameters first, so an option
-   that a model also uses as a name cannot be read (see get_option() in
-   app_analysis.c): it is left alone. */
+/* Unavailable or hidden on a legacy engine. */
 static double option_value(App *a, int k) {
-  return is_model_name(a, option_names[k]) ? NAN : value_of(a, option_names[k]);
+  double v;
+  return app_read_option(a, option_names[k], &v) == XPPE_OK ? v : NAN;
 }
 
 static bool same(double x, double y) { return x == y || (isnan(x) && isnan(y)); }
@@ -238,7 +236,7 @@ static const char *option_text(App *a, int k, double v, char *buf, size_t len) {
     return buf;
   }
   if (strcmp(option_names[k], "POIVAR") == 0)
-    return echo_str(m >= 1 && m <= a->nvars ? a->vars[m - 1] : "T", buf, len);
+    return echo_str(m >= 1 && m < a->ncols ? a->cols[m] : "T", buf, len);
   return echo_num(v, buf, len);
 }
 
@@ -249,12 +247,14 @@ static void write_options(App *a) {
   char line[1200], num[200], low[32];
   size_t k = 0;
   int i, j, meth = -1;
+  bool qualified = false;
   for (i = 0; i < ECHO_NOPTS; i++)
     if (strcmp(option_names[i], "METH") == 0) meth = i;
   if (meth >= 0) {
     double v = option_value(a, meth);
     if (!same(e->opt[meth], v)) {
-      echo_line(a, "m.set(meth=\"%s\")", app_method_name((int)v));
+      echo_line(a, "m.%s(meth=\"%s\")", is_model_name(a, "METH") ? "set_options" : "set",
+                app_method_name((int)v));
       e->opt[meth] = v;
       for (i = 0; i < ECHO_NOPTS; i++)
         if (!strcmp(option_names[i], "DT") || !strcmp(option_names[i], "NOUT"))
@@ -264,6 +264,7 @@ static void write_options(App *a) {
   for (i = 0; i < ECHO_NOPTS; i++) {
     double v = option_value(a, i);
     if (i == meth || same(e->opt[i], v) || (isnan(v) && !isnan(e->opt[i]))) continue;
+    if (is_model_name(a, option_names[i])) qualified = true;
     for (j = 0; option_names[i][j] && j < 31; j++)
       low[j] = (char)tolower((unsigned char)option_names[i][j]);
     low[j] = '\0';
@@ -271,7 +272,7 @@ static void write_options(App *a) {
                           option_text(a, i, v, num, sizeof num));
     e->opt[i] = v;
   }
-  if (k) echo_line(a, "m.set(%s)", line);
+  if (k) echo_line(a, "m.%s(%s)", qualified ? "set_options" : "set", line);
 }
 
 void echo_values(App *a) {

@@ -99,7 +99,7 @@ static bool open_model(App *a) {
       !strcmp(app_method_name(a->meth), "qualrk") ? 6 : -1;
   r.qualrk_tol = a->tol;
   r.dtmin = 1e-12;
-  if (a->eng) a->eng->api.xppe_get("DTMIN", &r.dtmin);
+  if (a->eng) app_read_option(a, "DTMIN", &r.dtmin);
   r.dt = a->dt; r.total = a->total; r.bound = a->bound; r.t0 = a->t0;
   r.trans = a->trans; r.nout = a->nout;
   r.atol = 1e-9; r.rtol = 1e-6;

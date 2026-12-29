@@ -280,15 +280,15 @@ bool app_shoot(App *a) {
     ok = false;
     goto done;
   }
-  e->xppe_get("TOTAL", &total);
-  e->xppe_get("DT", &dt);
+  app_read_option(a, "TOTAL", &total);
+  app_read_option(a, "DT", &dt);
   app_many_free(a);
   if (!grow_set(r, 2 * n)) {
     echo_end(a);
     ok = false;
     goto done;
   }
-  if (m->shoot_total > 0) e->xppe_set_number("TOTAL", m->shoot_total);
+  if (m->shoot_total > 0) app_put_option_number(a, "TOTAL", m->shoot_total);
   for (k = 0; ok && k < n; k++) {
     int s;
     bool forward;
@@ -300,7 +300,7 @@ bool app_shoot(App *a) {
       ok = false;
       break;
     }
-    e->xppe_set_number("DT", forward ? fabs(dt) : -fabs(dt));
+    app_put_option_number(a, "DT", forward ? fabs(dt) : -fabs(dt));
     for (s = 1; s >= -1; s -= 2) {
       for (i = 0; i < n; i++) x[i] = x0[i] + s * m->eps * v[i];
       r->lambda[r->n] = re[k];
@@ -311,8 +311,8 @@ bool app_shoot(App *a) {
       }
     }
   }
-  e->xppe_set_number("TOTAL", total);
-  e->xppe_set_number("DT", dt);
+  app_put_option_number(a, "TOTAL", total);
+  app_put_option_number(a, "DT", dt);
   restore_ics(a, ics);
   if (ok && outer) {
     if (m->shoot_total > 0)

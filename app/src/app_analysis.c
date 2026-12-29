@@ -157,19 +157,6 @@ bool app_bvp(App *a, int maxit, double tol, double eps) {
   return true;
 }
 
-/* A plot option from the model's @ lines. xppe_get() looks among the
-   variables and parameters first, so an option a model also uses as a name
-   cannot be read that way (lor2.ode has variables xp, yp and zp, and "XP"
-   gave the initial value of xp, -8): the default stays. */
-static void get_option(App *a, const char *name, double *value) {
-  int i;
-  for (i = 0; i < a->nvars; i++)
-    if (SDL_strcasecmp(a->vars[i], name) == 0) return;
-  for (i = 0; i < a->npars; i++)
-    if (SDL_strcasecmp(a->pars[i], name) == 0) return;
-  a->eng->api.xppe_get(name, value);
-}
-
 /* A column for the 3D view: the one asked for if it exists, else fallback. */
 static int column_or(const App *a, double asked, int fallback) {
   return asked >= 0 && asked < a->ncols ? (int)asked : fallback;
@@ -184,12 +171,12 @@ void app_view3d_reset(App *a) {
   v->zoom = 1;
   v->auto_box = true;
   if (!a->eng || a->ncols < 2) return;
-  get_option(a, "XP", &xp);
-  get_option(a, "YP", &yp);
-  get_option(a, "ZP", &zp);
-  get_option(a, "AXES", &axes);
-  get_option(a, "VIEW_THETA", &th);
-  get_option(a, "VIEW_PHI", &ph);
+  app_read_option(a, "XP", &xp);
+  app_read_option(a, "YP", &yp);
+  app_read_option(a, "ZP", &zp);
+  app_read_option(a, "AXES", &axes);
+  app_read_option(a, "VIEW_THETA", &th);
+  app_read_option(a, "VIEW_PHI", &ph);
   /* XP, YP and ZP number the columns from 0 for time, as App.cols does. */
   v->x = column_or(a, xp, 1);
   v->y = column_or(a, yp, a->ncols > 2 ? 2 : 1);
@@ -198,7 +185,7 @@ void app_view3d_reset(App *a) {
   v->theta = (float)th;
   v->phi = (float)ph;
   if (axes == 5) {
-    for (i = 0; i < 6; i++) get_option(a, keys[i], &v->box[i]);
+    for (i = 0; i < 6; i++) app_read_option(a, keys[i], &v->box[i]);
     v->auto_box = !(v->box[0] < v->box[1] && v->box[2] < v->box[3] &&
                     v->box[4] < v->box[5]);
     a->show_view3d = true; /* the model asks for a 3D plot */
@@ -770,10 +757,10 @@ static int phase_response(App *a) {
   /* Settle, then look for a few cycles; if there are not enough, keep
      going with twice the time (the period is not known in advance). */
   for (attempt = 0; attempt < 6 && period <= 0; attempt++) {
-    x->xppe_set_number("TOTAL", settle);
+    app_put_option_number(a, "TOTAL", settle);
     if ((rc = x->xppe_run()) != XPPE_OK) goto done;
     start_from_end(a);
-    x->xppe_set_number("TOTAL", length);
+    app_put_option_number(a, "TOTAL", length);
     if ((rc = x->xppe_run()) != XPPE_OK) goto done;
     rows = x->xppe_rows();
     free(t);
@@ -798,11 +785,11 @@ static int phase_response(App *a) {
     goto done;
   }
   start_from_end(a);
-  x->xppe_set_number("TOTAL", period);
+  app_put_option_number(a, "TOTAL", period);
   if ((rc = x->xppe_run()) != XPPE_OK) goto done;
   rc = x->xppe_adjoint(0, 0.0);
 done:
-  x->xppe_set_number("TOTAL", total);
+  app_put_option_number(a, "TOTAL", total);
   for (i = 0; i < a->nvars; i++) x->xppe_set_number(a->vars[i], ics[i]);
   free(ics);
   free(t);

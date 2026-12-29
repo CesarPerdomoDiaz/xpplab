@@ -644,6 +644,9 @@ bool app_set_param(App *a, int i, double v);
 bool app_slider_bounds_valid(double lo, double hi);
 bool app_set_slider_range(App *a, int i, double lo, double hi, bool automatic);
 bool app_set_ic(App *a, int i, double v);
+int app_read_option(App *a, const char *name, double *value);
+int app_put_option_number(App *a, const char *name, double value);
+bool app_set_solver_option(App *a, const char *name, const char *value, bool qualified);
 bool app_set_option(App *a, const char *name, const char *value);
 bool app_apply_set(App *a, const char *name);
 int app_find_var(App *a, const char *name);
@@ -900,7 +903,7 @@ void echo_frame(App *a, bool busy);
 void echo_figure(App *a, int figure, const char *path);
 bool echo_save(App *a, const char *path);
 /* Whether a name is a parameter, a variable or an option the echo follows. */
-bool echo_knows(App *a, const char *name);
+bool echo_tracks_option(const char *name);
 /* A number or a string as Python source; buf is returned. */
 const char *echo_num(double v, char *buf, size_t len);
 const char *echo_str(const char *s, char *buf, size_t len);

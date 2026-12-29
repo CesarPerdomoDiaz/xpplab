@@ -177,6 +177,26 @@ with tempfile.TemporaryDirectory() as t:
         bad_request = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", command], tmp)
         check(bad_request.returncode != 0 and message in bad_request.stdout + bad_request.stderr,
               f"refused invalid equilibrium request {command}")
+    controls = shutil.copy(Path(__file__).parent.resolve() / "models/solver_names.ode", tmp)
+    separate = ["set dt=3", "set option meth=euler dt=.0625 nout=1 maxstor=64",
+                "get dt", "get option dt", "get meth", "get option meth",
+                "get nout", "get option nout", "run", "export control.csv"]
+    result = run([str(controls), *[x for c in separate for x in ("-c", c)],
+                  "--script", "settings.py"], tmp)
+    rows = list(csv.DictReader((tmp / "control.csv").read_text().splitlines()))
+    script = (tmp / "settings.py").read_text(encoding="utf-8")
+    check(result.returncode == 0 and
+          {"dt = 3", "dt = 0.0625", "meth = 0.4", "meth = euler", "nout = 0.125",
+           "nout = 1"} <= set(result.stdout.splitlines()) and
+          'm.set_options(meth="euler")' in script and 'm.parameters["dt"] = 3.0' in script and
+          len(rows) == 17 and all([float(r[k]) for k in ("T", "X", "TWICE")] ==
+                                  [j/16, 3*j/16, 6*j/16] for j, r in enumerate(rows)),
+          "solve, inspect and replay parameters and settings with shared names")
+    invalid = run([str(controls), "--keep-going", "-c", "set option X=1", "-c", "get X",
+                   "-c", "set option nout=.5", "-c", "get option nout"], tmp)
+    check(invalid.returncode != 0 and "unknown numerical option X" in invalid.stdout
+          and "X = 0" in invalid.stdout and "NOUT must be a positive" in invalid.stdout
+          and "nout = 2" in invalid.stdout, "invalid options leave the model and stride intact")
     labels = Path(shutil.copy(Path(__file__).parent.resolve() / "models/column_names.ode", tmp))
     named = run([str(labels), "-c", "range eq_flags .2 .4 3 eq stable",
                  "-c", "export labels.csv range-evidence", "-c", "locus par re1 .5 .7 3",

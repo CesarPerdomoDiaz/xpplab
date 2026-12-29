@@ -509,13 +509,12 @@ def _name(value):
 
 def _check_study_values(names, overrides, options=None):
     """Check flat inputs and, when available, the effective numerical controls."""
-    from .model import METHODS, OPTIONS
+    from .model import METHODS, OPTIONS, _option_key
 
-    aliases = {"METHOD": "METH", "NJMP": "NOUT", "TOLER": "TOL", "ATOLER": "ATOL"}
     seen = set()
     for name, value in (overrides or {}).items():
         raw = name.strip().upper()
-        key = aliases.get(raw, raw)
+        key = _option_key(raw)
         if key not in OPTIONS:
             continue
         if raw in names:

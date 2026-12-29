@@ -1,5 +1,22 @@
 # Simulation
 
+
+## Solver and model names
+
+A parameter or initial condition can share an option name. For
+`par dt=2` and `x'=dt`, use `m.set(dt=3)` to set the slope and
+`m.set_options(dt=.0625, nout=1)` to sample the trajectory every
+sixteenth of a time unit. Read them back with `m.get("dt")` and
+`m.get_option("dt")`. The distinction requires C engine API 36.
+`m.options` snapshots the numerical controls independently.
+`m.set_options(**snapshot)` applies a method before a step or stride
+so that XPPAUT's method defaults cannot silently replace them.
+
+`m.run(**values)` keeps the usual model-first interpretation.
+Control design, sensitivity, continuation and period searches use the
+dedicated solver settings internally. For low-level Python examples
+see [set](../reference/set.md) and [get](../reference/get.md).
+
 ## Running
 
 `Model.run()` integrates from the current initial values, exactly as

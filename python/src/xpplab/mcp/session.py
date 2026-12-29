@@ -28,7 +28,7 @@ import threading
 import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import partial, wraps
 from pathlib import Path
 
@@ -37,9 +37,9 @@ import numpy as np
 from .. import _engine as E
 from ..analysis import _period, sweep_observables
 from ..auto import SETTINGS, TYPE_NAMES, _continuation_actions, _curve_choice
-from ..model import METHODS, Model, SweepError, load
+from ..model import METHODS, Model, SweepError, _option_key, load
 from ..sbml import import_model
-from .._grid import execute as execute_grid, settings_for
+from .._grid import _check_study_overrides, execute as execute_grid, settings_for
 from ..studies import MAX_GRID_RUNS, MEASURES, _digest, _grid_record, _scalar, compare_cells, read_grid
 from ..stochastic import EnsembleError
 from .diagnose import diagnose, lint
@@ -292,7 +292,7 @@ def _study_overrides(values):
                 valid = False
             if not valid:
                 raise ToolError(f"the value of {name} must be finite")
-            if _key(name) in ("NOUT", "MAXSTOR") and (
+            if _key(name) in ("NOUT", "NJMP", "MAXSTOR") and (
                     not float(value).is_integer() or not 1 <= float(value) < 2**31):
                 raise ToolError(f"{name} must be a positive integer in the supported range")
         if {"METH", "METHOD"} <= seen:
@@ -775,10 +775,12 @@ class Session:
                 if backend != "c":
                     raise ToolError("qualified numerical options require the C engine")
                 hidden = {_key(k) for k in entry.defaults}
-                duplicate = {_key(k) for k in values or {}} & {_key(k) for k in options} - hidden
+                from_values = {_option_key(k) for k in values or {} if _key(k) not in hidden}
+                requested = {_option_key(k) for k in options}
+                duplicate = from_values & requested
                 if duplicate:
                     raise ToolError(f"option {sorted(duplicate)[0]} occurs in both values and options")
-                if len({_key(k) for k in options}) != len(options):
+                if len(requested) != len(options):
                     raise ToolError("repeated numerical option")
                 if any(isinstance(v, bool) or not isinstance(v, (int, float, str))
                        for v in options.values()):
@@ -1309,6 +1311,7 @@ class Session:
         with entry.model as m:
             axis = dict(name=_match(parameter, list(m.parameters), "parameter"), values=coordinates)
             variable = _match(variable, m.columns[1:], "output variable")
+            _check_study_overrides(m, values)
             self._apply(entry, values, parameter_set)
             study = execute(m, entry.text, settings_for(m, values, parameter_set), axis, variable,
                             measure, float(transient), round_trip, continue_runs, self.workdir,
@@ -1378,6 +1381,7 @@ class Session:
                     for name in (parameter, parameter2)]
             variable = _match(variable, m.columns[1:], "output variable")
             axes = [dict(name=a, values=x.tolist()), dict(name=b, values=y.tolist())]
+            _check_study_overrides(m, values)
             self._apply(entry, values, parameter_set)
             settings = settings_for(m, values, parameter_set)
             record = _grid_record(entry.text, settings, axes, variable, measure, float(transient))
@@ -1690,7 +1694,6 @@ class Session:
             except LookupError:
                 raise ToolError(f"no point with label {from_label} in the current diagram") from None
             result = auto.double_zero(point)
-            from dataclasses import asdict
             return dict(model=entry.name, source_label=point.label, source_termination=point.termination,
                         **asdict(result),
                         notes=[*(notes or []), "Local estimate only. No AUTO label or new branch was created."],
@@ -2955,16 +2958,17 @@ def _misfit(m, rows, fv, columns) -> float:
     t = rows[:, 0]
     keep = {}
     ics = {v: float(m.get(v)) for v in m.variables}
-    old = {k: m.get(k) for k in ("TOTAL", "T0")}
+    old = {k: m.get_option(k) for k in ("TOTAL", "T0")}
     try:
-        m.set(t0=float(t[0]), total=float(t[-1] - t[0]))
+        m.set_options(t0=float(t[0]), total=float(t[-1] - t[0]))
         sol = m.run()
         for v, c in zip(fv, cols):
             keep[v] = np.interp(t, sol.t, sol[v]) - rows[:, int(c) - 1]
     except Exception:
         return float("nan")
     finally:
-        m.set(**ics, **{k: v for k, v in old.items()})
+        m.set(**ics)
+        m.set_options(**old)
     err = np.concatenate(list(keep.values()))
     return float(np.sqrt(np.mean(err ** 2)))
 
@@ -3045,6 +3049,40 @@ def _state(p, variables: list[str]) -> dict:
     return {"state": {v: _r(p.u0[v]) for v in variables[:MAX_SHOWN]}}
 
 
+def _cycle_evidence(p):
+    data = asdict(p.floquet)
+    data["issues"] = list(data["issues"])
+    return {"index": p.index, "label": p.label, "raw_stable": bool(p.stable),
+            "classification": p.stability_description, **data}
+
+
+def _cycle_summary(points):
+    issues, first = {}, {}
+    nearest = None
+    checked = unclassified = verified = 0
+    for p in points:
+        f = p.floquet
+        if f is None:
+            continue
+        checked += 1
+        unclassified += bool(f.flags)
+        verified += f.variation is not None
+        for issue in f.issues:
+            issues[issue] = issues.get(issue, 0) + 1
+            first.setdefault(issue, p)
+        if f.gap is not None and (nearest is None or f.gap < nearest.floquet.gap):
+            nearest = p
+    if not checked:
+        return None
+    return {"rows": checked, "unclassified": unclassified,
+            "variational_checks": verified, "issue_counts": issues,
+            "first_by_issue": {k: _cycle_evidence(p) for k, p in first.items()},
+            "smallest_gap": None if nearest is None else _cycle_evidence(nearest),
+            "guidance": ("Inspect point.floquet on the replayed diagram. Refine NTST or NCOL "
+                         "and compare individual complex multipliers at the same parameter. "
+                         "A zero mask alone does not establish convergence.")}
+
+
 def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
     """A compact account of newly computed points: what the branch is, where
     it is stable, its special points (each once), and why it ended."""
@@ -3067,6 +3105,9 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
     if periodic:
         per = np.array([p.period for p in pts if p.periodic])
         report["branch"]["period_range"] = [_r(per.min()), _r(per.max())]
+        evidence = _cycle_summary(pts)
+        if evidence is not None:
+            report["floquet"] = evidence
 
     # Include the original zero-based indices for disambiguating arms
     # sharing a branch number. Do not infer a stop from an EP label.
@@ -3116,6 +3157,8 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
         e["stable"] = None if p.stability_description == "unknown" else bool(p.stable)
         if p.periodic:
             e["period"] = _r(p.period)
+            if p.floquet is not None:
+                e["floquet"] = _cycle_evidence(p)
         elif p.type == "HB" and p.period > 0:
             e["period_at_onset"] = _r(p.period)
         if not two:
@@ -3189,6 +3232,8 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
             end[p.parameter2] = _r(p.value2, 8)
         if (p.periodic or p.hopf_curve) and p.period > 0:
             end["period"] = _r(p.period, 8)
+        if p.floquet is not None:
+            end["floquet"] = _cycle_evidence(p)
         if p.two_parameter:
             end["continue_with"] = list(_continuation_actions(p))
             end["curve_restart"] = p.curve_restart

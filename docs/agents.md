@@ -592,6 +592,23 @@ supercritical Hopf, folds of cycles, SNICs), and the pitfalls (AUTO's
 parameter range, the sign of `ds`, `ntst` for spiky orbits, closed loops of
 orbits, stiff systems). Other agents can be pointed at the same file.
 
+### Inspecting numerical evidence
+
+On the C backend, `simulate` accepts `options={"dt": 0.0625, "nout": 1}`
+alongside `values={"dt": 3}` when the model declares `par dt=2`.
+The last dictionary changes the model rate. `options` changes only
+the integration controls. Inspect `describe_model` for both namespaces.
+A flat study override with a shared name is ambiguous. Put the rate
+in the model or use a study axis and specify the solver on an `@` line.
+
+For a periodic branch, read `floquet.issue_counts` and
+`floquet.first_by_issue`. The latter gives full measurements and the
+original point index for one example per reason. `smallest_gap`
+locates the closest measured transverse mode. A label's `raw_stable`
+is AUTO's historical flag. Report a null `stable` or an `unknown`
+classification as unresolved. See [checking Floquet spectra](development/floquet-screen.md)
+for independent returns and controls that defeat the determinant test.
+
 ## Without MCP
 
 The tools are a thin layer over the [Python package](python/quickstart.md).

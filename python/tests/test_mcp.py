@@ -182,6 +182,12 @@ def test_simulate_distinguishes_options_and_values(session):
             session.simulate(SOLVER_NAMES, options=bad)
     with pytest.raises(ToolError, match="both values and options"):
         session.simulate(SOLVER_NAMES, values={"total": 2}, options={"TOTAL": .5})
+    with pytest.raises(ToolError, match="both values and options"):
+        session.simulate(SOLVER_NAMES, values={"njmp": 2}, options={"NOUT": 1})
+    with pytest.raises(ToolError, match="repeated numerical"):
+        session.simulate(SOLVER_NAMES, options={"toler": .2, "TOL": .1})
+    alias = session.simulate(SOLVER_NAMES, values={"nout": .3}, options={"NJMP": 4}, points=17)
+    assert alias["arrays"]["X"] == [0, 1, 2]
     again = session.simulate(SOLVER_NAMES, points=17)
     assert again["arrays"]["X"] == [0, .5, 1, 1.5, 2]
     assert session.describe_model(SOLVER_NAMES)["parameters"]["meth"] == .4
@@ -565,6 +571,25 @@ def test_continuation_hopf_to_periodic(session):
     exec(o["python"], ns)
     lp = [p.value for p in ns["d2"].special("LP")]
     assert lp[0] == pytest.approx(o["special_points"][0]["iapp"], rel=1e-7)
+    checked = o["floquet"]
+    points = list(ns["d2"])
+    assert checked["rows"] == len(points)
+    assert checked["unclassified"] == sum(q.stability_description == "unknown" for q in points)
+    assert checked["smallest_gap"]["gap"] == min(
+        p.floquet.gap for p in points if p.floquet.gap is not None)
+    for reason, count in checked["issue_counts"].items():
+        affected = [p for p in points if reason in p.floquet.issues]
+        assert count == len(affected)
+        example = checked["first_by_issue"][reason]
+        assert example["index"] == affected[0].index
+        assert example["classification"] == "unknown"
+        assert example["raw_stable"] == affected[0].stable
+    for fold in (p for p in o["special_points"] if p["type"] == "LP"):
+        assert fold["stable"] is None
+        assert "critical_point" in fold["floquet"]["issues"]
+    assert o["ends"][-1]["floquet"]["index"] == points[-1].index
+    json.dumps(checked, allow_nan=False)
+    ns["m"].close()
 
 
 def test_continuation_inherits_values_and_settings(session):

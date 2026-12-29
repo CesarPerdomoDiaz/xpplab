@@ -470,16 +470,12 @@ def run(model, params=None, **values):
             aug.set(**{p: model.get(p)})
         for v in model.variables:
             aug.set(**{v: model.get(v)})
-        for o in ("T0", "TOTAL", "DT", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",
-                  "DTMAX", "NOUT", "MAXSTOR", "METH", "DELAY", "NEWT_TOL",
-                  "NEWT_ITER", "JAC_EPS"):
-            try:
-                aug.set(**{o: model.get(o)})
-            except E.EngineError:
-                pass
+        controls = ("METH", "T0", "TOTAL", "DT", "TRANS", "TOL", "ATOL", "DTMIN",
+                    "DTMAX", "NOUT", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS")
+        aug.set_options(**{o: model.get_option(o) for o in controls})
         # Sensitivities of an oscillator grow with time; the model's BOUND
         # would stop the run when one passes it.
-        aug.set(BOUND=1e30)
+        aug.set_options(BOUND=1e30)
         traj = aug.run()
         data = {}
         for p in wanted:

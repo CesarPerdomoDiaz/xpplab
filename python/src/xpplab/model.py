@@ -97,6 +97,15 @@ def _key(name: str) -> str:
     return name.strip().upper()
 
 
+_OPTION_ALIASES = {"METHOD": "METH", "NJMP": "NOUT", "TOLER": "TOL", "ATOLER": "ATOL"}
+
+
+def _option_key(name: str) -> str:
+    """Only solver callers may canonicalize these. A model can use either name."""
+    key = _key(name)
+    return _OPTION_ALIASES.get(key, key)
+
+
 class _NamedValues(MutableMapping):
     """A live, case-insensitive view of some of the model's values."""
 
@@ -454,11 +463,11 @@ class Model(AnalysisMixin):
         See also:
             [get](../reference/get.md) and [`set_options`][xpplab.Model.set_options].
         """
-        key = _key(name)
+        key = _option_key(name)
         if self._engine.api_version < 36:
             if key in self._model_names:
                 raise E.EngineError(f"Reading the hidden option {name} requires engine API 36")
-            return self.get(name)
+            return self.get(key)
         v = ctypes.c_double()
         self._engine.call("xppe_get_option", _b(key), ctypes.byref(v))
         if key == "METH":
@@ -472,7 +481,10 @@ class Model(AnalysisMixin):
         Args:
             **values: options from [`options`][xpplab.Model.options]. Use
                 a method name for ``meth``, a section kind for ``poimap``
-                and a variable name for ``poivar``.
+                and a variable name for ``poivar``. If a method and a step
+                or stride are given together, the method is applied first.
+                Aliases ``method``, ``njmp``, ``toler`` and ``atoler`` refer
+                to ``meth``, ``nout``, ``tol`` and ``atol`` respectively.
 
         Returns:
             The same model.
@@ -494,8 +506,12 @@ class Model(AnalysisMixin):
             [set](../reference/set.md), [`get_option`][xpplab.Model.get_option]
             and [`set`][xpplab.Model.set].
         """
-        for name, value in values.items():
-            key = _key(name)
+        # XPPAUT can reset DT or NOUT on a method change. Explicit controls
+        # in the same call take precedence regardless of dictionary order.
+        if len({_option_key(k) for k in values}) != len(values):
+            raise ValueError("repeated numerical option")
+        for name, value in sorted(values.items(), key=lambda pair: _option_key(pair[0]) != "METH"):
+            key = _option_key(name)
             if key not in OPTIONS:
                 raise ValueError(f"unknown numerical option {name!r}")
             if value is None or isinstance(value, (bool, np.bool_)):

@@ -367,7 +367,7 @@ int xppe_get_option(const char *name, double *value) {
 static int numeric_option(const char *n) {
   static const char *const names[] = {
       "TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "TOLER", "ATOLER", "DTMIN", "DTMAX",
-      "NOUT", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS",
+      "NOUT", "NJMP", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS",
       "POISGN", "POISTOP", "NMESH"};
   size_t i;
   for (i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -445,9 +445,19 @@ static int set_value(const char *name, const char *value, int option_only) {
       xppe_set_error("%s", msg);
       return XPPE_ERR_RANGE;
     }
-    if (!user_value && xppe_same_name(n, "NOUT")) {
+    if (!user_value && (xppe_same_name(n, "NOUT") || xppe_same_name(n, "NJMP"))) {
       if (x < 1 || x > INT_MAX || trunc(x) != x) {
         xppe_set_error("NOUT must be a positive whole number of steps", NULL);
+        return XPPE_ERR_RANGE;
+      }
+      snprintf(v, sizeof v, "%d", (int)x);
+    } else if (option_only && (xppe_same_name(n, "POISGN") || xppe_same_name(n, "POISTOP") ||
+                               xppe_same_name(n, "NEWT_ITER") || xppe_same_name(n, "NMESH"))) {
+      if (x != trunc(x) || x < INT_MIN || x > INT_MAX ||
+          (xppe_same_name(n, "POISGN") && fabs(x) > 1.) ||
+          (xppe_same_name(n, "POISTOP") && x != 0. && x != 1.) ||
+          ((xppe_same_name(n, "NMESH") || xppe_same_name(n, "NEWT_ITER")) && x < 1)) {
+        xppe_set_error("invalid integer value for %s", n);
         return XPPE_ERR_RANGE;
       }
       snprintf(v, sizeof v, "%d", (int)x);

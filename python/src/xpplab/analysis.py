@@ -909,14 +909,14 @@ class AnalysisMixin:
         """
         var = variable or self.variables[0]
         ics = {v: float(self.get(v)) for v in self.variables}
-        old_total = float(self.get("TOTAL"))
+        old_total = float(self.get_option("TOTAL"))
         if align:
-            old_dt = float(self.get("DT"))
-            old_trans = float(self.get("TRANS"))
+            old_dt = float(self.get_option("DT"))
+            old_trans = float(self.get_option("TRANS"))
             aligned_dt = old_dt
 
         def settle_from_end(length):
-            sol = self.run(total=float(length))
+            sol = self.set_options(total=float(length)).run()
             self.set(**{v: float(sol[v][-1]) for v in self.variables})
             return sol
 
@@ -939,23 +939,24 @@ class AnalysisMixin:
             else:
                 settle_from_end(settle)
             if align:
-                nout = int(self.get("NOUT"))
+                nout = int(self.get_option("NOUT"))
                 if not (np.isfinite(period) and period > 0 and
                         np.isfinite(old_dt) and old_dt > 0 and nout > 0):
                     raise E.EngineError("aligning a cycle needs positive period, DT and NOUT")
                 steps = max(2, int(np.ceil(period / (old_dt * nout))))
                 dt = float(period) / (steps * nout)
-                orbit = self.run(total=float(period), dt=dt, trans=0)
+                orbit = self.set_options(total=float(period), dt=dt, trans=0).run()
                 if len(orbit) != steps + 1:
                     raise E.EngineError("could not store both ends of the period; "
                                         "check MAXSTOR and whether the run reached the end")
                 aligned_dt = dt
             else:
-                orbit = self.run(total=float(period))
+                orbit = self.set_options(total=float(period)).run()
         finally:
             if align:
-                self.set(DT=aligned_dt, TRANS=old_trans)
-            self.set(TOTAL=old_total, **ics)
+                self.set_options(DT=aligned_dt, TRANS=old_trans)
+            self.set_options(TOTAL=old_total)
+            self.set(**ics)
         return float(period), orbit
 
     def adjoint(self, *, max_iterations: int = 0,

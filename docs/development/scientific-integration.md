@@ -416,3 +416,51 @@ A successful CI workflow can include skipped cases.
   of the English originals. All 14 figure pairs agreed pixel for pixel in
   the isolated browser worktree. The ongoing translation review includes
   the remaining subject pages. No recording was added.
+
+### 2026-12-29 · Preserving trajectories, testing individual modes
+
+- All 11 pull request workflows completed successfully at
+  [c81b769](https://github.com/CesarPerdomoDiaz/xpplab/commit/c81b769cfe89510637d05f2808d0f68ff739a01a).
+  [Combined validation](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52570031454)
+  recorded 2,500 Python passes without skips, 23 warnings, 187 matching
+  trajectories and ten expected empty results. Every scripted desktop
+  session reproduced, and all 45 parity cases passed, including the 153
+  upstream models. [Platform tests](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52570030776)
+  covered Windows, Linux, macOS, ASan and four Valgrind partitions.
+  The automatic workflow omits the optional Miri job. Repeat it by
+  explicit dispatch on the final revision. On Windows the pinned
+  importer check reproduced 41,415 SBML observations and 27 jLEMS runs.
+- The next build rejects partial AUTO restart records and altered
+  diagram coordinates, and preserves earlier data on a failed orbit
+  import. Twelve restart files from six local engines loaded. A
+  one-slot trajectory previously ended at the initial condition with a
+  successful status. Growth now keeps all 33 samples of the unit-time
+  control and lowering a limit retains stored results. Engine APIs 31
+  through 36 loaded with the new client.
+- API 36 can address numerical controls separately from same-named
+  model parameters and states. Selecting a cycle used to change a
+  coefficient named NOUT. With seven simultaneous name collisions,
+  preparation preserved the coefficients and returned 401 samples
+  over a period of π. Parameter maps and ordered paths record override
+  order. Recovery exercises include a real interrupted optimization.
+- The [Floquet investigation](floquet-screen.md) exposed 18 wrong
+  resolved signs in 81 stressed samples on a preliminary phase and
+  gap check. Seventeen of those wrong signs also passed a determinant
+  check at 10⁻⁸. After independent integration and individual mode
+  matching, 33 signs agreed with the analytical predictions and 48
+  were withheld. No resolved sign was wrong in that set. A separate
+  390-row comparison preserved the raw numerical summaries. The
+  desktop, Python, MCP and bilingual web lesson distinguish the signed
+  output from the evaluated evidence.
+- All ten archived scientific investigations completed on Windows.
+  All 29 local non-graphical CTests passed, including the original
+  regression suite. The strict documentation build passed. Graphical
+  validation and the rest of the platform matrix run on hosted systems.
+  The Spanish learner collection now has 25 paired pages and 35 paired
+  notebook downloads. Their 223 executable cells are shared. Some
+  generated figure labels remain in English.
+- The four-state control revealed that AUTO missed 20 of 42
+  simple Hopf crossings over three step sizes. The stability sign of
+  the entire equilibrium can remain unstable across a genuine crossing.
+  Preserve the measured eigenvalues and distinguish a candidate interval
+  from an actual AUTO label when evaluating this case.

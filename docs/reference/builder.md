@@ -117,7 +117,7 @@ checks the edited formula when the model is opened or applied.
 The editor shows the modified draft and marks it as dirty. Each accepted
 edit, undo, redo and export is written to the saved Python session.
 
-## Checking a draft
+### Checking a draft
 
 `builder check` and `builder check c` ask XPPAUT to load the exact source
 bytes. The current model, parameter values, results and files are left

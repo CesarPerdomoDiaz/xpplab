@@ -322,3 +322,49 @@ A successful CI workflow can include skipped cases.
   qualification again checked 41,415 SBML observations, 27 jLEMS runs,
   79 spikes and 160,016 Rust/C NeuroML entries. Repeat after final
   integration. No hosting or release changes are part of these checks.
+
+### 29 December 2026 · Restart, editor and integration checks
+
+- [Integration at 46dc0ac](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52556514035)
+  matched the 197 stock outcomes. All 2,383 Python cases ran without
+  skips. The desktop script replays, 45 parity cases (153 example opens),
+  six computational investigations and independent periodic studies ran.
+  Native CTest failed two cases. The new builder subsection occupied a
+  required heading level. A Linux device write now stopped before the
+  expected diagnostic. [Windows and macOS](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52556514360)
+  confirmed the heading problem. Nest the subsection, refuse devices
+  explicitly, and also exercise a real buffered write to a full device
+  in a separate Linux test. The next revision must pass these gates.
+- [Browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52556514142)
+  and [the corrected Rust observer](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52556514057)
+  passed. The Linux timing job in the integration run measured a 1.317
+  paired median ratio on advection derivatives and 1.158 on trajectories
+  (20 of 20 faster for both). Parsing took longer, with a ratio of 0.953.
+  The corresponding same-binary ratios were 1.001, 1.001 and 1.002.
+  The native library result for the 64-state reaction–diffusion case was
+  1.007 here. Its Windows slowdown remains relevant.
+- The Wilson–Cowan endpoint with AUTO type 39 was offered the wrong
+  problem in the interface. Use the curve flag and both digits, with
+  labelled, supported restarts through API 35. The desktop bridge loaded
+  actual libraries 31 through 35. On a local Windows build four curve
+  families passed from a regular label, an endpoint and a reopened file.
+  On the neural model, 12 new rows satisfied the independent equations
+  to within 1.6e-9. A first-point curve flag inherited from a previous
+  run split the original diagram on reload. Restoring that row from
+  disk preserves all 80 earlier rows and the 12 additional points.
+- The opt-in shooting path now verifies an entire saved prefix and its
+  stability and tangent before extending it. An unrepresentable step
+  can no longer produce repeated points under a completed status.
+  On an independent radial control the 64 to 8 interval coarsening
+  withheld stability and the return to 64 recovered it.
+- Replayed three revisions of the same logistic file, even after an
+  unrelated model replaced it. All 1,206 exported numbers agreed. The
+  Windows test also found and corrected ANSI bytes in relative paths
+  in UTF-8 scripts. Only the main source is embedded. Keep the original
+  includes and tables available. An unvalidated draft can be written to
+  another file, with the live model and its input protected.
+- Further review reproduced two unresolved issues on the earlier
+  build. Equal variable names hid different model equations in saved
+  diagrams. An unstable root between two sinks separated by only 2e-8
+  also appeared stable under all the original finite differences.
+  Test the corrections on the combined revision.

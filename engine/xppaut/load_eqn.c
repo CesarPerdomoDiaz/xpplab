@@ -409,7 +409,7 @@ void load_eqn()
     if(std==1)sprintf(this_file,"console");
    okay=get_eqn(fptr);
    if(std==0)
-     fclose(fptr);
+     xpps_fclose(fptr); /* XPP Lab fix: release guarded input */
   
    if(okay==1)no_eqn=0;
   }

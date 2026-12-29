@@ -25,6 +25,9 @@ extern int xpps_embedded;
 /* fopen() for a model file: by its UTF-8 name while embedded (on Windows
    fopen() reads the ANSI code page), plain fopen() otherwise. */
 FILE *xpps_fopen(const char *path, const char *mode);
+/* Pair every successful xpps_fopen with xpps_fclose, even in parsers.
+   The load guard closes any inputs left on the stack by a fatal error. */
+int xpps_fclose(FILE *file);
 
 int xpps_printf(const char *fmt, ...);
 void xpps_exit(int code)

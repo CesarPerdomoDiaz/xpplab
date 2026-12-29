@@ -87,6 +87,7 @@ void xppe_end_call(void) {
 }
 
 void xppe_mark_broken(void) {
+  xpps_close_inputs();
   source_error = NULL;
   broken = 1;
   loaded = 0;
@@ -224,6 +225,7 @@ int xppe_load(const char *ode_path, int noptions, const char *const *options) {
        error that quotes the parser's message. */
     jmp_buf jb;
     if (setjmp(jb)) {
+      xpps_close_inputs();
       free(argv);
       broken = 1;
       xppe_end_call();
@@ -232,6 +234,7 @@ int xppe_load(const char *ode_path, int noptions, const char *const *options) {
     }
     xpps_guard_set(&jb);
     do_main(argc, argv); /* returns early when embedded; see main.c */
+    xpps_close_inputs();
     xpps_guard_set(NULL);
   }
   free(argv);

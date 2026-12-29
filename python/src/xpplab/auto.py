@@ -873,8 +873,12 @@ class Auto:
         """Choose the continuation parameter, and the second one for
         two-parameter curves.
 
-        The continuation methods choose them from their arguments; this is
-        for a run that keeps them.
+        The continuation methods normally choose these from their arguments.
+        Each saved point stores values for at most eight model parameters.
+        Before starting a diagram, select any parameters outside the
+        initial slots together. While rows exist you can switch between
+        these slots. To add a different parameter, save the diagram, call
+        ``m.auto.reset()`` and choose the new parameters.
 
         Args:
             main: the continuation parameter.
@@ -895,6 +899,20 @@ class Auto:
             [`continue_from`][xpplab.auto.Auto.continue_from], whose
             ``second=`` does the same.
         """
+        if self._eng.api_version < 33:
+            # Older libraries can change the first slot even on a failed
+            # second lookup. Prevent that mutation for existing clients.
+            requested = {name.casefold() for name in (main, second) if name}
+            known = {name.casefold() for name in self._model.parameters}
+            if not main or not requested <= known:
+                raise E.EngineError("unknown continuation parameter", E.ERR_NAME)
+            if self._eng.call("xppe_auto_count", check=False):
+                n = self._eng.call("xppe_auto_parameter_count", check=False)
+                slots = {self._eng.call("xppe_auto_parameter_name", i).decode().casefold()
+                         for i in range(n)}
+                if not requested <= slots:
+                    raise E.EngineError("Save and reset the diagram before assigning a "
+                                        "different AUTO parameter slot.", E.ERR_STATE)
         self._eng.call("xppe_auto_parameters", main.encode(),
                        second.encode() if second else None)
         return self
@@ -1277,12 +1295,12 @@ class Auto:
             [auto steady](../reference/auto-steady.md) in the command
             window; [`continue_from`][xpplab.auto.Auto.continue_from].
         """
+        self.parameters(parameter)
         if from_equilibrium:
             try:
                 self._model.equilibrium(set_initial=True)
             except E.EngineError:
                 pass  # let AUTO try from the initial condition as given
-        self.parameters(parameter)
         self._eng.call("xppe_auto_ungrab")
         return self._run("s", settings)
 

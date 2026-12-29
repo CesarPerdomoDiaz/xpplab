@@ -28,6 +28,13 @@ branches all start from the special points it finds.
 `auto steady` alone uses the parameter chosen in the Bifurcation window. At
 first that is the model's first parameter.
 
+AUTO stores up to eight parameter values for each point. With more
+than eight model parameters, choose both parameters of interest before
+starting the diagram. You can later vary any parameter already in those
+eight slots. Reassigning a slot would change the meaning of older rows.
+To use another parameter, save the diagram, reset it and start a new one.
+A rejected choice leaves the existing diagram and parameter slots intact.
+
 The start point is the model's present state: the initial values, or the
 end of the last run. AUTO first polishes it with Newton's method, so it
 must be close to a steady state, not exactly on it. If the model has not

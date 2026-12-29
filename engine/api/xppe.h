@@ -754,7 +754,9 @@ XPPE_API int xppe_ani_grab_end(int *index, int *runnow);
 XPPE_API int xppe_auto_get(const char *name, double *value);
 XPPE_API int xppe_auto_set(const char *name, double value);
 /* The main continuation parameter and, for two-parameter runs, the second
-   one (may be NULL). */
+   one (may be NULL). If rows exist, their parameter slots are immutable.
+   Choose parameters in those slots or save and reset the diagram first.
+   Rejection leaves the active parameters and the slots unchanged. */
 XPPE_API int xppe_auto_parameters(const char *main_par, const char *second_par);
 /* AUTO's scratch and output files (fort.*, model.b/.d/.s) go here. */
 XPPE_API int xppe_auto_set_workdir(const char *dir);

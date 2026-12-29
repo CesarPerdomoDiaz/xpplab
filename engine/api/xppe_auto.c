@@ -122,47 +122,74 @@ int xppe_auto_set(const char *name, double value) {
 
 /* ---- Continuation parameters (the Parameter and Axes dialogs) ----------- */
 
-/* Return the AUTO slot holding XPP parameter `name`, placing it in a free
-   slot (one that is neither the main nor the secondary parameter) if it is
-   not one of AUTO's parameters yet. */
-static int auto_slot_for(const char *name, int keep1, int keep2) {
+/* A saved AUTO row has one value per slot, not a private copy of the
+   slot names. Correcting a different parameter must never reinterpret
+   a value that was already recorded. Resolve both names and plan all
+   replacements before writing the shared arrays. */
+static int parameter_index(const char *name) {
   char buf[64];
-  int idx, i;
+  if (!name || !*name || strlen(name) >= sizeof buf) return -1;
   snprintf(buf, sizeof buf, "%s", name);
-  idx = find_user_name(PARAM_BOX, buf);
-  if (idx < 0) return -1;
-  for (i = 0; i < NAutoPar; i++)
-    if (AutoPar[i] == idx) return i;
-  for (i = NAutoPar - 1; i >= 0; i--)
-    if (i != keep1 && i != keep2) {
-      AutoPar[i] = idx;
-      Auto_index_to_array[i] = get_param_index(upar_names[idx]);
-      return i;
-    }
+  return find_user_name(PARAM_BOX, buf);
+}
+
+static int plan_parameter(int slots[8], int index, int keep) {
+  for (int i = 0; i < NAutoPar; ++i)
+    if (slots[i] == index) return i;
+  for (int i = NAutoPar - 1; i >= 0; --i) {
+    if (i == keep) continue;
+    slots[i] = index;
+    return i;
+  }
   return -1;
 }
 
 int xppe_auto_parameters(const char *main_par, const char *second_par) {
-  int rc, s1, s2;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  if (NAutoPar <= 0) {
-    xppe_set_error("the model has no parameters", NULL);
+  int rc = xppe_require_model();
+  if (rc != XPPE_OK) return rc;
+  if (NAutoPar <= 0 || NAutoPar > 8) {
+    xppe_set_error("AUTO requires between one and eight parameter slots", NULL);
     return XPPE_ERR_STATE;
   }
-  s1 = auto_slot_for(main_par, -1, second_par ? Auto.icp2 : -1);
-  if (s1 < 0) {
-    xppe_set_error("no parameter named %s", main_par);
+  int two = second_par && *second_par;
+  int first = parameter_index(main_par);
+  int second = two ? parameter_index(second_par) : -1;
+  if (first < 0 || (two && second < 0)) {
+    const char *bad = first < 0 ? main_par : second_par;
+    xppe_set_error("no parameter named %s", bad ? bad : "(missing)");
     return XPPE_ERR_NAME;
   }
-  Auto.icp1 = s1;
-  if (second_par && second_par[0]) {
-    s2 = auto_slot_for(second_par, s1, -1);
-    if (s2 < 0) {
-      xppe_set_error("no parameter named %s", second_par);
-      return XPPE_ERR_NAME;
-    }
-    Auto.icp2 = s2;
+  int slots[8], array[8], keep = -1;
+  for (int i = 0; i < NAutoPar; ++i) {
+    slots[i] = AutoPar[i];
+    array[i] = Auto_index_to_array[i];
+    if (two && slots[i] == second) keep = i;
   }
+  int s1 = plan_parameter(slots, first, keep);
+  int s2 = two ? plan_parameter(slots, second, s1) : Auto.icp2;
+  if (s1 < 0 || (two && s2 < 0)) {
+    xppe_set_error("AUTO cannot assign both parameters in the current slots", NULL);
+    return XPPE_ERR_STATE;
+  }
+  for (int i = 0; i < NAutoPar; ++i) {
+    if (slots[i] == AutoPar[i]) continue;
+    if (DiagFlag && bifd) {
+      xppe_set_error("AUTO has saved values for all its parameter slots. Save and reset "
+                     "the diagram before adding %s to the slots.", upar_names[slots[i]]);
+      return XPPE_ERR_STATE;
+    }
+    array[i] = get_param_index(upar_names[slots[i]]);
+    if (array[i] < 0) {
+      xppe_set_error("cannot assign AUTO parameter %s", upar_names[slots[i]]);
+      return XPPE_ERR_STATE;
+    }
+  }
+  for (int i = 0; i < NAutoPar; ++i) {
+    AutoPar[i] = slots[i];
+    Auto_index_to_array[i] = array[i];
+  }
+  Auto.icp1 = s1;
+  if (two) Auto.icp2 = s2;
   return XPPE_OK;
 }
 

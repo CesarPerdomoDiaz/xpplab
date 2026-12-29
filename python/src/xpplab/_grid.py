@@ -24,6 +24,25 @@ def settings_for(model, overrides, parameter_set):
                 options=model.options, parameter_set=parameter_set, overrides=dict(overrides or {}))
 
 
+def _check_study_overrides(model, overrides):
+    """Check new flat requests only. Replay verifies the effective inputs instead."""
+    names = {name.upper() for name in (*model.parameters, *model.variables)}
+    hidden = names.intersection(OPTIONS)
+    if hidden and model._engine.api_version < 36:
+        raise ValueError(f"Archiving the hidden solver option {min(hidden)} requires engine API 36")
+    # XPPAUT also accepts these option aliases. An auxiliary column can
+    # intercept a legacy set even though it cannot itself be an axis.
+    names.update(name.upper() for name in model.columns[1:])
+    shared = names.intersection((*OPTIONS, "METHOD", "NJMP", "TOLER", "ATOLER"))
+    for name in overrides or ():
+        if name.strip().upper() in shared:
+            raise ValueError(
+                f"Ambiguous study override {name!r}. The model and solver share this name. "
+                "Declare the coefficient with par or the state with init and set the solver "
+                "option on an @ line. Study axes always select model values."
+            )
+
+
 def _path(workdir, name):
     folder = Path(workdir).resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -55,8 +74,10 @@ def execute(model, record, workdir, *, progress=None, cancelled=None, max_trials
     """Drive the same measured Model.sweep used by Model.sweep_grid, in row order."""
     max_trials, checkpoint_every, workers = map(_scalar, (max_trials, checkpoint_every, workers))
     _controls(max_trials, checkpoint_every, progress, cancelled, workers)
-    if workers > 1 and not checked_source:
-        _check_source(record)
+    if not checked_source:
+        _check_study_overrides(model, record["settings"]["overrides"])
+        if workers > 1:
+            _check_source(record)
     x, y = record["axes"]
     names = (x["name"], y["name"])
     width, height = len(x["values"]), len(y["values"])
@@ -276,7 +297,7 @@ def restart(study, workdir, *, replay=False, **controls):
             record["diagnostics"] = list(original["diagnostics"])
             return execute(model, record, folder, checked_source=True, **controls)
         attempts = study.completed + int(study.stop == "failed")
-        repeated = execute(model, record, folder, max_trials=attempts or 1,
+        repeated = execute(model, record, folder, checked_source=True, max_trials=attempts or 1,
                            cancelled=(lambda: True) if attempts == 0 else None,
                            replay_stop=study.stop if study.stop != "failed" else None)
         if not study.compare(repeated)["same_results"]:

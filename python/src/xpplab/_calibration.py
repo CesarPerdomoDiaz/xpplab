@@ -316,6 +316,9 @@ def validate(record):
             or options["POIMAP"] or options["DT"] <= 0
             or not request["bounds"].keys() <= {name.lower() for name in settings["parameters"]}):
         raise ValueError("Invalid calibration settings")
+    for name, value in request["settings"].items():
+        if name not in ("meth", "method") and value != options[name.upper()]:
+            raise ValueError(f"Calibration override {name} differs from the effective solver option")
     states = {name.lower() for name in settings["initial_conditions"]}
     for row in request["observations"] + request["held_out"]:
         if any(name.lower() not in states for name in (*row.values, *row.initial)):

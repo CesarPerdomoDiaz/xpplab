@@ -10,7 +10,7 @@ import numpy as np
 from . import __version__, _basin
 from ._engine import EngineError
 from ._grid import settings_for
-from .basins import _planar_source
+from .basins import _planar_source, _split_inputs
 from .model import Model
 from .studies import MAX_GRID_RUNS, _digest, _name, _number, _save_grid, _scalar, _settings_valid
 
@@ -65,8 +65,9 @@ def _sign(request):
 
 
 def _run(model, mode, opts):
+    model.set_options(poimap=mode, **opts)
     try:
-        return model.run(poimap=mode, **opts)
+        return model.run()
     except EngineError as exc:
         if not exc.diagnostics:
             raise
@@ -78,7 +79,7 @@ def _observe(model, basins, index, stage, request):
     names = _names(basins)
     axis, level, sign = request["axis"], request["level"], _sign(request)
     opts = _basin._stage_options(basins, stage)
-    opts.update(position(basins, index))
+    model.set(**position(basins, index))
     opts.update(nout=1, poivar=axis, poipln=level, poisgn=sign, poistop=0)
     full = _run(model, "off", opts)
     result = dict(ordinary=full.diagnostics, section=None, final=None, sampled_count=None,
@@ -327,14 +328,12 @@ def validate(record):
 
 
 def _check_inputs(model, saved):
-    conflicts = {"poimap", "poivar", "poistop", "poipln", "poisgn", "dt", "nout", "total"}
-    if conflicts.intersection(n.lower() for n in list(model.variables) + list(model.parameters)):
-        raise ValueError("Section controls cannot share a model state or parameter name")
     if set(model.variables) != set(_names(saved)):
         raise ValueError("The basin axes differ from the model variables")
     original = saved["settings"]
     overrides = _basin._inputs(model.parameters, original["overrides"])
-    model.set(**overrides)
+    coefficients, controls = _split_inputs(overrides)
+    model.set(**coefficients).set_options(**controls)
     current = settings_for(model, overrides, None)
     current["model"] = original["model"]
     if any(current[key] != original.get(key) for key in current

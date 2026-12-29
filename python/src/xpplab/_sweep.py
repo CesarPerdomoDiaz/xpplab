@@ -8,7 +8,7 @@ from uuid import uuid4
 import numpy as np
 
 from . import _engine as E
-from ._grid import _check_source, _controls, _failure, _restore
+from ._grid import _check_source, _check_study_overrides, _controls, _failure, _restore
 from .model import Model, SweepError
 from .studies import _digest, _grid_record, _save_grid, _scalar, grid_measure
 from .sweeps import _FORMAT, _check, _check_times, SweepProgress, read_sweep
@@ -47,7 +47,7 @@ def _observe(model, run, record, coordinate):
 
 def execute(model, source, settings, axis, variable, measure, transient, round_trip, continue_runs,
             workdir, *, previous=None, replay_stop=None, progress=None, cancelled=None,
-            max_trials=None, checkpoint_every=20):
+            max_trials=None, checkpoint_every=20, checked_source=False):
     max_trials, checkpoint_every = map(_scalar, (max_trials, checkpoint_every))
     _controls(max_trials, checkpoint_every, progress, cancelled, 1)
     record = _grid_record(source, settings, [axis], variable, measure, transient)
@@ -56,7 +56,9 @@ def execute(model, source, settings, axis, variable, measure, transient, round_t
     restored = len(rows)
     record.update(format=_FORMAT, trials=rows, continue_runs=continue_runs, round_trip=round_trip,
                   restored=restored, verified=0)
-    _check_source(record, ordered=True)
+    if not checked_source:
+        _check_study_overrides(model, settings["overrides"])
+        _check_source(record, ordered=True)
     folder = Path(workdir).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"sweep-path-{uuid4().hex}.json"
@@ -146,7 +148,7 @@ def restart(study, workdir, *, replay=False, **controls):
         result = execute(model, source, settings, r["axes"][0], r["variable"], r["measure"],
                          r["transient"], r["round_trip"], r["continue_runs"],
                          workdir if workdir is not None else saved.path.parent,
-                         previous=None if replay else r["trials"], **controls)
+                         previous=None if replay else r["trials"], checked_source=True, **controls)
     if replay and not saved.compare(result)["same_results"]:
         raise ValueError(f"Sweep replay differs from the original study. Inspect {result.path}")
     return result

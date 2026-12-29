@@ -22,6 +22,8 @@ static double scale(double value) {
   return fmax(1.0, fabs(value));
 }
 
+#include "xppe_eq_tangent.h"
+
 static int finite_array(int n, const double *v) {
   for (int j = 0; j < n; ++j)
     if (!isfinite(v[j])) return 0;
@@ -102,18 +104,27 @@ static int at_point(const double *x, const double *re, const double *im,
     return XPPE_OK;
   }
 
-  double *a = malloc(sizeof(double) * (size_t)(2*n*n));
+  double *a = malloc(sizeof(double) * (size_t)(3*n*n));
   if (!a) {
     xppe_set_error("out of memory for the equilibrium check", NULL);
     return XPPE_ERR_RANGE;
   }
-  double *work = a + n*n;
+  double *work = a + n*n, *tangent = work + n*n;
+  double noise[CHECK_MAX] = {0};
   double f[CHECK_MAX], rr[CHECK_MAX], ri[CHECK_MAX], sr[CHECK_MAX], si[CHECK_MAX];
   double residual = 0, scaled = 0, norm = 0, derivative_error = 0;
   double difference = 0, closest = INFINITY, separation = INFINITY;
   int flags = 0, stable = 0, unstable = 0;
   rc = xppe_rhs(0., x, f);
   if (rc != XPPE_OK) goto unavailable;
+  int local_flags = eq_tangent(n, x, f, tangent, noise);
+  if (local_flags == XPPE_EQ_UNSUPPORTED || local_flags < 0) {
+    free(a);
+    if (local_flags < 0) return local_flags;
+    out[XPPE_EQ_FLAGS] = XPPE_EQ_UNSUPPORTED;
+    return XPPE_OK;
+  }
+  flags |= local_flags;
   for (int i = 0; i < n; ++i) {
     if (METHOD == 0) f[i] -= x[i];
     if (!isfinite(f[i])) goto unavailable;
@@ -127,15 +138,16 @@ static int at_point(const double *x, const double *re, const double *im,
   rc = xppe_linearize(x, 0, NULL, 0, a, NULL, work, NULL);
   if (rc != XPPE_OK || !finite_array(n*n, a) || !finite_array(n*n, work)) goto unavailable;
   for (int i = 0; i < n; ++i) {
-    double r = 0, e = 0;
+    double r = 0, e = 0, discrepancy = local_flags ? 0 : noise[i];
     for (int j = 0; j < n; ++j) {
       double factor = scale(x[j]) / scale(x[i]);
       r += fabs(a[i*n+j]) * factor;
       e += fabs(work[i*n+j]) * factor;
+      if (!local_flags) discrepancy += fabs(a[i*n+j] - tangent[i*n+j]) * factor;
     }
-    if (!isfinite(r) || !isfinite(e)) goto unavailable;
+    if (!isfinite(r) || !isfinite(e) || !isfinite(discrepancy)) goto unavailable;
     norm = fmax(norm, r);
-    derivative_error = fmax(derivative_error, e);
+    derivative_error = fmax(derivative_error, fmax(e, discrepancy));
   }
   flags |= correction(n, x, f, a, work, out);
   rc = xppe_eigenvalues(n, a, rr, ri);
@@ -147,6 +159,15 @@ static int at_point(const double *x, const double *re, const double *im,
   for (int i = 0; i < n; ++i) {
     checked_re[i] = rr[i];
     checked_im[i] = ri[i];
+  }
+
+  /* A small matrix discrepancy can still move a sensitive eigenvalue.
+     Keep the local check separate from the two repeat measurements. */
+  if (!local_flags) {
+    rc = xppe_eigenvalues(n, tangent, sr, si);
+    if (rc != XPPE_OK) goto unavailable;
+    xppe_match_eigenvalues(n, rr, ri, sr, si);
+    derivative_error = fmax(derivative_error, distance(n, rr, ri, sr, si));
   }
 
   /* Repeat at two fixed central steps independently of Ridders' chosen

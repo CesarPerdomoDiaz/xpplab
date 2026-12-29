@@ -29,6 +29,36 @@
         ]
       ]
     },
+    "gallery/notebooks/06_step_refinement.ipynb": {
+      "reviewed_sha256": "35a842b222353928a52eb2a014996d080391cd1c412b96e2ad40d433038593b1",
+      "markdown": [
+        [
+          "# ¿Qué paso de integración hace falta?",
+          "Tienes 35 minutos para elegir un paso que reproduzca el desplazamiento del oscilador con un error máximo de $10^{-5}$ unidades de longitud durante ocho unidades de tiempo. Entrega la tabla de errores, la gráfica con ambos ejes en escala logarítmica y una explicación breve del diagnóstico de parada. Usa la versión de desarrollo con `xpplab.verification`, NumPy y Matplotlib. Las etiquetas de la gráfica y los mensajes del código se conservan en inglés."
+        ],
+        [
+          "## Predice el desplazamiento",
+          "La masa y la rigidez del oscilador de la galería valen uno. Anula el amortiguamiento y suelta la masa desde $x(0)=1$, $v(0)=0$. Entonces $x(t)=\\cos t$ y $v(t)=-\\sin t$. Antes de simular, predice si guardar el doble de intervalos con el mismo paso cambia el desplazamiento en el instante 8."
+        ],
+        [
+          "## Mide el orden en los mismos instantes",
+          "Cada fila utiliza los mismos 17 instantes de observación. Para dos pasos consecutivos calcula $p=\\log_2(E_h/E_{h/2})$, donde $E$ es el mayor error absoluto del desplazamiento en esos instantes. ¿En qué intervalo de pasos se observa el orden previsto? Explica cómo limita el experimento la precisión de los datos guardados."
+        ],
+        [
+          "## Distingue el intervalo de salida del paso de integración",
+          "Calcula dos trayectorias con el mismo paso. Duplica el número de intervalos de salida en la segunda. Compara los desplazamientos en los instantes originales. Después calcula la mayor diferencia entre las dos trayectorias de RK4 con los pasos más grandes. Esta última diferencia mide el efecto de refinar el paso incluso si desconoces la solución exacta."
+        ],
+        [
+          "## Examina una integración incompleta",
+          "Fija un límite de 1.15 para el estado en la simulación de Euler con el paso más grande. ¿Supera la solución exacta ese límite? Distingue el tiempo final solicitado, el instante de parada del integrador y el de la última muestra guardada. ¿Bastan las filas disponibles para afirmar algo sobre la precisión hasta el instante 8?"
+        ],
+        [
+          "## Comprobaciones para el profesorado",
+          "El mayor paso ensayado con RK4 que cumple $10^{-5}$ es 0.0625. Al principio se observa orden cuatro. Con los dos pasos más pequeños, el error máximo del desplazamiento respecto a la solución exacta ronda $2.93\\times10^{-8}$. A esa escala influye el almacenamiento en `float32`. Euler se aproxima al orden uno y queda fuera del objetivo con los seis pasos. Las dos componentes exactas tienen módulo menor o igual que uno. La parada prematura de Euler revela crecimiento numérico en esta configuración.",
+          "Para una comprobación independiente define $z=x+iv$. Cada paso multiplica $z$ por el polinomio de estabilidad del método evaluado en $-ih$. Compara sus potencias con **todos** los desplazamientos y velocidades guardados. Cambia el intervalo de observación e identifica qué afirmaciones dependen de los instantes de muestreo."
+        ]
+      ]
+    },
     "gallery/notebooks/budworm.ipynb": {
       "reviewed_sha256": "03588f6ec4c43b8ab50ce6f8f22ee1809f8928bd424bc6ec44a9a50284b0f00c",
       "markdown": [
@@ -85,6 +115,188 @@
         ]
       ]
     },
+    "learn/files/01_first_steps.ipynb": {
+      "reviewed_sha256": "7adfa5bc588bcd58c0d7971e484c9f80ad6f6a1b39fff6033931be24f4698fa2",
+      "markdown": [
+        [
+          "# Primeros pasos con un modelo de neurona",
+          "El modelo de Morris y Lecar que incluye XPP Lab describe la membrana neuronal con dos variables, el voltaje `V` y una variable de recuperación `W`. La entrada es una corriente aplicada `iapp`. En este cuaderno vas a cargar el modelo, simularlo, representar el resultado, cambiar `iapp` y localizar los equilibrios.",
+          "Ejecuta las celdas en orden con Mayús+Intro. Las etiquetas de las figuras y los mensajes del código se conservan en inglés."
+        ],
+        [
+          "## Simula el modelo",
+          "El método `m.run()` integra con los ajustes del modelo, en este caso el método de Runge y Kutta indicado en el archivo `.ode`. Devuelve una trayectoria. El argumento `total` fija la duración en unidades de tiempo."
+        ],
+        [
+          "Con `iapp=0.05` la célula es excitable. Parte fuera del reposo, produce un disparo y se estabiliza. El plano de fases muestra la misma trayectoria en el plano $(V,W)$ junto con las nulclinas y el campo vectorial."
+        ],
+        [
+          "## Cambia un parámetro",
+          "El diccionario `m.parameters` contiene los parámetros del modelo. Aumenta la corriente aplicada y vuelve a simular."
+        ],
+        [
+          "Ahora la neurona mantiene los disparos. Pasadas las primeras 200 unidades de tiempo, `V` sigue oscilando entre −0.38 y 0.26, aproximadamente. Una pequeña variación de la corriente ha convertido la célula en un oscilador."
+        ],
+        [
+          "## Busca los equilibrios",
+          "El método `m.find_equilibria()` inicia el método de Newton desde varios puntos y devuelve los equilibrios distintos, cada uno con sus autovalores y su estabilidad."
+        ],
+        [
+          "El único equilibrio es inestable. Tiene dos autovalores complejos de parte real positiva. Las trayectorias se alejan de él en espiral y se acercan al ciclo. Vuelve a `iapp=0.05` y repite la búsqueda. Hay tres equilibrios y uno es el nodo estable que representa el reposo."
+        ],
+        [
+          "## Para continuar",
+          "En `02_bifurcations.ipynb` seguirás los equilibrios al variar `iapp` con AUTO. La [guía de Python](https://cesarperdomodiaz.github.io/xpplab/python/quickstart/) (en inglés) explica las demás operaciones de `Model`."
+        ]
+      ]
+    },
+    "learn/files/02_bifurcations.ipynb": {
+      "reviewed_sha256": "195630a244c90b2bee2febd5d8018ecb9429e6634e40cfec34ceb52f050034fd",
+      "markdown": [
+        [
+          "# Equilibrios, bifurcación de Hopf y rama de órbitas periódicas",
+          "En el primer cuaderno modificaste `iapp` para que la neurona de Morris y Lecar pasara del reposo a los disparos. AUTO es el programa de continuación de XPPAUT. Sigue los equilibrios al variar `iapp` y detecta los cambios de estabilidad. Calcula la rama de equilibrios, localiza sus puntos de Hopf y continúa la rama de órbitas periódicas que nace en uno de ellos.",
+          "Este cuaderno usa el conjunto de parámetros `hopf` del archivo `.ode`. Las figuras y los mensajes del código conservan las etiquetas en inglés."
+        ],
+        [
+          "## Una rama de equilibrios",
+          "La llamada `m.auto.equilibria(\"iapp\", parmax=0.6)` lleva los valores iniciales a un equilibrio y lo sigue al variar `iapp` hasta el límite 0.6. El resultado es un objeto `Diagram`."
+        ],
+        [
+          "Las líneas continuas indican equilibrios estables y las discontinuas, inestables. Los puntos marcados son los puntos especiales que encontró AUTO. La etiqueta identifica el tipo de cada uno."
+        ],
+        [
+          "Se observan dos puntos de Hopf (`HB`). El equilibrio es estable para corrientes pequeñas, inestable entre ambos puntos y de nuevo estable por encima del segundo."
+        ],
+        [
+          "En el punto de Hopf, los autovalores forman un par imaginario puro dentro de la precisión del cálculo. El módulo de la parte imaginaria, aproximadamente 0.43, da la frecuencia angular de las pequeñas oscilaciones que nacen allí.",
+          "## La rama periódica desde el punto de Hopf",
+          "La llamada `m.auto.continue_from(hb, \"periodic\")` sigue las órbitas periódicas que salen del punto de Hopf. El parámetro `nmax` limita el número de pasos y `npr` indica cada cuántos pasos se conserva la órbita completa."
+        ],
+        [
+          "Las nuevas curvas muestran el máximo y el mínimo de `V` en las órbitas periódicas. Los trazos continuos indican estabilidad y los discontinuos, inestabilidad. La rama sale del punto de Hopf hacia valores *menores* de `iapp`. Las órbitas inestables llegan a un pliegue (`LP`) donde la rama da la vuelta y las órbitas se vuelven estables. Esta bifurcación de Hopf es subcrítica. Entre el pliegue y el punto de Hopf coexisten un reposo estable y una oscilación estable. La condición inicial determina cuál se observa."
+        ],
+        [
+          "Comprueba el diagrama con una simulación. Para `iapp=0.3` el equilibrio es inestable. Una trayectoria que parte cerca de él se acerca a la oscilación estable."
+        ],
+        [
+          "El cálculo de la rama se detuvo al alcanzar `nmax`. El extremo superior impreso indica dónde terminó el cálculo. La oscilación podría continuar más allá de ese punto.",
+          "Los extremos de `V` medidos en la oscilación para `iapp=0.3` corresponden a los valores de la rama periódica estable a esa corriente. El método `m.auto.orbit(label)` devuelve la órbita guardada en un punto etiquetado como trayectoria.",
+          "## Para continuar",
+          "En `03_control.ipynb` usarás `iapp` como entrada para estabilizar el equilibrio inestable del diagrama. La guía [Bifurcaciones con AUTO](https://cesarperdomodiaz.github.io/xpplab/python/auto/) (en inglés) enumera las continuaciones disponibles en cada tipo de punto."
+        ]
+      ]
+    },
+    "learn/files/03_control.ipynb": {
+      "reviewed_sha256": "92eaccfac06a0b942fdc4cd5f6813a54e1fb57fa907e2f23c646c824c6c8844a",
+      "markdown": [
+        [
+          "# Control de la neurona de Morris y Lecar",
+          "Con el conjunto de parámetros `hopf` e `iapp=0.3`, el equilibrio de la neurona es inestable y el voltaje oscila, como viste en `02_bifurcations.ipynb`. ¿Podemos mantener la célula en ese equilibrio $x^*$ con una corriente aplicada $i_{\\rm app}=0.3-K(x-x^*)$?",
+          "Linealiza el modelo, comprueba la controlabilidad, asigna los polos, simula el lazo cerrado y compara con la ganancia óptima del regulador lineal cuadrático (LQR). Las etiquetas de las figuras y los mensajes del código se conservan en inglés."
+        ],
+        [
+          "## Linealiza",
+          "La llamada `m.linearize(inputs=[\"iapp\"])` linealiza alrededor del equilibrio y toma `iapp` como entrada. La matriz `A` es el jacobiano respecto al estado y `B` es la derivada respecto a la entrada."
+        ],
+        [
+          "Los dos autovalores tienen parte real positiva, por lo que el equilibrio es inestable.",
+          "## ¿Es controlable?",
+          "La corriente entra solo en la ecuación de `V`, pero `W` responde a `V`. Así, la entrada alcanza ambos estados. La matriz de controlabilidad tiene rango completo."
+        ],
+        [
+          "## Asigna los polos",
+          "El método `lin.place_poles` devuelve la ganancia `K` con la que `A - B K` tiene los polos elegidos. Elige el par estable $-0.5\\pm0.3i$."
+        ],
+        [
+          "## Simula el lazo cerrado",
+          "La llamada `lin.closed_loop(K)` escribe y carga el modelo no lineal completo con la ley de realimentación en lugar de `iapp`. Inicia los ensayos en lazo abierto y en lazo cerrado desde el mismo punto alejado del equilibrio."
+        ],
+        [
+          "Sin realimentación, la neurona sigue oscilando. Con ella, `V` tiende al valor de equilibrio. La columna `CUR` de la trayectoria en lazo cerrado contiene la corriente aplicada por el controlador.",
+          "## Compara con LQR",
+          "LQR elige la ganancia que minimiza la integral del coste `dx' Q dx + u' R u`. Fijas los pesos y obtienes los polos como resultado. Un valor grande de `R` encarece la entrada."
+        ],
+        [
+          "Ambas ganancias estabilizan la neurona. Aquí el pico de corriente con LQR es mucho mayor que el de la asignación de polos y uno de sus polos (−0.34) es más lento que los del par elegido. LQR equilibra el error de estado y el esfuerzo de control. Modifica `Q` y `R` y vuelve a ejecutar las celdas para ver cómo cambia ese equilibrio.",
+          "## Para continuar",
+          "La guía [Diseño de control](https://cesarperdomodiaz.github.io/xpplab/python/control/) (en inglés) explica cómo usar `valid_radius` para estimar la región de precisión del modelo lineal, cómo trazar el lugar de las raíces y cómo trabajar con varias entradas."
+        ]
+      ]
+    },
+    "learn/files/04_phase.ipynb": {
+      "reviewed_sha256": "b80a2cab731413f2ab928c1fd57c6c4257c9141640cb0c4d3d1d3a279c1eaa21",
+      "markdown": [
+        [
+          "# Fase y sincronización de un oscilador",
+          "Un ciclo límite es una órbita periódica aislada. Si es estable, atrae a las trayectorias cercanas. La posición que alcanzan en un instante dado depende del punto de partida. Una **isócrona** une los estados que tienen la misma fase asintótica respecto a un punto de referencia del ciclo.",
+          "Calcula la fase, dibuja las isócronas y predice cómo se sincronizan dos copias del oscilador. Los análisis llaman al motor de XPP Lab. Usa las fórmulas como comprobaciones independientes. Las etiquetas de las figuras se conservan en inglés."
+        ],
+        [
+          "## Un reloj cuyo giro depende del radio",
+          "El radio satisface $\\dot r=r(1-r^2)$ y el ángulo, $\\dot\\theta=w+q(1-r^2)$. Todo radio inicial positivo tiende a 1. El ciclo límite tiene periodo $T=2\\pi/w$. Fuera de él, la velocidad angular cambia con $q$.",
+          "La derivada de $\\theta-q\\log r$ es $w$ para todo $r>0$. Por tanto, la fase asintótica en ciclos es $(\\theta-q\\log r-\\theta_0)/(2\\pi)$ módulo uno, donde $\\theta_0$ es el ángulo inicial de la órbita de referencia. Para $q=0$ las isócronas son semirrectas y para $q\\ne0$ son espirales."
+        ],
+        [
+          "## ¿Cuánto adelanta o retrasa el reloj un impulso pequeño?",
+          "El adjunto $Z$ es el gradiente de la fase expresada en unidades de tiempo sobre la órbita. XPPAUT lo normaliza para que $Z\\cdot f=1$. Un desplazamiento $\\Delta x$ produce un cambio temporal de aproximadamente $Z\\cdot\\Delta x$. Divide por $T$ para expresarlo en ciclos.",
+          "Representa las dos componentes del adjunto. ¿En qué dirección debe actuar el impulso para adelantar el reloj en cada fase? Cerca de $r=1$, a primer orden, $\\dot{(r-1)}=-2(r-1)$. Por ello el multiplicador transversal de Floquet es $e^{-2T}$."
+        ],
+        [
+          "## Mide la fase de un punto que no pertenece a la órbita",
+          "Elige un punto que no esté en el ciclo y cuya fase conozcas. Fija un radio menor que uno y usa la fórmula anterior para calcular el ángulo que da una fase de $1/4$. El motor en C sigue la trayectoria hasta acercarse a la órbita guardada y estima la fase asintótica con el adjunto.",
+          "Calcula ocho niveles. Comprueba la contracción de primer orden con el multiplicador obtenido y superpón las isócronas a la órbita. El mismo código sirve para dos valores de $q$."
+        ],
+        [
+          "## ¿Con qué desfases se sincronizan los relojes?",
+          "Con difusión débil y simétrica, $\\dot\\phi=-2\\epsilon H_{\\rm odd}(\\phi)$ para el desfase $\\phi$ en unidades de tiempo. Un cero de $H_{\\rm odd}$ permite un desfase constante. Una pendiente positiva indica estabilidad para $\\epsilon>0$.",
+          "En este oscilador y con el acoplamiento anterior, $H_{\\rm odd}(\\phi)=\\sin(w\\phi)/w$. La sincronía en fase es estable y la oposición de fase es inestable. Cambiar el signo de las dos leyes de acoplamiento invierte las pendientes e intercambia las estabilidades. El acoplamiento puede alterar la órbita. La predicción de primer orden es válida para acoplamientos débiles."
+        ],
+        [
+          "## Pruébalo",
+          "1. Duplica $q$ y elige otro punto de la misma isócrona. ¿Dan los dos puntos la misma fase?\n2. Reduce el paso de integración o la distancia de aproximación. Compara la fase medida con el valor analítico.\n3. Acopla solo por $x$. Compara la nueva función de interacción y los desfases constantes con los obtenidos al acoplar las dos variables."
+        ]
+      ]
+    },
+    "learn/files/sir_demography.ipynb": {
+      "reviewed_sha256": "c267056e5903db2b088835e63a42fcfac8b5c4c31138a0c49aee7c1f6a109328",
+      "markdown": [
+        [
+          "# ¿Dónde se encuentran los equilibrios del modelo SIR?",
+          "Compara el crecimiento inicial, calcula los dos equilibrios y localiza con AUTO el punto de ramificación. El tiempo se mide en unidades arbitrarias. Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. Las etiquetas de los ejes se conservan en inglés."
+        ],
+        [
+          "## Comprueba el umbral",
+          "Comprueba que las tres fracciones suman uno en cada uno de los 1601 instantes guardados. Como el motor almacena los valores en precisión simple, la prueba admite una diferencia de un paso de `float32` en torno a 1. Compara la estabilidad de los dos estados. Para los dos valores del parámetro, las tasas de crecimiento en el estado libre de infección tienen signos opuestos. La figura representa la fracción de personas infecciosas (*Infectious fraction*) en función del tiempo (*Time*)."
+        ]
+      ]
+    },
+    "learn/worked/abc/abc.ipynb": {
+      "reviewed_sha256": "3de4d695476c1f0e1ff385ff29010247abb955174c86fded388243b07408483e",
+      "markdown": [
+        [
+          "# ¿Cuánto producto intermedio se acumula?",
+          "Sigue la concentración de `B` en dos reacciones consecutivas. Si la segunda reacción es más rápida, consume antes el producto intermedio. Compara los máximos para `k2=0.3` y `k2=1`."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Comprueba que se conserva la suma de las tres concentraciones. Busca el instante en que la producción y el consumo de B se igualan y compáralo con el instante del máximo de la simulación."
+        ]
+      ]
+    },
+    "learn/worked/bruss/bruss.ipynb": {
+      "reviewed_sha256": "38b4757b84ce57ae58f70fa63aff266e1c687fbc8d1c9c8dfacc2b0214f7800b",
+      "markdown": [
+        [
+          "# ¿Cuándo sigue oscilando el reloj químico?",
+          "Compara el intervalo de concentraciones de `X` una vez pasado el transitorio para `B=1.5` y `B=2.5`. El punto de Hopf del modelo de Bruselas con estos parámetros está en `B=2`."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Examina los autovalores del equilibrio. Desde el punto de Hopf continúa las órbitas periódicas y compara sus extremos con los de las simulaciones."
+        ]
+      ]
+    },
     "learn/worked/comp/comp.ipynb": {
       "reviewed_sha256": "202aad553dfc17052734f6d974eb5b5b1b0804b406e563939f311b673560f9e5",
       "markdown": [
@@ -95,6 +307,19 @@
         [
           "## Continúa con la práctica",
           "Compara los equilibrios cuando ambas especies compiten débilmente y cuando compiten con fuerza. ¿En qué caso es estable el equilibrio de coexistencia?"
+        ]
+      ]
+    },
+    "learn/worked/cstr/cstr.ipynb": {
+      "reviewed_sha256": "6f81abdfae6da0d8bedeae68ede8d9b075bd49eccb6dc69adc811a4f62266b44",
+      "markdown": [
+        [
+          "# ¿Qué régimen alcanza el reactor según su estado inicial?",
+          "Compara los valores finales de la temperatura `X2` al partir de un estado frío y de otro caliente. Linealiza el sistema alrededor del punto de silla intermedio y usa realimentación para estabilizarlo."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Busca los tres equilibrios. Compara la respuesta del reactor en lazo abierto y en lazo cerrado desde el mismo estado inicial. Revisa la ley de control y su valor en el equilibrio."
         ]
       ]
     },
@@ -124,6 +349,58 @@
         ]
       ]
     },
+    "learn/worked/forced/forced.ipynb": {
+      "reviewed_sha256": "535ac735d7ce0e970ee702150beb564896795903c23f4b8a5be54a19e6c7d7db",
+      "markdown": [
+        [
+          "# ¿Cómo responde el péndulo a una fuerza periódica?",
+          "Compara la velocidad angular `P` para `a0=0.5` y `a0=1.2` una vez pasado el transitorio. Para distinguir una respuesta periódica de una caótica, toma una muestra por periodo de la fuerza y estima el exponente de Lyapunov."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Cuenta los puntos de la sección estroboscópica y compara el signo del exponente. Sigue dos trayectorias cercanas y observa cuánto tardan en separarse."
+        ]
+      ]
+    },
+    "learn/worked/hoop/hoop.ipynb": {
+      "reviewed_sha256": "6294472f6e5c8cb7746844e94be7bded5fbf882e823f45ee132eea61a398ce5c",
+      "markdown": [
+        [
+          "# ¿Dónde se detiene la cuenta sobre el aro giratorio?",
+          "Compara los ángulos finales para `Om=0.5` y `Om=1.5`. Al girar deprisa aparecen dos posiciones inclinadas. Comprueba qué posición alcanza la cuenta si inviertes el signo del desplazamiento inicial."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Continúa el equilibrio inferior y localiza el punto de ramificación (`BP`). Compara las ramas laterales con la fórmula del equilibrio y examina el movimiento sin rozamiento."
+        ]
+      ]
+    },
+    "learn/worked/kite/kite.ipynb": {
+      "reviewed_sha256": "1d1ce12e9f0c4a5f849735629a0cf3d0175d1853d3457deaec91c3580e3c628c",
+      "markdown": [
+        [
+          "# ¿Cómo afecta el viento al ángulo de elevación de la cometa?",
+          "Compara las elevaciones finales en grados (`DEG`) para `VW=4` y `VW=8`. El modelo plano supone un cable de longitud fija. Comprueba qué ocurre con la estabilidad y la tensión cuando disminuye el viento."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Sigue los vuelos estacionarios y las órbitas periódicas. Localiza el punto de Hopf, examina la tensión y determina cuándo deja de ser válida la hipótesis de cable tenso. Termina con la continuación en dos parámetros."
+        ]
+      ]
+    },
+    "learn/worked/lambda/lambda.ipynb": {
+      "reviewed_sha256": "58dd8e597f1e81949f8c6e035adbc4f5160535ab3a6c672c8efb5af08a0f4f25",
+      "markdown": [
+        [
+          "# ¿Cambia la fase final al salir del círculo unidad?",
+          "Compara las trayectorias que parten de `(1, 0)` y de `(0.7, 0.5)`. Ambas se acercan al mismo ciclo. La diferencia de fase depende del giro acumulado mientras el radio se aproxima a uno."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Mide la fase asintótica y dibuja las isócronas. En dos relojes acoplados, distingue un desfase constante de una deriva. Compara el desfase y el radio al aumentar el acoplamiento."
+        ]
+      ]
+    },
     "learn/worked/leak/leak.ipynb": {
       "reviewed_sha256": "cd19c2e292d60a96b69e363f26de7990c1a52d86281f6a8af474b9e00a5178f8",
       "markdown": [
@@ -150,6 +427,58 @@
         ]
       ]
     },
+    "learn/worked/mm/mm.ipynb": {
+      "reviewed_sha256": "69a6e4f0f715b1a2a5c3b12e0b1cbcb3d703f1ff5046495bc61d59bccf9c2b0b",
+      "markdown": [
+        [
+          "# ¿Cómo afecta la cantidad de enzima al transitorio rápido?",
+          "Compara `e0=0.01` y `e0=0.1`. El máximo de `C` indica cuánta enzima llega a formar parte del complejo enzima-sustrato. ¿Qué fracción de la enzima total representa?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Compara la cantidad de producto del modelo completo con la aproximación de Michaelis y Menten para cuatro cantidades de enzima. ¿Cuándo es menor el error?"
+        ]
+      ]
+    },
+    "learn/worked/pend/pend.ipynb": {
+      "reviewed_sha256": "ed0fee4506f29798abc775700873d5e57fcb7f6f226ea1c5fe074305a9a5e8b0",
+      "markdown": [
+        [
+          "# ¿Cómo cambia la oscilación del péndulo con el rozamiento?",
+          "Compara los ángulos extremos de `TH` tras descartar el transitorio, con `gam=0` y `gam=0.1`. El péndulo conservativo mantiene la amplitud. ¿Qué ocurre al disipar energía?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Mide el periodo al aumentar la amplitud y compáralo con la integral de la solución conservativa. Activa el rozamiento y cuenta las vueltas completas para distintas velocidades de salida."
+        ]
+      ]
+    },
+    "learn/worked/pendulum-builder/pendulum-builder.ipynb": {
+      "reviewed_sha256": "25b6b4380d5e9572086de2c72a61a45cb7d1e9c0e28462460792f51a855a2dec",
+      "markdown": [
+        [
+          "# ¿Cómo cambia la oscilación al aumentar la fuerza restauradora?",
+          "Compara `strength=1` y `strength=2` con el mismo amortiguamiento y ángulo inicial. Lee el ángulo `THETA` y mide el intervalo entre máximos consecutivos."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Construye el modelo con Python, representa la trayectoria y localiza los equilibrios visibles. Relaciona los dos puntos de silla y el foco estable con la posición del péndulo."
+        ]
+      ]
+    },
+    "learn/worked/repressilator/repressilator.ipynb": {
+      "reviewed_sha256": "7df8169db8a2668088cbc226332d58bf90ad219c3b0c7cb51803bb0659fd1331",
+      "markdown": [
+        [
+          "# ¿Cuándo empieza a oscilar un anillo de represión?",
+          "Parte de un estado asimétrico y compara los extremos de `X` después del transitorio para `a=2` y `a=4.6`. Los dos valores quedan a lados opuestos del punto de Hopf."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Continúa los equilibrios y después las órbitas periódicas. Compara el periodo al inicio de las oscilaciones con el de un ciclo desarrollado y contrasta sus extremos con la integración temporal al mismo valor de `a`."
+        ]
+      ]
+    },
     "learn/worked/rm/rm.ipynb": {
       "reviewed_sha256": "3746ca2230fce32ed1d9e2ad7b0cbd20e50f002bf3bf53eb919f1030f5be4ce5",
       "markdown": [
@@ -163,6 +492,19 @@
         ]
       ]
     },
+    "learn/worked/schlogl/schlogl.ipynb": {
+      "reviewed_sha256": "56140df3895beeb7505f5ab0599a558eb8342c2a9907e170b415a15d51566594",
+      "markdown": [
+        [
+          "# ¿Puede una misma alimentación dar dos concentraciones estables?",
+          "En el modelo de Schlögl, parte de `x=0.2` y después de `x=2` sin cambiar los parámetros. Cada trayectoria se acerca a un equilibrio estable distinto. Busca los pliegues (`LP`) en los que cambia el número de equilibrios."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Continúa los equilibrios en `mu`. Recorre después los mismos valores del parámetro en sentido creciente y decreciente. Relaciona los saltos de concentración con los dos pliegues."
+        ]
+      ]
+    },
     "learn/worked/theta/theta.ipynb": {
       "reviewed_sha256": "b3fa8ba8abff110ce07f723d605d463da18fd718f09f26cc3d01f0738eb5ee24",
       "markdown": [
@@ -173,6 +515,58 @@
         [
           "## Continúa con la práctica",
           "Localiza el reposo y el umbral para una corriente negativa. Cuenta las vueltas para una corriente positiva y comprueba dónde se encuentran los dos equilibrios al variar la corriente."
+        ]
+      ]
+    },
+    "learn/worked/toggle_switch/toggle_switch.ipynb": {
+      "reviewed_sha256": "f00fdd3880c211b391032fd7c035177a890f960a2b544a16f966d5976e8c298f",
+      "markdown": [
+        [
+          "# ¿Recuerda el interruptor el estado inicial?",
+          "Intercambia las actividades iniciales de las dos variables y mantén los parámetros. Los dos valores finales de `X` corresponden a estados atractores diferentes. ¿Dónde termina cada rama estable?"
+        ],
+        [
+          "## Continúa con la práctica",
+          "Continúa los equilibrios en `a` y localiza ambos pliegues (`LP`). Comprueba en qué intervalo de valores coexisten los dos atractores."
+        ]
+      ]
+    },
+    "learn/worked/upright/upright.ipynb": {
+      "reviewed_sha256": "009da0b392d10c45f2067e7be9371647a0068b9e2002ba1d496d6a4e340ebcaf",
+      "markdown": [
+        [
+          "# ¿Vuelve a su posición un péndulo invertido tras una pequeña inclinación?",
+          "Suelta el péndulo desde `th=-0.1` y `th=0.1`. Cae hacia lados opuestos. Diseña una realimentación de estados en torno al equilibrio invertido y comprueba si el ángulo final se acerca a cero."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Linealiza el modelo, verifica su controlabilidad y compara la asignación de polos con el regulador lineal cuadrático (LQR). Aplica la ley de control al modelo no lineal y aumenta la perturbación inicial."
+        ]
+      ]
+    },
+    "learn/worked/vdp/vdp.ipynb": {
+      "reviewed_sha256": "1bf8f8137f296805a247772da15db43d713ff97459ff08fc3ec41daa23bc2b33",
+      "markdown": [
+        [
+          "# ¿Se amortigua la oscilación o se mantiene?",
+          "Compara el intervalo de desplazamientos de `U` después del transitorio al pasar de `mu=-0.5` a `mu=0.5`. Localiza con AUTO el cambio de estabilidad en el origen."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Continúa las órbitas periódicas del oscilador de van der Pol. Examina la amplitud y el periodo de los ciclos al variar `mu`."
+        ]
+      ]
+    },
+    "learn/worked/vibpend/vibpend.ipynb": {
+      "reviewed_sha256": "ff6432ad4ee9bc0e1414a36c840d3a9d9bc54180909a378db8032f7ce2ee2107",
+      "markdown": [
+        [
+          "# ¿Puede la vibración vertical estabilizar la posición superior?",
+          "Las dos trayectorias parten cerca de la posición invertida. Compara los extremos del ángulo `TH` con el soporte fijo (`d=0`) y con el soporte en movimiento (`d=0.1`)."
+        ],
+        [
+          "## Continúa con la práctica",
+          "Compara la simulación rápida con la predicción del sistema promediado. ¿Qué cambia al modificar la amplitud o el ángulo inicial?"
         ]
       ]
     }

@@ -2,6 +2,9 @@
 
 The classic SIR model transfers people from susceptible to infectious to recovered. With equal birth and death rates, new susceptible individuals continually enter the population. This change allows a positive endemic equilibrium. We can locate the threshold in three ways by measuring early growth, solving the equilibrium equations and continuing the disease-free state with AUTO. The parameters below describe a mathematical example in arbitrary time units. [Compartmental modeling with demographic replacement](https://www.stat.cmu.edu/~kass/covid/SEIRmodelingINTRO.pdf)
 
+[Download the SIR model](files/sir_demography.ode){ .md-button download="sir_demography.ode" }
+[Download the notebook](files/sir_demography.ipynb){ .md-button download="sir_demography.ipynb" }
+
 ## Simulate both sides
 
 Save the following extension of the classic SIR model as `sir_demography.ode`. The variables are population fractions. Here $\beta$ is the transmission coefficient, $\gamma$ is the recovery rate and $\mu$ is the birth and natural death rate. If the three fractions sum to one initially, $s+i+r=1$ throughout the run because its derivative is $\mu(1-s-i-r)$.

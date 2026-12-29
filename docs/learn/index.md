@@ -129,6 +129,13 @@ synchronization. Open them with `pip install "xpplab[all]" jupyterlab`
 and `jupyter lab notebooks/`. See the
 [Python quick start](../python/quickstart.md#notebooks).
 
+Work through [first steps](files/01_first_steps.ipynb){ download="01_first_steps.ipynb" },
+[bifurcations](files/02_bifurcations.ipynb){ download="02_bifurcations.ipynb" }
+and [control](files/03_control.ipynb){ download="03_control.ipynb" }
+on the same Morris–Lecar model. Try the
+[phase notebook](files/04_phase.ipynb){ download="04_phase.ipynb" }
+to study synchronization in two coupled oscillators.
+
 ## Where to look things up
 
 - [The .ode file format](../manual/odefile.md): every statement a model can

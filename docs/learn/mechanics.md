@@ -439,7 +439,8 @@ done
 ```
 
 Here `d` is $\Delta/\ell$, and the time step is small because the run has to
-follow the fast jiggle (60 steps per period of the support).
+follow the fast jiggle. With `w=30` and `dt=0.002` there are
+$2\pi/(30\cdot0.002)\approx105$ steps per period of the support.
 
 ```python
 vib = xs.load("vibpend.ode")
@@ -508,8 +509,9 @@ balance of the two is a self-sustained oscillation, a limit cycle.
 
 **The Hopf bifurcation.** The only equilibrium is the origin. Its Jacobian
 $\begin{pmatrix} 0 & 1 \\ -1 & \mu \end{pmatrix}$ has trace $\mu$ and determinant 1, so the eigenvalues are
-$\mu/2 \pm i \sqrt{1 - \mu^2/4}$: a stable focus for $\mu < 0$, an unstable one for
-$\mu > 0$. A complex pair crosses the imaginary axis at $\mu = 0$: a Hopf
+$\mu/2 \pm i \sqrt{1 - \mu^2/4}$: a stable focus for $-2 < \mu < 0$ and an unstable one for
+$0 < \mu < 2$. For $\lvert\mu\rvert > 2$ the eigenvalues are real.
+A complex pair crosses the imaginary axis at $\mu = 0$: a Hopf
 bifurcation [MA §9.1.1, p. 224].
 
 **Averaging.** For small $\mu$ the orbit is nearly a circle of slowly

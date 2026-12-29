@@ -2,6 +2,11 @@
 
 En el modelo SIR clásico, los individuos pasan de susceptibles a infectados y después a recuperados. Si las tasas de natalidad y mortalidad son iguales, se incorporan continuamente nuevos susceptibles. Esto permite que exista un equilibrio endémico positivo. Vamos a localizar el umbral de tres formas, midiendo el crecimiento inicial, resolviendo las ecuaciones de equilibrio y continuando el estado libre de infección con AUTO. Los parámetros corresponden a un ejemplo matemático en unidades de tiempo arbitrarias. [Modelos compartimentales con renovación demográfica](https://www.stat.cmu.edu/~kass/covid/SEIRmodelingINTRO.pdf)
 
+[Descarga el modelo SIR](../files/sir_demography.ode){ .md-button download="sir_demography.ode" }
+[Descarga el cuaderno](cuadernos/sir_demography.ipynb){ .md-button download="sir_demography.ipynb" }
+
+El cuaderno contiene el modelo y las instrucciones en español. Los ejes de la figura conservan sus etiquetas en inglés.
+
 ## Simula a ambos lados del umbral
 
 Guarda esta ampliación del modelo SIR clásico como `sir_demography.ode`. Las variables representan fracciones de la población. El coeficiente de transmisión es $\beta$, la tasa de recuperación es $\gamma$ y la tasa de natalidad y mortalidad natural es $\mu$. Si las tres fracciones suman uno al inicio, se cumple $s+i+r=1$ durante toda la simulación porque la derivada de la suma es $\mu(1-s-i-r)$.

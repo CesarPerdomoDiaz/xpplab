@@ -231,7 +231,8 @@ a visible part of it.
     1. Run `mm.ode` with `k1 = 1000, km1 = 100, k2 = 100`, first with
        `meth=stiff` and then with `meth=rungekutta`, both with `dt=0.01`.
        What does each do? Is the same true for `k1 = 10`?
-    2. In the reduced model, `red.rhs({"s": s0})` gives $\dot{s}$ at the
+    2. After the sweep, restore `red.parameters["e0"] = 0.1`. In the
+       reduced model, `red.rhs({"s": s0})` gives $\dot{s}$ at the
        substrate $s_0$. Tabulate it for $s_0$ from 0.05 to 5. What is $V_{\max}$?
        At what $s_0$ is the rate half of it, and at what $s_0$ is it 90%?
     3. Add a competitive inhibitor: write $E + I \rightleftharpoons EI$ as an extra pair of

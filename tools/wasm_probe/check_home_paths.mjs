@@ -121,6 +121,17 @@ async function checkIndex(page, home) {
             const esLink = en.querySelector(".xl-language a[hreflang=es]");
             if (en.documentElement.lang !== "en" || !esLink ||
                 new URL(esLink.getAttribute("href"), enUrl).href !== url) throw new Error("Bad round trip: " + url);
+            const downloads = (doc, base) => [...doc.querySelectorAll("article a[href]")].flatMap(a => {
+                const href = a.getAttribute("href");
+                const link = new URL(href, base);
+                if (link.origin !== location.origin || !/\.(ode|ipynb|py)$/.test(link.pathname)) return [];
+                const filename = link.pathname.split("/").at(-1);
+                if (a.getAttribute("download") !== filename) throw new Error("Missing download attribute: " + href);
+                // Notebook routes change with the language. Model and script paths must match exactly.
+                return [filename.endsWith(".ipynb") ? filename : link.href];
+            }).sort();
+            if (downloads(en, enUrl).join("|") !== downloads(es, url).join("|"))
+                throw new Error("Different English and Spanish downloads: " + enUrl);
             for (const [site, base, spanish] of [[es, url, true], [en, enUrl, false]]) {
                 const palette = [...site.querySelectorAll('input[name="__palette"]')].map(e => e.getAttribute("aria-label"));
                 const expected = spanish ? ["Modo oscuro", "Modo claro"] : ["Dark mode", "Light mode"];
@@ -153,6 +164,10 @@ async function checkIndex(page, home) {
                 }
             }
         }
+        const learn = new URL("learn/", home).href;
+        const lessons = [...targets].filter(url => url.startsWith(learn));
+        if (lessons.length < 18 || lessons.some(url => !pairedEnglish.has(url)))
+            throw new Error("Every learner page needs a Spanish counterpart");
         if (definitions.size !== vocabulary.size) throw new Error("Missing Spanish glossary definitions");
         for (const [base, href] of spanishLinks) {
             if (pairedEnglish.has(href)) throw new Error("Use the Spanish translation on " + base + ": " + href);

@@ -122,6 +122,14 @@ extra:
       learn/neuroscience.md: [learn/es/neurociencia.md, Neurociencia]
       learn/ecology.md: [learn/es/ecologia.md, Ecología]
       learn/epidemics.md: [learn/es/epidemias.md, Epidemiología]
+      learn/genes.md: [learn/es/circuitos-geneticos.md, Circuitos genéticos]
+      learn/chemistry.md: [learn/es/quimica.md, Química]
+      learn/mechanics.md: [learn/es/mecanica.md, Mecánica]
+      learn/control.md: [learn/es/control.md, Control]
+      learn/phase.md: [learn/es/fase.md, Fase y sincronización]
+      learn/kite.md: [learn/es/cometa.md, Una cometa sujeta por un cable]
+      learn/pendulum-builder.md: [learn/es/construir-pendulo.md, Construye un péndulo no lineal]
+      learn/numerical-convergence.md: [learn/es/convergencia-numerica.md, Mide la convergencia numérica]
 
 nav:
   - Home: index.md

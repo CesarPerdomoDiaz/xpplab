@@ -8,7 +8,7 @@ y cuándo un cambio pequeño provoca un colapso.
 
 Seguiremos los capítulos 1 y 3 de *Mathematical Biology I* de Murray **[MB]**
 y los capítulos 2, 3 y 6 de *Nonlinear Dynamics and Chaos* de Strogatz **[S]**.
-La [teoría de los sistemas mecánicos](../mechanics.md#theory-for-mechanical-systems)
+La [teoría de los sistemas mecánicos](mecanica.md#teoria-de-los-sistemas-mecanicos)
 explica los equilibrios, la estabilidad, las bifurcaciones y las integrales primeras
 según *Mecánica analítica* de Sanz Recio y Sánchez Arriaga **[MA]**.
 Al final encontrarás las [referencias](#referencias).
@@ -69,6 +69,8 @@ al valor anterior no basta para recuperarla. Es la *histéresis*
 lentamente alcanza un valor crítico.
 
 ## Ejemplo 1. Una población sometida a capturas
+
+<!-- worked comparison: fish -->
 
 [Descarga el modelo fish.ode](../worked/fish/fish.ode){ download="fish.ode" } ·
 [Cuaderno de la pesquería](cuadernos/fish.ipynb){ download="fish.ipynb" }
@@ -189,6 +191,8 @@ y tiempos de crecimiento debes usar el modelo original.
 
 ## Ejemplo 2. El centro de Lotka-Volterra
 
+<!-- worked comparison: lv -->
+
 [Descarga el modelo lv.ode](../worked/lv/lv.ode){ download="lv.ode" } ·
 [Cuaderno de Lotka–Volterra](cuadernos/lv.ipynb){ download="lv.ipynb" }
 
@@ -265,6 +269,8 @@ hamiltoniana [MA, recuadro 8.2, p. 191].
     3. Las densidades oscilan entre 0.023 y 5.5. Una fracción de 0.023 de unos pocos cientos representa muy pocos individuos. El azar podría extinguir una población que en el modelo sigue oscilando.
 
 ## Ejemplo 3. La paradoja del enriquecimiento
+
+<!-- worked comparison: rm -->
 
 [Descarga el modelo rm.ode](../worked/rm/rm.ode){ download="rm.ode" } ·
 [Cuaderno de Rosenzweig–MacArthur](cuadernos/rm.ipynb){ download="rm.ipynb" }
@@ -360,6 +366,8 @@ tan bajas que una población real se extinga.
     4. El máximo de la isoclina de la presa está en $x=(K-1)/2$ y se desplaza a la derecha al crecer $K$. La isoclina del depredador es la recta vertical $x=x^*$. Para $K<K_H$ el máximo queda a la izquierda y el equilibrio está en la parte descendente. En la bifurcación se cumple $(K-1)/2=x^*$. Después, el equilibrio cae en la parte ascendente y es inestable. Es el criterio gráfico de Rosenzweig y MacArthur (1963).
 
 ## Ejemplo 4. Dos especies en competencia
+
+<!-- worked comparison: comp -->
 
 [Descarga el modelo comp.ode](../worked/comp/comp.ode){ download="comp.ode" } ·
 [Cuaderno de competencia](cuadernos/comp.ipynb){ download="comp.ipynb" }

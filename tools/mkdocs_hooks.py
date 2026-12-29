@@ -167,6 +167,7 @@ def on_page_markdown(markdown, page, config, files):
                                 "Cada cuaderno incluye el modelo y las instrucciones en español. "
                                 "Las etiquetas de las figuras y los mensajes del código se conservan en inglés.",
                                 "\n".join(downloads),
+                                "\n\n".join(f"<!-- worked comparison: {key} -->" for key in ("leak", "theta", "fhn")),
                                 "</div>"))
     prompt = "¿Te ha resultado útil esta página?" if spanish else "Was this page helpful?"
     feedback = "Enviar comentarios" if spanish else "Give feedback"

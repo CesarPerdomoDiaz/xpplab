@@ -16,7 +16,8 @@ import numpy as np
 import xpplab as xs
 
 from subject_lessons import (
-    BRANCHES, COMPARISONS, CONTROLS, branch_commands, control_commands, lessons, primary_name, settings,
+    BRANCHES, COMPARISONS, CONTROLS, LEARN, branch_commands, control_commands,
+    lessons, model_sources, primary_name, settings,
 )
 
 
@@ -55,6 +56,61 @@ def desktop_trace(executable, path, key, scratch):
         np.testing.assert_allclose(data[control.column][-1], control.target, atol=1e-4)
 
 
+def replay(root, key, models, executable=None):
+    book = json.loads((root / f"{key}.ipynb").read_text(encoding="utf-8"))
+    for name, source in models.items():
+        assert (root / name).read_text(encoding="utf-8") == source
+    cells = [cell for cell in book["cells"] if cell["cell_type"] == "code"]
+    namespace = {}
+    previous = Path.cwd()
+    with TemporaryDirectory() as output:
+        scratch = Path(output)
+        try:
+            os.chdir(scratch)
+            for index, cell in enumerate(cells):
+                code = "".join(cell["source"])
+                exec(compile(code, f"{key}.ipynb cell {index + 1}", "exec"), namespace)
+            assert plt.get_fignums(), f"{key}: notebook produced no figure"
+            if executable:
+                desktop_trace(executable, root / primary_name(key), key, scratch)
+        finally:
+            os.chdir(previous)
+            for obj in namespace.values():
+                if isinstance(obj, xs.Model):
+                    obj.close()
+            namespace.clear()
+            plt.close("all")
+            gc.collect()
+
+
+def check_pairs(site):
+    """Only the Markdown source may differ between a learner notebook and its translation."""
+    catalog = json.loads(Path(__file__).with_name("learner_notebooks_es.json").read_text(encoding="utf-8"))
+    folder = site / "learn/es/cuadernos"
+    files = catalog["notebooks"]
+    assert {p.name for p in folder.glob("*.ipynb")} == {Path(uri).name for uri in files}
+    count = 0
+    for uri, record in files.items():
+        en = json.loads((site / uri).read_bytes())
+        es = json.loads((folder / Path(uri).name).read_bytes())
+        translated = 0
+        assert len(en["cells"]) == len(es["cells"]), uri
+        assert any(c["cell_type"] == "code" for c in en["cells"]), uri
+        for source, target in zip(en["cells"], es["cells"]):
+            if source["cell_type"] == "markdown":
+                paragraphs = record["markdown"][translated]
+                if not translated and uri.startswith("learn/worked/"):
+                    paragraphs = [*paragraphs, catalog["worked_setup"]]
+                assert "".join(target["source"]) == "\n\n".join(paragraphs), uri
+                assert target["source"] != source["source"], uri
+                source["source"] = target["source"]
+                translated += 1
+            if source["cell_type"] == "code":
+                count += 1
+        assert translated == len(record["markdown"]) and en == es, uri
+    print(f"Matched {len(files)} notebook pairs including {count} executable cells.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
@@ -65,34 +121,19 @@ def main():
     completed = set()
     for key, _, models in lessons():
         root = site / "learn/worked" / key
-        book = json.loads((root / f"{key}.ipynb").read_text(encoding="utf-8"))
-        for name, source in models.items():
-            assert (root / name).read_text(encoding="utf-8") == source
-        cells = [cell for cell in book["cells"] if cell["cell_type"] == "code"]
-        namespace = {}
-        previous = Path.cwd()
-        with TemporaryDirectory() as output:
-            scratch = Path(output)
-            try:
-                os.chdir(scratch)
-                for index, cell in enumerate(cells):
-                    code = "".join(cell["source"])
-                    exec(compile(code, f"{key}.ipynb cell {index + 1}", "exec"), namespace)
-                assert plt.get_fignums(), f"{key}: notebook produced no figure"
-                if executable:
-                    desktop_trace(executable, root / primary_name(key), key, scratch)
-            finally:
-                os.chdir(previous)
-                for obj in namespace.values():
-                    if isinstance(obj, xs.Model):
-                        obj.close()
-                namespace.clear()
-                plt.close("all")
-                gc.collect()
+        replay(root, key, models, executable)
         completed.add(key)
         print(f"PASS {key}")
     assert completed == set(COMPARISONS)
     print(f"Replayed {len(completed)} worked notebooks.")
+    # Keep supplementary downloads separate from the measured case registry.
+    if (site / "learn/epidemics").is_dir():
+        key = "sir_demography"
+        models = model_sources(key, (LEARN / "epidemics.md").read_text(encoding="utf-8"))
+        replay(site / "learn/files", key, models)
+        print(f"PASS {key}")
+    if (site / "learn/es").is_dir():
+        check_pairs(site)
 
 
 if __name__ == "__main__":

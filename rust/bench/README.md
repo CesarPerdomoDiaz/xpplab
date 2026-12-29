@@ -1,5 +1,7 @@
 # Native C and Rust measurements
 
+The [checked register study](checked.md) measures instruction storage, preparation, derivative calls, parameter fitting and full trajectories. It includes a comparison against the same executable to estimate timing noise and a separate test of models kept open through Python.
+
 The [periodic workflow benchmark](periodic.md) compares full fixed-step trajectories across C and both Rust evaluators. It also checks the effect of reusing derivative workspaces on the cost and numerical results of a complete Rust continuation and turn search.
 
 The [Cycle II benchmark](cycle-ii.md) adds two 32-state problems, comparison with the compiled C evaluator, parameter identification, memory sampling and parallel scaling. The original small-model measurements follow below.

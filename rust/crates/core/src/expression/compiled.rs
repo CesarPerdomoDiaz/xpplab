@@ -3,21 +3,24 @@
 //! model text is executed as native code and arithmetic order is preserved.
 use super::{Op, Smooth, Workspace};
 use crate::{Dynamics, Error, Experiment, Model};
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 
-const MAX_REGISTERS: usize = 65_536;
+// Every physical register is a virtual slot or reuses one. Keep counts
+// in usize so a full 65,536-slot program still addresses slot 65,535.
+type Slot = u16;
+const MAX_REGISTERS: usize = Slot::MAX as usize + 1;
 const MAX_INLINED_VISITS: usize = 262_144;
-type Slot = u32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Arithmetic {
+    Copy,
     Add,
     Subtract,
     Multiply,
     Divide,
     Power,
     Smooth(Smooth),
-    Table(usize),
+    Table(u8),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Instruction {
@@ -47,7 +50,7 @@ pub struct RegisterStats {
 pub(crate) struct RegisterPlan {
     constants: Vec<f64>,
     code: Vec<Allocated>,
-    outputs: Vec<Output>,
+    outputs: Vec<Emit>,
     fixed_count: usize,
     stats: RegisterStats,
 }
@@ -90,8 +93,9 @@ impl Builder<'_> {
                     value
                 }
                 Op::Table(i) => {
-                    let x=stack.pop().ok_or_else(invalid)?;
-                    self.instruction(Arithmetic::Table(i),x,0)?
+                    let x = stack.pop().ok_or_else(invalid)?;
+                    let index = u8::try_from(i).map_err(|_| invalid())?;
+                    self.instruction(Arithmetic::Table(index), x, 0)?
                 }
                 Op::Smooth(f) => {
                     let x = stack.pop().ok_or_else(invalid)?;
@@ -143,10 +147,32 @@ impl Builder<'_> {
 
 #[derive(Debug)]
 struct Allocated {
-    op: Arithmetic,
-    x: Slot,
-    y: Slot,
+    expr: Instruction,
     dst: Slot,
+}
+
+#[derive(Debug)]
+struct Emit {
+    expr: Instruction,
+    end: u16,
+}
+
+impl Instruction {
+    #[inline]
+    fn evaluate(&self, slots: &[f64], tables: &[crate::resources::Table]) -> f64 {
+        let x = slots[self.x as usize];
+        let y = slots[self.y as usize];
+        match self.op {
+            Arithmetic::Copy => x,
+            Arithmetic::Add => x + y,
+            Arithmetic::Subtract => x - y,
+            Arithmetic::Multiply => x * y,
+            Arithmetic::Divide => x / if y == 0. { 2.23e-15 } else { y },
+            Arithmetic::Table(index) => tables[usize::from(index)].sample(x),
+            Arithmetic::Power => x.powf(y),
+            Arithmetic::Smooth(f) => f.value(x),
+        }
+    }
 }
 
 /// Physical scratch slots are reusable after their last read. Interleave
@@ -155,9 +181,9 @@ struct Allocated {
 /// lowering is complete. Checked operations that might fail are never removed.
 fn allocate(
     code: &[Instruction],
-    outputs: &mut [Output],
+    outputs: &[Output],
     inputs: usize,
-) -> (Vec<Allocated>, usize) {
+) -> (Vec<Allocated>, Vec<Emit>, usize) {
     let mut last = vec![usize::MAX; inputs + code.len()];
     let mut start = 0;
     for (i, out) in outputs.iter().enumerate() {
@@ -169,12 +195,13 @@ fn allocate(
         last[out.value as usize] = out.end + i;
         start = out.end;
     }
-    let mut slots: Vec<_> = (0..last.len() as Slot).collect();
+    let mut slots: Vec<_> = (0..last.len()).map(|i| i as Slot).collect();
     let mut free = Vec::new();
     let mut count = inputs;
     let mut allocated = Vec::with_capacity(code.len());
     start = 0;
-    for (i, out) in outputs.iter_mut().enumerate() {
+    let mut emissions = Vec::with_capacity(outputs.len());
+    for (i, out) in outputs.iter().enumerate() {
         for (pc, ins) in code[start..out.end].iter().enumerate() {
             let pc = start + pc;
             let event = pc + i;
@@ -192,9 +219,7 @@ fn allocate(
             });
             slots[inputs + pc] = dst;
             allocated.push(Allocated {
-                op: ins.op,
-                x,
-                y,
+                expr: Instruction { op: ins.op, x, y },
                 dst,
             });
             // Inlined arguments may have no use when the callee ignores them.
@@ -203,13 +228,35 @@ fn allocate(
             }
         }
         let v = out.value as usize;
-        out.value = slots[v];
-        if v >= inputs && last[v] == out.end + i {
-            free.push(out.value);
+        let end = out.end;
+        let release = v >= inputs && last[v] == end + i;
+        let expr = if release && end > start && v + 1 == inputs + end {
+            // The final operation belongs uniquely to this output. Its
+            // operands stay live through the check at the expression boundary.
+            allocated
+                .pop()
+                .expect("the last instruction was allocated")
+                .expr
+        } else {
+            Instruction {
+                op: Arithmetic::Copy,
+                x: slots[v],
+                y: 0,
+            }
+        };
+        // The time slot precedes all virtual results, so even a full
+        // program has at most u16::MAX instructions before an emission.
+        emissions.push(Emit {
+            expr,
+            end: allocated.len() as u16,
+        });
+        if release {
+            free.push(slots[v]);
         }
-        start = out.end;
+        start = end;
     }
-    (allocated, count)
+    allocated.shrink_to_fit();
+    (allocated, emissions, count)
 }
 
 impl RegisterPlan {
@@ -235,11 +282,14 @@ impl RegisterPlan {
         {
             for op in program {
                 if let Op::Literal(v) = op {
-                    literals.entry(v.to_bits()).or_insert_with(|| {
-                        let slot = first_literal + constants.len();
+                    if let Entry::Vacant(entry) = literals.entry(v.to_bits()) {
+                        let slot =
+                            Slot::try_from(first_literal + constants.len()).map_err(|_| {
+                                Error::new("register evaluator exceeds its input limit")
+                            })?;
                         constants.push(*v);
-                        slot as Slot
-                    });
+                        entry.insert(slot);
+                    }
                 }
             }
         }
@@ -271,7 +321,7 @@ impl RegisterPlan {
             });
         }
         let operations = builder.code.len();
-        let (code, registers) = allocate(&builder.code, &mut outputs, first_result);
+        let (code, outputs, registers) = allocate(&builder.code, &outputs, first_result);
         let stats = RegisterStats {
             operations,
             shared_operations: builder.reuses,
@@ -307,24 +357,14 @@ impl RegisterPlan {
         slots[constant_start..first_result].copy_from_slice(&self.constants);
         let mut start = 0;
         for (i, output) in self.outputs.iter().enumerate() {
-            for ins in &self.code[start..output.end] {
-                let x = slots[ins.x as usize];
-                let y = slots[ins.y as usize];
-                let value = match ins.op {
-                    Arithmetic::Add => x + y,
-                    Arithmetic::Subtract => x - y,
-                    Arithmetic::Multiply => x * y,
-                    Arithmetic::Divide => x / if y == 0. { 2.23e-15 } else { y },
-                    Arithmetic::Table(index) => bindings.tables[index].sample(x),
-                    Arithmetic::Power => x.powf(y),
-                    Arithmetic::Smooth(f) => f.value(x),
-                };
+            for ins in &self.code[start..usize::from(output.end)] {
+                let value = ins.expr.evaluate(slots, bindings.tables);
                 if !value.is_finite() {
                     return Err(i);
                 }
                 slots[ins.dst as usize] = value;
             }
-            let value = slots[output.value as usize];
+            let value = output.expr.evaluate(slots, bindings.tables);
             if !value.is_finite() {
                 return Err(i);
             }
@@ -333,7 +373,7 @@ impl RegisterPlan {
             } else {
                 out[i - self.fixed_count] = value;
             }
-            start = output.end;
+            start = usize::from(output.end);
         }
         Ok(())
     }
@@ -382,5 +422,46 @@ impl Experiment {
             ));
         }
         self.evaluate(time, state, out, &mut work.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn advection_emits_the_final_products_without_round_trips() {
+        let mut source = String::from("par gain=8\n");
+        for i in 0..1000 {
+            source.push_str(&format!("u{i}'=-.1*gain*(u{i}-u{})\n", (i + 999) % 1000));
+        }
+        source.push_str("done");
+        let mut m = Model::parse(&source).unwrap();
+        m.compile_rhs().unwrap();
+        let plan = m.register_plan.as_ref().unwrap();
+        assert_eq!(plan.outputs.len(), 1000);
+        assert!(plan
+            .outputs
+            .iter()
+            .all(|out| out.expr.op == Arithmetic::Multiply));
+        let bytes = size_of_val(&plan.code[..]) + size_of_val(&plan.outputs[..]);
+        assert!(bytes <= 16_008, "the instructions occupy {bytes} bytes");
+    }
+
+    #[test]
+    fn scratch_and_output_instructions_fit_in_eight_bytes() {
+        assert_eq!(size_of::<Slot>(), 2);
+        assert!(size_of::<Allocated>() <= 8);
+        assert!(size_of::<Emit>() <= 8);
+        // The shared sum stays in scratch. The difference is evaluated
+        // directly at its own output. The literal is a copy from an input.
+        let mut m = Model::parse("x'=x+y\ny'=x+y\nz'=x-y\nw'=1\ndone").unwrap();
+        m.compile_rhs().unwrap();
+        let plan = m.register_plan.as_ref().unwrap();
+        assert_eq!(plan.code.len(), 1);
+        assert_eq!(plan.outputs[0].expr.op, Arithmetic::Copy);
+        assert_eq!(plan.outputs[1].expr.op, Arithmetic::Copy);
+        assert_eq!(plan.outputs[2].expr.op, Arithmetic::Subtract);
+        assert_eq!(plan.outputs[3].expr.op, Arithmetic::Copy);
     }
 }

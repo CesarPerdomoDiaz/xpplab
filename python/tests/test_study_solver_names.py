@@ -186,6 +186,44 @@ def test_model_solver_aliases_survive_grid_path_and_basin_recovery(tmp_path):
         assert result.compare(result.replay())["same_results"]
 
 
+def test_grid_section_solver_settings_match_every_reported_crossing(tmp_path, monkeypatch):
+    # Every line x = x0 + k*t crosses the plane once in the positive direction.
+    source = ("par k=0,poimap=.125,poivar=.25,poipln=.5,poisgn=.25\nx'=k\n"
+              "@ dt=.03125,total=1,poivar=x,poimap=section,poipln=.375,poisgn=1\ndone\n")
+    partial = run_grid(source, ("k", 1, 2, 2), ("X", 0, .125, 2), "X", measure="final",
+                       max_trials=1, workdir=tmp_path)
+    result = partial.resume()
+    np.testing.assert_array_equal(result.values, .375)
+    assert result.compare(result.replay())["same_results"]
+    monkeypatch.setattr(xs.Model, "_from_source_bytes", lambda *a, **k: pytest.fail("reader ran model"))
+    for name, value in (("poincare_variable", 0), ("poincare_sign", -1), ("poincare_plane", .5)):
+        edited = deepcopy(partial.record)
+        edited["diagnostics"][0][name] = value
+        _save_grid(tmp_path / "edited.json", edited)
+        with pytest.raises(ValueError, match="trial diagnostics"):
+            read_grid(tmp_path / "edited.json")
+
+
+@pytest.mark.parametrize("old", [0, 1])
+def test_sweep_checks_reported_cvode_settings_and_tolerance_routing(tmp_path, old):
+    source = ("par k=0,tol=.5,atol=.25,dtmin=.125,dtmax=3,trans=.25,cvodeold=.75\nx'=k\n"
+              f"@ meth=cvode,dt=.125,total=1,tol=.0002,atol=1e-10,cvodeold={old}\ndone\n")
+    study = run_sweep(source, "k", [1, 2], "X", workdir=tmp_path)
+    np.testing.assert_array_equal(study.values, [1., 2.])
+    assert study.compare(study.replay())["same_results"]
+    diagnostics = study.record["trials"][0]["diagnostics"]
+    assert diagnostics["effective_rtol"] == (1e-10 if old else .0002)
+    assert diagnostics["effective_atol"] == (.0002 if old else 1e-10)
+    for name in ("toler", "atoler", "dtmin", "dtmax", "trans",
+                 "cvode_tolerance_mode", "effective_rtol", "effective_atol"):
+        edited = deepcopy(study.record)
+        mode = "corrected" if old else "historical"
+        edited["trials"][0]["diagnostics"][name] = mode if name == "cvode_tolerance_mode" else .25
+        _save_grid(tmp_path / "edited.json", edited)
+        with pytest.raises(ValueError, match="trial diagnostics"):
+            read_sweep(tmp_path / "edited.json")
+
+
 def test_rk4_only_studies_choose_the_method_before_assigning_the_step(tmp_path):
     pytest.importorskip("scipy")
     src = tmp_path / "default-map.ode"

@@ -1278,7 +1278,7 @@ class Model(AnalysisMixin):
         return root_locus(self, parameter, values, steps, guess)
 
     def equilibrium_sweep(self, parameter: str, values, *,
-                          guess: dict | None = None):
+                          guess: dict | None = None, checked: bool = False):
         """Follow an equilibrium as a parameter changes, as XPPAUT's
         *Sing pts > Range* does: a quick diagram of steady states without
         AUTO.
@@ -1293,13 +1293,18 @@ class Model(AnalysisMixin):
             values: its values, in order.
             guess: where Newton's method starts at the first value, as for
                 [`equilibrium`][xpplab.Model.equilibrium].
+            checked: with C API 34 or later, preserve separate numerical
+                checks at every value and report unresolved stability.
+                The next guess still comes from the original XPPAUT row.
 
         Returns:
             A [`Table`][xpplab.Table]: the parameter, each variable, then
             ``unstable`` and ``stable``, the numbers of eigenvalues with
             positive and negative real parts (for maps, outside and inside
             the unit circle). Where Newton's method failed, the row holds
-            NaN.
+            NaN after the parameter. With ``checked=True`` the result is
+            an [`EquilibriumSweep`][xpplab.EquilibriumSweep]. Use its
+            ``status`` for stability and ``raw`` for the traditional table.
 
         Examples:
             The saddle of ``lecar.ode`` meets a fold between 0.05 and 0.1,
@@ -1319,14 +1324,20 @@ class Model(AnalysisMixin):
             [`equilibrium`][xpplab.Model.equilibrium],
             [`root_locus`][xpplab.Model.root_locus];
             [`auto.equilibria`][xpplab.auto.Auto.equilibria], which follows
-            the branch round its folds.
+            the branch round its folds. See [Range](../reference/range.md).
         """
+        from ._equilibrium_sweep import EquilibriumSweep
+        if not isinstance(checked, bool):
+            raise TypeError("checked must be a boolean")
+        if checked and self._engine.api_version < 34:
+            raise RuntimeError("checked equilibrium sweeps require C engine API 34 or later")
         name = self.parameters._lookup(parameter)
         vals = [float(v) for v in values]
         buf = (ctypes.c_double * max(len(vals), 1))(*vals)
-        self._engine.call("xppe_equilibrium_sweep", _b(name), buf, len(vals),
-                          self._state(guess))
-        return self._result(f"Equilibria as {name} changes")
+        method = "xppe_checked_equilibrium_sweep" if checked else "xppe_equilibrium_sweep"
+        self._engine.call(method, _b(name), buf, len(vals), self._state(guess))
+        table = self._result(f"Equilibria as {name} changes")
+        return EquilibriumSweep(table, self.variables) if checked else table
 
     def find_equilibria(self, guesses: int = 100, box: dict | None = None,
                         tol: float = 0.001) -> "EquilibriumList":

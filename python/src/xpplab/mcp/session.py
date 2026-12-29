@@ -993,6 +993,71 @@ class Session:
         return out
 
     @_guarded
+    def equilibrium_sweep(self, model: str, parameter: str, at: list[float],
+                          guess: dict | None = None, values: dict | None = None,
+                          parameter_set: str | None = None) -> dict:
+        """Check XPPAUT's successive equilibrium searches without reordering the path."""
+        if not isinstance(at, (list, tuple, np.ndarray)):
+            raise ToolError("at needs an ordered list of finite parameter values")
+        try:
+            grid = np.asarray(at, dtype=float)
+        except (TypeError, ValueError, OverflowError):
+            raise ToolError("at needs a single list of finite parameter values") from None
+        if grid.ndim != 1 or not 1 <= grid.size <= 2000 or not np.isfinite(grid).all():
+            raise ToolError("at needs one to 2000 finite parameter values")
+        entry, notes = self._entry(model)
+        m = entry.model
+        if m._engine.api_version < 34:
+            raise ToolError("equilibrium_sweep requires C engine API 34 or later")
+        parameter = _match(parameter, list(m.parameters), "parameter")
+        start = {}
+        for key, value in (guess or {}).items():
+            variable = _match(key, m.variables, "variable")
+            if variable in start or not math.isfinite(float(value)):
+                raise ToolError(f"give a single finite initial guess for {variable}")
+            start[variable] = float(value)
+        with self._using(entry, values, parameter_set):
+            path = m.equilibrium_sweep(parameter, grid, guess=start, checked=True)
+        csv_path = self._output(entry, "equilibrium-sweep", "csv")
+        path.to_csv(csv_path)
+        counts = {key: path.status.count(key)
+                  for key in ("stable", "unstable", "unresolved", "failed")}
+        # Show both ends, including the first warning and first failure even
+        # on long paths. The returned CSV preserves every trial and flag.
+        shown = set(range(min(16, len(path)))) | {len(path) - 1}
+        for status in ("unresolved", "failed"):
+            if counts[status]:
+                shown.add(path.status.index(status))
+        rows = []
+        for i in sorted(shown):
+            def value(column):
+                number = float(path[column][i])
+                return number if math.isfinite(number) else None
+
+            rows.append(dict(row=i + 1, parameter=value(parameter), status=path.status[i],
+                             issues=list(path.issues[i]), residual=value("eq_residual"),
+                             margin=value("eq_margin"), band=value("eq_band"),
+                             correction=value("eq_correction"), drift=value("eq_drift"),
+                             unstable_count=value("eq_unstable")))
+        body = [
+            f"at = {grid.tolist()!r}",
+            f"path = m.equilibrium_sweep({parameter!r}, at, guess={start!r}, checked=True)",
+            f"if path.status != {path.status!r} or path.issues != {path.issues!r}:",
+            "    raise ValueError('The equilibrium checks changed. Inspect the returned path.')",
+            "print(path.status)",
+        ]
+        result = dict(model=entry.name, backend="c", **entry.provenance,
+                      parameter=parameter, total=len(path), counts=counts, preview=rows,
+                      csv=str(csv_path), columns=path.columns,
+                      python=self._snippet(entry, values, parameter_set, *body),
+                      hint="Row numbers start at one. Use eq_stable and eq_unstable for "
+                           "checked counts. A missing root is different from an unresolved "
+                           "sign. Newton can jump between branches. Use continuation for folds.")
+        if notes:
+            result["notes"] = notes
+        return result
+
+    @_guarded
     def sweep(self, model: str, parameter: str, start: float | None = None,
               stop: float | None = None, steps: int = 21,
               at: list[float] | None = None, values: dict | None = None,

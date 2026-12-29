@@ -139,6 +139,8 @@ require SciPy for optimization.
 
 ::: xpplab.EquilibriumEvidence
 
+::: xpplab.EquilibriumSweep
+
 ::: xpplab.EquilibriumList
 
 ## Bifurcations with AUTO

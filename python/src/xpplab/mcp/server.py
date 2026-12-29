@@ -299,6 +299,23 @@ def create_server(session: Optional[Session] = None):
                     seed=seed, values=values, parameter_set=parameter_set)
 
     @tool
+    def equilibrium_sweep(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Model parameter to vary.")],
+            at: Annotated[List[float], Field(min_length=1, max_length=2000, description=(
+                "Parameter values in visit order. Repetitions and reversals are retained."))],
+            guess: Annotated[Optional[Dict[str, float]], Field(description=(
+                "First Newton guess by state. Other states use their current initial values."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None,
+    ) -> str:
+        """Follow one equilibrium by successive Newton searches. Returns counts of
+        stable, unstable, unresolved and failed rows, a full CSV with numerical
+        checks, and replayable Python. A fold can cause a jump. Use continuation
+        to trace folds and sweep_path to follow time trajectories instead."""
+        return call("equilibrium_sweep", model=model, parameter=parameter, at=at, guess=guess,
+                    values=values, parameter_set=parameter_set)
+
+    @tool
     def sweep(
             model: ModelArg,
             parameter: Annotated[str, Field(description=(

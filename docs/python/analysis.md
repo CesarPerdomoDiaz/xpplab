@@ -89,6 +89,47 @@ proof.
 For the mathematical background see [stability of equilibria](https://www.scholarpedia.org/article/Equilibrium_point)
 and [LAPACK's discussion of eigenvalue sensitivity](https://netlib.org/lapack/lug/node102.html).
 
+## Follow a root through a stability boundary
+
+The origin of a rotating linear system can change from a stable focus
+to an unstable focus. At zero growth it has two imaginary eigenvalues.
+Strict attraction requires a negative real part in both directions.
+
+```python
+import xpplab as xs
+
+source = """par a=0
+x'=a*x-y
+y'=x+a*y
+done
+"""
+with xs.Model.from_text(source) as model:
+    rows = model.equilibrium_sweep("a", [-.1, 0, .1, 0], checked=True)
+
+assert rows.status == ("stable", "unresolved", "unstable", "unresolved")
+print(rows.issues[1], rows["eq_margin"][1], rows["eq_band"][1])
+rows.to_csv("checked.csv")
+rows.raw.to_csv("original.csv")
+ax = rows.plot("X")
+```
+
+The two visits to zero remain separate rows. The raw `stable` and
+`unstable` columns count XPPAUT's eigenvalues on each side.
+`eq_stable` and `eq_unstable` are available only after the numerical
+checks pass. A repeated eigenvalue can give a warning about the type
+while leaving the sign clear. For a failed search, every value after
+the input is NaN. For an unresolved sign, the root is still present.
+
+On API 34 and later each row includes the fields of the [equilibrium
+check](../reference/eq.md). `eq_flags` is the warning mask.
+`eq_residual`, `eq_correction` and `eq_rcond` test the root.
+`eq_margin` and `eq_band` describe the spectrum. `eq_drift` gives the
+scaled distance from the reported XPPAUT state to the `checked_` state.
+The `eq_raw_` fields preserve the original evidence. The following
+search always starts at the last uncorrected XPPAUT root. A branch
+may turn or end between visits. Use [AUTO](../reference/auto-steady.md)
+to examine a suspected fold.
+
 ## Spectra
 
 ```python

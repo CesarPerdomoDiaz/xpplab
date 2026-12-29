@@ -22,8 +22,8 @@ FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
 HEADING = re.compile(r"^### (.+)$", re.M)
 MODEL = re.compile(r"\[([^\]]+)\]\(example:([^)]+)\)")
 TABLE = re.compile(r"^\|[^\n]+\|\n\|[- |:]+\|\n(?:\|[^\n]+\|(?:\n|$))+", re.M)
-APP = re.compile(r"^- \*\*In the app:\*\* (.*(?:\n  [^\n]+)*)", re.M)
-PYTHON = re.compile(r"^- \*\*In Python:\*\* (.*(?:\n  [^\n]+)*)", re.M)
+APP = re.compile(r"^- \*\*In the app:?\*\* (.*(?:\n  [^\n]+)*)", re.M)
+PYTHON = re.compile(r"^- \*\*In Python:?\*\* (.*(?:\n  [^\n]+)*)", re.M)
 
 # Some pages describe the methods in ordinary prose instead of syntax bullets.
 OTHER_ROUTES = {

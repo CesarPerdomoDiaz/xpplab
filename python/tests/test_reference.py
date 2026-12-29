@@ -34,6 +34,18 @@ def number(cell):
     return float(cell.replace("−", "-"))
 
 
+def test_syntax_tabs_allow_both_route_labels_without_losing_a_route():
+    source = (REFERENCE / "auto-steady.md").read_text(encoding="utf-8")
+    expected = presentation.syntax_tabs(source, "auto-steady")
+    for label in ("In the app", "In Python"):
+        token = f"**{label}:**"
+        assert token in source
+        with pytest.raises(ValueError, match="needs a desktop, command and Python route"):
+            presentation.syntax_tabs(source.replace(token, "**Unknown**"), "auto-steady")
+        source = source.replace(token, f"**{label}**")
+        assert presentation.syntax_tabs(source, "auto-steady") == expected
+
+
 def test_published_worked_results():
     records = presentation.recorded_outcomes()
     covered = set(records["results"]) | set(records["interface"])

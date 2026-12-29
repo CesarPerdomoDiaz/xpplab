@@ -1,5 +1,5 @@
 import { clearReport, problem, report } from "./diagnostics.mjs";
-import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource } from "./models.mjs";
+import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource, validateText } from "./models.mjs";
 import { cobweb } from "./cobweb.mjs";
 import { bindPhaseField } from "./phase-field.mjs";
 
@@ -15,7 +15,7 @@ const firstSeries = plots.querySelector("[data-first]");
 const secondSeries = plots.querySelector("[data-second]");
 const horizontal = plots.querySelector("[data-horizontal]");
 const vertical = plots.querySelector("[data-vertical]");
-let worker, timer, result;
+let worker, timer, result, reading;
 let plotSchema;
 
 const es = document.documentElement.lang === "es";
@@ -257,6 +257,7 @@ function axisNotice(keys) {
 
 function evaluateModel(inspect) {
     if (worker) return;
+    reading = null;
     clearReport(panel);
     const settings = { ...fields(), inspect };
     try {
@@ -320,6 +321,10 @@ form.elements.inspect.addEventListener("click", () => evaluateModel(true));
 plots.addEventListener("change", render);
 
 form.addEventListener("input", event => {
+    // A file selection is only a request. Keep the current trajectory until
+    // valid text arrives. A later edit invalidates any outstanding request.
+    if (event.target === form.elements.model_file) return;
+    reading = null;
     if (event.target === picker) selectModel();
     if (event.target === form.elements.source) updateRunControls();
     discardRun();
@@ -336,6 +341,7 @@ function discardRun() {
 }
 
 form.elements.restore.addEventListener("click", () => {
+    reading = null;
     try {
         const { settings, omittedAxes } = prepareFile(fields());
         applySettings(Object.entries(settings).map(([name, value]) => [form.elements[name], value]));
@@ -347,17 +353,30 @@ form.elements.restore.addEventListener("click", () => {
 });
 form.elements.model_file.addEventListener("change", async () => {
     const file = form.elements.model_file.files[0];
-    if (!file) return;
+    form.elements.model_file.value = ""; // Permit reopening this same file after editing.
+    if (!file || worker || picker.value !== "custom") return;
+    reading = file;
     try {
         if (file.size > MAX_SOURCE_BYTES)
             throw problem("size", "The model exceeds 16 KiB.", "El modelo supera los 16 KiB.");
-        const source = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-        if (worker || picker.value !== "custom" || form.elements.model_file.files[0] !== file) return;
+        const bytes = await file.arrayBuffer();
+        if (reading !== file) return;
+        const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        // A textarea would normalize a lone carriage return before validation.
+        validateText(source);
+        if (!source.trim()) throw problem("empty", "The file is empty. Choose a model with equations.",
+            "El archivo está vacío. Elige un modelo con ecuaciones.");
+        discardRun();
         form.elements.source.value = source;
         updateRunControls();
-        status.textContent = (es ? "Archivo local abierto. Inspecciona el modelo o pulsa Simular." : "The file is open locally. Inspect or run it.");
+        status.textContent = file.name + " · " + (es ? "Archivo local abierto. Inspecciona el modelo o pulsa Simular." :
+            "The file is open locally. Inspect or run it.");
     } catch (error) {
-        report(panel, error.es ? error : { error: error.message, code: "read" }, es);
+        if (reading !== file) return;
+        report(panel, error.es ? error : problem("read", "Could not read the file. Choose a UTF-8 .ode file.",
+            "No se pudo leer el archivo. Elige un archivo .ode en UTF-8."), es);
+    } finally {
+        if (reading === file) reading = null;
     }
 });
 form.elements.cancel.addEventListener("click", () => finish(es ? "Simulación cancelada." : "Simulation cancelled."));

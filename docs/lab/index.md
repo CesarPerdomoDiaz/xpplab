@@ -93,6 +93,13 @@ and method for ODEs or the iteration count for maps.
 The downloaded model includes those settings, and the CSV includes all
 output columns.
 
+If a file is empty, oversized, unreadable or has invalid UTF-8, the editor
+keeps your source and the last available CSV. A later edit takes priority
+over a pending read. You can reopen the same file to discard your edits.
+Check the model after opening it. The lab rejects numeric constants that
+overflow or round a nonzero coefficient to zero. Use only one spelling
+of each tolerance setting, such as `tol` or `toler`.
+
 To repeat a downloaded run, open the file and press **Apply file settings**.
 This copies its `total`, `dt` and `meth` options into the controls. For maps,
 `total` sets the number of iterations and `dt` must be one. Missing options

@@ -144,18 +144,30 @@ export function isMapModel(name, source) {
         source.split(/\r?\n/).some(line => mapEquation.test(line.trim()));
 }
 
-function localSource(raw, integration, map) {
+export function validateText(raw) {
     if (typeof raw !== "string" || raw.length > MAX_SOURCE_BYTES ||
         new TextEncoder().encode(raw).length > MAX_SOURCE_BYTES) throw problem("size", "The model exceeds 16 KiB.", "El modelo supera los 16 KiB.");
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(raw) || /\r(?!\n)/u.test(raw)) {
         throw problem("text", "The model must be plain text with Windows or Unix line endings.",
             "Usa texto sin formato con saltos de línea de Windows o Unix.");
     }
+}
+
+// Avoid changing a tiny nonzero coefficient into an exact zero, e.g. a
+// vanishing damping term. Ignore digits belonging to identifiers.
+const literal = new RegExp("(?<![A-Za-z0-9_.])" + decimal + "(?![A-Za-z0-9_.])", "g");
+function representable(text) {
+    const n = Number(text);
+    return Number.isFinite(n) && !(n === 0 && /[1-9]/.test(text.split(/[eE]/)[0]));
+}
+
+function localSource(raw, integration, map) {
+    validateText(raw);
     const lines = raw.split(/\r?\n/);
     if (lines.length > 160) throw problem("lines", "Use at most 160 lines.", "Usa como máximo 160 líneas.");
     const stateEquation = map ? mapEquation : differential;
     const option = map ? mapOption : localOption;
-    const omitted = new Set();
+    const omitted = new Set(), tolerancesSeen = new Set();
     let states = 0, end = false;
     const output = [];
     for (const [index, line] of lines.entries()) {
@@ -181,6 +193,14 @@ function localSource(raw, integration, map) {
             for (const setting of settings) {
                 if (option.test(setting)) continue;
                 if (!map && toleranceOption.test(setting)) {
+                    const [name, value] = setting.toLowerCase().split("=");
+                    const key = name.replace(/^(a?tol)er$/, "$1");
+                    if (tolerancesSeen.has(key)) throw error("duplicate", "Keep a single value for " + key + ".",
+                        "Conserva un único valor de " + key + ".");
+                    if (!representable(value) || Number(value) < 0)
+                        throw error("tolerance", "Use nonnegative tolerances within the numeric range.",
+                            "Usa tolerancias no negativas dentro del intervalo numérico.");
+                    tolerancesSeen.add(key);
                     tolerances.push(setting);
                     continue;
                 }
@@ -201,14 +221,10 @@ function localSource(raw, integration, map) {
                 throw error("ode_options", "Use browser integration settings or desktop axis names and limits only.",
                     "Usa solo ajustes de integración del navegador o nombres y límites de los ejes de escritorio.");
             }
-            if (tolerances.length) {
-                for (const setting of tolerances) {
-                    const value = Number(setting.split("=")[1]);
-                    if (!Number.isFinite(value) || value < 0) throw error("tolerance", "Tolerances must be finite and nonnegative.",
-                "Las tolerancias deben ser finitas y no negativas.");
-                }
-                output.push("@ " + tolerances.join(","));
-            }
+            if (tolerances.length) output.push("@ " + tolerances.join(","));
+        } else if (trimmed.match(literal)?.some(token => !representable(token))) {
+            throw error("constant", "A numeric constant overflows or rounds to zero. Check the exponent.",
+                "Una constante numérica se desborda o se redondea a cero. Revisa el exponente.");
         } else if (stateEquation.test(trimmed)) {
             states++;
             output.push(line);
@@ -237,7 +253,7 @@ function localSource(raw, integration, map) {
 function number(text, min, max, label, labelEs = label) {
     if (typeof text !== "string" || !text.trim()) throw problem("number", `Enter ${label}.`, `Introduce un valor para ${labelEs}.`);
     const value = Number(text);
-    if (!Number.isFinite(value) || value < min || value > max) {
+    if (!representable(text) || value < min || value > max) {
         throw problem("range", `${label} must be between ${min} and ${max}.`,
             `${labelEs} debe estar entre ${min} y ${max}.`);
     }

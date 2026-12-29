@@ -86,6 +86,65 @@ export async function checkSimulationReplay(page, url, name, downloadText) {
         await apply();
         assert.equal(await simulate(14), discrete);
 
+        // Failed file transactions must not evict the last valid run. Check
+        // raw CR bytes before a textarea gets a chance to normalize them.
+        const loaded = await field("source").inputValue();
+        for (const [bytes, reason] of [
+            [Buffer.from([0xf0, 0x80]), /UTF-8/],
+            [Buffer.from("x'=0\rdone\r"), es ? /saltos de línea/ : /line endings/],
+            [Buffer.from("x'=0\0\ndone\n"), es ? /sin formato/ : /plain text/],
+            [Buffer.alloc(16385), /16 KiB/],
+            [Buffer.from(" \t\n"), es ? /vacío/ : /empty/],
+        ]) {
+            await field("model_file").setInputFiles({ name: "broken.ode", mimeType: "text/plain", buffer: bytes });
+            await status.filter({ hasText: reason }).waitFor();
+            assert.ok(await field("csv").isEnabled());
+            assert.equal(await field("source").inputValue(), loaded);
+            assert.equal(await field("iterations").inputValue(), "13");
+        }
+        assert.equal(await downloadText(page, field("csv")), discrete);
+        // Defer this read until after a real edit. The newer edit wins,
+        // including the switch from discrete controls to continuous ones.
+        await page.evaluate(() => {
+            const read = File.prototype.arrayBuffer;
+            File.prototype.arrayBuffer = async function () {
+                File.prototype.arrayBuffer = read;
+                const bytes = await read.call(this);
+                await new Promise(resolve => { window.completeModelRead = resolve; });
+                return bytes;
+            };
+        });
+        await field("model_file").setInputFiles({ name: "slow.ode", mimeType: "text/plain", buffer: Buffer.from(saved) });
+        await page.waitForFunction(() => Boolean(window.completeModelRead));
+        const latest = "x'=-x\ninit x=2\ndone\n";
+        await field("source").fill(latest);
+        await page.evaluate(async () => {
+            window.completeModelRead();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            delete window.completeModelRead;
+        });
+        assert.equal(await field("source").inputValue(), latest);
+        assert.ok(await field("iterations").isHidden());
+        assert.ok(await field("csv").isDisabled());
+        await upload(saved);
+        assert.equal(await field("model_file").inputValue(), "");
+        await apply();
+        assert.equal(await simulate(14), discrete);
+
+        for (const [source, reason] of [
+            ["x'=0\n@ total=2,toler=1e-4\n@ TOL=1e-6\ndone\n",
+                es ? /Línea 3.*único valor/ : /Line 3.*single value/],
+            ["x'=-gain*x\npar gain=1e-999\n@ total=2\ndone\n",
+                es ? /Línea 2.*exponente/ : /Line 2.*exponent/],
+        ]) {
+            await field("source").fill(source);
+            const before = await settings();
+            await restore.click();
+            await status.filter({ hasText: reason }).waitFor();
+            assert.deepEqual(await settings(), before);
+            assert.ok(await field("csv").isDisabled());
+        }
+
         const log = panel.locator("[data-engine-log]");
         await field("source").fill("x'=100000\ndone\n");
         await field("method").selectOption("rungekutta");

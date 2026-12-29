@@ -114,6 +114,14 @@ el código y pulsa **Inspeccionar modelo**. Comprueba las condiciones
 iniciales y los parámetros. Ajusta el tiempo de integración y el método o
 el número de iteraciones y pulsa **Simular**.
 
+Si el archivo está vacío, supera el límite, no se puede leer o contiene
+texto UTF-8 no válido, se conservan el código y el último CSV disponible.
+Si editas el código durante la lectura, se conserva tu edición. Para
+descartar los cambios puedes volver a abrir el mismo archivo. Comprueba
+el modelo después de abrirlo. El laboratorio rechaza constantes numéricas
+que se desbordan o que redondean a cero un coeficiente no nulo. Usa una
+sola variante de cada tolerancia, por ejemplo `tol` o `toler`.
+
 Para repetir una simulación descargada, abre el archivo y pulsa **Aplicar
 ajustes del archivo**. Se copian las opciones `total`, `dt` y `meth` en los
 controles. En mapas, `total` indica el número de iteraciones y `dt` debe

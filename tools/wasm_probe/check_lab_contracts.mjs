@@ -96,6 +96,22 @@ assert.throws(() => fileSettings({ ...discrete, source: discrete.source.replace(
     rejected("map_step"));
 assert.throws(() => sourceFor({ ...ode, ...fileSettings(ode), source: "#\n".repeat(157) + "x'=-x\ndone\n" }),
     rejected("export_size"));
+// Numeric constants must remain finite and nonzero literals cannot vanish.
+for (const [source, code, line] of [
+    ["par gain=1e-500\nx'=-gain*x", "constant", 1],
+    ["x'=0\ninit x=-2E+999", "constant", 2],
+    ["x'=-x+1e-500", "constant", 1],
+    ["x(t+1)=.2e-999*x", "constant", 1],
+    ["x'=0\n@ tol=1e-500", "tolerance", 2],
+    ["x'=0\n@ tol=1e-6,TOLER=1e-4", "duplicate", 2],
+    ["x'=0\n@ atoler=1e-8\n@ ATOL=1e-7", "duplicate", 3],
+    ["x'=0\n@ cvodeold=1\n@ CvodeOld=0", "duplicate", 3],
+]) {
+    const input = { ...ode, iterations: "10", ...fileSettings(ode), source: source + "\ndone\n" };
+    assert.throws(() => sourceFor(input), rejected(code, line));
+}
+assert.match(sourceFor({ ...ode, ...fileSettings(ode),
+    source: "# 3e-500\nx'=rate1e999*x\npar rate1e999=0e-500\ndone\n" }), /rate1e999=0e-500/);
 // Desktop plot options may describe the view without changing the model.
 // Check mixed option lines, both input profiles and exact round trips.
 const display = ["xp", "yp", "xlo", "xhi", "ylo", "yhi"];

@@ -363,6 +363,21 @@ in either order.
 
 ## Replaying a downloadable desktop model
 
+Opening a local model validates the byte limit, UTF-8 and line endings
+before a textarea can normalize the source. A failed read leaves the
+previous result available. A newer edit, run or file selection invalidates
+the pending read. Opening the text does not run its equations.
+`check_simulation_replay.mjs` delays a read until after a new edit, then
+reopens the same model. It also checks malformed bytes, empty files, lone
+carriage returns and oversized files against an existing map trajectory.
+
+Numeric literals in local equations, parameter declarations, initial
+values and CVODE tolerances must fit in binary64. A nonzero literal
+that rounds to zero is rejected. This check is lexical. Computed expressions
+can still underflow. The options `tol` and `toler` address the same
+setting, as do `atol` and `atoler`. Duplicate tolerances or repeated
+`cvodeold` declarations fail on the second occurrence.
+
 `Apply file settings` validates the entire file before changing the
 controls. Only `total`, `dt` and `meth` transfer to the run controls.
 The six desktop display options `xp`, `yp`, `xlo`, `xhi`, `ylo` and `yhi`

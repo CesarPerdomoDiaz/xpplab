@@ -1039,19 +1039,25 @@ class Session:
         path.to_csv(csv_path)
         counts = {key: path.status.count(key)
                   for key in ("stable", "unstable", "unresolved", "failed")}
-        # Show both ends, including the first warning and first failure even
-        # on long paths. The returned CSV preserves every trial and flag.
+        # Include the first occurrence of every issue even if a clear sign
+        # and a clustered eigenvalue occur together on a late row.
         shown = set(range(min(16, len(path)))) | {len(path) - 1}
         for status in ("unresolved", "failed"):
             if counts[status]:
                 shown.add(path.status.index(status))
+        issue_counts = {}
+        for i, issues in enumerate(path.issues):
+            for issue in issues:
+                if issue not in issue_counts:
+                    shown.add(i)
+                issue_counts[issue] = issue_counts.get(issue, 0) + 1
         rows = []
         for i in sorted(shown):
             def value(column):
-                number = float(path[column][i])
+                number = float(path.evidence[column][i])
                 return number if math.isfinite(number) else None
 
-            rows.append(dict(row=i + 1, parameter=value(parameter), status=path.status[i],
+            rows.append(dict(row=i + 1, parameter=float(path[parameter][i]), status=path.status[i],
                              issues=list(path.issues[i]), residual=value("eq_residual"),
                              margin=value("eq_margin"), band=value("eq_band"),
                              correction=value("eq_correction"), drift=value("eq_drift"),
@@ -1065,9 +1071,10 @@ class Session:
         ]
         result = dict(model=entry.name, backend="c", **entry.provenance,
                       parameter=parameter, total=len(path), counts=counts, preview=rows,
+                      issue_counts=issue_counts,
                       csv=str(csv_path), columns=path.columns,
                       python=self._snippet(entry, values, parameter_set, *body),
-                      hint="Row numbers start at one. Use eq_stable and eq_unstable for "
+                      hint="Row numbers start at one. Use path.evidence eq_stable and eq_unstable for "
                            "checked counts. A missing root is different from an unresolved "
                            "sign. Newton can jump between branches. Use continuation for folds.")
         if notes:

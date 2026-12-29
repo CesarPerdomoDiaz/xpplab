@@ -197,13 +197,20 @@ keeps the original XPPAUT states and raw counts. With engine API 34,
 residual, correction, conditioning, spectral margin, uncertainty and
 flags. A verified local correction never changes the next starting guess.
 In Python, request `m.equilibrium_sweep(name, values, checked=True)` and
-inspect `status`, `issues` and `raw`. Older engines provide raw rows only.
+inspect `status`, `issues`, `raw` and `evidence`. Older engines provide raw rows only.
 
-**Brute-force diagrams and continuation.** A sweep shows what the model
-*does* at each value: it lands on a stable attractor, and only one, the one
-its start leads to. Continuation shows every steady state and orbit,
-stable or not, and where they change. The two together are the standard:
-continuation for the structure, simulation for the check.
+**Column names.** Parameters and states keep their original names.
+In API 34 a computed label gains the prefix `xpplab_result_` if it
+matches a model column, ignoring case. For a parameter called `eq_flags`
+the flags are in `xpplab_result_eq_flags`. This rule also applies to the
+real and imaginary parts in a [parameter locus](locus.md).
+
+**Brute-force diagrams and continuation.** Simulation samples a finite
+trajectory from a particular start. A transient can resemble an attractor.
+Newton's method can converge to an unstable state or jump between roots.
+Continuation can follow stable and unstable solutions on the selected
+branches, including some a simulation would miss. None of these methods
+guarantees that every attractor or branch has been found.
 
 **Hysteresis.** Where two stable states coexist, a system that is changed
 slowly stays on the one it was on until that one disappears, then jumps.

@@ -84,6 +84,29 @@ static const char *const check_names[] = {
 _Static_assert(sizeof check_names / sizeof *check_names == XPPE_EQ_POINT,
                "equilibrium evidence column count");
 
+/* Keep the parameter and state names intact. A legal XPPAUT identifier
+   such as stable, eq_flags or re1 can itself be a computed column name.
+   Use a prefix longer than a user identifier only on those collisions.
+   Column positions and the raw data are independent of these labels. */
+static int start_eq_table(int nrows, int ncols, const char **names) {
+  static char qualified[MAXODE + 1][32];
+  int used = 0;
+  for (int i = NODE + 1; i < ncols; ++i) {
+    if (strlen(names[i]) >= sizeof uvar_names[0]) continue;
+    for (int j = 0; j <= NODE; ++j) {
+      if (!xppe_same_name(names[i], names[j])) continue;
+      if (used > NODE) {
+        xppe_set_error("ambiguous equilibrium column names", NULL);
+        return XPPE_ERR_NAME;
+      }
+      snprintf(qualified[used], sizeof qualified[0], "xpplab_result_%.11s", names[i]);
+      names[i] = qualified[used++];
+      break;
+    }
+  }
+  return xppe_result_start(nrows, ncols, names);
+}
+
 /* do_eq_range() (integrate.c) with the values given rather than equal
    steps, the results in the result table rather than the data browser, and
    the parameter restored at the end. */
@@ -96,6 +119,10 @@ static int equilibrium_sweep(const char *parameter, const double *values, int n,
   double x[MAXODE], re[MAXODE], im[MAXODE], old = 0;
   int rc, i, j, ierr, unstable, stable;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if (checked && (!NODE || xppe_count(XPPE_VARIABLES) != NODE)) {
+    xppe_set_error("checked equilibrium sweeps do not support Markov states", NULL);
+    return XPPE_ERR_RANGE;
+  }
   if (!parameter || n < 1 || !values || !guess) {
     xppe_set_error("give at least one value and a starting guess", NULL);
     return XPPE_ERR_RANGE;
@@ -132,7 +159,7 @@ static int equilibrium_sweep(const char *parameter, const double *values, int n,
       names[offset + XPPE_EQ_POINT + j] = labels[j];
     }
   }
-  if ((rc = xppe_result_start(n, offset + extra, names)) != XPPE_OK) return rc;
+  if ((rc = start_eq_table(n, offset + extra, names)) != XPPE_OK) return rc;
   get_val(name, &old);
   for (j = 0; j < NODE; j++) x[j] = guess[j];
   xppe_begin_call();
@@ -214,7 +241,7 @@ int xppe_parameter_locus(const char *parameter, double from, double to, int step
     names[NODE + 1 + 2 * j] = labels[2 * j];
     names[NODE + 2 + 2 * j] = labels[2 * j + 1];
   }
-  if ((rc = xppe_result_start(steps, 1 + 3 * NODE, names)) != XPPE_OK) return rc;
+  if ((rc = start_eq_table(steps, 1 + 3 * NODE, names)) != XPPE_OK) return rc;
   get_val(name, &old);
   for (j = 0; j < NODE; j++) x[j] = guess[j];
   xppe_begin_call();

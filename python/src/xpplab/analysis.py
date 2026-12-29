@@ -390,6 +390,9 @@ class AnalysisMixin:
         data = {}
         for j in range(ncols):
             name = E._text(eng._lib.xppe_result_name(j)) or f"c{j}"
+            if name in data:
+                raise RuntimeError(f"duplicate result column {name!r} from the engine. "
+                                   "Use an unambiguous model name or an updated engine.")
             n = eng.call("xppe_result_column", j, buf, rows)
             data[name] = np.frombuffer(buf, dtype=float, count=n).copy()
         return Table(data, title=title, log=eng.log)

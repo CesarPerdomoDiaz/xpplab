@@ -565,6 +565,12 @@ class RootLocus:
     discrete: bool = False
     x: np.ndarray | None = None
     variables: list[str] = field(default_factory=list)
+    _pole_names: tuple[str, ...] = field(default=(), repr=False, init=False)
+
+    def _pole_labels(self, branch):
+        if self._pole_names:
+            return self._pole_names[2 * branch:2 * branch + 2]
+        return f"re{branch + 1}", f"im{branch + 1}"
 
     def crossings(self) -> list[tuple[float, complex]]:
         """Where a branch crosses the edge of stability: the imaginary
@@ -623,7 +629,7 @@ class RootLocus:
         n = self.poles.shape[1]
         cols = [self.name] + list(self.variables)
         for b in range(n):
-            cols += [f"re{b + 1}", f"im{b + 1}"]
+            cols.extend(self._pole_labels(b))
         rows = []
         for i, v in enumerate(self.values):
             row = [float(v)] + ([float(c) for c in self.x[i]] if self.x is not None else [])
@@ -656,7 +662,7 @@ class RootLocus:
             names += list(self.variables)
             cols += [np.asarray(self.x, dtype=float)[:, j] for j in range(len(self.variables))]
         for b in range(n):
-            names += [f"re{b + 1}", f"im{b + 1}"]
+            names.extend(self._pole_labels(b))
             cols += [self.poles[:, b].real + 0.0, self.poles[:, b].imag + 0.0]
         write_mat(path, names, cols)
 
@@ -785,9 +791,13 @@ def root_locus(model, parameter: str, values, steps: int = 101,
     n = (len(t.columns) - 1) // 3
     variables = t.columns[1:1 + n]
     x = np.column_stack([t[v] for v in variables])
-    poles = np.column_stack([t[f"re{b + 1}"] + 1j * t[f"im{b + 1}"] for b in range(n)])
-    return RootLocus(name, t[name], poles, model.get("METH") == "discrete", x,
-                     list(variables))
+    pole_names = tuple(t.columns[1 + n:])
+    poles = np.column_stack([t[real] + 1j * t[imag] for real, imag
+                             in zip(pole_names[::2], pole_names[1::2])])
+    result = RootLocus(name, t[name], poles, model.get("METH") == "discrete", x,
+                       list(variables))
+    result._pole_names = pole_names
+    return result
 
 
 def _check_conjugate(poles) -> None:

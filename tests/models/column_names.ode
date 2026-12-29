@@ -1,0 +1,8 @@
+# Names on the left of the equations are part of the model.
+# The sweep and parameter locus must keep them distinct from result fields.
+par eq_flags=.2,re1=.5
+stable'=eq_flags-stable
+im1'=re1-im1
+init stable=.2, im1=.5
+@ total=.25,dt=.01
+done

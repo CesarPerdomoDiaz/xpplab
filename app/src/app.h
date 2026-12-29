@@ -254,6 +254,7 @@ typedef struct {
   double *values;          /* steps; one block holds all the numbers */
   double *re, *im;         /* branch by branch: re[b * steps + s] */
   double *x;               /* the equilibria, step by step (parameter) */
+  char (*pole_names)[APP_NAME_LEN]; /* keep the engine's unambiguous CSV labels */
   bool discrete;
   char crossings[700];     /* where a branch crosses the edge of stability */
   /* the form */

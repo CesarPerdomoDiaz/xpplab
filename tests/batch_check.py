@@ -81,6 +81,27 @@ with tempfile.TemporaryDirectory() as t:
         bad_request = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", command], tmp)
         check(bad_request.returncode != 0 and message in bad_request.stdout + bad_request.stderr,
               f"refused invalid equilibrium request {command}")
+    labels = Path(shutil.copy(Path(__file__).parent.resolve() / "models/column_names.ode", tmp))
+    named = run([str(labels), "-c", "range eq_flags .2 .4 3 eq stable",
+                 "-c", "export labels.csv range-evidence", "-c", "locus par re1 .5 .7 3",
+                 "-c", "export spectrum.csv locus"], tmp)
+    check(named.returncode == 0, "models may use the same names as computed fields")
+    if named.returncode == 0:
+        with (tmp / "labels.csv").open() as stream:
+            fields, *values = csv.reader(stream)
+        check(len(fields) == len({s.lower() for s in fields}) == 25 and
+              fields[:6] == ["eq_flags", "STABLE", "IM1", "unstable",
+                             "xpplab_result_stable", "xpplab_result_eq_flags"] and
+              all(math.isclose(float(row[0]), p) and float(row[4]) == 2 and
+                  float(row[5]) == 64 for p, row in zip([.2, .3, .4], values)) and
+              len(values) == 3, "desktop parameter, state, count and cluster flag are distinct")
+        with (tmp / "spectrum.csv").open() as stream:
+            fields, *values = csv.reader(stream)
+        check(fields == ["re1", "STABLE", "IM1", "xpplab_result_re1",
+                         "xpplab_result_im1", "re2", "im2"] and
+              len(values) == 3 and math.isclose(float(values[-1][0]), .7),
+              "desktop parameter locus retains all model and spectrum labels")
+
     # Reproduce the two-parameter investigation without writing beside the original.
     rates = "wilson_cowan.ode"
     shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics" / rates, tmp)

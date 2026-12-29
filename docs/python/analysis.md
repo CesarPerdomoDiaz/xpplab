@@ -121,7 +121,12 @@ while leaving the sign clear. For a failed search, every value after
 the input is NaN. For an unresolved sign, the root is still present.
 
 On API 34 and later each row includes the fields of the [equilibrium
-check](../reference/eq.md). `eq_flags` is the warning mask.
+check](../reference/eq.md). `rows.evidence["eq_flags"]` is the warning mask.
+This view always uses the canonical check names. If a state or parameter
+has the same name, the complete table and CSV prefix the computed field
+with `xpplab_result_` and preserve the original model column.
+MCP includes a count and the first example of each warning, including a
+clustered eigenvalue with a clear stability sign.
 `eq_residual`, `eq_correction` and `eq_rcond` test the root.
 `eq_margin` and `eq_band` describe the spectrum. `eq_drift` gives the
 scaled distance from the reported XPPAUT state to the `checked_` state.

@@ -288,7 +288,10 @@ XPPE_API int xppe_manifold(int k, int *type);
    then "unstable" and "stable", the numbers of eigenvalues with positive
    and negative real parts (for maps, outside and inside the unit circle).
    A row where Newton's method failed holds NaN after the parameter. The
-   parameter is restored afterwards. Since API version 3. */
+   parameter is restored afterwards. Since API version 3. From version
+   34, if a generated label in either range or the parameter locus has
+   the same name as the parameter or state (ignoring case), the generated
+   label alone gains an "xpplab_result_" prefix. */
 XPPE_API int xppe_equilibrium_sweep(const char *parameter, const double *values,
                                     int n, const double *guess);
 /* API 34. Same searches, guesses and raw columns. Append the evidence
@@ -296,7 +299,8 @@ XPPE_API int xppe_equilibrium_sweep(const char *parameter, const double *values,
    XPPE_EQ_* field by NODE + 3. This includes XPPE_EQ_POINT + j for
    each checked coordinate. The verified point is never carried into the
    next search. Failed searches have NaN in every column except the input.
-   A finite raw root with NaN checked counts has unresolved stability. */
+   A finite raw root with NaN checked counts has unresolved stability.
+   Markov states have no equilibrium equation and are unsupported. */
 XPPE_API int xppe_checked_equilibrium_sweep(const char *parameter, const double *values,
                                             int n, const double *guess);
 /* Root locus over a parameter: the same steps as xppe_equilibrium_sweep()

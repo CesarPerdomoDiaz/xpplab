@@ -24,6 +24,9 @@ class EquilibriumSweep(Table):
     Attributes:
         variables (tuple): state names in the original equation order.
         raw (Table): the original columns, including XPPAUT's two counts.
+        evidence (Table): just the checks, with canonical names. In the full
+            table and its CSV, a computed name that conflicts with a state or
+            parameter has the prefix ``xpplab_result_`` to keep both columns.
         status (tuple): one of ``stable``, ``unstable``, ``unresolved`` or
             ``failed`` per row. Only the last means no root was returned.
         issues (tuple): tuple of numerical warnings for each row.
@@ -55,15 +58,18 @@ class EquilibriumSweep(Table):
         self.variables = tuple(variables)
         self.raw = Table({name: self[name] for name in self.columns[:len(variables) + 3]},
                          title=self.title, log=self.log, params=self.params)
+        checks = {name.removeprefix("xpplab_result_"): self[name]
+                  for name in self.columns[len(variables) + 3:]}
+        self.evidence = Table(checks, title=self.title, log=self.log, params=self.params)
         self.status = tuple(
             "failed" if not math.isfinite(flags) else
             "unresolved" if not math.isfinite(count) else
             "unstable" if count else "stable"
-            for flags, count in zip(self["eq_flags"], self["eq_unstable"]))
+            for flags, count in zip(self.evidence["eq_flags"], self.evidence["eq_unstable"]))
         self.issues = tuple(
             tuple(name for i, name in enumerate(_FLAGS) if int(flags) & (1 << i))
             if math.isfinite(flags) else ("search_failed",)
-            for flags in self["eq_flags"])
+            for flags in self.evidence["eq_flags"])
 
     def plot(self, variable: str | None = None, *, ax=None):
         """Show separate markers for stable, unstable and unresolved rows.

@@ -251,6 +251,10 @@ CASES = [
     ("bvp_tol", "cable.ode", [
         "set total=1 dt=0.01 a=0 b=1", "bvp tol=1e-8 maxit=40",
         "export {out}/bvp.csv"]),
+    ("range_column_names", "tests/models/column_names.ode", [
+        "range eq_flags .2 .4 3 eq stable", "export {out}/raw.csv range",
+        "export {out}/data.csv range-evidence", "export {out}/data.mat range-evidence",
+        "locus par re1 .5 .7 3", "export {out}/locus.csv locus", "export {out}/locus.mat locus"]),
     ("equilibrium_range", "tests/models/rotating_equilibrium.ode", [
         "range a -.1 .1 3 eq x", "range inspect 2", "export {out}/raw.csv range",
         "export {out}/checked.csv range-evidence", "export {out}/checked.mat range-evidence",

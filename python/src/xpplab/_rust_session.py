@@ -29,6 +29,18 @@ def _mesh_values(values, count, label, *, numeric=True):
     return row
 
 
+def _periodic_events(target, segment, offset, count):
+    """Shift the brackets of a verified segment, dropping any unoriented last point."""
+    for i, j in segment["fold_brackets"]:
+        if j < count:
+            target["fold_brackets"].append([i + offset, j + offset])
+    for key in ("special_points", "localized_folds"):
+        for record in segment[key]:
+            i, j = record["bracket"]
+            if j < count:
+                target[key].append({**record, "bracket": [i + offset, j + offset]})
+
+
 class RustSessionMixin:
     def switch_equilibrium(self, parameter, candidate, *, radius=.01, amplitude=.04, ds=.025,
                            points=10, tol=1e-10, parent_slope=None, at=None):
@@ -115,15 +127,85 @@ class RustSessionMixin:
             raise ValueError("equilibrium switch provenance or numerical prefix changed")
         return result
 
-    def periodic_session(self, branch, *, path=None):
-        """Freeze a corrected single-shooting branch and its next arclength predictor."""
-        if (branch.get("analysis") != "periodic_branch" or branch.get("source_sha256") != self.source_sha256
-                or branch.get("dependencies") != self.dependencies or branch.get("backend") != "rust"
-                or branch.get("method") != "pseudo_arclength_single_shooting_rk4"):
-            raise ValueError("the periodic branch must belong to this Rust model and its current resources")
-        if not 1 <= len(branch["points"]) <= 4096 or not branch["points"][-1].get("tangent"):
+    def _periodic_suffix(self, b, offset, count):
+        last = b["points"][offset]
+
+        def vector(values):
+            return ",".join(repr(float(v)) for v in values)
+
+        suffix = self._science("periodic-restart", [
+            "--vary", b["parameter"], "--ds", repr(b["ds"]), "--grid", str(b["grid"]),
+            "--tol", repr(b["tolerance"]), "--steps", str(count),
+            "--period", repr(last["period"]), "--entry", vector(last["state"]),
+            "--value", repr(last["parameter"]), "--anchor", vector(b["phase_anchor"]),
+            "--normal", vector(b["phase_normal"]), "--next-step", repr(last["next_step"]),
+            "--tangent", vector(last["tangent"])], dict(zip(b["states"], b["initial"], strict=True)))
+        if not suffix["points"] or _encoded(suffix["points"][0]) != _encoded(last):
+            raise ValueError("periodic solver did not verify the saved terminal point")
+        return suffix
+
+    def _verify_periodic_prefix(self, b):
+        """Reproduce the evidence before starting from any saved state."""
+        self._require_open()
+        if (not isinstance(b, dict) or b.get("analysis") != "periodic_branch"
+                or b.get("source_sha256") != self.source_sha256 or b.get("dependencies") != self.dependencies
+                or b.get("backend") != "rust" or b.get("method") != "pseudo_arclength_single_shooting_rk4"
+                or list(self._parameters.values()) != b.get("parameter_values")
+                or not isinstance(b.get("parameter"), str)
+                or b["parameter"].casefold() not in {k.casefold() for k in self._parameters}):
+            raise ValueError("periodic restart source, parameters, resources or method changed")
+        points = b.get("points")
+        if (not isinstance(points, list) or not 1 <= len(points) <= 4096
+                or not isinstance(points[-1], dict) or not points[-1].get("tangent")):
             raise ValueError("cannot restart a branch without a resolved terminal tangent")
+        if (not isinstance(b.get("initial"), list) or len(b["initial"]) != len(self._initial)
+                or not isinstance(b.get("states"), list) or not all(isinstance(s, str) for s in b["states"])
+                or [s.casefold() for s in b["states"]] != [k.casefold() for k in self._initial]
+                or any(k not in b for k in ("period_guess", "ds", "grid", "tolerance"))):
+            raise ValueError("periodic restart state order or settings changed")
+        expected = len(points)
+        if b.get("termination") == "completed" and b.get("requested_points") != expected:
+            raise ValueError("periodic branch length changed")
+        # A checksum covers the supplied JSON. It cannot certify trajectory,
+        # tangent orientation, stability or special points. Recreate them
+        # from the saved initial experiment, in bounded solver calls.
+        segment = self.periodic_branch(b["parameter"], b["period_guess"], b["ds"], min(expected, 512),
+                                       at=dict(zip(b["states"], b["initial"], strict=True)),
+                                       grid=b["grid"], tol=b["tolerance"])
+        events = dict(fold_brackets=[], localized_folds=[], special_points=[])
+        ignored = {"points", "transport", "termination", "message", "requested_points", *events}
+        for key in segment.keys() - ignored:
+            if key not in b or _encoded(b[key]) != _encoded(segment[key]):
+                raise ValueError(f"periodic restart {key} changed")
+        offset = 0
+        while True:
+            actual = segment["points"]
+            count = len(actual)
+            # A large archive may have been collected in several calls
+            # with separate work budgets. Only trust oriented progress.
+            if count and not actual[-1]["tangent"]:
+                count -= 1
+            if (not count or _encoded(actual[:count]) != _encoded(points[offset:offset+count])):
+                raise ValueError("periodic branch numerical prefix changed")
+            _periodic_events(events, segment, offset, count)
+            if offset + count == expected:
+                break
+            if segment["termination"] not in ("completed", "work_limit") or count < 2:
+                raise ValueError("could not reproduce the saved periodic branch")
+            offset += count - 1
+            segment = self._periodic_suffix(b, offset, min(512, expected - offset))
+        # A single solve lists folds before spectral crossings. Segmented
+        # solves can interleave them. Keep bracket indices and multiplicity.
+        for key, entries in events.items():
+            saved = b.get(key)
+            if not isinstance(saved, list) or sorted(map(_encoded, saved)) != sorted(map(_encoded, entries)):
+                raise ValueError(f"periodic restart {key} changed")
+
+    def periodic_session(self, branch, *, path=None):
+        """Reproduce and freeze a corrected single-shooting branch and its next predictor."""
         payload = copy.deepcopy(branch)
+        with self._lock:
+            self._verify_periodic_prefix(payload)
         envelope = dict(format="xpplab-periodic-session", version=1, branch=payload,
                         sha256=hashlib.sha256(_encoded(payload)).hexdigest())
         if path is not None:
@@ -135,6 +217,7 @@ class RustSessionMixin:
 
         Supply the saved JSON path or its decoded envelope. The returned branch
         includes the previous points. Source, resources and parameters must match.
+        Saved points, stability and crossings must replay exactly before extension.
         """
         if isinstance(session, (str, Path)):
             with Path(session).open("rb") as stream:
@@ -142,47 +225,27 @@ class RustSessionMixin:
             if len(raw) > 8 * 1024**2:
                 raise ValueError("periodic session exceeds 8 MiB")
             session = json.loads(raw)
-        if session.get("format") != "xpplab-periodic-session" or session.get("version") != 1:
+        if (not isinstance(session, dict) or session.get("format") != "xpplab-periodic-session"
+                or session.get("version") != 1):
             raise ValueError("unsupported periodic continuation session")
-        b = session["branch"]
+        b = copy.deepcopy(session.get("branch"))
         if hashlib.sha256(_encoded(b)).hexdigest() != session.get("sha256"):
             raise ValueError("periodic continuation session checksum mismatch")
         if type(additional_points) is not int or not 1 <= additional_points <= 511:
             raise ValueError("request 1..511 additional periodic points at a time")
+        if not isinstance(b, dict) or not isinstance(b.get("points"), list):
+            raise ValueError("expected a saved periodic branch")
         if len(b["points"]) + additional_points > 4096:
             raise ValueError("periodic session exceeds 4096 stored points")
+        offset = len(b["points"]) - 1
         with self._lock:
-            self._require_open()
-            if (self.source_sha256 != b["source_sha256"] or self.dependencies != b["dependencies"]
-                    or list(self._parameters.values()) != b["parameter_values"]
-                    or [k.casefold() for k in self._parameters] != [k.casefold() for k in b["parameters"]]
-                    or [k.casefold() for k in self._initial] != [k.casefold() for k in b["states"]]
-                    or b.get("method") != "pseudo_arclength_single_shooting_rk4"):
-                raise ValueError("periodic restart source, parameters, resources or state order changed")
-            last = b["points"][-1]
-            def vector(values):
-                return ",".join(repr(float(v)) for v in values)
-            suffix = self._science("periodic-restart", [
-                "--vary", b["parameter"], "--ds", repr(b["ds"]), "--grid", str(b["grid"]),
-                "--tol", repr(b["tolerance"]), "--steps", str(additional_points + 1),
-                "--period", repr(last["period"]), "--entry", vector(last["state"]),
-                "--value", repr(last["parameter"]), "--anchor", vector(b["phase_anchor"]),
-                "--normal", vector(b["phase_normal"]), "--next-step", repr(last["next_step"]),
-                "--tangent", vector(last["tangent"])], dict(zip(b["states"], b["initial"], strict=True)))
-        if not suffix["points"] or any(suffix["points"][0][k] != last[k]
-                                       for k in ("state", "period", "parameter", "tangent", "next_step")):
-            raise ValueError("periodic solver did not verify the saved terminal point")
-        result = copy.deepcopy(b)
-        offset = len(result["points"]) - 1
-        result["points"].extend(suffix["points"][1:])
-        for pair in suffix["fold_brackets"]:
-            result["fold_brackets"].append([i + offset for i in pair])
-        for kind in ("special_points", "localized_folds"):
-            for record in suffix[kind]:
-                result[kind].append({**record, "bracket": [i + offset for i in record["bracket"]]})
-        result.update(termination=suffix["termination"], message=suffix["message"],
-                      requested_points=offset+1+additional_points, transport=self.transport)
-        return result
+            self._verify_periodic_prefix(b)
+            suffix = self._periodic_suffix(b, offset, additional_points + 1)
+        b["points"].extend(suffix["points"][1:])
+        _periodic_events(b, suffix, offset, len(suffix["points"]))
+        b.update(termination=suffix["termination"], message=suffix["message"],
+                 requested_points=offset+1+additional_points, transport=self.transport)
+        return b
 
     def periodic_mesh_branch(self, parameter=None, period=None, ds=None, points=None, *,
                              method=None, segments=None, redistributions=None, grid=None,

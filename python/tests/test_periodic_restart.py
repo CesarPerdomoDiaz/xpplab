@@ -28,6 +28,7 @@ def test_saved_periodic_branch_resumes_exactly(tmp_path, transport, variable):
         assert rest["points"]==whole["points"]
         assert rest["fold_brackets"]==whole["fold_brackets"] and whole["fold_brackets"]
         assert [x["kind"] for x in rest["special_points"]]==[x["kind"] for x in whole["special_points"]]
+        assert reopened.periodic_session(rest)["branch"] == rest
         tampered=copy.deepcopy(envelope)
         tampered["branch"]["points"][-1]["period"]+=0.1
         with pytest.raises(ValueError,match="checksum"):
@@ -35,6 +36,83 @@ def test_saved_periodic_branch_resumes_exactly(tmp_path, transport, variable):
         reopened.set(a=-.19)
         with pytest.raises(ValueError,match="changed"):
             reopened.resume_periodic_session(path,4)
+
+
+RADIAL = "par a=1,w=1\ng=a-(x*x+y*y)\nx'=g*x-w*y\ny'=w*x+g*y\ninit x=1,y=0\ndone"
+
+
+@pytest.mark.parametrize("first,second", [("native", "cli"), ("cli", "native")])
+def test_periodic_session_reproduces_the_entire_oriented_prefix(tmp_path, first, second):
+    if not all(os.environ.get(k) for k in ("XPPLAB_RUST_CLI", "XPPLAB_RUST_LIBRARY")):
+        pytest.skip("requires both Rust transports")
+    path = tmp_path / "periodic.json"
+    with xs.Model.from_text(RADIAL, backend="rust", transport=first) as m:
+        whole = m.periodic_branch("a", math.tau, .05, 7, tol=1e-10)
+        before = m.periodic_branch("a", math.tau, .05, 4, tol=1e-10)
+        saved = m.periodic_session(before, path=path)
+        assert before["points"][-1]["stability"] == "stable"
+        assert math.isclose(before["points"][-1]["state"][0]**2,
+                            before["points"][-1]["parameter"], abs_tol=1e-7)
+        # Editing the in-memory report before saving used to make the
+        # session writer endorse an arbitrary history with its own checksum.
+        edited = copy.deepcopy(before)
+        edited["points"][1]["state"] = [900, 300]
+        with pytest.raises(ValueError, match="prefix"):
+            m.periodic_session(edited, path=path)
+        assert json.loads(path.read_bytes()) == saved
+
+    with xs.Model.from_text(RADIAL, backend="rust", transport=second) as m:
+        resumed = m.resume_periodic_session(path, 3)
+        assert resumed == dict(whole, transport=second)
+        # These envelopes have valid checksums. The stored trajectory,
+        # stability, orientation, predictor and events still need verification.
+        for change in ("history", "stability", "multipliers", "reverse", "step", "fold", "event", "grid"):
+            altered = copy.deepcopy(saved)
+            b = altered["branch"]
+            last = b["points"][-1]
+            if change == "history":
+                b["points"][1]["state"][0] += .01
+            elif change == "stability":
+                last["stability"] = "unstable"
+            elif change == "multipliers":
+                b["points"][0]["multipliers"] = [[1, 0], [2, 0]]
+            elif change == "reverse":
+                last["tangent"] = [-v for v in last["tangent"]]
+            elif change == "step":
+                last["next_step"] = 1e-50
+            elif change == "fold":
+                b["fold_brackets"] = [[0, 1]]
+            elif change == "event":
+                b["special_points"] = [{"kind": "fold", "bracket": [0, 1], "status": "localized"}]
+            else:
+                b["grid"] *= 2
+            data = json.dumps(b, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+            altered["sha256"] = hashlib.sha256(data).hexdigest()
+            with pytest.raises(ValueError, match="changed"):
+                m.resume_periodic_session(altered, 3)
+        assert m.resume_periodic_session(saved, 3) == resumed
+        m.set(w=1.5)
+        with pytest.raises(ValueError, match="parameters"):
+            m.resume_periodic_session(saved, 3)
+    with xs.Model.from_text(RADIAL.replace("x-w*y", "x-2*w*y"), backend="rust", transport=second) as m:
+        with pytest.raises(ValueError, match="source"):
+            m.resume_periodic_session(saved, 3)
+
+
+def test_periodic_session_longer_than_one_solver_call():
+    if not os.environ.get("XPPLAB_RUST_LIBRARY"):
+        pytest.skip("requires the native Rust library")
+    with xs.Model.from_text(RADIAL, backend="rust", transport="native") as m:
+        start = m.periodic_branch("w", math.tau, .001, 508, grid=32, tol=1e-10)
+        saved = m.periodic_session(start)
+        first = m.resume_periodic_session(saved, 9)
+        assert len(first["points"]) == 517
+        result = m.resume_periodic_session(m.periodic_session(first), 3)
+        assert len(result["points"]) == 520
+        assert result == m.resume_periodic_session(saved, 12)
+        first["points"][514]["residual"] = 1.
+        with pytest.raises(ValueError, match="prefix"):
+            m.periodic_session(first)
 
 
 @pytest.mark.parametrize("first,second", [("native", "cli"), ("cli", "native")])

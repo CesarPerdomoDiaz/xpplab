@@ -5,6 +5,8 @@ extern XAUTO xAuto;
 extern int NODE;
 extern int RestartLabel;
 int restart_flag=0;
+/* XPP Lab fix: distinguish exhausted retries from successful short solves. */
+static int xpplab_adptds(iap_type *iap, rap_type *rap, doublereal *rds, int retry);
 /* XPP Lab: preserve the cause before AUTO folds several stops into EP.
    One Run command can follow several branches. Keep a failure across
    later successful endpoints, otherwise retain the last endpoint. */
@@ -1569,8 +1571,8 @@ solvae(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*
 
   mxt = itnw;
   iap->nit = mxt;
-  adptds(iap, rap, rds);
-  if (fabs(*rds) < dsmin) {
+  /* XPP Lab fix: a failed correction must take a strictly smaller step. */
+  if (xpplab_adptds(iap, rap, rds, 1) || fabs(*rds) < dsmin) {
     goto L4;
   }
   rlcur[0] = rlold[0] + *rds * rldot[0];
@@ -2468,8 +2470,8 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
 
   mxt = itnw;
   iap->nit = mxt;
-  adptds(iap, rap, rds);
-  if (fabs(*rds) < dsmin) {
+  /* XPP Lab fix: a failed correction must take a strictly smaller step. */
+  if (xpplab_adptds(iap, rap, rds, 1) || fabs(*rds) < dsmin) {
     goto L4;
   }
   rlcur[0] = rlold[0] + *rds * rldot[0];
@@ -3563,7 +3565,14 @@ wint(const integer n, doublereal *wi)
 /* Subroutine */ int 
 adptds(iap_type *iap, rap_type *rap, doublereal *rds)
 {
+  /* XPP Lab fix: preserve the normal adaptation rule after a success. */
+  return xpplab_adptds(iap, rap, rds, 0);
+}
+
+static int xpplab_adptds(iap_type *iap, rap_type *rap, doublereal *rds, int retry)
+{
   /* Local variables */
+  const doublereal previous = fabs(*rds);
   doublereal ards;
   integer ntop, itnw, ntot;
   doublereal dsmax;
@@ -3592,14 +3601,16 @@ adptds(iap_type *iap, rap_type *rap, doublereal *rds)
     n1 = itnw / 2;
   }
 
-  if (nit <= 1) {
+  /* XPP Lab fix: even ITNW=1 or 2 can mean a failed solve. Increasing
+     that retry at DSMAX would repeat exactly the same failed step. */
+  if (retry || nit >= itnw) {
+    *rds *= .5;
+  } else if (nit <= 1) {
     *rds *= 2.;
   } else if (nit == 2) {
     *rds *= (double)1.5;
-  } else if (nit > 2 && nit <= n1) {
+  } else if (nit <= n1) {
     *rds *= (double)1.1;
-  } else if (nit >= itnw) {
-    *rds *= .5;
   }
 
   ards = fabs(*rds);
@@ -3610,8 +3621,10 @@ adptds(iap_type *iap, rap_type *rap, doublereal *rds)
   fprintf(fp9,"%4li%6li        Iterations     %3li\n",abs(ibr),ntop - 1,nit);	
   fprintf(fp9,"%4li%6li        Stepsize      %14.6E\n",abs(ibr),ntop,(*rds));	
 
-  return 0;
-} /* adptds_ */
+  /* XPP Lab fix: DSMIN itself can underflow to zero. Never retry a
+     zero, nonfinite or unchanged step, in either direction. */
+  return retry && !(fabs(*rds) > 0. && fabs(*rds) < previous);
+} /* xpplab_adptds */
 
 
 /*     ---------- ----- */
@@ -5784,8 +5797,8 @@ stepbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*
 
   mxt = itnw;
   iap->nit = mxt;
-  adptds(iap, rap, rds);
-  if (fabs(*rds) < dsmin) {
+  /* XPP Lab fix: a failed correction must take a strictly smaller step. */
+  if (xpplab_adptds(iap, rap, rds, 1) || fabs(*rds) < dsmin) {
     goto L12;
   }
   for (i = 0; i < nfpr; ++i) {

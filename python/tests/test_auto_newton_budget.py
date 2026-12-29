@@ -53,12 +53,67 @@ def test_switched_branch_exhausts_itnw_then_stops_or_retries(tmp_path):
         assert 0. < a < .5 and abs(a**3 - 2*a + 2*x*x) < 1.e-8
 
 
+PARABOLA = "par a=1\nx'=a-x*x\ninit x=1\ndone\n"
+ADAPT = dict(SETTINGS, iads=1, ds=.3, dsmax=.3, parmax=3.)
+
+
+def test_failed_short_correctors_shrink_in_either_direction(tmp_path):
+    cases = [(PARABOLA, dict(ADAPT, itnw=budget, ds=ds, dsmin=minimum))
+             for budget in (1, 2) for ds in (.3, -.3) for minimum in (.01, 0.)]
+    results = bounded(tmp_path, *cases)
+    assert len(results) == len(cases)
+    for (_, settings), result in zip(cases, results):
+        run, = result["runs"]
+        if settings["dsmin"]:
+            assert result["stop"] == "corrector_failure"
+            assert len(run) == 2 and run[-1]["type"] == "MX"
+            assert run[-1]["x"] == run[-1]["a"] == 1.
+        else:
+            # AUTO's default minimum permits the Newton step to converge.
+            assert result["stop"] == "step_limit"
+            assert len(run) == settings["nmax"]
+            assert all((q["a"] - p["a"]) * settings["ds"] > 0.
+                       for p, q in zip(run, run[1:]))
+            assert all(abs(p["x"]**2 - p["a"]) < 1.e-9 for p in run)
+
+
+def test_zero_default_and_underflow_are_distinct(tmp_path):
+    # A zero DS requests AUTO's ordinary default. With a subnormal DS,
+    # DSMIN and the first retry both round to zero instead.
+    tiny = float.fromhex("0x1p-1074")
+    cases = [(PARABOLA, dict(ADAPT, ds=ds, dsmin=0.)) for ds in (0., tiny, -tiny)]
+    regular, forward, backward = bounded(tmp_path, *cases)
+    assert regular["stop"] == "step_limit"
+    assert regular["runs"][0][-1]["a"] > 1.
+    for failed in (forward, backward):
+        assert failed["stop"] == "corrector_failure"
+        assert failed["runs"][0][-1]["type"] == "MX"
+
+
+def test_failed_cycle_step_honours_one_iteration(tmp_path):
+    oscillator = "par a=-.1\nq=a-x^2-y^2\nx'=q*x-y\ny'=x+q*y\ndone\n"
+    cycle = dict(ADAPT, periodic=True, ds=.2, dsmax=.2, nmax=5, npr=2,
+                 ntst=20, ncol=4, iad=0, parmin=-1.)
+    exhausted, control = bounded(tmp_path, (oscillator, dict(cycle, itnw=1)),
+                                 (oscillator, cycle))
+    assert exhausted["stop"] == "corrector_failure"
+    assert exhausted["runs"][0][-1]["type"] == "MX"
+    assert control["stop"] == "step_limit"
+    assert control["runs"][0][-1]["a"] > 0.
+
+
 if __name__ == "__main__":
     results = []
     for source, settings in json.load(sys.stdin):
         with xs.Model.from_text(source) as model:
-            before = model.get("a")
-            diagram = model.auto.equilibria("a", **settings)
+            if settings.pop("periodic", False):
+                start = dict(SETTINGS, ds=.04, dsmax=.04, nmax=8, iads=0)
+                hb = model.auto.equilibria("a", **start).first("HB")
+                before = hb.value
+                diagram = model.auto.continue_from(hb, "periodic", **settings)
+            else:
+                before = model.get("a")
+                diagram = model.auto.equilibria("a", **settings)
             assert model.get("a") == before
             runs = [[dict(a=p.value, x=p.u0["X"], type=p.type, stop=p.termination)
                      for p in run] for run in diagram.traversals()]

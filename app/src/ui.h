@@ -113,6 +113,7 @@ void ui_dialog_sync_model(App *a);
 void ui_dialog_study(App *a, bool save, bool compare);
 void ui_dialog_save_as(App *a);
 void ui_dialog_export_csv(App *a);
+void ui_dialog_range_evidence(App *a);
 void ui_dialog_analysis_table(App *a);
 void ui_dialog_save_script(App *a);
 void ui_dialog_auto_file(App *a, bool save); /* an .auto diagram */

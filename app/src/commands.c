@@ -65,7 +65,7 @@ const CommandInfo app_command_table[] = {
     {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
-    {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows the equilibrium (Sing pts > Range). NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
+    {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows equilibria over one parameter. Use range inspect ROW to read the numerical checks. NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
     {"kinescope capture", NULL, "Take a picture of a figure for the Kinescope.", "K C", NEED_MODEL, "kinescope capture [FIG]: FIG is time, phase, auto or auto2. Also: kinescope stop, show K, save F.gif [MS], frames BASE (PNG files), film [FIG]."},
     {"kinescope play", NULL, "Play the Kinescope's pictures.", "K A", NEED_NONE, "kinescope play [MS] sets the time per picture."},
     {"kinescope clear", NULL, "Delete the Kinescope's pictures.", "K R", NEED_NONE},
@@ -105,7 +105,7 @@ const CommandInfo app_command_table[] = {
     {"new", "[TEMPLATE]", "Start a new model from a template.", NULL, NEED_NONE},
     {"builder", "PAR|INIT|EXPRESSION|UNDO|REDO|WRITE", "Edit or export the model source in the editor.", NULL, NEED_NONE},
     {"save", NULL, "Save the model in the editor and reload it.", NULL, NEED_NONE},
-    {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|auto-evidence|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
+    {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|auto-evidence|range|range-evidence|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
     {"script", "FILE.py", "Save the session as a Python script that repeats it.", NULL, NEED_NONE},
     {"echo", "on | off", "Show each action as Python in the command window, or not.", NULL, NEED_NONE},
     {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
@@ -429,6 +429,16 @@ static bool is_number(const char *s) {
   if (!s) return false;
   strtod(s, &end);
   return end != s && *end == '\0';
+}
+
+static bool range_count(App *a, const char *word, int *out) {
+  double n = strtod(word, NULL);
+  if (!isfinite(n) || n < 2 || n > INT_MAX || n != floor(n)) {
+    app_log(a, "error: range steps must be whole numbers of at least two.");
+    return false;
+  }
+  *out = (int)n;
+  return true;
 }
 
 /* time, phase, auto or auto2: a figure; -1 for any other word. */
@@ -1956,6 +1966,12 @@ void app_command(App *a, const char *line_in) {
        first: on a grid when STEPS2 is given, else both together. */
     char *par = next_word(&rest), *from = next_word(&rest), *to = next_word(&rest);
     char *w, *wd[24];
+    if (par && !strcmp(par, "inspect") && !to) {
+      char *end = NULL;
+      long row = from ? strtol(from, &end, 10) : 0;
+      app_range_inspect(a, end && !*end && row > 0 && row <= a->sw.eqt.nrows ? (int)row : 0);
+      return;
+    }
     int p = par ? app_find_par(a, par) : -1, ic = -1, nw = 0, k, film_fig = -1;
     bool bad = false, film = false;
     if (p < 0 && par) ic = app_find_var(a, par);
@@ -1964,7 +1980,10 @@ void app_command(App *a, const char *line_in) {
       app_log(a, "Write: range NAME FROM TO [STEPS] [NAME2 FROM2 TO2 [STEPS2]] "
                  "[VAR | lyap | eq] [continue]   (NAME: a parameter or initial "
                  "value; no VAR keeps the runs; STEPS2 makes a grid)");
+    } else if (!is_number(from) || !is_number(to) || !isfinite(atof(from)) || !isfinite(atof(to))) {
+      app_log(a, "error: range endpoints must be finite numbers.");
     } else {
+      SweepUI previous = a->sw;
       a->sw.over_ic = p < 0;
       a->sw.par = p >= 0 ? p : ic;
       a->sw.from = atof(from);
@@ -1985,15 +2004,26 @@ void app_command(App *a, const char *line_in) {
           a->sw.par2 = p2 >= 0 ? p2 : v2;
           a->sw.from2 = atof(wd[k + 1]);
           a->sw.to2 = atof(wd[k + 2]);
+          if (!isfinite(a->sw.from2) || !isfinite(a->sw.to2)) {
+            app_log(a, "error: range endpoints must be finite numbers.");
+            bad = true;
+            break;
+          }
           a->sw.grid = false;
           k += 2;
           if (k + 1 < nw && is_number(wd[k + 1])) {
-            a->sw.steps2 = atoi(wd[++k]);
+            if (!range_count(a, wd[++k], &a->sw.steps2)) {
+              bad = true;
+              break;
+            }
             a->sw.grid = true;
           }
-        } else if (is_number(w))
-          a->sw.steps = atoi(w);
-        else if (!strcmp(w, "continue"))
+        } else if (is_number(w)) {
+          if (!range_count(a, w, &a->sw.steps)) {
+            bad = true;
+            break;
+          }
+        } else if (!strcmp(w, "continue"))
           a->sw.continue_runs = true;
         else if (!strcmp(w, "film"))
           film = true; /* each run captured by the Kinescope */
@@ -2016,7 +2046,7 @@ void app_command(App *a, const char *line_in) {
           app_log(a, "note: ignored '%s'", w);
       }
       if (bad)
-        ;
+        a->sw = previous;
       else if (film && a->batch)
         app_log(a, "error: a film is pictures of the window: it needs the desktop app");
       else if (film)
@@ -2108,6 +2138,10 @@ void app_command(App *a, const char *line_in) {
     size_t n = file ? strlen(file) : 0;
     if (!file) {
       app_log(a, "Write export FILE.csv, or export FILE.svg phase.");
+    } else if (which && !strcmp(which, "range-evidence")) {
+      if (n > 4 && (!SDL_strcasecmp(file + n - 4, ".csv") || !SDL_strcasecmp(file + n - 4, ".mat")))
+        app_export_range_evidence(a, file);
+      else app_log(a, "error: use a .csv or .mat file for range-evidence.");
     } else if (which && !strcmp(which, "auto-evidence")) {
       app_export_auto_csv(a, file, true);
     } else if (n > 4 && (!SDL_strcasecmp(file + n - 4, ".svg") ||
@@ -2146,7 +2180,7 @@ void app_command(App *a, const char *line_in) {
     } else if (which && !strcmp(which, "locus")) {
       app_export_locus_csv(a, file);
     } else if (which && strcmp(which, "run") != 0) {
-      app_log(a, "error: export FILE.csv or FILE.mat takes run, auto, range, analysis, "
+      app_log(a, "error: export FILE.csv or FILE.mat takes run, auto, range, range-evidence, analysis, "
                  "equilibria, many or locus, not '%s'", which);
     } else {
       app_export_csv(a, file);

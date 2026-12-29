@@ -390,6 +390,11 @@ static void diagram_plot(App *a, bool two_param) {
     traversal_controls(a, two_param);
   const char *xname = app_auto_axis(a, two_param, false);
   int plotted_parameter = app_find_par(a, xname);
+  bool show_range = !two_param && !u->only[0] && a->sw.n > 0 &&
+                    a->sw.result_mode == SWEEP_EQUILIBRIA &&
+                    u->yvar >= 0 && u->yvar < a->nvars &&
+                    a->sw.eqt.ncols > a->nvars + 1 && plotted_parameter >= 0 &&
+                    app_find_par(a, a->sw.eqt.names[0]) == plotted_parameter;
   ui_export_button(a, two_param ? FIG_AUTO2 : FIG_AUTO);
   igSameLine(0, -1);
   ui_notes_menu(a, two_param ? FIG_AUTO2 : FIG_AUTO);
@@ -438,6 +443,16 @@ static void diagram_plot(App *a, bool two_param) {
           if (isfinite(a->sw.ymin[k])) ylo = fmin(ylo, a->sw.ymin[k]);
         }
       }
+      if (show_range) {
+        const Trajectory *t = &a->sw.eqt;
+        for (int k = 0; k < t->nrows; ++k) {
+          if (app_range_stability(a, k) == EQ_RANGE_FAILED) continue;
+          xlo = fmin(xlo, t->cols[0][k]);
+          xhi = fmax(xhi, t->cols[0][k]);
+          ylo = fmin(ylo, t->cols[u->yvar + 1][k]);
+          yhi = fmax(yhi, t->cols[u->yvar + 1][k]);
+        }
+      }
       fit_axis(ImAxis_X1, xlo, xhi);
       fit_axis(ImAxis_Y1, ylo, yhi);
     }
@@ -452,18 +467,19 @@ static void diagram_plot(App *a, bool two_param) {
     /* Equilibria followed over the same parameter (Range > Equilibria):
        each one a dot in AUTO's colours, on AUTO's branches where they
        agree. */
-    if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_EQUILIBRIA &&
-        !u->only[0] && a->sw.par == plotted_parameter && u->yvar >= 0 && u->yvar < a->nvars &&
-        a->sw.eqt.ncols > a->nvars + 1) {
+    if (show_range) {
       const Trajectory *t = &a->sw.eqt;
-      int k;
-      for (k = 0; k < t->nrows; k++) {
-        double px = t->cols[0][k], py = t->cols[u->yvar + 1][k],
-               un = t->cols[a->nvars + 1][k];
-        if (isnan(un)) continue;
+      for (int k = 0; k < t->nrows; ++k) {
+        int status = app_range_stability(a, k);
+        if (status == EQ_RANGE_FAILED) continue;
+        bool unknown = status == EQ_RANGE_UNRESOLVED, stable = status == EQ_RANGE_STABLE;
+        ImVec4_c colour = unknown ? HEX(0xcc8422) : stable ? COL_STABLE_EQ :
+                           a->dark ? HEX(0xe0e0e0) : COL_UNSTABLE_EQ;
         ImPlot_PlotScatter_doublePtrdoublePtr(
-            un > 0 ? "##equ" : "##eqs", &px, &py, 1,
-            SpecMarker(un > 0 ? COL_UNSTABLE_EQ : COL_STABLE_EQ, ImPlotMarker_Circle, 2.6f));
+            unknown ? "##eq?" : stable ? "##eqs" : "##equ",
+            &t->cols[0][k], &t->cols[u->yvar + 1][k], 1,
+            SpecMarker(colour, unknown ? ImPlotMarker_Diamond :
+                       stable ? ImPlotMarker_Circle : ImPlotMarker_Up, .24f * igGetFontSize()));
       }
     }
     draw_branches(a, two_param);

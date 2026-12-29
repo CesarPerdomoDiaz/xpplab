@@ -8,6 +8,7 @@ runs the app's command language: a file of commands with a Range, AUTO and
 exports must succeed; a failing command stops it with exit status 1.
 """
 import csv
+import math
 import re
 import shutil
 import subprocess
@@ -42,6 +43,44 @@ with tempfile.TemporaryDirectory() as t:
     check(inspected.returncode == 0 and match and abs(float(match[1])-2) < 1e-6
           and abs(float(match[2])+1) < 3e-6,
           "batch inspects the bifurcation at the AUTO label")
+    rotation = Path(shutil.copy(Path(__file__).parent.resolve() / "models/rotating_equilibrium.ode", tmp))
+    checked_range = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", "range inspect 2",
+                         "-c", "export raw-rows.csv range", "-c", "get a",
+                         "-c", "export with-checks.csv range-evidence",
+                         "-c", "script checked-rows.py"], tmp)
+    check(checked_range.returncode == 0 and
+          "1 stable, 1 unstable, 1 unresolved, none found at 0" in checked_range.stdout and
+          "Range row 2, a=0: unresolved." in checked_range.stdout and
+          "too close to the stability boundary" in checked_range.stdout,
+          "a centre is unresolved even though its raw unstable count is zero")
+    if checked_range.returncode == 0:
+        with (tmp / "raw-rows.csv").open() as stream:
+            raw = list(csv.reader(stream))
+        with (tmp / "with-checks.csv").open() as stream:
+            full = list(csv.reader(stream))
+        header = full[0]
+        check(raw[0] == ["a", "X", "Y", "unstable", "stable"] and
+              len(full) == 4 and [row[:5] for row in full] == raw and
+              float(full[2][header.index("eq_flags")]) == 16 and
+              math.isnan(float(full[2][header.index("eq_unstable")])) and
+              float(full[2][header.index("eq_margin")]) == 0,
+              "original columns retained and checked count unavailable at the boundary")
+        script = (tmp / "checked-rows.py").read_text(encoding="utf-8")
+        check("checked=True" in script and "eq_sweep.raw.to_csv(" in script and
+              "eq_sweep.to_csv(" in script and "eq_sweep.status[1]" in script,
+              "range inspection and both exports replay from one calculation")
+    for command, message in (("range inspect 4", "choose an equilibrium range row"),
+                             ("range a .1 .2 3 x 0 1 4 eq", "varies one parameter"),
+                             ("range a broken 1 3 eq", "finite numbers"),
+                             ("range a 0 1 2.5 eq", "whole numbers"),
+                             ("range a 0 1 nan eq", "whole numbers"),
+                             ("range a -1e308 1e308 3 eq", "remain finite"),
+                             ("range a 0 1 65536 x 0 1 65536 Y", "too many trials"),
+                             ("range a 0 1 3 a 1 2 3 Y", "two different range axes"),
+                             ("export no.svg range-evidence", ".csv or .mat")):
+        bad_request = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", command], tmp)
+        check(bad_request.returncode != 0 and message in bad_request.stdout + bad_request.stderr,
+              f"refused invalid equilibrium request {command}")
     # Reproduce the two-parameter investigation without writing beside the original.
     rates = "wilson_cowan.ode"
     shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics" / rates, tmp)

@@ -1,0 +1,6 @@
+# Eigenvalues a +/- i. A zero real part is unresolved by the sign test.
+par a=.3
+x'=a*x-y
+y'=x+a*y
+init x=0,y=0
+done

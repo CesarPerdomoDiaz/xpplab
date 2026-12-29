@@ -152,8 +152,8 @@ typedef struct {
   double *x, *x2, *ymax, *ymin; /* x2: the second value of each run.
                               Equilibria: the variable, and the number of
                               unstable eigenvalues (NaN: none found) */
-  Trajectory eqt;      /* equilibria: the parameter, every variable,
-                          unstable, stable */
+  Trajectory eqt;      /* raw equilibrium sweep, followed by any evidence */
+  int eq_row;          /* one-based row selected for inspection */
   int result_mode;     /* the mode the results above come from */
   bool reveal;         /* bring the Range tab forward next frame */
 } SweepUI;
@@ -675,6 +675,10 @@ bool app_export_nullclines_csv(App *a, const char *path);
 /* XPPAUT's Initial conds > Range: run once per value of a parameter, and
    either keep each trajectory or record the max and min of a variable. */
 bool app_sweep(App *a);
+enum { EQ_RANGE_FAILED, EQ_RANGE_UNRESOLVED, EQ_RANGE_STABLE, EQ_RANGE_UNSTABLE };
+int app_range_stability(const App *a, int i);
+const char *app_range_status(const App *a, int i);
+bool app_range_inspect(App *a, int row);
 /* Kinescope (app_kinescope.c). A capture is taken at the end of the frame,
    once the figure is drawn. */
 void app_kine_capture(App *a, int figure);
@@ -849,6 +853,7 @@ bool app_write_table(App *a, const char *path, const Trajectory *t);
 bool app_write_csv_table(App *a, const char *path, const Trajectory *t, bool python_floats);
 bool app_export_auto_csv(App *a, const char *path, bool evidence); /* full diagram, optionally with stop and stability */
 bool app_export_analysis_csv(App *a, const char *path); /* the Analysis result */
+bool app_export_range_evidence(App *a, const char *path);
 bool app_export_range_csv(App *a, const char *path);    /* a measuring Range */
 bool app_export_equilibria_csv(App *a, const char *path); /* app_find_equilibria */
 void app_format_double(char *buf, size_t len, double v);

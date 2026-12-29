@@ -118,6 +118,7 @@ jobs:
             build/replay/doublezero/shot.png
             build/replay/auto_traversals/shot.png
             build/replay/equilibrium_check/shot.png
+            build/replay/equilibrium_range/shot.png
           if-no-files-found: warn
 
   experiments:

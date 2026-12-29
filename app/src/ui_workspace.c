@@ -390,6 +390,58 @@ static void grid_map(App *a) {
   free(z);
 }
 
+static void range_row(App *a) {
+  SweepUI *s = &a->sw;
+  Trajectory *t = &s->eqt;
+  if (s->eq_row < 1 || s->eq_row > t->nrows) s->eq_row = 1;
+  igSetNextItemWidth(-1);
+  igSliderInt("##range-row", &s->eq_row, 1, t->nrows, "Row %d", ImGuiSliderFlags_AlwaysClamp);
+  Tooltip("Use the arrow keys to inspect neighbours. Ctrl+click to type a row number.");
+  int i = s->eq_row - 1;
+  int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
+  igTextWrapped("%s %.8g   %s", t->names[0], t->cols[0][i], app_range_status(a, i));
+  if (app_range_stability(a, i) != EQ_RANGE_FAILED)
+    igTextWrapped("%s %.8g", t->names[col], t->cols[col][i]);
+  int offset = a->nvars + 3;
+  bool checks = t->ncols > offset;
+  if (checks && isfinite(t->cols[offset + XPPE_EQ_MARGIN][i]))
+    igTextWrapped("Margin %.3g   Band %.3g", t->cols[offset + XPPE_EQ_MARGIN][i],
+                  t->cols[offset + XPPE_EQ_BAND][i]);
+  if (ButtonW("Inspect in command window", -1)) {
+    app_range_inspect(a, s->eq_row);
+    snprintf(a->focus, sizeof a->focus, "console");
+  }
+  if (checks && ButtonW("Export with checks...", -1)) ui_dialog_range_evidence(a);
+  TextWrapped("Circle stable, triangle unstable, diamond unresolved. Failed searches have no point.");
+}
+
+/* Group by sign for a constant number of draw calls. No lines bridge
+   Newton jumps or missing rows. */
+static void draw_range_equilibria(App *a, int col) {
+  const Trajectory *t = &a->sw.eqt;
+  double *x = malloc(2 * sizeof(double) * (size_t)t->nrows);
+  if (!x) return;
+  double *y = x + t->nrows;
+  for (int kind = EQ_RANGE_UNRESOLVED; kind <= EQ_RANGE_UNSTABLE; ++kind) {
+    int count = 0;
+    for (int i = 0; i < t->nrows; ++i) {
+      if (app_range_stability(a, i) != kind) continue;
+      x[count] = t->cols[0][i];
+      y[count++] = t->cols[col][i];
+    }
+    if (count) {
+      bool stable = kind == EQ_RANGE_STABLE, unknown = kind == EQ_RANGE_UNRESOLVED;
+      ImVec4_c colour = unknown ? HEX(0xcc8422) : stable ? COL_STABLE_EQ :
+                         a->dark ? HEX(0xe0e0e0) : COL_UNSTABLE_EQ;
+      ImPlot_PlotScatter_doublePtrdoublePtr(
+          unknown ? "unresolved" : stable ? "stable" : "unstable", x, y, count,
+          SpecMarker(colour, unknown ? ImPlotMarker_Diamond :
+                     stable ? ImPlotMarker_Circle : ImPlotMarker_Up, .27f * igGetFontSize()));
+    }
+  }
+  free(x);
+}
+
 static void sweep_tab(App *a) {
   SweepUI *s = &a->sw;
   char label[APP_NAME_LEN + 16];
@@ -475,7 +527,7 @@ static void sweep_tab(App *a) {
       igTextDisabled("%d runs", s->steps * s->steps2);
     }
     if (s->mode == SWEEP_EQUILIBRIA)
-      igTextColored(HEX(0xc96f00), "Equilibria follow the first value only.");
+      TextWrapped("Clear the second value to follow equilibria. Use AUTO for a two-parameter curve.");
   }
   igCheckbox("Start each run where the last ended", &s->continue_runs);
   Tooltip("XPPAUT's \"Use old ICs\" = No: follow an attractor as the value "
@@ -489,14 +541,13 @@ static void sweep_tab(App *a) {
           "brute-force bifurcation diagram. Compare it with AUTO's.");
   if (igRadioButton_Bool("Liapunov exponent", s->mode == SWEEP_LYAPUNOV))
     s->mode = SWEEP_LYAPUNOV;
-  Tooltip("The largest Liapunov exponent of each run: above zero means chaos "
-          "(XPPAUT's Liapunov with a range).");
+  Tooltip("The largest Liapunov exponent over each run. Check whether a positive "
+          "value persists after longer transients and step refinement.");
   if (igRadioButton_Bool("Equilibria (no runs)", s->mode == SWEEP_EQUILIBRIA))
     s->mode = SWEEP_EQUILIBRIA;
   Tooltip("Follow the equilibrium as the parameter changes, each search "
           "starting from the last one found (XPPAUT's Sing pts > Range): "
-          "steady states and their stability without AUTO. Red is stable, "
-          "black unstable.");
+          "steady states and checked stability. A diamond marks an unresolved sign.");
   if (s->mode == SWEEP_EQUILIBRIA && s->over_ic)
     igTextColored(HEX(0xe53935), "Choose a parameter: equilibria do not depend "
                                  "on initial values.");
@@ -514,6 +565,8 @@ static void sweep_tab(App *a) {
                "count.");
   }
   if (ButtonW("Run range", -1)) app_sweep(a);
+  if (s->result_mode == SWEEP_EQUILIBRIA && s->n > 0 && s->eqt.nrows == s->n)
+    range_row(a);
   if (s->mode != SWEEP_EQUILIBRIA &&
       ButtonW(a->ks.film.on ? "Filming..." : "Film it in the Kinescope", -1) &&
       !a->ks.film.on)
@@ -526,40 +579,18 @@ static void sweep_tab(App *a) {
     return;
   }
   if (s->result_mode != SWEEP_OVERLAY && s->n > 0 &&
-      ImPlot_BeginPlot("##sweep", V2(-1, -1), ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
+      ImPlot_BeginPlot("##sweep", V2(-1, s->result_mode == SWEEP_EQUILIBRIA ?
+                                          fmaxf(10 * igGetFontSize(), igGetContentRegionAvail().y) : -1),
+                       ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
     static PlotView view;
     const char *xl = s->over_ic ? a->vars[s->par] : a->pars[s->par];
     ImPlotAxisFlags fit;
     if (s->result_mode == SWEEP_EQUILIBRIA && s->eqt.ncols > a->nvars + 1) {
-      /* Recolour by stability; the variable shown can change afterwards. */
-      int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1, k, ns = 0, nu = 0;
-      double *sx = malloc(sizeof(double) * (size_t)(2 * s->n + 2)), *sy, *ux, *uy;
-      if (sx) {
-        sy = sx + s->n + 1;
-        ux = malloc(sizeof(double) * (size_t)(2 * s->n + 2));
-        uy = ux ? ux + s->n + 1 : NULL;
-        for (k = 0; ux && k < s->n; k++) {
-          double u = s->eqt.cols[a->nvars + 1][k];
-          if (isnan(u)) continue;
-          if (u > 0) {
-            ux[nu] = s->eqt.cols[0][k];
-            uy[nu++] = s->eqt.cols[col][k];
-          } else {
-            sx[ns] = s->eqt.cols[0][k];
-            sy[ns++] = s->eqt.cols[col][k];
-          }
-        }
-        fit = ui_view_follow(a, &view, s->eqt.names[0], a->vars[col - 1])
-                  ? ImPlotAxisFlags_AutoFit : 0;
-        ImPlot_SetupAxes(s->eqt.names[0], a->vars[col - 1], fit, fit);
-        ImPlot_PlotScatter_doublePtrdoublePtr("stable", sx, sy, ns,
-                                              SpecMarker(COL_STABLE_EQ, ImPlotMarker_Circle, 3.0f));
-        if (uy)
-          ImPlot_PlotScatter_doublePtrdoublePtr("unstable", ux, uy, nu,
-                                                SpecMarker(COL_UNSTABLE_EQ, ImPlotMarker_Circle, 3.0f));
-        free(ux);
-        free(sx);
-      }
+      int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
+      fit = ui_view_follow(a, &view, s->eqt.names[0], a->vars[col - 1])
+                ? ImPlotAxisFlags_AutoFit : 0;
+      ImPlot_SetupAxes(s->eqt.names[0], a->vars[col - 1], fit, fit);
+      draw_range_equilibria(a, col);
     } else if (s->result_mode == SWEEP_LYAPUNOV) {
       double zero = 0;
       ImPlotSpec_c line = Spec(V4(0.5f, 0.5f, 0.5f, 0.6f), 1.0f);

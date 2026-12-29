@@ -251,6 +251,10 @@ CASES = [
     ("bvp_tol", "cable.ode", [
         "set total=1 dt=0.01 a=0 b=1", "bvp tol=1e-8 maxit=40",
         "export {out}/bvp.csv"]),
+    ("equilibrium_range", "tests/models/rotating_equilibrium.ode", [
+        "range a -.1 .1 3 eq x", "range inspect 2", "export {out}/raw.csv range",
+        "export {out}/checked.csv range-evidence", "export {out}/checked.mat range-evidence",
+        "then:show workspace"]),
     ("equilibria", "lecar.ode", [
         "range iapp 0 0.3 31 eq V", "export {out}/sweep.csv range",
         "eq all", "export {out}/all.csv equilibria",
@@ -829,6 +833,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                            errors="replace")
         if name in ("auto_traversals", "doublezero") and not (d / filename).is_file():
             problems.append("the Python replay failed to write the selected plot")
+        if name == "equilibrium_range" and "unresolved ('near_neutral',)" not in r.stdout:
+            problems.append("the Python replay lost the unresolved row or its reason")
         if name == "equilibrium_check" and "unresolved EquilibriumEvidence(" not in r.stdout:
             problems.append("the Python replay failed to report the unresolved spectrum")
         if r.returncode != 0:

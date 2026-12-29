@@ -10,7 +10,8 @@ range NAME FROM TO STEPS
 range NAME FROM TO STEPS VAR
 range NAME FROM TO STEPS VAR continue
 range NAME FROM TO STEPS lyap
-range NAME FROM TO STEPS eq
+range NAME FROM TO STEPS eq [VAR]
+range inspect ROW
 range NAME FROM TO STEPS NAME2 FROM2 TO2 STEPS2 VAR
 range NAME FROM TO STEPS NAME2 FROM2 TO2 VAR
 range NAME FROM TO STEPS film
@@ -41,17 +42,21 @@ What is kept depends on the last word:
   points appear as grey dots in the Bifurcation window when it is set to the
   same parameter and plots the same variable, over AUTO's diagram if there
   is one.
-- **`lyap`**: the largest Liapunov exponent of each run: negative for rest,
-  zero for an oscillation, positive for chaos.
-- **`eq`**: the equilibrium at each value, found by Newton's method from the
-  one before (the first time from the initial values), with its stability
-  (XPPAUT's *Sing pts > Range*). No run is made: steady states and their
-  stability without AUTO.
+- **`lyap`** estimates the largest Liapunov exponent over each run.
+  A positive finite-time estimate can also reflect a transient.
+  Repeat with a longer observation interval and a smaller step.
+- **`eq`** follows an equilibrium over a single parameter. Newton's method
+  starts from the initial conditions for the first row and then from the
+  last root found (XPPAUT's *Sing pts > Range*). Choose a state for the
+  vertical axis with `VAR`. Use `range inspect ROW` to print the checks at
+  a row, counting from one. The command leaves the current model settings
+  and trajectory intact.
 
 `continue` starts each run where the previous one ended, instead of from the
 initial values. The sweep then follows one attractor as the parameter
-changes, which is how to see bistability: sweep up and then down, and the
-two disagree where two attractors coexist.
+changes. Compare upward and downward sweeps. If the two disagree, repeat
+with longer holds and a finer parameter spacing. Even a system with a
+unique attractor can show a loop when it has too little time to settle.
 
 `film` draws each run alone and has the Kinescope capture its figure after
 every run: see [kinescope capture](kinescope-capture.md).
@@ -158,10 +163,11 @@ in depends on its history: *hysteresis*.
   table with one row per value: `NAME`, `VAR_max`, `VAR_min`.
 - **With `lyap`**: the exponent at each value, in the table that
   `export FILE.csv range` writes.
-- **With `eq`**: the chosen variable of each equilibrium against `NAME`,
-  red where the equilibrium is stable and black where it is not. When the
-  parameter matches the Bifurcation window's, the dots appear on AUTO's
-  diagram too, and should sit on its steady-state branch.
+- **With `eq`**, circles mark stable roots, triangles mark unstable ones
+  and diamonds indicate unresolved signs. A failed search leaves the
+  ordinate empty. When AUTO uses the same parameter, its plot also shows
+  these samples. Use the row slider to inspect the first affected row
+  and its neighbours. **Export with checks** saves the full table.
 - **Two values on a grid**, with `VAR` or `lyap`: a colour map over the two
   values, the first across and the second up. **Show** picks what the
   colour means for the maximum and minimum: the swing (max − min, zero where
@@ -177,6 +183,21 @@ in depends on its history: *hysteresis*.
   are put back afterwards.
 
 ## More about
+
+**A boundary is easy to misread.** For the system
+$x'=a x-y$, $y'=x+a y$, the eigenvalues at the origin are $a \pm i$.
+At $a=0$ neither eigenvalue has positive real part, but neither has a
+negative one. The count of unstable directions alone cannot establish
+attraction. Use the [equilibrium checks](eq.md) and compare the smallest
+distance to the stability boundary with the numerical uncertainty band.
+
+**Two ways to keep the result.** The command `export roots.csv range`
+keeps the original XPPAUT states and raw counts. With engine API 34,
+`export checked.csv range-evidence` also records the checked state,
+residual, correction, conditioning, spectral margin, uncertainty and
+flags. A verified local correction never changes the next starting guess.
+In Python, request `m.equilibrium_sweep(name, values, checked=True)` and
+inspect `status`, `issues` and `raw`. Older engines provide raw rows only.
 
 **Brute-force diagrams and continuation.** A sweep shows what the model
 *does* at each value: it lands on a stable attractor, and only one, the one
@@ -227,6 +248,8 @@ initial values), as XPPAUT's *Sing pts > Range* does.
 | Message | Why | What to do |
 |---|---|---|
 | `Write: range NAME FROM TO [STEPS] ...` | A word is missing, or `NAME` is not a parameter or variable of the model. | Check the name with `whos` and the order of the words. |
+| Unresolved row | The sign is uncertain or the local test is unavailable. | Read `range inspect ROW`. Check the model, units and [local diagnostics](eq.md) before drawing conclusions. |
+| No root | Newton failed at this parameter. | Start near a known root, reduce the spacing or use [AUTO](auto-steady.md) to follow a fold. |
 | Points scattered near a change | The runs have not settled. | Raise `total` and `trans`. |
 | Range stopped after some of the requested trials | The current integration or measurement failed. | Inspect the failed trajectory and diagnostics, then check the step and model before retrying. Previous measurements can be exported. |
 

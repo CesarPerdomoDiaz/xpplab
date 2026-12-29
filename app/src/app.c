@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include "xppe_auto_rules.h"
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -155,19 +156,20 @@ static void free_found(App *a) {
 }
 
 /* The engine's result table as a Trajectory (its columns, by name). */
-static void fetch_table(App *a, Trajectory *t) {
+static bool fetch_table(App *a, Trajectory *t) {
   xpp_engine_api *x = &a->eng->api;
   int rows = x->xppe_result_rows(), ncols = x->xppe_result_count(), j;
-  free_traj(t);
   t->nrows = rows;
   t->ncols = ncols;
   t->names = calloc((size_t)ncols + 1, APP_NAME_LEN);
   t->cols = calloc((size_t)ncols + 1, sizeof(double *));
+  if (!t->names || !t->cols) return false;
   for (j = 0; j < ncols; j++) {
     snprintf(t->names[j], APP_NAME_LEN, "%s", x->xppe_result_name(j));
     t->cols[j] = malloc(sizeof(double) * (size_t)(rows > 0 ? rows : 1));
-    x->xppe_result_column(j, t->cols[j], rows);
+    if (!t->cols[j] || x->xppe_result_column(j, t->cols[j], rows) != rows) return false;
   }
+  return true;
 }
 
 static void free_frozen_nullclines(PhasePlane *p);
@@ -1608,6 +1610,14 @@ bool app_sweep(App *a) {
   int k, n, n1, n2, col = -1, j;
   const char *what, *what2 = NULL;
   if (!a->model_ok) return false;
+  if (!isfinite(s->from) || !isfinite(s->to) ||
+      !isfinite((s->to - s->from) * (s->steps - 1.)) ||
+      (s->two && (!isfinite(s->from2) || !isfinite(s->to2) ||
+                  !isfinite((s->to2 - s->from2) *
+                            ((s->grid ? s->steps2 : s->steps) - 1.))))) {
+    app_log(a, "error: range endpoints and spacing must remain finite. Reduce the interval.");
+    return false;
+  }
   if (s->mode == SWEEP_EQUILIBRIA) return sweep_equilibria(a);
   if (s->over_ic ? (s->par < 0 || s->par >= a->nvars)
                  : (s->par < 0 || s->par >= a->npars))
@@ -1615,13 +1625,21 @@ bool app_sweep(App *a) {
   two = s->two && (s->over_ic2 ? s->par2 >= 0 && s->par2 < a->nvars
                                : s->par2 >= 0 && s->par2 < a->npars) &&
         !(s->over_ic2 == s->over_ic && s->par2 == s->par);
+  if (s->two && !two) {
+    app_log(a, "error: choose two different range axes.");
+    return false;
+  }
   grid = two && s->grid;
   what = s->over_ic ? a->vars[s->par] : a->pars[s->par];
   if (two) what2 = s->over_ic2 ? a->vars[s->par2] : a->pars[s->par2];
-  s->overlay = s->mode == SWEEP_OVERLAY;
+  bool overlay = s->mode == SWEEP_OVERLAY;
   n1 = s->steps < 2 ? 2 : s->steps;
   n2 = grid ? (s->steps2 < 2 ? 2 : s->steps2) : 1;
-  if (s->overlay && n1 * n2 > APP_MAX_FROZEN) {
+  if (n1 > INT_MAX / n2) {
+    app_log(a, "error: too many trials for a range. Reduce the grid size.");
+    return false;
+  }
+  if (overlay && n1 * n2 > APP_MAX_FROZEN) {
     if (grid) {
       app_log(a, "error: a grid that keeps each run holds at most %d runs: use "
                  "fewer steps, or measure a variable or the Liapunov exponent",
@@ -1631,10 +1649,21 @@ bool app_sweep(App *a) {
     n1 = APP_MAX_FROZEN;
   }
   n = n1 * n2;
+  ics = malloc(sizeof(double) * (size_t)(a->nvars + 1));
+  double *measurements[4] = {0};
+  if (!overlay)
+    for (int i = 0; i < 4; ++i) measurements[i] = calloc((size_t)n, sizeof(double));
+  if (!ics || (!overlay && (!measurements[0] || !measurements[1] ||
+                             !measurements[2] || !measurements[3]))) {
+    free(ics);
+    for (int i = 0; i < 4; ++i) free(measurements[i]);
+    app_log(a, "error: could not allocate the range. Reduce the number of trials.");
+    return false;
+  }
+  s->overlay = overlay;
   outer = echo_begin(a);
   old = s->over_ic ? a->ic[s->par] : a->par[s->par].value;
   if (two) old2 = s->over_ic2 ? a->ic[s->par2] : a->par[s->par2].value;
-  ics = malloc(sizeof(double) * (size_t)(a->nvars + 1));
   memcpy(ics, a->ic, sizeof(double) * (size_t)a->nvars);
   a->live = false;
   if (s->overlay) {
@@ -1647,10 +1676,10 @@ bool app_sweep(App *a) {
     free(s->x2);
     free(s->ymax);
     free(s->ymin);
-    s->x = malloc(sizeof(double) * (size_t)n);
-    s->x2 = malloc(sizeof(double) * (size_t)n);
-    s->ymax = malloc(sizeof(double) * (size_t)n);
-    s->ymin = malloc(sizeof(double) * (size_t)n);
+    s->x = measurements[0];
+    s->x2 = measurements[1];
+    s->ymax = measurements[2];
+    s->ymin = measurements[3];
     s->n = 0;
     s->n1 = n1;
     s->n2 = n2;
@@ -1860,50 +1889,88 @@ void app_film_step(App *a) {
   k->film.waiting = true;
 }
 
-/* XPPAUT's Sing pts > Range over the Range tab's values: the equilibrium
-   followed from the initial values as the parameter changes. */
+/* Keep the original result table and status of each search separate.
+   With an older engine the sign of a raw eigenvalue is not a check. */
+int app_range_stability(const App *a, int i) {
+  const Trajectory *t = &a->sw.eqt;
+  int offset = a->nvars + 3;
+  if (i < 0 || i >= t->nrows || t->ncols < offset ||
+      !isfinite(t->cols[a->nvars + 1][i])) return EQ_RANGE_FAILED;
+  if (t->ncols < offset + XPPE_EQ_POINT) return EQ_RANGE_UNRESOLVED;
+  double count = t->cols[offset + XPPE_EQ_UNSTABLE][i];
+  if (!isfinite(count)) return EQ_RANGE_UNRESOLVED;
+  return count > 0 ? EQ_RANGE_UNSTABLE : EQ_RANGE_STABLE;
+}
+
+const char *app_range_status(const App *a, int i) {
+  static const char *const names[] = {"no root", "unresolved", "stable", "unstable"};
+  return names[app_range_stability(a, i)];
+}
+
+/* XPPAUT's Sing pts > Range over the Range tab's values. */
 static bool sweep_equilibria(App *a) {
   SweepUI *s = &a->sw;
   xpp_engine_api *x = &a->eng->api;
-  int n = s->steps < 2 ? 2 : s->steps, k, rc, stable = 0, unstable = 0, failed = 0;
-  int col;
-  double *values;
-  bool outer;
+  int n = s->steps < 2 ? 2 : s->steps, rc, counts[4] = {0};
+  int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
+  bool checked = x->xppe_checked_equilibrium_sweep != NULL;
   if (s->over_ic || s->par < 0 || s->par >= a->npars) {
-    app_log(a, "error: equilibria are followed over a parameter, not an "
-               "initial value");
+    app_log(a, "error: choose a parameter to follow equilibria. Initial values only set the first guess.");
     return false;
   }
-  values = malloc(sizeof(double) * (size_t)n);
-  if (!values) return false;
-  for (k = 0; k < n; k++) values[k] = s->from + (s->to - s->from) * k / (n - 1);
-  outer = echo_begin(a);
-  rc = x->xppe_equilibrium_sweep(a->pars[s->par], values, n, a->ic);
+  if (s->two) {
+    app_log(a, "error: an equilibrium range varies one parameter. Clear the second value or use AUTO.");
+    return false;
+  }
+  double *values = malloc(sizeof(double) * (size_t)n);
+  if (!values) {
+    app_log(a, "error: cannot allocate this many parameter values.");
+    return false;
+  }
+  for (int k = 0; k < n; k++) values[k] = s->from + (s->to - s->from) * k / (n - 1);
+  bool outer = echo_begin(a);
+  rc = (checked ? x->xppe_checked_equilibrium_sweep : x->xppe_equilibrium_sweep)(
+      a->pars[s->par], values, n, a->ic);
   free(values);
   if (rc != XPPE_OK) {
     app_log(a, "error: %s", x->xppe_error());
     echo_end(a);
     return false;
   }
-  fetch_table(a, &s->eqt);
+  /* Commit the display and its exports together only after a full copy. */
+  Trajectory table = {0};
+  double *params = malloc(sizeof(double) * (size_t)n);
+  double *roots = malloc(sizeof(double) * (size_t)n);
+  double *unstable = malloc(sizeof(double) * (size_t)n);
+  int offset = a->nvars + 3;
+  if (!params || !roots || !unstable || !fetch_table(a, &table) || table.nrows != n ||
+      table.ncols != offset + (checked ? XPPE_EQ_POINT + a->nvars : 0)) {
+    free(params);
+    free(roots);
+    free(unstable);
+    free_traj(&table);
+    app_log(a, "error: could not read the full equilibrium range. Try fewer rows.");
+    echo_end(a);
+    return false;
+  }
+  free_traj(&s->eqt);
+  s->eqt = table;
   free(s->x);
   free(s->ymax);
   free(s->ymin);
-  s->n = s->eqt.nrows;
-  s->x = malloc(sizeof(double) * (size_t)(s->n + 1));
-  s->ymax = malloc(sizeof(double) * (size_t)(s->n + 1));
-  s->ymin = malloc(sizeof(double) * (size_t)(s->n + 1));
-  col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
-  for (k = 0; k < s->n && s->eqt.ncols > a->nvars + 1; k++) {
-    s->x[k] = s->eqt.cols[0][k];
-    s->ymax[k] = s->eqt.cols[col][k];
-    s->ymin[k] = s->eqt.cols[a->nvars + 1][k];
-    if (isnan(s->ymin[k]))
-      failed++;
-    else if (s->ymin[k] > 0)
-      unstable++;
-    else
-      stable++;
+  s->x = params;
+  s->ymax = roots;
+  s->ymin = unstable;
+  s->eq_row = 1;
+  s->n = n;
+  for (int k = 0; k < n; k++) {
+    s->x[k] = table.cols[0][k];
+    s->ymax[k] = table.cols[col][k];
+    s->ymin[k] = checked ? table.cols[offset + XPPE_EQ_UNSTABLE][k] : NAN;
+    int status = app_range_stability(a, k);
+    if ((status == EQ_RANGE_UNRESOLVED || status == EQ_RANGE_FAILED) &&
+        !counts[EQ_RANGE_UNRESOLVED] && !counts[EQ_RANGE_FAILED]) s->eq_row = k + 1;
+    ++counts[status];
   }
   s->overlay = false;
   s->result_mode = SWEEP_EQUILIBRIA;
@@ -1911,21 +1978,22 @@ static bool sweep_equilibria(App *a) {
   s->reveal = true;
   a->show_workspace = true;
   snprintf(a->focus, sizeof a->focus, "workspace");
-  if (failed)
-    app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d "
-               "unstable, none found at %d.", a->pars[s->par], s->from, s->to,
-            n, stable, unstable, failed);
-  else
-    app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d "
-               "unstable.", a->pars[s->par], s->from, s->to, n, stable, unstable);
-  app_status(a, "Equilibria over %s done", a->pars[s->par]);
+  app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d unstable, "
+             "%d unresolved, none found at %d.", a->pars[s->par], s->from, s->to, n,
+          counts[EQ_RANGE_STABLE], counts[EQ_RANGE_UNSTABLE],
+          counts[EQ_RANGE_UNRESOLVED], counts[EQ_RANGE_FAILED]);
+  if (!checked) app_log(a, "  Stability checks require engine API 34 or later.");
+  if (counts[EQ_RANGE_UNRESOLVED] || counts[EQ_RANGE_FAILED])
+    app_log(a, "  Use range inspect %d to inspect the first affected row.", s->eq_row);
+  app_status(a, "Equilibria over %s: %d unresolved, %d failed", a->pars[s->par],
+             counts[EQ_RANGE_UNRESOLVED], counts[EQ_RANGE_FAILED]);
   if (outer) {
     char nm[160], f[64], t[64];
     echo_line(a, "sweep_values = [%s + (%s - %s) * k / %d for k in range(%d)]",
               echo_num(s->from, f, sizeof f), echo_num(s->to, t, sizeof t), f,
               n - 1, n);
-    echo_line(a, "eq_sweep = m.equilibrium_sweep(%s, sweep_values)",
-              echo_str(a->pars[s->par], nm, sizeof nm));
+    echo_line(a, "eq_sweep = m.equilibrium_sweep(%s, sweep_values%s)",
+              echo_str(a->pars[s->par], nm, sizeof nm), checked ? ", checked=True" : "");
     a->echo.sweep_mode = SWEEP_EQUILIBRIA;
     snprintf(a->echo.sweep_name, sizeof a->echo.sweep_name, "%s", a->pars[s->par]);
     a->echo.sweep_var[0] = '\0';
@@ -1996,12 +2064,7 @@ static void classify(App *a, Equilibrium *e, int n, bool discrete) {
     snprintf(e->kind, sizeof e->kind, "%s %s", state, complex_pair ? "focus" : "node");
 }
 
-static void log_equilibrium_evidence(App *a, const Equilibrium *e) {
-  if (!e->checked) {
-    app_log(a, "  Raw spectrum only. Numerical checks require engine API 33.");
-    return;
-  }
-  const double *v = e->evidence;
+static void log_equilibrium_metrics(App *a, const double *v) {
   int flags = (int)v[XPPE_EQ_FLAGS];
   if (flags & XPPE_EQ_UNSUPPORTED) {
     app_log(a, "  No local stability check for this model. See eq help for supported equations.");
@@ -2031,6 +2094,47 @@ static void log_equilibrium_evidence(App *a, const Equilibrium *e) {
     app_log(a, "  The raw and checked spectra disagree about stability.");
   if (flags & XPPE_EQ_CLUSTER)
     app_log(a, "  Closely spaced eigenvalues leave the spectral type unresolved.");
+}
+
+static void log_equilibrium_evidence(App *a, const Equilibrium *e) {
+  if (e->checked) log_equilibrium_metrics(a, e->evidence);
+  else app_log(a, "  Raw spectrum only. Numerical checks require engine API 33.");
+}
+
+bool app_range_inspect(App *a, int row) {
+  const Trajectory *t = &a->sw.eqt;
+  if (a->sw.result_mode != SWEEP_EQUILIBRIA || t->nrows == 0) {
+    app_log(a, "error: compute a range of equilibria first. Use range NAME FROM TO N eq.");
+    return false;
+  }
+  if (row < 1 || row > t->nrows) {
+    app_log(a, "error: choose an equilibrium range row from 1 to %d.", t->nrows);
+    return false;
+  }
+  a->sw.eq_row = row;
+  int i = row - 1, offset = a->nvars + 3;
+  bool checked = t->ncols > offset;
+  app_log(a, "Range row %d, %s=%.17g: %s.", row, t->names[0], t->cols[0][i], app_range_status(a, i));
+  if (app_range_stability(a, i) == EQ_RANGE_FAILED)
+    app_log(a, "  Newton search failed. Check the preceding guess or use AUTO to follow a fold.");
+  else {
+    for (int j = 0; j < a->nvars; ++j) {
+      app_log(a, "  %s = %.17g", t->names[j+1], t->cols[j+1][i]);
+      if (checked && t->cols[offset + XPPE_EQ_DRIFT][i] > 0)
+        app_log(a, "    checked at %.17g", t->cols[offset + XPPE_EQ_POINT + j][i]);
+    }
+    if (checked) {
+      double metrics[XPPE_EQ_POINT];
+      for (int j = 0; j < XPPE_EQ_POINT; ++j) metrics[j] = t->cols[offset + j][i];
+      log_equilibrium_metrics(a, metrics);
+    } else app_log(a, "  Stability checks require engine API 34 or later.");
+  }
+  if (echo_begin(a)) {
+    echo_line(a, "print(eq_sweep.to_numpy()[%d])", i);
+    if (checked) echo_line(a, "print(eq_sweep.status[%d], eq_sweep.issues[%d])", i, i);
+  }
+  echo_end(a);
+  return true;
 }
 
 bool app_equilibrium_details(App *a, int index) {
@@ -3303,6 +3407,18 @@ bool app_export_analysis_csv(App *a, const char *path) {
   return true;
 }
 
+bool app_export_range_evidence(App *a, const char *path) {
+  const SweepUI *s = &a->sw;
+  if (s->result_mode != SWEEP_EQUILIBRIA || s->eqt.ncols <= a->nvars + 3 ||
+      !s->eqt.nrows || a->echo.sweep_mode != SWEEP_EQUILIBRIA) {
+    app_log(a, "error: compute a range of equilibria with engine API 34 or later first.");
+    return false;
+  }
+  if (!app_write_table(a, path, &s->eqt)) return false;
+  echo_export(a, "eq_sweep", path);
+  return true;
+}
+
 bool app_export_range_csv(App *a, const char *path) {
   SweepUI *s = &a->sw;
   Trajectory t;
@@ -3316,8 +3432,10 @@ bool app_export_range_csv(App *a, const char *path) {
     return false;
   }
   if (s->result_mode == SWEEP_EQUILIBRIA) {
-    if (!app_write_table(a, path, &s->eqt)) return false;
-    echo_export(a, "eq_sweep", path);
+    t = s->eqt;
+    t.ncols = a->nvars + 3; /* Keep the established CSV and MAT columns. */
+    if (!app_write_table(a, path, &t)) return false;
+    echo_export(a, s->eqt.ncols > t.ncols ? "eq_sweep.raw" : "eq_sweep", path);
     return true;
   }
   /* One row per run, in the order run: the swept value or values, then

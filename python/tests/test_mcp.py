@@ -164,6 +164,29 @@ def test_find_examples(session):
 
 # -- simulation -----------------------------------------------------------------
 
+SOLVER_NAMES = (ROOT / "tests" / "models" / "solver_names.ode").read_text()
+
+
+def test_simulate_distinguishes_options_and_values(session):
+    options = dict(dt=.0625, nout=1, maxstor=64, meth="euler")
+    result = session.simulate(SOLVER_NAMES, values={"dt": 3}, options=options, points=17)
+    assert result["arrays"]["X"] == list(3 * np.arange(17) / 16)
+    assert "m.set_options(" in result["python"]
+    namespace = {}
+    exec(result["python"], namespace)
+    np.testing.assert_array_equal(namespace["sol"]["X"], result["arrays"]["X"])
+    namespace["m"].close()
+    for bad in (dict(dt=.03125, poivar="nope"), dict(dt=True), dict(poimap="typo"),
+                dict(dt=.1, DT=.2), dict(dt=None), dict(dt=[1])):
+        with pytest.raises(ToolError):
+            session.simulate(SOLVER_NAMES, options=bad)
+    with pytest.raises(ToolError, match="both values and options"):
+        session.simulate(SOLVER_NAMES, values={"total": 2}, options={"TOTAL": .5})
+    again = session.simulate(SOLVER_NAMES, points=17)
+    assert again["arrays"]["X"] == [0, .5, 1, 1.5, 2]
+    assert session.describe_model(SOLVER_NAMES)["parameters"]["meth"] == .4
+
+
 def test_simulate_values_apply_to_one_call_only(session):
     r = session.simulate("lecar.ode", values={"iapp": 0.3, "total": 300}, points=5)
     assert r["t"] == [0.0, 300.0]
@@ -1139,6 +1162,10 @@ def test_stdio_round_trip(tmp_path):
                 assert pencil["signs"]["negative"] == 2
                 assert "more_modes_than_candidates" in pencil["coverage"]["issues"]
                 assert Path(pencil["csv"]).parent == tmp_path / "out"
+                custom = await client.call_tool("simulate", {
+                    "model": SOLVER_NAMES, "values": {"dt": 3}, "points": 17,
+                    "options": {"dt": .0625, "nout": 1, "maxstor": 64}})
+                assert json.loads(_text(custom))["arrays"]["X"] == list(3 * np.arange(17) / 16)
                 across = await client.call_tool("equilibrium_sweep", {
                     "model": "par a=0\nx'=a*x-y\ny'=x+a*y\ndone\n",
                     "parameter": "a", "at": [-.1, 0., .1]})

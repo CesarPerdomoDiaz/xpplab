@@ -310,7 +310,7 @@ def _execute(source, name, workdir, axes, request, values, limit, previous=None,
                 raise ValueError("Axes must specify every state of a planar system")
             overrides = _inputs(model.parameters, values)
             model.set(**overrides)
-            if model.get("METH") != "rungekutta" or model.get("DT") <= 0:
+            if model.get_option("METH") != "rungekutta" or model.get_option("DT") <= 0:
                 raise ValueError("Basin verification requires forward RK4")
             settings = settings_for(model, overrides, None)
             settings["model"] = name

@@ -235,6 +235,9 @@ def create_server(session: Optional[Session] = None):
             event_mode: Annotated[Optional[Literal["refined", "xppaut8"]], Field(description=(
                 "Rust hybrid event location. Refined uses RK4 bracketing or DOPRI5 dense output. "
                 "Xppaut8 reproduces historical forward RK4 endpoint-secant resets."))] = None,
+            options: Annotated[Optional[Dict[str, Union[float, str]]], Field(description=(
+                "C numerical settings for this run only. Use options for a solver setting "
+                "such as dt when values also sets a model parameter named dt."))] = None,
     ) -> str:
         """Integrate with the selected C or experimental Rust backend. Returns min, max,
         mean and final value of each column, what the run does in the end
@@ -242,7 +245,8 @@ def create_server(session: Optional[Session] = None):
         settled), warnings (blow-up, early stop), and the CSV file of the
         whole run."""
         return call("simulate", model=model, values=values,
-                    parameter_set=parameter_set, columns=columns, points=points, backend=backend, storage=storage, event_mode=event_mode)
+                    parameter_set=parameter_set, columns=columns, points=points, backend=backend,
+                    storage=storage, event_mode=event_mode, options=options)
 
     @tool
     def ensemble(

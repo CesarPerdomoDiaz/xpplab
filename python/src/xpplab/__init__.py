@@ -13,7 +13,7 @@ library. No Fortran or C compiler and no X11 server are needed.
 from ._engine import EngineError, find_engine_library
 from .analysis import Table, sweep_observables
 from .animation import Animation
-from .auto import Diagram, Point
+from .auto import Diagram, FloquetEvidence, Point
 from .builder import ModelBuilder
 from .control import LQR, Linearization, RootLocus
 from .delay import DelayCoverage, DelaySpectrum, delay_spectrum
@@ -34,7 +34,7 @@ __all__ = ["Model", "Trajectory", "RunList", "Values", "Ensemble", "Equilibrium"
            "EquilibriumEvidence", "EquilibriumSweep", "Linearization",
            "LQR", "RootLocus", "DelayCoverage", "DelaySpectrum", "delay_spectrum",
            "EnsembleEstimate", "EnsembleError",
-           "Diagram", "Point", "Table", "Figure", "Annotations", "Animation", "ModelBuilder", "SourceDocument",
+           "Diagram", "Point", "FloquetEvidence", "Table", "Figure", "Annotations", "Animation", "ModelBuilder", "SourceDocument",
            "EngineError", "SweepError", "sweep_observables", "METHODS", "load", "import_model", "example", "doc", "find_engine_library", "app",
            "__version__"]
 

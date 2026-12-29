@@ -585,7 +585,14 @@ class Session:
             now = m.options
             back = {k: v for k, v in saved_opts.items() if now.get(k) != v}
             if back:
-                m.set(**back)
+                if m.backend == "c":
+                    # Method changes can reset the time step or output stride.
+                    if "METH" in back:
+                        m.set_options(meth=back.pop("METH"))
+                        back.update({k: saved_opts[k] for k in ("DT", "NOUT") if k in saved_opts})
+                    m.set_options(**back)
+                else:
+                    m.set(**back)
             if explicit_rust_options is not None:
                 m._overridden = explicit_rust_options
             now = m.auto.settings if saved_auto else {}
@@ -753,7 +760,8 @@ class Session:
     @_guarded
     def simulate(self, model: str, values: dict | None = None,
                  parameter_set: str | None = None,
-                 columns: list[str] | None = None, points: int = 0, backend="c", storage=None, event_mode=None) -> dict:
+                 columns: list[str] | None = None, points: int = 0, backend="c", storage=None,
+                 event_mode=None, options: dict | None = None) -> dict:
         """Integrate once; summary statistics, a CSV file, optional arrays."""
         if event_mode is not None and (backend != "rust" or event_mode not in ("refined", "xppaut8")):
             raise ToolError("event mode requires backend=rust and refined or xppaut8")
@@ -763,6 +771,19 @@ class Session:
         m = entry.model
         run_options = {k:v for k,v in (("storage",storage),("event_mode",event_mode)) if v is not None}
         with self._using(entry, values, parameter_set):
+            if options:
+                if backend != "c":
+                    raise ToolError("qualified numerical options require the C engine")
+                hidden = {_key(k) for k in entry.defaults}
+                duplicate = {_key(k) for k in values or {}} & {_key(k) for k in options} - hidden
+                if duplicate:
+                    raise ToolError(f"option {sorted(duplicate)[0]} occurs in both values and options")
+                if len({_key(k) for k in options}) != len(options):
+                    raise ToolError("repeated numerical option")
+                if any(isinstance(v, bool) or not isinstance(v, (int, float, str))
+                       for v in options.values()):
+                    raise ToolError("A numerical option needs a number or a supported name")
+                m.set_options(**options)
             try:
                 sol = m.run(**run_options)
             except E.EngineError as error:
@@ -772,7 +793,7 @@ class Session:
                     raise ToolError(f"{error}. Retained {len(partial)} samples in {csv}",
                                     error.diagnostics) from error
                 raise
-            discrete = m.get("METH") == "discrete"
+            discrete = (m.get_option("METH") if backend == "c" else m.get("METH")) == "discrete"
         cols = [c for c in sol.columns if c != "T"]
         if columns:
             missing = [c for c in columns if c not in sol]
@@ -795,7 +816,8 @@ class Session:
         out["csv"] = self._write_csv(entry, "run", {k: sol[k] for k in sol.columns})
         if points:
             out["arrays"] = _downsample(sol, ["T"] + cols, points)
-        out["python"] = self._snippet(entry, values, parameter_set,
+        controls = [f"m.set_options({_kwargs(options)})"] if options else []
+        out["python"] = self._snippet(entry, values, parameter_set, *controls,
                                       f"sol = m.run({_kwargs(run_options)})",
                                       "sol.t, sol[" + repr(cols[0] if cols else "T") + "]")
         if notes:

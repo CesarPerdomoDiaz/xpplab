@@ -410,8 +410,10 @@ class Model(AnalysisMixin):
         These are the options that [`get`][xpplab.Model.get] reads: the
         integration (``TOTAL``, ``DT``, ``METH``, ``TOL``, ...), the
         Poincaré map (``POIMAP``, ...) and Newton's method for equilibria
-        (``NEWT_TOL``, ...). The dictionary is a copy: change an option
-        with [`set`][xpplab.Model.set].
+        (``NEWT_TOL``, ...). The dictionary is a copy. Change a solver
+        setting with [`set_options`][xpplab.Model.set_options]. API 36
+        distinguishes options from states and parameters with the same
+        name. Older engines omit options hidden by a model name.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -426,10 +428,97 @@ class Model(AnalysisMixin):
         out: dict[str, float | str] = {}
         for o in OPTIONS:
             try:
-                out[o] = self.get(o)
+                out[o] = self.get_option(o)
             except E.EngineError:
                 pass
         return out
+
+    def get_option(self, name: str) -> float | str:
+        r"""Read the solver or plot setting even if the model uses its name.
+
+        Args:
+            name: case-insensitive option name, for example ``DT``.
+
+        Returns:
+            The setting as a float, or the method name for ``METH``.
+
+        Raises:
+            EngineError: unknown option, or an ambiguous name before API 36.
+
+        Examples:
+            >>> m = xs.Model.from_text("par dt=2\nx'=dt\n@ dt=.125\ndone\n")
+            >>> m.get("dt"), m.get_option("dt")
+            (2.0, 0.125)
+            >>> m.close()
+
+        See also:
+            [get](../reference/get.md) and [`set_options`][xpplab.Model.set_options].
+        """
+        key = _key(name)
+        if self._engine.api_version < 36:
+            if key in self._model_names:
+                raise E.EngineError(f"Reading the hidden option {name} requires engine API 36")
+            return self.get(name)
+        v = ctypes.c_double()
+        self._engine.call("xppe_get_option", _b(key), ctypes.byref(v))
+        if key == "METH":
+            i = int(v.value)
+            return _METHOD_BY_INDEX[i] if 0 <= i < len(_METHOD_BY_INDEX) else i
+        return v.value
+
+    def set_options(self, **values) -> "Model":
+        r"""Set numerical controls without editing a model parameter or state.
+
+        Args:
+            **values: options from [`options`][xpplab.Model.options]. Use
+                a method name for ``meth``, a section kind for ``poimap``
+                and a variable name for ``poivar``.
+
+        Returns:
+            The same model.
+
+        Raises:
+            ValueError: unrecognized solver option or method.
+            EngineError: invalid value or an ambiguous name before API 36.
+                Changes preceding a rejected value remain in force.
+
+        Examples:
+            >>> m = xs.Model.from_text("par dt=2\nx'=dt\n@ dt=.5,total=1\ndone\n")
+            >>> m.set_options(dt=.125) is m
+            True
+            >>> m.parameters["dt"], m.options["DT"], len(m.run())
+            (2.0, 0.125, 9)
+            >>> m.close()
+
+        See also:
+            [set](../reference/set.md), [`get_option`][xpplab.Model.get_option]
+            and [`set`][xpplab.Model.set].
+        """
+        for name, value in values.items():
+            key = _key(name)
+            if key not in OPTIONS:
+                raise ValueError(f"unknown numerical option {name!r}")
+            if value is None or isinstance(value, (bool, np.bool_)):
+                raise ValueError(f"{key} needs a number or a supported name")
+            if key in ("POIVAR", "POIMAP") and not isinstance(value, str):
+                # Translate a snapshot back into XPPAUT's named inputs.
+                choices = (self.columns if key == "POIVAR"
+                           else ["off", "section", "max", "period"])
+                if not 0 <= value < len(choices) or value != int(value):
+                    raise ValueError(f"{key} needs a supported name or index")
+                value = choices[int(value)]
+            if self._engine.api_version < 36:
+                if key in self._model_names:
+                    raise E.EngineError(f"Setting the hidden option {name} requires engine API 36")
+                self.set(**{key: value})
+                continue
+            if key == "METH":
+                if not isinstance(value, str) or value.lower() not in METHODS:
+                    raise ValueError(f"unknown method {value!r}")
+                value = METHODS[value.lower()]
+            text = value if isinstance(value, str) else format(float(value), ".17g")
+            self._engine.call("xppe_set_option", _b(key), _b(text))
+        return self
 
     def get(self, name: str) -> float | str:
         """The value of a parameter, an initial condition or a numerical
@@ -785,13 +874,13 @@ class Model(AnalysisMixin):
         if trajectory is None or not len(trajectory):
             return self.run()
         prior = trajectory.segment_diagnostics[-1] if trajectory.segment_diagnostics else {}
-        mode = int(self.get("POIMAP"))
+        mode = int(self.get_option("POIMAP"))
         if (mode == 3 or prior.get("output_coordinate") == "return_interval"
                 or prior.get("poincare_mode") == 3):
             raise ValueError("A return interval cannot restart the physical clock. Use one longer period-map run.")
         if prior.get("poincare_mode", mode) != mode:
             raise ValueError("The continuation must use the same Poincaré output mode as the stored trajectory.")
-        method = self.get("METH")
+        method = self.get_option("METH")
         if ("method" in prior and (prior["method"] == "discrete") != (method == "discrete")):
             raise ValueError("Time and map iteration are different coordinates. Start a fresh run.")
         if mode:
@@ -799,16 +888,16 @@ class Model(AnalysisMixin):
             if mode == 1:
                 section.append(("poincare_plane", "POIPLN"))
             for field, option in section:
-                if field in prior and prior[field] != self.get(option):
+                if field in prior and prior[field] != self.get_option(option):
                     raise ValueError("The stored trajectory has a different Poincaré section. Start a fresh run.")
         missing = [v for v in self.variables if v not in trajectory]
         if missing:
             raise ValueError(f"Continuation requires all state columns; missing {', '.join(missing)}")
         if method == "volterra" or prior.get("method") == "volterra":
             raise ValueError("Volterra continuation needs the complete history interval. Use one longer run.")
-        if prior.get("history_required") or self.get("DELAY") > 0:
+        if prior.get("history_required") or self.get_option("DELAY") > 0:
             try:
-                self.get("DDEHIST")
+                self.get_option("DDEHIST")
             except E.EngineError as error:
                 if error.code != E.ERR_NAME:
                     raise
@@ -817,15 +906,16 @@ class Model(AnalysisMixin):
             else:
                 raise ValueError("Continuation of this model needs the complete history interval. "
                                  "Use one run with the full requested duration.")
-        t0, total = float(self.get("T0")), float(self.get("TOTAL"))
+        t0, total = float(self.get_option("T0")), float(self.get_option("TOTAL"))
         ics = {v: float(self.get(v)) for v in self.variables}
         more = float(time) if time is not None and time > 0 else total
         try:
-            self.set(T0=float(trajectory.t[-1]), TOTAL=more)
+            self.set_options(T0=float(trajectory.t[-1]), TOTAL=more)
             self.set(**{v: float(trajectory[v][-1]) for v in self.variables})
             new = self.run()
         finally:
-            self.set(T0=t0, TOTAL=total, **ics)
+            self.set_options(T0=t0, TOTAL=total)
+            self.set(**ics)
         skip = int(bool(len(new)) and new.t[0] == trajectory.t[-1])
         data = {k: np.concatenate([trajectory[k], new[k][skip:]])
                 for k in trajectory.columns if k in new}
@@ -1082,7 +1172,7 @@ class Model(AnalysisMixin):
         if set_initial:
             self.set(**values)
         eig = np.array(re[:]) + 1j * np.array(im[:])
-        discrete = self.get("METH") == "discrete"
+        discrete = self.get_option("METH") == "discrete"
         return Equilibrium(values, eig, discrete, evidence)
 
     def linearize(self, at: dict | None = None, inputs=(), *,
@@ -1265,13 +1355,13 @@ class Model(AnalysisMixin):
         lin = self.linearize(at=eq.values)
         x0 = np.array([eq.values[v] for v in self.variables])
         ics = {v: float(self.get(v)) for v in self.variables}
-        old_total, old_dt = float(self.get("TOTAL")), float(self.get("DT"))
+        old_total, old_dt = float(self.get_option("TOTAL")), float(self.get_option("DT"))
         out = RunList()
         out.equilibrium = eq
         out.directions = []
         try:
             if total is not None:
-                self.set(TOTAL=float(total))
+                self.set_options(TOTAL=float(total))
             for lam in lin.eigenvalues:
                 if lam.imag != 0 or lam.real == 0:
                     continue
@@ -1280,13 +1370,13 @@ class Model(AnalysisMixin):
                         directions == "stable" and forward):
                     continue
                 v = self.eigenvector(lin.A, lam.real)
-                self.set(DT=abs(old_dt) if forward else -abs(old_dt))
+                self.set_options(DT=abs(old_dt) if forward else -abs(old_dt))
                 for sign in (1, -1):
                     self.set(**dict(zip(self.variables, x0 + sign * eps * v)))
                     out.append(self.run())
                     out.directions.append((float(lam.real), sign))
         finally:
-            self.set(TOTAL=old_total, DT=old_dt)
+            self.set_options(TOTAL=old_total, DT=old_dt)
             self.set(**ics)
         return out
 
@@ -1441,7 +1531,7 @@ class Model(AnalysisMixin):
         x = (ctypes.c_double * n)()
         re = (ctypes.c_double * n)()
         im = (ctypes.c_double * n)()
-        discrete = self.get("METH") == "discrete"
+        discrete = self.get_option("METH") == "discrete"
         found = EquilibriumList(self.variables)
         for i in range(count):
             self._engine.call("xppe_found_equilibrium", i, x, re, im)
@@ -1660,7 +1750,7 @@ class Model(AnalysisMixin):
         X, Y = np.meshgrid(xs, ys)
         U, V = np.zeros_like(X), np.zeros_like(Y)
         base = np.array(self._state()[:])
-        discrete = self.get("METH") == "discrete"
+        discrete = self.get_option("METH") == "discrete"
         for i in range(n):
             for j in range(n):
                 s = base.copy()

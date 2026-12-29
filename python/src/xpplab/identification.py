@@ -417,7 +417,7 @@ def _fit(path, observations, *, bounds, starts, settings, held_out, loss, f_scal
             raise ValueError("each initial condition must be a finite number")
         model.set(**normalized)
         model.set(**record.initial)
-        if model.get("METH") != "rungekutta" or model.get("POIMAP") or model.get("DT") <= 0:
+        if model.get_option("METH") != "rungekutta" or model.get_option("POIMAP") or model.get_option("DT") <= 0:
             raise ValueError("identification requires forward RK4 ordinary physical-time output")
         series = []
         for column, measured in record.values.items():

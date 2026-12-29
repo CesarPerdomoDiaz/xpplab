@@ -409,9 +409,12 @@ class Linearization:
         for v in old.variables:
             if v in new.variables:
                 new.set(**{v: old.get(v)})
-        for o, val in old.options.items():
-            if o in new.options:
-                new.set(**{o: val})
+        settings, current = old.options, new.options
+        if settings.get("METH") != current.get("METH") and "METH" in settings:
+            new.set_options(METH=settings["METH"])
+            current = new.options  # changing the method can change DT and NOUT
+        new.set_options(**{k: v for k, v in settings.items()
+                           if k in current and v != current[k]})
         return new
 
     def root_locus(self, K, gain=(0.0, 1.0), steps: int = 201) -> "RootLocus":
@@ -794,7 +797,7 @@ def root_locus(model, parameter: str, values, steps: int = 101,
     pole_names = tuple(t.columns[1 + n:])
     poles = np.column_stack([t[real] + 1j * t[imag] for real, imag
                              in zip(pole_names[::2], pole_names[1::2])])
-    result = RootLocus(name, t[name], poles, model.get("METH") == "discrete", x,
+    result = RootLocus(name, t[name], poles, model.get_option("METH") == "discrete", x,
                        list(variables))
     result._pole_names = pole_names
     return result
@@ -882,7 +885,7 @@ def linearize(model, at: dict | None = None, inputs=(), *,
     x0 = np.array([point[v] for v in names])
 
     f0 = model.rhs(x0)
-    discrete = model.get("METH") == "discrete"
+    discrete = model.get_option("METH") == "discrete"
     # for a continuous model the equilibrium has f = 0; for a map x = F(x)
     residual = float(np.max(np.abs(f0 - x0 if discrete else f0), initial=0.0))
 

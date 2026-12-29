@@ -23,7 +23,7 @@ def refinement_runs(model: str | PathLike, cases: Mapping[str, Mapping]) -> dict
     for label, settings in cases.items():
         with load(model) as m:
             m.set(**settings)
-            if m.get("POIMAP"):
+            if m.get_option("POIMAP"):
                 raise ValueError(f"{label}: use an ordinary trajectory with POIMAP off")
             try:
                 trajectory = m.run()

@@ -133,7 +133,7 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
         if any(key.lower() not in allowed for key in settings):
             raise ValueError("use model parameters and ordinary integration options in settings")
         m.set(**settings)
-        if m.get("METH") != "rungekutta" or m.get("DT") <= 0 or m.get("TOTAL") < dwell:
+        if m.get_option("METH") != "rungekutta" or m.get_option("DT") <= 0 or m.get_option("TOTAL") < dwell:
             raise ValueError("use forward RK4 with a duration covering the dwell interval")
         parameters = dict(m.parameters)
         options = {k: m.get(k) for k in sorted(_OPTIONS)}

@@ -27,7 +27,7 @@ import numpy as np
 from . import _engine as E
 from .model import Values
 
-__all__ = ["Auto", "Diagram", "Point", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
+__all__ = ["Auto", "Diagram", "Point", "FloquetEvidence", "DoubleZeroEstimate", "SETTINGS", "TYPE_NAMES"]
 
 # AUTO numerical settings (XPPAUT's AutoNum dialog), with what they mean.
 SETTINGS = {
@@ -104,6 +104,60 @@ def _curve_choice(point, action, parameter, second):
     return "resume"
 
 
+@dataclass(frozen=True)
+class FloquetEvidence:
+    r"""Resolution checks on AUTO's measured cycle multipliers.
+
+    A nonzero flag withholds a stability verdict. The band compares the
+    transverse distance from the unit circle with the phase error and a
+    roundoff floor. A clear result still needs a mesh convergence check.
+
+    Attributes:
+        flags (int): diagnostic bit mask, zero if no issue was detected.
+        issues (tuple): reasons for withholding the sign.
+        phase_error (float | None): distance of the phase estimate from +1.
+        band (float | None): warning band around the unit circle.
+        nearest (int | None): zero-based index of the closest transverse mode.
+        gap (float | None): distance of that mode from the unit circle.
+        radius (float | None): largest transverse modulus.
+        outside (int | None): raw number of transverse moduli greater than one.
+
+    Examples:
+        >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")
+        >>> hb = m.auto.equilibria("iapp").first("HB")
+        >>> d = m.auto.continue_from(hb, "periodic", nmax=50, npr=10)
+        >>> f = d.label(8).floquet
+        >>> f.flags, f.nearest, f.gap > f.band
+        (0, 1, True)
+        >>> m.close()
+
+    See also:
+        [auto view](../reference/auto-view.md), [`Point`][xpplab.Point] and
+        [`stability_description`][xpplab.Point.stability_description].
+    """
+
+    flags: int
+    issues: tuple[str, ...]
+    phase_error: float | None
+    band: float | None
+    nearest: int | None
+    gap: float | None
+    radius: float | None
+    outside: int | None
+
+    @classmethod
+    def _read(cls, data):
+        flags = int(data[0])
+        names = ("unsupported_cycle", "missing_spectrum", "phase_error",
+                 "near_unit_circle", "sign_disagreement", "critical_point", "no_excursion")
+        issues = tuple(name for j, name in enumerate(names) if flags & (1 << j))
+        fields = [v if math.isfinite(v) else None for v in data[1:]]
+        for k in (2, 5):
+            if fields[k] is not None:
+                fields[k] = int(fields[k])
+        return cls(flags, issues, *fields)
+
+
 @dataclass
 class Point:
     """One computed point of a bifurcation diagram: a steady state or a
@@ -148,6 +202,8 @@ class Point:
         umax (Values): each variable's largest value over the orbit.
         umin (Values): each variable's smallest value over the orbit.
         umean (Values): each variable's mean over the orbit.
+        floquet (FloquetEvidence | None): API 36 cycle diagnostics. None
+            on a steady state or when the engine lacks the checks.
         multipliers (numpy.ndarray): what XPPAUT's AUTO stores, on the unit
             circle's terms: $e^{\\lambda}$ for steady states and the
             Floquet multipliers for orbits. A point is stable when all of
@@ -199,6 +255,7 @@ class Point:
     hopf_curve: bool = False
     curve_restart: str | None = None
     fixed_parameters: dict[str, float] | None = field(default=None, repr=False)
+    floquet: FloquetEvidence | None = field(default=None, repr=False)
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -240,7 +297,11 @@ class Point:
 
     @property
     def stability_description(self) -> str:
-        r"""AUTO's stability flag, or 'unknown' where the spectrum is unavailable.
+        r"""AUTO's sign, or 'unknown' when unavailable or unresolved.
+
+        On periodic orbits, API 36 also checks transverse separation and
+        phase accuracy. Inspect ``p.floquet.issues`` for the reason and
+        ``p.stable`` for the original signed point flag.
 
         Examples:
             >>> m = xs.Model.from_text("par a=-1\nx'=x*(a-x)\ninit x=0\ndone\n")
@@ -253,6 +314,8 @@ class Point:
             [Steady-state continuation](../reference/auto-steady.md) and
             [`Point.eigenvalues`][xpplab.Point.eigenvalues].
         """
+        if self.floquet is not None and self.floquet.flags:
+            return "unknown"
         if self._native_stability is not None:
             return self._native_stability
         if (self.type == "MX" or self.two_parameter or not len(self.multipliers)
@@ -297,6 +360,13 @@ class Point:
             rows.append(["stop", self.termination])
         if self.periodic:
             rows.append(["period", H.fmt(self.period)])
+            if self.floquet is not None:
+                f = self.floquet
+                if f.gap is not None:
+                    rows.extend([["phase error", H.fmt(f.phase_error)], ["unit-circle gap", H.fmt(f.gap)],
+                                 ["warning band", H.fmt(f.band)]])
+                if f.issues:
+                    rows.append(["Floquet checks", ", ".join(f.issues).replace("_", " ")])
         return H.block("Diagram point", H.table(None, rows))
 
 
@@ -1609,7 +1679,7 @@ class Auto:
         info = E.AutoPointInfo()
         names = self._model._parameter_names
         extras = [(k, name) for k, name in enumerate(names) if name not in slots]
-        buf = (ctypes.c_double * max(nvar, npar, len(names), 1))()
+        buf = (ctypes.c_double * max(nvar, npar, len(names), E.FL_COUNT))()
 
         def data(i, what, count):
             eng.call("xppe_auto_point_data", i, what, buf, count)
@@ -1629,6 +1699,12 @@ class Auto:
                 if eng.api_version >= 32:
                     reason = eng.call("xppe_auto_point_termination", i).decode("ascii") or None
                     status = eng.call("xppe_auto_point_stability", i).decode("ascii")
+                floquet = None
+                if info.periodic and eng.api_version >= 36:
+                    size = eng.call("xppe_auto_point_data", i, E.AUTO_FLOQUET, buf, E.FL_COUNT)
+                    if size != E.FL_COUNT:
+                        raise E.EngineError("missing Floquet diagnostics on a periodic row")
+                    floquet = FloquetEvidence._read(buf[:size])
                 if eng.api_version >= 35 and info.label and info.two_parameter:
                     restart = eng.call("xppe_auto_point_restart", i).decode("ascii") or None
                 fixed = None if extras else Values()
@@ -1651,5 +1727,5 @@ class Auto:
                     umin=Values(zip(var, data(i, E.AUTO_UMIN, nvar))),
                     umean=Values(zip(var, data(i, E.AUTO_UMEAN, nvar))),
                     multipliers=ev, termination=reason, _native_stability=status,
-                    curve_restart=restart, fixed_parameters=fixed))
+                    curve_restart=restart, fixed_parameters=fixed, floquet=floquet))
         return Diagram(pts, self._model.variables)

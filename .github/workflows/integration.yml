@@ -92,6 +92,13 @@ jobs:
             --out build/validation/mesh-seed.json
           python -W error rust/qualification/mesh_projection.py --cli "$XPPLAB_RUST_CLI" \
             --out build/validation/mesh-projection.json
+      - name: Distinguish period-doubled branches and independently check the waveform
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python -W error rust/qualification/half_period.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/half-period.json
+          python -W error rust/qualification/verify_doubling.py --cli "$XPPLAB_RUST_CLI" \
+            --engine "$XPPLAB_ENGINE" --trials 5 --out build/validation/verified-doubling.json
       - name: Repeat desktop exports through generated Python
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a python tests/replay.py --app "$XPPLAB_APP"
@@ -112,3 +119,41 @@ jobs:
             build/replay/auto_traversals/shot.png
             build/replay/equilibrium_check/shot.png
           if-no-files-found: warn
+
+  experiments:
+    name: Reproduce studies and measure serial and parallel execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      XPPLAB_ENGINE: ${{ github.workspace }}/build/engine/libxppe.so
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the release configuration of the C library
+        id: engine
+        run: |
+          python -m pip install numpy scipy matplotlib psutil
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF -DXPPS_BUILD_CLI=OFF
+          cmake --build build --parallel 3 --target xppe
+          mkdir -p build/studies
+          git rev-parse HEAD > build/studies/revision
+          git rev-parse 'HEAD^{tree}' > build/studies/tree
+          cmake --version > build/studies/toolchain.txt
+          cc --version >> build/studies/toolchain.txt
+      - name: Replay sweeps, calibration, basins, returns and known-load sensitivity
+        run: python tests/experiment_workflow.py --out build/studies/science
+      - name: Compare one and two workers on three workloads
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python tests/experiment_workflow.py --benchmark --out build/studies/timing
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: experiment-measurements
+          path: build/studies/
+          if-no-files-found: error

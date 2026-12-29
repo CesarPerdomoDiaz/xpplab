@@ -36,7 +36,7 @@ import numpy as np
 
 from .. import _engine as E
 from ..analysis import _period, sweep_observables
-from ..auto import _ACTIONS, SETTINGS, TYPE_NAMES
+from ..auto import SETTINGS, TYPE_NAMES, _continuation_actions, _curve_choice
 from ..model import METHODS, Model, SweepError, load
 from ..sbml import import_model
 from .._grid import execute as execute_grid, settings_for
@@ -1667,9 +1667,16 @@ class Session:
             eff_set = parameter_set or (parent.parameter_set if parent else None)
             eff_settings = dict(parent.settings if parent else {})
             eff_settings.update(settings)
-            kind = point.type if point.type in _ACTIONS and point.type else (
-                "periodic" if point.periodic else "steady")
-            choices = list(_ACTIONS[kind])
+            kind = point.type or ("periodic" if point.periodic else "steady")
+            if point.type == "MX":
+                raise ToolError("choose a converged, labelled AUTO point before the failed corrector")
+            if point.two_parameter:
+                try:
+                    action = _curve_choice(point, action, parameter, second_parameter)
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                parameter, second_parameter = point.parameter, point.parameter2
+            choices = list(_continuation_actions(point))
             action = action or ("extend" if kind == "BP" and point.type_code % 10 == 1
                                 else choices[0])
             if action not in choices:
@@ -3044,8 +3051,9 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
             e["period_at_onset"] = _r(p.period)
         if not two:
             e.update(_state(p, variables))
-        kind = p.type if p.type in _ACTIONS else ("periodic" if p.periodic else "steady")
-        e["continue_with"] = list(_ACTIONS.get(kind, {}))
+        e["continue_with"] = list(_continuation_actions(p))
+        if p.type == "BP" and p.type_code % 10 == 1 and "switch" in e["continue_with"]:
+            e["continue_with"].remove("switch")
         e["labels"] = [p.label]
         groups.append(e)
     repeats = 0
@@ -3112,6 +3120,9 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
             end[p.parameter2] = _r(p.value2, 8)
         if (p.periodic or p.hopf_curve) and p.period > 0:
             end["period"] = _r(p.period, 8)
+        if p.two_parameter:
+            end["continue_with"] = list(_continuation_actions(p))
+            end["curve_restart"] = p.curve_restart
         endings.append(end)
     report["ends"] = endings
     regular = [p.label for p in d.labelled() if p.type == ""]
@@ -3124,6 +3135,10 @@ def _branch_report(d, variables: list[str], used: dict, start: bool) -> dict:
                       f"repeat up to {repeats} times) until nmax: set a smaller "
                       f"nmax in settings")
     last = pts[-1]
+    if last.curve_restart:
+        advice.append(f"continuation(model, from_label={last.label}, action='resume') "
+                      f"keeps the {last.curve_restart} on {last.parameter}, {last.parameter2}. "
+                      "Check the first steps. Reverse the sign of ds if the run retraces the arc.")
     if (len(variables) == 2 and last.hopf_curve and last.label and last.type != "MX"
             and len(pts) >= 7 and last.period >= 2 * pts[0].period > 0):
         advice.append(f"continuation(model, from_label={last.label}, action='double-zero') "

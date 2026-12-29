@@ -117,6 +117,7 @@ jobs:
             build/replay/study*/shot.png
             build/replay/doublezero/shot.png
             build/replay/auto_traversals/shot.png
+            build/replay/auto_resume/shot.png
             build/replay/equilibrium_check/shot.png
             build/replay/equilibrium_range/shot.png
             build/replay/builder_save/shot.png

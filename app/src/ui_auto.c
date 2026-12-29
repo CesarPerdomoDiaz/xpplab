@@ -741,6 +741,12 @@ static void selected_actions(App *a) {
   else if ((p->two_parameter == XPPE_AUTO_HOPF_CURVE || !strcmp(p->type_name, "HB")) && p->period > 0)
     igText("Linear period = %.8g", p->period);
   n = app_auto_actions(a, u->selected, labels, keys, 8);
+  if (!n && p->two_parameter)
+    TextWrapped(a->eng->api.xppe_auto_point_restart
+                ? "No supported restart at this label. Choose a regular labelled point or an endpoint."
+                : "Curve restart requires engine API 35 or later.");
+  if (!strcmp(row->restart, "cycle-fold-curve") && p->period > 0)
+    igText("Fold period = %.8g", p->period);
   for (i = 0; i < n; i++) {
     igPushID_Int(i);
     if (ButtonW(labels[i], -1)) {
@@ -749,7 +755,10 @@ static void selected_actions(App *a) {
       app_auto_continue(a, sel, keys[i]);
       return; /* Continuation rebuilds the point and diagnostic arrays. */
     }
-    DocHover("auto from");
+    if (p->two_parameter && igIsItemHovered(0))
+      igSetTooltip("Keep the recorded axes. Reverse DS if AUTO retraces the curve.");
+    else
+      DocHover("auto from");
     igPopID();
   }
   if (!p->periodic && p->label && a->nvars == 2 &&

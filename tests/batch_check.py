@@ -203,6 +203,25 @@ with tempfile.TemporaryDirectory() as t:
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
+    continued = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
+                 "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=36 parmin=-1.05 parmax=1",
+                 "auto from 2 two bias", "export original.csv auto-evidence", "auto save rates.auto",
+                 "auto reset", "auto load rates.auto", "auto set nmax=12",
+                 "auto from 4 two drive", "auto from 4 periodic", "auto from 4",
+                 "auto view", "export resumed.csv auto-evidence"]
+    again = run([rates, "--keep-going", *[x for c in continued for x in ("-c", c)],
+                 "--script", "restart.py"], tmp)
+    script = (tmp / "restart.py").read_text(encoding="utf-8")
+    before = (tmp / "original.csv").read_bytes().splitlines()
+    after = (tmp / "resumed.csv").read_bytes().splitlines()
+    check(again.returncode != 0 and "recorded axes" in again.stdout
+          and "use auto from 4 resume" in again.stdout
+          and 'm.auto.continue_from(4, "resume", parameter="drive", second="bias")' in script
+          and script.count("m.auto.continue_from(4,") == 1,
+          "reject an axis change and a periodic start, then resume on the stored pair")
+    check(len(before) == 81 and len(after) == 93 and before == after[:len(before)]
+          and "rows 81-92, branch 2, drive and bias" in again.stdout,
+          "a saved Hopf curve resumes without changing the existing diagram")
     # Changing the next continuation's parameter must not relabel old data.
     (tmp / "axes.ode").write_text("par a=0,b=1\nx'=a+b-x\ninit x=1\ndone\n", encoding="ascii")
     axes = ["auto set nmax=6 parmin=-5 parmax=5", "auto steady a", "auto steady b",

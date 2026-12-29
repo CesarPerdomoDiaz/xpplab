@@ -104,7 +104,10 @@ MCP server" below.
    second_parameter=...` traces the fold in a parameter plane, likewise for
    HB. BP on orbits: `action="switch"`; at a BP of steady states AUTO has
    already followed the other branch in the same run (up to `mxbf`, 5 a
-   run). PD on orbits: `action="doubling"`.
+   run). PD on orbits: `action="doubling"`. If an endpoint offers
+   `curve_restart`, `action="resume"` with its `from_label` keeps the
+   recorded two-parameter problem. Check that the first steps move
+   forward. Reverse `ds` if they retrace the previous arc.
 
 8. **Check against simulation.** `sweep` over the same range with a
    `transient` and `total` long enough for 3 or more cycles after it. Its

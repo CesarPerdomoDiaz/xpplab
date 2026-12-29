@@ -132,6 +132,12 @@ CASES = [
         "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
         "set drive=-0.08", "auto steady drive", "auto set ntst=60", "auto from 2 periodic", "auto orbit 4",
         "export {out}/periodic.csv", "export {out}/curves.csv auto"]),
+    ("auto_resume", "examples/classics/wilson_cowan.ode", [
+        "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
+        "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=36 parmin=-1.05 parmax=1",
+        "auto from 2 two bias", "export {out}/before.csv auto-evidence", "auto save {out}/rates.auto",
+        "auto reset", "auto load {out}/rates.auto", "auto set nmax=12",
+        "auto from 4 resume", "export {out}/after.csv auto-evidence", "then:auto view 92 only"]),
     ("doublezero", "examples/classics/wilson_cowan.ode", [
         "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
         "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
@@ -570,6 +576,8 @@ def auto_set_counts(script):
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
     "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=30", 1), ("ntst=60", 1)],
+    "auto_resume": [('m.auto.continue_from(4, "resume", parameter="drive", second="bias")', 1),
+                    ("evidence=True", 2), ("auto_point = m.auto.diagram[91]", 1)],
     "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1),
                    ("ax.scatter([estimate.parameters", 1), ("fig[0].line([estimate.parameters", 1)],
     "auto_traversals": [("auto_point = m.auto.diagram[74]", 1), ("evidence=True", 1),
@@ -667,6 +675,17 @@ def run_case(app, engine, out, name, model, cmds, timeout):
                     or rows[0]["auto_stability"] != "unknown"
                     or float(stops[1]["X_max"]) * float(stops[2]["X_max"]) >= 0):
                 problems.append("expected the parent and both opposite pitchfork arms with separate stops")
+    if name == "auto_resume":
+        def saved_rows(file):
+            return list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
+        original = saved_rows(d / "before.csv")
+        rows = saved_rows(d / "after.csv")
+        if (len(original) != 80 or len(rows) != 92 or rows[:80] != original or
+                original[0]["two_parameter"] != "0" or rows[-1]["auto_termination"] != "step_limit" or
+                any(t["auto_traversal"] != "3" or t["parameter2"] != "bias"
+                    or t["auto_stability"] != "unknown" for t in rows[80:]) or
+                abs(float(rows[-1]["value"]) + .7407978924) >= 1e-7):
+            problems.append("expected the original 80 rows followed by 12 Wilson-Cowan Hopf points")
     if name == "wc_periodic":
         file = d / "periodic.csv"
         samples = list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []

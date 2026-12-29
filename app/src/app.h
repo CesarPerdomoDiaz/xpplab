@@ -99,6 +99,7 @@ typedef struct {
 typedef struct {
   const char *stop;
   const char *stability;
+  const char *restart; /* a two-parameter problem from API 35, or "" */
   int traversal; /* one-based in the full diagram */
 } AutoDiagnostic;
 

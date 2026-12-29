@@ -1,0 +1,166 @@
+"""Restart the same AUTO equations, including after a file round trip."""
+from math import log, pi, sqrt, tau
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import xpplab as xs
+from xpplab.mcp import Session, ToolError
+
+
+FOLD = """par a=.25,b=0
+x'=a-b*x-x*x
+init x=.5
+@ ds=-.02,dsmax=.04,parmin=-.8,parmax=.6
+done
+"""
+BAUTIN = Path(__file__).resolve().parents[2] / "examples/studies/hopf-criticality/bautin.ode"
+RATES = "classics/wilson_cowan.ode"
+CHECK = dict(epsl=1.e-9, epsu=1.e-9, epss=1.e-9, itmx=20, itnw=12, npr=7)
+RATES_CHECK = dict(CHECK, npr=500)
+CURVE = dict(ds=-.02, dsmax=.08, parmin=-1.05, parmax=1., nmax=36)
+RESTART = dict(CHECK, nmax=12, ds=.008, dsmax=.02, parmax=1.5, parmin=-.8)
+
+
+def model(kind):
+    if kind == "fold-curve":
+        return xs.Model.from_text(FOLD)
+    return xs.load(BAUTIN)
+
+
+def start(m, kind):
+    if kind == "fold-curve":
+        p = m.auto.equilibria("a", nmax=70, **CHECK).first("LP")
+        return m.auto.continue_from(p, "two-parameter", second="b", nmax=23, ds=.02)
+    if kind == "cycle-fold-curve":
+        m.set(c=1)
+    p = m.auto.equilibria("a", nmax=36, **CHECK).first("HB")
+    if kind == "hopf-curve":
+        return m.auto.continue_from(p, "two-parameter", second="c", nmax=23, ds=.02)
+    q = m.auto.continue_from(p, "periodic", nmax=85, ntst=30, ncol=4,
+                             parmin=-.5, parmax=.5, ds=.02, dsmax=.05)
+    if kind == "fixed-period":
+        return m.auto.continue_from(q.labelled()[1], "fixed-period", second="w",
+                                    nmax=16, ds=.006, dsmax=.012, parmax=1.5)
+    return m.auto.continue_from(q.first("LP"), "two-parameter", second="c", nmax=23, ds=.02)
+
+
+def check_run(auto, p, kind, action):
+    assert p.curve_restart == kind
+    assert (p.type, p.termination) in (("EP", "step_limit"), ("", None))
+    n = len(auto.diagram)
+    # A pending pair of axes may come from an unrelated traversal.
+    auto.parameters(p.parameter2, p.parameter)
+    rows = auto.continue_from(p, action, **RESTART)
+    assert rows.termination == "step_limit" and len(rows) == 12
+    assert len(auto.diagram) == n + 12 and rows[0].index == n
+    assert rows[-1].curve_restart == kind
+    assert all(t.two_parameter and (t.parameter, t.parameter2) == (p.parameter, p.parameter2)
+               and t.stability_description == "unknown" for t in rows)
+    # The first row is the restart read back in AUTO's own file precision.
+    assert abs(rows[0].value - p.value) < 1e-8
+    assert abs(rows[0].value2 - p.value2) < 1e-8
+    assert max(abs(rows[-1].value - p.value), abs(rows[-1].value2 - p.value2)) > .01
+    if kind == "fold-curve":
+        # f = f_x = 0 => x = -b/2, a = -b^2/4.
+        assert max(abs(t.u0["X"] + t.value2/2) for t in rows) < 1e-7
+        assert max(abs(t.value + t.value2**2/4) for t in rows) < 1e-8
+    else:
+        # r' = r(a+c*r^2-r^4), theta' = w.
+        assert max(abs(t.period - pi) for t in rows) < 1e-8
+        if kind == "cycle-fold-curve":
+            assert all(t.value2 > 0 for t in rows)
+            assert max(abs(t.value + t.value2**2/4) for t in rows) < 1e-8
+        elif kind == "fixed-period":
+            assert max(abs(t.value2 - 2) for t in rows) < 1e-8
+        else:
+            assert max(abs(t.value) for t in rows) < 1e-8
+    return np.array([(t.value, t.value2, t.period) for t in rows])
+
+
+@pytest.mark.parametrize("kind", ["fold-curve", "hopf-curve", "cycle-fold-curve", "fixed-period"])
+def test_endpoint_regular_label_and_saved_restart(tmp_path, kind):
+    path = tmp_path / "curves.auto"
+    with model(kind) as m:
+        curve = start(m, kind)
+        end = curve[-1]
+        m.auto.save(path)
+        first = check_run(m.auto, end, kind, "resume")
+        regular = next(t for t in curve if t.label and not t.type)
+        check_run(m.auto, regular, kind, None)
+    with model(kind) as m:
+        m.auto.load(path)
+        reopened = m.auto.diagram.label(end.label)
+        second = check_run(m.auto, reopened, kind, "extend")
+        np.testing.assert_allclose(first, second, rtol=0, atol=1e-8)
+
+
+def test_wrong_problem_or_axes_preserve_the_label_and_last_stop():
+    with model("hopf-curve") as m:
+        p = start(m, "hopf-curve")[-1]
+        before = m.auto.diagram
+        for options in (dict(parameter="w"), dict(second="w"),
+                        dict(parameter="c", second="a")):
+            with pytest.raises(ValueError, match="recorded axes"):
+                m.auto.continue_from(p, "resume", nmax=12, **options)
+        with pytest.raises(ValueError, match="use resume"):
+            m.auto.continue_from(p, "periodic")
+        with pytest.raises(ValueError, match="you can"):
+            m.auto.continue_from(before.first("HB"), "resume")
+        assert m.auto.get("nmax") == 23
+        assert m.auto.diagram[-1].index == p.index
+        # A caller bypassing the Python validation still cannot dispatch
+        # another problem through the native action.
+        m.auto._eng.call("xppe_auto_grab", p.label)
+        m.auto.parameters("c", "a")
+        with pytest.raises(xs.EngineError, match="recorded axes"):
+            m.auto._eng.call("xppe_auto_run", b"resume")
+        assert m.auto._eng.call("xppe_auto_termination") == b"step_limit"
+        assert m.auto.diagram[-1].index == p.index
+        check_run(m.auto, p, "hopf-curve", "two-parameter")
+
+
+def rate_errors(row):
+    # Equilibrium sigmoid inverses at trace zero on the lower u sheet.
+    v = row.u0["V"]
+    b = v*(1-v)
+    a = 1/6 + b/9
+    u = .5 - sqrt(.25-a)
+    return (u-row.u0["U"], log(3*u/(1-u))-12*(u-.25)+8*(v-.25)-row.value,
+            log(3*v/(1-v))-8*(u-.25)+4*(v-.25)/3-row.value2,
+            48*a*b-1-(tau/row.period)**2)
+
+
+def test_mcp_keeps_both_axes_and_replays_the_same_problem(tmp_path):
+    session = Session(tmp_path)
+    try:
+        one = session.continuation(RATES, parameter="drive", values={"drive": -.08},
+                                   settings=RATES_CHECK)
+        hb = next(t["label"] for t in one["special_points"] if t["type"] == "HB")
+        two = session.continuation(RATES, from_label=hb, second_parameter="bias",
+                                   action="two-parameter", settings=CURVE)
+        end = two["ends"][-1]
+        assert end["curve_restart"] == "hopf-curve"
+        assert end["continue_with"] == ["resume"]
+        assert any("resume" in hint for hint in two["next"])
+        for bad in (dict(parameter="bias"), dict(second_parameter="drive"), dict(action="periodic")):
+            with pytest.raises(ToolError, match="resume"):
+                session.continuation(RATES, from_label=end["label"], **bad)
+        three = session.continuation(RATES, from_label=end["label"], settings={"nmax": 12})
+        assert three["termination"] == "step_limit"
+        assert three["ends"][-1]["bias"] < end["bias"]
+        assert three["ends"][-1]["period"] > end["period"]
+        assert "'resume'" in three["python"]
+        scope = {}
+        exec(three["python"], scope)
+        try:
+            rows = scope["d3"]
+            assert len(rows) == 12 and all(t.hopf_curve for t in rows)
+            assert max(abs(x) for t in rows for x in rate_errors(t)) < 1e-8
+            assert rows[-1].value == pytest.approx(three["ends"][-1]["drive"], abs=1e-8)
+            assert rows[-1].value2 == pytest.approx(three["ends"][-1]["bias"], abs=1e-8)
+        finally:
+            scope["m"].close()
+    finally:
+        session.close()

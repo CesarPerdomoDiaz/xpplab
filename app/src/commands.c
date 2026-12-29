@@ -915,6 +915,16 @@ static void cmd_whos(App *a) {
 
 static const char *action_key(App *a, int point, const char *word) {
   const xppe_auto_point_info *p = &a->au.info[point];
+  if (p->two_parameter) {
+    const char *family = a->au.diagnostics[point].restart;
+    bool fixed = !strcmp(family, "fixed-period");
+    if (family[0] &&
+        (!strcmp(word, "resume") || !strcmp(word, "extend") ||
+         (fixed && !strcmp(word, "fixed")) ||
+         (!fixed && (!strcmp(word, "two") || !strcmp(word, "two-parameter")))))
+      return "resume";
+    return NULL;
+  }
   /* From a fold XPPAUT's AUTO always follows the fold in two parameters
      (auto_run() in auto_nox.c), whatever else is asked. */
   if (strcmp(p->type_name, "LP") == 0)
@@ -1013,6 +1023,16 @@ static void cmd_auto(App *a, char *rest) {
       return;
     }
     key = action_key(a, point, act ? act : "extend");
+    if (!key && a->au.info[point].two_parameter) {
+      if (!a->eng->api.xppe_auto_point_restart)
+        app_log(a, "error: resuming a two-parameter curve requires engine API 35 or later.");
+      else if (a->au.diagnostics[point].restart[0])
+        app_log(a, "error: use auto from %d resume for this two-parameter curve.",
+                a->au.info[point].label);
+      else
+        app_log(a, "error: choose a labelled regular point or endpoint on a supported curve.");
+      return;
+    }
     if (!key && strcmp(a->au.info[point].type_name, "LP") == 0) {
       app_log(a, "error: from a fold (LP) AUTO can only follow the fold in two "
                  "parameters: write auto from %d two", a->au.info[point].label);
@@ -1030,9 +1050,14 @@ static void cmd_auto(App *a, char *rest) {
       return;
     }
     int old_main = a->au.main_par, old_second = a->au.second_par;
-    if (!second && p->two_parameter) {
+    if (p->two_parameter) {
       const char *par2 = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
-      if (par2) next_second = app_find_par(a, par2);
+      int recorded = par2 ? app_find_par(a, par2) : -1;
+      if (recorded < 0 || (second && next_second != recorded)) {
+        app_log(a, "error: resume requires the recorded axes in their original order.");
+        return;
+      }
+      next_second = recorded;
     }
     if (!second && next_second == main && old_main != main) next_second = old_main;
     if (two && (next_second < 0 || next_second == main)) {

@@ -82,6 +82,28 @@ _ACTIONS = {
 }
 
 
+def _continuation_actions(point):
+    if point.type == "MX":
+        return {}
+    if point.two_parameter:
+        return {"resume": "resume"} if point.curve_restart else {}
+    return _ACTIONS.get(point.type, _ACTIONS["periodic" if point.periodic else "steady"])
+
+
+def _curve_choice(point, action, parameter, second):
+    if not point.curve_restart:
+        raise ValueError(
+            "choose a labelled regular point or endpoint on a supported two-parameter curve")
+    equivalent = "fixed-period" if point.curve_restart == "fixed-period" else "two-parameter"
+    if action not in (None, "resume", "extend", equivalent):
+        raise ValueError(f"use resume for the {point.curve_restart} at label {point.label}")
+    for requested, recorded in ((parameter, point.parameter), (second, point.parameter2)):
+        if requested is not None and requested.casefold() != recorded.casefold():
+            raise ValueError(f"resume requires the recorded axes {point.parameter}, "
+                             f"{point.parameter2} in their original order")
+    return "resume"
+
+
 @dataclass
 class Point:
     """One computed point of a bifurcation diagram: a steady state or a
@@ -106,6 +128,9 @@ class Point:
         periodic (bool): a periodic orbit rather than a steady state.
         two_parameter (bool): a point of a two-parameter curve.
         hopf_curve (bool): specifically the two-parameter Hopf curve.
+        curve_restart (str or None): the supported two-parameter problem
+            for this label, or None. Engine API 35 can resume a Hopf curve,
+            a fold of equilibria or cycles, or a fixed-period curve.
         parameter (str): the continuation parameter.
         value (float): its value.
         parameter2 (str | None): the second parameter, on a two-parameter
@@ -168,6 +193,7 @@ class Point:
     termination: str | None = None
     _native_stability: str | None = field(default=None, repr=False)
     hopf_curve: bool = False
+    curve_restart: str | None = None
 
     @property
     def eigenvalues(self) -> np.ndarray | None:
@@ -1037,7 +1063,8 @@ class Auto:
             if rows:
                 current = rows[0]
                 fields = ("label", "index", "type", "type_code", "branch", "point",
-                          "periodic", "two_parameter", "hopf_curve", "u0", "parameters",
+                          "periodic", "two_parameter", "hopf_curve", "curve_restart",
+                          "u0", "parameters",
                           "parameter", "parameter2", "value", "value2", "period", "norm")
                 if all(getattr(point, k) == getattr(current, k) for k in fields):
                     return current
@@ -1440,6 +1467,14 @@ class Auto:
         | torus (TR) | ``"two-parameter"``, ``"fixed-period"``, ``"extend"`` |
         | other orbit | ``"extend"``, ``"fixed-period"`` |
         | other steady state | ``"extend"`` |
+        | supported two-parameter label | ``"resume"`` |
+
+        For a labelled regular point or endpoint with a
+        ``curve_restart``, the default and ``"extend"`` both resume the
+        recorded two-parameter problem. Keep both axes in the original
+        order. Inspect the first new steps, as the sign of ``ds`` can
+        send AUTO back along the arc. Reloading a saved diagram also
+        requires the matching model and intact AUTO restart data.
 
         At a branch point of steady states AUTO has already followed the
         other branch, in the run that found it; ``"switch"`` there raises.
@@ -1487,7 +1522,14 @@ class Auto:
         p = self._current(point, "continuation")
         kind = p.type if p.type in _ACTIONS and p.type != "" else (
             "periodic" if p.periodic else "steady")
-        choices = _ACTIONS[kind]
+        if p.type == "MX":
+            raise ValueError("choose a converged, labelled AUTO point before the failed corrector")
+        if p.two_parameter:
+            if self._eng.api_version < 35:
+                raise ValueError("resuming a two-parameter curve requires engine API 35 or later")
+            action = _curve_choice(p, action, parameter, second)
+            parameter, second = p.parameter, p.parameter2
+        choices = _continuation_actions(p)
         if action is None:
             # at a branch point of steady states, extend: see "switch" below
             action = ("extend" if kind == "BP" and p.type_code % 10 == 1
@@ -1506,8 +1548,6 @@ class Auto:
                 "the other branch is missing, the run met more branch points "
                 "than AUTO follows (MXBF, 5 a run): m.auto.set(mxbf=10) "
                 "follows more.")
-        if p.type == "MX":
-            raise ValueError("choose a converged, labelled AUTO point before the failed corrector")
         if action == "fixed-period" and second is None:
             second = p.parameter2
         if action in ("two-parameter", "fixed-period") and not second:
@@ -1565,10 +1605,12 @@ class Auto:
                 ev = (np.array(data(i, E.AUTO_EIG_RE, nvar))
                       + 1j * np.array(data(i, E.AUTO_EIG_IM, nvar)))
                 p2 = slots[info.par2_slot] if 0 <= info.par2_slot < npar else None
-                reason = status = None
+                reason = status = restart = None
                 if eng.api_version >= 32:
                     reason = eng.call("xppe_auto_point_termination", i).decode("ascii") or None
                     status = eng.call("xppe_auto_point_stability", i).decode("ascii")
+                if eng.api_version >= 35 and info.label and info.two_parameter:
+                    restart = eng.call("xppe_auto_point_restart", i).decode("ascii") or None
                 pts.append(Point(
                     index=i, branch=info.branch, point=info.point,
                     type_code=info.type, type=info.type_name.decode(),
@@ -1583,5 +1625,6 @@ class Auto:
                     umax=Values(zip(var, data(i, E.AUTO_UMAX, nvar))),
                     umin=Values(zip(var, data(i, E.AUTO_UMIN, nvar))),
                     umean=Values(zip(var, data(i, E.AUTO_UMEAN, nvar))),
-                    multipliers=ev, termination=reason, _native_stability=status))
+                    multipliers=ev, termination=reason, _native_stability=status,
+                    curve_restart=restart))
         return Diagram(pts, self._model.variables)

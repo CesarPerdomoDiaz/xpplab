@@ -540,7 +540,9 @@ def create_server(session: Optional[Session] = None):
                 "the other branch), 'extend', 'new', "
                 "'two-parameter'. From PD: 'doubling', 'two-parameter', "
                 "'fixed-period', 'extend'. From TR: 'two-parameter', "
-                "'fixed-period', 'extend'. From a regular point: 'extend'. For a labelled "
+                "'fixed-period', 'extend'. For a two-parameter regular label or endpoint "
+                "with curve_restart, 'resume' keeps both axes. From a one-parameter "
+                "regular point use 'extend'. For a labelled "
                 "point on a planar Hopf curve with falling frequency use 'double-zero', "
                 "with from_label alone, to inspect a local BT candidate."))] = None,
             second_parameter: Annotated[Optional[str], Field(description=(

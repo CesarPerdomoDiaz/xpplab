@@ -2935,6 +2935,9 @@ void app_auto_refresh(App *a) {
     AutoDiagnostic *row = &a->au.diagnostics[i];
     x->xppe_auto_point(i, &a->au.info[i]);
     row->stop = x->xppe_auto_point_termination ? x->xppe_auto_point_termination(i) : "";
+    const xppe_auto_point_info *point = &a->au.info[i];
+    row->restart = x->xppe_auto_point_restart && point->label && point->two_parameter
+                     ? x->xppe_auto_point_restart(i) : "";
     if (x->xppe_auto_point_stability) {
       row->stability = x->xppe_auto_point_stability(i);
     } else {
@@ -2964,7 +2967,7 @@ bool app_auto_push_settings(App *a) {
   const char *second =
       a->au.second_par >= 0 ? a->pars[a->au.second_par] : NULL;
   if (a->au.main_par < 0) {
-    app_log(a, "AUTO: choose a parameter to vary first.");
+    app_log(a, "error: AUTO needs a parameter to vary.");
     return false;
   }
   /* Check the whole form before changing even the parameter slots. */
@@ -2977,7 +2980,7 @@ bool app_auto_push_settings(App *a) {
     }
   }
   if (x->xppe_auto_parameters(a->pars[a->au.main_par], second) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     return false;
   }
   for (int i = 0; i < N_AUTO_FIELDS; i++) {
@@ -3033,7 +3036,8 @@ static void echo_auto_setup(App *a) {
 static const char *auto_action(const char *type, const char *key) {
   static const struct { const char *key, *name; } names[] = {
       {"p", "periodic"}, {"t", "two-parameter"}, {"s", "switch"},
-      {"d", "doubling"}, {"f", "fixed-period"},  {"e", "extend"}, {"n", "new"}};
+      {"d", "doubling"}, {"f", "fixed-period"},  {"e", "extend"}, {"n", "new"},
+      {"resume", "resume"}};
   size_t i;
   /* From a fold, AUTO follows it in two parameters whatever the key. */
   if (strcmp(type, "LP") == 0) return "two-parameter";
@@ -3124,7 +3128,7 @@ static bool auto_equilibria(App *a) {
   before = x->xppe_auto_count();
   app_log(a, "AUTO: steady states as %s varies ...", a->pars[a->au.main_par]);
   if ((rc = x->xppe_auto_run("s")) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL)
       recover_engine(a, "AUTO");
     else
@@ -3162,7 +3166,19 @@ int app_auto_actions(App *a, int point, const char **labels, const char **keys,
   if (point < 0 || point >= a->au.count) return 0;
   p = &a->au.info[point];
   t = p->type_name;
-  if (strcmp(t, "HB") == 0) {
+  if (!p->label || !strcmp(t, "MX")) return 0;
+  if (p->two_parameter) {
+    const char *family = a->au.diagnostics[point].restart;
+    if (!strcmp(family, "hopf-curve")) {
+      ADD("Resume the Hopf curve", "resume");
+    } else if (!strcmp(family, "fold-curve")) {
+      ADD("Resume the fold of equilibria", "resume");
+    } else if (!strcmp(family, "cycle-fold-curve")) {
+      ADD("Resume the fold of cycles", "resume");
+    } else if (!strcmp(family, "fixed-period")) {
+      ADD("Resume at fixed period", "resume");
+    }
+  } else if (strcmp(t, "HB") == 0) {
     ADD("Periodic orbits from this Hopf point", "p");
     ADD("Two-parameter curve of Hopf points", "t");
     ADD("Extend the steady-state branch", "e");
@@ -3218,7 +3234,7 @@ bool app_auto_continue(App *a, int point, const char *key) {
   const char *labels[8], *keys[8];
   int nkeys = app_auto_actions(a, point, labels, keys, 8);
   /* Give steady BP switches their specific explanation in auto_continue. */
-  bool allowed = !strcmp(type, "BP") && !strcmp(key, "s");
+  bool allowed = !a->au.info[point].two_parameter && !strcmp(type, "BP") && !strcmp(key, "s");
   for (int i = 0; i < nkeys; ++i)
     if (!strcmp(keys[i], key)) allowed = true;
   if (!allowed) {
@@ -3227,13 +3243,31 @@ bool app_auto_continue(App *a, int point, const char *key) {
     return false;
   }
   const char *recorded = a->eng->api.xppe_auto_parameter_name(a->au.info[point].par1_slot);
+  bool resume = !strcmp(key, "resume");
+  int old_main = a->au.main_par, old_second = a->au.second_par;
+  if (resume) {
+    const char *other = a->eng->api.xppe_auto_parameter_name(a->au.info[point].par2_slot);
+    int first = recorded ? app_find_par(a, recorded) : -1;
+    int second = other ? app_find_par(a, other) : -1;
+    if (first < 0 || second < 0 || first == second) {
+      app_log(a, "error: the stored curve has no distinct continuation axes.");
+      return false;
+    }
+    a->au.main_par = first;
+    a->au.second_par = second;
+  }
   bool changed_axis = recorded && a->au.main_par >= 0 &&
                       SDL_strcasecmp(recorded, a->pars[a->au.main_par]) != 0;
   outer = echo_begin(a);
   if (outer && label) echo_auto_setup(a);
   ok = auto_continue(a, point, key);
+  if (resume && !ok && a->model_ok) {
+    a->au.main_par = old_main;
+    a->au.second_par = old_second;
+  }
   if (outer && ok) {
-    if ((!strcmp(action, "two-parameter") || !strcmp(action, "fixed-period")) && a->au.second_par >= 0)
+    if ((resume || !strcmp(action, "two-parameter") || !strcmp(action, "fixed-period")) &&
+        a->au.second_par >= 0)
       echo_line(a, "m.auto.continue_from(%d, \"%s\", parameter=%s, second=%s)",
                 label, action, echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]),
                 echo_str(a->pars[a->au.second_par], name[1], sizeof name[1]));
@@ -3270,14 +3304,14 @@ static bool auto_continue(App *a, int point, const char *key) {
   if (!app_auto_push_settings(a)) return false;
   x = &a->eng->api;
   if (x->xppe_auto_grab(p->label) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     return false;
   }
   before = x->xppe_auto_count();
   app_log(a, "AUTO: continuing from %s #%d ...",
           p->type_name[0] ? p->type_name : "point", p->label);
   if ((rc = x->xppe_auto_run(key)) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL)
       recover_engine(a, "AUTO");
     else

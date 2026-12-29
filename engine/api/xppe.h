@@ -827,7 +827,8 @@ XPPE_API int xppe_auto_save(const char *path);
 XPPE_API int xppe_auto_load(const char *path);
 /* Import orbit: the periodic orbit at a labelled point, one period from
    AUTO's restart data, becomes the current run (read it with
-   xppe_column()). Since API version 4. */
+   xppe_column()). Since API version 4. An incomplete orbit or one
+   requiring more than MAXSTOR rows leaves the previous run in place. */
 XPPE_API int xppe_auto_orbit(int label);
 /* Integrate one uniformly sampled period from a stable labelled AUTO
    orbit. Success keeps the branch parameters, DT and NOUT active for

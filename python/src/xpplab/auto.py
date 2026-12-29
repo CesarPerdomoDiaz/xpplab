@@ -1197,7 +1197,9 @@ class Auto:
             The orbit, as a [`Trajectory`][xpplab.Trajectory].
 
         Raises:
-            EngineError: no orbit has that label.
+            EngineError: no complete orbit has that label or the orbit
+                exceeds ``MAXSTOR``. Set the reported capacity with
+                ``m.set(maxstor=...)`` and try again.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode")).apply_set("hopf")

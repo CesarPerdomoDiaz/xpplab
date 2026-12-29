@@ -156,7 +156,8 @@ void auto_period_double(void);
 void auto_err(char *s);
 void auto_run(void);
 void load_auto_orbit(void);
-void load_auto_orbitx(int ibr,int flag, int lab, double per);
+/* XPP Lab fix: 1 on success, 0 on failure or -rows if MAXSTOR is too small. */
+int load_auto_orbitx(int ibr,int flag, int lab, double per);
 void save_auto(void);
 void save_auto_numerics(FILE *fp);
 void load_auto_numerics(FILE *fp);
@@ -167,7 +168,8 @@ void make_q_file(FILE *fp);
 int noinfo(char *s);
 void load_auto(void);
 int move_to_label(int mylab, int *nrow, int *ndim, FILE *fp);
-void get_a_row(double *u, double *t, int n, FILE *fp);
+/* XPP Lab fix: return whether a complete row was read. */
+int get_a_row(double *u, double *t, int n, FILE *fp);
 void auto_file(void);
 int check_plot_type(int flag2,int icp1, int icp2);
 

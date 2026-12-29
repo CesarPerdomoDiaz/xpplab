@@ -1,4 +1,5 @@
 """Restart the same AUTO equations, including after a file round trip."""
+import os
 from math import log, pi, sqrt, tau
 from pathlib import Path
 
@@ -126,6 +127,54 @@ def test_mesh_record_layout_is_checked_even_in_legacy_files(tmp_path):
                 m.auto.load(bad)
             assert m.auto.diagram[-1].label == curve[-1].label
         check_run(m.auto, curve[-1], "fixed-period", "resume")
+
+
+def test_import_must_fit_and_must_read_the_requested_label(tmp_path):
+    source = BAUTIN.read_text().replace("@ ds=", "@ maxstor=120,ds=")
+    with xs.Model.from_text(source) as m:
+        end = start(m, "fixed-period")[-1]
+        earlier = m.run(x=.2, y=.1, dt=.01, total=.1)
+
+        def unchanged():
+            current = m.last_run()
+            for field in ("T", "X", "Y"):
+                np.testing.assert_array_equal(current[field], earlier[field])
+
+        assert m.get("MAXSTOR") == 120
+        with pytest.raises(xs.EngineError, match="MAXSTOR.*121"):
+            m.auto.orbit(end)
+        unchanged()
+        m.set(maxstor=121)
+        eng = m.auto._eng
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        eng.call("xppe_auto_set_workdir", os.fsencode(empty))
+        with pytest.raises(xs.EngineError, match="no complete orbit"):
+            m.auto.orbit(end)
+        unchanged()
+        eng.call("xppe_auto_set_workdir", os.fsencode(eng.workdir))
+        restart, = Path(eng.workdir).glob("*.s")
+        stream = restart.read_bytes()
+        try:
+            # Cut within this orbit or omit its whole record, after
+            # leaving at least one other complete orbit in the file.
+            rows = stream.splitlines(keepends=True)
+            index = 0
+            while int(rows[index].split()[3]) != end.label:
+                index += 1 + int(rows[index].split()[8])
+            assert index > 0
+            for cut in (index, index + 8):
+                restart.write_bytes(b"".join(rows[:cut]))
+                with pytest.raises(xs.EngineError, match="no complete orbit"):
+                    m.auto.orbit(end)
+                unchanged()
+        finally:
+            restart.write_bytes(stream)
+        orbit = m.auto.orbit(end)
+        assert len(orbit) == 121
+        assert orbit.t[-1] == pytest.approx(pi, rel=1e-6)
+        np.testing.assert_array_equal(m.last_run()["X"], orbit["X"])
+        assert orbit.diagnostics is None
 
 
 def test_wrong_problem_or_axes_preserve_the_label_and_last_stop():

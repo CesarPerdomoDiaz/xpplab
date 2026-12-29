@@ -5,6 +5,7 @@
 #include "auto_nox.h"
 #include "auto_x11.h"
 #include <libgen.h>
+#include <float.h> /* XPP Lab fix: orbit storage range */
 /* #include "f2c.h" */
 #include "auto_f2c.h"
 #include "auto_c.h"
@@ -2699,39 +2700,45 @@ void load_auto_orbit()
 {
   load_auto_orbitx(grabpt.ibr,grabpt.flag,grabpt.lab,grabpt.per);
 }
-  void load_auto_orbitx(int ibr,int flag, int lab, double per)
+/* XPP Lab fix: reject missing, incomplete and oversized orbits before
+   replacing any of the current run. An augmented solution may store more
+   components than the model. Only its physical states enter storage. */
+int load_auto_orbitx(int ibr,int flag, int lab, double per)
 {
   FILE *fp;
   double *x;
   int i,j,nstor;
-  double u[NAUTO],t;
+  double u[N3AUTO],t;
   double period;
   char string[256];
-  int nrow,ndim,label,flg;
-  /* printf("Loading orbit ibr=%d ips=%d flag=%d\n",grabpt.ibr,Auto.ips, grabpt.flag);  */
-   
-  if((ibr>0&&(Auto.ips!=4)&&(Auto.ips!=3)&&(Auto.ips!=9))||flag==0)return; 
-   /* either nothing grabbed or just a fixed point and that is already loaded */
+  int nrow,ndim;
+  fpos_t first;
+  if((ibr>0&&(Auto.ips!=4)&&(Auto.ips!=3)&&(Auto.ips!=9))||flag==0)return 0;
   sprintf(string,"%s.s",this_auto_file);
   fp=fopen(string,"r");
   if(fp==NULL){
     auto_err("No such file");
-    return;
+    return 0;
   }
-  label=lab;
   period=per;
-  flg=move_to_label(label,&nrow,&ndim,fp);
-  nstor=ndim;
-  if(ndim>NODE)nstor=NODE;
-  if(flg==0){
-    printf("Could not find label %d in file %s \n",label,string);
-    auto_err("Cant find labeled pt");
+  if(!move_to_label(lab,&nrow,&ndim,fp) || ndim<NODE || ndim>N3AUTO ||
+     nrow<=0 || fgetpos(fp,&first)!=0)goto incomplete;
+  if(nrow>MAXSTOR){
     fclose(fp);
-    return;
+    auto_err("Increase MAXSTOR to fit the complete AUTO orbit");
+    return -nrow;
   }
+  nstor=NODE;
+  for(i=0;i<nrow;i++){
+    if(!get_a_row(u,&t,ndim,fp))goto incomplete;
+    double time=Auto.ips==4?t:t*period;
+    if(!isfinite(time) || fabs(time)>FLT_MAX)goto incomplete;
+    for(j=0;j<nstor;j++)if(fabs(u[j])>FLT_MAX)goto incomplete;
+  }
+  if(fsetpos(fp,&first)!=0)goto incomplete;
   x=&MyData[0];
   for(i=0;i<nrow;i++){
-    get_a_row(u,&t,ndim,fp);
+    if(!get_a_row(u,&t,ndim,fp))goto incomplete;
     if(Auto.ips!=4) 
       storage[0][i]=t*period;
     else
@@ -2752,10 +2759,13 @@ void load_auto_orbit()
   if(load_all_labeled_orbits==2)clr_all_scrns();
   drw_all_scrns();
   fclose(fp);
+  return 1;
+incomplete:
+  fclose(fp);
+  auto_err("No complete AUTO orbit for that label");
+  return 0;
 }
 
-
-     
 
 void save_auto()
 {
@@ -2939,33 +2949,34 @@ int move_to_label(mylab,nrow,ndim,fp)
   int ibr,ntot,itp,lab,nfpar,isw,ntpl,nar,nskip;
   int i;
   char line[MAXLINELENGTH];
-  while(1){
-    fgets(line,MAXLINELENGTH,fp);
-    sscanf(line,"%d%d %d %d %d %d %d %d %d",
-	   &ibr,&ntot,&itp,&lab,&nfpar,&isw,&ntpl,&nar,&nskip);
+  /* XPP Lab fix: a missing label cannot reuse the previous header. */
+  while(fgets(line,MAXLINELENGTH,fp)){
+    if(sscanf(line,"%d%d %d %d %d %d %d %d %d",
+              &ibr,&ntot,&itp,&lab,&nfpar,&isw,&ntpl,&nar,&nskip)!=9 ||
+       nskip<=0 || nar<=1)return 0;
     if(mylab==lab){
       *nrow=ntpl;
       *ndim=nar-1;
       return(1);
     }
     for(i=0;i<nskip;i++)
-      fgets(line,MAXLINELENGTH,fp);
-    if(feof(fp))break;
+      if(!fgets(line,MAXLINELENGTH,fp))return 0;
   }
   return(0);
 }
 
-void get_a_row(u,t,n,fp)
+/* XPP Lab fix: callers must be able to distinguish a short row. */
+int get_a_row(u,t,n,fp)
   double *u,*t;
  int n;
  FILE *fp;
  {
    int i;
-   fscanf(fp,"%lg ",t);
+   if(fscanf(fp,"%lg ",t)!=1 || !isfinite(*t))return 0;
    for(i=0;i<n;i++)
-     fscanf(fp,"%lg ",&u[i]);
+     if(fscanf(fp,"%lg ",&u[i])!=1 || !isfinite(u[i]))return 0;
+   return 1;
  }
-
 
 
 void auto_file()

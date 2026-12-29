@@ -1000,7 +1000,7 @@ int xppe_auto_load(const char *path) {
 /* load_auto_orbitx() (Import orbit): the periodic orbit at a labelled point,
    one period from AUTO's restart data, becomes the current run. */
 int xppe_auto_orbit(int label) {
-  int rc;
+  int rc, imported;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if ((rc = auto_paths()) != XPPE_OK) return rc;
   if ((rc = restart_present()) != XPPE_OK) return rc;
@@ -1018,12 +1018,18 @@ int xppe_auto_orbit(int label) {
   xppe_begin_call();
   push_workdir();
   XPPE_GUARD_BEGIN(pop_workdir());
-  load_auto_orbitx(d->ibr, 1, d->lab, d->per);
+  imported = load_auto_orbitx(d->ibr, 1, d->lab, d->per);
   XPPE_GUARD_END;
   pop_workdir();
   xppe_end_call();
-  if (xppe_rows() <= 0) {
-    xppe_set_error("AUTO's restart data has no orbit with that label", NULL);
+  if (imported < 0) {
+    char error[128];
+    snprintf(error, sizeof error, "the AUTO orbit needs MAXSTOR of at least %d rows", -imported);
+    xppe_set_error("%s", error);
+    return XPPE_ERR_RANGE;
+  }
+  if (!imported || xppe_rows() <= 0) {
+    xppe_set_error("AUTO's restart data has no complete orbit with that label", NULL);
     return XPPE_ERR_STATE;
   }
   return XPPE_OK;

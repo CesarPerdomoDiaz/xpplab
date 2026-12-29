@@ -147,3 +147,27 @@ def test_mcp_keeps_both_directions_and_unknown_spectra(tmp_path):
             ns["m"].close()
     finally:
         session.close()
+
+
+def test_reloading_after_two_parameter_run_keeps_the_first_row_on_its_plane(tmp_path):
+    source = "par a=.25,b=0\nx'=a-b*x-x*x\ninit x=.5\ndone\n"
+    path, copy = tmp_path / "mix.auto", tmp_path / "again.auto"
+    with xs.Model.from_text(source) as model:
+        au = model.auto
+        eq = au.equilibria("a", nmax=70, ds=-.02, dsmax=.04, parmin=-.8, parmax=.6)
+        au.continue_from(eq.first("LP"), "two-parameter", second="b", nmax=23, ds=.02)
+        before = au.diagram
+        assert not before[0].two_parameter and before[-1].two_parameter
+        au.save(path)
+        # Reopen in this engine. A fresh process hides the stale curve flag.
+        after = au.load(path)
+        assert not after[0].two_parameter
+        assert [(p.type_code, p.two_parameter, p.termination) for p in after] == [
+            (p.type_code, p.two_parameter, p.termination) for p in before]
+        assert list(map(len, after.traversals())) == list(map(len, before.traversals()))
+        au.save(copy)
+        # Each version of the mixed diagram has the same AUTO row headers.
+        def headers(file):
+            lines = file.read_text().splitlines()
+            return [lines[16+3*j].split() for j in range(len(before))]
+        assert headers(path) == headers(copy)

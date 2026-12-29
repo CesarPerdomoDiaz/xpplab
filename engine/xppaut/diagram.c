@@ -625,6 +625,7 @@ int load_diagram(fp,node)
   int i,flag=0;
   int n;
   int calc,ibr,ntot,itp,lab,index,nfpar,icp1,icp2,icp3,icp4,flag2;
+  DIAGRAM *loaded;
   fscanf(fp,"%d",&n);
   if(n==0){
 /*    start_diagram(NODE); */
@@ -646,12 +647,20 @@ int load_diagram(fp,node)
     if(flag==0){
       edit_start(ibr,ntot,itp,lab,nfpar,norm,uhi,ulo,u0,ubar,par,per,node,
 		 icp1,icp2,icp3,icp4,evr,evi);
+      loaded=bifd;
       flag=1;
       DiagFlag=1;
     }
-    else
+    else {
       add_diagram(ibr,ntot,itp,lab,nfpar,norm,uhi,ulo,u0,ubar,par,per,node,
 		  icp1,icp2,icp3,icp4,flag2,evr,evi);
+      loaded=loaded->next;
+    }
+    /* XPP Lab fix: edit_start uses the most recent run's AutoTwoParam
+       for row zero and edit_diagram copies its TypeOfCalc to every row.
+       Restore both fields from the individual saved records. */
+    loaded->flag2=flag2;
+    loaded->calc=calc;
     if(index>=n)break;
   }
     return(1);

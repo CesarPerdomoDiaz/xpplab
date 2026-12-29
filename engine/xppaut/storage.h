@@ -6,5 +6,7 @@ void alloc_meth(void);
 void init_stor(int nrow, int ncol);
 void free_storage(int ncol);
 int reallocstor(int ncol,int nrow);
+/* XPP Lab fix: new columns must accommodate the existing allocation. */
+int xpplab_storage_capacity(void);
 
 #endif

@@ -44,6 +44,14 @@ options must be numbers, such as `0.1`, `-2` or `1e-3`, not formulas: a
 value that is not a number is refused and the old one kept. `meth` takes a
 method's name: `rungekutta`, `stiff`, `cvode`, `5dp` and so on.
 
+Use a positive whole number for `maxstor`. It sets the initial capacity
+in rows. Ordinary integration grows the buffer as needed, even if the
+first point fills the only slot. Lowering the limit leaves the last run
+intact. [Importing a saved orbit](auto-orbit.md) checks that the whole
+orbit fits before replacing any samples. A model variable or parameter
+named `maxstor` takes precedence in `set`. In that case put the storage
+option on an `@` line in the model.
+
 A changed value is used by the next computation; with **Live** on in the
 app, the model also runs again at once.
 

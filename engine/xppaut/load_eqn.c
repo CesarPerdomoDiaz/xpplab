@@ -26,6 +26,8 @@
 #include "userbut.h"
 #include "volterra2.h"
 #include "storage.h"
+#include <limits.h> /* XPP Lab fix: validate MAXSTOR before converting. */
+#include <math.h>
 #include "tabular.h"
 
 #include <stdlib.h> 
@@ -184,8 +186,8 @@ extern int (*solver)();
  double POIPLN;
 
  extern int RandSeed;
- /* XPP Lab fix: return invalid forced SEED options to the embedding API. */
- const char *xpplab_seed_error;
+ /* XPP Lab fix: return invalid SEED and MAXSTOR options to the embedding API. */
+ const char *xpplab_option_error;
  int MaxEulIter;
 double EulTol;
 extern int cv_bandflag,cv_bandupper,cv_bandlower;
@@ -1337,8 +1339,8 @@ if(msc("UMC",s1)){
        char *end;
        long seed = strtol(s2, &end, 10);
        if(end == s2 || end[strspn(end, " \t\r\n")] || seed < 0 || seed >= 2147483647L){
-         xpplab_seed_error = "SEED must be an integer from 0 through 2147483646";
-         plintf("Error: %s\n", xpplab_seed_error);
+         xpplab_option_error = "SEED must be an integer from 0 through 2147483646";
+         plintf("Error: %s\n", xpplab_option_error);
          if(!force || !xpps_embedded) exit(-1);
          return;
        }
@@ -1544,8 +1546,22 @@ if(msc(yyl,s1)){
    if(msc("MAXSTOR",s1)){ 
      if ((notAlreadySet.MAXSTOR||force) || ((mask!=NULL)&&(mask->MAXSTOR==1)))
      {
-    	MAXSTOR=atoi(s2);
-        notAlreadySet.MAXSTOR=0;
+        /* XPP Lab fix: a model preset may change this after allocation.
+           Reserve the rows before making the new limit visible. */
+        char *end;
+        double rows=strtod(s2,&end);
+        if(end==s2 || end[strspn(end," \t\r\n")] || !isfinite(rows) ||
+           rows<1 || rows>INT_MAX || trunc(rows)!=rows)
+          xpplab_option_error="MAXSTOR must be a positive integer in the C int range";
+        else if(force && !reallocstor(NEQ+1,(int)rows))
+          xpplab_option_error="Could not allocate the requested MAXSTOR rows";
+        else {
+          MAXSTOR=(int)rows;
+          notAlreadySet.MAXSTOR=0;
+          return;
+        }
+        plintf("Error: %s\n",xpplab_option_error);
+        if(!force || !xpps_embedded)exit(-1);
      } 
     return;
   }

@@ -6,6 +6,7 @@
 #include "stiff.h"
 #include "cv2.h"
 #include "storage.h"
+#include <limits.h> /* XPP Lab fix: bound trajectory growth. */
 
 #include "parserslow.h"
 #include "markov.h"
@@ -2465,8 +2466,14 @@ poi:    for(i=0;i<NEQ;i++)oldx[i]=x[i];
 	  }
 
 
-	   if((STORFLAG==1)&&(count!=0)&&(storind<MAXSTOR)&&!(fabs(*t)<TRANS))
-	   {
+           if((STORFLAG==1)&&(count!=0)&&!(fabs(*t)<TRANS))
+           {
+           /* XPP Lab fix: the initial point can already fill MAXSTOR.
+              Do not silently drop all subsequent output. */
+           if(storind>=MAXSTOR && !stor_full()){
+             record_batch_error(BATCH_FAILED, "trajectory storage full", *t);
+             break;
+           }
            if(animation_on_the_fly)on_the_fly(0);
            /* Period output replaces xv[0] with an interval. tv still holds
               the absolute time of the retained section crossing. */
@@ -2510,8 +2517,12 @@ void send_output(double *y,double t)
   for(i=0;i<NODE;i++)
     yy[i]=y[i];
   extra(yy,t,NODE,NEQ);
-  if((STORFLAG==1)&&(storind<MAXSTOR)){
-    
+  if(STORFLAG==1){
+    /* XPP Lab fix: event output needs the same capacity check. */
+    if(storind>=MAXSTOR && !stor_full()){
+      record_batch_error(BATCH_FAILED, "trajectory storage full", t);
+      return;
+    }
     for(i=0;i<NEQ;i++)
       storage[i+1][storind]=(float)yy[i];
     storage[0][storind]=(float)t;
@@ -2816,6 +2827,8 @@ int stor_full()
 {
 
  char ch;
+ /* XPP Lab fix: avoid overflowing the row count on growth. */
+ if(MAXSTOR<=0 || MAXSTOR>INT_MAX/2)return 0;
  int nrow=2*MAXSTOR;
  if(reallocstor(NEQ+1,nrow)){
    MAXSTOR=nrow;

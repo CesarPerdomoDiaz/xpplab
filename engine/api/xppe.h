@@ -129,7 +129,9 @@ XPPE_API const char *xppe_name(int list, int index);
 XPPE_API int xppe_get(const char *name, double *value);
 /* Set an initial condition, parameter or option exactly as a "set"
    statement or an ODE-file "@" line would. value is text so that options
-   like METH=stiff work. */
+   like METH=stiff work. MAXSTOR is a positive integer in rows.
+   Adjusting it leaves the current trajectory intact. Model variables
+   and parameters take precedence over the storage option. */
 XPPE_API int xppe_set(const char *name, const char *value);
 XPPE_API int xppe_set_number(const char *name, double value);
 /* Apply the named set from the model file. */

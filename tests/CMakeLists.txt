@@ -35,6 +35,11 @@ target_include_directories(cvode_tolerance_forms PRIVATE ${PROJECT_SOURCE_DIR}/e
 target_link_libraries(cvode_tolerance_forms PRIVATE xppengine)
 add_test(NAME cvode_tolerance_forms COMMAND cvode_tolerance_forms)
 
+add_executable(output_capacity output_capacity.c)
+target_link_libraries(output_capacity PRIVATE xppengine)
+add_test(NAME output_capacity COMMAND output_capacity
+         ${CMAKE_CURRENT_SOURCE_DIR}/models/output_capacity.ode)
+
 add_executable(delay_workspace delay_workspace.c)
 target_link_libraries(delay_workspace PRIVATE xppengine)
 add_test(NAME delay_workspace COMMAND delay_workspace)

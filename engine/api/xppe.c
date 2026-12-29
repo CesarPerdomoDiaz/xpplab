@@ -49,11 +49,10 @@ void do_main(int argc, char **argv);
 void do_intern_set(char *name, char *value);
 void extract_internset(int j);
 void redo_stuff(void);
-int reallocstor(int ncol, int nrow);
 int get_val(char *name, double *value);
 int find_user_name(int type, char *name);
 int plintf(char *fmt, ...);
-extern const char *xpplab_seed_error;
+extern const char *xpplab_option_error;
 void convert(char *source, char *dest);
 void do_sing_info(double *x, double eps, double err, double big, int maxit,
                   int n, double *er, double *em, int *ierr);
@@ -239,7 +238,7 @@ int xppe_load(const char *ode_path, int noptions, const char *const *options) {
   }
   free(argv);
 
-  if (xpplab_seed_error || NODE + NMarkov <= 0) {
+  if (xpplab_option_error || NODE + NMarkov <= 0) {
     broken = 1;
     xppe_end_call();
     load_failed(ode_path);
@@ -401,6 +400,10 @@ int xppe_set(const char *name, const char *value) {
     xppe_set_error("An auxiliary column named SEED hides the random seed option", NULL);
     return XPPE_ERR_NAME;
   }
+  if (xppe_same_name(n, "MAXSTOR") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
+    xppe_set_error("An auxiliary column named MAXSTOR hides the trajectory size option", NULL);
+    return XPPE_ERR_NAME;
+  }
   if (numeric_option(n)) {
     double x = strtod(v, &end);
     while (*end && isspace((unsigned char)*end)) end++;
@@ -417,23 +420,15 @@ int xppe_set(const char *name, const char *value) {
   if (is_meth) METHOD = -1;
   xppe_begin_call();
   XPPE_GUARD_BEGIN(if (METHOD < 0) METHOD = method);
-  xpplab_seed_error = NULL;
+  xpplab_option_error = NULL;
   /* XPPAUT's POIMAP option knows only section/max/period; let 0, "off" or
      "none" switch Poincare maps off again. */
   if (xppe_same_name(n, "POIMAP") &&
       (v[0] == '0' || v[0] == 'o' || v[0] == 'O' || v[0] == 'n' || v[0] == 'N'))
     POIMAP = 0;
-  /* MAXSTOR is the size of the storage already allocated: XPPAUT reads it
-     before allocating, and later only changes it together with the
-     storage (stor_full). Set here alone, a larger value let the next run
-     write past the end of the arrays. Grow the storage with it. */
-  else if (xppe_same_name(n, "MAXSTOR")) {
-    int rows = atoi(v);
-    if (rows > MAXSTOR && reallocstor(NEQ + 1, rows))
-      MAXSTOR = rows;
-    else if (rows > 0 && rows <= MAXSTOR)
-      MAXSTOR = rows; /* within what is allocated: safe */
-  } else
+  /* do_intern_set resolves a user parameter or state first. MAXSTOR
+     itself now reserves the rows here and when applying a model preset. */
+  else
     do_intern_set(n, v);
   if (is_meth && METHOD < 0)
     METHOD = method; /* no method has that first letter */
@@ -451,8 +446,8 @@ int xppe_set(const char *name, const char *value) {
   XPPE_GUARD_END;
   xppe_end_call();
   if (rc != XPPE_OK) return rc;
-  if (xpplab_seed_error) {
-    xppe_set_error("%s", xpplab_seed_error);
+  if (xpplab_option_error) {
+    xppe_set_error("%s", xpplab_option_error);
     return XPPE_ERR_RANGE;
   }
   /* A name that is no variable, parameter or option reaches XPPAUT's
@@ -490,7 +485,7 @@ int xppe_apply_set(const char *set_name) {
       int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
-      xpplab_seed_error = NULL;
+      xpplab_option_error = NULL;
       extract_internset(i);
       /* XPPAUT resets the history when a preset is applied to a delay model. */
       if (StageDelayHistory < 0 || DELAY > 0 || DELAY != old_delay)
@@ -503,8 +498,8 @@ int xppe_apply_set(const char *set_name) {
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
-      if (rc == XPPE_OK && xpplab_seed_error) {
-        xppe_set_error("%s", xpplab_seed_error);
+      if (rc == XPPE_OK && xpplab_option_error) {
+        xppe_set_error("%s", xpplab_option_error);
         return XPPE_ERR_RANGE;
       }
       return rc;

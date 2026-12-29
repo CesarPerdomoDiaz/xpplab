@@ -18,6 +18,13 @@ and integrates one period with the current numerical method. It adjusts
 the step to include both endpoints, verifies the orbit closes and leaves
 the prepared cycle as the current run.
 
+Cycle preparation reads the actual storage and Poincaré settings.
+It adjusts the integration controls even if a model parameter or
+state also uses a name such as `dt` or `nout`. Such a parameter keeps
+the value from the selected branch. A successful preparation retains
+the new output step and one sample per step. The previous start time,
+duration and transient interval are restored.
+
 ## Examples
 
 ### Morris–Lecar phase response

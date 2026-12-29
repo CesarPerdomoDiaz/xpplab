@@ -68,3 +68,20 @@ def test_model_names_take_precedence_over_the_output_option(source):
         assert m.get("maxstor") == 5.5
         assert m.run()["X"][-1] == 5.5
         assert m.get("maxstor") == 5.5
+
+
+def test_solver_method_and_section_names_can_be_user_parameters():
+    source = ("par meth=.5,poimap=.4\nx'=meth+poimap\n"
+              "@ meth=rungekutta,dt=.03125,total=1\ndone\n")
+    with xs.Model.from_text(source) as m:
+        assert m.get("meth") == .5
+        m.set(meth=".25", poimap=.125)
+        assert m.get("meth") == .25 and m.get("poimap") == .125
+        assert m.run()["X"][-1] == .375
+        for bad in ("not-a-number", "1.25junk", np.nan):
+            with pytest.raises(xs.EngineError, match="number"):
+                m.set(meth=bad)
+            assert m.get("meth") == .25
+        with pytest.raises(xs.EngineError, match="too long"):
+            m.set(**{"unknown_setting_longer_than_nineteen": 12})
+        assert m.run()["X"][-1] == .375

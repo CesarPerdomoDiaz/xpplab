@@ -1052,8 +1052,8 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     xppe_set_error("choose a stable labelled orbit on a one-parameter branch", NULL);
     return XPPE_ERR_STATE;
   }
-  if ((rc = xppe_get("MAXSTOR", &maxstor)) != XPPE_OK) return rc;
-  if ((rc = xppe_get("POIMAP", &poimap)) != XPPE_OK) return rc;
+  if ((rc = xppe_get_option_value("MAXSTOR", &maxstor)) != XPPE_OK) return rc;
+  if ((rc = xppe_get_option_value("POIMAP", &poimap)) != XPPE_OK) return rc;
   if (intervals < 8 || intervals > 20000 || (double)intervals + 1 > maxstor || poimap != 0) {
     xppe_set_error("use 8 to 20000 intervals, room in MAXSTOR for both endpoints, and no Poincare section", NULL);
     return XPPE_ERR_RANGE;
@@ -1067,7 +1067,7 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
     return XPPE_ERR_RANGE;
   }
   for (int i = 0; i < 5; ++i)
-    if ((rc = xppe_get(settings[i], &old[i])) != XPPE_OK) return rc;
+    if ((rc = xppe_get_option_value(settings[i], &old[i])) != XPPE_OK) return rc;
   for (int i = 0; i < NODE; ++i) {
     if (!isfinite(d->u0[i])) {
       xppe_set_error("the AUTO point has non-finite state values", NULL);
@@ -1088,7 +1088,7 @@ int xppe_auto_prepare_cycle(int label, int intervals) {
   for (int i = 0; i < NODE; ++i)
     if ((rc = xppe_set_number(uvar_names[i], d->u0[i])) != XPPE_OK) goto restore;
   for (int i = 0; i < 5; ++i)
-    if ((rc = xppe_set_number(settings[i], values[i])) != XPPE_OK) goto restore;
+    if ((rc = xppe_set_cycle_option(settings[i], values[i])) != XPPE_OK) goto restore;
   if ((rc = xppe_run()) != XPPE_OK) goto restore;
   if (xppe_rows() != intervals + 1 || xppe_halt_flag() || xppe_ic_last() != XPPE_OK) {
     xppe_set_error("the run did not store both endpoints of a full AUTO period", NULL);
@@ -1109,7 +1109,7 @@ restore: {
     char error[512];
     if (rc != XPPE_OK) snprintf(error, sizeof error, "%s", xppe_error());
     for (int i = 0; i < NODE; ++i) xppe_set_number(uvar_names[i], ics[i]);
-    for (int i = 0; i < (rc == XPPE_OK ? 3 : 5); ++i) xppe_set_number(settings[i], old[i]);
+    for (int i = 0; i < (rc == XPPE_OK ? 3 : 5); ++i) xppe_set_cycle_option(settings[i], old[i]);
     if (rc != XPPE_OK) {
       for (int i = 0; i < NAutoPar; ++i) xppe_set_number(upar_names[AutoPar[i]], parameters[i]);
       xppe_set_error("%s", error);

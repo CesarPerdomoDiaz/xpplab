@@ -21,6 +21,9 @@
 #include "cv2.h"
 #include "delay_handle.h"
 #include "integrate.h"
+#include "load_eqn.h"
+#include "numerics.h"
+#include "storage.h"
 #include "xpplim.h"
 
 /* ---- XPPAUT globals and functions used here ---------------------------- */
@@ -46,7 +49,6 @@ extern BROWSER my_browser;
 extern INTERN_SET intern_set[];
 
 void do_main(int argc, char **argv);
-void do_intern_set(char *name, char *value);
 void extract_internset(int j);
 void redo_stuff(void);
 int get_val(char *name, double *value);
@@ -340,7 +342,13 @@ int xppe_get(const char *name, double *value) {
       convert(buf, upper);
       if (get_val(upper, value)) return XPPE_OK;
     }
-  for (i = 0; i < (int)(sizeof option_table / sizeof option_table[0]); i++)
+  return xppe_get_option_value(name, value);
+}
+
+/* Internal callers that need a solver control refer to the option itself.
+   The public getter must keep resolving user-defined names first. */
+int xppe_get_option_value(const char *name, double *value) {
+  for (int i = 0; i < (int)(sizeof option_table / sizeof option_table[0]); i++)
     if (xppe_same_name(name, option_table[i].name)) {
       *value = option_table[i].d ? *option_table[i].d
                                  : (double)*option_table[i].i;
@@ -382,10 +390,12 @@ static int resize_delay_history(double old_dt, double old_delay, int old_history
   return XPPE_OK;
 }
 
-int xppe_set(const char *name, const char *value) {
+static int set_value(const char *name, const char *value, int option_only) {
   extern int METHOD;
-  enum { IC_BOX = 2 }; /* do_intern_set checks user names first */
-  char n[256], v[256], *end;
+  enum { PARAM_BOX = 1, IC_BOX = 2 }; /* do_intern_set checks user names first */
+  /* do_intern_set converts the name into char[20]. Never give its
+     fixed buffers a name that will not fit, even on an unknown option. */
+  char n[20], v[256], *end;
   int rc, method = METHOD, is_meth;
   double old_dt = DELTA_T, old_delay = DELAY;
   int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
@@ -404,7 +414,9 @@ int xppe_set(const char *name, const char *value) {
     xppe_set_error("An auxiliary column named MAXSTOR hides the trajectory size option", NULL);
     return XPPE_ERR_NAME;
   }
-  if (numeric_option(n)) {
+  int user_value = !option_only && (find_user_name(IC_BOX, n) >= 0 ||
+                                    find_user_name(PARAM_BOX, n) >= 0);
+  if (user_value || numeric_option(n)) {
     double x = strtod(v, &end);
     while (*end && isspace((unsigned char)*end)) end++;
     if (end == v || *end || !isfinite(x)) {
@@ -416,14 +428,20 @@ int xppe_set(const char *name, const char *value) {
   }
   /* XPPAUT takes a method by the first letter of its name and ignores any
      other, leaving the method as it was: say so instead. */
-  is_meth = xppe_same_name(n, "METH") || xppe_same_name(n, "METHOD");
+  is_meth = !user_value && (xppe_same_name(n, "METH") || xppe_same_name(n, "METHOD"));
   if (is_meth) METHOD = -1;
   xppe_begin_call();
   XPPE_GUARD_BEGIN(if (METHOD < 0) METHOD = method);
   xpplab_option_error = NULL;
-  /* XPPAUT's POIMAP option knows only section/max/period; let 0, "off" or
-     "none" switch Poincare maps off again. */
-  if (xppe_same_name(n, "POIMAP") &&
+  if (option_only) {
+    /* The option path in do_intern_set, without looking up a user name. */
+    set_option(n, v, 1, NULL);
+    alloc_meth();
+    do_meth();
+  }
+  /* XPPAUT's POIMAP option knows only section/max/period. Also accept
+     0, "off" or "none" to switch Poincare maps off again. */
+  else if (!user_value && xppe_same_name(n, "POIMAP") &&
       (v[0] == '0' || v[0] == 'o' || v[0] == 'O' || v[0] == 'n' || v[0] == 'N'))
     POIMAP = 0;
   /* do_intern_set resolves a user parameter or state first. MAXSTOR
@@ -468,6 +486,16 @@ int xppe_set(const char *name, const char *value) {
     return XPPE_ERR_NAME;
   }
   return XPPE_OK;
+}
+
+int xppe_set(const char *name, const char *value) {
+  return set_value(name, value, 0);
+}
+
+int xppe_set_cycle_option(const char *name, double value) {
+  char v[64];
+  snprintf(v, sizeof v, "%.17g", value);
+  return set_value(name, v, 1);
 }
 
 int xppe_set_number(const char *name, double value) {

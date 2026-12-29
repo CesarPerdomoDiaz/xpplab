@@ -177,6 +177,28 @@ def test_import_must_fit_and_must_read_the_requested_label(tmp_path):
         assert orbit.diagnostics is None
 
 
+def test_preparing_a_cycle_keeps_user_symbols_separate_from_controls():
+    # Earlier versions read MAXSTOR/POIMAP from the model and could return
+    # a successful cycle after replacing a scientific parameter named NOUT.
+    names = ("maxstor", "poimap", "dt", "t0", "total", "trans", "nout")
+    source = "par " + ",".join(k + "=.125" for k in names) + "\n"
+    source += BAUTIN.read_text().replace("@ ds=", "@ dt=.01,total=.4,nout=2,ds=")
+    with xs.Model.from_text(source) as m:
+        steady = m.auto.equilibria("a", nmax=36, **CHECK)
+        branch = m.auto.continue_from(steady.first("HB"), "periodic", nmax=23,
+                                      ntst=30, ncol=4, parmin=-.5, parmax=.5,
+                                      ds=.02, dsmax=.05)
+        p = next(q for q in branch.labelled() if q.stability_description == "stable")
+        # A conflicting explicit user edit still acts on the model parameter.
+        m.set(poimap=.25, nout=.25)
+        assert m.get("poimap") == m.get("nout") == .25
+        orbit = m.auto.prepare_cycle(p, intervals=400)
+        assert len(orbit) == 401
+        assert orbit.t[0] == 0 and orbit.t[-1] == pytest.approx(pi, rel=1e-6)
+        assert all(m.get(k) == .125 for k in names)
+        assert all(orbit.params[k] == .125 for k in names)
+
+
 def test_wrong_problem_or_axes_preserve_the_label_and_last_stop():
     with model("hopf-curve") as m:
         p = start(m, "hopf-curve")[-1]

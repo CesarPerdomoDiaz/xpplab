@@ -222,6 +222,7 @@ class Model(AnalysisMixin):
         self.columns = self._engine.names(E.COLUMNS)
         self.sets = self._engine.names(E.SETS)
         self._parameter_names = self._engine.names(E.PARAMETERS)
+        self._model_names = {_key(k) for k in (*self.variables, *self._parameter_names)}
         from .auto import Auto  # avoid an import cycle
         self.auto = Auto(self)
 
@@ -455,7 +456,7 @@ class Model(AnalysisMixin):
         """
         v = ctypes.c_double()
         self._engine.call("xppe_get", _b(name), ctypes.byref(v))
-        if _key(name) == "METH":
+        if _key(name) == "METH" and "METH" not in self._model_names:
             i = int(v.value)
             return _METHOD_BY_INDEX[i] if 0 <= i < len(_METHOD_BY_INDEX) else i
         return v.value
@@ -495,7 +496,7 @@ class Model(AnalysisMixin):
             [`apply_set`][xpplab.Model.apply_set].
         """
         for name, value in values.items():
-            if _key(name) == "METH" and isinstance(value, str):
+            if _key(name) == "METH" and "METH" not in self._model_names and isinstance(value, str):
                 key = METHODS.get(value.lower())
                 if key is None:
                     raise ValueError(f"unknown method {value!r}; choose from "

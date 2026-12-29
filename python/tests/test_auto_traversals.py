@@ -1,5 +1,6 @@
 """Ranges of original rows, axis semantics, and stop reasons across branch switches."""
 from dataclasses import replace
+from math import pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,22 @@ def test_same_number_opposite_traversals_and_exact_checkpoint(tmp_path):
             assert arm[:-1].traversals()[0].termination is None
             assert len(arm[::2].traversals()) == len(arm[::2])
     assert not diagram[:0].traversals() and not diagram[:0].planes()
+
+
+def test_full_branch_queue_keeps_both_arms_in_order():
+    # NBIFX=20. The zero branch has a pitchfork at every multiple of pi.
+    with xs.Model.from_text("par a=-1.25\nx'=x*(sin(a)-x*x)\ndone\n") as m:
+        d = m.auto.equilibria("a", ds=.5, dsmax=.5, iads=0, mxbf=20, nmax=200,
+                              parmin=-2., parmax=19*pi+.1, normmax=.25, npr=0,
+                              epsl=1.e-10, epsu=1.e-10, epss=1.e-10, itmx=20, itnw=10)
+    trunk, *arms = d.traversals()
+    assert len(trunk.special("BP")) == 20 and len(arms) == 40
+    for i, arm in enumerate(arms):
+        assert len(arm) == 2 and arm.termination == "norm_max"
+        assert abs(arm[0].value - (i//2)*pi) < 1.e-8
+        assert abs(sin(arm[1].value) - arm[1].u0["X"]**2) < 1.e-8
+        if i % 2:
+            assert arm[1].u0["X"] * arms[i-1][1].u0["X"] < 0.
 
 
 def test_parameter_pairs_have_separate_axes_and_no_false_connections():

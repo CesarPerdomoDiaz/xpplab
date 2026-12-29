@@ -148,9 +148,10 @@ incoming direction is $(-4,3)$. A direction $v$ must satisfy $Av=\lambda v$.
 Transposing $A$ would instead give an outgoing direction proportional
 to $(3,4)$, which does not follow the growing solution. Engine API 37
 restores the original matrix before inverse iteration and rejects a
-residual larger than
-$8\sqrt{\epsilon}(\lVert A\rVert_\infty+|\lambda|)\lVert v\rVert_\infty$.
-Here $\epsilon$ is binary64 machine epsilon. The `shoot` offset uses a
+residual whose largest absolute entry exceeds
+$8\sqrt{\epsilon}(a+|\lambda|)b$. Here $a$ is the largest absolute
+row sum of the matrix, $b$ the largest absolute vector component and
+$\epsilon$ binary64 machine epsilon. The `shoot` offset uses a
 unit Euclidean vector. Repeat with smaller offsets to check the nonlinear
 paths. If the two starts coincide in the binary32 output, rescale the
 states or increase the offset and check again.

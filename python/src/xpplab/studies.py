@@ -525,6 +525,16 @@ def _settings_valid(settings):
                 return False
         if len({name.strip().casefold() for name in settings[key]}) != len(settings[key]):
             return False
+    if settings["backend"] == "c" and settings["api"] >= 36:
+        # Even an empty checkpoint must retain both meanings of a shared
+        # name. An older engine could not read the hidden solver option.
+        from .model import OPTIONS
+        names = {name.strip().upper() for key in ("parameters", "initial_conditions")
+                 for name in settings[key]}
+        for key in names.intersection(OPTIONS):
+            value = settings["options"].get(key)
+            if not (_name(value) if key == "METH" else _number(value)):
+                return False
     return True
 
 
@@ -850,6 +860,8 @@ def run_grid(model, x, y, variable, *, measure="max", transient=0., values=None,
         measure: min, max, peak_to_peak, period or final.
         transient: elapsed time to exclude from the start of each stored trajectory.
         values: overrides applied before setting the two coordinates.
+            For a shared name, use separate par or init and @ lines in the
+            source. Both axes always select model parameters or states.
         parameter_set: optional named set applied before the overrides.
         workdir: output directory, by default the session's xpplab-out folder.
         progress: callback receiving one GridProgress per attempt in row order.

@@ -43,13 +43,17 @@ def _check_times(d, options):
     # Allow accumulation of roundoff in XPPAUT's binary64 time increments.
     # A missing or extra step must never fit inside that allowance.
     steps = span / h
-    if not math.isfinite(steps) or not _number(options["MAXSTOR"]):
+    # MAXSTOR is the initial allocation. XPPAUT's stor_full can double
+    # it during integration. The step count still bounds stored samples.
+    capacity = options["MAXSTOR"]
+    if (not math.isfinite(steps) or not _number(capacity)
+            or not 1 <= capacity < 2**31 or int(capacity) != capacity):
         raise ValueError("Invalid clock or output capacity in sweep diagnostics")
     allowance = 4 * np.finfo(float).eps * (1 + steps) * (abs(start) + span)
     with np.errstate(over="ignore"):
         initial, end, stored = [float(np.float32(x)) for x in (start, target, solver)]
     if (d["status"] != "completed" or d["poincare_mode"] or d.get("history_required") is not False
-            or d["samples"] > min(options["MAXSTOR"], 1 + round(steps) // d["nout"])
+            or d["samples"] > min(2**31 - 1, 1 + round(steps) // d["nout"])
             or abs(solver - target) > allowance or abs(solver - target) >= .5 * h
             or initial == end or stored != end or d["last_sample_time"] != stored):
         raise ValueError(f"Sweep needs the requested endpoint {target:g} in the solver and stored "
@@ -539,7 +543,9 @@ def run_sweep(model, parameter, at, variable, *, measure="final", continue_runs=
         round_trip: append the reversed coordinates, omitting the shared
             turnaround. The supplied leg must then be strictly monotone.
         transient: elapsed time to exclude from the stored data.
-        values: model overrides, including numerical options.
+        values: model overrides, including numerical options. For a shared
+            name, use separate par or init and @ lines in the source.
+            The path coordinate always sets the model parameter.
         parameter_set: apply a named model set before overrides.
         workdir: directory for the study archive and CSV.
         max_trials: pause after this many new attempts.

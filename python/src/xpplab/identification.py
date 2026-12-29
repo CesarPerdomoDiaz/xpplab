@@ -266,6 +266,8 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
             Their order fixes the parameter columns. Widths set their scales.
         starts: Initial guesses, each with a value for every fitted name.
         settings: Forward RK4 time, stride, bound and storage overrides.
+            On API 36 these select solver options even for names that are
+            also fitted coefficients or observed states.
         held_out: Additional records evaluated only after selecting the fit.
         loss: SciPy's `linear`, `huber` or `soft_l1` loss.
         f_scale: Positive scale in standardized residual units.
@@ -390,8 +392,9 @@ def _fit(path, observations, *, bounds, starts, settings, held_out, loss, f_scal
         if name in ("nout", "maxstor", "meth") and (
                 not float(value).is_integer() or not 0 <= value <= 2**31 - 1):
             raise ValueError(f"{name} must be an integer within the supported range")
-    if {s.lower() for s in states + params} & (normalized.keys() | {"meth", "dt", "poimap"}):
-        raise ValueError("states and parameters cannot shadow integration options during estimation")
+    if (provenance["api"] < 36
+            and {s.lower() for s in states + params} & (normalized.keys() | {"meth", "dt", "poimap"})):
+        raise ValueError("Separating hidden solver controls during estimation requires engine API 36")
 
     def prepare(record, stack, *, train):
         t = np.asarray(record.times, dtype=float)
@@ -415,7 +418,7 @@ def _fit(path, observations, *, bounds, starts, settings, held_out, loss, f_scal
             raise ValueError("initial conditions must name declared states")
         if any(np.ndim(value) or not np.isfinite(value) for value in record.initial.values()):
             raise ValueError("each initial condition must be a finite number")
-        model.set(**normalized)
+        model.set_options(**normalized)
         model.set(**record.initial)
         if model.get_option("METH") != "rungekutta" or model.get_option("POIMAP") or model.get_option("DT") <= 0:
             raise ValueError("identification requires forward RK4 ordinary physical-time output")

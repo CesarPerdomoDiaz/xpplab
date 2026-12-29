@@ -15,8 +15,8 @@ import numpy as np
 from . import __version__, _basin_evidence
 from ._engine import EngineError
 from ._equilibrium import evidence_record
-from ._grid import settings_for
-from .basins import BasinStudy, _OPTIONS, _planar_source, equilibrium_basins
+from ._grid import _check_study_overrides, settings_for
+from .basins import BasinStudy, _OPTIONS, _planar_source, _split_inputs, equilibrium_basins
 from .model import Model
 from .studies import (MAX_GRID_RUNS, _digest, _name, _number, _save_grid, _scalar,
                       _settings_valid, _unique_fields)
@@ -101,8 +101,6 @@ def _recipe(axes, total, radii, dwell, guesses, starts, seed, refine, extended_t
 
 def _inputs(parameters, values):
     allowed = _OPTIONS | {"newt_tol"}
-    if {name.lower() for name in parameters} & allowed:
-        raise ValueError("Basin parameters cannot shadow integration options")
     allowed |= {name.lower() for name in parameters}
     overrides = {}
     for key, value in _mapping({} if values is None else values).items():
@@ -229,7 +227,8 @@ def _stage(path, record, index):
     axes = {axis["name"]: axis["values"] for axis in record["axes"]}
     guesses = [dict(zip(axes, point)) for point in _targets(record)]
     inputs = {**record["settings"]["overrides"], **_stage_options(record, index)}
-    grid = equilibrium_basins(path, axes, guesses, settings=inputs, radii=recipe["radii"],
+    parameters, options = _split_inputs(inputs)
+    grid = equilibrium_basins(path, axes, guesses, settings=parameters, options=options, radii=recipe["radii"],
                               dwell=recipe["dwell"], refine=recipe["refine"],
                               stability_tol=recipe["stability_tol"], with_diagnostics=True)
     cells = []
@@ -309,7 +308,12 @@ def _execute(source, name, workdir, axes, request, values, limit, previous=None,
             if {axis["name"] for axis in axes} != set(model.variables):
                 raise ValueError("Axes must specify every state of a planar system")
             overrides = _inputs(model.parameters, values)
-            model.set(**overrides)
+            if previous is None:
+                # The study supplies NEWT_TOL itself. Only a value supplied
+                # by the caller could be ambiguous.
+                _check_study_overrides(model, values)
+            coefficients, controls = _split_inputs(overrides)
+            model.set(**coefficients).set_options(**controls)
             if model.get_option("METH") != "rungekutta" or model.get_option("DT") <= 0:
                 raise ValueError("Basin verification requires forward RK4")
             settings = settings_for(model, overrides, None)

@@ -383,6 +383,8 @@ def run_calibration(path, observations, *, bounds, starts, settings=None, held_o
         bounds: Fitted names mapped to increasing finite bounds in parameter order.
         starts: One to 400 complete initial parameter guesses.
         settings: Optional forward RK4 time, stride, bound and storage overrides.
+            These always select solver options. Use bounds and starts for
+            fitted coefficients, even when both share a name on API 36.
         held_out: Independent records predicted after selecting the fit.
         loss: SciPy linear, huber or soft_l1 objective.
         f_scale: Positive scale in standardized residual units.

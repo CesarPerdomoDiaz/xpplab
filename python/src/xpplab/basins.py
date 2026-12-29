@@ -10,12 +10,27 @@ import numpy as np
 from . import _basin_evidence
 from ._engine import EngineError
 from ._equilibrium import evidence_record
+from ._grid import _check_study_overrides
 from .builder import ModelBuilder
 from .model import Model
 from .sensitivity import _parse
 
 
 _OPTIONS = {"meth", "dt", "nout", "total", "t0", "bound", "maxstor"}
+
+
+def _split_inputs(settings):
+    """Separate the controls admitted by basin studies from model coefficients."""
+    parameters, options = {}, {}
+    for key, value in settings.items():
+        if not isinstance(key, str):
+            raise ValueError("Basin inputs must use model or option names")
+        name = key.lower()
+        target = options if name in _OPTIONS or name == "newt_tol" else parameters
+        if name in target:
+            raise ValueError(f"Repeated basin input {key}")
+        target[name] = value
+    return parameters, options
 
 
 def _polynomial(node, names):
@@ -90,7 +105,7 @@ class BasinGrid:
 
 
 def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refine=False,
-                       stability_tol=1e-6, with_diagnostics=False):
+                       stability_tol=1e-6, with_diagnostics=False, options=None):
     """Classify sampled initial states by sustained proximity to a verified sink.
 
     Supply both state axes in plot order, a full initial Newton guess for
@@ -102,6 +117,11 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
     model time units. Modes too near zero cannot certify an attracting target.
     With API 33 the native stability check must also resolve a sink. Its
     evidence is saved in each accepted target, in the specified axis order.
+
+    Use settings for model parameters and unambiguous numerical inputs.
+    Use options for RK4 controls or newt_tol, including names shared with
+    a parameter or state on engine API 36. Declare a same-name coefficient
+    on a par line in the model. The two axes specify initial states.
 
     With refine=True, first simulate every other point on odd-sized axes.
     Simulate the remaining points only in cells with disagreeing or unresolved
@@ -129,16 +149,22 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
     with Model._from_source_bytes(source, "basin.ode") as m:
         if set(names) != set(m.variables):
             raise ValueError("axes must name all states of a planar model")
-        allowed = _OPTIONS | {"newt_tol"} | {p.lower() for p in m.parameters}
-        if any(key.lower() not in allowed for key in settings):
-            raise ValueError("use model parameters and ordinary integration options in settings")
-        m.set(**settings)
+        coefficients, controls = _split_inputs(settings)
+        extra, qualified = _split_inputs(options or {})
+        if extra or not coefficients.keys() <= {p.lower() for p in m.parameters}:
+            raise ValueError("Use model parameters in settings and ordinary integration options in options")
+        if controls.keys() & qualified.keys():
+            raise ValueError("Specify each basin option once")
+        _check_study_overrides(m, settings)
+        m.set(**coefficients)
+        m.set_options(**controls, **qualified)
         if m.get_option("METH") != "rungekutta" or m.get_option("DT") <= 0 or m.get_option("TOTAL") < dwell:
             raise ValueError("use forward RK4 with a duration covering the dwell interval")
         parameters = dict(m.parameters)
-        options = {k: m.get(k) for k in sorted(_OPTIONS)}
-        if any(key.lower() == "newt_tol" for key in settings):
-            options["newt_tol"] = m.get("newt_tol")
+        options = {k: m.get_option(k) for k in sorted(_OPTIONS)}
+        newt_tol = m.get_option("newt_tol")
+        if "newt_tol" in controls or "newt_tol" in qualified:
+            options["newt_tol"] = newt_tol
         roots, centers = [], []
         for guess in guesses:
             if {k.upper() for k in guess} != set(names) or not np.isfinite(list(guess.values())).all():
@@ -149,7 +175,7 @@ def equilibrium_basins(path, axes, guesses, *, radii, dwell, settings=None, refi
             linear = m.linearize(eq.values)
             if (not np.isfinite(center).all() or not np.isfinite(linear.eigenvalues).all()
                     or not np.all(linear.eigenvalues.real < -stability_tol)
-                    or not residual <= m.get("NEWT_TOL")):
+                    or not residual <= newt_tol):
                 raise ValueError(f"guess {guess} did not locate a hyperbolic sink")
             check = evidence_record(eq, names)
             problem = _basin_evidence.issue(check, center, radii, stability_tol, sink=True)
@@ -596,6 +622,8 @@ def run_basins(model, axes, *, radii, dwell, guesses=None, starts=None, seed=1,
         starts: extra uniform Newton starts. Defaults to 32 without guesses, zero with guesses.
         seed: SplitMix64 seed for the extra starts.
         values: model parameters or ordinary RK4 integration settings.
+            For a shared name, use separate par or init and @ lines in the
+            model. The study sets refinement controls independently.
         refine: on odd-sized grids, sample every second coordinate first and
             refine cells with disagreeing or unresolved corners.
         extended_total: duration longer than the baseline, twice as long by default.

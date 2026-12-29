@@ -16,20 +16,19 @@ import numpy as np
 import xpplab as xs
 
 from subject_lessons import (
-    BRANCHES, COMPARISONS, CONTROLS, LEARN, branch_commands, control_commands,
+    BRANCHES, COMPARISONS, CONTROLS, LEARN, Branch, branch_commands, control_commands,
     lessons, model_sources, primary_name, settings,
 )
 
 
-def desktop_trace(executable, path, key, scratch):
-    item = COMPARISONS[key]
+def desktop_exports(executable, path, scratch, cases, branch=None, control=None):
     instructions = []
-    for row, changes in enumerate((item.first, item.second)):
+    for row, changes in enumerate(cases):
         instructions += [f"set {settings(changes)}", "run", f"export run-{row}.csv"]
-    if key in BRANCHES:
-        instructions += branch_commands(BRANCHES[key])
-    if key in CONTROLS:
-        instructions += control_commands(CONTROLS[key])
+    if branch:
+        instructions += branch_commands(branch)
+    if control:
+        instructions += control_commands(control)
     # Relative exports go next to the model opened by the desktop app.
     temporary_model = scratch / path.name
     temporary_model.write_bytes(path.read_bytes())
@@ -37,13 +36,23 @@ def desktop_trace(executable, path, key, scratch):
     for command in instructions:
         args.extend(["-c", command])
     subprocess.run(args, cwd=scratch, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return temporary_model
+
+
+def compare_run(scratch, row, run):
+    data = np.genfromtxt(scratch / f"run-{row}.csv", delimiter=",", names=True)
+    assert tuple(run.columns) == data.dtype.names
+    for name in run.columns:
+        np.testing.assert_array_equal(run[name], data[name])
+
+
+def desktop_trace(executable, path, key, scratch):
+    item = COMPARISONS[key]
+    cases = (item.first, item.second)
+    temporary_model = desktop_exports(executable, path, scratch, cases, BRANCHES.get(key), CONTROLS.get(key))
     with xs.load(temporary_model) as model:
-        for row, changes in enumerate((item.first, item.second)):
-            run = model.run(**changes)
-            data = np.genfromtxt(scratch / f"run-{row}.csv", delimiter=",", names=True)
-            assert tuple(run.columns) == data.dtype.names
-            for name in run.columns:
-                np.testing.assert_array_equal(run[name], data[name])
+        for row, changes in enumerate(cases):
+            compare_run(scratch, row, model.run(**changes))
     if key in BRANCHES:
         branch = BRANCHES[key]
         with (scratch / "branch.csv").open(newline="", encoding="utf-8") as handle:
@@ -54,6 +63,36 @@ def desktop_trace(executable, path, key, scratch):
         control = CONTROLS[key]
         data = np.genfromtxt(scratch / "controlled.csv", delimiter=",", names=True)
         np.testing.assert_allclose(data[control.column][-1], control.target, atol=1e-4)
+
+
+def desktop_sir(executable, path, scratch, notebook):
+    """Match both trajectories and the full equilibrium diagram from the SIR notebook."""
+    branch = Branch(
+        "beta", {"beta": 0.125, "s": 1, "i": 0, "r": 0},
+        {"ds": 0.003, "dsmax": 0.01, "parmin": 0.1, "parmax": 0.5,
+         "nmax": 150, "epss": 1e-8, "epsl": 1e-9, "epsu": 1e-9},
+        "BP", 0.25,
+    )
+    desktop_exports(executable, path, scratch, ({"beta": 0.125}, {"beta": 0.5}), branch)
+    for index, name in enumerate(("low", "high")):
+        compare_run(scratch, index, notebook[name])
+
+    curve = notebook["curve"]
+    assert round(curve.first(branch.point).value, 5) == branch.near
+    assert curve.termination == "parameter_max"
+    with (scratch / "branch.csv").open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == len(curve)
+    for index, (row, point) in enumerate(zip(rows, curve)):
+        assert row["type"] == point.type and row["parameter"] == point.parameter == branch.parameter, index
+        for field in ("branch", "point", "label", "stable", "periodic", "two_parameter"):
+            assert int(row[field]) == getattr(point, field), (index, field)
+        for field in ("value", "norm", "period"):
+            assert float(row[field]) == getattr(point, field), (index, field)
+        for name in curve.variables:
+            assert float(row[f"{name}_min"]) == point.umin[name], (index, name)
+            assert float(row[f"{name}_max"]) == point.umax[name], (index, name)
+    print(f"Matched both SIR time series and all {len(rows)} AUTO points against the notebook.")
 
 
 def replay(root, key, models, executable=None):
@@ -72,7 +111,11 @@ def replay(root, key, models, executable=None):
                 exec(compile(code, f"{key}.ipynb cell {index + 1}", "exec"), namespace)
             assert plt.get_fignums(), f"{key}: notebook produced no figure"
             if executable:
-                desktop_trace(executable, root / primary_name(key), key, scratch)
+                path = root / primary_name(key)
+                if key == "sir_demography":
+                    desktop_sir(executable, path, scratch, namespace)
+                else:
+                    desktop_trace(executable, path, key, scratch)
         finally:
             os.chdir(previous)
             for obj in namespace.values():
@@ -130,7 +173,7 @@ def main():
     if (site / "learn/epidemics").is_dir():
         key = "sir_demography"
         models = model_sources(key, (LEARN / "epidemics.md").read_text(encoding="utf-8"))
-        replay(site / "learn/files", key, models)
+        replay(site / "learn/files", key, models, executable)
         print(f"PASS {key}")
     if (site / "learn/es").is_dir():
         check_pairs(site)

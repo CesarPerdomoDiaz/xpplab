@@ -368,3 +368,51 @@ A successful CI workflow can include skipped cases.
   diagrams. An unstable root between two sinks separated by only 2e-8
   also appeared stable under all the original finite differences.
   Test the corrections on the combined revision.
+
+### 29 December 2026, tests of restart identity and spectrum coverage
+
+- The final memory job on [46dc0ac](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52556514360)
+  also passed. All four partitions checked the engine. Wall times ranged
+  from 25 to 66 minutes despite similar test counts. The FitzHugh–Nagumo
+  phase experiment alone took 820 seconds on the same runner as AUTO.
+  Account for the measured cost when assigning whole modules. A local
+  collection audit placed all 2,402 selected tests in exactly one of
+  four groups and kept every module intact. The Windows and macOS documentation failures and Linux device-write failure
+  on that revision still need a clean hosted run on the corrections.
+- On the Windows API 35 build, the per-direction derivative of the
+  compiled equations vetoed the false sign for the tightly spaced roots.
+  In the isolated development comparison, 142 of 448 coupled cases had
+  incorrect resolved signs before the change. The new check removed
+  those signs and also withheld 41 previously correct ones. The raw
+  sweep values stayed byte-identical. On the integrated build 112
+  equilibrium and range checks passed. The independent XPPAUT comparison
+  retained 187 matching trajectories and ten expected empty results.
+- New diagrams record the source and restart fingerprints, axis order,
+  problem type, collocation order and tolerances. Staged writes protect
+  the previous file. A missing restart file, a read-only destination, an
+  inaccessible work directory, a changed included equation and a long
+  scratch path all produced recoverable failures. A repeated save no
+  longer appends a copy of the last restart line. Legacy files can lack
+  model and parameter evidence. External table contents remain outside
+  the source check.
+- Changing the tenth parameter after computing a branch gave a residual
+  of 1 on restart. The first proposed check also blocked legitimate new
+  starts with a different value. Store the extra parameters for each
+  run. Keep AUTO's internal variable 12 separate from the model axes
+  during a periodic fold start. The combined continuation selection
+  passed 186 tests, with one intentional bound warning. The independent
+  desktop batch and Python session agreed on 42 rows for two starts
+  and two restarts, and on 92 rows for the reopened neural Hopf curve.
+- The [constant-delay study](../python/analysis.md#can-two-negative-roots-hide-an-unstable-pair)
+  found nine of 15 controls with two well-resolved negative roots but
+  no native positive candidate despite the fast unstable pair. This
+  occurred even at 40 intervals. The separate argument-principle check
+  counted two unstable modes on 14 controls, using up to 423 sampled
+  frequencies. It withheld the count under extreme nonnormal coupling.
+  All seven study programs passed on the local C engine. Twenty focused
+  checks passed, including a real MCP client, coverage, CSV and replay.
+  No zero count certifies stability.
+- The first 13 Spanish learner notebooks retain all 64 executable cells
+  of the English originals. All 14 figure pairs agreed pixel for pixel in
+  the isolated browser worktree. The ongoing translation review includes
+  the remaining subject pages. No recording was added.

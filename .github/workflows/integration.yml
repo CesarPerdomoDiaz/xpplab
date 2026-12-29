@@ -46,6 +46,10 @@ jobs:
           (cd rust && cargo build --locked --offline --workspace --release)
           mkdir -p build/validation
           git rev-parse HEAD > build/validation/revision
+          git rev-parse 'HEAD^{tree}' > build/validation/tree
+          sha256sum build/engine/libxppe.so build/app/xpplab build/app/xpplab-batch \
+                    rust/target/release/libxpplab_native.so rust/target/release/xpplab-rs \
+                    > build/validation/binaries.sha256
           python -m pip freeze > build/validation/environment.txt
           {
             echo "PYTHONPATH=$PWD/python/src"
@@ -118,6 +122,7 @@ jobs:
             build/replay/doublezero/shot.png
             build/replay/auto_traversals/shot.png
             build/replay/auto_resume/shot.png
+            build/replay/auto_fixed/shot.png
             build/replay/equilibrium_check/shot.png
             build/replay/equilibrium_range/shot.png
             build/replay/builder_save/shot.png

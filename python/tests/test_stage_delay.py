@@ -88,7 +88,8 @@ def test_stage_history_refuses_backward_or_event_stepping(changes):
             model.run(ddehist=1)
 
 
-def test_legacy_library_without_history_option_can_continue(monkeypatch):
+@pytest.mark.parametrize("old_api", [28, 29, 30])
+def test_legacy_library_without_history_option_can_continue(monkeypatch, old_api):
     with xs.Model.from_text("x'=1\naux history=delay(x,.5)\n@ delay=1,total=1,dt=.05\ndone") as model:
         initial = model.run()
         get = model.get
@@ -98,9 +99,26 @@ def test_legacy_library_without_history_option_can_continue(monkeypatch):
                 raise xs.EngineError("unknown name DDEHIST", E.ERR_NAME)
             return get(name)
 
+        # Exercise the actual pre-36 dispatch path. A modern engine reads
+        # solver controls separately and never calls this legacy getter.
+        monkeypatch.setattr(model._engine, "api_version", old_api)
         monkeypatch.setattr(model, "get", older_get)
         with pytest.warns(RuntimeWarning, match="older engine"):
             assert model.continue_run(initial, 1)["X"][-1] == pytest.approx(2)
+
+
+def test_current_delay_history_requirement_uses_the_solver_option(monkeypatch):
+    with xs.Model.from_text("x'=1\naux history=delay(x,.5)\n@ delay=1,total=1,dt=.05\ndone") as model:
+        initial = model.run()
+        original = model.get
+
+        def model_value(name):
+            assert name != "DDEHIST"
+            return original(name)
+
+        monkeypatch.setattr(model, "get", model_value)
+        with pytest.raises(ValueError, match="complete history interval"):
+            model.continue_run(initial, 1)
 
 
 @pytest.mark.parametrize("lag", [.37, .8, 1.3])

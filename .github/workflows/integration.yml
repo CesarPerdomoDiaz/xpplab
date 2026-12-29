@@ -119,6 +119,7 @@ jobs:
             build/replay/auto_traversals/shot.png
             build/replay/equilibrium_check/shot.png
             build/replay/equilibrium_range/shot.png
+            build/replay/builder_save/shot.png
           if-no-files-found: warn
 
   experiments:
@@ -132,6 +133,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -152,6 +154,44 @@ jobs:
       - name: Compare one and two workers on three workloads
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: python tests/experiment_workflow.py --benchmark --out build/studies/timing
+      - name: Build both Rust evaluators on the same host and pinned toolchain
+        id: evaluators
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        env:
+          BASELINE: 55e701afbbc4e9b1a216ae2603e1203ad3cbc268
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          git rev-parse "$BASELINE" > build/studies/compiler-baseline
+          mkdir -p build/baseline
+          git archive "$BASELINE" | tar -xf - -C build/baseline
+          for root in build/baseline/rust rust; do
+            (cd "$root"
+             rustc -Vv
+             cargo build --offline --locked --release -p xpplab-core --example scientific-bench
+             cargo build --offline --locked --release -p xpplab-cli -p xpplab-native)
+          done
+          (cd rust && rustc -Vv && cargo -V) >> build/studies/toolchain.txt
+      - name: Compare both register implementations and the stack evaluator on the frozen sources
+        if: ${{ !cancelled() && steps.evaluators.outcome == 'success' }}
+        run: |
+          python rust/qualification/register_corpus.py --cli rust/target/release/xpplab-rs \
+            --previous build/baseline/rust/target/release/xpplab-rs --out build/studies/register-corpus.json
+          python tests/verify_register_study.py corpus build/studies/register-corpus.json
+      - name: Alternate release binaries for 20 paired runs, including prepared library calls
+        if: ${{ !cancelled() && steps.evaluators.outcome == 'success' }}
+        run: |
+          python rust/bench/checked.py --before build/baseline/rust/target/release \
+            --after rust/target/release --engine "$XPPLAB_ENGINE" --repeats 20 --native-batch 8 \
+            --out build/studies/evaluator.json
+          python tests/verify_register_study.py paired build/studies/evaluator.json
+      - name: Measure same-binary timing noise with the identical paired protocol
+        if: ${{ !cancelled() && steps.evaluators.outcome == 'success' }}
+        run: |
+          python rust/bench/checked.py --before rust/target/release \
+            --after rust/target/release --engine "$XPPLAB_ENGINE" --repeats 20 --native-batch 8 \
+            --out build/studies/control.json
+          python tests/verify_register_study.py control build/studies/control.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

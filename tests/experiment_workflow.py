@@ -76,6 +76,17 @@ def check_study(name, directory, log, engine_hash):
                 for data in rows.values()):
             raise ValueError("The paired load experiment missed a replicate or an initial condition")
         summary.update(designs=rows)
+    elif name == "equilibrium-search":
+        methods = ("wide", "narrow", "targeted", "basins")
+        counts = record["comparison"]
+        if (record["software"]["engine_sha256"] != engine_hash or
+                not all(record[key]["comparison"]["same_results"] for key in methods) or
+                record["targeted"]["counts"]["recorded_attempts"] != 81 or
+                len(record["basins"]["stages"]) != 3 or
+                counts != {"same_sink": 16, "wrong_sink": 20, "non_sink": 28, "axis": 17}):
+            raise ValueError("The equilibrium search, basin assignment or replay changed")
+        summary.update(comparison=counts, stage_cells=3 * sum(counts.values()),
+                       attempts={k: record[k]["counts"] for k in methods})
     elif name == "ordered-sweep":
         if record["software"]["engine_sha256"] != engine_hash or len(record["results"]) != 12:
             raise ValueError("The sweep inventory or C library changed")
@@ -103,6 +114,7 @@ def main():
                   studies={})
     output.mkdir(parents=True, exist_ok=False)
     cases = {
+        "equilibrium-search": ["--plot"],
         "ordered-sweep": ["--plot"],
         "ordered-calibration": ["--interrupt", "--plot"],
         "curved-basins": ["--plot"],

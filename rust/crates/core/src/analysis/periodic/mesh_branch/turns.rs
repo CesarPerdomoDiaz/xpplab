@@ -1,8 +1,8 @@
 //! Geometric reversals of the parameter along a discretized family.
 //! This does not classify the full continuous orbit's Floquet spectrum.
 use super::{
-    AtomicBool, Branch, Error, Experiment, Family, Lobatto, MeshCheck, MeshEquations, Method,
-    Point, Shooting, Work,
+    AtomicBool, Branch, Error, Experiment, Family, HalfPeriodCheck, Lobatto, MeshCheck,
+    MeshEquations, Method, Point, Shooting, Work,
 };
 
 pub struct LocalizedTurn {
@@ -21,6 +21,8 @@ pub struct TurnReport {
     /// Optional segment guard applied to the final corrected turns. If
     /// the last check failed, its turn is absent and the bracket unresolved.
     pub defect_checks: Vec<MeshCheck>,
+    /// Opposite-node measurements, including a rejected final turn.
+    pub half_period_checks: Vec<HalfPeriodCheck>,
     pub unresolved_bracket: Option<[usize; 2]>,
     pub message: Option<String>,
     /// Charged separately from continuation so the base branch remains reusable.
@@ -219,6 +221,7 @@ impl Branch {
             tolerance,
             turns: vec![],
             defect_checks: vec![],
+            half_period_checks: vec![],
             unresolved_bracket: None,
             message: None,
             work_units: 0,
@@ -257,6 +260,15 @@ impl Branch {
                             "corrected turn has scaled defect {:.6e} above the segment limit {:e} at {} intervals",
                             check.score(), guard.target, check.intervals
                         )));
+                    }
+                }
+                if let Some(guard) = &self.half_period_guard {
+                    let z = anchor.family(Lobatto, 1).coordinates(&found.point)?;
+                    let check = guard.check(anchor, &z)?;
+                    result.half_period_checks.push(check);
+                    if !check.accepted {
+                        let reason = check.refusal(guard.target, anchor.segments());
+                        return Err(Error::new(format!("corrected turn has {reason}")));
                     }
                 }
                 Ok(found)

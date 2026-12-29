@@ -188,7 +188,8 @@ class RustSessionMixin:
                              method=None, segments=None, redistributions=None, grid=None,
                              tol=None, at=None, checkpoint=None, remesh=None, target_defect=None,
                              turn_tol=None, guard_defect=None, stability_grid=None,
-                             nodes=None, knots=None, stability_blocks=None):
+                             nodes=None, knots=None, stability_blocks=None,
+                             min_half_period_separation=None):
         """Continue collocation or multiple shooting, retaining the oriented full mesh.
 
         For a new branch supply parameter, period, ds and points. Defaults are
@@ -214,6 +215,14 @@ class RustSessionMixin:
         A defect_limit stop retains the valid prefix and its checkpoint.
         Inspect defect_guard and repeat the guard on subsequent calls.
 
+        For either method on an even uniform mesh, min_half_period_separation
+        sets a positive lower bound on the Euclidean distance between each
+        pair of opposite nodes, in model state units. If a candidate falls
+        below it, half_period_limit stops before that point. Inspect
+        half_period_guard and repeat the bound on restart. A corrected turn
+        below the bound remains unresolved. This screen alone cannot prove
+        the fundamental period or identify a bifurcation.
+
         For either call, turn_tol requests corrected geometric parameter
         extrema within that chord width in the arclength metric. Inspect
         turn_localization and termination before using these extrema.
@@ -235,6 +244,8 @@ class RustSessionMixin:
         controls = [] if turn_tol is None else ["--turn-tol", repr(_finite(turn_tol))]
         if guard_defect is not None:
             controls.extend(["--guard-defect", repr(_finite(guard_defect))])
+        if min_half_period_separation is not None:
+            controls.extend(["--min-half-period-separation", repr(_finite(min_half_period_separation))])
         if stability_grid is not None:
             controls.extend(["--stability-grid", str(stability_grid)])
         if stability_blocks is not None:

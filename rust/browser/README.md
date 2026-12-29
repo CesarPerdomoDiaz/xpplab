@@ -13,6 +13,14 @@ python -m http.server --bind 127.0.0.1 --directory browser 8765
 
 Open [the local experiment](http://127.0.0.1:8765). The controls support up to 16 KiB of UTF-8 source, eight states, 32 parameters, 16 columns including time and 8,000 steps. The core also enforces its computation and storage limits, including the model's `maxstor`. The workspace's default stores 5,000 samples. Increase the model's `@ maxstor` to request more. The module has a 32 MiB linear-memory maximum. The page terminates its worker on cancellation or after ten seconds. An error clears the old result.
 
+## Keep two turns distinct
+
+On an even uniform periodic mesh, set **Minimum half-period gap** to
+check the distance between every pair of opposite nodes. **Prepare
+restart** copies this setting. The CSV contains the smallest separation
+per accepted point and the JSON includes the rejected measurement. See
+the [period-doubling example](../qualification/half-period.md).
+
 ## Switch equilibrium branches
 
 Select **Equilibrium pitchfork** and run the example. For `x′ = x(a − x²)`,

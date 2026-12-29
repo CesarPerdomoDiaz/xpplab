@@ -12,10 +12,12 @@ use super::{
 mod checkpoint;
 mod planar;
 mod remesh;
+mod separation;
 mod turns;
 pub use checkpoint::MAX_CHECKPOINT_BYTES;
 pub use planar::{PlanarEstimate, PlanarGrid, PlanarReport};
 pub use remesh::{DefectGuard, MeshChange, MeshCheck};
+pub use separation::{HalfPeriodCheck, HalfPeriodGuard, SegmentGuards};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -86,6 +88,8 @@ pub struct Branch {
     pub mesh_checks: Vec<MeshCheck>,
     /// Resolution checks for this segment, including a rejected final trial.
     pub defect_guard: Option<DefectGuard>,
+    /// Optional lower bound on opposite-node distances for this segment.
+    pub half_period_guard: Option<HalfPeriodGuard>,
     /// Model instructions charged to seed, validation, adaptation and tracing.
     pub work_units: u64,
     pub points: Vec<Point>,
@@ -95,6 +99,32 @@ pub struct Branch {
 }
 
 impl Branch {
+    fn screen(
+        &mut self,
+        start: &Checkpoint,
+        exp: &Experiment,
+        z: &[f64],
+        work: &mut Work<'_>,
+    ) -> Result<Option<(&'static str, String)>, Error> {
+        if let Some(guard) = &mut self.defect_guard {
+            if let Some(reason) = guard.screen(start, exp, z, work)? {
+                return Ok(Some(("defect_limit", reason)));
+            }
+        }
+        if let Some(guard) = &mut self.half_period_guard {
+            let check = guard.check(start, z)?;
+            guard.checks.push(check);
+            if !check.accepted {
+                let reason = check.refusal(guard.target, start.segments());
+                return Ok(Some((
+                    "half_period_limit",
+                    format!("candidate point {} has {reason}", self.points.len() + 1),
+                )));
+            }
+        }
+        Ok(None)
+    }
+
     fn stop(&mut self, err: Error, failure: &'static str) {
         self.termination = if err.message.contains("cancelled") {
             "cancelled"
@@ -310,7 +340,7 @@ impl<M: MeshEquations> Family<'_, M> {
         &self,
         e: &mut Experiment,
         start: &Checkpoint,
-        guard_defect: Option<f64>,
+        guards: SegmentGuards,
         work: &mut Work<'_>,
     ) -> Result<Branch, Error> {
         let mut z = start.coordinates.clone();
@@ -329,7 +359,12 @@ impl<M: MeshEquations> Family<'_, M> {
             checkpoint: None,
             checkpoint_index: None,
             mesh_checks: vec![],
-            defect_guard: guard_defect
+            half_period_guard: guards
+                .min_half_period_separation
+                .map(|target| HalfPeriodGuard::new(start, target))
+                .transpose()?,
+            defect_guard: guards
+                .guard_defect
                 .map(|target| DefectGuard::new(start, target))
                 .transpose()?,
             work_units: 0,
@@ -352,25 +387,23 @@ impl<M: MeshEquations> Family<'_, M> {
                 Err(err) => return Err(err),
             };
             let index = result.points.len();
-            if let Some(guard) = &mut result.defect_guard {
-                match guard.screen(start, e, &z, work) {
-                    Ok(None) => {}
-                    Ok(Some(reason)) => {
-                        // Even a refused anchor must not mask a forged slope.
-                        if index == 0 && start.tangent_parameter.is_some() {
-                            let tangent = self.tangent(e, &z, &direction, rows, work)?;
-                            start.check_orientation(tangent[pcol])?;
-                        }
-                        result.termination = "defect_limit";
-                        result.message = Some(reason);
-                        break;
+            match result.screen(start, e, &z, work) {
+                Ok(None) => {}
+                Ok(Some((termination, reason))) => {
+                    // Even a refused anchor must not mask a forged slope.
+                    if index == 0 && start.tangent_parameter.is_some() {
+                        let tangent = self.tangent(e, &z, &direction, rows, work)?;
+                        start.check_orientation(tangent[pcol])?;
                     }
-                    Err(err) if index > 0 => {
-                        result.stop(err, "resolution_failure");
-                        break;
-                    }
-                    Err(err) => return Err(err),
+                    result.termination = termination;
+                    result.message = Some(reason);
+                    break;
                 }
+                Err(err) if index > 0 => {
+                    result.stop(err, "resolution_failure");
+                    break;
+                }
+                Err(err) => return Err(err),
             }
             result.points.push(Point {
                 nodes: z[..pcol - 1].chunks_exact(n).map(|v| v.to_vec()).collect(),
@@ -508,17 +541,43 @@ pub fn continue_mesh_with(
     options: impl Into<TraceOptions>,
     cancel: &AtomicBool,
 ) -> Result<Branch, Error> {
+    let TraceOptions {
+        options,
+        guard_defect,
+    } = options.into();
+    continue_mesh_guarded(
+        exp,
+        parameter,
+        period,
+        start,
+        options,
+        SegmentGuards {
+            guard_defect,
+            ..Default::default()
+        },
+        cancel,
+    )
+}
+
+/// Correct and trace a new branch with optional resolution and opposite-node
+/// checks. An even uniform grid is required for the half-period check.
+pub fn continue_mesh_guarded(
+    exp: &mut Experiment,
+    parameter: &str,
+    period: f64,
+    start: MeshStart<'_>,
+    options: BranchOptions,
+    mut guards: SegmentGuards,
+    cancel: &AtomicBool,
+) -> Result<Branch, Error> {
     let MeshStart {
         method,
         segments,
         nodes,
         knots,
     } = start;
-    let TraceOptions {
-        options,
-        guard_defect,
-    } = options.into();
-    let guard_defect = guard_defect
+    guards.guard_defect = guards
+        .guard_defect
         .or((nodes.is_some() && method != Method::Multiple).then_some(DEFAULT_SEEDED_DEFECT));
     let seed = exp.initial_values().to_vec();
     let method = match method {
@@ -532,6 +591,9 @@ pub fn continue_mesh_with(
         || cancel.load(Ordering::Relaxed)
     {
         return Err(Error::new("mesh continuation requires a finite nonzero arclength, 1..128 points and at most 511 nodal unknowns, or was cancelled"));
+    }
+    if let Some(target) = guards.min_half_period_separation {
+        HalfPeriodGuard::validate(target, method, segments, knots.unwrap_or_default())?;
     }
     let i = exp
         .model()
@@ -608,7 +670,7 @@ pub fn continue_mesh_with(
         length: options.ds.abs(),
         tangent_parameter: None,
     };
-    let mut branch = start.run(options.points, guard_defect, &mut work)?;
+    let mut branch = start.run(options.points, guards, &mut work)?;
     branch.work_units += orbit.work_units;
     Ok(branch)
 }
@@ -628,7 +690,7 @@ impl Checkpoint {
         change: MeshChange,
         cancel: &AtomicBool,
     ) -> Result<Branch, Error> {
-        self.restart(points, change, None, &mut Work::new(cancel))
+        self.resume_with_guards(points, change, SegmentGuards::default(), cancel)
     }
 
     /// Stop before the first under-resolved point, preserving the last
@@ -640,14 +702,33 @@ impl Checkpoint {
         guard_defect: f64,
         cancel: &AtomicBool,
     ) -> Result<Branch, Error> {
-        self.restart(points, change, Some(guard_defect), &mut Work::new(cancel))
+        self.resume_with_guards(
+            points,
+            change,
+            SegmentGuards {
+                guard_defect: Some(guard_defect),
+                ..Default::default()
+            },
+            cancel,
+        )
+    }
+
+    /// Check the corrected anchor on the requested mesh and every following point.
+    pub fn resume_with_guards(
+        &self,
+        points: usize,
+        change: MeshChange,
+        guards: SegmentGuards,
+        cancel: &AtomicBool,
+    ) -> Result<Branch, Error> {
+        self.restart(points, change, guards, &mut Work::new(cancel))
     }
 
     fn restart(
         &self,
         points: usize,
         change: MeshChange,
-        guard_defect: Option<f64>,
+        guards: SegmentGuards,
         work: &mut Work<'_>,
     ) -> Result<Branch, Error> {
         if !(1..=128).contains(&points) {
@@ -657,10 +738,10 @@ impl Checkpoint {
         }
         work.check()?;
         if matches!(change, MeshChange::Keep) {
-            return self.run(points, guard_defect, work);
+            return self.run(points, guards, work);
         }
         let (anchor, checks) = self.remesh(change, work)?;
-        let mut result = anchor.run(points, guard_defect, work)?;
+        let mut result = anchor.run(points, guards, work)?;
         result.mesh_checks = checks;
         Ok(result)
     }
@@ -699,7 +780,7 @@ impl Checkpoint {
     fn run(
         &self,
         points: usize,
-        guard_defect: Option<f64>,
+        guards: SegmentGuards,
         work: &mut Work<'_>,
     ) -> Result<Branch, Error> {
         let mut exp = self.experiment.clone();
@@ -711,11 +792,10 @@ impl Checkpoint {
                     },
                     points,
                 )
-                .trace(&mut exp, self, guard_defect, work),
-            Method::Collocation | Method::Redistributed(_) => {
-                self.family(Lobatto, points)
-                    .trace(&mut exp, self, guard_defect, work)
-            }
+                .trace(&mut exp, self, guards, work),
+            Method::Collocation | Method::Redistributed(_) => self
+                .family(Lobatto, points)
+                .trace(&mut exp, self, guards, work),
         }
     }
 }

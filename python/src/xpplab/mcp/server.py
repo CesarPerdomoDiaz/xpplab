@@ -572,6 +572,7 @@ def create_server(session: Optional[Session] = None):
             options: Annotated[Optional[Dict[str, Any]], Field(description=(
                 "Named Python method arguments. For example {duration:10,interval:1} for lyapunov_spectrum, "
                 "{parameter:'a',candidate:0,points:8} for switch_equilibrium, "
+                "min_half_period_separation for periodic_mesh_branch on even uniform meshes, "
                 "{period:6.28,segments:4} for periodic_multiple, or {inputs:['u'],outputs:['x'],omega:[0,1]} for mimo_response."))] = None,
             values: Values = None, parameter_set: ParameterSet = None) -> str:
         """Compute a scientific result, save its JSON, and return a reproducible Python call."""

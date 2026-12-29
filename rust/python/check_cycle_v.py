@@ -102,7 +102,17 @@ async def check_mesh_restart(invoke):
     assert len(tail["report"]["defect_guard"]["checks"]) == 3
     assert tail["report"]["planar_stability"]["points"][0]["stability"] == "stable"
     assert tail["report"]["planar_stability"]["blocks_per_interval"] == 4
-    for saved in (mesh, tail):
+    stopped = await invoke("scientific_report", operation="periodic_mesh_branch",
+                           options=dict(parameter="mu", period=math.tau, ds=-.1, points=4,
+                                        min_half_period_separation=1.94))
+    assert stopped["report"]["termination"] == "half_period_limit"
+    assert stopped["report"]["checkpoint_index"] == 0
+    repeat = await invoke("scientific_report", operation="periodic_mesh_branch",
+                          options=dict(checkpoint=stopped["report"]["checkpoint"], points=2,
+                                       min_half_period_separation=1.94))
+    assert repeat["report"]["termination"] == "half_period_limit"
+    assert repeat["report"]["half_period_guard"] == stopped["report"]["half_period_guard"]
+    for saved in (mesh, tail, stopped, repeat):
         namespace = {}
         exec(saved["python"], namespace)
         try:

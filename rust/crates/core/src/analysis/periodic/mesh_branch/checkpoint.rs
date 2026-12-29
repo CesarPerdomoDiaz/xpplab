@@ -2,7 +2,7 @@
 //! the caller's experiment. Values use little-endian binary64 throughout.
 use super::{
     AtomicBool, Branch, BranchOptions, Checkpoint, Error, Experiment, MeshChange, Method, Phase,
-    Work,
+    SegmentGuards, Work,
 };
 use crate::{analysis::periodic::ShootingOptions, source_fingerprint};
 
@@ -174,6 +174,28 @@ impl Checkpoint {
         guard_defect: Option<f64>,
         cancel: &AtomicBool,
     ) -> Result<Branch, Error> {
+        Self::resume_from_bytes_with_guards(
+            exp,
+            bytes,
+            points,
+            change,
+            SegmentGuards {
+                guard_defect,
+                ..Default::default()
+            },
+            cancel,
+        )
+    }
+
+    /// Revalidate the portable checkpoint, then check the requested segment.
+    pub fn resume_from_bytes_with_guards(
+        exp: &Experiment,
+        bytes: &[u8],
+        points: usize,
+        change: MeshChange,
+        guards: SegmentGuards,
+        cancel: &AtomicBool,
+    ) -> Result<Branch, Error> {
         let mut work = Work::new(cancel);
         work.check()?;
         if bytes.len() < MAGIC.len() + 2 * DIGEST
@@ -277,6 +299,6 @@ impl Checkpoint {
             length,
             tangent_parameter: Some(slope),
         }
-        .restart(points, change, guard_defect, &mut work)
+        .restart(points, change, guards, &mut work)
     }
 }

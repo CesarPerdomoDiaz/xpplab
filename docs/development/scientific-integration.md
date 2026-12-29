@@ -165,3 +165,59 @@ A successful CI workflow can include skipped cases.
   the acceptance test. The complete Linux job now runs each scientific,
   replay and parity step after a successful build, even if an earlier
   test failed. The earlier failure still fails the job.
+
+### 16 December 2026 · stability checks and mesh accuracy
+
+- At [8f41a68](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49677724295),
+  Linux passed all 31 combined CTest cases, the 197 stock XPPAUT comparisons,
+  1,975 Python tests without skips, desktop session replay, 45 parity cases
+  and all 153 example opens. Eight examples refused to load and none crashed.
+  These numbers describe that revision. The overall workflow **failed**.
+- The Wilson–Cowan periodic study missed three accuracy targets on Linux.
+  At NTST 15, NCOL 4 with mesh adaptation, the neutral multiplier error
+  was 1.10e−7, the transverse error was 2.33e−7 and the sampled extrema
+  missed by 1.54e−4. Keep each original measurement and report misses.
+  Recompute at all four interval counts using a uniform phase grid and
+  NCOL 7. Require the same limits, the same branch length, nearby drive
+  and an improvement for every missed target. The refined calculation
+  passed locally. A finer mesh need not improve a sampled maximum.
+- The engine now checks equilibrium residuals, scaled Newton corrections,
+  conditioning and spectra at several difference scales. The check is
+  separate from the original XPPAUT point. At onset the Wilson–Cowan
+  spectrum changed from a small positive real part to within 4e−15 of
+  zero. Stability remains unresolved there. The Hindmarsh–Rose slow
+  pair illustrates a different case. Its type is uncertain but it
+  clears the stability boundary. The original measurements and cluster
+  warning remain available. All 314 focused checks passed locally.
+- Integrated signed experimental equilibrium switches, transverse
+  projection checks and the ordered sweep study. A positive sweep on
+  a moving parent failed to switch in C even after two step refinements.
+  Preserve the MX and compare the opposite direction. A change of sign
+  in one spectral component alone does not establish a new branch.
+- The saved-study map now opens in the plot area and accepts keyboard
+  navigation. Parameter planes and continuous AUTO traversals have
+  separate Python selectors. A parameter change or a gap in the
+  original rows breaks the line. The MCP summary exposes the original
+  row range and the number of unclassified points on each traversal.
+  The Windows build passed 27 non-interactive checks. The hosted
+  enlarged-display tests remain to be run.
+
+### 29 December 2026 · resumed integration
+
+- Checked main, #357 and development draft [#359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+  after the interruption. The remote baselines had not changed. Preserved
+  the pending work in all three development checkouts.
+- [CI on 8f41a68](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49677724128)
+  passed the platform and AddressSanitizer jobs. Three Valgrind partitions
+  passed. The fourth [reported zero XPP Lab memory errors](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/49677724128/job/153018625039)
+  but failed its overflow test. The difference between two opposite values
+  of magnitude 1e308 overflowed without a NumPy exception. Inspect each
+  computed difference for finiteness. All five focused tests passed
+  locally, including an explicit simulation of missing exception flags.
+- An experiment with ten parameters exposed incorrect relabelling of saved
+  continuation values when the active set changed. Reject changes to an
+  occupied slot while a diagram exists. Validate both names before
+  committing either change. Existing active parameters can still be
+  switched. Tested the original data after refusal and after saving,
+  resetting and reopening. The 54 AUTO checks and four native checks
+  passed, including the 421-sample Wilson–Cowan periodic export.

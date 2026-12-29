@@ -579,13 +579,41 @@ def _settings_valid(settings):
     return True
 
 
-def _successful_trial(snapshot, options):
+_TRIAL_CONTROLS = (("TOL", "toler"), ("ATOL", "atoler"), ("DTMIN", "dtmin"),
+                   ("DTMAX", "dtmax"), ("TRANS", "trans"), ("POIVAR", "poincare_variable"),
+                   ("POISGN", "poincare_sign"), ("POIPLN", "poincare_plane"))
+
+
+def _trial_controls(snapshot, settings):
+    """Match the numerical controls captured by C before each integration."""
+    options = settings["options"]
+    for key, field in _TRIAL_CONTROLS:
+        if key not in options and settings["api"] < 36:
+            # Older libraries could not expose a solver option behind a model name.
+            continue
+        value = snapshot.get(field)
+        if (not _number(value) or value != options.get(key)
+                or key in ("POIVAR", "POISGN") and type(value) is not int):
+            raise ValueError(f"{key} differs from trial diagnostics")
+    if snapshot["method"] == "cvode" and (settings["api"] >= 36 or "CVODEOLD" in options):
+        old = options.get("CVODEOLD")
+        rtol, atol = ("atoler", "toler") if old else ("toler", "atoler")
+        if (old not in (0, 1)
+                or snapshot.get("cvode_tolerance_mode") != ("historical" if old else "corrected")
+                or not _number(snapshot.get("effective_rtol")) or not _number(snapshot.get("effective_atol"))
+                or snapshot["effective_rtol"] != snapshot.get(rtol)
+                or snapshot["effective_atol"] != snapshot.get(atol)):
+            raise ValueError("CVODE tolerance routing differs from trial diagnostics")
+
+
+def _successful_trial(snapshot, settings):
     """Check a modern one-trajectory run before accepting its measurement.
 
     The output clock may end on either side of the requested horizon.
     Early events and retained sections are legitimate outcomes. Require
     the engine's exact control settings, output type and sample evidence.
     """
+    options = settings["options"]
     if (not isinstance(snapshot, dict) or snapshot.get("status") not in ("completed", "event", "section")
             or "message" not in snapshot or snapshot["message"] is not None
             or type(snapshot.get("samples")) is not int or snapshot["samples"] < 1
@@ -610,6 +638,7 @@ def _successful_trial(snapshot, options):
             or snapshot["requested_end_time"] != options["T0"] + (
                 -options["TOTAL"] if options["DT"] < 0 else options["TOTAL"])):
         raise ValueError("Grid options differ from trial diagnostics")
+    _trial_controls(snapshot, settings)
     if snapshot["status"] == "completed" and not snapshot["poincare_mode"]:
         # XPPAUT stores timestamps in binary32. A decimal endpoint can
         # round slightly beyond the solver's binary64 time.
@@ -674,7 +703,7 @@ def _checked_grid(record, path):
             raise ValueError("Incomplete grid engine or axis settings")
     for value, snapshot in zip(values, diagnostics):
         if modern:
-            _successful_trial(snapshot, record["settings"]["options"])
+            _successful_trial(snapshot, record["settings"])
             # Three upward crossings require at least three disjoint
             # below-to-above sample pairs, even before a transient cut.
             if value is not None and (

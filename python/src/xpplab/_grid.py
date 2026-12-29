@@ -225,6 +225,8 @@ def _check_source(record, *, ordered=False):
     functions = _FUNCTIONS | {field(item.fields[0][0]) for item in items if item.kind == "function"}
     names = {name.lower() for key in ("parameters", "initial_conditions") for name in settings[key]}
     allowed = names | _OPTIONS
+    # The model parser accepts METHOD on @ lines. The flat setter uses METH.
+    source_options = _OPTIONS | {"method"}
     selection = (settings["parameter_set"] or "").lower()
     for item in items:
         if item.kind in ("blank", "comment", "done", "trailer", "par", "number"):
@@ -241,7 +243,7 @@ def _check_source(record, *, ordered=False):
                                for pair in match[2].split(",")]
                 if all(pair and pair[1] in allowed for pair in assignments):
                     continue
-        if item.kind == "option" and all(field(name) in _OPTIONS for name, _ in item.fields):
+        if item.kind == "option" and all(field(name) in source_options for name, _ in item.fields):
             continue
         # x(0)=expr may encode lag history or depend on a changing parameter.
         if item.kind == "init":

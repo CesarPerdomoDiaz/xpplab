@@ -16,7 +16,7 @@ from .sweeps import _FORMAT, _check, _check_times, SweepProgress, read_sweep
 
 def _observe(model, run, record, coordinate):
     try:
-        _check_times(run.diagnostics, record["settings"]["options"])
+        _check_times(run.diagnostics, record["settings"])
     except ValueError as error:
         raise E.EngineError(str(error), E.ERR_RANGE) from error
     steps = np.diff(run.t)

@@ -34,9 +34,10 @@ def _coordinates(at, round_trip, continue_runs):
     return path
 
 
-def _check_times(d, options):
+def _check_times(d, settings):
     """Stop before passing a short or overshot endpoint to a later trial."""
-    _successful_trial(d, options)
+    _successful_trial(d, settings)
+    options = settings["options"]
     start, target, solver = (d[k] for k in ("start_time", "requested_end_time", "solver_time"))
     h = abs(d["dt"])
     span = abs(target - start)
@@ -100,7 +101,7 @@ def _check(record):
         if (set(row) != {"coordinate", "value", "initial", "end", "diagnostics"}
                 or not _number(row["coordinate"]) or row["coordinate"] != path[i]):
             raise ValueError("Invalid sweep trial fields")
-        _check_times(row["diagnostics"], options)
+        _check_times(row["diagnostics"], settings)
         end, value = row["end"], row["value"]
         if (row["initial"] != initial or not all(map(_number, row["initial"].values()))
                 or end.keys() != initial.keys() or not all(map(_number, end.values()))):

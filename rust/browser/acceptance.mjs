@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const browserName = process.env.BROWSER_ENGINE || "chromium";
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const files = new Map(["index.html", "lab.css", "lab.mjs", "worker.mjs", "engine.mjs"]
+const files = new Map(["index.html", "lab.css", "lab.mjs", "worker.mjs", "engine.mjs", "equilibrium-switch.mjs"]
     .map(name => ["/" + name, path.join(dir, name)]));
 files.set("/xpplab_web.wasm", binary);
 if (cAssets) {

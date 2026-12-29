@@ -149,7 +149,7 @@ jobs:
           python rust/qualification/register_corpus.py --cli "$cli" --out build/cycle5-register-corpus.json
           export XPPLAB_RUST_LIBRARY="$PWD/rust/target/release/libxpplab_native.so" XPPLAB_RUST_CLI="$cli"
           python -m pip install pytest
-          python -m pytest -q python/tests/test_detuned_phase_locks.py python/tests/test_periodic_restart.py
+          python -m pytest -q python/tests/test_detuned_phase_locks.py python/tests/test_periodic_restart.py python/tests/test_equilibrium_switch.py
           python rust/qualification/goodwin_hopf.py --rust "$cli" --output build/cycle5-goodwin-hopf.json
           python rust/qualification/phase_amplitude.py --library "$XPPLAB_RUST_LIBRARY" --output build/cycle5-phase-amplitude.json
           python rust/qualification/goodwin_study.py --rust "$cli" --output build/cycle4-goodwin.json

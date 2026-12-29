@@ -78,6 +78,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           python examples/studies/wilson-cowan/verify.py --out build/validation/wilson-cowan.json
+      - name: Compare switched equilibrium arms with analytic solutions and record C AUTO outcomes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python rust/qualification/equilibrium_switch.py --cli "$XPPLAB_RUST_CLI" --auto \
+            --out build/validation/equilibrium-switch.json
       - name: Check both periodic solvers against independent reference orbits
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

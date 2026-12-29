@@ -123,6 +123,16 @@ require SciPy for optimization.
 
 ::: xpplab.identification.Estimate
 
+[Save a calibration between optimizer starts](analysis.md#calibration-checkpoints).
+
+::: xpplab.calibration.run_calibration
+
+::: xpplab.calibration.read_calibration
+
+::: xpplab.calibration.CalibrationProgress
+
+::: xpplab.calibration.CalibrationStudy
+
 ## Equilibria
 
 ::: xpplab.Equilibrium

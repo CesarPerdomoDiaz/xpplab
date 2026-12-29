@@ -2068,6 +2068,18 @@ class Session:
             out["notes"] = notes
         return out
 
+    @contextmanager
+    def _fit_source(self, model):
+        """Keep inline model text separate from the live session cache."""
+        if isinstance(model, str) and "\n" in model:
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "model.ode"
+                path.write_bytes(_inline_bytes(model, "c"))
+                yield path
+        else:
+            path, _ = self._resolve(model)
+            yield path
+
     @_guarded
     def estimate_parameters(self, model: str, observations: list[dict], bounds: dict,
                             starts: list[dict], settings: dict | None = None,
@@ -2078,16 +2090,48 @@ class Session:
         from ._estimate import publish
 
         try:
-            with tempfile.TemporaryDirectory() as folder:
-                if isinstance(model, str) and "\n" in model:
-                    path = Path(folder) / "model.ode"
-                    path.write_bytes(_inline_bytes(model, "c"))
-                else:
-                    path, _ = self._resolve(model)
+            with self._fit_source(model) as path:
                 return publish(self.workdir, path, observations, [] if held_out is None else held_out,
                                bounds=bounds, starts=starts, settings={} if settings is None else settings,
                                loss=loss, f_scale=f_scale, perturbation=perturbation,
                                known_noise=known_noise)
+        except (ImportError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
+            raise ToolError(str(err)) from None
+
+    @_guarded
+    def calibrate(self, model: str, observations: list[dict], bounds: dict,
+                  starts: list[dict], settings: dict | None = None,
+                  held_out: list[dict] | None = None, loss: str = "linear",
+                  f_scale: float = 1., perturbation: float = 0.,
+                  known_noise: bool = False, max_starts: int | None = None) -> dict:
+        """Fit smooth forward RK4 records with a checkpoint after each optimizer start."""
+        from ._estimate import calibration_result, checkpoint
+
+        try:
+            with self._fit_source(model) as path:
+                study = checkpoint(
+                    self.workdir, path, observations, [] if held_out is None else held_out,
+                    bounds=bounds, starts=starts, settings={} if settings is None else settings,
+                    loss=loss, f_scale=f_scale, perturbation=perturbation,
+                    known_noise=known_noise, max_starts=max_starts)
+            report = calibration_result(study)
+            report["python"] = ("from xpplab.calibration import read_calibration\n"
+                                + self._read_study_code(study, "original", "read_calibration")
+                                + f"\nstudy = original.replay(workdir={self.workdir.as_posix()!r})")
+            return report
+        except (ImportError, OSError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
+            raise ToolError(str(err)) from None
+
+    @_guarded
+    def calibration_study(self, path: str, action: str = "inspect", other: str | None = None,
+                          max_starts: int | None = None) -> dict:
+        """Inspect, compare, replay or resume archived multistart calibration."""
+        from ..calibration import read_calibration
+        from ._estimate import calibration_result
+
+        try:
+            return self._study_action(path, action, other, read_calibration, calibration_result,
+                                      max_starts=max_starts)
         except (ImportError, RuntimeError, TypeError, OverflowError, np.linalg.LinAlgError) as err:
             raise ToolError(str(err)) from None
 

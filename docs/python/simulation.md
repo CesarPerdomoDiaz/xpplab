@@ -383,6 +383,95 @@ accepted from submitted to count outstanding or discarded work. The
 serial `replay()` independently checks the accepted prefix, regardless
 of which process ran each trial.
 
+## Recover a study from the command line
+
+After a job stops, inspect its directory or a single JSON file. For
+example, list the records in the oscillator directory above and then
+substitute one of their paths for `saved.json`.
+
+```sh
+python -m xpplab.recover oscillator
+python -m xpplab.recover saved.json
+```
+
+Inspection reads data only. It checks the source, record digest and
+study-specific evidence without loading an engine, running a model or
+following file references in the archive. `fingerprint` identifies
+the canonical record. Only the source digest is available for legacy
+grids marked `legacy_source_only`. A digest cannot establish authorship.
+CSV tables, desktop sessions, example bundles named `record.json` and
+the earlier MCP `xpplab-estimate-v1` summaries use different formats.
+
+| Format | Names found in a directory | One unit in `stored` |
+| --- | --- | --- |
+| `xpplab.sweep-grid/1` | `*-sweep_grid-*.json` | Independent trial |
+| `xpplab.sweep-path/1` | `sweep-path-*.json` | Ordered visit |
+| `xpplab.equilibrium-basins/1` | `basins-*.json` | [Whole basin stage](analysis.md#finite-time-attraction-basins) |
+| `xpplab.basin-returns/1` | `basin-returns-*.json` | [Eligible return cell](analysis.md#return-visits-to-a-section) |
+| `xpplab.calibration/1` | `calibration-*.json` | [Optimizer start](analysis.md#calibration-checkpoints) |
+
+Select a renamed file directly. The command accepts regular UTF-8 JSON
+files up to 16 MiB. It examines one directory level, up to 2,048 entries,
+128 matching names and 64 MiB total. It skips unrelated names and refuses
+links and special files. Check `truncated` and the individual `records`
+before relying on a listing. A truncated listing can omit valid records.
+
+`stored.completed` counts saved units. `counts` distinguishes measurements,
+unresolved outcomes, failures and unrun work in the study's own terms.
+A basin stage can contain several hundred cells. Return studies exclude
+cells already classified by the basin experiment. Calibration counts
+include failed as well as converged starts. Check `fit_available` and
+`resolved_rank` before interpreting a completed assessment. `stored.restored` is
+`null` when the file lacks the history of the previous batch.
+
+A `checkpoint` can belong to a live job. Check that the job has stopped
+before resuming. Work completed in memory since the last replacement is
+unknown (`stored.unrecorded` is `null`). For a grid or ordered path, pass
+`--observed 5` if the progress log from that same job confirms completion
+through trial five. With three saved trials, `stored.observed_not_saved`
+is two. Those two trials will run again. On a parallel grid,
+`submitted_without_outcome` counts queued or discarded work at the
+snapshot. It cannot tell how many workers finished later.
+
+`actions` lists candidates for resume and replay. Only a checked,
+unfinished study can resume. A trusted action still checks the model and
+runtime. Resuming requires identical software, engine binary and inputs.
+An ordered path rechecks every earlier visit before adding any. A
+calibration keeps completed starts and repeats an interrupted optimization
+from its initial guess. Resuming a calibration requires the same SciPy
+version as well. A replay
+repeats the recorded work including any failure. A reproduced failure
+still has `stop="failed"` and a nonzero exit code.
+
+Run either of these commands **only if you trust the model**. Both
+execute the archived source through the same public Python APIs.
+
+```sh
+python -m xpplab.recover --resume saved.json --trust-model --limit 2
+python -m xpplab.recover --replay saved.json --trust-model --output checks
+```
+
+Add `--expect` followed by the inspected 64-digit hexadecimal fingerprint
+to refuse a changed selection. `--limit` bounds additional work on resume,
+from 1 to 400 units, or 1 to 3 stages for basins. Each action writes to a
+fresh directory beside the input or under `--output`. The original stays
+intact. A start event on standard error identifies the directory in case
+of interruption. Inspect that directory for its last checkpoint.
+
+Standard output is one JSON report. After execution, compare `original`
+and `result`. The top-level `restored` counts units taken from the input.
+`comparison.same_results` normally changes to `false` when a resume adds
+results. A successful replay requires agreement.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Inspection or action succeeded. Check `stop` and `counts` for unfinished or unresolved results. |
+| 1 | Unrecoverable outcome, no targets, refused resume or disagreement on replay. |
+| 2 | Invalid arguments or missing trust flag. |
+| 3 | Unsupported, unavailable, invalid or over-limit input. |
+| 4 | Changed selection or execution error. |
+| 130 | Interrupted. |
+
 ## Many initial values, and how each run ended
 
 ```python

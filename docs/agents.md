@@ -128,6 +128,8 @@ the server saves it under the work folder.
 | `phase_locks` | The isolated locks for signed coupling and detuning, with stability and phase difference in cycles. Also identifies drift and the all-neutral case. |
 | `spectrum`, `lyapunov` | Welch spectra with their peaks; the largest Liapunov exponent. |
 | `estimate_parameters` | Bounded SciPy fits, held-out checks, local rank, optional known-noise covariance, CSV and a portable Python replay. |
+| `calibrate` | Checkpoint a bounded SciPy fit after each optimizer start. Use `max_starts` to work in batches. |
+| `calibration_study` | Inspect and compare saved calibrations, resume the unrun starts or replay a trusted fit. |
 | `fit`, `bvp` | Parameter fitting to data; boundary-value problems by shooting. |
 | `linearize` | A and B at an equilibrium (the parameters in `inputs` are the controls), eigenvalues, stability, controllability matrix and rank. |
 | `place_poles`, `lqr` | A feedback gain K from wanted poles, or from the weights `q` and `r` (with the Riccati solution). Both return the closed-loop eigenvalues and the closed-loop model as `.ode` text, also saved in the work folder. |
@@ -149,7 +151,7 @@ each example's text (`xpplab://examples/lecar.ode`), and a prompt,
 | Equilibria and basins | `equilibria` for named guesses, `find_equilibria` for a sampled box and `equilibrium_basins` for planar attraction | `Model.equilibrium_sweep` follows a Newton solution along specified values. A multistart root search samples Newton's basins of convergence. Physical attraction basins require integrating initial conditions, for example with `Model.run_many`. |
 | Parameter and initial-condition grids | `sweep` for a line, `sweep_path` for an archived path or `sweep_grid` for a rectangle | `Model.sweep_grid` accepts custom measurements. `Model.sample_initial` and `Model.run_many` support initial-condition studies. The latter two have no dedicated MCP tools. |
 | Phase locking | `phase_model` and `phase_locks` provide reduction and lock classification | `Model.phase_comparison` compares a reduced prediction with a full trajectory. This comparison has no dedicated MCP tool. |
-| Parameter identification | `fit` invokes XPPAUT's data-fitting routine. [`estimate_parameters`](#check-a-parameter-estimate) uses SciPy for bounded fits. | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. The [known-force study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/known-force-identification) tests uncertainty and full-rank fits with little information about mass. |
+| Parameter identification | `fit` invokes XPPAUT's data-fitting routine. [`estimate_parameters`](#check-a-parameter-estimate) uses SciPy for bounded fits. Use [`calibrate`](#checkpoint-a-parameter-fit) for checkpointing. | The [nonlinear spring experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/nonlinear-spring) combines multiple records, bounded fits and held-out predictions. The [known-force study](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/known-force-identification) tests uncertainty and full-rank fits with little information about mass. |
 
 Use the returned Python and exact exports to retain settings and data
 when moving between interfaces. The native `app_command` tool can also run
@@ -203,6 +205,59 @@ the JSON bytes before refitting, then reports parameter changes, start
 outcomes and rank. For known noise it also compares exclusions and any
 issued standard errors. Review the source and replay only trusted records.
 The returned `python` snippet uses the original JSON path.
+
+## Checkpoint a parameter fit
+
+Choose `calibrate` for a bounded SciPy fit that may need to stop or move
+between machines. It uses the same forward RK4 estimator, weights and
+held-out prediction rules as `estimate_parameters`. The latter returns
+a paired JSON file and standalone replay script at the end of one call.
+`calibration_study` uses the [checkpoint format](python/analysis.md#calibration-checkpoints)
+produced by `calibrate`.
+
+```python
+from xpplab.mcp import Session
+
+session = Session()
+try:
+    first = session.calibrate(
+        model="x'=rate\npar rate=1\n@ total=1,dt=.125\ndone\n",
+        observations=[{"times": [.5, 1], "values": {"x": [.75, 1.5]}}],
+        held_out=[{"times": [1], "values": {"x": [4.]}, "initial": {"x": 2.}}],
+        bounds={"rate": [0., 3.]},
+        starts=[{"rate": 1.5}, {"rate": .25}], max_starts=1)
+    assert first["stop"] == "budget" and first["counts"]["unrun"] == 1
+    assert "parameters" not in first
+    done = session.calibration_study(first["study"], "resume")
+    assert done["restored"] == 1 and done["parameters"] == {"rate": 1.5}
+    assert done["held_out"]["standardized_rms"] == .5
+    replay = session.calibration_study(done["study"], "replay")
+    assert replay["comparison"]["same_results"]
+finally:
+    session.close()
+```
+
+The measured slope is 1.5. Starting from 2, the predicted value after
+one time unit is 3.5. The withheld measurement of 4 differs by 0.5.
+Its weight defaults to one. Each training or validation record has an
+independent known starting state.
+
+- Supply up to 400 complete guesses. `max_starts` limits additional
+  tries, including failures. Check `counts` and `failed_start_indices`.
+  `attempts` previews at most 30 outcomes with zero-based indices.
+  Read the JSON for the complete list.
+- On interruption, [locate the latest JSON](python/simulation.md#recover-a-study-from-the-command-line)
+  in the server work folder. `calibration_study(path)` inspects it.
+  `action="compare", other=...` checks two records. Both use only JSON.
+- Only resume or replay a model you trust. `action="resume"` keeps the
+  saved starts and repeats any unfinished start from its original guess.
+  It requires matching software and the original engine binary.
+  `action="replay"` independently checks the archived outcomes. Both
+  actions create a new record.
+- `complete` means the final assessment succeeded. A converged start
+  alone does not establish a fit. A failed assessment includes a reason
+  in `failure`. Check [local rank and uncertainty](python/analysis.md#local-parameter-rank)
+  before reporting any parameter estimate.
 
 ## Revisit a parameter
 

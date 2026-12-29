@@ -1,13 +1,11 @@
 """Portable records for the optional least-squares estimator."""
 
-import csv
 import hashlib
 import json
 from pathlib import Path
 from uuid import uuid4
 
-import numpy as np
-
+from .._calibration import PAUSED, _measurements, _write_rows, arguments
 from ..identification import Observation, estimate_parameters
 from ..studies import _save_grid
 
@@ -24,39 +22,6 @@ def _records(rows):
             raise ValueError("each observation needs times and values, with optional initial and sigma")
         records.append(Observation(**row))
     return records
-
-
-def _write_rows(path, fit, observations, held_out):
-    """Write all measurements and the exact training Jacobian column order."""
-    names = fit.identifiability["parameter_order"]
-    summary = {}
-    with path.open("x", encoding="utf-8", newline="") as output:
-        writer = csv.writer(output)
-        writer.writerow(["set", "record", "state", "time", "measured", "sigma",
-                         "prediction", "standardized_residual"] + ["weighted_d_" + p for p in names])
-        for group, records, predictions in (("training", observations, fit.predictions),
-                                            ("held_out", held_out, fit.held_out)):
-            errors = []
-            offset = 0
-            for index, (record, predicted) in enumerate(zip(records, predictions)):
-                for name, measured in record.values.items():
-                    curve = predicted[name]
-                    sigma = np.broadcast_to(np.asarray(record.sigma.get(name, 1.), dtype=float), curve.shape)
-                    err = (curve - np.asarray(measured, dtype=float)) / sigma
-                    errors.append(err)
-                    for i, t in enumerate(record.times):
-                        jac = (fit.weighted_jacobian[offset + i].tolist()
-                               if group == "training" else [""] * len(names))
-                        writer.writerow([group, index, name, t, measured[i], sigma[i],
-                                         curve[i], err[i], *jac])
-                    offset += len(curve)
-            rms = None
-            if errors:
-                vector = np.concatenate(errors)
-                scale = float(np.max(np.abs(vector)))
-                rms = scale * float(np.sqrt(np.mean((vector / scale)**2))) if scale else 0.
-            summary[group] = dict(records=len(records), measurements=offset, standardized_rms=rms)
-    return summary
 
 
 def _code(location, digest):
@@ -97,16 +62,61 @@ if "uncertainty" in saved:
 '''
 
 
-def publish(workdir, path, observations, held_out, **options):
-    """Evaluate JSON inputs and publish lossless CSV, JSON and a paired Python file."""
+def _inputs(observations, held_out, options):
     if (not isinstance(options["bounds"], dict) or not isinstance(options["starts"], list)
             or not all(isinstance(start, dict) for start in options["starts"])
             or not isinstance(options["settings"], dict)):
         raise ValueError("supply bounds and settings as objects and starts as a list of objects")
+    return _records(observations), _records(held_out)
+
+
+def checkpoint(workdir, path, observations, held_out, **options):
+    """Run the same optimizer with a durable record after every start."""
+    from ..calibration import run_calibration
+
+    rows, checks = _inputs(observations, held_out, options)
+    return run_calibration(path, rows, held_out=checks, workdir=workdir, **options)
+
+
+def calibration_result(study, *, write_csv=True):
+    """Summarize an archive. Inspect and compare need no original model or CSV."""
+    record = study.record
+    recipe = record["recipe"]
+    attempts = record["attempts"]
+    indices = list(range(len(attempts)))
+    preview = indices if len(indices) <= 30 else indices[:15] + indices[-15:]
+    report = dict(
+        model=record["settings"]["model"], study=str(study.path),
+        source_sha256=record["source_sha256"], record_sha256=study.fingerprint,
+        requested_starts=len(recipe["starts"]), restored=record["restored"],
+        counts=study.counts, complete=study.stop == "completed", stop=study.stop,
+        can_resume=study.stop in PAUSED, loss=recipe["loss"], known_noise=recipe["known_noise"],
+        parameter_order=recipe["parameter_order"],
+        attempts=[dict(index=i, **attempts[i]) for i in preview],
+        attempts_truncated=len(preview) < len(attempts),
+        failed_start_indices=[i for i in indices if not attempts[i]["success"]],
+    )
+    if record["failure"] is not None:
+        report["failure"] = record["failure"]
+    fit = study.estimate
+    if fit is not None:
+        inputs = arguments(recipe)
+        report.update(parameters=fit.parameters, identifiability=fit.identifiability,
+                      correlation=record["result"]["correlation"], provenance=fit.provenance,
+                      **_measurements(fit, inputs["observations"], inputs["held_out"]))
+        if fit.uncertainty is not None:
+            report["uncertainty"] = fit.uncertainty
+        # The public runner has already exported completed predictions.
+        if write_csv:
+            report["csv"] = str(study.path.with_suffix(".csv"))
+    return report
+
+
+def publish(workdir, path, observations, held_out, **options):
+    """Evaluate JSON inputs and publish lossless CSV, JSON and a paired Python file."""
+    rows, checks = _inputs(observations, held_out, options)
     if options.get("known_noise") is False:
         del options["known_noise"]
-    rows = _records(observations)
-    checks = _records(held_out)
     payload = path.read_bytes()
     record = dict(format="xpplab-estimate-v1", source_latin1=payload.decode("latin-1"),
                   observations=observations, held_out=held_out, options=options)

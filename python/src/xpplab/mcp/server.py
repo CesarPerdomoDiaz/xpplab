@@ -41,6 +41,9 @@ files (Ermentrout's XPPAUT 8.0, bit for bit).
   continuation(from_label=N) continues from its labelled points with the
   values and settings that computed them, and plot_bifurcation draws it.
   It is cleared when the model file changes, or with reset=true.
+- Use calibrate for parameter fits that need checkpoints. calibration_study
+  can inspect or compare the saved records, resume the unrun starts or
+  replay a trusted model.
 - Results are compact JSON; full data goes to CSV files in the work folder;
   every result has a "python" entry that reproduces it with the xpplab
   package.
@@ -78,6 +81,15 @@ class _ObservationRecord(BaseModel):
     sigma: Dict[str, Union[StrictFloat, List[StrictFloat]]] = Field(
         default_factory=dict, description="Positive standard deviations per state or per measurement.")
 
+
+class _CalibrationRecord(_ObservationRecord):
+    times: List[StrictFloat] = Field(description="Strictly increasing physical times.")
+    values: Dict[str, List[StrictFloat]] = Field(description="One measurement per time and state.")
+    initial: Dict[str, StrictFloat] = Field(default_factory=dict, description="Known initial states at t0.")
+
+
+CalibrationBatch = Annotated[Optional[int], Field(strict=True, ge=1, le=400, description=(
+    "Pause after this many additional optimizer starts, including failed starts."))]
 
 ModelArg = Annotated[str, Field(description=(
     "A path to an .ode file (relative to the server's folder), the name of an "
@@ -752,11 +764,60 @@ def create_server(session: Optional[Session] = None):
         """Fit a self-contained smooth RK4 model with optional SciPy. Returns
         all starts, local ranks with a storage precision check, validation errors,
         CSV predictions, a portable JSON record and Python replay. A full local
-        rank cannot establish uniqueness. Use fit for XPPAUT Levenberg-Marquardt."""
+        rank cannot establish uniqueness. Use calibrate for checkpointed fits
+        and fit for XPPAUT Levenberg-Marquardt."""
         return call("estimate_parameters", model=model, observations=[r.model_dump() for r in observations],
                     bounds=bounds, starts=starts, settings=settings,
                     held_out=[r.model_dump() for r in (held_out or [])],
                     loss=loss, f_scale=f_scale, perturbation=perturbation, known_noise=known_noise)
+
+    @tool
+    def calibrate(
+            model: ModelArg,
+            observations: Annotated[List[_CalibrationRecord], Field(
+                description="Training records with times and state values, optional initial and sigma.")],
+            bounds: Annotated[Dict[str, List[StrictFloat]], Field(
+                description="Fitted parameter names mapped to finite increasing [lower, upper] pairs.")],
+            starts: Annotated[List[Dict[str, StrictFloat]], Field(
+                min_length=1, max_length=400, description="One to 400 complete initial guesses.")],
+            settings: Annotated[Optional[Dict[str, Union[StrictFloat, str]]], Field(
+                description="Forward RK4 options, e.g. dt, nout and total.")] = None,
+            held_out: Annotated[Optional[List[_CalibrationRecord]], Field(
+                description="Independent records evaluated only after choosing the fit.")] = None,
+            loss: Annotated[Literal["linear", "huber", "soft_l1"], Field(
+                description="Least-squares or robust objective.")] = "linear",
+            f_scale: Annotated[StrictFloat, Field(gt=0, description="Positive standardized loss scale.")] = 1.,
+            perturbation: Annotated[StrictFloat, Field(ge=0, description=(
+                "Additional relative Jacobian uncertainty for local diagnostics only."))] = 0.,
+            known_noise: Annotated[bool, Field(strict=True, description=(
+                "Request local covariance only with independent additive errors of known absolute "
+                "standard deviation. Supply sigma for every training state."))] = False,
+            max_starts: CalibrationBatch = None,
+    ) -> str:
+        """Use this for bounded SciPy fits that need checkpointing. Saves a
+        calibration_study JSON after every optimizer start on a trusted
+        smooth RK4 model. Inspect counts before interpreting the result.
+        Only a completed assessment returns a selected fit, training and
+        held-out errors, local rank, uncertainty if requested and a CSV."""
+        return call("calibrate", model=model, observations=[r.model_dump() for r in observations],
+                    bounds=bounds, starts=starts, settings=settings,
+                    held_out=[r.model_dump() for r in (held_out or [])],
+                    loss=loss, f_scale=f_scale, perturbation=perturbation, known_noise=known_noise,
+                    max_starts=max_starts)
+
+    @tool
+    def calibration_study(
+            path: Annotated[str, Field(description="Calibration JSON returned by calibrate.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Inspect or compare without executing code. Resume and replay run a trusted model."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second calibration for compare.")] = None,
+            max_starts: CalibrationBatch = None,
+    ) -> str:
+        """Inspect, compare, resume or replay a checkpointed multistart fit.
+        Resume keeps prior outcomes and restarts the unfinished optimizer
+        start. Only resume accepts max_starts. Replay checks exact agreement.
+        Both write a new study and require SciPy."""
+        return call("calibration_study", path=path, action=action, other=other, max_starts=max_starts)
 
     @tool
     def bvp(model: ModelArg, values: Values = None,

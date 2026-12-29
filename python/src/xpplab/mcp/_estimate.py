@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-from .._calibration import _write_rows
+from .._calibration import PAUSED, _measurements, _write_rows, arguments
 from ..identification import Observation, estimate_parameters
 from ..studies import _save_grid
 
@@ -62,16 +62,61 @@ if "uncertainty" in saved:
 '''
 
 
-def publish(workdir, path, observations, held_out, **options):
-    """Evaluate JSON inputs and publish lossless CSV, JSON and a paired Python file."""
+def _inputs(observations, held_out, options):
     if (not isinstance(options["bounds"], dict) or not isinstance(options["starts"], list)
             or not all(isinstance(start, dict) for start in options["starts"])
             or not isinstance(options["settings"], dict)):
         raise ValueError("supply bounds and settings as objects and starts as a list of objects")
+    return _records(observations), _records(held_out)
+
+
+def checkpoint(workdir, path, observations, held_out, **options):
+    """Run the same optimizer with a durable record after every start."""
+    from ..calibration import run_calibration
+
+    rows, checks = _inputs(observations, held_out, options)
+    return run_calibration(path, rows, held_out=checks, workdir=workdir, **options)
+
+
+def calibration_result(study, *, write_csv=True):
+    """Summarize an archive. Inspect and compare need no original model or CSV."""
+    record = study.record
+    recipe = record["recipe"]
+    attempts = record["attempts"]
+    indices = list(range(len(attempts)))
+    preview = indices if len(indices) <= 30 else indices[:15] + indices[-15:]
+    report = dict(
+        model=record["settings"]["model"], study=str(study.path),
+        source_sha256=record["source_sha256"], record_sha256=study.fingerprint,
+        requested_starts=len(recipe["starts"]), restored=record["restored"],
+        counts=study.counts, complete=study.stop == "completed", stop=study.stop,
+        can_resume=study.stop in PAUSED, loss=recipe["loss"], known_noise=recipe["known_noise"],
+        parameter_order=recipe["parameter_order"],
+        attempts=[dict(index=i, **attempts[i]) for i in preview],
+        attempts_truncated=len(preview) < len(attempts),
+        failed_start_indices=[i for i in indices if not attempts[i]["success"]],
+    )
+    if record["failure"] is not None:
+        report["failure"] = record["failure"]
+    fit = study.estimate
+    if fit is not None:
+        inputs = arguments(recipe)
+        report.update(parameters=fit.parameters, identifiability=fit.identifiability,
+                      correlation=record["result"]["correlation"], provenance=fit.provenance,
+                      **_measurements(fit, inputs["observations"], inputs["held_out"]))
+        if fit.uncertainty is not None:
+            report["uncertainty"] = fit.uncertainty
+        # The public runner has already exported completed predictions.
+        if write_csv:
+            report["csv"] = str(study.path.with_suffix(".csv"))
+    return report
+
+
+def publish(workdir, path, observations, held_out, **options):
+    """Evaluate JSON inputs and publish lossless CSV, JSON and a paired Python file."""
+    rows, checks = _inputs(observations, held_out, options)
     if options.get("known_noise") is False:
         del options["known_noise"]
-    rows = _records(observations)
-    checks = _records(held_out)
     payload = path.read_bytes()
     record = dict(format="xpplab-estimate-v1", source_latin1=payload.decode("latin-1"),
                   observations=observations, held_out=held_out, options=options)

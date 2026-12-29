@@ -331,32 +331,41 @@ def estimate(record):
 
 def _write_rows(path, fit, observations, held_out):
     """Write all measurements and the exact training Jacobian column order."""
+    with path.open("x", encoding="utf-8", newline="") as output:
+        return _measurements(fit, observations, held_out, csv.writer(output))
+
+
+def _measurements(fit, observations, held_out, writer=None):
+    """Report training and validation errors from the JSON data alone."""
     names = fit.identifiability["parameter_order"]
     summary = {}
-    with path.open("x", encoding="utf-8", newline="") as output:
-        writer = csv.writer(output)
+    if writer is not None:
         writer.writerow(["set", "record", "state", "time", "measured", "sigma",
                          "prediction", "standardized_residual"] + ["weighted_d_" + p for p in names])
-        for group, records, predictions in (("training", observations, fit.predictions),
-                                            ("held_out", held_out, fit.held_out)):
-            errors = []
-            offset = 0
-            for index, (record, predicted) in enumerate(zip(records, predictions)):
-                for name, measured in record.values.items():
-                    curve = predicted[name]
-                    sigma = np.broadcast_to(np.asarray(record.sigma.get(name, 1.), dtype=float), curve.shape)
+    for group, records, predictions in (("training", observations, fit.predictions),
+                                        ("held_out", held_out, fit.held_out)):
+        errors = []
+        offset = 0
+        for index, (record, predicted) in enumerate(zip(records, predictions)):
+            for name, measured in record.values.items():
+                curve = predicted[name]
+                sigma = np.broadcast_to(np.asarray(record.sigma.get(name, 1.), dtype=float), curve.shape)
+                with np.errstate(over="ignore", invalid="ignore"):
                     err = (curve - np.asarray(measured, dtype=float)) / sigma
-                    errors.append(err)
+                if not np.isfinite(err).all():
+                    raise ValueError("Nonfinite standardized prediction error")
+                errors.append(err)
+                if writer is not None:
                     for i, t in enumerate(record.times):
                         jac = (fit.weighted_jacobian[offset + i].tolist()
                                if group == "training" else [""] * len(names))
                         writer.writerow([group, index, name, t, measured[i], sigma[i],
                                          curve[i], err[i], *jac])
-                    offset += len(curve)
-            rms = None
-            if errors:
-                vector = np.concatenate(errors)
-                scale = float(np.max(np.abs(vector)))
-                rms = scale * float(np.sqrt(np.mean((vector / scale)**2))) if scale else 0.
-            summary[group] = dict(records=len(records), measurements=offset, standardized_rms=rms)
+                offset += len(curve)
+        rms = None
+        if errors:
+            vector = np.concatenate(errors)
+            scale = float(np.max(np.abs(vector)))
+            rms = scale * float(np.sqrt(np.mean((vector / scale)**2))) if scale else 0.
+        summary[group] = dict(records=len(records), measurements=offset, standardized_rms=rms)
     return summary

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 const [site, modules] = process.argv.slice(2);
@@ -26,14 +27,80 @@ async function useTextResponses(page) {
     });
 }
 
+// The catalogue, classroom and standalone routes are separate journeys.
+// Keep the English/Spanish navigation in each journey in the same tab.
+async function visit(browser, expectedDownloads, run) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    try {
+        await useTextResponses(page);
+        const downloads = [];
+        page.on("download", file => downloads.push(file.suggestedFilename()));
+        await run(page);
+        assert.equal(downloads.length, expectedDownloads, downloads.join(", "));
+    } finally { await page.close(); }
+}
+
+const nextActivation = new WeakMap();
+const responseInfo = response => ({
+    url: response.url(), status: response.status(), contentType: response.headers()["content-type"],
+});
+const focusInfo = page => page.evaluate(() => {
+    const el = document.activeElement;
+    return { tag: el?.tagName, id: el?.id, href: el?.href, download: el?.download };
+});
+
 async function downloadFile(page, link, filename) {
-    const url = page.url();
-    assert.equal(path.basename(await link.getAttribute("href")), filename);
-    assert.equal(await link.getAttribute("download"), filename);
-    const [file] = await Promise.all([page.waitForEvent("download"), link.press("Enter")]);
-    assert.equal(file.suggestedFilename(), filename);
-    assert.equal(page.url(), url);
-    return (await fs.readFile(await file.path(), "utf8")).replace(/\r\n/g, "\n").trim();
+    const browser = page.context().browser(), chrome = browser.browserType().name() === "chromium";
+    const trace = { browser: chrome ? "Chrome" : "Firefox", version: browser.version(),
+        lesson: page.url(), filename, response: null };
+    const response = r => { if (r.url() === trace.href) trace.response = responseInfo(r); };
+    const failed = r => { if (r.url() === trace.href) trace.networkError = r.failure()?.errorText; };
+    page.on("response", response);
+    page.on("requestfailed", failed);
+    try {
+        await page.waitForLoadState("load");
+        await link.waitFor({ state: "visible" });
+        trace.href = await link.evaluate(a => a.href);
+        assert.equal(new URL(trace.href).origin, new URL(trace.lesson).origin);
+        assert.equal(path.basename(await link.getAttribute("href")), filename);
+        assert.equal(await link.getAttribute("download"), filename);
+
+        // Chrome may hand an <a download> directly to the download manager,
+        // emitting no page response. Keep a separate HTTP receipt and compare
+        // *all* original bytes before interpreting any model or notebook text.
+        const check = await page.request.get(trace.href, { maxRedirects: 0 });
+        trace.httpCheck = responseInfo(check);
+        const expected = await check.body();
+        await check.dispose();
+        assert.equal(trace.httpCheck.status, 200);
+
+        // As in the continuation lab, pace Chrome's rapid bursts. Keep the
+        // full default download timeout and exactly one real Enter per file.
+        const pause = (nextActivation.get(browser) ?? 0) - performance.now();
+        if (pause > 0) await delay(pause);
+        await link.focus();
+        trace.focus = await focusInfo(page);
+        assert.ok(await link.evaluate(a => a === document.activeElement), "Keyboard focus moved off " + filename);
+        assert.equal(trace.focus.href, trace.href);
+        assert.equal(trace.focus.download, filename);
+        if (chrome) nextActivation.set(browser, performance.now() + 300);
+        const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+        trace.download = { url: file.url(), filename: file.suggestedFilename() };
+        assert.equal(file.url(), trace.href);
+        assert.equal(file.suggestedFilename(), filename);
+        assert.equal(page.url(), trace.lesson);
+        const bytes = await fs.readFile(await file.path());
+        assert.ok(bytes.equals(expected), filename + " download differs from the served bytes");
+        return bytes.toString("utf8").replace(/\r\n/g, "\n").trim();
+    } catch (error) {
+        trace.current = page.url();
+        trace.focusAfter = await focusInfo(page).catch(() => null);
+        console.error("Lesson download failed", JSON.stringify(trace));
+        throw error;
+    } finally {
+        page.off("response", response);
+        page.off("requestfailed", failed);
+    }
 }
 
 async function checkLessonDownloads(page, notebooks) {
@@ -55,7 +122,10 @@ async function checkLessonDownloads(page, notebooks) {
     assert.ok(cobweb.cells.some(c => c.cell_type === "code" && c.source.join("").includes("logistic_map.ode")));
     for (const [label, models] of [["Ecología", ["fish", "lv", "rm", "comp", "budworm"]],
         ["Neurociencia", ["leak", "theta", "fhn"]]]) {
-        await article.getByRole("link", { name: label, exact: true }).press("Enter");
+        const route = article.getByRole("link", { name: label, exact: true });
+        const lesson = await route.evaluate(a => a.href);
+        await route.press("Enter");
+        await page.waitForURL(lesson);
         await article.getByRole("heading", { name: new RegExp(label), level: 1 }).waitFor();
         const examples = await article.locator("pre code").allTextContents();
         for (const model of models) {
@@ -244,17 +314,17 @@ async function checkStandaloneDownloads(page) {
 for (const [name, engine, options] of [["Chrome", chromium, { channel: "chrome" }], ["Firefox", firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
         const models = new Set(), notebooks = new Map();
-        await useTextResponses(page);
-        for (const [subject, title] of Object.entries(subjects)) {
-            await checkSubject(page, subject, title, models, notebooks);
-        }
+        await visit(browser, 34, async page => {
+            for (const [subject, title] of Object.entries(subjects)) {
+                await checkSubject(page, subject, title, models, notebooks);
+            }
+        });
         assert.equal(models.size, 23);
         assert.equal(notebooks.size, 23);
-        await checkLessonDownloads(page, notebooks);
-        await checkStandaloneDownloads(page);
-        console.log(name + " passed 23 bilingual teaching comparisons, 19 original lesson downloads,"
+        await visit(browser, 19, page => checkLessonDownloads(page, notebooks));
+        await visit(browser, 16, checkStandaloneDownloads);
+        console.log(name + " passed 23 bilingual teaching comparisons, 69 byte-checked keyboard downloads (19 classroom),"
             + " the classroom sequence, SIR, step refinement and both interactive phase demonstrations.");
     } finally {
         await browser.close();

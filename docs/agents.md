@@ -112,7 +112,7 @@ the server saves it under the work folder.
 | `ensemble` | Each call opens a fresh engine. The default CSV contains native population moments. Inspect `warnings` for unreliable values. With `checked=true` and an integer `seed`, each trial starts from the same model inputs. The CSV includes accepted and requested counts, means, sample variances and standard errors. Verify `complete` before using `csv`. A failed trial sets `csv` to null and reports `failed_trial`, `diagnostics` and separate paths for any accepted prefix (`partial_csv`) and rejected trajectory (`rejected_csv`). A stopped prefix can be biased. See [ensemble uncertainty](reference/ensemble.md#fixed-horizon-sampling-uncertainty-in-python). |
 | `equilibrium_sweep` | Follow one equilibrium by Newton searches in the given parameter order. Pass `at=[...]` and an optional `guess`. Returns four outcome counts, a preview with warnings, full CSV and replayable Python. |
 | `equilibria` | Newton's method from the initial values and from guesses, with eigenvalues, stability and type. |
-| `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct roots, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
+| `find_equilibria` | XPPAUT's Monte Carlo equilibrium search, from 1–400 random starts. Supply state bounds with `box={"x": [0, 4]}` and an optional `seed` for fresh-engine replay. The bounds apply to initial guesses. The tolerance merges nearby roots by their summed absolute coordinate differences. The result gives distinct numerical candidates, their stability, the infinity norm of the equation residual evaluated at time zero, and exact state/eigenvalue CSV. Per-start Newton outcomes are unavailable. |
 | [`equilibrium_study`](#verify-a-completed-equilibrium-search) | Inspect or compare completed C searches. Replay checks all saved outcomes from a trusted source. |
 | `continuation` | AUTO: steady states in a parameter, or from a labelled point (limit cycles from a Hopf point, two-parameter curves, branch switching). Returns the special points with labels, where the branch is stable, why it ended, and what to try next. |
 | `sweep_path` | Ordered parameter visits, optional reverse path and state carryover. Pause, recover and compare paired visits. |
@@ -407,9 +407,16 @@ Both C search tools return `study`, `record_sha256` and `coverage`.
 For `equilibria`, `all_attempts` includes the initial conditions, every
 named starting guess, failures and grouped candidates. For
 `find_equilibria`, `distinct_roots_only` means XPPAUT returned the
-unique roots without a record for each random guess. Keep the JSON
+distinct candidates without a record for each random guess. Keep the JSON
 alongside the raw CSV to preserve the checked spectrum and uncertainty
 flags. A null `stable` field means the test was inconclusive.
+
+Read `candidate_note` with the `equilibria` list, `roots_found` or
+`counts.roots`. All three include unresolved candidates. Inspect
+residuals and corrections before counting distinct equilibria. Near
+a [fold](python/analysis.md#interpret-candidate-counts-near-a-fold),
+a numerical search can return candidates even when the equation has
+no real root.
 
 ```python
 from contextlib import closing
@@ -427,7 +434,7 @@ a second JSON path. Use `replay` only for trusted source with no
 `replay_issue`. It starts a fresh C engine, saves new outputs and checks
 all recorded values, including attempts and raw and checked spectra.
 Use `comparison.first_result_difference` to locate a changed measurement.
-The tool previews up to 30 roots with 16 state variables each and up to
+The tool previews up to 30 candidates with 16 state variables each and up to
 30 ordered attempts when available. For full data use the
 [Python equilibrium reader](python/analysis.md#save-and-verify-an-equilibrium-search).
 These are completed searches. Only the C backend writes this format.

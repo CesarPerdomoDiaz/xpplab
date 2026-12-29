@@ -145,12 +145,47 @@ def test_retains_untruncated_spectrum_and_explicit_input_order(session):
     assert study.compare(study.replay())["same_results"]
 
 
+@pytest.mark.parametrize("method, options", [
+    ("equilibria", dict(guesses=[{"x": .1}, {"x": .5}])),
+    ("find_equilibria", dict(guesses=20, seed=17, box={"x": [0., 1.]})),
+])
+def test_candidates_are_not_certified_roots_past_harvest_fold(session, capsys, method, options):
+    # f(x) = 1/4 - h - (x - 1/2)^2 is strictly negative. XPPAUT can still
+    # accept points close to the maximum at its default Newton tolerance.
+    h = .25000001
+    model = "par h=.1\nx'=x*(1-x)-h\ninit x=.9\ndone\n"
+    live = getattr(session, method)(model, values={"h": h}, **options)
+    study = read_equilibria(live["study"])
+    n = len(study.roots)
+    assert 0 < n == len(live["equilibria"]) == study.counts["roots"] == study.counts["unresolved"]
+    assert study.counts["stable"] == study.counts["unstable"] == 0
+    assert f"unresolved for {n} of {n}" in study.candidate_note
+    assert "even when no real equilibrium exists" in study.candidate_note
+    if method == "find_equilibria":
+        assert live["roots_found"] == n and study.counts["recorded_attempts"] is None
+        assert "merge tolerance" in study.candidate_note
+    else:
+        assert study.counts["recorded_attempts"] == 3 and "grouping attempts" in study.candidate_note
+    for root in study.roots:
+        assert root.stable is None and root.evidence.raw_residual_inf >= h-.25
+        assert {"large_residual", "large_correction"}.intersection(root.evidence.issues)
+    inspected = session.equilibrium_study(live["study"])
+    assert inspected["candidate_note"] == live["candidate_note"] == study.candidate_note
+    assert all(row["stable"] is None and row["scaled_correction"] is not None
+               for row in inspected["roots"])
+    assert recover.main([live["study"]]) == 0
+    assert json.loads(capsys.readouterr().out)["candidate_note"] == study.candidate_note
+    replayed = session.equilibrium_study(live["study"], "replay")
+    assert replayed["comparison"]["same_results"] and replayed["candidate_note"] == study.candidate_note
+
+
 def test_empty_search_distinguishes_failed_newton_from_no_returned_root(session):
     source = "x'=1\ndone\n"
     named = read_equilibria(session.equilibria(source)["study"])
     random = read_equilibria(session.find_equilibria(source, guesses=4, seed=7)["study"])
     assert named.counts["failed"] == 1 and random.counts["failed"] is None
     assert named.counts["roots"] == random.counts["roots"] == 0
+    assert "cannot rule out" in named.candidate_note == random.candidate_note
     delta = named.compare(random)
     assert delta["same_source"] and not delta["same_inputs"] and not delta["same_results"]
     assert named.replay().counts == named.counts and random.replay().counts == random.counts
@@ -374,6 +409,7 @@ def test_stdio_distinguishes_named_and_monte_carlo_evidence(tmp_path):
                     seen = await invoke("equilibrium_study", dict(path=live["study"]))
                     assert seen["coverage"] == coverage and seen["counts"] == original.counts
                     assert seen["record_sha256"] == live["record_sha256"]
+                    assert seen["candidate_note"] == live["candidate_note"] == original.candidate_note
                     assert "csv" not in seen and seen["software"]["api"] >= 33
                     assert (seen["attempts"] is None) == (coverage == "distinct_roots_only")
                     new = await invoke("equilibrium_study", dict(path=live["study"], action="replay"))

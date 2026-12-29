@@ -86,6 +86,21 @@ def replay_issue(record):
     return None
 
 
+def candidate_note(record):
+    """Distinguish retained numerical candidates from established mathematical roots."""
+    rows = record["roots"]
+    if not rows:
+        return "No numerical candidates were retained. This search cannot rule out equilibria."
+    note = ("Counts refer to Newton candidates after grouping attempts." if record["attempts"] is not None
+            else "Counts refer to Monte Carlo candidates after applying the merge tolerance.")
+    uncertain = sum(row["stable"] is None for row in rows)
+    if uncertain:
+        return (f"{note} Stability is unresolved for {uncertain} of {len(rows)}. "
+                "Check residuals, corrections and warnings. Newton can return a candidate "
+                "even when no real equilibrium exists.")
+    return note + " The search cannot prove existence, uniqueness or completeness."
+
+
 def publish(folder, record, result, *, csv=None):
     """Create a fresh sidecar from the exact entry snapshot used for the search."""
     record["replay_issue"] = replay_issue(record)
@@ -101,7 +116,7 @@ def publish(folder, record, result, *, csv=None):
         raise
     result.update(study=str(path), source_sha256=record["source_sha256"],
                   record_sha256=record["record_sha256"], coverage=record["coverage"],
-                  replay_issue=record["replay_issue"])
+                  replay_issue=record["replay_issue"], candidate_note=candidate_note(record))
     return result
 
 
@@ -251,6 +266,7 @@ def summarize(study, *, write_csv=True):
                             stable=row["stable"], kind=row["kind"],
                             issues=check["issues"] if check else None,
                             residual_inf=check["residual_inf"] if check else None,
+                            scaled_correction=check["scaled_correction"] if check else None,
                             margin=check["margin"] if check else None,
                             neutral_band=check["neutral_band"] if check else None))
     attempts = None
@@ -264,6 +280,7 @@ def summarize(study, *, write_csv=True):
     result = dict(study=str(study.path), model=settings["model"], method=record["request"]["method"],
                   variables=names, variables_truncated=len(names) < len(record["variables"]),
                   coverage=record["coverage"], counts=study.counts, attempts=attempts,
+                  candidate_note=candidate_note(record),
                   attempts_truncated=attempts is not None and len(record["attempts"]) > len(attempts),
                   software=dict(xpplab=record["xpplab"], numpy=record["numpy"], api=settings["api"],
                                 engine=settings["engine"], engine_sha256=settings["engine_sha256"]),

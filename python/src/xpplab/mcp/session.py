@@ -914,8 +914,8 @@ class Session:
             found.to_csv(path)
             result = {"model": entry.name, "guesses": guesses, "box": domain, "seed": seed,
                       "tol": tol, "roots_found": len(found), "equilibria": rows,
-                      "diagnostic": "XPPAUT reports distinct roots. Per-guess Newton "
-                                    "outcomes are unavailable; the search may miss equilibria.",
+                      "diagnostic": "XPPAUT reports distinct candidates. Per-guess Newton "
+                                    "outcomes are unavailable. The search may miss equilibria.",
                       "csv": str(path),
                       "python": self._snippet(entry, values, parameter_set, *code,
                                               f"result = m.find_equilibria(guesses={guesses}, "

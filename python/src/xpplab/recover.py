@@ -164,6 +164,7 @@ def _summary(path, record):
                       else ("start", counts["recorded_attempts"]))
         total, stop = done, "completed"
         extra.update(coverage=record["coverage"], method=record["request"]["method"],
+                     candidate_note=_equilibria.candidate_note(record),
                      replay_issue=(record["replay_issue"] or "")[:300] or None)
     elif kind == _calibration.FORMAT:
         counts = _calibration.validate(record)

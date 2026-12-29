@@ -140,7 +140,7 @@ to examine a suspected fold.
 The C tools `equilibria` and `find_equilibria` write a JSON `study` alongside
 their existing results. The [equilibrium_study tool](../agents.md#verify-a-completed-equilibrium-search)
 and [`read_equilibria`](reference.md#xpplab.equilibria.read_equilibria)
-inspect the study without opening a model. Each returned root retains
+inspect the study without opening a model. Each returned candidate retains
 the full state in model order, the complete original spectrum and the
 stability check from API 33 or later. A null stability decision stays
 unresolved. Older engines have no separate check.
@@ -179,7 +179,7 @@ Use [basin experiments](#finite-time-attraction-basins) for that question.
 The `coverage` field explains which observations are available.
 
 * `distinct_roots_only` records the requested number of Monte Carlo
-  starts, the full box, tolerance, optional seed and the distinct roots
+  starts, the full box, tolerance, optional seed and the distinct candidates
   XPPAUT returned. Counts of failed or grouped starts are unavailable.
   The CSV retains the original spectrum and its unstable sign count.
   `study.roots.to_csv("copy.csv")` can reproduce it from the JSON.
@@ -201,6 +201,31 @@ models. A `replay_issue` such as a required include file limits the
 study to inspection and comparison. A replay writes fresh files and
 reports any disagreement, including a change in ordering or rounding.
 These completed searches have no intermediate checkpoint.
+
+### Interpret candidate counts near a fold
+
+The `roots` count, the `equilibria` list and the Monte Carlo field
+`roots_found` all include unresolved numerical candidates. Read
+`study.candidate_note` alongside each candidate's evidence. Several
+candidates can approximate a single equilibrium. A candidate can
+also occur where no equilibrium exists.
+
+For example, with constant removal $h$, the scalar model
+$x'=x(1-x)-h$ has right-hand side
+
+$$
+\frac14-h-\left(x-\frac12\right)^2.
+$$
+
+At $h=0.25000001$ this expression is strictly negative. Yet with
+XPPAUT's default Newton tolerance the Windows API 34 run returned
+three candidates from the explicit starts 0.9, 0.1 and 0.5. Twenty
+Monte Carlo starts in $[0,1]$ with seed 17 returned two candidates.
+Every stability decision stayed unresolved. `large_residual` or
+`large_correction` can indicate inadequate root accuracy. A
+`near_neutral` warning by itself concerns the distance to the
+stability boundary, even at an accurate root. Replaying a search
+only tests whether it reproduces the recorded measurements.
 
 ## Spectra
 

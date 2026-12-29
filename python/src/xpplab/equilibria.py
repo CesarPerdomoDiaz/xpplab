@@ -78,15 +78,18 @@ class EquilibriumStudy:
     r"""A completed Newton search, including the original and checked spectra.
 
     Obtain one with [`read_equilibria`][xpplab.equilibria.read_equilibria].
-    The C Monte Carlo routine returns distinct converged roots only. For
-    explicit guesses the JSON keeps each starting point, failure, retained
-    root and grouped candidate, in order.
+    The C Monte Carlo routine returns distinct numerical candidates.
+    For explicit guesses the JSON keeps each starting point, failure,
+    retained candidate and grouped candidate, in order. Several candidates
+    can represent the same equilibrium, and a candidate can also occur
+    when no real equilibrium exists.
 
     Attributes:
         path: the JSON archive.
         record: all inputs, source bytes as Latin-1 text and complete outcomes.
         counts: recorded starts, failures, grouped guesses and classifications.
-            Unavailable counts are `None`.
+            The `roots` count includes unresolved candidates. Unavailable
+            counts are `None`.
         fingerprint: SHA-256 of the canonical study record.
         csv: the new Monte Carlo CSV after replay. Loading a record does
             not require a separate CSV and leaves this `None`.
@@ -115,6 +118,24 @@ class EquilibriumStudy:
         if self.fingerprint != _digest(self.record) or self.counts != data.validate(self.record):
             raise ValueError("The equilibrium study changed in memory")
         return self.record
+
+    @property
+    def candidate_note(self) -> str:
+        r"""Explain what the retained candidate count means for this search.
+
+        Examples:
+            >>> from xpplab.mcp import Session
+            >>> from xpplab.equilibria import read_equilibria
+            >>> session = Session()
+            >>> report = session.equilibria("x'=-x^3\ndone\n")
+            >>> "unresolved" in read_equilibria(report["study"]).candidate_note
+            True
+            >>> session.close()
+
+        See also:
+            [`roots`][xpplab.equilibria.EquilibriumStudy.roots].
+        """
+        return data.candidate_note(self._checked())
 
     @property
     def roots(self) -> EquilibriumList:

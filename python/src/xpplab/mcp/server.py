@@ -273,7 +273,8 @@ def create_server(session: Optional[Session] = None):
     ) -> str:
         """Equilibria by Newton's method from the initial conditions and from
         each guess. Read attempts for failed and grouped guesses, and use
-        their zero-based index into equilibria. Stability can be null.
+        their zero-based index into equilibria. Returned candidates can
+        have unresolved root accuracy or stability. See candidate_note on C.
         With C API 33, inspect evidence for residual, correction, root
         conditioning, the checked spectrum and possible disagreement with
         XPPAUT. C saves a JSON study with all attempts. Use equilibrium_study
@@ -294,10 +295,10 @@ def create_server(session: Optional[Session] = None):
             values: Values = None, parameter_set: ParameterSet = None,
     ) -> str:
         """Search from uniform random guesses in a fresh XPPAUT engine. Returns distinct
-        Newton roots, stability, residuals at t=0, a full precision CSV and Python replay.
-        The JSON study records distinct roots only. Individual attempts are
-        unavailable. The box bounds the starts. Newton can converge to roots
-        outside it."""
+        Newton candidates, stability, residuals at t=0, a full precision CSV and Python
+        replay. roots_found includes unresolved candidates. See candidate_note.
+        Individual attempts are unavailable. The box bounds the starts.
+        Newton can converge to candidates outside it."""
         return call("find_equilibria", model=model, guesses=guesses, box=box, tol=tol,
                     seed=seed, values=values, parameter_set=parameter_set)
 
@@ -328,7 +329,8 @@ def create_server(session: Optional[Session] = None):
         """Inspect or compare completed C equilibrium searches without running
         a model. Replay runs the trusted archived source, saves new outputs
         and checks every recorded outcome and stability measurement exactly.
-        See coverage for the distinction between all attempts and unique roots."""
+        See coverage for all attempts versus distinct candidates, and
+        candidate_note for how to interpret the count."""
         return call("equilibrium_study", path=path, action=action, other=other)
 
     @tool

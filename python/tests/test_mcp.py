@@ -44,7 +44,8 @@ done
 """
 
 TOOLS = {"check_model", "describe_model", "find_examples", "import_sbml", "simulate",
-         "ensemble", "equilibria", "find_equilibria", "equilibrium_study", "sweep", "continuation", "spectrum", "lyapunov",
+         "ensemble", "equilibria", "find_equilibria", "equilibrium_study", "equilibrium_sweep",
+         "sweep", "continuation", "spectrum", "lyapunov",
          "lyapunov_spectrum", "scientific_report", "limit_cycle", "phase_response", "asymptotic_phase", "isochrons",
          "phase_model", "phase_locks", "fit", "estimate_parameters", "calibrate",
          "calibration_study", "bvp", "linearize",
@@ -1128,6 +1129,14 @@ def test_stdio_round_trip(tmp_path):
                 await client.initialize()
                 names = {t.name for t in (await client.list_tools()).tools}
                 assert names == TOOLS
+                across = await client.call_tool("equilibrium_sweep", {
+                    "model": "par a=0\nx'=a*x-y\ny'=x+a*y\ndone\n",
+                    "parameter": "a", "at": [-.1, 0., .1]})
+                checked = json.loads(_text(across))
+                assert [p["status"] for p in checked["preview"]] == ["stable", "unresolved", "unstable"]
+                assert checked["preview"][1]["issues"] == ["near_neutral"]
+                assert checked["preview"][1]["unstable_count"] is None
+                assert Path(checked["csv"]).parent == tmp_path / "out"
                 r = await client.call_tool("continuation", {
                     "model": "lecar.ode", "parameter": "iapp",
                     "parameter_set": "hopf"})

@@ -94,6 +94,17 @@ screenshot(app.parent / "examples/classics/wilson_cowan.ode", "medium-text-hopf"
             "auto from 2 two bias", "show time"], after=["auto doublezero 4", "show auto"],
            scale=150, plot="two-parameter", min_height=180)
 
+rotation = out / "rotating-equilibrium.ode"
+rotation.write_text("par a=.3\nx'=a*x-y\ny'=x+a*y\ndone\n", encoding="ascii")
+text = screenshot(rotation, "large-text-range", ["range a -.1 .1 3 eq x", "show time"],
+                  after=["range inspect 2", "show range"], plot="range", min_height=180)
+assert "Range row 2, a=0: unresolved." in text, text
+grid = out / "range-grid.ode"
+grid.write_text("par k=1\nx'=k\n@ total=2,dt=.125,bound=5\ndone\n", encoding="ascii")
+text = screenshot(grid, "large-text-map", ["range k 2 1 3 x 1 0 2 X", "show time"],
+                  after=["range inspect 5", "show range"], plot="range", min_height=180)
+assert "Range row 5, k=1.5, X=0: measured." in text and "X max=3 min=1.5" in text, text
+
 # A check that only mentions the line in the log is insufficient. Verify
 # the marker itself is visible below 80 lines of comments at double scale.
 source = out / "long-draft.ode"

@@ -184,13 +184,23 @@ static bool write_layout_report(const App *a, const char *path) {
   fprintf(f, "{\"size\":[%.9g,%.9g],\"text_scale\":%.9g,\"plots\":{",
           size.x, size.y, a->ui_scale);
   const char *sep = "";
-  for (int i = 0; i < FIG_COUNT; ++i) {
-    if (!figure_on_screen(i)) continue;
-    const FigureState *fig = &g_figures[i];
-    const float *p = fig->plot, *v = fig->visible;
+  for (int i = 0; i <= FIG_COUNT; ++i) {
+    const char *name;
+    const float *p, *v;
+    if (i == FIG_COUNT) {
+      if (!a->show_range || a->sw.visible_frame != igGetFrameCount()) continue;
+      p = a->sw.plot;
+      v = a->sw.visible;
+      name = "range";
+    } else {
+      if (!figure_on_screen(i)) continue;
+      p = g_figures[i].plot;
+      v = g_figures[i].visible;
+      name = figure_name(i);
+    }
     fprintf(f, "%s\"%s\":{\"data\":[%.9g,%.9g,%.9g,%.9g],"
                "\"visible\":[%.9g,%.9g,%.9g,%.9g]}",
-            sep, figure_name(i), p[0], p[1], p[2], p[3], v[0], v[1], v[2], v[3]);
+            sep, name, p[0], p[1], p[2], p[3], v[0], v[1], v[2], v[3]);
     sep = ",";
   }
   fprintf(f, "},\"editor\":{\"error_line\":%d,\"line_visible\":%s,"

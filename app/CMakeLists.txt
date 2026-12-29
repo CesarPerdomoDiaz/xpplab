@@ -140,6 +140,7 @@ set(APP_SOURCES
   src/ui_keyboard.c
   src/ui_menu.c
   src/ui_workspace.c
+  src/ui_range.c
   src/ui_editor.c
   src/ui_plots.c
   src/ui_notes.c

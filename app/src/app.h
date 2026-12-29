@@ -163,7 +163,13 @@ typedef struct {
                               Equilibria: the variable, and the number of
                               unstable eigenvalues (NaN: none found) */
   Trajectory eqt;      /* raw equilibrium sweep, followed by any evidence */
-  int eq_row;          /* one-based row selected for inspection */
+  int row;             /* one-based trial selected in Range results */
+  /* Settings below belong to the result. The form above can change. */
+  int axis[2], result_var;
+  bool initial_axis[2];
+  double start[2], end[2];
+  int visible_frame;
+  float plot[4], visible[4];
   int result_mode;     /* the mode the results above come from */
   bool reveal;         /* bring the Range tab forward next frame */
 } SweepUI;
@@ -573,7 +579,7 @@ typedef struct App {
   bool show_diagnostics;
   bool show_browser, show_workspace, show_editor, show_time, show_phase,
       show_auto, show_console, show_help, show_data, show_demo, show_array,
-      show_analysis, show_view3d, show_ani, show_kine, show_figure, show_study;
+      show_analysis, show_view3d, show_ani, show_kine, show_figure, show_study, show_range;
   int array_first, array_last; /* columns shown in the array plot */
   bool reset_layout;
   int layout; /* 0: the plots in tabs; 1: the phase plane beside the time series */
@@ -699,6 +705,9 @@ bool app_export_nullclines_csv(App *a, const char *path);
    either keep each trajectory or record the max and min of a variable. */
 bool app_sweep(App *a);
 enum { EQ_RANGE_FAILED, EQ_RANGE_UNRESOLVED, EQ_RANGE_STABLE, EQ_RANGE_UNSTABLE };
+int app_range_count(const SweepUI *s);
+double app_range_coordinate(const SweepUI *s, int i, int axis);
+const char *app_range_axis(const App *a, int axis);
 int app_range_stability(const App *a, int i);
 const char *app_range_status(const App *a, int i);
 bool app_range_inspect(App *a, int row);

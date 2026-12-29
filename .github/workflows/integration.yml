@@ -133,6 +133,9 @@ jobs:
             build/replay/auto_cycle/cycles.csv
             build/replay/equilibrium_check/shot.png
             build/replay/equilibrium_range/shot.png
+            build/replay/range_trials/shot.png
+            build/replay/range_trials/desktop-descending.csv
+            build/replay/range_trials/desktop-accepted.csv
             build/replay/builder_save/shot.png
           if-no-files-found: warn
 

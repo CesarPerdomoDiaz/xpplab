@@ -52,6 +52,27 @@ What is kept depends on the last word:
   a row, counting from one. The command leaves the current model settings
   and trajectory intact.
 
+Each measurement opens **Range results**. Use `show range` to return.
+Click a point or a grid cell, move the row slider with the arrow keys
+or type `range inspect ROW`. Trial numbers start at one. On a grid the
+first axis changes fastest, even when either axis decreases. Repeated
+coordinates use an index axis on the map. The readout shows the actual
+value for that trial. Changing the controls for another calculation
+leaves the recorded axes in place.
+
+**Inspect** prints the selected trial at full precision. For equilibria,
+**Next issue** wraps through failed searches and unresolved signs.
+A cross at the bottom of the plot marks the parameter of a failed
+search. No state was measured there. Select another coordinate from the
+menu to see it without repeating the search.
+
+If a measured grid stops, the crossed cell is the failed trial and
+blank cells were never reached. The colour scale and `export FILE.csv range`
+use only completed trials. The selected trial can lie outside that
+export. Replaying a stopped sweep raises an error if it completes or
+stops on a different trial. Use a [grid study](study.md) when you need
+to save progress and resume.
+
 `continue` starts each run where the previous one ended, instead of from the
 initial values. The sweep then follows one attractor as the parameter
 changes. Compare upward and downward sweeps. If the two disagree, repeat

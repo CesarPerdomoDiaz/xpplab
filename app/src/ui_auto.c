@@ -394,6 +394,10 @@ static void diagram_plot(App *a, bool two_param) {
     traversal_controls(a, two_param);
   const char *xname = app_auto_axis(a, two_param, false);
   int plotted_parameter = app_find_par(a, xname);
+  bool show_maxmin = !two_param && !u->only[0] && a->sw.n > 0 &&
+                     a->sw.result_mode == SWEEP_MAXMIN && !a->sw.result_kind &&
+                     !a->sw.initial_axis[0] && a->sw.axis[0] == plotted_parameter &&
+                     u->yvar == a->sw.result_var;
   bool show_range = !two_param && !u->only[0] && a->sw.n > 0 &&
                     a->sw.result_mode == SWEEP_EQUILIBRIA &&
                     u->yvar >= 0 && u->yvar < a->nvars &&
@@ -442,8 +446,7 @@ static void diagram_plot(App *a, bool two_param) {
         ylo = fmin(ylo, u->estimate[XPPE_DZ_PAR2]);
         yhi = fmax(yhi, u->estimate[XPPE_DZ_PAR2]);
       }
-      if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_MAXMIN && a->sw.result_kind == 0 && !a->sw.over_ic &&
-          !u->only[0] && a->sw.par == plotted_parameter && u->yvar == a->sw.var) {
+      if (show_maxmin) {
         int k;
         for (k = 0; k < a->sw.n; k++) {
           if (isfinite(a->sw.x[k])) {
@@ -469,8 +472,7 @@ static void diagram_plot(App *a, bool two_param) {
     }
     /* A brute-force sweep of the same parameter and variable, for
        comparison: simulations should sit on the stable branches. */
-    if (!two_param && a->sw.n > 0 && a->sw.result_mode == SWEEP_MAXMIN && a->sw.result_kind == 0 &&
-        !a->sw.over_ic && !u->only[0] && a->sw.par == plotted_parameter && u->yvar == a->sw.var) {
+    if (show_maxmin) {
       ImPlotSpec_c s = SpecMarker(V4(0.5f, 0.5f, 0.5f, 0.7f), ImPlotMarker_Circle, 2.2f);
       ImPlot_PlotScatter_doublePtrdoublePtr("##swmax", a->sw.x, a->sw.ymax, a->sw.n, s);
       ImPlot_PlotScatter_doublePtrdoublePtr("##swmin", a->sw.x, a->sw.ymin, a->sw.n, s);

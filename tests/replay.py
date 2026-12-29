@@ -88,6 +88,12 @@ CASES = [
         "set total=21 poimap=section poivar=Y poisgn=1 poipln=0", "run",
         "export {out}/first.csv", "continue 10", "export {out}/extended.csv",
         "set poimap=max poivar=X", "run", "continue 10", "export {out}/extrema.csv"]),
+    ("range_trials", "tests/models/bounded_sweep.ode", [
+        "range k 2 1 3 x 1 0 2 X", "range inspect 5", "range x 0 1 2 x 0 1 2 X",
+        "range inspect 5", "export {out}/descending.csv range",
+        "range k 1 2 2 x 0 4 3 X", "range inspect 3", "range inspect 4",
+        "range inspect 5", "range inspect 6", "range inspect 4", "export {out}/accepted.csv range",
+        "then:show range"]),
     ("range_partial", "tests/models/bounded_sweep.ode", [
         "range k 1 2 2 x 0 2 2 X", "export {out}/accepted.csv range",
         "export {out}/failed.csv", "run", "export {out}/recovered.csv"]),
@@ -298,7 +304,7 @@ CASES = [
     ("equilibrium_range", "tests/models/rotating_equilibrium.ode", [
         "range a -.1 .1 3 eq x", "range inspect 2", "export {out}/raw.csv range",
         "export {out}/checked.csv range-evidence", "export {out}/checked.mat range-evidence",
-        "then:show workspace"]),
+        "then:show range"]),
     ("equilibria", "lecar.ode", [
         "range iapp 0 0.3 31 eq V", "export {out}/sweep.csv range",
         "eq all", "export {out}/all.csv equilibria",
@@ -810,6 +816,25 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             errors.remove(stop)
         else:
             problems.append(f"expected the bounded preview after {action}")
+    if name == "range_trials":
+        expected = ["error: choose two different range axes.",
+                    "error: Integration incomplete at t=1.625: X out of bounds (13 retained points)",
+                    "error: Range over k completed 3 of 6 trials."]
+        if errors != expected:
+            problems.append(f"unexpected grid errors: {errors}")
+        errors = [line for line in errors if line not in expected]
+        if (text.count("Range row 5, k=1.5, X=0: measured.") != 2 or
+                text.count("Range row 4, k=2, X=2: failed.") != 2 or
+                "Range row 6, k=2, X=4: not run." not in text):
+            problems.append("wrong axes or statuses after the interrupted grid")
+        for filename, values in (("descending.csv", [(k, x) for x in (1, 0) for k in (2, 1.5, 1)]),
+                                 ("accepted.csv", [(1, 0), (2, 0), (1, 2)])):
+            path = d / filename
+            records = list(csv.reader(path.read_text().splitlines())) if path.exists() else []
+            if not records or records[0] != ["k", "X", "X_max", "X_min"] or [
+                list(map(float, row)) for row in records[1:]
+            ] != [[k, x, x + 2*k, x + k] for k, x in values]:
+                problems.append(f"incorrect analytical grid in {filename}")
     if name == "range_partial":
         expected = ["error: Integration incomplete at t=1.625: X out of bounds (13 retained points)",
                     "error: Range over k completed 3 of 4 trials."]
@@ -950,6 +975,9 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             problems.append("the Python replay failed to write the selected plot")
         if name == "builder_history" and model_file.read_bytes() != replacement:
             problems.append("replaying the earlier edits changed the current source")
+        if name == "range_trials" and ("Range row 6 not run" not in r.stdout or
+                                        "failed {'k': 2.0, 'X': 2.0}" not in r.stdout):
+            problems.append("the Python replay lost the failed or unvisited trial")
         if name == "equilibrium_range" and "unresolved ('near_neutral',)" not in r.stdout:
             problems.append("the Python replay lost the unresolved row or its reason")
         if name == "equilibrium_check" and "unresolved EquilibriumEvidence(" not in r.stdout:

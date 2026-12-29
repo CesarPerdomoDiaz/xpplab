@@ -177,6 +177,45 @@ with tempfile.TemporaryDirectory() as t:
         bad_request = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", command], tmp)
         check(bad_request.returncode != 0 and message in bad_request.stdout + bad_request.stderr,
               f"refused invalid equilibrium request {command}")
+    bounded = Path(shutil.copy(Path(__file__).parent.resolve() / "models/bounded_sweep.ode", tmp))
+    inspected = run([str(bounded), "--keep-going",
+                     "-c", "range k 2 1 3 x 1 0 2 X", "-c", "range inspect 1",
+                     "-c", "range inspect 5", "-c", "range x 0 1 2 x 0 1 2 X",
+                     "-c", "range inspect 5", "-c", "export descending.csv range",
+                     "-c", "range k 1 2 2 x 0 4 3 X", "-c", "range inspect 3",
+                     "-c", "range inspect 4", "-c", "range inspect 5", "-c", "range inspect 6",
+                     "-c", "export measured.csv range", "-c", "script measured.py"], tmp)
+    log = inspected.stdout.replace("\r\n", "\n")
+    check(inspected.returncode == 1 and "choose two different range axes" in log
+          and "Range row 1, k=2, X=1: measured.\n  X max=5 min=3" in log
+          and log.count("Range row 5, k=1.5, X=0: measured.\n  X max=3 min=1.5") == 2,
+          "a rejected replacement preserves the previous descending grid and variable")
+    check("Range row 3, k=1, X=2: measured.\n  X max=4 min=3" in log
+          and "Range row 4, k=2, X=2: failed." in log
+          and "Range row 5, k=1, X=4: not run." in log
+          and "Range row 6, k=2, X=4: not run." in log,
+          "the stopped trial and unvisited tail are separate from accepted measurements")
+    for filename, rows in (("descending.csv", [[k, x, x + 2*k, x + k] for x in (1, 0)
+                                                 for k in (2, 1.5, 1)]),
+                           ("measured.csv", [[1, 0, 2, 1], [2, 0, 4, 2], [1, 2, 4, 3]])):
+        with (tmp / filename).open() as stream:
+            header, *data = csv.reader(stream)
+        check(header == ["k", "X", "X_max", "X_min"]
+              and [list(map(float, r)) for r in data] == rows,
+              f"{filename} preserves the original axis order and analytical extrema")
+    script = (tmp / "measured.py").read_text(encoding="utf-8")
+    check("sweep[1, 1]" in script and "len(stopped.measurements) != 3" in script
+          and "print('failed', sweep_stop)" in script and "Range row 6 not run" in script,
+          "the session replays the measured, failed and unvisited trials")
+    line = run([str(bounded), "-c", "range k 1 2 3 x 1 0 X", "-c", "range inspect 2",
+                "-c", "range k 1 1 3 X", "-c", "range inspect 3", "-c", "show range"], tmp)
+    check(line.returncode == 0 and "Range row 2, k=1.5, X=0.5: measured." in line.stdout
+          and "Range row 3, k=1: measured." in line.stdout,
+          "linked axes and repeated trials can be inspected individually")
+    hidden = run([str(bounded), "-c", "range k 1 2 2 X", "-c", "range k 1 2 2",
+                  "-c", "range inspect 1"], tmp)
+    check(hidden.returncode == 1 and "compute a measured range" in hidden.stdout,
+          "kept trajectories do not expose a stale result from a previous measurement")
     controls = shutil.copy(Path(__file__).parent.resolve() / "models/solver_names.ode", tmp)
     separate = ["set dt=3", "set option meth=euler dt=.0625 nout=1 maxstor=64",
                 "get dt", "get option dt", "get meth", "get option meth",

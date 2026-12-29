@@ -717,6 +717,7 @@ static bool populate_model(App *a) {
   free(a->sw.x2);
   free_traj(&a->sw.eqt);
   memset(&a->sw, 0, sizeof a->sw);
+  a->show_range = false;
   free_found(a);
   if (a->npars > 0) {
     a->sw.from = a->par[0].lo;
@@ -1856,6 +1857,9 @@ static void echo_sweep(App *a, bool overlay, bool two, bool grid, int n1, int n2
     echo_line(a, "try:");
     echo_line(a, "    sweep = %s", call);
     echo_line(a, "except xs.SweepError as stopped:");
+    echo_line(a, "    if len(stopped.measurements) != %d:", s->n);
+    echo_line(a, "        raise RuntimeError('The sweep stopped at a different trial.')");
+    echo_line(a, "    sweep_stop = dict(stopped.coordinates)");
     echo_line(a, "    sweep = np.asarray(stopped.measurements)");
     echo_line(a, "    sweep_values = [point[0] for point in stopped.completed_coordinates]");
     if (two) echo_line(a, "    sweep_values2 = [point[1] for point in stopped.completed_coordinates]");
@@ -1872,6 +1876,52 @@ static void echo_sweep(App *a, bool overlay, bool two, bool grid, int n1, int n2
   snprintf(a->echo.sweep_name2, sizeof a->echo.sweep_name2, "%s", two ? what2 : "");
   snprintf(a->echo.sweep_var, sizeof a->echo.sweep_var, "%s",
            s->mode == SWEEP_MAXMIN ? a->vars[s->var] : "");
+}
+
+/* Store the axes separately from the next request, including the planned
+   values after an interrupted trial. The order follows XPPAUT do_range. */
+static void range_axes(SweepUI *s, int n1, int n2, int kind) {
+  s->result_mode = s->mode;
+  s->result_kind = kind;
+  s->n1 = n1;
+  s->n2 = n2;
+  s->axis[0] = s->par;
+  s->axis[1] = s->par2;
+  s->initial_axis[0] = s->over_ic;
+  s->initial_axis[1] = s->over_ic2;
+  s->start[0] = s->from;
+  s->end[0] = s->to;
+  s->start[1] = s->from2;
+  s->end[1] = s->to2;
+  s->result_var = s->var;
+  s->row = 1;
+}
+
+int app_range_count(const SweepUI *s) {
+  return s->result_mode == SWEEP_OVERLAY ? 0 : s->n1 * s->n2;
+}
+
+const char *app_range_axis(const App *a, int axis) {
+  const SweepUI *s = &a->sw;
+  if (!app_range_count(s) || axis < 0 || axis > 1 || (axis && !s->result_kind)) return "";
+  return s->initial_axis[axis] ? a->vars[s->axis[axis]] : a->pars[s->axis[axis]];
+}
+
+double app_range_coordinate(const SweepUI *s, int i, int axis) {
+  if (i < 0 || i >= app_range_count(s) || axis < 0 || axis > 1 ||
+      (axis && !s->result_kind)) return NAN;
+  if (i < s->n) return (axis ? s->x2 : s->x)[i];
+  bool vertical = axis && s->result_kind == 2;
+  int k = vertical ? i / s->n1 : i % s->n1;
+  int count = vertical ? s->n2 : s->n1;
+  return s->start[axis] + (s->end[axis] - s->start[axis]) * k / (count - 1);
+}
+
+static void reveal_range(App *a) {
+  a->sw.reveal = true;
+  a->show_workspace = true;
+  a->show_range = true;
+  snprintf(a->focus, sizeof a->focus, "range");
 }
 
 /* The runs go through the first value's steps for each of the second's
@@ -1941,6 +1991,9 @@ bool app_sweep(App *a) {
   memcpy(ics, a->ic, sizeof(double) * (size_t)a->nvars);
   a->live = false;
   if (s->overlay) {
+    s->result_mode = SWEEP_OVERLAY;
+    s->n = 0;
+    a->show_range = false;
     app_clear_curves(a);
     free_traj(&a->traj);
     a->have_traj = false;
@@ -1955,10 +2008,7 @@ bool app_sweep(App *a) {
     s->ymax = measurements[2];
     s->ymin = measurements[3];
     s->n = 0;
-    s->n1 = n1;
-    s->n2 = n2;
-    s->result_mode = s->mode;
-    s->result_kind = grid ? 2 : two ? 1 : 0;
+    range_axes(s, n1, n2, grid ? 2 : two ? 1 : 0);
   }
   for (k = 0; k < n; k++) {
     int i1 = k % n1, j2 = k / n1;
@@ -2016,9 +2066,8 @@ bool app_sweep(App *a) {
   a->keep_curves = keep;
   if (!s->overlay) {
     if (k == n) app_run(a);
-    s->reveal = true;
-    a->show_workspace = true;
-    snprintf(a->focus, sizeof a->focus, "workspace");
+    else s->row = k + 1;
+    reveal_range(a);
   }
   if (outer && (k == n || !s->overlay))
     echo_sweep(a, s->overlay, two, grid, n1, n2, what, what2, k < n);
@@ -2177,6 +2226,9 @@ int app_range_stability(const App *a, int i) {
 }
 
 const char *app_range_status(const App *a, int i) {
+  if (i < 0 || i >= app_range_count(&a->sw)) return "no result";
+  if (a->sw.result_mode != SWEEP_EQUILIBRIA)
+    return i < a->sw.n ? "measured" : i == a->sw.n ? "failed" : "not run";
   static const char *const names[] = {"no root", "unresolved", "stable", "unstable"};
   return names[app_range_stability(a, i)];
 }
@@ -2235,7 +2287,8 @@ static bool sweep_equilibria(App *a) {
   s->x = params;
   s->ymax = roots;
   s->ymin = unstable;
-  s->eq_row = 1;
+  range_axes(s, n, 1, 0);
+  s->result_var = col - 1;
   s->n = n;
   for (int k = 0; k < n; k++) {
     s->x[k] = table.cols[0][k];
@@ -2243,22 +2296,18 @@ static bool sweep_equilibria(App *a) {
     s->ymin[k] = checked ? table.cols[offset + XPPE_EQ_UNSTABLE][k] : NAN;
     int status = app_range_stability(a, k);
     if ((status == EQ_RANGE_UNRESOLVED || status == EQ_RANGE_FAILED) &&
-        !counts[EQ_RANGE_UNRESOLVED] && !counts[EQ_RANGE_FAILED]) s->eq_row = k + 1;
+        !counts[EQ_RANGE_UNRESOLVED] && !counts[EQ_RANGE_FAILED]) s->row = k + 1;
     ++counts[status];
   }
   s->overlay = false;
-  s->result_mode = SWEEP_EQUILIBRIA;
-  s->result_kind = 0;
-  s->reveal = true;
-  a->show_workspace = true;
-  snprintf(a->focus, sizeof a->focus, "workspace");
+  reveal_range(a);
   app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d unstable, "
              "%d unresolved, none found at %d.", a->pars[s->par], s->from, s->to, n,
           counts[EQ_RANGE_STABLE], counts[EQ_RANGE_UNSTABLE],
           counts[EQ_RANGE_UNRESOLVED], counts[EQ_RANGE_FAILED]);
   if (!checked) app_log(a, "  Stability checks require engine API 34 or later.");
   if (counts[EQ_RANGE_UNRESOLVED] || counts[EQ_RANGE_FAILED])
-    app_log(a, "  Use range inspect %d to inspect the first affected row.", s->eq_row);
+    app_log(a, "  Use range inspect %d to inspect the first affected row.", s->row);
   app_status(a, "Equilibria over %s: %d unresolved, %d failed", a->pars[s->par],
              counts[EQ_RANGE_UNRESOLVED], counts[EQ_RANGE_FAILED]);
   if (outer) {
@@ -2377,16 +2426,47 @@ static void log_equilibrium_evidence(App *a, const Equilibrium *e) {
 
 bool app_range_inspect(App *a, int row) {
   const Trajectory *t = &a->sw.eqt;
-  if (a->sw.result_mode != SWEEP_EQUILIBRIA || t->nrows == 0) {
-    app_log(a, "error: compute a range of equilibria first. Use range NAME FROM TO N eq.");
+  SweepUI *s = &a->sw;
+  int count = app_range_count(s);
+  bool eq = s->result_mode == SWEEP_EQUILIBRIA;
+  if (!count) {
+    app_log(a, "error: compute a measured range first. Use range NAME FROM TO N VAR, lyap or eq.");
     return false;
   }
-  if (row < 1 || row > t->nrows) {
-    app_log(a, "error: choose an equilibrium range row from 1 to %d.", t->nrows);
+  if (row < 1 || row > count) {
+    app_log(a, eq ? "error: choose an equilibrium range row from 1 to %d." :
+                    "error: choose a range row from 1 to %d.", count);
     return false;
   }
-  a->sw.eq_row = row;
+  s->row = row;
+  a->show_range = true;
+  snprintf(a->focus, sizeof a->focus, "range");
   int i = row - 1, offset = a->nvars + 3;
+  if (!eq) {
+    char second[APP_NAME_LEN + 40] = "";
+    if (s->result_kind)
+      snprintf(second, sizeof second, ", %s=%.17g", app_range_axis(a, 1),
+               app_range_coordinate(s, i, 1));
+    app_log(a, "Range row %d, %s=%.17g%s: %s.", row, app_range_axis(a, 0),
+            app_range_coordinate(s, i, 0), second, app_range_status(a, i));
+    if (i < s->n) {
+      if (s->result_mode == SWEEP_MAXMIN)
+        app_log(a, "  %s max=%.17g min=%.17g", a->vars[s->result_var], s->ymax[i], s->ymin[i]);
+      else app_log(a, "  Liapunov exponent=%.17g", s->ymax[i]);
+    }
+    if (echo_begin(a)) {
+      if (i == s->n) echo_line(a, "print('failed', sweep_stop)");
+      else if (i > s->n) echo_line(a, "print('Range row %d not run')", row);
+      else if (s->result_kind == 2 && count == s->n)
+        echo_line(a, "print(sweep_values[%d], sweep_values2[%d], sweep[%d, %d])",
+                  i % s->n1, i / s->n1, i / s->n1, i % s->n1);
+      else if (s->result_kind)
+        echo_line(a, "print(sweep_values[%d], sweep_values2[%d], sweep[%d])", i, i, i);
+      else echo_line(a, "print(sweep_values[%d], sweep[%d])", i, i);
+    }
+    echo_end(a);
+    return true;
+  }
   bool checked = t->ncols > offset;
   app_log(a, "Range row %d, %s=%.17g: %s.", row, t->names[0], t->cols[0][i], app_range_status(a, i));
   if (app_range_stability(a, i) == EQ_RANGE_FAILED)

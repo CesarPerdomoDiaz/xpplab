@@ -170,7 +170,7 @@ enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
        DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE,
-       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT, DLG_AUTO_EVIDENCE, DLG_RANGE_EVIDENCE };
+       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT, DLG_AUTO_EVIDENCE, DLG_RANGE_EVIDENCE, DLG_RANGE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -269,9 +269,9 @@ void ui_dialog_study(App *a, bool save, bool compare) {
                            (SDL_Window *)a->window, grids, 2, NULL, false);
 }
 
-void ui_dialog_range_evidence(App *a) {
+void ui_dialog_range(App *a, bool checks) {
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
-  SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_RANGE_EVIDENCE,
+  SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)(checks ? DLG_RANGE_EVIDENCE : DLG_RANGE),
                          (SDL_Window *)a->window, csv_filters, 3, NULL);
 }
 
@@ -439,10 +439,11 @@ void ui_dialog_poll(App *a) {
     with_data_extension(path, p, sizeof p);
     app_export_analysis_csv(a, p);
   }
-  if (kind == DLG_RANGE_EVIDENCE) {
+  if (kind == DLG_RANGE_EVIDENCE || kind == DLG_RANGE) {
     char p[1100];
     with_data_extension(path, p, sizeof p);
-    app_export_range_evidence(a, p);
+    if (kind == DLG_RANGE_EVIDENCE) app_export_range_evidence(a, p);
+    else app_export_range_csv(a, p);
   }
   if (kind == DLG_AUTO_EVIDENCE) {
     char p[1100];
@@ -512,30 +513,35 @@ void ui_export_button(App *a, int figure) {
   }
 }
 
-void ui_figure_limits(int figure) {
-  ImPlotRect_c lim = ImPlot_GetPlotLimits(ImAxis_X1, ImAxis_Y1);
+void ui_plot_rect(float *plot) {
   ImVec2_c p = ImPlot_GetPlotPos(), size = ImPlot_GetPlotSize();
-  float *plot = g_figures[figure].plot;
   plot[0] = p.x;
   plot[1] = p.y;
   plot[2] = p.x + size.x;
   plot[3] = p.y + size.y;
+}
+
+void ui_figure_limits(int figure) {
+  ImPlotRect_c lim = ImPlot_GetPlotLimits(ImAxis_X1, ImAxis_Y1);
+  ui_plot_rect(g_figures[figure].plot);
   g_figures[figure].xmin = lim.X.Min;
   g_figures[figure].xmax = lim.X.Max;
   g_figures[figure].ymin = lim.Y.Min;
   g_figures[figure].ymax = lim.Y.Max;
 }
 
-void ui_figure_rect(int figure) {
-  ImVec2_c lo = igGetItemRectMin(), hi = igGetItemRectMax();
+void ui_visible_rect(const float *plot, float *visible) {
   ImDrawList *draw = igGetWindowDrawList();
   ImVec2_c min = ImDrawList_GetClipRectMin(draw), max = ImDrawList_GetClipRectMax(draw);
-  const float *plot = g_figures[figure].plot;
-  float *visible = g_figures[figure].visible;
   visible[0] = fmaxf(plot[0], min.x);
   visible[1] = fmaxf(plot[1], min.y);
   visible[2] = fminf(plot[2], max.x);
   visible[3] = fminf(plot[3], max.y);
+}
+
+void ui_figure_rect(int figure) {
+  ImVec2_c lo = igGetItemRectMin(), hi = igGetItemRectMax();
+  ui_visible_rect(g_figures[figure].plot, g_figures[figure].visible);
   g_figures[figure].x0 = lo.x;
   g_figures[figure].y0 = lo.y;
   g_figures[figure].x1 = hi.x;
@@ -695,6 +701,7 @@ static void default_layout(App *a, ImGuiID dock, ImVec2_c size) {
   igDockBuilderDockWindow(WIN_WORKSPACE, left_bottom ? left_bottom : center);
   igDockBuilderDockWindow(WIN_TIME, beside);
   igDockBuilderDockWindow(WIN_STUDY, center);
+  igDockBuilderDockWindow(WIN_RANGE, center);
   igDockBuilderDockWindow(WIN_PHASE, center);
   igDockBuilderDockWindow(WIN_AUTO, center);
   igDockBuilderDockWindow(WIN_ARRAY, center);
@@ -725,7 +732,7 @@ void ui_panels(App *a, bool menu) {
       {"analysis", WIN_ANALYSIS, &a->show_analysis}, {"3d", WIN_VIEW3D, &a->show_view3d},
       {"animator", WIN_ANI, &a->show_ani}, {"kinescope", WIN_KINE, &a->show_kine},
       {"figure", WIN_FIGURE, &a->show_figure}, {"diagnostics", WIN_DIAGNOSTICS, &a->show_diagnostics},
-      {"study", WIN_STUDY, &a->show_study}};
+      {"study", WIN_STUDY, &a->show_study}, {"range", WIN_RANGE, &a->show_range}};
   for (int i = 0; i < (int)SDL_arraysize(map); ++i) {
     if (menu) {
       if (igMenuItem_Bool(map[i].win, NULL, false, true))
@@ -804,6 +811,11 @@ void ui_draw(App *a) {
   if (a->show_editor) ui_editor(a);
   ui_notes_frame(a);
   if (a->show_time) ui_time_plot(a);
+  if (a->show_range) {
+    ImGuiDockNode *center = igDockBuilderGetCentralNode(dock);
+    if (center) igSetNextWindowDockID(center->ID, ImGuiCond_FirstUseEver);
+    ui_range(a);
+  }
   if (a->show_study) {
     /* Existing layout files predate the study tab. Respect a saved move. */
     ImGuiDockNode *center = igDockBuilderGetCentralNode(dock);

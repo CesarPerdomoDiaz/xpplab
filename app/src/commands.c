@@ -67,7 +67,7 @@ const CommandInfo app_command_table[] = {
     {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
-    {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows equilibria over one parameter. Use range inspect ROW to read the numerical checks. NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
+    {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows equilibria over one parameter. Use range inspect ROW to read a trial or its checks, and show range to explore the results. NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
     {"kinescope capture", NULL, "Take a picture of a figure for the Kinescope.", "K C", NEED_MODEL, "kinescope capture [FIG]: FIG is time, phase, auto or auto2. Also: kinescope stop, show K, save F.gif [MS], frames BASE (PNG files), film [FIG]."},
     {"kinescope play", NULL, "Play the Kinescope's pictures.", "K A", NEED_NONE, "kinescope play [MS] sets the time per picture."},
     {"kinescope clear", NULL, "Delete the Kinescope's pictures.", "K R", NEED_NONE},
@@ -110,7 +110,7 @@ const CommandInfo app_command_table[] = {
     {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|auto-evidence|range|range-evidence|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
     {"script", "FILE.py", "Save the session as a Python script that repeats it.", NULL, NEED_NONE},
     {"echo", "on | off", "Show each action as Python in the command window, or not.", NULL, NEED_NONE},
-    {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
+    {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, range, study, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
     {"hide", "WINDOW", "Close a window.", NULL, NEED_NONE, "WINDOW is as for show, except kinescope, figure and python."},
     {"layout", "side | tabs", "The phase plane beside the time series, or all plots in tabs.", NULL, NEED_NONE},
     {"theme", "dark | light", "Switch the colour theme.", NULL, NEED_NONE},
@@ -952,17 +952,17 @@ static const char *action_key(App *a, int point, const char *word) {
 /* The show_ flag of a window named as in 'show NAME'. */
 #define WINDOW_NAMES                                                              \
   "time, phase, auto, editor, data, help, console, workspace, models, array, "   \
-  "analysis, 3d, animator, diagnostics, study"
+  "analysis, 3d, animator, diagnostics, study, range"
 
 static bool *window_flag(App *a, const char *w) {
   static const char *names[] = {"time",      "phase",   "auto",   "editor",   "data",
                                 "help",      "console", "workspace", "models", "array",
-                                "analysis",  "3d",      "animator", "diagnostics", "study"};
+                                "analysis",  "3d",      "animator", "diagnostics", "study", "range"};
   bool *flags[] = {&a->show_time,     &a->show_phase,    &a->show_auto,
                    &a->show_editor,   &a->show_data,     &a->show_help,
                    &a->show_console,  &a->show_workspace, &a->show_browser,
                    &a->show_array,    &a->show_analysis, &a->show_view3d,
-                   &a->show_ani,      &a->show_diagnostics, &a->show_study};
+                   &a->show_ani,      &a->show_diagnostics, &a->show_study, &a->show_range};
   int i;
   for (i = 0; i < (int)(sizeof names / sizeof names[0]); i++)
     if (SDL_strncasecmp(w, names[i], strlen(w)) == 0) return flags[i];
@@ -2016,7 +2016,7 @@ void app_command(App *a, const char *line_in) {
     if (par && !strcmp(par, "inspect") && !to) {
       char *end = NULL;
       long row = from ? strtol(from, &end, 10) : 0;
-      app_range_inspect(a, end && !*end && row > 0 && row <= a->sw.eqt.nrows ? (int)row : 0);
+      app_range_inspect(a, end && !*end && row > 0 && row <= app_range_count(&a->sw) ? (int)row : 0);
       return;
     }
     int p = par ? app_find_par(a, par) : -1, ic = -1, nw = 0, k, film_fig = -1;

@@ -27,6 +27,7 @@ Command Window before using the results.
 |---|---|
 | Models | Example models and recent files. Hover a name for a description. |
 | Workspace | Parameters, initial values, numerics, sets, Range, Many runs, and Python. Use the section selector when the panel is narrow. |
+| Range results | Inspect a measurement or an equilibrium row. Use [Range](../reference/range.md) to start a new calculation. |
 | Editor | The `.ode` file. Press Ctrl+Enter to apply changes. |
 | Time Series | Variables against time. |
 | Phase Plane | One variable against another, with nullclines and flow. |

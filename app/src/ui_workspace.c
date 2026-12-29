@@ -311,137 +311,6 @@ static void sets_tab(App *a) {
   }
 }
 
-/* Blue below zero, white at zero, red above: ImPlot's RdBu the other way
-   round, so that chaotic runs (a positive Liapunov exponent) show red. */
-static ImPlotColormap blue_red(void) {
-#define RGB(r, g, b) (0xFF000000u | (ImU32)(b) << 16 | (ImU32)(g) << 8 | (ImU32)(r))
-  static const ImU32 cols[] = {
-      RGB(5, 48, 97),     RGB(33, 102, 172),  RGB(67, 147, 195), RGB(146, 197, 222),
-      RGB(209, 229, 240), RGB(247, 247, 247), RGB(253, 219, 199), RGB(244, 165, 130),
-      RGB(214, 96, 77),   RGB(178, 24, 43),   RGB(103, 0, 31)};
-#undef RGB
-  ImPlotColormap c = ImPlot_GetColormapIndex("BlueRed");
-  return c >= 0 ? c : ImPlot_AddColormap_U32Ptr("BlueRed", cols, 11, false);
-}
-
-/* A grid of measures as a map: the first value across, the second up, a
-   colour for the measure (max - min, max or min of the variable, or the
-   Liapunov exponent). */
-static void grid_map(App *a) {
-  SweepUI *s = &a->sw;
-  const bool lyap = s->result_mode == SWEEP_LYAPUNOV;
-  int n1 = s->n1, n2 = s->n2, i, j;
-  double *z, lo = INFINITY, hi = -INFINITY, dx, dy;
-  float h;
-  ImPlotPoint_c b0, b1;
-  if (!lyap) {
-    static const char *shows[] = {"max - min", "max", "min"};
-    igSetNextItemWidth(130);
-    igCombo_Str_arr("Show", &s->show, shows, 3, -1);
-  }
-  z = malloc(sizeof(double) * (size_t)(n1 * n2));
-  if (!z) return;
-  /* Row 0 of a heatmap is drawn at the top: the second value's last row. */
-  for (j = 0; j < n2; j++)
-    for (i = 0; i < n1; i++) {
-      int k = j * n1 + i;
-      double v = lyap || s->show == 1 ? s->ymax[k] : s->show == 2 ? s->ymin[k]
-                                                                : s->ymax[k] - s->ymin[k];
-      z[(n2 - 1 - j) * n1 + i] = v;
-      if (isfinite(v)) {
-        lo = fmin(lo, v);
-        hi = fmax(hi, v);
-      }
-    }
-  if (lyap && isfinite(lo)) { /* zero in the middle, white */
-    hi = fmax(fabs(lo), fabs(hi));
-    lo = -hi;
-  }
-  if (!(hi > lo)) {
-    lo = isfinite(lo) ? lo - 0.5 : 0;
-    hi = lo + 1;
-  }
-  dx = n1 > 1 ? (s->x[n1 - 1] - s->x[0]) / (n1 - 1) : 1;
-  dy = n2 > 1 ? (s->x2[(n2 - 1) * n1] - s->x2[0]) / (n2 - 1) : 1;
-  b0.x = s->x[0] - dx / 2;
-  b0.y = s->x2[0] - dy / 2;
-  b1.x = s->x[n1 - 1] + dx / 2;
-  b1.y = s->x2[(n2 - 1) * n1] + dy / 2;
-  /* At least a readable square, the tab scrolling if the panel is short. */
-  h = igGetContentRegionAvail().y;
-  if (h < 300) h = 300;
-  ImPlot_PushColormap_PlotColormap(lyap ? blue_red() : ImPlotColormap_Viridis);
-  if (ImPlot_BeginPlot("##grid", V2(-70, h), ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
-    static PlotView view;
-    const char *xl = a->echo.sweep_name;
-    const char *yl = a->echo.sweep_name2[0] ? a->echo.sweep_name2 : "";
-    ImPlotAxisFlags fit = ui_view_follow(a, &view, xl, yl) ? ImPlotAxisFlags_AutoFit : 0;
-    ImPlot_SetupAxes(xl, yl, fit, fit);
-    ImPlot_PlotHeatmap_doublePtr("##map", z, n2, n1, lo, hi, NULL, b0, b1,
-                                 Spec(V4(0, 0, 0, -1), 1.0f));
-    ui_view_end(&view, true);
-    ImPlot_EndPlot();
-  }
-  igSameLine(0, -1);
-  ImPlot_ColormapScale(lyap ? "Liapunov" : s->show == 1 ? "max" : s->show == 2 ? "min"
-                                                                             : "max - min",
-                       lo, hi, V2(60, h), "%.3g", 0, -1);
-  ImPlot_PopColormap(1);
-  free(z);
-}
-
-static void range_row(App *a) {
-  SweepUI *s = &a->sw;
-  Trajectory *t = &s->eqt;
-  if (s->eq_row < 1 || s->eq_row > t->nrows) s->eq_row = 1;
-  igSetNextItemWidth(-1);
-  igSliderInt("##range-row", &s->eq_row, 1, t->nrows, "Row %d", ImGuiSliderFlags_AlwaysClamp);
-  Tooltip("Use the arrow keys to inspect neighbours. Ctrl+click to type a row number.");
-  int i = s->eq_row - 1;
-  int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
-  igTextWrapped("%s %.8g   %s", t->names[0], t->cols[0][i], app_range_status(a, i));
-  if (app_range_stability(a, i) != EQ_RANGE_FAILED)
-    igTextWrapped("%s %.8g", t->names[col], t->cols[col][i]);
-  int offset = a->nvars + 3;
-  bool checks = t->ncols > offset;
-  if (checks && isfinite(t->cols[offset + XPPE_EQ_MARGIN][i]))
-    igTextWrapped("Margin %.3g   Band %.3g", t->cols[offset + XPPE_EQ_MARGIN][i],
-                  t->cols[offset + XPPE_EQ_BAND][i]);
-  if (ButtonW("Inspect in command window", -1)) {
-    app_range_inspect(a, s->eq_row);
-    snprintf(a->focus, sizeof a->focus, "console");
-  }
-  if (checks && ButtonW("Export with checks...", -1)) ui_dialog_range_evidence(a);
-  TextWrapped("Circle stable, triangle unstable, diamond unresolved. Failed searches have no point.");
-}
-
-/* Group by sign for a constant number of draw calls. No lines bridge
-   Newton jumps or missing rows. */
-static void draw_range_equilibria(App *a, int col) {
-  const Trajectory *t = &a->sw.eqt;
-  double *x = malloc(2 * sizeof(double) * (size_t)t->nrows);
-  if (!x) return;
-  double *y = x + t->nrows;
-  for (int kind = EQ_RANGE_UNRESOLVED; kind <= EQ_RANGE_UNSTABLE; ++kind) {
-    int count = 0;
-    for (int i = 0; i < t->nrows; ++i) {
-      if (app_range_stability(a, i) != kind) continue;
-      x[count] = t->cols[0][i];
-      y[count++] = t->cols[col][i];
-    }
-    if (count) {
-      bool stable = kind == EQ_RANGE_STABLE, unknown = kind == EQ_RANGE_UNRESOLVED;
-      ImVec4_c colour = unknown ? HEX(0xcc8422) : stable ? COL_STABLE_EQ :
-                         a->dark ? HEX(0xe0e0e0) : COL_UNSTABLE_EQ;
-      ImPlot_PlotScatter_doublePtrdoublePtr(
-          unknown ? "unresolved" : stable ? "stable" : "unstable", x, y, count,
-          SpecMarker(colour, unknown ? ImPlotMarker_Diamond :
-                     stable ? ImPlotMarker_Circle : ImPlotMarker_Up, .27f * igGetFontSize()));
-    }
-  }
-  free(x);
-}
-
 static void sweep_tab(App *a) {
   SweepUI *s = &a->sw;
   char label[APP_NAME_LEN + 16];
@@ -565,8 +434,13 @@ static void sweep_tab(App *a) {
                "count.");
   }
   if (ButtonW("Run range", -1)) app_sweep(a);
-  if (s->result_mode == SWEEP_EQUILIBRIA && s->n > 0 && s->eqt.nrows == s->n)
-    range_row(a);
+  if (app_range_count(s)) {
+    if (ButtonW("Open Range results", -1)) {
+      a->show_range = true;
+      snprintf(a->focus, sizeof a->focus, "range");
+    }
+    igTextWrapped("%s    %d / %d trials", app_range_axis(a, 0), s->n, app_range_count(s));
+  }
   if (s->mode != SWEEP_EQUILIBRIA &&
       ButtonW(a->ks.film.on ? "Filming..." : "Film it in the Kinescope", -1) &&
       !a->ks.film.on)
@@ -574,43 +448,6 @@ static void sweep_tab(App *a) {
   Tooltip("XPPAUT's Range with Movie: run each value in turn, each run drawn "
           "alone, and capture the Kinescope's figure (the Phase Plane unless "
           "you choose another there) after each. Keep that figure in view.");
-  if (s->result_kind == 2 && s->n == s->n1 * s->n2 && s->result_mode != SWEEP_OVERLAY) {
-    grid_map(a);
-    return;
-  }
-  if (s->result_mode != SWEEP_OVERLAY && s->n > 0 &&
-      ImPlot_BeginPlot("##sweep", V2(-1, s->result_mode == SWEEP_EQUILIBRIA ?
-                                          fmaxf(10 * igGetFontSize(), igGetContentRegionAvail().y) : -1),
-                       ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
-    static PlotView view;
-    const char *xl = s->over_ic ? a->vars[s->par] : a->pars[s->par];
-    ImPlotAxisFlags fit;
-    if (s->result_mode == SWEEP_EQUILIBRIA && s->eqt.ncols > a->nvars + 1) {
-      int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
-      fit = ui_view_follow(a, &view, s->eqt.names[0], a->vars[col - 1])
-                ? ImPlotAxisFlags_AutoFit : 0;
-      ImPlot_SetupAxes(s->eqt.names[0], a->vars[col - 1], fit, fit);
-      draw_range_equilibria(a, col);
-    } else if (s->result_mode == SWEEP_LYAPUNOV) {
-      double zero = 0;
-      ImPlotSpec_c line = Spec(V4(0.5f, 0.5f, 0.5f, 0.6f), 1.0f);
-      line.Flags = ImPlotInfLinesFlags_Horizontal;
-      fit = ui_view_follow(a, &view, xl, "Liapunov exponent") ? ImPlotAxisFlags_AutoFit : 0;
-      ImPlot_SetupAxes(xl, "Liapunov exponent", fit, fit);
-      ImPlot_PlotInfLines_doublePtr("##zero", &zero, 1, line);
-      ImPlot_PlotLine_doublePtrdoublePtr("lyap", s->x, s->ymax, s->n,
-                                         SpecMarker(HEX(0xd62728), ImPlotMarker_Circle, 2.5f));
-    } else {
-      fit = ui_view_follow(a, &view, xl, a->vars[s->var]) ? ImPlotAxisFlags_AutoFit : 0;
-      ImPlot_SetupAxes(xl, a->vars[s->var], fit, fit);
-      ImPlot_PlotScatter_doublePtrdoublePtr("max", s->x, s->ymax, s->n,
-                                            SpecMarker(HEX(0x1f77b4), ImPlotMarker_Circle, 2.5f));
-      ImPlot_PlotScatter_doublePtrdoublePtr("min", s->x, s->ymin, s->n,
-                                            SpecMarker(HEX(0xd62728), ImPlotMarker_Circle, 2.5f));
-    }
-    ui_view_end(&view, true);
-    ImPlot_EndPlot();
-  }
 }
 
 /* The console's variables: what the Python in the command window holds. */

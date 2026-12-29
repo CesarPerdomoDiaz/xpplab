@@ -2301,7 +2301,6 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
   doublereal det;
   integer nit, mxt;
   doublereal umx, rlm1;
-  integer nit1;
 
   u1 = (double *)malloc(sizeof(doublereal)*(iap->ndim + 1));
 
@@ -2382,7 +2381,9 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
     u1[i] = u[i];
   }
 
-  for (nit = 0; nit < itnw; ++nit1) {
+  /* XPP Lab fix: increment the tested Newton counter. Incrementing the
+     unrelated nit1 left a failed branch switch in this loop forever. */
+  for (nit = 0; nit < itnw; ++nit) {
 
     iap->nit = nit + 1;
     par[icp[0]] = rlcur[0];
@@ -2450,6 +2451,7 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
     rdrlm = fabs(drlm) / (fabs(rlcur[0]) + 1.);
     rdumx = dumx / (umx + 1.);
     if (rdrlm < epsl && rdumx < epsu) {
+      free(u1);  /* XPP Lab fix: release the predictor on success too. */
       return 0;
     }
     /* L3: */

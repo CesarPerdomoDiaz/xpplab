@@ -135,3 +135,71 @@ def test_full_size_oscillator_chain_keeps_resolved_counts():
             path = model.equilibrium_sweep("a", [-.25, .25], checked=True)
             assert path.status == ("stable", "unstable")
             np.testing.assert_array_equal(path["eq_unstable"], [0, 32])
+
+
+@pytest.mark.parametrize(("discrete", "q", "r"), [
+    (False, 2**36, 1.),
+    (False, 2**20, 2.**-20),
+    (True, 2**36, 1.),
+])
+def test_unit_changes_cannot_turn_an_unstable_equilibrium_into_a_sink(discrete, q, r):
+    # In centered coordinates (x/q - c, y - c), the Jacobian is
+    # [-r, 1; 4r, -2] for the flow (det = -2r) or
+    # [-.5, 1; 4, -.25] for the map (both multipliers outside the circle).
+    # In unscaled units the legacy QR iteration can drop the small lower
+    # entry and return the two negative diagonal entries as eigenvalues.
+    if discrete:
+        equations = ("x(t+1)=c*q-.5*(x-c*q)+q*(y-c)",
+                     "y(t+1)=c+4*(x-c*q)/q-.25*(y-c)")
+    else:
+        equations = ("x'=-r*(x-c*q)+q*(y-c)",
+                     "y'=4*r*(x-c*q)/q-2*(y-c)")
+
+    for units, c, reverse in [(1, 1, False), (q, 1, False), (q, 0, False), (q, 1, True)]:
+        src = f"par q={units},r={r:.17g},c={c}\n"
+        src += "\n".join(equations[::-1] if reverse else equations) + "\n"
+        if discrete:
+            src += "@ meth=discrete\n"
+        src += f"init x={c*units},y={c}\ndone\n"
+        with xs.Model.from_text(src) as m:
+            eq = m.equilibrium()
+            e = eq.evidence
+            assert e.residual_inf == 0.
+            if units == 1 or reverse:
+                assert eq.stable is False
+                assert e.unstable_count == (2 if discrete else 1)
+            else:
+                assert eq.stable is None and "ill_conditioned" in e.issues
+                assert e.stable_count is e.unstable_count is None
+                if c:
+                    assert e.rcond > np.sqrt(np.finfo(float).eps)
+            path = m.equilibrium_sweep("c", [c], checked=True)
+            status = "unresolved" if eq.stable is None else "unstable"
+            assert path.status == (status,)
+            raw = m.equilibrium_sweep("c", [c])
+            np.testing.assert_array_equal(path.raw.to_numpy(), raw.to_numpy())
+
+
+@pytest.mark.parametrize("factor", [1, 2])
+def test_small_subdiagonal_can_reverse_stability_even_at_the_origin(factor):
+    # The state scale is the identity. With b=4a^2, det(A+I)=(factor-4)*a^2
+    # is negative, so one multiplier lies below -1. Discarding b gives
+    # two multipliers strictly inside the circle, distinct when factor=2.
+    source = f"""par a=.001,b=.001
+x(t+1)=(a-1)*x+y
+y(t+1)=b*x+({factor}*a-1)*y
+@ meth=discrete
+done
+"""
+    with xs.Model.from_text(source) as m:
+        a = 2.**-18
+        eq = m.set(a=a, b=4*a*a).equilibrium()
+        assert eq["x"] == eq["y"] == 0.
+        assert eq.evidence.rcond > .4
+        assert eq.stable is None and "ill_conditioned" in eq.evidence.issues
+        # A larger separation resolves the same analytic instability.
+        a = 2.**-10
+        eq = m.set(a=a, b=4*a*a).equilibrium()
+        assert eq.stable is False and eq.evidence.unstable_count == 1
+        eq = m.set(b=a*a/4).equilibrium()
+        assert eq.stable is True and eq.evidence.unstable_count == 0

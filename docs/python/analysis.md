@@ -481,6 +481,12 @@ and diagnostics. The training residuals from the final evaluation must
 match those at the selected optimum. The CSV beside the JSON keeps
 measurement and prediction together. Only training rows have derivative
 columns. The explicit parameter and state order survives JSON key sorting.
+When comparing fits, check `same_inputs` and `same_results` separately.
+The latter includes the signed, standardized validation residuals. Two
+predictions can miss measurements by equal amounts in opposite directions
+and still have the same RMS error. `validation_standardized_rms` reports
+both scores, with `None` for any missing assessment. The corresponding
+`same_validation_residuals` check needs validation data from both fits.
 
 ### Local parameter rank
 

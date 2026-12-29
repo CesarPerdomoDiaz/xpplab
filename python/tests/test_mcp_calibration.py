@@ -97,6 +97,8 @@ def test_inspect_compare_and_snippets_are_passive(session, monkeypatch):
         exec(report["python"], namespace)
     assert namespace["comparison"] == compared["comparison"]
     assert compared["comparison"]["stop"] == ["budget", "completed"]
+    assert compared["comparison"]["same_validation_residuals"] is None
+    assert compared["comparison"]["validation_standardized_rms"] == [None, pytest.approx(math.sqrt(2.))]
     assert set(session.workdir.iterdir()) == files
     Path(final["study"]).write_bytes(Path(partial["study"]).read_bytes())
     for item in (inspected, compared):
@@ -182,6 +184,8 @@ def test_real_stdio_checkpoint_inspect_resume_and_replay(tmp_path):
                 compared = await invoke("calibration_study", dict(path=done["study"], action="compare",
                                                                    other=replay["study"]))
                 assert compared["comparison"]["same_results"] and "csv" not in compared
+                assert compared["comparison"]["same_validation_residuals"] is True
+                assert compared["comparison"]["validation_standardized_rms"] == pytest.approx([math.sqrt(2.)]*2)
                 for changes in (dict(max_starts=0), dict(max_starts=True), dict(known_noise=1),
                                 dict(starts=[{"rate": True}]), dict(f_scale=True),
                                 dict(observations=[dict(times=[True], values={"x": [1.]})])):

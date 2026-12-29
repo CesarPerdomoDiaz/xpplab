@@ -101,7 +101,9 @@ class CalibrationStudy:
 
         Returns:
             A JSON-ready report. Numerical agreement includes predictions,
-            the weighted training Jacobian and uncertainty diagnostics.
+            signed standardized validation errors, the weighted training
+            Jacobian and uncertainty diagnostics. The validation comparison
+            is None unless both studies have assessed held-out records.
 
         Examples:
             >>> from pathlib import Path
@@ -130,9 +132,13 @@ class CalibrationStudy:
             keys = ("attempts", "active_masks", "residual_sha256", "result", "failure", "stop")
             return _digest({key: record[key] for key in keys})
 
+        first, rms_a = data.validation(a)
+        second, rms_b = data.validation(b)
         return dict(same_source=a["source_sha256"] == b["source_sha256"],
                     same_inputs=_inputs(a) == _inputs(b), changed_software=changed,
-                    same_results=outcomes(a) == outcomes(b),
+                    same_results=outcomes(a) == outcomes(b) and first == second,
+                    same_validation_residuals=None if None in (first, second) else first == second,
+                    validation_standardized_rms=[rms_a, rms_b],
                     stop=[self.stop, other.stop], coverage=[dict(self.counts), dict(other.counts)])
 
     def _restart(self, workdir, *, replay=False, **controls):

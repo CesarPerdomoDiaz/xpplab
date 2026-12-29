@@ -361,6 +361,10 @@ CASES = [
         "export {out}/locus.csv locus"]),
     # Many runs with their stopping flags, shooting along eigenvectors, and
     # a figure built from them (the script must draw and save it too).
+    ("saddle_right", "tests/models/tilted_saddle.ode", [
+        "eq", "shoot eps .125 both", "export {out}/checks.csv many"]),
+    ("saddle_map", "tests/models/flip_saddle.ode", [
+        "eq", "shoot eps .125 unstable", "export {out}/checks.csv many"]),
     ("many_shoot", "tests/models/kite.ode", [
         "set VW=2.1",
         "many 30 seed 3 gam 0 1.5707963 om -1.3 1.3 keep tens 0 inf",
@@ -816,6 +820,12 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             errors.remove(stop)
         else:
             problems.append(f"expected the bounded preview after {action}")
+    if name in ("saddle_right", "saddle_map"):
+        from saddle_check import verify_shots
+        try:
+            verify_shots(d / "checks.csv", name == "saddle_map")
+        except (ValueError, KeyError, OSError) as exc:
+            problems.append(f"incorrect analytical shooting result: {exc}")
     if name == "range_trials":
         expected = ["error: choose two different range axes.",
                     "error: Integration incomplete at t=1.625: X out of bounds (13 retained points)",

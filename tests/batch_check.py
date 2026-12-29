@@ -140,6 +140,32 @@ with tempfile.TemporaryDirectory() as t:
           (sub / "moved.ode").read_bytes() == inc_text and not list(sub.glob("xpplab_draft*")),
           "a valid new folder uses its own companion file")
     rotation = Path(shutil.copy(Path(__file__).parent.resolve() / "models/rotating_equilibrium.ode", tmp))
+    from saddle_check import verify_shots
+    for discrete in (False, True):
+        sample = "flip_saddle.ode" if discrete else "tilted_saddle.ode"
+        saddle = Path(shutil.copy(Path(__file__).parent.resolve() / "models" / sample, tmp))
+        table = sample + ".csv"
+        attempt = ["eq"] + (["shoot stable", "shoot both"] if discrete else [])
+        attempt += ["shoot eps .125 " + ("unstable" if discrete else "both"),
+                    f"export {table} many"]
+        branch = run([saddle.name, "--keep-going",
+                      *[word for command in attempt for word in ("-c", command)],
+                      "--script", sample + ".py"], tmp)
+        check(branch.returncode == int(discrete) and
+              branch.stdout.count("error: stable shooting requires an inverse map") == 2*discrete
+              and (tmp / (sample + ".py")).read_text().count("m.shoot(") == 1,
+              f"{sample} records only the physically available directions")
+        verify_shots(tmp / table, discrete)
+    rejected = run([str(rotation), "--keep-going", "-c", "set a=0", "-c", "shoot",
+                    "-c", "shoot eps nan", "-c", "shoot time -1", "-c", "run",
+                    "--script", "no-shots.py"], tmp)
+    check(rejected.returncode == 1 and
+          "shooting requires resolved stability and separated eigenvalues" in rejected.stdout and
+          "shoot eps requires a finite positive number" in rejected.stdout and
+          "shoot time requires a finite nonnegative number" in rejected.stdout and
+          "m.shoot(" not in (tmp / "no-shots.py").read_text() and
+          "Integrated " in rejected.stdout,
+          "uncertain directions and invalid offsets are refused before changing the run")
     checked_range = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", "range inspect 2",
                          "-c", "export raw-rows.csv range", "-c", "get a",
                          "-c", "export with-checks.csv range-evidence",

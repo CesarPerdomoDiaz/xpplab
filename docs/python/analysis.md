@@ -76,7 +76,28 @@ constant delays.
    larger than the band. If two eigenvalues lie within twice the band
    of each other, withhold their type. This is a numerical diagnostic.
    It gives no certified error bound for a nonnormal matrix.
-4. If the original spectrum clears the stability boundary and only
+4. On API 37, test sensitivity to a change of state units. Repeat the
+   eigensolve after reversible diagonal power-of-two scaling. Start near
+   $S$ and make up to four passes to bring off-diagonal row and column
+   norms closer. A spectral shift exceeding the same band leaves the
+   signs unresolved. For the idea behind this check see
+   [LAPACK on balancing](https://netlib.org/lapack/lug/node94.html).
+5. Probe the stability boundary near each mode outside the band. In a
+   flow use $z=i\,\mathrm{Im}(\lambda)$ and in a map use
+   $z=\lambda/|\lambda|$ for nonzero multipliers. With
+   $B=S^{-1}AS-\mathrm{Re}(z)I$ and $w=|\mathrm{Im}(z)|$, check
+   the reciprocal infinity-norm condition of
+   $\left(\begin{smallmatrix}B&wI\\-wI&B\end{smallmatrix}\right)$
+   (just $B$ when $w=0$). This uses the dynamics Jacobian before
+   subtracting the identity for a map. The screen also checks the
+   local derivative when it differs from the extrapolated matrix.
+   Bounds from diagonal dominance or a definite symmetric part can
+   save a factorization. A value at most $64\epsilon$ triggers flag 8
+   (`ill_conditioned`), as can the change of units or a poorly conditioned
+   root. The factor 64 is the maximum real block dimension. It sets
+   a numerical warning threshold. The reported `rcond` still refers
+   to the root equations alone.
+6. If the original spectrum clears the stability boundary and only
    the residual or correction blocks a stability decision, consider a
    separate XPPAUT Newton solve. Keep any warning about a cluster even
    if its members appear separated at the new point. The original estimated correction and final displacement
@@ -97,6 +118,13 @@ proof.
 
 For the mathematical background see [stability of equilibria](https://www.scholarpedia.org/article/Equilibrium_point)
 and [LAPACK's discussion of eigenvalue sensitivity](https://netlib.org/lapack/lug/node102.html).
+
+See the [coupled oscillators and map](https://github.com/CesarPerdomoDiaz/xpplab/tree/237fbcb1580eca3036170320b0be2ab36d822f55/examples/studies/spectral-boundary)
+for 112 checks against triangular matrices with known eigenvalues. The
+origin solves both equations exactly. Despite agreement between numerical
+derivatives, a growing direction can be missed. These
+[shifted inverse tests](https://www.cs.ox.ac.uk/pseudospectra/intro.html)
+sample selected frequencies and give no assurance between them.
 
 ## Follow a root through a stability boundary
 

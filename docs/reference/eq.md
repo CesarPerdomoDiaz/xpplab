@@ -23,9 +23,9 @@ the point, the eigenvalues of the model's Jacobian there, and the kind of
 equilibrium they make it: a stable or unstable node, a stable or unstable
 focus, or a saddle.
 
-For a saddle in the plane `eq` also draws its four *manifolds* in the Phase
-Plane: the two curves that lead into it and the two that lead away. They
-divide the plane into the regions that end in different places.
+For a resolved planar saddle in a flow, `eq` can also draw four branches
+in the Phase Plane. Two approach the saddle in forward time. The other
+two depart. These curves can form boundaries between different outcomes.
 
 Which equilibrium `eq` finds depends on where it starts. A model may have
 several, and `eq` finds the one Newton's method reaches from the initial
@@ -60,11 +60,17 @@ sensitive result. A finite random search can miss roots.
 An excellent residual and agreeing finite differences can still give
 the wrong sign. Consider $x'=x(s^2-x^2)/(s^2+x^2)$ at $x=0$ with
 $s=10^{-8}$. The exact slope is $+1$, but a centered difference with
-step $h$ gives $(s^2-h^2)/(s^2+h^2)$, close to $-1$ for $hgg s$.
-Both samples can lie beyond the attracting equilibria at $pm s$.
+step $h$ gives $(s^2-h^2)/(s^2+h^2)$, close to $-1$ for $h\gg s$.
+Both samples can lie beyond the attracting equilibria at $\pm s$.
 The engine compares against a local derivative through the compiled
 equations and marks this result unresolved. A change of state units
 can help separate the scales before repeating the analysis.
+
+The reciprocal condition shown in the window concerns the equations
+for the root. A well-conditioned root can have a sensitive spectrum.
+API 37 also checks changes of units and probes the imaginary axis or unit
+circle near the computed modes. The conditioning warning can come from
+either test. Keep the original spectrum and treat the sign as unresolved.
 
 A stop-only event such as `global -1 tension {arret=1}` can leave the
 local flow near a kite equilibrium unchanged. The check samples the
@@ -157,10 +163,15 @@ the trajectories.
 - **Workspace > Initial values > From equilibrium** makes the last
   equilibrium found the initial values.
 - **In Python** `m.equilibrium()` returns an `Equilibrium`: `e["V"]` is a
-  value, `e.eigenvalues` the original spectrum, `e.stable` the verdict\n  (`True`, `False` or `None` if unresolved),
+  value, `e.eigenvalues` the original spectrum, `e.stable` the verdict
+  (`True`, `False` or `None` if unresolved),
   `e.kind` the words above. With `set_initial=True` the equilibrium becomes
   the initial values, which is where [auto steady](auto-steady.md) starts.
-  `m.manifolds()` returns the saddle's manifolds as trajectories.
+  `m.manifolds()` returns the equilibrium and a list of `(kind, run)`
+  pairs for the one-dimensional sides of a saddle. With engine API 37,
+  inspect `run.diagnostics["status"]` and `last_sample_time`. A run
+  stopped by `BOUND` keeps its prefix. A false `pair_visible` means
+  that the paired starts coincide at output precision.
 
 ## More about
 
@@ -198,8 +209,9 @@ close, but from far away it can go to any root, or to none.
 
 **Maps.** For a map, x(n+1) = F(x(n)), an equilibrium is a fixed point,
 and it is stable when every eigenvalue of the Jacobian of F lies inside the
-unit circle. `eq` works for maps too, and reports them as stable or
-unstable.
+unit circle. `eq` can also report an unresolved sign. It only traces a
+map's forward unstable branches. An incoming branch needs an inverse
+map. Changing the sign of the clock still applies the forward rule.
 
 ## Tips
 
@@ -215,7 +227,11 @@ unstable.
 `eq` calls XPPAUT's own routine for *Sing pts > Go*: Newton's method with
 a Jacobian formed by finite differences, then the eigenvalues of that
 Jacobian, and for a saddle the integration of its manifolds from points a
-small distance along the eigenvectors. The settings are XPPAUT's own:
+small distance along the right eigenvectors. The default displacement is
+one tenth of the absolute time step with the largest vector component
+normalized to one. Reduce the step and compare the paths, or set a
+separate offset with [shoot](shoot.md). A failed direction check leaves
+the equilibrium available. The settings are XPPAUT's own:
 `NEWT_TOL` (0.001), `NEWT_ITER` (100) and `JAC_EPS` (0.001) by default.
 
 ## When it fails

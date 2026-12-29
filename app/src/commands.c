@@ -1201,10 +1201,18 @@ static void cmd_shoot(App *a, char *rest) {
   while ((w = next_word(&rest)) != NULL) {
     if (!strcmp(w, "eps")) {
       char *v = next_word(&rest);
-      if (v) m->eps = strtod(v, NULL);
+      if (!v || !is_number(v) || !isfinite(strtod(v, NULL)) || strtod(v, NULL) <= 0) {
+        app_log(a, "error: shoot eps requires a finite positive number.");
+        return;
+      }
+      m->eps = strtod(v, NULL);
     } else if (!strcmp(w, "time")) {
       char *v = next_word(&rest);
-      if (v) m->shoot_total = strtod(v, NULL);
+      if (!v || !is_number(v) || !isfinite(strtod(v, NULL)) || strtod(v, NULL) < 0) {
+        app_log(a, "error: shoot time requires a finite nonnegative number.");
+        return;
+      }
+      m->shoot_total = strtod(v, NULL);
     } else if (!strcmp(w, "stable")) {
       m->dirs = 1;
     } else if (!strcmp(w, "both") || !strcmp(w, "all")) {

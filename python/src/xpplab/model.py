@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import tempfile
 import warnings
@@ -1245,6 +1246,12 @@ class Model(AnalysisMixin):
         unstable direction, each branch is integrated from just off the
         equilibrium along its eigenvector: forward in time for the unstable
         branches, backward for the stable ones. Each runs for ``TOTAL``.
+        A map provides forward iterates only. A negative step does not
+        supply an inverse, so stable map branches are omitted with a warning.
+        From engine API 37 each run records its direction, termination and
+        whether the two starts are distinct at output precision in
+        ``diagnostics["pair_visible"]``. A failed direction check can omit
+        both branches without discarding the equilibrium.
 
         Args:
             guess: where Newton's method starts, as for
@@ -1272,13 +1279,28 @@ class Model(AnalysisMixin):
             [`phase_plane`][xpplab.Model.phase_plane].
         """
         eq = self.equilibrium(guess)
-        if eq.stable is None:
+        counts = eq.evidence.unstable_count if eq.evidence is not None else eq.unstable_count
+        dimension = len(eq.values)
+        if eq.stable is None or counts in (0, dimension):
             return eq, []
+        if self._engine.api_version < 37:
+            warnings.warn("This older engine can seed saddle branches with left eigenvectors. "
+                          "Treat these directions as unverified. Use engine API 37 or later.",
+                          RuntimeWarning, stacklevel=2)
+        if eq.discrete and dimension - counts == 1:
+            warnings.warn("A stable map branch requires an inverse map. Returning only forward "
+                          "unstable branches.", RuntimeWarning, stacklevel=2)
         n = self._engine.call("xppe_manifold_count", check=False)
+        expected = 2 * (int(counts == 1) + int(not eq.discrete and dimension - counts == 1))
+        if n < expected:
+            warnings.warn("A saddle direction or its starting offset could not be verified. Some branches are missing.",
+                          RuntimeWarning, stacklevel=2)
         branches = []
         failures = []
         kind = ctypes.c_int()
         for k in range(n):
+            if eq.discrete and k >= 2 * int(counts == 1):
+                break  # older libraries may also offer a spurious backward branch
             try:
                 sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
             except E.EngineError as exc:
@@ -1287,6 +1309,9 @@ class Model(AnalysisMixin):
                 failures.append((k + 1, exc))
                 continue
             branches.append(("unstable" if kind.value > 0 else "stable", sol))
+        if any((run.diagnostics or {}).get("pair_visible") is False for _, run in branches):
+            warnings.warn("Paired starts coincide at binary32 output precision. Rescale the states "
+                          "or choose a larger offset with shoot().", RuntimeWarning, stacklevel=2)
         if failures and not branches:
             raise failures[0][1]
         for number, exc in failures:
@@ -1316,6 +1341,10 @@ class Model(AnalysisMixin):
             [`shoot`][xpplab.Model.shoot].
         """
         A = np.asarray(A, dtype=float)
+        if A.ndim != 2 or A.shape[0] != A.shape[1] or not A.size:
+            raise ValueError("the eigenvector requires a nonempty square matrix")
+        if not np.isfinite(A).all() or not math.isfinite(float(eigenvalue)):
+            raise ValueError("the eigenvector requires a finite matrix and real eigenvalue")
         n = A.shape[0]
         a = (ctypes.c_double * (n * n))(*A.ravel())
         v = (ctypes.c_double * n)()
@@ -1334,7 +1363,9 @@ class Model(AnalysisMixin):
         $x_e - \\varepsilon v$: forward in time for an unstable direction,
         backward for a stable one. A node's two unstable directions both
         count, unlike XPPAUT's invariant sets, which are drawn for saddles
-        only. The initial conditions, ``TOTAL`` and ``DT`` are restored
+        only. For a discrete map only the unstable directions are available.
+        Their real multipliers satisfy $|\\lambda|>1$, including multipliers
+        below −1. The initial conditions, ``TOTAL`` and ``DT`` are restored
         afterwards.
 
         Args:
@@ -1342,8 +1373,8 @@ class Model(AnalysisMixin):
                 method starts, as for [`equilibrium`][xpplab.Model.equilibrium].
             eps: how far from the equilibrium each run starts.
             total: how long each run is; by default ``TOTAL``.
-            directions: ``"unstable"`` (eigenvalues > 0), ``"stable"``
-                (eigenvalues < 0) or ``"all"``.
+            directions: ``"unstable"``, ``"stable"`` or ``"all"`` for flows.
+                Only ``"unstable"`` for a discrete map.
 
         Returns:
             A [`RunList`][xpplab.RunList], two runs per direction, with
@@ -1351,7 +1382,8 @@ class Model(AnalysisMixin):
             each run.
 
         Raises:
-            ValueError: ``directions`` is not one of the three.
+            ValueError: invalid arguments, an unresolved or repeated spectrum,
+                a stale equilibrium or a request for inverse iterates of a map.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -1367,9 +1399,26 @@ class Model(AnalysisMixin):
         """
         if directions not in ("unstable", "stable", "all"):
             raise ValueError('directions is "unstable", "stable" or "all"')
-        eq = at if isinstance(at, Equilibrium) else self.equilibrium(at)
-        lin = self.linearize(at=eq.values)
-        x0 = np.array([eq.values[v] for v in self.variables])
+        if not math.isfinite(eps) or eps <= 0 or (
+                total is not None and (not math.isfinite(total) or total <= 0)):
+            raise ValueError("give a finite positive step off the equilibrium and duration")
+        discrete = self.get_option("METH") == "discrete"
+        if discrete and directions != "unstable":
+            raise ValueError("stable shooting requires an inverse map. Choose unstable directions")
+        if isinstance(at, Equilibrium):
+            if set(at.values) != set(self.variables) or discrete != at.discrete:
+                raise ValueError("the supplied equilibrium does not match this model")
+            eq = self.equilibrium(at.values)
+            if any(abs(eq.values[v] - at.values[v]) >
+                   np.cbrt(np.finfo(float).eps) * max(1., abs(at.values[v])) for v in self.variables):
+                raise ValueError("the supplied equilibrium has moved. Recompute it before shooting")
+        else:
+            eq = self.equilibrium(at)
+        if eq.stable is None or (eq.evidence and eq.evidence.flags):
+            raise ValueError("shooting requires resolved stability and separated eigenvalues")
+        point = eq.values if eq.evidence is None else dict(zip(self.variables, eq.evidence.point))
+        lin = self.linearize(at=point)
+        x0 = np.array([point[v] for v in self.variables])
         ics = {v: float(self.get(v)) for v in self.variables}
         old_total, old_dt = float(self.get_option("TOTAL")), float(self.get_option("DT"))
         out = RunList()
@@ -1379,16 +1428,25 @@ class Model(AnalysisMixin):
             if total is not None:
                 self.set_options(TOTAL=float(total))
             for lam in lin.eigenvalues:
-                if lam.imag != 0 or lam.real == 0:
+                if lam.imag != 0 or (abs(lam.real) == 1 if discrete else lam.real == 0):
                     continue
-                forward = lam.real > 0
+                forward = abs(lam.real) > 1 if discrete else lam.real > 0
                 if (directions == "unstable" and not forward) or (
                         directions == "stable" and forward):
                     continue
                 v = self.eigenvector(lin.A, lam.real)
                 self.set_options(DT=abs(old_dt) if forward else -abs(old_dt))
-                for sign in (1, -1):
-                    self.set(**dict(zip(self.variables, x0 + sign * eps * v)))
+                pair = (x0 + eps * v, x0 - eps * v)
+                if any(not np.isfinite(start).all() or np.max(np.abs(start)) > np.finfo(np.float32).max
+                       or np.array_equal(start, x0) for start in pair):
+                    raise ValueError("the requested step does not give a distinct finite starting point "
+                                     "within the output range")
+                if np.array_equal(pair[0].astype(np.float32), pair[1].astype(np.float32)):
+                    warnings.warn("Paired starts coincide at binary32 output precision. "
+                                  "Rescale the states or choose a larger offset.",
+                                  RuntimeWarning, stacklevel=2)
+                for sign, start in zip((1, -1), pair):
+                    self.set(**dict(zip(self.variables, start)))
                     out.append(self.run())
                     out.directions.append((float(lam.real), sign))
         finally:

@@ -551,7 +551,10 @@ static void many_tab(App *a) {
   igInputDouble("time", &m->shoot_total, 0, 0, "%.6g", 0);
   Tooltip("The time of each run; 0 keeps the model's total time.");
   igSetNextItemWidth(-1);
-  igCombo_Str_arr("##dirs", &m->dirs, dirs, 3, 3);
+  if (a->meth == 0) m->dirs = 0;
+  igCombo_Str_arr("##dirs", &m->dirs, dirs, a->meth == 0 ? 1 : 3, 3);
+  if (a->meth == 0)
+    TextWrapped("Maps use forward iterates along real multipliers outside the unit circle.");
   if (Button("Shoot")) app_shoot(a);
   if (r->n > 0) {
     igSeparator();

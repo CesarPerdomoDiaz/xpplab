@@ -12,6 +12,7 @@
    fig[0].diagram(m.auto.diagram, "V", ...)); settings as they change
    (fig[0].set(xlabel=...), fig[0][1].set(color=...)), by comparing the
    figure with what the script has (a->fg.shadow). */
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -250,6 +251,15 @@ bool app_shoot(App *a) {
   char num[64], tot[64], counts[512];
   static const char *dirs[] = {"unstable", "stable", "all"};
   if (!a->model_ok) return false;
+  bool discrete = a->meth == 0;
+  if (!isfinite(m->eps) || m->eps <= 0 || !isfinite(m->shoot_total) || m->shoot_total < 0) {
+    app_log(a, "error: use a finite positive step and duration. Zero duration uses TOTAL.");
+    return false;
+  }
+  if (discrete && m->dirs != 0) {
+    app_log(a, "error: stable shooting requires an inverse map. Choose unstable directions.");
+    return false;
+  }
   e = &a->eng->api;
   x0 = calloc((size_t)n + 1, sizeof(double));
   re = calloc((size_t)n + 1, sizeof(double));
@@ -273,6 +283,18 @@ bool app_shoot(App *a) {
     ok = false;
     goto done;
   }
+  if (e->xppe_equilibrium_check) {
+    double evidence[XPPE_EQ_POINT + 32];
+    if (n > 32 || e->xppe_equilibrium_check(x0, re, im, v, x, evidence,
+                                            XPPE_EQ_POINT + n) != XPPE_OK ||
+        evidence[XPPE_EQ_FLAGS] != 0) {
+      app_log(a, "error: shooting requires resolved stability and separated eigenvalues. Inspect eq first.");
+      echo_end(a);
+      ok = false;
+      goto done;
+    }
+    memcpy(x0, evidence + XPPE_EQ_POINT, (size_t)n * sizeof(double));
+  }
   if (e->xppe_linearize(x0, 0, NULL, 0.0, A, NULL, NULL, NULL) != XPPE_OK ||
       e->xppe_eigenvalues(n, A, re, im) != XPPE_OK) {
     app_log(a, "error: %s", e->xppe_error());
@@ -292,8 +314,8 @@ bool app_shoot(App *a) {
   for (k = 0; ok && k < n; k++) {
     int s;
     bool forward;
-    if (im[k] != 0 || re[k] == 0) continue;
-    forward = re[k] > 0;
+    if (im[k] != 0 || (discrete ? fabs(re[k]) == 1. : re[k] == 0.)) continue;
+    forward = discrete ? fabs(re[k]) > 1. : re[k] > 0.;
     if ((m->dirs == 0 && !forward) || (m->dirs == 1 && forward)) continue;
     if (e->xppe_eigenvector(n, A, re[k], v) != XPPE_OK) {
       app_log(a, "error: %s", e->xppe_error());
@@ -301,6 +323,23 @@ bool app_shoot(App *a) {
       break;
     }
     app_put_option_number(a, "DT", forward ? fabs(dt) : -fabs(dt));
+    bool plus = false, minus = false, visible = false;
+    for (i = 0; i < n; i++) {
+      double p = x0[i] + m->eps * v[i], q = x0[i] - m->eps * v[i];
+      if (!isfinite(p) || !isfinite(q) || fabs(p) > FLT_MAX || fabs(q) > FLT_MAX) break;
+      if (p != x0[i]) plus = true;
+      if (q != x0[i]) minus = true;
+      if ((float)p != (float)q) visible = true;
+    }
+    if (!plus || !minus || i != n) {
+      app_log(a, "error: the requested step does not give a distinct finite starting point "
+                 "within the output range.");
+      ok = false;
+      break;
+    }
+    if (!visible)
+      app_log(a, "Paired starts coincide at binary32 output precision. "
+                 "Rescale the states or choose a larger offset.");
     for (s = 1; s >= -1; s -= 2) {
       for (i = 0; i < n; i++) x[i] = x0[i] + s * m->eps * v[i];
       r->lambda[r->n] = re[k];

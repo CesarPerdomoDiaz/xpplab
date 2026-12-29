@@ -24,10 +24,16 @@ shoot both
 
 `shoot` finds the equilibrium that Newton's method reaches from the
 initial values, and for each real eigenvector `v` of its Jacobian starts
-two runs, from x + `eps`·v and x − `eps`·v. For the unstable directions
-(eigenvalue > 0, the default) the runs go forward in time; for the stable
-ones (eigenvalue < 0) backward. Each pair traces the two branches of a
-one-dimensional manifold of the equilibrium.
+two runs, from x + `eps`·v and x − `eps`·v. In a flow, positive real
+eigenvalues give forward runs and negative ones give backward runs.
+The default selects the forward directions. On a saddle with a
+one-dimensional side the two paths approximate its two local branches.
+At a node the trajectories illustrate the chosen eigendirections.
+
+For a map, `shoot unstable` follows the forward rule for real multipliers
+with magnitude above one. A multiplier of −2 changes the sign and doubles
+the magnitude at each step. The stable direction would need an inverse
+map. `stable` and `both` are therefore unavailable for maps.
 
 `eps` is the distance of the starts from the equilibrium (1e-5 at first,
 then the value given last) and `time` the length of each run (the total
@@ -132,15 +138,29 @@ changes.
 
 ## Algorithms
 
-Newton's method finds the equilibrium; the Jacobian is that of the
-linearisation (central differences extrapolated to zero step); each real
-eigenvector of the chosen sign gives two runs with the model's method,
-forward for unstable directions and backward for stable ones.
+Newton's method finds the equilibrium. Check the [stability evidence](eq.md)
+before shooting. The current engine requires resolved, separated
+eigenvalues. The linearization uses central differences extrapolated to
+zero step at the checked point.
+
+For $x'=x+4y,\ y'=-2y$, the outgoing direction is $(1,0)$ and the
+incoming direction is $(-4,3)$. A direction $v$ must satisfy $Av=\lambda v$.
+Transposing $A$ would instead give an outgoing direction proportional
+to $(3,4)$, which does not follow the growing solution. Engine API 37
+restores the original matrix before inverse iteration and rejects a
+residual larger than
+$8\sqrt{\epsilon}(\lVert A\rVert_\infty+|\lambda|)\lVert v\rVert_\infty$.
+Here $\epsilon$ is binary64 machine epsilon. The `shoot` offset uses a
+unit Euclidean vector. Repeat with smaller offsets to check the nonlinear
+paths. If the two starts coincide in the binary32 output, rescale the
+states or increase the offset and check again.
 
 ## When it fails
 
 | Message | Why | What to do |
 |---|---|---|
+| `shooting requires resolved stability and separated eigenvalues` | The checks could not isolate a reliable direction. | Run `eq inspect` and examine the residual, spectral gap and warning flags. |
+| `stable shooting requires an inverse map` | A negative time step would still apply the forward update. | Use `shoot unstable` for outgoing directions. |
 | `The equilibrium has no real unstable directions to shoot along.` | No real eigenvalue of the chosen sign, as at a stable node or a focus. | Choose the other directions, or another equilibrium. |
 | `error: no equilibrium found from the initial values: ...` | Newton's method found no equilibrium from the start. | Start nearer one; see [eq all](eq-all.md). |
 | `error: shoot [eps E] [time T] [unstable\|stable\|both]` | A word was not understood. | Use the words of the syntax. |

@@ -1,0 +1,5 @@
+# The right eigenspaces are y=0 and 3x+4y=0.
+x'=x+4*y
+y'=-2*y
+@ total=.25,dt=.00390625,meth=rungekutta
+done

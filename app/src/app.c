@@ -2410,7 +2410,7 @@ static void log_equilibrium_metrics(App *a, const double *v) {
   if (flags & (XPPE_EQ_RESIDUAL | XPPE_EQ_CORRECTION))
     app_log(a, "  The residual or correction is too large. Tighten NEWT_TOL and solve again.");
   if (flags & XPPE_EQ_CONDITION)
-    app_log(a, "  The root Jacobian is singular or ill-conditioned.");
+    app_log(a, "  The root equations or the spectrum near the stability boundary are ill-conditioned.");
   if (flags & XPPE_EQ_NEUTRAL)
     app_log(a, "  A checked eigenvalue is too close to the stability boundary.");
   if (flags & XPPE_EQ_DISAGREE)
@@ -2590,14 +2590,29 @@ static bool equilibrium(App *a, const double *guess) {
      one-dimensional stable or unstable direction. */
   if (e->unstable > 0 && e->unstable < n && n > 1) {
     int k, m = a->eng->api.xppe_manifold_count();
-    for (k = 0; k < m && k < 8; k++) {
+    int expected = 2 * ((e->unstable == 1) + (!e->discrete && n - e->unstable == 1));
+    if (a->eng->api.xppe_api_version() < 37)
+      app_log(a, "  Earlier engines can return left eigenvectors. Treat the branches as unverified.");
+    if (e->discrete && n - e->unstable == 1)
+      app_log(a, "  A stable branch needs an inverse map. Only forward unstable branches are available.");
+    if (m < expected) app_log(a, "  A saddle direction or its starting offset could not be verified. Some branches are missing.");
+    for (k = 0; k < m && k < expected; k++) {
       int type = 0;
       int rc = a->eng->api.xppe_manifold(k, &type);
       if (rc != XPPE_OK) {
         app_log(a, "  Manifold branch %d: %s", k + 1, a->eng->api.xppe_error());
         if (rc != XPPE_ERR_BOUND) continue;
       }
-      fetch_run(a, &e->manifold[e->nmanifolds]);
+      Trajectory *path = &e->manifold[e->nmanifolds];
+      fetch_run(a, path);
+      if (path->diagnostics && k % 2 == 0) {
+        char visible[16];
+        app_snapshot_value(path->diagnostics, "pair_visible", visible, sizeof visible);
+        if (!strcmp(visible, "false"))
+          app_log(a, "  Paired %s starts coincide at binary32 output precision. "
+                     "Rescale the states or use shoot with a larger offset.",
+                  type > 0 ? "unstable" : "stable");
+      }
       e->manifold_type[e->nmanifolds++] = type;
     }
   }
@@ -2614,8 +2629,8 @@ static bool equilibrium(App *a, const double *guess) {
                     e->im[i]);
     app_log(a, "%s", line);
     if (e->nmanifolds)
-      app_log(a, "  %d branches of its stable and unstable manifolds drawn in "
-                 "the phase plane.", e->nmanifolds);
+      app_log(a, "  %d branches of its %smanifolds drawn in the phase plane.", e->nmanifolds,
+              e->discrete ? "forward unstable " : "stable and unstable ");
   }
   log_equilibrium_evidence(a, e);
   if (e->unstable < 0)

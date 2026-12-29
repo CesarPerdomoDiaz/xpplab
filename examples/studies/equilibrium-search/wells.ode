@@ -1,0 +1,6 @@
+# Two decoupled symmetric double wells with different relaxation rates.
+x'=x-x^3
+y'=1.5*(y-y^3)
+init x=0,y=0
+@ total=5,dt=.0625,nout=2,meth=rungekutta
+done

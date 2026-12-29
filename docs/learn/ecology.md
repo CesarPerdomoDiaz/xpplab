@@ -480,14 +480,20 @@ for a in (0.5, 1.5):
     comp.set(a=a, b=a)
     found = comp.find_equilibria(200, box=box)
     print(a, [(round(e["x"], 3), round(e["y"], 3), e.kind) for e in found])
-# 0.5: (0,0) unstable node, (1,0) saddle, (0,1) saddle, (0.667,0.667) stable node
-# 1.5: (0,0) unstable node, (1,0) stable node, (0,1) stable node, (0.4,0.4) saddle
+# 0.5: (0,0) unstable (type unresolved), (1,0) saddle, (0,1) saddle, (0.667,0.667) stable node
+# 1.5: (0,0) unstable (type unresolved), (1,0) stable node, (0,1) stable node, (0.4,0.4) saddle
 
 comp.set(a=1.5, b=1.5)
 x_ahead = comp.run(x=0.6, y=0.5)       # ends near (1, 0)
 y_ahead = comp.run(x=0.5, y=0.6)       # ends near (0, 1)
 x_ahead["x"][-1], y_ahead["y"][-1]     # both 1.0
 ```
+
+At the origin, the Jacobian is the identity for $r=1$. Both eigenvalues
+are $+1$, so both species grow from low densities. The repeated value
+explains `unstable (type unresolved)`. The signs are clear, while a
+numerical split of a repeated eigenvalue cannot reliably determine the
+node or focus type.
 
 The starting points differ by 0.1 in each variable and end at opposite
 states. The line $x = y$ is the stable manifold of the saddle in this

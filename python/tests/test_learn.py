@@ -355,17 +355,21 @@ def test_ecology_competition(runs, lesson):
     def classify(a, b):
         comp.set(a=a, b=b)
         found = comp.find_equilibria(200, box=box)
+        origin = min(found, key=lambda e: abs(e["x"]) + abs(e["y"]))
+        assert origin.evidence.issues == ("clustered_spectrum",)
+        assert origin.evidence.unstable_count == 2 and origin.stable is False
+        assert origin.evidence.eigenvalues == pytest.approx([1., 1.], abs=1e-6)
         return sorted((round(e["x"] + 0.0, 3), round(e["y"] + 0.0, 3), e.kind)
                       for e in found)
 
     assert classify(0.5, 0.5) == [
-        (0.0, 0.0, "unstable node"), (0.0, 1.0, "saddle"),
+        (0.0, 0.0, "unstable (type unresolved)"), (0.0, 1.0, "saddle"),
         (0.667, 0.667, "stable node"), (1.0, 0.0, "saddle")]
     assert classify(1.5, 1.5) == [
-        (0.0, 0.0, "unstable node"), (0.0, 1.0, "stable node"),
+        (0.0, 0.0, "unstable (type unresolved)"), (0.0, 1.0, "stable node"),
         (0.4, 0.4, "saddle"), (1.0, 0.0, "stable node")]
     assert classify(0.5, 1.5) == [
-        (0.0, 0.0, "unstable node"), (0.0, 1.0, "saddle"),
+        (0.0, 0.0, "unstable (type unresolved)"), (0.0, 1.0, "saddle"),
         (1.0, 0.0, "stable node")]
     assert r.ns["x_ahead"]["x"][-1] == pytest.approx(1.0, abs=1e-6)
     assert r.ns["y_ahead"]["y"][-1] == pytest.approx(1.0, abs=1e-6)
@@ -558,7 +562,9 @@ def test_mechanics_pendulum(runs):
     assert sorted(top.eigenvalues.real) == pytest.approx([-1, 1], abs=1e-5)
     assert np.abs(bottom.eigenvalues.real).max() < 1e-6
     assert sorted(bottom.eigenvalues.imag) == pytest.approx([-1, 1], abs=1e-6)
-    assert bottom.kind == "stable focus"           # what the text says it prints
+    assert bottom.kind == "unresolved" and bottom.stable is None
+    assert "near_neutral" in bottom.evidence.issues
+    assert bottom.evidence.margin <= bottom.evidence.neutral_band
     E0 = r.history["E"][0]
     approx(E0[0], 0.416, 5e-4)
     assert np.ptp(E0) < 1e-6

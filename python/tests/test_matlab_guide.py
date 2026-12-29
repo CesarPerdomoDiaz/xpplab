@@ -140,9 +140,12 @@ def test_echoed_lines_are_what_the_app_prints(tmp_path):
 def test_echoed_lines_are_calls_of_the_package(ns):
     """Each echoed line runs in the package, as it is written."""
     (echo,) = blocks("text")
+    session = {"m": ns["m"], "sol": None}
     for ln in echo.splitlines():
         assert ln.startswith(">>> ")
-        exec(compile(ln[4:], "echo", "exec"), {"m": ns["m"], "sol": None})
+        exec(compile(ln[4:], "echo", "exec"), session)
+    assert session["eq"].evidence is not None
+    assert session["lin"] is not None and session["sol"] is not None
 
 
 def test_page_is_linked():

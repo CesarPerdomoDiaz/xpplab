@@ -145,7 +145,7 @@ import xpplab as xs
 pend = xs.load("pend.ode")
 bottom = pend.equilibrium({"th": 0.1, "p": 0})
 top = pend.equilibrium({"th": 3.0, "p": 0})
-bottom.eigenvalues                     # +1j and -1j
+bottom.kind, bottom.eigenvalues        # 'unresolved', +1j and -1j
 top.kind, top.eigenvalues              # 'saddle', +1 and -1
 
 sol = pend.run()
@@ -153,12 +153,13 @@ E = sol["p"] ** 2 / 2 - np.cos(sol["th"])
 E[0], np.ptp(E)                        # 0.416, and a spread below 1e-6
 ```
 
-`bottom.kind` prints `'stable focus'`: the program sorts equilibria by the
-sign of the real parts of the eigenvalues, and here they are zero up to
-rounding. The linear analysis cannot tell a centre from a weakly stable or
-unstable focus. Lagrange's theorem can: $E$ has a strict minimum at the
-bottom, so the bottom is stable, though not asymptotically stable, since
-nearby orbits circle it for ever [MA §8.2.3, p. 199].
+`bottom.kind` prints `'unresolved'`. The real parts of the eigenvalues
+are zero up to rounding. Linear analysis alone cannot distinguish a
+centre from a weakly attracting or repelling focus. The energy provides
+the missing information. It has a strict minimum at the bottom, so
+Lagrange's theorem gives stability. Conservation of energy keeps nearby
+orbits circling the bottom and rules out asymptotic stability
+[MA §8.2.3, p. 199].
 
 **The period depends on the amplitude.** Only small swings take the same
 time whatever their size [MA Box 8.7, p. 198]. A swing of amplitude $a$

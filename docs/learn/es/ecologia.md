@@ -393,14 +393,20 @@ for a in (0.5, 1.5):
     comp.set(a=a, b=a)
     found = comp.find_equilibria(200, box=box)
     print(a, [(round(e["x"], 3), round(e["y"], 3), e.kind) for e in found])
-# 0.5: (0,0) unstable node, (1,0) saddle, (0,1) saddle, (0.667,0.667) stable node
-# 1.5: (0,0) unstable node, (1,0) stable node, (0,1) stable node, (0.4,0.4) saddle
+# 0.5: (0,0) unstable (type unresolved), (1,0) saddle, (0,1) saddle, (0.667,0.667) stable node
+# 1.5: (0,0) unstable (type unresolved), (1,0) stable node, (0,1) stable node, (0.4,0.4) saddle
 
 comp.set(a=1.5, b=1.5)
 x_ahead = comp.run(x=0.6, y=0.5)       # ends near (1, 0)
 y_ahead = comp.run(x=0.5, y=0.6)       # ends near (0, 1)
 x_ahead["x"][-1], y_ahead["y"][-1]     # both 1.0
 ```
+
+En el origen, el jacobiano es la identidad para $r=1$. Los dos valores
+propios son $+1$, así que ambas especies crecen a densidades bajas. El
+valor repetido explica el mensaje `unstable (type unresolved)`. El signo
+indica inestabilidad, pero la separación numérica de un valor propio
+doble no permite distinguir con fiabilidad entre nodo y foco.
 
 Los estados iniciales difieren en 0.1 en cada variable y terminan en
 equilibrios opuestos. Por simetría, la recta $x=y$ es la variedad estable

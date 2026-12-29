@@ -94,7 +94,7 @@ void ui_equilibrium_details(App *a) {
   if (flags & XPPE_EQ_NUMERIC)
     TextWrapped("A probe failed near this point. Check the domain of every expression.");
   if (flags & XPPE_EQ_CONDITION)
-    TextWrapped("The root Jacobian is singular or ill-conditioned. A small residual can mislead.");
+    TextWrapped("The root equations or the spectrum near the stability boundary are ill-conditioned. A small residual can mislead.");
   if (flags & (XPPE_EQ_RESIDUAL | XPPE_EQ_CORRECTION))
     TextWrapped("The residual or correction is too large. Reduce NEWT_TOL and solve again.");
   if (flags & XPPE_EQ_NEUTRAL)

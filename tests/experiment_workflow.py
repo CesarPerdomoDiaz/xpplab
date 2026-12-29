@@ -115,6 +115,32 @@ def check_continuation(name, directory, engine_hash):
 def check_study(name, directory, log, engine_hash):
     if name in CONTINUATION_STUDIES:
         return check_continuation(name, directory, engine_hash)
+    if name == "spectral-boundary":
+        path = directory / "record.json"
+        record = read(path)
+        files = {"flow.ode", "map.ode", "study.py"}
+        if (set(record["sha256"]) != files or verify_files(path, record) != len(files) or
+                record["software"]["engine_sha256"] != engine_hash or
+                any(record["sha256"][p] != digest(STUDIES / name / p) for p in files)):
+            raise ValueError("The equilibrium controls, script or engine changed")
+        summary = {"sha256": digest(path)}
+        for family in ("flow", "map"):
+            rows = record["scans"][family]
+            neutral = [p for p in rows if p["reference"] == "neutral"]
+            regular = [p for p in rows if p["feed"] == 0 and p not in neutral]
+            known = [p for p in rows if p["status"] != "unresolved"]
+            if (len(rows) != 56 or len({(p["feed"], p["alpha"]) for p in rows}) != 56
+                    or len(neutral) != 8 or len(regular) != 6
+                    or not all(p["valid"] for p in rows)
+                    or any(p["status"] != "unresolved" for p in neutral)
+                    or any(p["status"] != p["reference"] for p in regular)
+                    or any(p["status"] != p["reference"] or
+                           p["checked_unstable"] != p["reference_unstable"] for p in known)):
+                raise ValueError(f"Incorrect spectral decision for {family}")
+            summary[family] = dict(correct=len(known), withheld=len(rows) - len(known),
+                                   raw_misses=sum(p["raw_count"] == 0 and p["reference"] == "unstable"
+                                                  for p in rows))
+        return summary
     if name == "delay-coverage":
         path, = directory.rglob("record.json")
         record = read(path)
@@ -195,6 +221,7 @@ def main():
     cases = {
         **{name: [] for name in CONTINUATION_STUDIES},
         "delay-coverage": [],
+        "spectral-boundary": [],
         "equilibrium-search": ["--plot"],
         "ordered-sweep": ["--plot"],
         "ordered-calibration": ["--interrupt", "--plot"],

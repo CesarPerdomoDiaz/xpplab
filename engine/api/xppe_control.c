@@ -287,10 +287,15 @@ int xppe_eigenvalues(int n, const double *a, double *re, double *im) {
 int xppe_eigenvector(int n, const double *a, double lambda, double *v) {
   double *h, *anew, *b, *bp, norm = 0;
   int *ipivot, i, ierr = 0;
-  if (n < 1 || !a || !v) {
-    xppe_set_error("give an n x n matrix and room for n values", NULL);
+  if (n < 1 || n > INT_MAX / 2 / n - 1 || !a || !v || !isfinite(lambda)) {
+    xppe_set_error("give a finite eigenvalue, an n x n matrix and room for n values", NULL);
     return XPPE_ERR_RANGE;
   }
+  for (i = 0; i < n * n; ++i)
+    if (!isfinite(a[i])) {
+      xppe_set_error("an eigenvector requires a finite matrix", NULL);
+      return XPPE_ERR_NUMERIC;
+    }
   h = malloc(sizeof(double) * (size_t)(2 * n * n + 2 * n));
   ipivot = malloc(sizeof(int) * (size_t)n);
   if (!h || !ipivot) {

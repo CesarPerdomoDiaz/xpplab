@@ -113,6 +113,7 @@ static int at_point(const double *x, const double *re, const double *im,
   double *work = a + n*n, *tangent = work + n*n;
   double noise[CHECK_MAX] = {0};
   double f[CHECK_MAX], rr[CHECK_MAX], ri[CHECK_MAX], sr[CHECK_MAX], si[CHECK_MAX];
+  double tr[CHECK_MAX], ti[CHECK_MAX];
   double residual = 0, scaled = 0, norm = 0, derivative_error = 0;
   double difference = 0, closest = INFINITY, separation = INFINITY;
   int flags = 0, stable = 0, unstable = 0;
@@ -165,10 +166,10 @@ static int at_point(const double *x, const double *re, const double *im,
   /* A small matrix discrepancy can still move a sensitive eigenvalue.
      Keep the local check separate from the two repeat measurements. */
   if (!local_flags) {
-    rc = xppe_eigenvalues(n, tangent, sr, si);
+    rc = xppe_eigenvalues(n, tangent, tr, ti);
     if (rc != XPPE_OK) goto unavailable;
-    xppe_match_eigenvalues(n, rr, ri, sr, si);
-    derivative_error = fmax(derivative_error, distance(n, rr, ri, sr, si));
+    xppe_match_eigenvalues(n, rr, ri, tr, ti);
+    derivative_error = fmax(derivative_error, distance(n, rr, ri, tr, ti));
   }
 
   /* Repeat at two fixed central steps independently of Ridders' chosen
@@ -203,6 +204,11 @@ static int at_point(const double *x, const double *re, const double *im,
   }
   out[XPPE_EQ_MARGIN] = closest;
   flags |= xppe_eq_boundary_check(n, x, a, rr, ri, band, METHOD == 0);
+  /* The crossing check admits a single neutral pair. Do not let that
+     hide an unreliable companion in either independent linearization. */
+  if (!local_flags && !(flags & (XPPE_EQ_CONDITION | XPPE_EQ_NUMERIC)) &&
+      memcmp(a, tangent, (size_t)n*n*sizeof(double)))
+    flags |= xppe_eq_boundary_check(n, x, tangent, tr, ti, band, METHOD == 0);
   if (n > 1) {
     out[XPPE_EQ_SEPARATION] = separation;
     if (separation <= 2.*band) flags |= XPPE_EQ_CLUSTER;

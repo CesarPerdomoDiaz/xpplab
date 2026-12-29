@@ -1,0 +1,11 @@
+# Six coupled coordinates with distinct, real multipliers.
+# (1,0,0,0,0,1) changes sign at each iteration and grows for alpha > 0.
+par alpha=.000244140625,beta=-.001953125,feed=1
+v0(t+1)=feed*v1-(1+alpha)*v0
+v1(t+1)=feed*v2-(1+alpha+beta)*v1
+v2(t+1)=feed*v3-(1+alpha+2*beta)*v2
+v3(t+1)=feed*v4-(1+alpha+3*beta)*v3
+v4(t+1)=feed*(v5-v0)-(1+alpha+4*beta)*v4
+v5(t+1)=feed*v1-(1+alpha+5*beta)*v5+5*beta*v0
+@ total=8,dt=1,meth=discrete
+done

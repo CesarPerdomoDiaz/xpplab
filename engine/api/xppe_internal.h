@@ -18,6 +18,15 @@ struct diagram;
 int xpps_refine_double_zero(const struct diagram *point, double *out, int n);
 int xppe_hopf_crossing(const struct diagram *point, int refine, double *out, int n);
 int xppe_integration_result(int status);
+/* Capture requested settings before an integration can change global values.
+   A nonzero branch marks a saddle trajectory (stable -1, unstable +1). */
+typedef struct {
+  int method, nout, poimap, history, cvode_mode, section_variable, section_sign, branch, pair_visible;
+  double section_plane, settings[8];
+} XppeRunContext;
+void xppe_record_saddle(int solved);
+void xppe_capture_run(XppeRunContext *ctx, int branch);
+void xppe_finish_run(const XppeRunContext *ctx, int status);
 /* AUTO must interpolate a trajectory, not a result table, Poincare data
    or the prefix of a failed integration. */
 void xppe_mark_auto_orbit(void);

@@ -148,7 +148,11 @@ XPPE_API int xppe_apply_set(const char *set_name);
    xppe_rows() and xppe_column() can still read any retained prefix. An
    intentional model event is successful; xppe_halt_flag() identifies it. */
 XPPE_API int xppe_run(void);
-/* JSON diagnostics for the current ordinary xppe_run() output. NULL before
+/* JSON diagnostics for the current ordinary xppe_run() output or, from
+   API 37, xppe_manifold() output ("manifold" is "stable" or "unstable"
+   and dt includes the direction of integration). For a manifold, pair_visible
+   indicates whether the two initial states differ at output precision.
+   NULL before
    a run, after another operation replaces the table, or for a range or
    ensemble. The engine owns the string; copy it to keep a snapshot.
    solver_time is the time recorded by the integrator, including a failed
@@ -224,6 +228,8 @@ XPPE_API int xppe_equilibrium(double *x, double *re, double *im);
    the stability decision. The spectral cluster warning is retained.
    A nonzero drift identifies a separate verified state at XPPE_EQ_POINT.
    The original root and spectrum stay untouched. Unavailable fields are NaN.
+   XPPE_EQ_RCOND concerns the root equations. XPPE_EQ_CONDITION also
+   covers a sensitive spectrum at sampled stability-boundary shifts.
    XPPE_OK reports completion of the check, not a stability verdict.
    Read the flags. Only XPPE_EQ_CLUSTER alone permits a stability count
    with the individual spectral types unresolved. These checks are
@@ -283,7 +289,10 @@ XPPE_API int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
    a saddle with a one-dimensional stable or unstable direction, there are
    xppe_manifold_count() branches (two per direction). xppe_manifold(k)
    integrates branch k (backward in time for stable branches) and leaves it
-   as the current run; *type is +1 for unstable, -1 for stable. */
+   as the current run; *type is +1 for unstable, -1 for stable.
+   Maps provide only forward unstable directions. Missing or inaccurate
+   inverse iterations yield no branch for that direction. Recompute the
+   saddle after another root search, or a method, parameter or step change. */
 XPPE_API int xppe_manifold_count(void);
 /* A branch stopped by BOUND retains its points and returns XPPE_ERR_BOUND. */
 XPPE_API int xppe_manifold(int k, int *type);

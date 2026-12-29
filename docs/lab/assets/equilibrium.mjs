@@ -44,7 +44,7 @@ function notes(attempt, outside, transferable, es) {
         ["The native check is unavailable.", "La comprobación nativa no está disponible."],
         ["The residual is too large.", "El residuo es demasiado grande."],
         ["The correction is too large.", "La corrección es demasiado grande."],
-        ["The Jacobian is singular or poorly conditioned.", "El jacobiano es singular o está mal condicionado."],
+        ["The root equations or the spectrum near the stability boundary are poorly conditioned.", "Las ecuaciones del equilibrio o el espectro cerca del límite de estabilidad están mal condicionados."],
         ["A real part is too close to zero to assign stability.", "Una parte real está demasiado cerca de cero para determinar la estabilidad."],
         ["The spectra disagree.", "Los espectros discrepan."],
         ["Repeated or poorly separated eigenvalues leave the type unresolved.", "Los autovalores repetidos o muy próximos impiden distinguir el tipo."],

@@ -1548,6 +1548,8 @@ int usual_integrate_stuff(x)
    if(fabs(MyTime)>=TRANS&&STORFLAG==1&&POIMAP==0)
     {
       storage[0][0]=(float)MyTime;
+      /* XPP Lab: record the initial point even if the first step fails. */
+      xpplab_last_sample_time=storage[0][0];
       extra(x,MyTime,NODE,NEQ);
       for(i=0;i<NEQ;i++)storage[1+i][0]=(float)x[i];
       storind=1;

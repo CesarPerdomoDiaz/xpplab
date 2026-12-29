@@ -594,7 +594,7 @@ extern float **storage;
 static char run_diagnostics[6 * sizeof xpplab_batch_error + 1024];
 static unsigned long run_revision;
 static XppeRunInfo run_info;
-static int run_method, run_section;
+static int run_method, run_section, run_branch;
 static unsigned long orbit_revision;
 static int orbit_imported;
 enum RunValue {
@@ -623,7 +623,7 @@ int xppe_seed_source(void) {
   }
   if (orbit_imported && orbit_revision == xpplab_browser_revision && my_browser.data == storage)
     return 2;
-  if (!xppe_run_diagnostics(NULL)) {
+  if (!xppe_run_diagnostics(NULL) || run_branch) {
     xppe_set_error("AUTO needs a completed trajectory or an imported orbit in the current table", NULL);
     return XPPE_ERR_STATE;
   }
@@ -652,9 +652,28 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, int poimap, int history, int cvode_mode,
-                                 int section_variable, int section_sign, double section_plane,
-                                 const double settings[SOLVER_TIME]) {
+void xppe_capture_run(XppeRunContext *ctx, int branch) {
+  extern int NKernel;
+  _Static_assert(SOLVER_TIME == sizeof ctx->settings / sizeof *ctx->settings,
+                 "Keep the solver settings in step with RunValue");
+  orbit_imported = 0;
+  run_diagnostics[0] = 0;
+  *ctx = (XppeRunContext){
+    .method = METHOD, .nout = NJMP, .poimap = POIMAP,
+    .history = DELAY > 0 || NKernel > 0 || METHOD == 6,
+    .cvode_mode = CvodeLegacyTolerances, .branch = branch,
+    .section_variable = POIVAR, .section_sign = POISGN, .section_plane = POIPLN,
+    .settings = {
+      [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
+      [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
+      [MIN_STEP] = HMIN, [MAX_STEP] = HMAX, [TRANSIENT] = TRANS
+    }
+  };
+}
+
+void xppe_finish_run(const XppeRunContext *ctx, int status) {
+  const int method = ctx->method, poimap = ctx->poimap, cvode_mode = ctx->cvode_mode;
+  const double *settings = ctx->settings;
   /* Match the error tolerances passed by integrate.c. Newton iteration
      tolerances for implicit solves are separate from step error control. */
   static const struct { const char *name, *error_control; } methods[] = {
@@ -701,21 +720,25 @@ static void make_run_diagnostics(int status, int method, int nout, int poimap, i
     snprintf(cvode, sizeof cvode, "\"cvode_tolerance_mode\":\"%s\",\"effective_rtol\":%s,\"effective_atol\":%s,",
              cvode_mode ? "historical" : "corrected",
              values[cvode_mode ? ABS_TOL : REL_TOL], values[cvode_mode ? REL_TOL : ABS_TOL]);
-  json_number(plane, section_plane);
+  json_number(plane, ctx->section_plane);
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
            "%s\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
            "\"output_coordinate\":\"%s\",\"error_control\":\"%s\",\"poincare_mode\":%d,"
-           "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s}",
+           "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s%s%s}",
            labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
            values[SOLVER_TIME], values[LAST_SAMPLE],
            known_method ? methods[method].name : "unknown",
-           values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
+           values[OUTPUT_STEP], ctx->nout, values[REL_TOL], values[ABS_TOL],
            cvode, values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
            coordinate, known_method ? methods[method].error_control : "unknown", poimap,
-           section_variable, section_sign, plane, history ? "true" : "false");
+           ctx->section_variable, ctx->section_sign, plane, ctx->history ? "true" : "false",
+           ctx->branch > 0 ? ",\"manifold\":\"unstable\"" :
+           ctx->branch < 0 ? ",\"manifold\":\"stable\"" : "",
+           !ctx->branch ? "" : ctx->pair_visible ? ",\"pair_visible\":true" : ",\"pair_visible\":false");
+  run_branch = ctx->branch;
   run_method = method;
   run_section = poimap;
   run_revision = xpplab_browser_revision;
@@ -728,21 +751,13 @@ int xppe_integration_result(int status) {
 }
 
 int xppe_run(void) {
-  extern int NKernel;
   int rc, old_suppress;
+  XppeRunContext ctx;
   orbit_imported = 0;
   run_diagnostics[0] = 0;
   if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
-  const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
-  const int cvode_mode = CvodeLegacyTolerances;
-  const int history = DELAY > 0 || NKernel > 0 || method == 6;
-  const int section_variable = POIVAR, section_sign = POISGN;
-  const double section_plane = POIPLN;
-  const double settings[] = {
-    [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
-    [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
-    [MIN_STEP] = HMIN, [MAX_STEP] = HMAX, [TRANSIENT] = TRANS
-  };
+  const int ordinary = !batch_range && !STOCH_FLAG;
+  if (ordinary) xppe_capture_run(&ctx, 0);
   xppe_begin_call();
   old_suppress = SuppressOut;
   SuppressOut = 1; /* keep the data in memory; write no output file */
@@ -751,8 +766,7 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, history, cvode_mode,
-                                    section_variable, section_sign, section_plane, settings);
+  if (ordinary) xppe_finish_run(&ctx, rc);
   return xppe_integration_result(rc);
 }
 
@@ -1051,6 +1065,7 @@ int xppe_ensemble_column(int col, int which, double *out, int n) {
 
 int xppe_equilibrium(double *x, double *re, double *im) {
   int rc, ierr = 0;
+  xppe_record_saddle(0);
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (!x || !re || !im) {
     xppe_set_error("give a guess and two eigenvalue buffers", NULL);
@@ -1067,8 +1082,12 @@ int xppe_equilibrium(double *x, double *re, double *im) {
   XPPE_GUARD_END;
   xppe_end_call();
   if (ierr != 0) {
-    xppe_set_error("Newton's method did not converge", NULL);
+    xppe_set_error(ierr == 2 ? "the root was found but its eigenvalues did not converge" :
+                   ierr == 3 ? "nonfinite equilibrium or Jacobian" :
+                   ierr == 4 ? "out of memory for the equilibrium search" :
+                               "Newton's method did not converge", NULL);
     return XPPE_ERR_NUMERIC;
   }
+  xppe_record_saddle(1);
   return XPPE_OK;
 }

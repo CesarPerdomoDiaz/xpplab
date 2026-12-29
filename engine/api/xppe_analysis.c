@@ -85,23 +85,59 @@ int xppe_halt_flag(void) { return xppe_loaded() ? xpplab_halt_flag() : 0; }
    (unstable) or -1 (stable). */
 extern double ShootIC[8][MAXODE];
 extern int ShootIndex, ShootType[8];
-extern int STORFLAG, MyStart, storind, RANGE_FLAG, DelayErr, POIEXT;
+extern int METHOD, STORFLAG, MyStart, storind, RANGE_FLAG, DelayErr, POIEXT;
 extern double DELTA_T, T0, MyTime;
 int usual_integrate_stuff(double *x);
 void reset_browser(void);
 
-int xppe_manifold_count(void) { return xppe_loaded() ? ShootIndex : 0; }
+/* Another search, including the last trial of a parameter range, can
+   replace ShootIC. A changed vector field can also invalidate its rays. */
+extern unsigned long xpplab_shoot_revision;
+extern int NUPAR;
+extern char upar_names[MAXPAR][11];
+static struct {
+  int ready, method;
+  unsigned long revision;
+  double step, parameters[MAXPAR];
+} saddle;
+
+void xppe_record_saddle(int solved) {
+  saddle.ready = 0;
+  if (!solved || ShootIndex <= 0 || ShootIndex > 8 || ShootIndex % 2 ||
+      NUPAR < 0 || NUPAR > MAXPAR) return;
+  for (int j = 0; j < NUPAR; ++j)
+    if (xppe_get(upar_names[j], &saddle.parameters[j]) != XPPE_OK) return;
+  saddle.revision = xpplab_shoot_revision;
+  saddle.method = METHOD;
+  saddle.step = fabs(DELTA_T);
+  saddle.ready = 1;
+}
+
+int xppe_manifold_count(void) {
+  if (!xppe_loaded() || !saddle.ready || saddle.revision != xpplab_shoot_revision ||
+      METHOD != saddle.method || fabs(DELTA_T) != saddle.step) return 0;
+  for (int j = 0; j < NUPAR; ++j) {
+    double value;
+    if (xppe_get(upar_names[j], &value) != XPPE_OK || value != saddle.parameters[j]) return 0;
+  }
+  return ShootIndex;
+}
 
 /* Integrate manifold branch k (forward in time for an unstable branch,
    backward for a stable one), as save_batch_shoot() in gear.c does. The
    result replaces the current run: read it with xppe_rows/xppe_column. */
 int xppe_manifold(int k, int *type) {
+  XppeRunContext ctx;
   double x[MAXODE], olddt = DELTA_T;
   int rc;
   if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
-  if (k < 0 || k >= ShootIndex) {
+  if (k < 0 || k >= xppe_manifold_count()) {
     xppe_set_error("no such manifold branch; find a saddle first", NULL);
     return XPPE_ERR_RANGE;
+  }
+  if (METHOD == 0 && ShootType[k] < 0) {
+    xppe_set_error("a stable branch requires an inverse map", NULL);
+    return XPPE_ERR_STATE;
   }
   memcpy(x, ShootIC[k], sizeof(double) * (size_t)NODE);
   if (type) *type = ShootType[k];
@@ -116,10 +152,14 @@ int xppe_manifold(int k, int *type) {
   storind = 0;
   reset_browser();
   DELTA_T = ShootType[k] > 0 ? fabs(DELTA_T) : -fabs(DELTA_T);
+  xppe_capture_run(&ctx, ShootType[k]);
+  for (int j = 0; j < NODE; ++j)
+    if ((float)ShootIC[k][j] != (float)ShootIC[k ^ 1][j]) ctx.pair_visible = 1;
   rc = usual_integrate_stuff(x);
   XPPE_GUARD_END;
   DELTA_T = olddt;
   xppe_end_call();
+  xppe_finish_run(&ctx, rc);
   return xppe_integration_result(rc);
 }
 

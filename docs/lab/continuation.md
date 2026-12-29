@@ -59,6 +59,14 @@ The diagram CSV keeps the original `stable` bit, the engine reading
 `floquet_flags` mask always withholds a verdict. Read `floquet_issues`
 for the reasons. Blank measurements differ from a measured zero.
 
+In the [torus lesson](continuation.md?lesson=torus), continue from
+**HB** to **TR**. Open **Floquet checks** and **Independent checks**.
+The second panel compares two DOP853 integrations with AUTO. At **TR**
+a conjugate pair approaches the unit circle. Compare the normalized
+gap with its warning band, then use **Previous sample** and **Next
+sample** to examine the stable and unstable sides. The marker itself
+has no checked sign.
+
 ## When do the populations oscillate?
 
 [Open the Wilson–Cowan lesson](continuation.md?lesson=wilson_cowan) and

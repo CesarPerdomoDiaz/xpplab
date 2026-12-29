@@ -94,6 +94,30 @@
       {% else %}
       <p>The first multiplier measures a phase shift and should equal +1. Compare the phase error with the limit of 0.0001 and the transverse gap with the warning band. Check a finer mesh before accepting the stability result.</p>
       {% endif %}
+      <details data-variation hidden>
+        <summary>{{ 'Comprobaciones independientes' if es else 'Independent checks' }}</summary>
+        {% if es %}
+        <p>DOP853 integra dos veces el estado y las ecuaciones variacionales. La segunda integración cambia el nodo inicial y la tolerancia. Compara la distancia normalizada a la circunferencia unidad con su propia banda de aviso. Los multiplicadores mostrados arriba siguen siendo los originales de AUTO.</p>
+        {% else %}
+        <p>DOP853 integrates the state and variational equations twice. The second integration changes the starting node and tolerance. Compare the normalized gap to the unit circle with its own warning band. The multipliers above remain AUTO’s original values.</p>
+        {% endif %}
+        <dl>
+          {% for field, english, spanish in [
+            ('clearance', 'Normalized gap', 'Distancia normalizada'),
+            ('band', 'Normalized warning band', 'Banda de aviso normalizada'),
+            ('phase', 'Largest phase error', 'Mayor error de fase'),
+            ('difference', 'Largest spectral difference from AUTO', 'Mayor diferencia espectral con AUTO'),
+            ('repeat', 'Spectral difference between integrations', 'Diferencia espectral entre las integraciones'),
+            ('closure', 'Largest scaled state mismatch at a node', 'Mayor error escalado del estado en un nodo'),
+            ('determinant', 'Relative error in Liouville’s identity', 'Error relativo en la identidad de Liouville'),
+            ('radius', 'Largest transverse modulus, second run', 'Mayor módulo transversal de la segunda integración'),
+            ('outside', 'Transverse moduli above one, second run', 'Módulos transversales mayores que uno en la segunda integración'),
+            ('evaluations', 'Total evaluations of the equations', 'Evaluaciones totales de las ecuaciones')
+          ] %}
+          <div><dt>{{ spanish if es else english }}</dt><dd data-check="{{ field }}"></dd></div>
+          {% endfor %}
+        </dl>
+      </details>
     </details>
     <button class="md-button md-button--primary" data-restart hidden></button>
     <div data-orbit-panel hidden>

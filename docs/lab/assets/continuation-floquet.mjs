@@ -1,13 +1,19 @@
 // XPPE_AUTO_FLOQUET in xppe.h. Slot zero is FLOWKM's phase estimate.
 // Keep the original order of the stored multipliers, including at a fold.
-export const FLOQUET = 10;
+export const FLOQUET = 10, VARIATIONAL = 11;
+export const variationFields = ["difference", "repeat", "closure", "determinant", "clearance",
+    "band", "radius", "outside", "phase", "evaluations"];
 export const fields = ["flags", "phase_error", "band", "nearest", "gap", "radius", "outside"];
 const issues = ["unsupported_cycle", "missing_spectrum", "phase_error", "near_unit_circle",
     "sign_disagreement", "critical_point", "no_excursion", "unchecked_variation", "disputed_variation"];
 
-export function readFloquet(values) {
+export function readFloquet(values, independent = []) {
     // NaN denotes a missing measurement, unlike a measured gap of zero.
-    return Object.fromEntries(fields.map((key, i) => [key, Number.isFinite(values[i]) ? values[i] : null]));
+    const named = (keys, data) => Object.fromEntries(keys.map((key, i) =>
+        [key, Number.isFinite(data[i]) ? data[i] : null]));
+    const f = named(fields, values);
+    if (independent.length) f.variation = named(variationFields, independent);
+    return f;
 }
 
 export function cycleIssues(point) {
@@ -31,10 +37,23 @@ export function cycleIssues(point) {
     // screen permits a sign. Apply them to the *measured* transverse modes.
     if (f.phase_error >= 1e-4) return ["browser_phase_error"];
     if (f.gap <= f.band || (f.gap <= 1e-5 && f.radius <= 1 + 1e-5)) return ["browser_near_unit_circle"];
+    if (n > 2) {
+        const v = f.variation;
+        if (!v || !variationFields.every(k => Number.isFinite(v[k]) && v[k] >= 0) ||
+            !Number.isSafeInteger(v.evaluations) || !v.evaluations || v.band <= 0)
+            return ["unchecked_variation"];
+        if (v.outside !== f.outside || v.clearance <= v.band || v.phase >= 1e-4)
+            return ["disputed_variation"];
+    }
     const expected = f.outside === 0;
     if ((point.nativeStability === "stable") !== expected || point.stable !== Number(expected))
         return ["sign_disagreement"];
     return [];
+}
+
+export const variationColumns = variationFields.map(key => "variation_" + key);
+export function variationRow(point) {
+    return variationFields.map(k => point.floquet?.variation?.[k] ?? "");
 }
 
 export const floquetColumns = [...fields.map(key => "floquet_" + key), "floquet_issues"];

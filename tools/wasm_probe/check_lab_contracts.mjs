@@ -5,7 +5,7 @@ import { analysis, readAnalysis, verifyReplay } from "../../docs/lab/assets/cont
 import { validateRequest } from "../../docs/lab/assets/continuation-models.mjs";
 import { importedModel, scalarExample } from "../../docs/lab/assets/continuation-scalar.mjs";
 import { stability } from "../../docs/lab/assets/continuation-plot.mjs";
-import { cycleIssues, floquetRow, readFloquet } from "../../docs/lab/assets/continuation-floquet.mjs";
+import { cycleIssues, floquetRow, readFloquet, variationRow } from "../../docs/lab/assets/continuation-floquet.mjs";
 import { summary } from "../../docs/lab/assets/continuation-text.mjs";
 import { fileSettings, prepareFile, prepareSource, sourceFor } from "../../docs/lab/assets/models.mjs";
 
@@ -74,6 +74,17 @@ for (const evidence of [{ phase_error: 1e-4 }, { gap: 1e-5 }, { nearest: 0 }, { 
 assert.deepEqual(floquetRow({ ...cycle, floquet: readFloquet([2, NaN, NaN, NaN, NaN, NaN, NaN]) }),
     [2, "", "", "", "", "", "", "missing_spectrum"]);
 assert.ok(floquetRow(measured).every(value => value === ""));
+assert.ok(variationRow(cycle).every(value => value === ""));
+const independent = [1e-9, 2e-10, 3e-10, 4e-10, .2, band, .8, 0, 5e-10, 1000];
+const checked = { ...cycle, real: [1, .8, .7], imag: [0, 0, 0],
+    floquet: readFloquet([0, 0, band, 1, .2, .8, 0], independent) };
+assert.equal(stability(checked), "stable");
+assert.deepEqual(variationRow(checked), independent);
+for (const patch of [{ phase: 1e-4 }, { clearance: band }, { outside: 1 }, { evaluations: 0 }, { repeat: null }]) {
+    const variation = { ...checked.floquet.variation, ...patch };
+    assert.equal(stability({ ...checked, floquet: { ...checked.floquet, variation } }), "unknown");
+}
+assert.deepEqual(cycleIssues({ ...checked, floquet: cycle.floquet }), ["unchecked_variation"]);
 
 const result = { settings, model, source: scalarExample, engineSha256: "a".repeat(64), initial: { X: -.25 },
     equilibrium: { state: [-.3], real: [-.8], imag: [0], residual: 0 }, parameters: model.values,

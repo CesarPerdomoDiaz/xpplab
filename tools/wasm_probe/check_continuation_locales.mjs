@@ -2,10 +2,10 @@
 // from this browser's first, English-language continuation run.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { inspectCycle } from "./check_floquet.mjs";
+import { checkOrbitFocus, inspectCycle } from "./check_floquet.mjs";
 
 export async function checkBilingualContinuation({
-    page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar,
+    page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar, torus,
 }) {
     const panel = page.locator(".continuation-lab"), status = panel.getByRole("status");
     const route = new URL("../../learn/es/bifurcaciones/", url).href;
@@ -115,13 +115,16 @@ export async function checkBilingualContinuation({
     await inspectCycle(panel, radialBranches[filtered.view.index], true);
     await page.addScriptTag({ content: axe });
     await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
-    for (const scheme of ["default", "slate"]) {
-        await page.locator("body").evaluate((body, scheme) => body.setAttribute("data-md-color-scheme", scheme), scheme);
-        const issues = await panel.evaluate(async el => (await window.axe.run(el, {
-            runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
-        })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
-        assert.deepEqual(issues, [], name + " Spanish continuation " + scheme);
+    async function checkAccessibility(context) {
+        for (const scheme of ["default", "slate"]) {
+            await page.locator("body").evaluate((body, scheme) => body.setAttribute("data-md-color-scheme", scheme), scheme);
+            const issues = await panel.evaluate(async el => (await window.axe.run(el, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+            })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
+            assert.deepEqual(issues, [], name + " Spanish " + context + " " + scheme);
+        }
     }
+    await checkAccessibility("continuation");
 
     const source = panel.getByLabel("Código del modelo plano (.ode)");
     await source.fill(JSON.parse(clockRecord).source.replace("x^2", "x^9"));
@@ -159,6 +162,22 @@ export async function checkBilingualContinuation({
     assert.ok(await panel.locator("[data-floquet]").isHidden());
     await panel.getByRole("button", { name: "Muestra siguiente" }).press("Enter");
     await inspectCycle(panel, lecar.diagram[first], true);
+
+    await reopen(torus.saved);
+    assert.equal(await model.inputValue(), "torus");
+    await inspectCycle(panel, torus.diagram[torus.index], true);
+    assert.match(await detail.textContent(), /integraciones independientes de las ecuaciones variacionales/);
+    assert.deepEqual(parseCsv(await download("diagram", "es-torus")), torus.diagram);
+    await checkAccessibility("independent checks");
+    await checkOrbitFocus(panel);
+    await panel.getByRole("button", { name: "Muestra anterior" }).press("Enter");
+    await inspectCycle(panel, torus.diagram[torus.index - 1], true);
+    assert.match(await detail.textContent(), /Estabilidad comprobada · estable/);
+    const next = panel.getByRole("button", { name: "Muestra siguiente" });
+    await next.press("Enter");
+    await next.press("Enter");
+    await inspectCycle(panel, torus.diagram[torus.index + 1], true);
+    assert.match(await detail.textContent(), /Estabilidad comprobada · inestable/);
 
     // The counterpart must reflect the current lesson even after a selection
     // change. It must not contain the editor text or any other model inputs.

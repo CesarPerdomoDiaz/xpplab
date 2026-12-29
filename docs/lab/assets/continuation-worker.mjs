@@ -1,6 +1,6 @@
 import { problem, failure } from "./diagnostics.mjs";
 import createAuto from "./lab_auto.mjs";
-import { FLOQUET, fields, readFloquet } from "./continuation-floquet.mjs";
+import { FLOQUET, VARIATIONAL, fields, variationFields, readFloquet } from "./continuation-floquet.mjs";
 import { restart, validateRequest } from "./continuation-models.mjs";
 import { isImported, importNumerics } from "./continuation-scalar.mjs";
 
@@ -104,7 +104,12 @@ self.onmessage = async ({ data }) => {
                     const count = engine._xppe_auto_point_data(i, FLOQUET, buffer, fields.length);
                     if (count !== fields.length) throw problem("floquet", "Incomplete Floquet diagnostics.",
                         "Faltan datos del diagnóstico de Floquet.");
-                    p.floquet = readFloquet(read(buffer, count));
+                    const measures = read(buffer, count);
+                    const independent = engine._xppe_auto_point_data(i, VARIATIONAL, buffer, variationFields.length);
+                    if (independent !== 0 && independent !== variationFields.length)
+                        throw problem("variation", "Incomplete variational diagnostics.",
+                            "Faltan datos de la comprobación variacional.");
+                    p.floquet = readFloquet(measures, read(buffer, independent));
                 }
                 if (![p.parameter, p.period, ...p.high, ...p.low].every(Number.isFinite))
                     throw problem("coordinate", "AUTO returned a nonfinite diagram coordinate. Try a smaller continuation interval.",

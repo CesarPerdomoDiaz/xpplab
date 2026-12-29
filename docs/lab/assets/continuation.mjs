@@ -3,7 +3,7 @@ import { diagram, fmt, orbit, stability } from "./continuation-plot.mjs";
 import { scalarExample, budwormExample, planarExample, importedModel, importNumerics, isImported } from "./continuation-scalar.mjs";
 import { analysis, readAnalysis, verifyReplay } from "./continuation-analysis.mjs";
 import { lessonGuide, description, stateText, stopText, summary, cycleWarning } from "./continuation-text.mjs";
-import { cycleIssues, floquetColumns, floquetRow } from "./continuation-floquet.mjs";
+import { cycleIssues, floquetColumns, floquetRow, variationColumns, variationRow } from "./continuation-floquet.mjs";
 import { clearReport, problem, report } from "./diagnostics.mjs";
 
 const panel = document.querySelector(".continuation-lab");
@@ -293,12 +293,19 @@ function showFloquet(p) {
     get("[data-raw-sign]").textContent = (es ? "Indicador original de AUTO" : "Raw AUTO flag") +
         " · stable = " + p.stable + ". " + (es ? "Lectura del motor" : "Native reading") +
         " · " + stateText(p.nativeStability, es) + ".";
+    const format = value => Number.isFinite(value) ? String(Number(value.toPrecision(12))) :
+        (es ? "sin medir" : "unmeasured");
     for (const cell of section.querySelectorAll("[data-evidence]")) {
         const key = cell.dataset.evidence, value = p.floquet[key];
         // The panel numbers the spectrum from one, like the CSV header.
-        cell.textContent = !Number.isFinite(value) ? (es ? "sin medir" : "unmeasured") :
-            key === "nearest" ? "#" + (value + 1) : String(Number(value.toPrecision(12)));
+        cell.textContent = key === "nearest" && Number.isFinite(value) ? "#" + (value + 1) : format(value);
     }
+    const independent = section.querySelector("[data-variation]");
+    const v = p.floquet.variation;
+    independent.hidden = !v;
+    if (!v) independent.open = false;
+    for (const cell of independent.querySelectorAll("[data-check]"))
+        cell.textContent = format(v?.[cell.dataset.check]);
 }
 function showPoint() {
     const { points, settings, orbits } = result;
@@ -417,9 +424,10 @@ function download(kind) {
         text = asCsv([["branch", "point", "type", "label", settings.parameter, "period", "stability",
             ...vars.map(v => "min_" + v), ...vars.map(v => "max_" + v),
             ...vars.map((_, i) => "spectrum_real_" + (i + 1)), ...vars.map((_, i) => "spectrum_imag_" + (i + 1)),
-            "termination", "native_stability", "stable", ...floquetColumns],
+            "termination", "native_stability", "stable", ...floquetColumns, ...variationColumns],
             ...points.map(p => [p.branch, p.point, p.type, p.label, p.parameter, p.period, stability(p),
-                ...p.low, ...p.high, ...p.real, ...p.imag, p.termination, p.nativeStability, p.stable, ...floquetRow(p)])]);
+                ...p.low, ...p.high, ...p.real, ...p.imag, p.termination, p.nativeStability, p.stable,
+                ...floquetRow(p), ...variationRow(p)])]);
     }
     if (kind === "orbit") {
         const p = points[Number(sample.value)], cols = orbits[p.label];

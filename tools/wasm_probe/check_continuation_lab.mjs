@@ -1,7 +1,9 @@
 // Exercise the published UI, exported numbers, and real AUTO worker at any site prefix.
 import assert from "node:assert/strict";
 import "./check_lab_contracts.mjs";
-import { checkFloquetRows, inspectCycle, inspectLecar } from "./check_floquet.mjs";
+import {
+    checkAnalyticRadius, checkCoarseTorus, checkFloquetRows, checkOrbitFocus, inspectCycle, inspectLecar,
+} from "./check_floquet.mjs";
 import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
 import { checkWilsonContinuation } from "./check_wilson_continuation.mjs";
 import fs from "node:fs/promises";
@@ -86,7 +88,7 @@ for (const [name, engine, options, viewport] of [
             await special.selectOption(String(index));
             assert.equal(await sample.inputValue(), String(index));
         }
-        let lecar;
+        let lecar, torus;
         for (const id of ["saddle_node", "hopf", "lecar", "period_doubling", "torus"]) {
             await model.selectOption(id);
             await run(go);
@@ -178,9 +180,18 @@ for (const [name, engine, options, viewport] of [
             await select(event.label, diagram);
             assert.equal(event.stability, "unknown");
             assert.equal(event.floquet_flags & 40, 40);
+            assert.ok(event.floquet_flags & 256);
+            assert.ok(event.variation_clearance <= event.variation_band);
+            checkAnalyticRadius(cycles, type);
             await inspectCycle(panel, event, false);
             assert.match(await panel.locator("[data-detail]").textContent(), /critical cycle/);
             if (type === "TR") {
+                const saved = await download("analysis", "critical");
+                const { selected } = JSON.parse(saved);
+                assert.equal(selected.floquet.variation.radius, event.variation_radius);
+                torus = { diagram, saved, index: diagram.indexOf(event) };
+                const control = await checkCoarseTorus(page, diagram, settings.numerics);
+                await fs.writeFile(path.join(output, name + "-torus-resolution.json"), JSON.stringify(control, null, 2) + "\n");
                 const pair = eig.filter(([, im]) => Math.abs(im) > 0.1);
                 assert.equal(pair.length, 2);
                 for (const [re, im] of pair) {
@@ -217,6 +228,7 @@ for (const [name, engine, options, viewport] of [
             })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
             assert.deepEqual(issues, [], name + " " + scheme);
         }
+        await checkOrbitFocus(panel);
         const previousLength = await sample.locator("option").count();
         await go.evaluate(button => { button.click(); document.querySelector("[data-cancel]").click(); });
         assert.match(await status.textContent(), /cancelled/);
@@ -427,7 +439,7 @@ for (const [name, engine, options, viewport] of [
         }
         console.log(name + " reproduced both budworm folds and the original equilibrium equation.");
         await checkBilingualContinuation({
-            page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar,
+            page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar, torus,
         });
         assert.deepEqual(errors, []);
         console.log(name + " passed six fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");

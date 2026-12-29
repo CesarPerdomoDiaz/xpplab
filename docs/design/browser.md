@@ -556,6 +556,39 @@ A warning does not prevent an otherwise qualified branch restart.
 Missing measurements stay blank and steady rows have no Floquet fields.
 The band is a resolution check. Assess mesh convergence separately.
 
+When the engine returns `XPPE_AUTO_VARIATIONAL`, **Independent checks**
+shows two DOP853 integrations of the state and its variational equations.
+The second changes the starting mesh node and tolerance. Both use the
+stored orbit to limit accumulated drift. The diagram CSV adds ten fields
+with the prefix `variation_`. They stay blank when no check was recorded.
+
+- `difference` compares the two spectra with AUTO and `repeat` compares
+  them with each other. Each paired complex distance is divided by the
+  larger of one and the reference modulus.
+- `closure` is the largest scaled state mismatch at a mesh node.
+  `determinant` checks the product of multipliers against Liouville’s
+  identity. `evaluations` counts right-hand side evaluations in both runs.
+- `clearance` and `band` are normalized. Compare them with each other.
+  `phase` gives the larger phase error. `radius` and `outside` refer to
+  the transverse modes in the second run.
+
+For cycles with more than two states the engine requires this extra
+evidence. Missing integrations give `unchecked_variation` (128). A gap
+at or below the normalized band, phase error of at least $10^{-4}$ or
+a disagreement in the count outside gives `disputed_variation` (256).
+Both warnings leave the checked result unknown. The archived spectra
+and any branch labels stay unchanged.
+
+The browser acceptance suite saves `<browser>-torus-resolution.json`
+with two nearby ordinary cycles on the stable side of **TR**. Both
+have AUTO’s raw stable flag. At `a ≈ 0.091899`, the lesson’s default
+`NTST=40, NCOL=4` gives an independent phase error near $10^{-13}$
+and a checked stable result. A test worker loads the same embedded
+model and WebAssembly engine with `NTST=16, NCOL=2`. At
+`a ≈ 0.091890` the stored phase error is still below $10^{-8}$,
+but the independent phase error reaches $1.08\times10^{-4}$. Mask
+256 alone withholds the sign. The coarse mesh is a test setting.
+
 Inspect the raw spectra and adjacent samples when the classification is
 sensitive. A run can stop before writing a terminal point. Its overall
 termination reason appears in the run summary and saved analysis.

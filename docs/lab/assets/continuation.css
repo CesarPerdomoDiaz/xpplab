@@ -1,6 +1,9 @@
 .continuation-lab [data-diagram] { cursor: crosshair; }
 .continuation-lab [data-import] { padding: 0; border: 0; min-inline-size: 0; }
 .continuation-lab .lab-fields > div { min-width: 0; }
+/* Leave room for the sticky documentation tabs and the back-to-top button. */
+.continuation-lab :is(input, select, textarea, button, summary) { scroll-margin-block-start: 9rem; }
+#xpplab-browser [data-orbit-panel] figure { margin-block-start: .75rem; }
 .continuation-lab [role=status], .continuation-lab [data-detail] { overflow-wrap: anywhere; }
 .continuation-lab [data-detail] { border-inline-start: .16rem solid var(--md-typeset-a-color); padding-inline-start: .6rem; }
 .continuation-lab [data-detail][data-unresolved] { border-inline-start-style: dotted; }

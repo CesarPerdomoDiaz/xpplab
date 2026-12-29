@@ -66,6 +66,15 @@ en `stability`. Si la máscara `floquet_flags` es distinta de cero, la
 estabilidad queda sin determinar. Consulta los motivos en `floquet_issues`.
 Una medición en blanco se distingue de un cero medido.
 
+En la [práctica del toro](bifurcaciones.md?lesson=torus), continúa
+desde **HB** hasta **TR**. Abre **Comprobaciones de Floquet** y
+**Comprobaciones independientes**. El segundo panel compara dos
+integraciones con DOP853 y el resultado de AUTO. En **TR** un par de
+multiplicadores conjugados se acerca a la circunferencia unidad.
+Compara la distancia normalizada con su banda de aviso. Usa **Muestra
+anterior** y **Muestra siguiente** para examinar el lado estable y
+el inestable. En la propia marca la estabilidad queda sin determinar.
+
 ## ¿Cuándo oscilan las poblaciones?
 
 [Abre la práctica de Wilson y Cowan](bifurcaciones.md?lesson=wilson_cowan)

@@ -18,7 +18,18 @@
     if (url.href !== link.href) link.href = url.href;
   }
   const refresh = () => updateCounterpart(document.querySelector(".xl-language a[data-pair]"));
-  document.addEventListener("DOMContentLoaded", refresh);
+  // Material treats alternate links as separate site roots and fetches
+  // a sitemap from each. Ours are translations of one page. Exclude only
+  // those links from the theme's document-ready scan and restore them as
+  // the same event bubbles to the window. Static HTML stays self-contained.
+  const translations = [...document.head.querySelectorAll('link[rel="alternate"][hreflang]')];
+  document.addEventListener("DOMContentLoaded", () => {
+    for (const link of translations) link.removeAttribute("rel");
+    refresh();
+  }, { capture: true, once: true });
+  window.addEventListener("DOMContentLoaded", () => {
+    for (const link of translations) link.rel = "alternate";
+  }, { once: true });
   window.addEventListener("hashchange", refresh);
   document.addEventListener("xpplab:lesson", refresh);
   // Install before the selector is parsed. The next page may be followed

@@ -79,7 +79,15 @@ def on_page_context(context, page, config, nav):
     context["spanish_index"] = nav.spanish.homepage.url
     if es:
         context["nav"] = nav.spanish
-        context["config"] = dict(config, theme=dict(config["theme"], language="es"))
+        modes = {"Dark mode": "Modo oscuro", "Light mode": "Modo claro"}
+        palette = []
+        for entry in config["theme"]["palette"]:
+            toggle = entry["toggle"]
+            localized = dict(toggle, name=modes.get(toggle["name"], toggle["name"]))
+            palette.append(dict(entry, toggle=localized))
+        theme = dict(config["theme"], language="es", palette=palette)
+        context["config"] = dict(config, theme=theme, site_description=(
+            "El motor de XPPAUT con una interfaz moderna y un paquete de Python"))
     return context
 
 
@@ -162,4 +170,22 @@ def on_page_markdown(markdown, page, config, files):
     footer = f"{prompt} [{feedback}]({feedback_link(page, config)})"
     if page.edit_url:
         footer += f" · [{edit}]({page.edit_url})"
+    if spanish:
+        # Page.render constructs a Markdown instance after this hook. Give
+        # only this page a translated glossary and permalink title. Keep
+        # the original configuration for nested mkdocstrings fragments.
+        original = config["mdx_configs"]
+        page.xpplab_mdx_configs = original
+        config["mdx_configs"] = {
+            **original,
+            "toc": dict(original["toc"], permalink_title="Enlace permanente"),
+            "pymdownx.snippets": dict(original["pymdownx.snippets"], auto_append=["abbreviations-es.md"]),
+        }
     return f"{markdown.rstrip()}\n\n---\n\n{footer}\n"
+
+
+def on_page_content(html, page, config, files):
+    if hasattr(page, "xpplab_mdx_configs"):
+        config["mdx_configs"] = page.xpplab_mdx_configs
+        del page.xpplab_mdx_configs
+    return html

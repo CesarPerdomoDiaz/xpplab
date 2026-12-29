@@ -85,7 +85,19 @@ async function checkIndex(page, home) {
         const pages = [...xml.querySelectorAll("loc")].map(node => new URL(node.textContent))
             .filter(url => url.origin === canonicalHome.origin && url.pathname.startsWith(canonicalHome.pathname));
         if (!pages.some(url => url.href === canonical)) throw new Error("Index missing from canonical sitemap");
+        // mkdocstrings renders nested Markdown independently of the page.
+        // Language selection must keep the original English glossary there.
+        const api = await fetch(new URL("python/reference/", home));
+        const reference = new DOMParser().parseFromString(await api.text(), "text/html");
+        if (!api.ok || ![...reference.querySelectorAll("article abbr")].some(term =>
+            term.textContent === "continuation" && term.title.includes("parameter")))
+            throw new Error("Missing glossary in Python API descriptions");
         const pairedEnglish = new Set();
+        const vocabulary = new Map([
+            ["HB", /bifurcación de Hopf/], ["LP", /punto límite/],
+            ["MX", /no logró converger/], ["SNIC", /círculo invariante/],
+        ]);
+        const definitions = new Set();
         const spanishLinks = [];
         for (const url of translated) {
             const response = await fetch(url);
@@ -100,6 +112,19 @@ async function checkIndex(page, home) {
             if (en.documentElement.lang !== "en" || !esLink ||
                 new URL(esLink.getAttribute("href"), enUrl).href !== url) throw new Error("Bad round trip: " + url);
             for (const [site, base, spanish] of [[es, url, true], [en, enUrl, false]]) {
+                const palette = [...site.querySelectorAll('input[name="__palette"]')].map(e => e.getAttribute("aria-label"));
+                const expected = spanish ? ["Modo oscuro", "Modo claro"] : ["Dark mode", "Light mode"];
+                if (palette.join("|") !== expected.join("|")) throw new Error("Palette labels on " + base);
+                for (const link of site.querySelectorAll("a.headerlink")) {
+                    if (link.title !== (spanish ? "Enlace permanente" : "Permanent link"))
+                        throw new Error("Heading link tooltip on " + base);
+                }
+                if (spanish) for (const term of site.querySelectorAll("article abbr")) {
+                    const rule = vocabulary.get(term.textContent);
+                    if (!rule) continue;
+                    if (!rule.test(term.title)) throw new Error("Definition of " + term.textContent + " on " + base);
+                    definitions.add(term.textContent);
+                }
                 for (const a of site.querySelectorAll("article a[href]")) {
                     const address = new URL(a.getAttribute("href"), base);
                     address.hash = "";
@@ -115,6 +140,7 @@ async function checkIndex(page, home) {
                 }
             }
         }
+        if (definitions.size !== vocabulary.size) throw new Error("Missing Spanish glossary definitions");
         for (const [base, href] of spanishLinks) {
             if (pairedEnglish.has(href)) throw new Error("Use the Spanish translation on " + base + ": " + href);
         }
@@ -131,6 +157,8 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         // A bookmark and its counterpart must also work as ordinary HTML links.
         const plain = await browser.newPage({ javaScriptEnabled: false });
         await plain.goto(new URL("learn/ecology/", home).href);
+        assert.equal(await plain.locator('head link[rel="alternate"][hreflang="es"]').evaluate(a => a.href),
+            new URL("learn/es/ecologia/", home).href);
         await plain.locator(".xl-language a[hreflang=es]").click();
         await plain.waitForURL(new URL("learn/es/ecologia/", home).href);
         assert.equal(await plain.locator("html").getAttribute("lang"), "es");
@@ -212,8 +240,10 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         ]) {
             const touch = device === "phone";
             const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: "reduce" });
-            const thirdPartyMedia = [];
+            const thirdPartyMedia = [], misplacedSitemaps = [];
             page.on("request", r => {
+                if (r.url().endsWith("/sitemap.xml") && r.url() !== new URL("sitemap.xml", home).href)
+                    misplacedSitemaps.push(r.url());
                 if (/(^|\.)(youtube(-nocookie)?\.com|ytimg\.com|googlevideo\.com)$/.test(new URL(r.url()).hostname))
                     thirdPartyMedia.push(r.url());
             });
@@ -242,6 +272,12 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
                     channel + "?sub_confirmation=1");
                 assert.equal(await page.locator("iframe[src*='youtube']").count(), 0);
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                await page.waitForLoadState("domcontentloaded");
+                const alternates = await page.locator('head link[rel="alternate"][hreflang]')
+                    .evaluateAll(links => Object.fromEntries(links.map(a => [a.hreflang, a.href])));
+                assert.deepEqual(alternates, {
+                    en: new URL("videos/", home).href, es: new URL("learn/es/videoteca/", home).href,
+                });
                 if (device === "desktop") await checkStudies(page, es);
                 const guide = page.locator(".xl-studies a[href$='/lorenz/']");
                 await follow(guide);
@@ -378,6 +414,7 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             await page.waitForURL(new URL("learn/es/", home).href);
             await choose("English");
             await page.waitForURL(home);
+            assert.deepEqual(misplacedSitemaps, []);
             await page.close();
         }
     } finally {

@@ -91,9 +91,17 @@ d.label(3)           # the point with label 3
 
 Each point carries `multipliers`, as XPPAUT's AUTO window stores them:
 exp(λ) for steady states and the Floquet multipliers for periodic orbits.
-Either way a point is stable when they lie inside the unit circle. For
-steady states, `point.eigenvalues` recovers λ itself. Its real parts are
-exact, and its imaginary parts are known modulo 2π.
+For a continuous-time steady state, `point.eigenvalues` takes a complex
+logarithm of the stored data. Its imaginary part is known only modulo
+2π. Inspect a fresh linearization for the physical frequency. A zero
+or nonfinite stored magnitude loses information about the real part too.
+
+A smooth autonomous cycle has a neutral time-shift direction. Inspect
+the **other** modes for attraction. The signed point number and
+`point.stable` reproduce AUTO's flag. Use `point.stability_description`
+for the checked status, which can be `"unknown"`.
+`point.floquet.issues` explains a withheld cycle sign. A phase warning
+is different from a transverse multiplier near the unit circle.
 
 ## Continuing from a point
 
@@ -163,7 +171,23 @@ a branch of orbits, are in each point:
 ```python
 lam = [p.eigenvalues for p in d if not p.periodic]
 mu = [p.multipliers for p in orbits]
+for point in orbits:
+    f = point.floquet
+    if f and f.issues:
+        print(point.index, point.label, f.issues, f.gap, f.band)
+    if f and f.variation:
+        v = f.variation
+        print(v.difference, v.clearance, v.band)
 ```
+
+In three to eight states, two independent variational integrations
+test the **individual complex modes**. A tiny determinant error can
+coexist with a wrong stability sign. Compare `f.gap` with `f.band` in
+modulus units and `v.clearance` with `v.band` in normalized units. Refine
+`ntst` and `ncol`, comparing points at the same parameter and on the
+same branch. See [measurements and limitations](../development/floquet-screen.md).
+The [four-state control](https://github.com/CesarPerdomoDiaz/xpplab/tree/09d019a78aeab0b6ec51e32177df7c94b4a43cc6/examples/studies/sheared-floquet)
+includes neutral and weakly unstable cycles with identical waveforms.
 
 ## Saving a diagram, and its orbits
 

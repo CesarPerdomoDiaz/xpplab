@@ -3033,6 +3033,19 @@ void app_auto_refresh(App *a) {
         known = isfinite(re[j]) && isfinite(im[j]);
       row->stability = known ? (p->stable ? "stable" : "unstable") : "unknown";
     }
+    if (point->periodic) {
+      if (x->xppe_api_version() >= 36) {
+        double f[XPPE_FL_COUNT], ready = 0.;
+        row->has_floquet = x->xppe_auto_point_data(i, XPPE_AUTO_FLOQUET, f,
+                                                    XPPE_FL_COUNT) == XPPE_FL_COUNT;
+        row->floquet_flags = row->has_floquet ? (int)f[XPPE_FL_FLAGS] : XPPE_FL_MISSING;
+        if (row->floquet_flags) row->stability = "unknown";
+        if (point->label && row->has_floquet)
+          row->can_prepare = x->xppe_auto_point_data(i, XPPE_AUTO_PHASE_READY, &ready, 1) == 1 && ready > 0;
+      } else {
+        row->can_prepare = !strcmp(row->stability, "stable");
+      }
+    }
     x->xppe_auto_point_data(i, XPPE_AUTO_UMAX, a->au.umax + (size_t)i * a->nvars,
                             a->nvars);
     x->xppe_auto_point_data(i, XPPE_AUTO_UMIN, a->au.umin + (size_t)i * a->nvars,

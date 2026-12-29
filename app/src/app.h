@@ -101,6 +101,9 @@ typedef struct {
   const char *stability;
   const char *restart; /* a two-parameter problem from API 35, or "" */
   bool two_axes; /* two actual model parameters, not an internal AUTO variable */
+  bool can_prepare;
+  bool has_floquet;
+  int floquet_flags;
   int traversal; /* one-based in the full diagram */
 } AutoDiagnostic;
 
@@ -834,6 +837,7 @@ void app_auto_refresh(App *a);
 /* Saved values outside AUTO's slots, in model order and owned by the caller. */
 typedef struct { int parameter; double value; } AutoFixed;
 int app_auto_fixed(const App *a, int i, AutoFixed **out);
+void app_auto_floquet_report(const App *a, int i, char *out, size_t capacity);
 bool app_auto_follows(const AutoUI *u, int i);
 void app_auto_index_views(AutoUI *u);
 bool app_auto_visible(const AutoUI *u, int i, bool two);

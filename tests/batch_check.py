@@ -246,6 +246,22 @@ with tempfile.TemporaryDirectory() as t:
           and abs(float(got[2]) + .79908504559) < 1e-8
           and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
           "double-zero refinement uses both settings and leaves the branch termination intact")
+    source = shutil.copy(examples / "lecar.ode", tmp / "filtered.ode")
+    inspect = ["use hopf", "auto steady iapp", "auto set nmax=50 npr=10", "auto from 2 periodic",
+               "auto save filtered.auto", "auto reset", "auto load filtered.auto",
+               "auto view 59", "auto view 79", "export filtered.csv auto-evidence", "auto prepare 8"]
+    screened = run([str(source), *[x for c in inspect for x in ("-c", c)],
+                    "--script", "filtered.py"], tmp)
+    script = (tmp / "filtered.py").read_text(encoding="utf-8")
+    check(screened.returncode == 0 and "Phase error" in screened.stdout and
+          script.count("floquet = auto_point.floquet") == 2 and
+          "sol = m.auto.prepare_cycle(8" in script, "inspect the phase check before a fresh integration")
+    if screened.returncode == 0:
+        rows = list(csv.DictReader((tmp / "filtered.csv").read_text().splitlines()))
+        lp = [p for p in rows if p["type"] == "LP" and p["periodic"] == "1"]
+        check(len(rows) == 99 and len(lp) == 2 and all(p["auto_stability"] == "unknown" for p in lp)
+              and rows[78]["stable"] == "1" and rows[78]["label"] == "8",
+              "Floquet screen retains the raw AUTO flags and withholds fold signs")
     fixed = shutil.copy(Path(__file__).parent.resolve() / "models/fixed_auto.ode", tmp)
     starts = ["auto set nmax=15 npr=100 ds=.05 dsmax=.1 parmin=-5 parmax=5",
               "auto steady a", "set k=10", "auto steady a", "auto save fixed.auto",

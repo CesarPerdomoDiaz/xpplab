@@ -37,7 +37,7 @@ and return-map calculations corroborate those classifications.
 | Model or solution | Treatment |
 | --- | --- |
 | Smooth autonomous planar flow | Inspect XPPAUT's compiled equations, fixed expressions, function bodies and model flags once per periodic run. Eligible expressions use smooth primitives, including nonnegative literal powers and division by state-independent expressions. A clock in a display-only auxiliary is harmless. |
-| Higher-dimensional autonomous system | Retain the full Floquet pencil. A determinant gives only the product of multipliers. Four-state period-doubling and torus controls compare each mode with an analytical spectrum. |
+| Higher-dimensional autonomous system | Retain the full Floquet pencil. A determinant gives only the product of multipliers. The [variational checks](floquet-screen.md) compare individual complex modes against two DOP853 returns and analytical controls. |
 | Explicit time dependence | A periodically forced response can have two nontrivial multipliers. The classic XPPAUT AUTO callback evaluates the RHS at time zero. A continuation of that frozen equation does not establish stability of the forced response. |
 | Hybrid resets or folded coordinates | Flow segments alone omit the derivative of the event/reset map. The planar correction is disabled. |
 | Delays, integrals, algebraic constraints, noise, maps or external inputs | The planar flow identity does not qualify these systems. A discrete map uses a derivative of its iterate and a delay equation needs a history-space operator. |

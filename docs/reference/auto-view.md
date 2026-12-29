@@ -26,6 +26,15 @@ fold, AUTO can use an internal coordinate for its second variable.
 Inspect those rows against the primary parameter. The two-parameter
 panel begins when both axes represent model parameters.
 
+For a periodic point, expand **Floquet evidence**. The signed AUTO
+point retains the original flag. The checked status can read `unknown`
+even if that flag is stable. Compare the phase error, transverse
+distance to the unit circle and warning band. When available, the
+independent return checks give a second, normalized comparison.
+Use `auto_point.floquet` in a saved Python session. See
+[checking Floquet spectra](../development/floquet-screen.md) for all
+mask values, the mesh study and the limits of these checks.
+
 An AUTO branch number can cover two arms that leave the same branch
 point in opposite directions. A **traversal** is one sequence of
 consecutive points. A new counter, a change of branch, curve type or

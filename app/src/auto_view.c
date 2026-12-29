@@ -3,6 +3,7 @@
 #include "app.h"
 #include "export.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -128,6 +129,45 @@ void app_auto_list_views(App *a) {
   echo_end(a);
 }
 
+/* Ask for full numerical fields only on the inspected row. The compact
+   status on each row is enough to draw the diagram. */
+void app_auto_floquet_report(const App *a, int i, char *out, size_t capacity) {
+  const xpp_engine_api *x = &a->eng->api;
+  const AutoDiagnostic *d = &a->au.diagnostics[i];
+  const xppe_auto_point_info *p = &a->au.info[i];
+  static const char *reasons[] = {
+    "requires a smooth autonomous cycle", "missing spectrum", "phase error",
+    "near unit circle", "sign disagreement", "critical point", "no resolved excursion",
+    "no independent variational check", "variational check unresolved"
+  };
+  if (!capacity) return;
+  out[0] = '\0';
+  if (!d->has_floquet) return;
+  double f[XPPE_FL_COUNT], v[XPPE_VAR_COUNT];
+  if (x->xppe_auto_point_data(i, XPPE_AUTO_FLOQUET, f, XPPE_FL_COUNT) != XPPE_FL_COUNT) return;
+  size_t used = (size_t)snprintf(out, capacity, "Raw AUTO flag %s. Floquet mask %d.",
+                               p->stable ? "stable" : "unstable", d->floquet_flags);
+  for (int j = 0; j < (int)(sizeof reasons / sizeof *reasons) && used < capacity; ++j)
+    if (d->floquet_flags & (1 << j))
+      used += (size_t)snprintf(out+used, capacity-used, " %s.", reasons[j]);
+  if (used < capacity && isfinite(f[XPPE_FL_GAP]))
+    used += (size_t)snprintf(out+used, capacity-used,
+        "\nPhase error %.6g. Gap %.6g, band %.6g. Transverse radius %.8g, outside %d.",
+        f[XPPE_FL_PHASE_ERROR], f[XPPE_FL_GAP], f[XPPE_FL_BAND],
+        f[XPPE_FL_RADIUS], (int)f[XPPE_FL_OUTSIDE]);
+  if (used < capacity &&
+      x->xppe_auto_point_data(i, XPPE_AUTO_VARIATIONAL, v, XPPE_VAR_COUNT) == XPPE_VAR_COUNT)
+    used += (size_t)snprintf(out+used, capacity-used,
+        "\nIndependent returns. Mode error %.6g, repeat %.6g, knot error %.6g."
+        "\nNormalized gap %.6g, band %.6g. Radius %.8g, outside %d.",
+        v[XPPE_VAR_DIFFERENCE], v[XPPE_VAR_REPEAT], v[XPPE_VAR_CLOSURE],
+        v[XPPE_VAR_CLEARANCE], v[XPPE_VAR_BAND], v[XPPE_VAR_RADIUS], (int)v[XPPE_VAR_OUTSIDE]);
+  if (used < capacity && d->floquet_flags)
+    snprintf(out+used, capacity-used, "\n%s", d->can_prepare
+       ? "Independent checks support a new integration for phase analysis."
+       : "Refine the mesh and compare individual multipliers before using this sign.");
+}
+
 void app_auto_view(App *a, int i, bool isolate) {
   AutoUI *u = &a->au;
   if (i < 0 || i >= u->count) {
@@ -160,11 +200,17 @@ void app_auto_view(App *a, int i, bool isolate) {
   free(fixed);
   if (p->label) app_log(a, "  %s #%d", p->type_name[0] ? p->type_name : "Point", p->label);
   if (p->periodic) app_log(a, "  Period=%.17g", p->period);
+  if (d->has_floquet) {
+    char report[960];
+    app_auto_floquet_report(a, i, report, sizeof report);
+    app_log(a, "  %s", report);
+  }
   if (*d->stop) app_log(a, "  Stop: %s", d->stop);
   if (echo_begin(a)) {
     char source[512];
     app_auto_view_source(a, two, source, sizeof source);
     echo_line(a, "auto_point = m.auto.diagram[%d]", i);
+    if (d->has_floquet) echo_line(a, "floquet = auto_point.floquet");
     echo_line(a, "auto_view = %s", source);
   }
   echo_end(a);

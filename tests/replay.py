@@ -189,6 +189,11 @@ CASES = [
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
+    ("auto_floquet", "lecar.ode", [
+        "use hopf", "auto steady iapp", "auto set nmax=50 npr=10", "auto from 2 periodic",
+        "auto save {out}/phases.auto", "auto reset", "auto load {out}/phases.auto",
+        "auto view 59", "auto view 79", "export {out}/evidence.csv auto-evidence",
+        "then:show auto"]),
     ("auto_phase", "lecar.ode", [
         "use hopf", "auto steady iapp", "auto set nmax=50 npr=10",
         "auto from 2 periodic", "auto prepare 8", "export {out}/cycle.csv",
@@ -451,6 +456,9 @@ CASES = [
 # expressions): the lines of the action that the case is about, so that the
 # case fails when the action is skipped.
 SCRIPT_LINES = {
+    "auto_floquet": [r"^auto_point = m\.auto\.diagram\[58\]", r"^floquet = auto_point\.floquet",
+                     r"^auto_point = m\.auto\.diagram\[78\]", r"^floquet = auto_point\.floquet",
+                     r"^m\.auto\.diagram\.to_csv\(.*evidence=True\)"],
     "solver_names": [r'^m\.set_options\(maxstor="64"\)', r'^m\.set_options\(meth="euler"\)',
                      r'^m\.set_options\(dt=0\.0625, nout=1\.0\)', r'^m\.parameters\["dt"\] = 3\.0',
                      r'^sol = m\.run\(\)', r'^m\.set_options\(dt=0\.125, nout=2\.0\)',

@@ -714,6 +714,19 @@ static void selected_actions(App *a) {
   if (u->selected < 0 || u->selected >= u->count) return;
   p = &u->info[u->selected];
   igSeparatorText("Selected row");
+  const AutoDiagnostic *row = &u->diagnostics[u->selected];
+  if (row->has_floquet) {
+    if (row->floquet_flags)
+      TextWrapped(row->can_prepare
+                  ? "Phase estimate unresolved. Independent checks support a new integration."
+                  : "Floquet stability unresolved. Check the spectrum before using this sign.");
+    if (igTreeNode_Str("Floquet evidence")) {
+      char report[960];
+      app_auto_floquet_report(a, u->selected, report, sizeof report);
+      igTextWrapped("%s", report);
+      igTreePop();
+    }
+  }
   if (a->npars > a->eng->api.xppe_auto_parameter_count() && igTreeNode_Str("Fixed parameters")) {
     AutoFixed *fixed;
     int count = app_auto_fixed(a, u->selected, &fixed);
@@ -740,7 +753,6 @@ static void selected_actions(App *a) {
   igTextDisabled("%s", describe(p));
   DocButton(a, "auto from");
   igText("%s = %.8g", a->eng->api.xppe_auto_parameter_name(p->par1_slot), p->par1);
-  const AutoDiagnostic *row = &u->diagnostics[u->selected];
   igText("Branch %d    Stability: %s", p->branch, row->stability);
   if (row->stop[0]) igText("Stop: %s", row->stop);
   if (!strcmp(p->type_name, "MX")) {
@@ -801,7 +813,7 @@ static void selected_actions(App *a) {
             "or analyse it (XPPAUT's AUTO > File > Import orbit).");
     DocHover("auto orbit");
     DocButton(a, "auto orbit");
-    if (!strcmp(row->stability, "stable")) {
+    if (row->can_prepare) {
       if (ButtonW("Prepare for phase analysis", -DocWidth()))
         app_auto_prepare_cycle(a, u->selected, 400);
       Tooltip("Integrate one period on an even grid. The selected branch "

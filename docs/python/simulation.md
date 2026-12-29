@@ -400,7 +400,7 @@ following file references in the archive. `fingerprint` identifies
 the canonical record. Only the source digest is available for legacy
 grids marked `legacy_source_only`. A digest cannot establish authorship.
 CSV tables, desktop sessions, example bundles named `record.json` and
-calibration reports use different formats.
+the earlier MCP `xpplab-estimate-v1` summaries use different formats.
 
 | Format | Names found in a directory | One unit in `stored` |
 | --- | --- | --- |
@@ -408,6 +408,7 @@ calibration reports use different formats.
 | `xpplab.sweep-path/1` | `sweep-path-*.json` | Ordered visit |
 | `xpplab.equilibrium-basins/1` | `basins-*.json` | [Whole basin stage](analysis.md#finite-time-attraction-basins) |
 | `xpplab.basin-returns/1` | `basin-returns-*.json` | [Eligible return cell](analysis.md#return-visits-to-a-section) |
+| `xpplab.calibration/1` | `calibration-*.json` | [Optimizer start](analysis.md#calibration-checkpoints) |
 
 Select a renamed file directly. The command accepts regular UTF-8 JSON
 files up to 16 MiB. It examines one directory level, up to 2,048 entries,
@@ -418,7 +419,9 @@ before relying on a listing. A truncated listing can omit valid records.
 `stored.completed` counts saved units. `counts` distinguishes measurements,
 unresolved outcomes, failures and unrun work in the study's own terms.
 A basin stage can contain several hundred cells. Return studies exclude
-cells already classified by the basin experiment. `stored.restored` is
+cells already classified by the basin experiment. Calibration counts
+include failed as well as converged starts. Check `fit_available` and
+`resolved_rank` before interpreting a completed assessment. `stored.restored` is
 `null` when the file lacks the history of the previous batch.
 
 A `checkpoint` can belong to a live job. Check that the job has stopped
@@ -433,7 +436,10 @@ snapshot. It cannot tell how many workers finished later.
 `actions` lists candidates for resume and replay. Only a checked,
 unfinished study can resume. A trusted action still checks the model and
 runtime. Resuming requires identical software, engine binary and inputs.
-An ordered path rechecks every earlier visit before adding any. A replay
+An ordered path rechecks every earlier visit before adding any. A
+calibration keeps completed starts and repeats an interrupted optimization
+from its initial guess. Resuming a calibration requires the same SciPy
+version as well. A replay
 repeats the recorded work including any failure. A reproduced failure
 still has `stop="failed"` and a nonzero exit code.
 

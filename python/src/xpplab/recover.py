@@ -13,14 +13,16 @@ import tempfile
 
 import numpy as np
 
-from . import __version__, _basin, _returns, studies, sweeps
+from . import __version__, _basin, _calibration, _returns, studies, sweeps
 from .basins import read_basins
+from .calibration import read_calibration
 from .recurrence import read_returns
 
 
 READERS = {studies.FORMAT: studies.read_grid, sweeps._FORMAT: sweeps.read_sweep,
-           _basin.FORMAT: read_basins, _returns.FORMAT: read_returns}
-PATTERNS = ("*-sweep_grid-*.json", "sweep-path-*.json", "basins-*.json", "basin-returns-*.json")
+           _basin.FORMAT: read_basins, _returns.FORMAT: read_returns, _calibration.FORMAT: read_calibration}
+PATTERNS = ("*-sweep_grid-*.json", "sweep-path-*.json", "basins-*.json", "basin-returns-*.json",
+            "calibration-*.json")
 MAX_FILE = 16 * 1024**2
 MAX_TOTAL = 64 * 1024**2
 MAX_ENTRIES = 2048
@@ -50,7 +52,8 @@ def _arguments(argv):
     parser.add_argument("--trust-model", action="store_true", help="Allow execution of the selected model")
     parser.add_argument("--expect", help="Require this previously inspected study fingerprint")
     parser.add_argument("--output", type=Path, help="Parent for a new output directory")
-    parser.add_argument("--limit", type=int, help="Additional trials, basin stages or return cells on resume")
+    parser.add_argument("--limit", type=int,
+                        help="Additional trials, basin stages, return cells or optimizer starts on resume")
     parser.add_argument("--observed", type=int,
                         help="Last completed trial index from this interrupted grid or path's progress log")
     args = parser.parse_args(argv)
@@ -151,6 +154,18 @@ def _summary(path, record):
         total = 0 if stop == "no_targets" else len(_basin.STAGES)
         extra.update(newton_starts=len(record["search"]), cells_per_stage=s.status.size,
                      dwell_evidence=s.dwell_evidence)
+    elif kind == _calibration.FORMAT:
+        counts = _calibration.validate(record)
+        recipe, result = record["recipe"], record["result"]
+        unit, done, stop = "start", len(record["attempts"]), record["stop"]
+        total, restored = len(recipe["starts"]), record["restored"]
+        extra.update(training_records=len(recipe["observations"]), held_out_records=len(recipe["held_out"]),
+                     parameters=len(recipe["parameter_order"]), fit_available=result is not None,
+                     resolved_rank=result["identifiability"]["resolved_rank"] if result else None)
+        if result and result["uncertainty"] is not None:
+            extra["uncertainty_withheld"] = result["uncertainty"]["withheld"]
+        if record["failure"]:
+            extra["failure_stage"] = record["failure"]["stage"]
     else:
         counts = _returns.validate(record)
         unit, done, stop = "cell", len(record["cells"]), record["stop"]
@@ -162,6 +177,10 @@ def _summary(path, record):
     settings = record["settings"]
     checked = "record_sha256" in record
     source = record["basins"] if kind == _returns.FORMAT else record
+    software = dict(xpplab=record["xpplab"][:80], numpy=record["numpy"][:80],
+                    api=settings["api"], engine_sha256=settings.get("engine_sha256"))
+    if kind == _calibration.FORMAT:
+        software["scipy"] = record["scipy"][:80]
     # Stage counts differ from the basin cell assessments. A failed trial
     # is attempted, whereas a failed return check is already a stored cell.
     unrun = counts.get("unrun", total - done)
@@ -172,9 +191,7 @@ def _summary(path, record):
                 actions=_actions(record, stop), source_sha256=source["source_sha256"],
                 fingerprint=record["record_sha256"] if checked else studies._digest(record),
                 integrity="checked" if checked else "legacy_source_only",
-                software=dict(xpplab=record["xpplab"][:80], numpy=record["numpy"][:80],
-                              api=settings["api"], engine_sha256=settings.get("engine_sha256")),
-                **extra)
+                software=software, **extra)
 
 
 def _inspect(path, budget):
@@ -241,7 +258,8 @@ def _execute(args, summary, data):
     if args.limit is not None:
         if kind == _basin.FORMAT and args.limit > len(_basin.STAGES):
             raise _Problem("usage", "Basin --limit counts additional stages, from 1 to 3")
-        option = {_basin.FORMAT: "max_stages", _returns.FORMAT: "max_cells"}.get(kind, "max_trials")
+        option = {_basin.FORMAT: "max_stages", _returns.FORMAT: "max_cells",
+                  _calibration.FORMAT: "max_starts"}.get(kind, "max_trials")
         controls[option] = args.limit
 
     base = args.path.parent if args.output is None else args.output.expanduser().absolute()
@@ -272,7 +290,8 @@ def _execute(args, summary, data):
             return dict(status="interrupted", original=summary, output=str(output),
                         message="Inspect the output directory for the latest durable checkpoint")
         except Exception as error:
-            status = "unrecoverable" if isinstance(error, ValueError) else "execution_error"
+            status = ("unrecoverable" if isinstance(error, ValueError)
+                      else "unsupported" if isinstance(error, ImportError) else "execution_error")
             return dict(status=status, original=summary, output=str(output),
                         error=type(error).__name__, message=str(error)[:500])
 

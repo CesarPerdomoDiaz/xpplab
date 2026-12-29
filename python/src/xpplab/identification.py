@@ -303,6 +303,14 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
     See also:
         [Fitting a model to data](analysis.md#fitting-a-model-to-data).
     """
+    return _fit(path, observations, bounds=bounds, starts=starts, settings=settings,
+                held_out=held_out, loss=loss, f_scale=f_scale, perturbation=perturbation,
+                known_noise=known_noise)
+
+
+def _fit(path, observations, *, bounds, starts, settings, held_out, loss, f_scale,
+         perturbation, known_noise, journal=None):
+    """Use one optimizer and one final assessment for live and checkpointed fits."""
     try:
         import scipy
         from scipy.optimize import least_squares
@@ -342,7 +350,7 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
 
     from . import __version__
 
-    payload = Path(path).read_bytes()
+    payload = Path(path).read_bytes() if journal is None else journal.source
     text = payload.decode("latin-1")
     if "\x00" in text or re.search(r"^\s*#?\s*include\b", text, re.I | re.M):
         raise ValueError("estimation requires a self-contained model without includes or null bytes")
@@ -358,6 +366,9 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
         )
         states = list(original.variables)
         params = list(original.parameters)
+        if journal is not None:
+            base = dict(parameters=dict(original.parameters),
+                        initial_conditions=dict(original.initial_conditions))
         if not set(names) <= {name.lower() for name in params}:
             raise ValueError("fit only parameters declared in the model")
         source, derivatives = augmented_text(text, states, params, names, smooth_only=True)
@@ -476,9 +487,14 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
         def at(x):
             return evaluate(prepared, x)
 
-        best, best_index, attempts = None, None, []
-        for x in guesses:
+        attempts, masks = [], []
+        if journal is not None:
+            attempts, masks = journal.begin(provenance, base, prepared[0][0].options)
+        for x in guesses[len(attempts):]:
+            if journal is not None and journal.pause():
+                return None
             attempt = {"start": x.tolist()}
+            mask = None
             try:
                 fit = least_squares(lambda v: at(tuple(v))[0].copy(), x,
                                     jac=lambda v: at(tuple(v))[1].copy(), bounds=limits.T,
@@ -492,27 +508,40 @@ def estimate_parameters(path, observations, *, bounds, starts, settings=None,
                 attempt.update(success=bool(fit.success), status=int(fit.status), message=fit.message,
                                cost=float(fit.cost), optimality=float(fit.optimality),
                                evaluations=int(fit.nfev), coefficients=fit.x.tolist())
-                if fit.success and (best is None or fit.cost < best.cost):
-                    best, best_index = fit, len(attempts)
+                if fit.success:
+                    mask = [int(value) for value in fit.active_mask]
             attempts.append(attempt)
-        if best is None:
+            masks.append(mask)
+            if journal is not None:
+                journal.append(attempt, mask, fit.fun if attempt["success"] else None)
+        if journal is not None:
+            if journal.pause():
+                return None
+            journal.finalizing = True
+        # Resolve ties in the original order, including starts completed
+        # by an earlier process. Active bounds belong to that same start.
+        successful = (i for i, attempt in enumerate(attempts) if attempt["success"])
+        best_index = min(successful, key=lambda i: attempts[i]["cost"], default=None)
+        if best_index is None:
             raise RuntimeError(f"no starting guess completed the fit: {attempts}")
-        residual, jac, predictions, storage_error, output_error = evaluate(prepared, best.x, precision=True)
+        best = attempts[best_index]
+        coefficients = np.asarray(best["coefficients"])
+        residual, jac, predictions, storage_error, output_error = evaluate(prepared, coefficients, precision=True)
     # Only the physical states are needed on validation runs. A large
     # unmeasured sensitivity can hit BOUND even on a constant trajectory.
     held = []
     for record in held_out:
         with ExitStack() as stack:
             validation = prepare(record, stack, train=False)
-            held.extend(evaluate([validation], best.x)[2])
+            held.extend(evaluate([validation], coefficients)[2])
 
     for attempt in attempts:
         if attempt["success"]:
-            attempt["cost_delta"] = float(attempt["cost"] - best.cost)
-            distance = (np.array(attempt["coefficients"]) - best.x) / widths
+            attempt["cost_delta"] = float(attempt["cost"] - best["cost"])
+            distance = (np.array(attempt["coefficients"]) - coefficients) / widths
             attempt["scaled_distance"] = float(np.linalg.norm(distance))
     s, correlation, diagnostics, uncertainty = _local_diagnostics(
-        jac, widths, names, best.active_mask, loss, storage_error, perturbation, best_index,
-        (limits, best.x, residual, output_error) if known_noise else None)
-    return Estimate(dict(zip(names, best.x.tolist())), attempts, predictions, held, s, correlation,
+        jac, widths, names, masks[best_index], loss, storage_error, perturbation, best_index,
+        (limits, coefficients, residual, output_error) if known_noise else None)
+    return Estimate(dict(zip(names, coefficients.tolist())), attempts, predictions, held, s, correlation,
                     jac, diagnostics, provenance, uncertainty)

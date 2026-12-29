@@ -410,6 +410,78 @@ of the best fit. The validation run integrates the original state equations.
 A large unused sensitivity cannot stop that run. If a state crosses the
 integration bound or the stored data ends too early, validation fails.
 
+### Calibration checkpoints
+
+Use `run_calibration` when an experiment has several optimizer starts
+and you need to stop, move the job or review a failure later. This
+example fits two rates to independent slope measurements. The separate
+check begins at $y(0)=2$. Its deliberately perturbed last measurement
+tests whether the fitted model predicts a value it never saw.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xpplab.identification import Observation
+from xpplab.calibration import run_calibration, read_calibration
+
+training = Observation([.5, 1.], {"y": [.5, 1.], "x": [1., 2.]},
+                       sigma={"y": .04, "x": [.02, .01]})
+check = Observation([.75, 1.5], {"y": [2.75, 5.]}, initial={"y": 2.})
+with TemporaryDirectory() as folder:
+    model = Path(folder) / "rates.ode"
+    model.write_text("x'=a+b\ny'=a-b\npar a=1,b=1\n@ total=2,dt=.125\ndone\n")
+    first = run_calibration(
+        model, [training], held_out=[check], bounds={"b": (-1, 3), "a": (-2, 5)},
+        starts=[{"a": 1.5, "b": .5}, {"a": 1., "b": .2}],
+        max_starts=1, workdir="rates")
+
+assert first.stop == "budget" and first.estimate is None
+print(first.path, first.counts)
+finished = read_calibration(first.path).resume()
+assert finished.record["restored"] == 1
+assert finished.stop == "completed", finished.record["failure"]
+fit = finished.estimate
+assert fit.parameters == {"b": .5, "a": 1.5}
+assert fit.held_out[0]["y"].tolist() == [2.75, 3.5]
+assert finished.compare(finished.replay())["same_results"]
+```
+
+The fitted slopes are $a+b=2$ and $a-b=1$. From $y(0)=2$ the predicted
+value at time 1.5 is 3.5. Its residual is $3.5-5=-1.5$. Only the four
+training observations enter the objective and local sensitivity matrix.
+Each record has its own known initial state. If one trial starts at the
+fitted endpoint of another, the sensitivity of that endpoint also
+matters. Keep such [ordered paths](simulation.md#revisit-a-parameter)
+separate when checking a prediction.
+
+- Use 1 to 400 complete parameter guesses. `max_starts` counts all new
+  attempts, including failed ones. The `cancelled` predicate runs between
+  starts. Each `progress` event identifies an already saved outcome.
+- The model, ordered inputs, actual engine settings and software versions
+  travel in the JSON file. `read_calibration` checks it without loading
+  the engine or SciPy. Resume and replay execute the archived model.
+  Use only trusted sources. Resume requires the original engine binary,
+  API, XPP Lab, NumPy and SciPy versions.
+- A restart keeps completed starts, including their active bounds,
+  and repeats the unfinished start from its original guess. Internal
+  SciPy iterations are transient. If every start was saved, a restart
+  needs only the final assessment. Replay independently repeats the
+  archived work, including any failed starts, and checks exact agreement.
+  Both actions write new files. You can also
+  [inspect or resume from a terminal](simulation.md#recover-a-study-from-the-command-line).
+- SciPy convergence alone cannot establish that the parameters are
+  identifiable. The first minimum cost among converged starts wins.
+  Check `fit.attempts`, `fit.identifiability` and any `fit.uncertainty`
+  before interpreting the result. If no start converges or final
+  assessment fails, `stop` is `"failed"` and `estimate` is `None`.
+  The failure stage and reason stay in `record["failure"]`.
+
+A completed JSON record includes predictions, the weighted Jacobian
+and diagnostics. The training residuals from the final evaluation must
+match those at the selected optimum. The CSV beside the JSON keeps
+measurement and prediction together. Only training rows have derivative
+columns. The explicit parameter and state order survives JSON key sorting.
+
 ### Local parameter rank
 
 Start with the noise-free model $x'=a+b$, $y'=a-b$ at the origin.

@@ -1,13 +1,11 @@
 """Portable records for the optional least-squares estimator."""
 
-import csv
 import hashlib
 import json
 from pathlib import Path
 from uuid import uuid4
 
-import numpy as np
-
+from .._calibration import _write_rows
 from ..identification import Observation, estimate_parameters
 from ..studies import _save_grid
 
@@ -24,39 +22,6 @@ def _records(rows):
             raise ValueError("each observation needs times and values, with optional initial and sigma")
         records.append(Observation(**row))
     return records
-
-
-def _write_rows(path, fit, observations, held_out):
-    """Write all measurements and the exact training Jacobian column order."""
-    names = fit.identifiability["parameter_order"]
-    summary = {}
-    with path.open("x", encoding="utf-8", newline="") as output:
-        writer = csv.writer(output)
-        writer.writerow(["set", "record", "state", "time", "measured", "sigma",
-                         "prediction", "standardized_residual"] + ["weighted_d_" + p for p in names])
-        for group, records, predictions in (("training", observations, fit.predictions),
-                                            ("held_out", held_out, fit.held_out)):
-            errors = []
-            offset = 0
-            for index, (record, predicted) in enumerate(zip(records, predictions)):
-                for name, measured in record.values.items():
-                    curve = predicted[name]
-                    sigma = np.broadcast_to(np.asarray(record.sigma.get(name, 1.), dtype=float), curve.shape)
-                    err = (curve - np.asarray(measured, dtype=float)) / sigma
-                    errors.append(err)
-                    for i, t in enumerate(record.times):
-                        jac = (fit.weighted_jacobian[offset + i].tolist()
-                               if group == "training" else [""] * len(names))
-                        writer.writerow([group, index, name, t, measured[i], sigma[i],
-                                         curve[i], err[i], *jac])
-                    offset += len(curve)
-            rms = None
-            if errors:
-                vector = np.concatenate(errors)
-                scale = float(np.max(np.abs(vector)))
-                rms = scale * float(np.sqrt(np.mean((vector / scale)**2))) if scale else 0.
-            summary[group] = dict(records=len(records), measurements=offset, standardized_rms=rms)
-    return summary
 
 
 def _code(location, digest):

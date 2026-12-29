@@ -544,3 +544,101 @@ A successful CI workflow can include skipped cases.
   spectra are simple but highly sensitive. Checking the conditioning
   of the equilibrium equations alone did not expose these failures.
   Keep stability acceptance open for this family.
+
+### 2026-12-29 · Stability, phase-plane directions and replay
+
+- [Combined run at bc7efcd](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52599265102)
+  passed all 33 CTests, the same 187 trajectories and ten empty results,
+  2,670 Python tests with zero skips and 23 warnings, every desktop replay,
+  45 parity cases and all 153 model attempts (145 loaded, eight refused).
+  The release-build historical check passed for all ten pinned libraries,
+  including both API 28 variants. The separate study and timing job passed.
+  The [Rust workflow](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52599265216)
+  passed. The [platform suite](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52599265323)
+  passed Windows including installer checks, macOS, Linux, enlarged
+  desktop layouts and AddressSanitizer. Memory partitions need their own
+  conclusions. The dispatch-only Miri check is still outstanding here.
+- The [browser run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52599265104)
+  failed waiting for a classroom download. An unchanged retry passed
+  that step and timed out inside the van der Pol exports. In isolated
+  Chrome, 12 trusted activations in 496 ms produced only ten actual
+  files on that same page. At 300 ms spacing all 12 arrived with exact
+  bytes in 3.5 s. A separate static-link control reproduced 10/12 and
+  12/12. The hosted logs do not establish which exact download failed
+  in the first run. Keep both unsuccessful attempts in the record.
+  Exercise each original Enter or click once with spacing, focus
+  verification and event diagnostics. No timeout or comparison changed.
+  Chrome and Firefox locally delivered 154 continuation and 69 classroom
+  downloads apiece. All 214 distinct saved continuation files matched.
+  A further 52 map downloads and 76 simulator axis activations passed
+  across both browsers. Twenty-seven corrected cycles and 451 mesh rows
+  per browser agreed with the independent checks.
+- A new bilingual exercise compares oscillatory crossings with the
+  original AUTO records. A point close to zero can land on opposite
+  sides of the axis in native and browser builds. Both Wilson–Cowan
+  estimates agreed with zero within 5 × 10⁻¹⁵, with slope 39/44 and
+  angular frequency √11/4. The four-state control recovered an
+  unlabelled crossing with two other growing modes. An additional
+  neutral pair prevented a decision. Separately, a full 20-element
+  native branch queue now advances without reading past its end.
+  The 41 traversals and all 217 numerical rows survived the correction.
+- The desktop Range results panel separates the completed experiment
+  from settings for the next one. It distinguishes a failed trial from
+  later unvisited cells and supports reversed axes and row inspection.
+  A descending six-cell control and the successful three-row prefix
+  before a fourth-cell bound reproduced every exported number in
+  Python. The hosted 200% views and the new capture need a fresh run.
+- The [112-case exact matrix study](https://github.com/CesarPerdomoDiaz/xpplab/tree/237fbcb1580eca3036170320b0be2ab36d822f55/examples/studies/spectral-boundary)
+  now withholds both erroneous stable verdicts recorded above. Changing
+  state units by reversible powers of two and checking shifted inverses
+  near the boundary flagged some sensitive modes even with an excellent
+  root residual. Windows classified 46 cases correctly and withheld 66.
+  Five growing systems had zero raw unstable count. The check samples
+  selected shifts. It does not exclude other sensitive frequencies.
+- In the opt-in Rust evaluator, the [independent stability audit](https://github.com/CesarPerdomoDiaz/xpplab/blob/64a3566cf110d6e308312cc833b33ce8cbd7f286/rust/qualification/equilibrium-stability.md)
+  found 138 erroneous classifications and 27 further wrong counts in
+  803 controls. There were 297 resolved results after the correction,
+  all correct. A second 324-case dense change of basis retained 138
+  correct signs and withheld the rest. Raw states, Jacobians, spectra
+  and residuals matched in 422,864 bytes. All 84 valid switch trials
+  retained their results. Work counts changed, so older switch reports
+  need recomputation before extension. Five sets of 17 paired Windows
+  measurements showed 10–33% median overhead with substantial host
+  variation. All 272 default-duration runs in both evaluators agreed
+  with the earlier build, including refusals. The C engine remains the
+  default.
+- The native direction solver had reused the transpose and overwritten
+  diagonal after the eigenvalue calculation. Restoring the original
+  Jacobian changed an outgoing direction from (3, 4) to (1, 0) in the
+  tilted saddle. A three-state control reduced the positive mode's
+  relative residual from 0.536 to about 1.2 × 10⁻¹⁶. A failed
+  optional direction no longer erases a converged root. Branch
+  diagnostics preserve the signed step, end request, solver time,
+  retained sample time and stopping condition. A map with multipliers
+  0.5 and −2 now yields the two forward alternating paths only.
+  All 10,399 samples in the existing kite test reproduced exactly.
+  The MCP tool verifies the root, checks, directions, outcomes and
+  binary64 sample hashes. A Morris–Lecar backward branch now reaches
+  the IK bound at −13.35, retaining 267 samples.
+- The strict site build and all 94 numerical summaries and 13 desktop
+  or session outcomes passed without changing expected values. During
+  development a Windows test opened a library during relinking and
+  returned WinError 193. Using an immutable copy, 191 selected tests
+  and a separate 421 reference and API cases passed. The latter skipped
+  24 desktop examples, which remain required on hosted runners.
+  A separate 46-case native/Python/MCP selection passed, including
+  real stdio. Of 29 local non-graphical CTests, the embedded math renderer
+  alone rejected the new double-bar notation. Writing out the norm
+  definitions and rebuilding fixed it. The affected renderer, help,
+  documentation and batch checks passed on rerun. The original 197
+  comparisons passed again. After rebuilding the opt-in Rust library,
+  a combined 311 cases passed with 14 warnings.
+- Further independent controls keep the phase-plane work open.
+  A nonlinear shear about x = 100 tilted the nominal incoming direction
+  by 50° even with correct eigenvalues. The original Newton point could
+  also lie beyond the requested offset. In a third case binary32 hid
+  the important component while tiny orthogonal noise still differed.
+  A one-row branch or repeated output times need a separate warning.
+  A discrete affine map whose fixed point is (2, −1) returned the zero
+  contours of the next state at (−2, 3). The field arrows already used
+  displacement. Resolve these cases before closing the cycle.

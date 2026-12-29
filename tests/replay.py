@@ -124,9 +124,9 @@ CASES = [
         "export {out}/diagram.csv auto", "new brusselator", "export {out}/cycle.csv",
         "new logistic-map", "export {out}/iterates.csv"]),
     ("wc_periodic", "examples/classics/wilson_cowan.ode", [
-        "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=60 ncol=7 iad=0 npr=500 "
+        "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=30 ncol=7 iad=0 npr=500 "
         "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
-        "set drive=-0.08", "auto steady drive", "auto from 2 periodic", "auto orbit 4",
+        "set drive=-0.08", "auto steady drive", "auto set ntst=60", "auto from 2 periodic", "auto orbit 4",
         "export {out}/periodic.csv", "export {out}/curves.csv auto"]),
     ("doublezero", "examples/classics/wilson_cowan.ode", [
         "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
@@ -550,7 +550,7 @@ def auto_set_counts(script):
 # A case that runs an action through the palette must fail if the action was
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
-    "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=60", 1)],
+    "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=30", 1), ("ntst=60", 1)],
     "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1)],
     "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),
@@ -616,6 +616,12 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    if name == "wc_periodic":
+        file = d / "periodic.csv"
+        samples = list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
+        if len(samples) != 421 or any(abs(float(samples[0][k]) - float(samples[-1][k])) >= 2e-6
+                                      for k in ("U", "V")):
+            problems.append("expected a closed 421-point Wilson-Cowan cycle on the updated mesh")
     if name == "equilibrium_check":
         if "Equilibrium (unresolved)" not in text or "too close to the stability boundary" not in text:
             problems.append("neutral onset was classified")

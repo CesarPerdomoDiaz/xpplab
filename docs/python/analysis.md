@@ -796,7 +796,8 @@ A search can also miss sinks. In particular, `no_targets` cannot rule
 out a periodic attractor. This experiment assesses only attraction to
 the selected equilibria within the observed windows.
 
-**Recovery and comparison.** Every completed stage publishes a verified
+**Recovery and comparison.** You can also [inspect or resume a study from the command line](simulation.md#recover-a-study-from-the-command-line).
+Every completed stage publishes a verified
 JSON checkpoint. On interruption `resume()` repeats the unfinished stage.
 Each new file preserves its predecessor. Inspect and compare with
 `read_basins` without executing the model. Resume and replay require
@@ -874,7 +875,9 @@ section-axis extrema.
   `summary.reasons` for individual stages and `summary.disagreement` for
   step or duration dependence.
 
-Read and compare without running the model. Execute `run_returns`,
+[Check the saved cell counts from the command line](simulation.md#recover-a-study-from-the-command-line)
+or use the Python reader. Both inspect the data without running the model.
+Execute `run_returns`,
 `resume` and `replay` only on trusted sources. Resume requires the same
 engine binary, API, XPP Lab and NumPy versions. The first three completed
 cells, every eighth cell and the end of each batch publish checkpoints.

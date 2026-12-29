@@ -488,6 +488,12 @@ and still have the same RMS error. `validation_standardized_rms` reports
 both scores, with `None` for any missing assessment. The corresponding
 `same_validation_residuals` check needs validation data from both fits.
 
+The [relaxation experiment](https://github.com/CesarPerdomoDiaz/xpplab/tree/main/examples/studies/ordered-calibration)
+interrupts a fit during a real integration. It compares the recovered rate
+with an independent solution and uses that rate to predict an ordered
+sweep. The uncertainty of the return gap accounts for the shared fitted
+parameter and the state carried between visits.
+
 ### Local parameter rank
 
 Start with the noise-free model $x'=a+b$, $y'=a-b$ at the origin.

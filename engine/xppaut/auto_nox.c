@@ -1257,8 +1257,9 @@ void add_point(par,per,uhigh,ulow,ubar,a,type,flg,lab,npar,icp1,icp2,icp3,icp4,f
 {
   double x,y1,y2,par1,par2=0;
   int ix,iy1,iy2,type1=type;
-  char bob[5];
-  sprintf(bob,"%d",lab);
+  /* XPP Lab fix: five-digit AUTO labels also need a terminator. */
+  char bob[32];
+  snprintf(bob,sizeof bob,"%d",lab);
   par1=par[icp1];
   if(icp2<NAutoPar)par2=par[icp2];
 auto_xy_plot(&x,&y1,&y2,par1,par2,per,uhigh,ulow,ubar,a); /* figure out who sits on axes */
@@ -1411,13 +1412,14 @@ void new_info(ibr,pt,ty,lab,par,norm,u0,per,flag2,icp1,icp2)
      double per,*par,u0,norm;
      char *ty;
 {
-  char bob[80];
+  /* XPP Lab fix: the branch, point and label can all exceed four digits. */
+  char bob[128];
   double p1,p2=0.0;
   clear_auto_info();
   info_header(flag2,icp1,icp2);
   p1=par[icp1];
   if(icp2<NAutoPar)p2=par[icp2];
-  sprintf(bob,"%4d %4d %2s %4d %10.4g %10.4g %10.4g %10.4g %10.4g",
+  snprintf(bob,sizeof bob,"%4d %4d %2s %4d %10.4g %10.4g %10.4g %10.4g %10.4g",
 	  ibr,pt,ty,lab,p1,p2,norm,u0,per);
   draw_auto_info(bob,10,2*DCURYs+2);
   /* SmallGr(); */

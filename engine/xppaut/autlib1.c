@@ -3094,6 +3094,18 @@ wrline(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, integer *icu
   return 0;
 } /* wrline_ */
 
+/* XPP Lab fix: AUTO reads free-format integers. A value using all five
+   columns used to merge with its left neighbour. Make the first space
+   explicit in each later field, preserving the existing padding. */
+static void xpplab_restart_header(integer ibr, integer mtot, integer itp,
+                                  integer lab, integer nfpr, integer isw,
+                                  integer ntpl, integer nar, integer nrowpr,
+                                  integer ntst, integer ncol)
+{
+  fprintf(fp8,"%5ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4d\n",
+          ibr,mtot,itp,lab,nfpr,isw,ntpl,nar,nrowpr,ntst,ncol,NPARX);
+}
+
 /*     ---------- ------ */
 /* Subroutine */ int 
 wrtsp8(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, integer *lab, doublereal *rlcur, doublereal *u)
@@ -3152,18 +3164,7 @@ wrtsp8(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, integer *lab
   }
 
   mtot = ntot % 10000;
-  fprintf(fp8,"%5ld",ibr);
-  fprintf(fp8,"%5ld",mtot);
-  fprintf(fp8,"%5ld",itp);
-  fprintf(fp8,"%5ld",(*lab));
-  fprintf(fp8,"%5ld",nfpr);
-  fprintf(fp8,"%5ld",isw);
-  fprintf(fp8,"%5ld",ntpl);
-  fprintf(fp8,"%5ld",nar);
-  fprintf(fp8,"%5ld",nrowpr);
-  fprintf(fp8,"%5d",0);
-  fprintf(fp8,"%5d",0);
-  fprintf(fp8,"%5d\n",NPARX);
+  xpplab_restart_header(ibr,mtot,itp,*lab,nfpr,isw,ntpl,nar,nrowpr,0,0);
   fprintf(fp8,"    %19.10E",t);
   for (i = 0; i < ndim; ++i) {
     if((i>0)&&((i+1)%7==0))
@@ -4513,7 +4514,8 @@ findlb(iap_type *iap, const rap_type *rap,
        integer irs, integer *nfpr, logical *found)
 {
   /* Local variables */
-  integer nars;
+  integer nars, nfprs;
+  fpos_t record;
 
   integer labrs, nskip, itpst, iswrs, ntplrs, ntotrs, ibr, itp, 
     isw;
@@ -4530,6 +4532,10 @@ findlb(iap_type *iap, const rap_type *rap,
   isw = iap->isw;
   
   while(1) {
+    /* XPP Lab fix: save the exact start of this record. Seeking backwards
+       to byte one discarded the leading digit or sign of an unpadded
+       first branch number. Only change the selection after restoring it. */
+    if (fgetpos(fp3,&record)) break;
     if (fscanf(fp3,"%ld",&ibr) != 1) {
       break;
     }
@@ -4542,7 +4548,7 @@ findlb(iap_type *iap, const rap_type *rap,
     if (fscanf(fp3,"%ld",&labrs) != 1) {
       break;
     }
-    if (fscanf(fp3,"%ld",&(*nfpr)) != 1) {
+    if (fscanf(fp3,"%ld",&nfprs) != 1) {
       break;
     }
     if (fscanf(fp3,"%ld",&iswrs) != 1) {
@@ -4557,11 +4563,16 @@ findlb(iap_type *iap, const rap_type *rap,
     if (fscanf(fp3,"%ld",&nskip) != 1) {
       break;
     }
-    /*go to the end of the line*/
-    while(fgetc(fp3)!='\n');
-    iap->itp = itp;
-    iap->ibr = ibr;
+    int ch;
+    do {
+      ch = fgetc(fp3);
+      if (ch == EOF) return 0;
+    } while (ch != '\n');
     if (labrs == irs) {
+      if (fsetpos(fp3,&record)) break;
+      iap->itp = itp;
+      iap->ibr = ibr;
+      *nfpr = nfprs;
       *found = TRUE_;
       if (abs(isw) == 2) {
 	if (abs(itp) < 10) {
@@ -4574,10 +4585,6 @@ findlb(iap_type *iap, const rap_type *rap,
       } else {
         itpst = 0;
 	iap->itpst = itpst;
-      }
-      fseek(fp3,-2,SEEK_CUR);
-      while((fgetc(fp3)!='\n') && (ftell(fp3)!=1)){
-	fseek(fp3,-2,SEEK_CUR);
       }
       return 0;
     } else {
@@ -7346,18 +7353,7 @@ wrtbv8(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
   }
 
   mtot = ntot % 10000;
-  fprintf(fp8,"%5ld",ibr);
-  fprintf(fp8,"%5ld",mtot);
-  fprintf(fp8,"%5ld",itp);
-  fprintf(fp8,"%5ld",lab);
-  fprintf(fp8,"%5ld",nfpr);
-  fprintf(fp8,"%5ld",isw);
-  fprintf(fp8,"%5ld",ntpl);
-  fprintf(fp8,"%5ld",nar);
-  fprintf(fp8,"%5ld",nrowpr);
-  fprintf(fp8,"%5ld",ntst);
-  fprintf(fp8,"%5ld",ncol);
-  fprintf(fp8,"%5d\n",NPARX);
+  xpplab_restart_header(ibr,mtot,itp,lab,nfpr,isw,ntpl,nar,nrowpr,ntst,ncol);
 
 /* Write the entire solution on unit 8 : */
 

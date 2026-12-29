@@ -388,7 +388,7 @@ void ui_dialog_poll(App *a) {
     size_t n = strlen(path);
     snprintf(p, sizeof p, "%s%s", path,
              (n < 4 || SDL_strcasecmp(path + n - 4, ".ode") != 0) ? ".ode" : "");
-    if (app_save_editor(a, p)) app_apply_editor(a);
+    app_save_editor(a, p);
   }
   if (kind == DLG_EXPORT) app_export_csv(a, path);
   if (kind == DLG_SCRIPT) {

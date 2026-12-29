@@ -193,7 +193,11 @@ static bool write_layout_report(const App *a, const char *path) {
             sep, figure_name(i), p[0], p[1], p[2], p[3], v[0], v[1], v[2], v[3]);
     sep = ",";
   }
-  fputs("}}\n", f);
+  fprintf(f, "},\"editor\":{\"error_line\":%d,\"line_visible\":%s,"
+             "\"active_model\":%s,\"dirty\":%s}}\n",
+          a->error_line, a->error_line > 0 && a->visible_error_frame == igGetFrameCount()
+                             ? "true" : "false",
+          a->model_ok ? "true" : "false", a->editor_dirty ? "true" : "false");
   bool ok = !ferror(f);
   return fclose(f) == 0 && ok;
 }

@@ -16,7 +16,7 @@ app, out = (Path(arg).resolve() for arg in sys.argv[1:])
 out.mkdir(parents=True, exist_ok=True)
 
 
-def screenshot(model, name, commands, *, scale=200, after=(), plot=None, min_height=0):
+def screenshot(model, name, commands, *, scale=200, after=(), plot=None, min_height=0, draft_line=None):
     log = out / (name + ".log")
     report = out / (name + ".json")
     png = out / (name + ".png")
@@ -45,7 +45,13 @@ def screenshot(model, name, commands, *, scale=200, after=(), plot=None, min_hei
         assert max(abs(u - v) for u, v in zip(area["data"], area["visible"])) <= 1, layout
         print(f"{scale}% {plot} interior {x1 - x0:g} x {y1 - y0:g}")
     text = log.read_text(encoding="utf-8")
-    assert "error:" not in text.lower(), text
+    if draft_line is None:
+        assert "error:" not in text.lower(), text
+    else:
+        errors = [line for line in text.splitlines() if line.lower().startswith("error:")]
+        assert len(errors) == 1 and errors[0].startswith(f"error: draft rejected near line {draft_line}:"), text
+        assert layout["editor"] == {"error_line": draft_line, "line_visible": True,
+                                    "active_model": True, "dirty": True}, layout
     return text
 
 
@@ -87,6 +93,16 @@ screenshot(app.parent / "examples/classics/wilson_cowan.ode", "medium-text-hopf"
             "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
             "auto from 2 two bias", "show time"], after=["auto doublezero 4", "show auto"],
            scale=150, plot="two-parameter", min_height=180)
+
+# A check that only mentions the line in the log is insufficient. Verify
+# the marker itself is visible below 80 lines of comments at double scale.
+source = out / "long-draft.ode"
+original = b"# model with x in this comment\n" * 80 + b"par k=1\nx'=-k*x\ninit x=1\ndone\n"
+source.write_bytes(original)
+text = screenshot(source, "large-text-editor", ["set k=2", "run"],
+                  after=["builder expression 82 -k*x+unknownk", "builder check"], draft_line=82)
+assert "UNKNOWNK" in text.upper() and source.read_bytes() == original
+print("200% editor brought the rejected expression at line 82 into view and kept the loaded model")
 
 oscillator = out / "returns.ode"
 oscillator.write_text("x'=y\ny'=-x\ninit x=0,y=1\n"

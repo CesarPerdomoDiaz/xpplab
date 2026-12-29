@@ -4,7 +4,12 @@
 #define FILE_UTF8_H
 
 #include <stdio.h>
+#include <stdbool.h>
 
 FILE *app_fopen_utf8(const char *path, const char *mode);
+
+FILE *app_stage_utf8(const char *path);
+bool app_replace_utf8(const char *stage, const char *path);
+bool app_destination_utf8(const char *path, char *out, size_t capacity);
 
 #endif

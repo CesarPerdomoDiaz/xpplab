@@ -400,6 +400,57 @@ class ModelBuilder:
         """
         return self._command("xppe_model_redo")
 
+    def check(self, path: str | Path | None = None) -> dict[str, list[str]]:
+        r"""Compile this draft in a fresh XPPAUT engine without saving it.
+
+        Args:
+            path: proposed model file. XPPAUT looks for includes and tables in
+                its parent directory. The file itself is never written or read
+                as the draft. Omit it for a self-contained model.
+
+        Returns:
+            The names of the state variables and parameters. This only tests
+            loading. It does not integrate or establish numerical validity.
+
+        Raises:
+            EngineError: XPPAUT could not load the draft. Inspect its log for
+                the failing expression.
+            FileNotFoundError: the proposed directory does not exist.
+
+        Examples:
+            >>> with xs.ModelBuilder("par k=2\nx'=-k*x\ndone\n") as b:
+            ...     b.check()
+            {'variables': ['X'], 'parameters': ['k']}
+
+        See also:
+            [The editor](../reference/builder.md) and
+            [ModelBuilder.model][xpplab.ModelBuilder.model].
+        """
+        import os
+
+        target = Path(path).absolute() if path is not None else None
+        if target is not None and not target.parent.is_dir():
+            raise FileNotFoundError(target.parent)
+        source = self.source_bytes
+        engine = E.Engine()
+        try:
+            # disc() in XPPAUT recognizes these suffixes after the *first* dot.
+            ext = target.name.partition(".")[2] if target is not None else ""
+            probe = engine.workdir / ("draft." + (ext if ext in ("dis", "dif") else "ode"))
+            probe.write_bytes(source)
+            engine.cwd = target.parent if target is not None else engine.workdir
+            name = os.fsencode(probe if target is not None else probe.name)
+            if len(name) >= 255:
+                raise ValueError("the temporary draft path is too long for XPPAUT")
+            engine.call("xppe_load", name, 0, None)
+            for message in engine.log.splitlines():
+                if "Cant open include file <" in message:
+                    raise E.EngineError(message.strip(), log=engine.log)
+            return {"variables": engine.names(E.VARIABLES),
+                    "parameters": engine.names(E.PARAMETERS)}
+        finally:
+            engine.close()
+
     def model(self, name: str = "model.ode") -> Model:
         r"""Load a self-contained draft into a fresh simulation engine.
 

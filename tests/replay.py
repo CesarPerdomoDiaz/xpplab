@@ -98,6 +98,10 @@ CASES = [
         "auto from 2 periodic", "export {out}/diagram.csv auto",
         "auto reset", "auto steady iapp", "export {out}/again.csv auto"]),
     # Counts are echoed as integers (nmax=600, not 600.0).
+    ("builder_save", "tests/models/logistic-builder.ode", [
+        "set rate=1.5", "run", "export {out}/before.csv", "builder par rate 2",
+        "builder check", "export {out}/unchanged.csv", "save {out}/replacement.ode",
+        "export {out}/saved.csv", "then:show editor"]),
     ("builder_source", "tests/models/logistic-builder.ode", [
         "builder par RATE 1.25", "builder init x .75",
         "builder option DT .025", "builder option TOTAL 3",

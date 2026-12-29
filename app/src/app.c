@@ -125,7 +125,9 @@ static void dir_of(const char *path, char *out, size_t len) {
     snprintf(out, len, ".");
     return;
   }
-  snprintf(out, len, "%.*s", (int)(slash - path), path);
+  int n = (int)(slash - path);
+  if (!n || (n == 2 && path[1] == ':')) ++n; /* volume root */
+  snprintf(out, len, "%.*s", n, path);
 }
 
 static const char *base_of(const char *path) {
@@ -279,6 +281,7 @@ void app_shutdown(App *a) {
   a->eng = NULL;
   app_builder_close(a);
   free(a->editor);
+  free(a->editor_disk);
   free(a->log);
   free(a->echo.text);
   free(a->echo.par);
@@ -287,8 +290,48 @@ void app_shutdown(App *a) {
 
 /* ---- Loading ----------------------------------------------------------- */
 
+/* XPPAUT can report only the first offending character in xppe_error.
+   Keep the expression and caret from the parser, and look for the actual
+   declaration rather than the first occurrence of X in a comment or IC. */
+static int compiled_line(const char *text, const char *log) {
+  const char *name = strstr(log, "ERROR compiling ");
+  if (!name) return 0;
+  name += strlen("ERROR compiling ");
+  size_t n = strcspn(name, " \t\r\n=");
+  if (!n || n >= APP_NAME_LEN) return 0;
+  int row = 1, match = 0;
+  for (const char *line = text; *line; ++row) {
+    const char *end = strchr(line, '\n');
+    if (!end) end = line + strlen(line);
+    const char *p = line;
+    size_t i = 0;
+    while (p < end && i < n) {
+      if (*p == ' ' || *p == '\t') { p++; continue; }
+      if (toupper((unsigned char)*p) != toupper((unsigned char)name[i])) break;
+      p++;
+      i++;
+    }
+    while (p < end && (*p == ' ' || *p == '\t')) ++p;
+    if (i == n && p < end && *p == '=') {
+      if (match) return 0; /* ambiguous */
+      match = row;
+    }
+    line = *end ? end + 1 : end;
+  }
+  return match;
+}
+
+void app_editor_changed(App *a) {
+  a->editor_dirty = true;
+  a->error_line = 0;
+  a->jump_error = false;
+  a->load_error[0] = '\0';
+}
+
 /* Find the line of the editor that an engine error refers to. */
 static int guess_error_line(App *a, const char *log) {
+  int declaration = compiled_line(a->editor, log);
+  if (declaration) return declaration;
   const char *p = strstr(log, "line ");
   const char *err;
   if (p && isdigit((unsigned char)p[5])) return atoi(p + 5);
@@ -310,6 +353,34 @@ static int guess_error_line(App *a, const char *log) {
       }
   }
   return 0;
+}
+
+static void model_diagnostic(App *a, const char *reason, const char *log, bool draft) {
+  const char *detail = draft ? strstr(reason, ": ") : NULL;
+  const char *formula = NULL, *end = NULL;
+  if (!log) log = "";
+  for (const char *line = log; *line;) {
+    const char *next = strchr(line, '\n');
+    if (!next) break;
+    const char *caret = next + 1;
+    caret += strspn(caret, " \t");
+    if (*caret == '^') {
+      formula = line;
+      end = caret + 1;
+    }
+    line = next + 1;
+  }
+  if (detail) reason = detail + 2;
+  size_t n = formula ? (size_t)(end - formula) : 0;
+  snprintf(a->load_error, sizeof a->load_error, "%.400s%s%.*s",
+           reason, n ? "\n" : "", (int)(n < 600 ? n : 600), formula ? formula : "");
+  a->error_line = guess_error_line(a, log);
+  a->jump_error = a->error_line > 0;
+  if (a->error_line)
+    app_log(a, "error: %s near line %d: %s", draft ? "draft rejected" : "model error",
+            a->error_line, a->load_error);
+  else
+    app_log(a, "error: %s%s", draft ? "draft rejected: " : "", a->load_error);
 }
 
 static void copy_names(xpp_instance *e, int kind, int n,
@@ -516,7 +587,10 @@ static void close_model(App *a) {
   a->echo.loaded = false;
   a->load_error[0] = '\0';
   a->error_line = 0;
+  a->jump_error = false;
 }
+
+static bool populate_model(App *a);
 
 static bool load_engine(App *a) {
   char err[512], dir[1024];
@@ -533,15 +607,16 @@ static bool load_engine(App *a) {
   if (!change_dir_utf8(dir)) app_log(a, "warning: cannot change to %s", dir);
   rc = a->eng->api.xppe_load(base_of(a->model_path), 0, NULL);
   if (rc != XPPE_OK) {
-    const char *log = a->eng->api.xppe_log();
-    snprintf(a->load_error, sizeof a->load_error, "%s",
-             a->eng->api.xppe_error());
-    a->error_line = guess_error_line(a, log);
-    app_log(a, "error: %s", a->load_error);
+    model_diagnostic(a, a->eng->api.xppe_error(), a->eng->api.xppe_log(), false);
     xpp_instance_close(a->eng);
     a->eng = NULL;
     return false;
   }
+  return populate_model(a);
+}
+
+/* Both a fresh open and a validated draft adopt a loaded private engine. */
+static bool populate_model(App *a) {
   a->model_ok = true;
   a->nvars = a->eng->api.xppe_count(XPPE_VARIABLES);
   a->npars = a->eng->api.xppe_count(XPPE_PARAMETERS);
@@ -655,7 +730,8 @@ static bool open_source(App *a, const char *path) {
   snprintf(a->model_name, sizeof a->model_name, "%s", base_of(path));
   set_editor_text(a, text);
   a->editor_has_nul = memchr(text, '\0', len) != NULL;
-  free(text);
+  free(a->editor_disk);
+  a->editor_disk = text;
   app_add_recent(a, a->model_path);
   return true;
 }
@@ -815,43 +891,174 @@ static void copy_companions(const App *a, const char *copy) {
   SDL_EnumerateDirectory(src, copy_companion, &c);
 }
 
-bool app_save_editor(App *a, const char *path) {
-  if (a->editor_has_nul) {
-    app_log(a, "error: the source has embedded NUL bytes and cannot be saved from the editor");
-    return false;
+static bool current_source_changed(const App *a, const char *path) {
+  if (!a->editor_disk) return false;
+#if defined(_WIN32) || defined(__APPLE__)
+  if (SDL_strcasecmp(path, a->model_path)) return false;
+#else
+  if (strcmp(path, a->model_path)) return false;
+#endif
+  size_t n = 0;
+  char *disk = read_file(path, &n);
+  bool changed = !disk || n != strlen(a->editor_disk) || memcmp(disk, a->editor_disk, n);
+  free(disk);
+  return changed;
+}
+
+static bool draft_error(App *a, const char *reason) {
+  app_log(a, "error: %s", reason);
+  app_status(a, "%s", reason);
+  return false;
+}
+
+/* On Check, the input lives in a private engine directory, even when the
+   open file sits inside the application bundle. On Save it is a sibling of
+   the target so it can be renamed in one operation after compilation.
+   XPPAUT reads includes and tables relative to the intended model folder. */
+static bool edit_model(App *a, const char *path, bool save, bool report) {
+  char file[1024], dir[1024], stage[1200], message[1200], err[512];
+  if (a->editor_has_nul)
+    return draft_error(a, "the source has embedded NUL bytes and cannot be saved from the editor");
+  if (!a->editor[0]) return draft_error(a, "the editor is empty. Enter a model first.");
+  if (!app_destination_utf8(path, file, sizeof file) || !*base_of(file)) {
+    snprintf(message, sizeof message, "cannot write %s. Check the directory and file name.", path);
+    return draft_error(a, message);
   }
-  FILE *f = app_fopen_utf8(path, "wb");
-  if (!f) {
-    app_log(a, "error: cannot write %s", path);
-    return false;
+  if (save && app_is_example(a, file))
+    return draft_error(a, "the installed examples are read-only. Save to your own folder.");
+  dir_of(file, dir, sizeof dir);
+  char *cwd = SDL_GetCurrentDirectory();
+  if (!cwd) return draft_error(a, "cannot determine the current directory");
+  xpp_instance *probe = xpp_instance_open(a->engine_path, err, sizeof err);
+  if (!probe) {
+    SDL_free(cwd);
+    return draft_error(a, err);
   }
-  bool written = fputs(a->editor, f) != EOF;
-  if (fclose(f) != 0 || !written) {
-    a->editor_dirty = true;
-    app_log(a, "error: could not finish writing %s; the edited model is still open", path);
-    return false;
+  FILE *fp = NULL;
+  /* disc() tests the part after the first dot, including case. */
+  const char *ext = strchr(base_of(file), '.');
+  if (!ext || (strcmp(ext, ".dif") && strcmp(ext, ".dis"))) ext = ".ode";
+  for (int k = 0; k < 32; ++k) {
+    int n = snprintf(stage, sizeof stage, "%s" SEP "xpplab_draft_%llx_%d%s",
+                     save ? dir : probe->workdir, (unsigned long long)SDL_GetTicksNS(), k, ext);
+    if (n <= 0 || (size_t)n >= sizeof stage || (!save && n >= 255)) break;
+    if (!SDL_strcasecmp(stage, file)) continue;
+    fp = app_stage_utf8(stage);
+    if (fp || errno != EEXIST) break;
   }
+  if (!fp) {
+    snprintf(message, sizeof message, "cannot write %s. Choose a writable model folder.", file);
+    xpp_instance_close(probe);
+    SDL_free(cwd);
+    return draft_error(a, message);
+  }
+  size_t len = strlen(a->editor);
+  bool written = fwrite(a->editor, 1, len, fp) == len;
+  if (fclose(fp) != 0) written = false;
+  bool changed_dir = false, ok = false;
+  if (!written) {
+    draft_error(a, "could not finish writing the draft. The previous file is unchanged.");
+    goto done;
+  }
+  if (!change_dir_utf8(dir)) {
+    draft_error(a, "cannot open the folder for the model's includes and tables");
+    goto done;
+  }
+  changed_dir = true;
+  int rc = probe->api.xppe_load(save ? base_of(stage) : stage, 0, NULL);
+  const char *log = probe->api.xppe_log();
+  const char *missing = log ? strstr(log, "Cant open include file <") : NULL;
+  if (rc != XPPE_OK || missing) {
+    if (missing)
+      snprintf(err, sizeof err, "%.*s", (int)strcspn(missing, "\r\n"), missing);
+    model_diagnostic(a, missing ? err : probe->api.xppe_error(), log, true);
+    a->show_editor = true;
+    snprintf(a->focus, sizeof a->focus, "editor");
+    const char *kept = a->model_ok ? "The previous model and results are still active." :
+                                     "Correct the draft and check again.";
+    app_status(a, "Draft rejected. %s", kept);
+    app_log(a, "No model was saved. %s", kept);
+    goto done;
+  }
+  if (!save) {
+    a->load_error[0] = '\0';
+    a->error_line = 0;
+    a->jump_error = false;
+    if (report) {
+      int nv = probe->api.xppe_count(XPPE_VARIABLES), np = probe->api.xppe_count(XPPE_PARAMETERS);
+      app_log(a, "XPPAUT loaded the draft: %d variable%s, %d parameter%s. No simulation or save.",
+              nv, nv == 1 ? "" : "s", np, np == 1 ? "" : "s");
+      app_status(a, "Draft check passed. Apply to save and run.");
+      app_echo_draft_check(a);
+    }
+    ok = true;
+    goto done;
+  }
+  if (current_source_changed(a, file)) {
+    draft_error(a, "the source changed on disk. Save as a new file or reopen the disk version.");
+    goto done;
+  }
+  char *saved = malloc(len + 1);
+  if (!saved) {
+    draft_error(a, "out of memory saving the model");
+    goto done;
+  }
+  memcpy(saved, a->editor, len + 1);
+  if (!app_replace_utf8(stage, file)) {
+    free(saved);
+    snprintf(message, sizeof message, "cannot write %s. Check permissions or use Save as.", file);
+    draft_error(a, message);
+    goto done;
+  }
+  /* Commit the loaded instance, source and caches together. Never discard
+     a valid trajectory merely to find out whether the new model parses. */
+  bool outer = echo_begin(a);
+  close_model(a);
+  a->eng = probe;
+  free(a->editor_disk);
+  a->editor_disk = saved;
   a->editor_dirty = false;
-  if (path != a->model_path) {
-    snprintf(a->model_path, sizeof a->model_path, "%s", path);
-    snprintf(a->model_name, sizeof a->model_name, "%s", base_of(path));
-    app_add_recent(a, path);
-  }
-  app_log(a, "Saved %s", path);
+  snprintf(a->model_path, sizeof a->model_path, "%s", file);
+  snprintf(a->model_name, sizeof a->model_name, "%s", base_of(file));
+  app_add_recent(a, file);
+  app_log(a, "Saved %s", file);
+  populate_model(a);
+  app_log(a, "Reloaded %s.", a->model_name);
+  app_status(a, "Reloaded %s", a->model_name);
+  if (app_run(a) && outer) echo_line(a, "sol = m.run()");
+  echo_end(a);
+  SDL_free(cwd);
   return true;
+
+done:
+  if (changed_dir && !change_dir_utf8(cwd))
+    ok = draft_error(a, "the previous model directory is no longer available");
+  if (!SDL_RemovePath(stage) && save)
+    app_log(a, "warning: cannot remove temporary draft %s", stage);
+  xpp_instance_close(probe);
+  SDL_free(cwd);
+  return ok;
+}
+
+bool app_check_editor(App *a) {
+  return edit_model(a, a->model_path[0] ? a->model_path : "untitled.ode", false, true);
+}
+
+bool app_save_editor(App *a, const char *path) {
+  return edit_model(a, path, true, true);
 }
 
 bool app_apply_editor(App *a) {
-  bool outer;
   if (!a->model_path[0]) {
+    char path[1024];
     char *pref = app_pref_dir();
-    snprintf(a->model_path, sizeof a->model_path, "%suntitled.ode",
-             pref ? pref : "");
+    snprintf(path, sizeof path, "%suntitled.ode", pref ? pref : "");
     SDL_free(pref);
-    snprintf(a->model_name, sizeof a->model_name, "untitled.ode");
+    return app_save_editor(a, path);
   }
   if (app_is_example(a, a->model_path)) {
     char copy[1024];
+    if (!edit_model(a, a->model_path, false, false)) return false;
     if (!app_example_copy_path(a, copy, sizeof copy)) {
       app_log(a, "error: cannot make a folder for your copy in Documents: %s",
               SDL_GetError());
@@ -860,21 +1067,9 @@ bool app_apply_editor(App *a) {
     copy_companions(a, copy);
     app_log(a, "note: the examples come with the app and stay as they are; "
                "your version of %s is a copy in %s.", a->model_name, copy);
-    if (!app_save_editor(a, copy)) return false;
-  } else if (!app_save_editor(a, a->model_path)) {
-    return false;
+    return app_save_editor(a, copy);
   }
-  outer = echo_begin(a);
-  if (!load_engine(a)) {
-    app_status(a, "The model has errors: %s", a->load_error);
-    echo_end(a);
-    return false;
-  }
-  app_log(a, "Reloaded %s.", a->model_name);
-  app_status(a, "Reloaded %s", a->model_name);
-  if (app_run(a) && outer) echo_line(a, "sol = m.run()");
-  echo_end(a);
-  return true;
+  return app_save_editor(a, a->model_path);
 }
 
 void app_new_model(App *a) {

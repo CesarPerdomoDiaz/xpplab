@@ -43,6 +43,79 @@ with tempfile.TemporaryDirectory() as t:
     check(inspected.returncode == 0 and match and abs(float(match[1])-2) < 1e-6
           and abs(float(match[2])+1) < 3e-6,
           "batch inspects the bifurcation at the AUTO label")
+    # Exercise the real editor through the command layer. The failed
+    # preflights must not replace either file, reset the parameter, discard
+    # the current solution or prevent Undo from repairing the draft.
+    editor = Path(shutil.copy(Path(__file__).parent.resolve() / "models/logistic-builder.ode", tmp))
+    original = editor.read_bytes()
+    protected = tmp / "protected.ode"
+    protected.write_bytes(b"# keep this file\nz'=-z\ndone\n")
+    saved_before = protected.read_bytes()
+    attempts = ["set rate=1.5", "run", "export original.csv", "builder expression 4 rate*x + missing",
+                "builder check", "save", "save protected.ode", "get rate", "export after.csv",
+                "builder write diagnose.ode", "builder undo", "builder check c",
+                "get rate", "export after-undo.csv", "script recovered-editor.py"]
+    repaired = run([editor.name, "--keep-going",
+                    *[arg for command in attempts for arg in ("-c", command)]], tmp)
+    check(repaired.returncode == 1 and
+          repaired.stdout.count("error: draft rejected near line 4:") == 3 and
+          "RATE*X+MISSING" in repaired.stdout.upper() and "^" in repaired.stdout and
+          repaired.stdout.count("rate = 1.5") == 2 and
+          "XPPAUT loaded the draft: 1 variable, 2 parameters." in repaired.stdout and
+          editor.read_bytes() == original and protected.read_bytes() == saved_before and
+          "missing" in (tmp / "diagnose.ode").read_text().lower() and
+          (tmp / "original.csv").read_bytes() == (tmp / "after.csv").read_bytes()
+          == (tmp / "after-undo.csv").read_bytes() and
+          not list(tmp.glob("xpplab_draft_*.ode")),
+          "failed Check, Save and Save As keep files, live settings, Undo and trajectory")
+    sub = tmp / "saving"
+    sub.mkdir()
+    second = run([editor.name, "-c", "builder par rate 2", "-c", "builder check",
+                  "-c", "save saving/growth.ode", "-c", "get rate",
+                  "-c", "export changed.csv", "-c", "script checked.py"], tmp)
+    check(second.returncode == 0 and second.stdout.count("Reloaded growth.ode.") == 1 and
+          "rate = 2" in second.stdout and editor.read_bytes() == original and
+          (sub / "growth.ode").read_bytes() != original and
+          (sub / "changed.csv").read_bytes() != (tmp / "original.csv").read_bytes() and
+          "draft_info = b.check(" in (sub / "checked.py").read_text(encoding="utf-8") and
+          not list(sub.glob("xpplab_draft_*.ode")),
+          "Save As adopts the checked draft, working folder and script exactly once")
+    editor.chmod(0o600)
+    applied = run([editor.name, "-c", "builder par rate 1.25", "-c", "save", "-c", "get rate"], tmp)
+    check(applied.returncode == 0 and "rate = 1.25" in applied.stdout and
+          editor.read_bytes() != original and (sys.platform == "win32" or editor.stat().st_mode & 0o777 == 0o600),
+          "an in-place save updates the equations and retains private Unix permissions")
+    on_disk = editor.read_bytes()
+    editor.chmod(0o400)
+    try:
+        blocked = run([editor.name, "--keep-going", "-c", "builder par rate 3", "-c",
+                       "builder check", "-c", "save", "-c", "get rate"], tmp)
+        check(blocked.returncode == 1 and "cannot write" in blocked.stdout and
+              "rate = 1.25" in blocked.stdout and editor.read_bytes() == on_disk,
+              "an unwritable target does not get replaced or invalidate the current model")
+    finally:
+        editor.chmod(0o600)
+    external = run([editor.name, "--keep-going", "-c", "builder par rate 2",
+                    "-c", "script " + editor.name, "-c", "save", "-c", "get rate"], tmp)
+    check(external.returncode == 1 and "source changed on disk" in external.stdout and
+          "rate = 1.25" in external.stdout and b"import xpplab" in editor.read_bytes(),
+          "a changed disk version is preserved and the current model stays live")
+    # Explicit #include is resolved relative to the *proposed* target.
+    # An unused missing include can otherwise go unnoticed by XPPAUT.
+    include = tmp / "with-include.ode"
+    inc_text = b"# model\n#include r.inc\nx'=-x\ninit x=1\n@ total=1\ndone\n"
+    include.write_bytes(inc_text)
+    (tmp / "r.inc").write_bytes(b"par gain=1\n#done\n")
+    missing = run([include.name, "--keep-going", "-c", "builder check",
+                   "-c", "save saving/absent.ode", "-c", "get gain"], tmp)
+    check(missing.returncode == 1 and "Cant open include file <r.inc>" in missing.stdout and
+          "gain = 1" in missing.stdout and not (sub / "absent.ode").exists() and
+          include.read_bytes() == inc_text, "missing dependency in the new folder prevents saving")
+    (sub / "r.inc").write_bytes(b"par gain=2\n#done\n")
+    moved = run([include.name, "-c", "save saving/moved.ode", "-c", "get gain"], tmp)
+    check(moved.returncode == 0 and "gain = 2" in moved.stdout and
+          (sub / "moved.ode").read_bytes() == inc_text and not list(sub.glob("xpplab_draft*")),
+          "a valid new folder uses its own companion file")
     rotation = Path(shutil.copy(Path(__file__).parent.resolve() / "models/rotating_equilibrium.ode", tmp))
     checked_range = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", "range inspect 2",
                          "-c", "export raw-rows.csv range", "-c", "get a",

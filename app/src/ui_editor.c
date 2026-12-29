@@ -200,7 +200,7 @@ static void insert_snippet(App *a, const char *snippet) {
   } else {
     memcpy(a->editor + n, snippet, s + 1);
   }
-  a->editor_dirty = true;
+  app_editor_changed(a);
 }
 
 static void snippets_menu(App *a) {
@@ -438,9 +438,12 @@ void ui_editor(App *a) {
     return;
   }
   if (igBeginMenuBar()) {
+    if (igMenuItem_Bool("Check", NULL, false, a->editor[0] && !a->editor_has_nul))
+      app_check_editor(a);
+    Tooltip("Load a private copy in XPPAUT. Keep the current file, parameters and results.");
     if (igMenuItem_Bool("Apply", MOD "Enter", false, a->editor[0] != 0))
       app_apply_editor(a);
-    Tooltip("Save the file and reload the model with your changes.");
+    Tooltip("Check the draft, then save and run. A successful reload clears previous results.");
     if (igMenuItem_Bool("Revert", NULL, false,
                         a->editor_dirty && a->model_path[0])) {
       char p[1024];
@@ -457,20 +460,31 @@ void ui_editor(App *a) {
   }
 
   if (a->load_error[0]) {
-    igPushStyleColor_Vec4(ImGuiCol_ChildBg, a->dark ? HEX(0x4a1f1f) : HEX(0xfdecea));
-    if (igBeginChild_Str("err", V2(0, igGetTextLineHeightWithSpacing() * 2.6f),
-                         ImGuiChildFlags_Borders, 0)) {
-      igTextColored(HEX(0xc62828), "The model could not be loaded");
+    igPushStyleColor_Vec4(ImGuiCol_ChildBg, a->dark ? HEX(0x482328) : HEX(0xfdecea));
+    float spacing = igGetTextLineHeightWithSpacing();
+    float error_height = fminf(6.6f * spacing, fmaxf(3.0f * spacing, igGetContentRegionAvail().y * .38f));
+    if (igBeginChild_Str("err", V2(0, error_height), ImGuiChildFlags_Borders, 0)) {
+      ImVec4_c alert = a->dark ? HEX(0xffc7c7) : HEX(0x961e1e);
       if (a->error_line > 0) {
-        igSameLine(0, -1);
-        igTextColored(HEX(0xc62828), "(near line %d)", a->error_line);
+        char label[48];
+        snprintf(label, sizeof label, "Show line %d", a->error_line);
+        if (igSmallButton(label)) a->jump_error = true;
+        if (igGetContentRegionAvail().x > 21 * igGetFontSize()) igSameLine(0, -1);
       }
+      igTextColored(alert, "%s", a->model_ok ? "Draft rejected" : "Load failed");
+      if (a->model_ok) TextWrapped("The previous model and results are still active.");
+      igPushFont(g_fonts.mono, 0.0f);
       TextWrapped(a->load_error);
+      igPopFont();
     }
     igEndChild();
     igPopStyleColor(1);
+  } else if (a->editor_dirty && a->model_ok) {
+    TextWrapped("Unsaved draft. Calculations use the last loaded version.");
   }
 
+  if (a->jump_error || igGetContentRegionAvail().y < 15 * igGetFontSize())
+    igSetNextItemOpen(false, a->jump_error ? ImGuiCond_Always : ImGuiCond_Appearing);
   builder_panel(a);
 
   /* Line numbers and text scroll together inside one child window. */
@@ -482,6 +496,11 @@ void ui_editor(App *a) {
                        ImGuiWindowFlags_HorizontalScrollbar)) {
     const ImGuiStyle *st = igGetStyle();
     float y0 = igGetCursorPosY() + st->FramePadding.y;
+    if (a->jump_error && a->error_line > 0 && a->error_line <= lines) {
+      igSetScrollFromPosY_Float(y0 + (a->error_line - .5f) * lh - igGetScrollY(), .35f);
+      igSetScrollX_Float(0);
+    }
+    a->jump_error = false;
     float adv = ImFont_CalcTextSizeA(igGetFont(), igGetFontSize(), FLT_MAX, 0, "M",
                                      NULL, NULL).x;
     float width = (float)longest_line(a->editor) * adv + 2 * st->FramePadding.x + 40;
@@ -489,9 +508,14 @@ void ui_editor(App *a) {
     igBeginGroup();
     for (i = 1; i <= lines + 1; i++) {
       igSetCursorPosY(y0 + (i - 1) * lh);
-      if (i == a->error_line)
-        igTextColored(HEX(0xc62828), "%4d>", i);
-      else
+      if (i == a->error_line) {
+        igTextColored(a->dark ? HEX(0xffaaaa) : HEX(0xa41f1f), "%4d>", i);
+        ImDrawList *draw = igGetWindowDrawList();
+        ImVec2_c lo = ImDrawList_GetClipRectMin(draw), hi = ImDrawList_GetClipRectMax(draw);
+        ImVec2_c p = igGetItemRectMin(), q = igGetItemRectMax();
+        if (p.x >= lo.x && q.x <= hi.x && p.y >= lo.y && q.y <= hi.y)
+          a->visible_error_frame = igGetFrameCount();
+      } else
         igTextDisabled("%4d", i);
     }
     igEndGroup();
@@ -513,7 +537,7 @@ void ui_editor(App *a) {
                                  ImGuiInputTextFlags_CallbackResize |
                                  (a->editor_has_nul ? ImGuiInputTextFlags_ReadOnly : 0),
                              resize_callback, a))
-      a->editor_dirty = true;
+      app_editor_changed(a);
     igPopStyleColor(3);
   }
   igEndChild();

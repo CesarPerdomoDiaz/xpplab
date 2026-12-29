@@ -497,6 +497,9 @@ typedef struct App {
   bool builder_refused;
   bool editor_has_nul;
   bool editor_dirty;
+  char *editor_disk; /* contents at the last successful open/save */
+  bool jump_error;
+  int visible_error_frame; /* last frame with the entire line marker on screen */
   char load_error[1024];
   int error_line; /* 1-based, or 0 when unknown */
 
@@ -602,6 +605,9 @@ bool app_open_text(App *a, const char *text, const char *name);
 /* Where a model derived from the current one is written: next to it as
    STEM_suffix.ode, or in Documents/XPP Lab when it is an example. */
 bool app_derived_path(const App *a, const char *suffix, char *out, size_t len);
+void app_editor_changed(App *a);
+bool app_check_editor(App *a);
+void app_echo_draft_check(App *a);
 bool app_apply_editor(App *a);  /* save the editor text and reload */
 bool app_save_editor(App *a, const char *path);
 bool app_builder_sync(App *a);

@@ -330,18 +330,48 @@ float ui_toolbar(App *a, float width, bool draw) {
   return bar.rows * frame + (bar.rows - 1) * style->ItemSpacing.y;
 }
 
+/* Fit at the actual font size and leave the full message on hover.
+   Never cut a multi-byte UTF-8 character in half. */
+static void status_text(const char *text, float width, ImVec4_c color) {
+  if (igCalcTextSize(text, NULL, false, -1).x <= width) {
+    igTextColored(color, "%s", text);
+    return;
+  }
+  char shown[540];
+  float limit = width - igCalcTextSize("...", NULL, false, -1).x;
+  size_t lo = 0, hi = strlen(text);
+  if (hi > sizeof shown - 4) hi = sizeof shown - 4;
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo + 1) / 2;
+    size_t end = mid;
+    while (end && ((unsigned char)text[end] & 0xc0) == 0x80) --end;
+    if (igCalcTextSize(text, text + end, false, -1).x <= limit)
+      lo = mid;
+    else
+      hi = mid - 1;
+  }
+  while (lo && ((unsigned char)text[lo] & 0xc0) == 0x80) --lo;
+  snprintf(shown, sizeof shown, "%.*s...", (int)lo, text);
+  igTextColored(color, "%s", shown);
+  Tooltip(text);
+}
+
 void ui_status_bar(App *a, float height) {
   (void)height;
-  if (a->model_ok)
-    igTextColored(HEX(0x2e7d32), "%s", a->model_name);
-  else if (a->load_error[0])
-    igTextColored(HEX(0xc62828), "%s (errors)", a->model_name);
-  else
-    igTextDisabled("no model");
+  char name[320];
+  const char *suffix = a->editor_dirty ? " *" : !a->model_ok && a->load_error[0] ? " (errors)" : "";
+  snprintf(name, sizeof name, "%s%s", a->model_name[0] ? a->model_name : "no model", suffix);
+  float reserve = a->classic_prefix ? igCalcTextSize("XPP: M ...", NULL, false, -1).x + 20 : 0;
+  float width = igGetContentRegionAvail().x - reserve;
+  ImVec4_c color = a->model_ok ? (a->dark ? HEX(0x87d49b) : HEX(0x226026)) :
+                  a->load_error[0] ? (a->dark ? HEX(0xffaaaa) : HEX(0xa41f1f)) :
+                  *igGetStyleColorVec4(ImGuiCol_TextDisabled);
+  status_text(name, width * .30f, color);
   igSameLine(0, 16);
-  igTextUnformatted(a->status, NULL);
+  status_text(a->status, igGetContentRegionAvail().x - reserve - 3,
+              *igGetStyleColorVec4(ImGuiCol_Text));
   if (a->classic_prefix) {
     igSameLine(0, 16);
-    igTextColored(HEX(0x1565c0), "XPP: %c ...", a->classic_prefix - 32);
+    igTextColored(a->dark ? HEX(0x9cc9fa) : HEX(0x1565c0), "XPP: %c ...", a->classic_prefix - 32);
   }
 }

@@ -71,6 +71,19 @@ static void echo_source(App *a) {
   a->builder_echo = true;
 }
 
+void app_echo_draft_check(App *a) {
+  if (!app_builder_sync(a)) return;
+  if (echo_begin(a)) {
+    char path[2300];
+    echo_source(a);
+    echo_line(a, "draft_info = %s.check(%s)",
+              a->rust_builder ? "xs.ModelBuilder(b.snapshot())" : "b",
+              a->model_path[0] ? echo_str(a->model_path, path, sizeof path) : "None");
+    echo_line(a, "print(draft_info)");
+  }
+  echo_end(a);
+}
+
 static bool changed(App *a, int rc, bool outer, int kind, const char *name,
                     const char *value, size_t line, bool inserting, bool redo) {
   xpp_engine_api *x = &a->builder_engine->api;
@@ -103,7 +116,7 @@ static bool changed(App *a, int rc, bool outer, int kind, const char *name,
   const char *text = x->xppe_model_text(a->builder, &length);
   memcpy(a->editor, text, length);
   a->editor[length] = '\0';
-  a->editor_dirty = true;
+  app_editor_changed(a);
   app_status(a, "Model source changed. Apply to reload and simulate.");
   echo_end(a);
   return true;
@@ -180,7 +193,7 @@ static bool rust_edit(App *a, const char **args) {
   free(a->editor);
   a->editor = text;
   a->editor_cap = strlen(text) + 1;
-  a->editor_dirty = true;
+  app_editor_changed(a);
   bool replay = a->builder_echo;
   app_builder_sync(a);
   a->builder_echo = replay;

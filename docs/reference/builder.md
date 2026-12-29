@@ -17,12 +17,15 @@ builder inline PARAMETER
 builder rename KIND NAME NEW_NAME
 builder undo
 builder redo
+builder check [c|rust]
 builder write FILE.ode
 ```
 
 In the **Editor**, open **Model builder**, enter a value and press Enter.
-The source below the form shows the edit. Press **Apply** to reload the
-model and simulate it, or use **Undo source edit** and **Redo source edit**.
+The source below the form shows the edit. Press **Check** to load the
+draft in a separate XPPAUT engine. Press **Apply** to save it and start
+a fresh simulation. **Undo source edit** and **Redo source edit** move
+through the builder's changes.
 
 ## Description
 
@@ -113,6 +116,26 @@ checks the edited formula when the model is opened or applied.
 
 The editor shows the modified draft and marks it as dirty. Each accepted
 edit, undo, redo and export is written to the saved Python session.
+
+## Checking a draft
+
+`builder check` and `builder check c` ask XPPAUT to load the exact source
+bytes. The current model, parameter values, results and files are left
+in place. In Python, `draft.check(path)` returns the variable and parameter
+names. Give the intended model path so relative includes and tables are
+read from that folder. For a self-contained draft use `draft.check()`.
+The optional `builder check rust` tests the experimental Rust compiler's
+supported subset.
+
+For an unknown name, look for the failing expression and caret. Select
+**Show line** if the editor found a source location. Fix the text or use
+`builder undo`, then check again. A successful load says nothing about
+the time horizon, solver choice or stability. Run the model and inspect
+the [integration report](run.md).
+
+Checking loads a model with the same permissions as opening it, including
+any external dependencies. Only check trusted sources. To keep unfinished
+text without applying it, use `builder write` with a separate file name.
 
 ## More about
 

@@ -1,6 +1,7 @@
 // Exercise the real WebAssembly worker, keyboard controls, partial study
 // export, cross-language replay and a visible integration failure.
 import "./check_grid_contracts.mjs";
+import { countDownloads, pairedDownloads } from "./downloads.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -58,16 +59,9 @@ for (const [name, engine, options, viewport] of [
                 await open.setInputFiles({ name: "study.json", mimeType: "application/json",
                     buffer: Buffer.from(JSON.stringify(record)) });
             };
-            const save = async (type, stem = "") => {
-                const [file] = await Promise.all([page.waitForEvent("download"), button(type).click()]);
-                const text = await fs.readFile(await file.path(), "utf8");
-                if (stem) {
-                    const target = prefix + stem + "." + type;
-                    if (es) assert.equal(text, await fs.readFile(target, "utf8"), target);
-                    else await fs.writeFile(target, text);
-                }
-                return text;
-            };
+            const checkCount = countDownloads(page);
+            const download = pairedDownloads(page, panel, prefix, es, "click");
+            const save = (type, stem) => download(button(type), stem + "." + type);
             const route = lang => lang ? "learn/es/mapas-de-parametros/" : "lab/parameter-maps/";
             const counterpart = page.locator(".xl-language a[hreflang=" + (es ? "en" : "es") + "]");
             assert.equal(await picker.inputValue(), "wilson_cowan");
@@ -206,6 +200,7 @@ for (const [name, engine, options, viewport] of [
                 assert.match(await save("csv", "failed"), /1,3,1,-1,failed,,0\n1,4,1.25,-1,unrun,,0/);
                 await page.unroute("**/grid-worker.mjs");
             }
+            checkCount(es ? 12 : 14); // The English failure control adds JSON and CSV.
             assert.deepEqual(errors, []);
             assert.deepEqual(media, []);
             console.log(name, es ? "es" : "en", "verified two parameter maps, interrupted replay, keyboard and accessibility.");

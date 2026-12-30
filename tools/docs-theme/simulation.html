@@ -100,6 +100,7 @@
               <button type="button" class="md-button" data-root-use>{{ 'Usar candidato' if es else 'Use candidate' }}</button>
               <button type="button" class="md-button" data-root-json>{{ 'Descargar evidencia JSON' if es else 'Download evidence JSON' }}</button>
             </div>
+            <p><a href="#saddle">{{ 'Practica con las ramas de un punto de silla' if es else 'Explore the branches of a saddle' }}</a></p>
           </div>
           <label><input type="checkbox" data-null-toggle aria-controls="nullcline-inspector">
             {{ 'Mostrar nulclinas' if es else 'Show nullclines' }}</label>
@@ -143,5 +144,6 @@
 <link rel="stylesheet" href="{{ 'lab/assets/lab.css' | url }}">
 <script type="module" src="{{ 'lab/assets/lab.mjs' | url }}"></script>
   {% endset %}
-  {{ super() | replace("<!-- simulation panel -->", simulator) }}
+  {% set saddle %}{% include "saddle.html" %}{% endset %}
+  {{ super() | replace("<!-- simulation panel -->", simulator) | replace("<!-- saddle panel -->", saddle) }}
 {% endblock %}

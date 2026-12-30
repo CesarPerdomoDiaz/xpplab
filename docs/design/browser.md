@@ -361,6 +361,34 @@ corresponding eigenvalue of the analytic Jacobian was below
 $2.20\times10^{-11}$. The comparison matches the two eigenvalues
 in either order.
 
+## Tracing a saddle
+
+[The guided experiment](../lab/index.md#saddle) starts a separate worker
+for each calculation. It accepts a case name only. The WebAssembly build
+embeds the same tilted flow and sign-flipping map as the native tests.
+The worker checks the equilibrium at the origin before requesting any
+branches. For a map the stability boundary is the unit circle, so the
+multiplier $-2$ is unstable even though it is negative.
+
+Each branch replaces the engine's output table. The worker copies all
+three columns and the run diagnostics before requesting the next branch.
+The study records both spectra, flags, settings, model text, branch sides
+and run diagnostics. When available, the SHA-256 digest identifies the
+WebAssembly bytes used for this run.
+
+The downloadable Python replay accepts only these fixed studies. It
+compares the native and WebAssembly samples with each other and with the
+exact solution, scaling the maximum absolute difference by each branch's
+peak amplitude. The tolerance $3\times10^{-7}$ allows for single-precision
+sample storage. The checks cover four outcomes.
+
+| Case | Expected samples and direction |
+| --- | --- |
+| Tilted flow | Two branches of 65 samples on $Y=0$ in forward time and two on $3X+4Y=0$ in backward time. |
+| Sign-flipping map | Two forward branches with four points each. $Y_n=(-2)^n Y_0$. An inverse would be needed to trace stable branches outward. |
+| Amplitude limit | With `BOUND=0.00045`, 37 samples on each unstable branch and 19 on each stable branch. The first out-of-bounds step is absent from the table. |
+| Undamped oscillator | The checked eigenvalues $\pm i$ leave the linear stability verdict unresolved. No branches are offered. |
+
 ## Replaying a downloadable desktop model
 
 Opening a local model validates the byte limit, UTF-8 and line endings

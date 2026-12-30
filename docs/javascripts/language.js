@@ -9,8 +9,9 @@
     if (!link?.dataset.pair) return;
     const url = new URL(link.href);
     const lesson = new URLSearchParams(location.search).get("lesson");
-    if (link.dataset.pair === "lab" && lesson && /^[a-z0-9_-]+$/.test(lesson)) {
-      url.searchParams.set("lesson", lesson);
+    if (link.dataset.pair === "lab") {
+      if (lesson && /^[a-z0-9_-]+$/.test(lesson)) url.searchParams.set("lesson", lesson);
+      url.hash = location.hash === "#saddle" ? location.hash : "";
     }
     if (link.dataset.pair === "library") {
       url.hash = /^#study-[a-z][a-z0-9-]*$/.test(location.hash) ? location.hash : "";

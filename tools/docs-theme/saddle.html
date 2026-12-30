@@ -1,0 +1,48 @@
+<section hidden id="saddle-panel" aria-labelledby="saddle">
+  <div class="saddle-actions">
+    <label for="saddle-case">{{ 'Experimento' if es else 'Experiment' }}</label>
+    <select id="saddle-case">
+      <option value="tilted">{{ 'Silla inclinada' if es else 'Tilted saddle' }}</option>
+      <option value="flip">{{ 'Mapa con cambio de signo' if es else 'Sign-flipping map' }}</option>
+      <option value="bounded">{{ 'Silla con límite de amplitud' if es else 'Saddle with an amplitude limit' }}</option>
+      <option value="neutral">{{ 'Oscilador sin amortiguamiento' if es else 'Undamped oscillator' }}</option>
+    </select>
+    <button type="button" class="md-button md-button--primary" data-trace>{{ 'Calcular ramas' if es else 'Trace branches' }}</button>
+  </div>
+  <p data-prediction></p>
+  <p data-verdict aria-live="polite" aria-atomic="true"></p>
+  <details data-error hidden>
+    <summary>{{ 'Diagnóstico original' if es else 'Original diagnostic' }}</summary>
+    <pre lang="en"></pre>
+  </details>
+  <div data-results hidden>
+    <p data-spectrum></p>
+    <p data-meaning></p>
+    <div data-explorer hidden>
+      <figure>
+        <svg viewBox="0 0 300 300" role="img" aria-label="{{ 'Retrato de fases en X e Y' if es else 'Phase portrait in X and Y' }}" aria-describedby="saddle-legend saddle-point"></svg>
+        <figcaption id="saddle-legend"></figcaption>
+      </figure>
+      <div>
+        <label for="saddle-side">{{ 'Rama y sentido' if es else 'Branch and direction' }}</label>
+        <select id="saddle-side"></select>
+        <label for="saddle-index">{{ 'Muestra guardada' if es else 'Saved sample' }}</label>
+        <input id="saddle-index" type="range" min="0" step="1" value="0" aria-describedby="saddle-point">
+        <p id="saddle-point"></p>
+        <p data-stop aria-live="polite"></p>
+      </div>
+    </div>
+    <details data-details>
+      <summary>{{ 'Equilibrio y diagnóstico de cada rama' if es else 'Equilibrium and branch diagnostics' }}</summary>
+      <p data-evidence></p>
+      <ol data-branches></ol>
+    </details>
+    <div class="saddle-actions">
+      <button type="button" class="md-button" data-download="csv">{{ 'CSV de ramas' if es else 'Branch CSV' }}</button>
+      <button type="button" class="md-button" data-download="json">{{ 'Estudio JSON' if es else 'Study JSON' }}</button>
+      <button type="button" class="md-button" data-download="ode">{{ 'Modelo ODE' if es else 'ODE model' }}</button>
+      <a class="md-button" data-download="py" href="{{ 'lab/assets/saddle.py' | url }}" download="saddle.py">{{ 'Programa de Python' if es else 'Python script' }}</a>
+    </div>
+    <p>{{ 'Para repetir el estudio, guarda el JSON junto al programa y ejecuta' if es else 'To repeat the study, save the JSON beside the script and run' }} <code data-command></code>.</p>
+  </div>
+</section>

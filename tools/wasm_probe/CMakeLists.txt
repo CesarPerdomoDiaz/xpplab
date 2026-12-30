@@ -61,12 +61,19 @@ if(EMSCRIPTEN)
     -sMODULARIZE
     -sEXPORT_ES6
     -sENVIRONMENT=worker
-    -sEXPORTED_FUNCTIONS=_xppe_load,_xppe_set_number,_xppe_run,_xppe_run_diagnostics,_xppe_rhs,_xppe_nullcline,_xppe_equilibrium,_xppe_equilibrium_check,_xppe_api_version,_xppe_rows,_xppe_column,_xppe_halt_flag,_xppe_error,_xppe_count,_xppe_name,_xppe_get,_malloc,_free
-    -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64,HEAPF32
+    -sEXPORTED_FUNCTIONS=_xppe_load,_xppe_set_number,_xppe_run,_xppe_run_diagnostics,_xppe_rhs,_xppe_nullcline,_xppe_equilibrium,_xppe_equilibrium_check,_xppe_manifold_count,_xppe_manifold,_xppe_api_version,_xppe_rows,_xppe_column,_xppe_halt_flag,_xppe_error,_xppe_count,_xppe_name,_xppe_get,_malloc,_free
+    -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPF64,HEAPF32,HEAP32
     -sALLOW_MEMORY_GROWTH
     -sMAXIMUM_MEMORY=134217728
     -sSTACK_SIZE=4194304
   )
+
+  # These two fixed teaching examples also exercise the native saddle API.
+  foreach(fixture IN ITEMS tilted_saddle flip_saddle)
+    set(model "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/models/${fixture}.ode")
+    set_property(TARGET lab_engine APPEND PROPERTY LINK_DEPENDS "${model}")
+    target_link_options(lab_engine PRIVATE "SHELL:--embed-file \"${model}@/${fixture}.ode\"")
+  endforeach()
 
   # A separate, lazy-loaded worker carries only the eight qualified models.
   # Embed their canonical sources so a lesson and its download use identical bytes.

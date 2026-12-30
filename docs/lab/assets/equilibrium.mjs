@@ -10,7 +10,7 @@ const metrics = [
 const distance = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 const pair = values => Array.isArray(values) && values.length === 2 && values.every(Number.isFinite);
 
-export function recordCheck(result, guess, sample, first) {
+export function recordCheck(result, guess, sample, first, discrete = false) {
     const { state, native, checked, evidence, apiVersion } = result;
     if (!Number.isInteger(apiVersion) || apiVersion < 33 || !pair(state) ||
         !pair(native.real) || !pair(native.imag) || evidence.length !== metrics.length)
@@ -18,13 +18,18 @@ export function recordCheck(result, guess, sample, first) {
     const checks = Object.fromEntries(metrics.map((key, i) => [key, evidence[i]]));
     const { flags, stableCount, unstableCount } = checks;
     if (!Number.isInteger(flags) || flags < 0 || flags > 255) throw Error("Missing check flags.");
+    // For a fixed point of a map, compare multiplier moduli with one.
+    // Keep both original spectra in the archive, including negative signs.
+    const margins = spectrum => discrete ? spectrum.real.map((v, i) =>
+        Math.hypot(v, spectrum.imag[i]) - 1) : spectrum.real;
+    const raw = margins(native), verified = margins(checked);
     const complete = pair(checked.real) && pair(checked.imag) &&
         evidence.slice(1).every(v => Number.isFinite(v) && v >= 0) &&
         checks.minimumMargin > checks.neutralBand &&
-        checked.real.every((v, i) => Math.abs(v) > checks.neutralBand &&
-            Math.sign(v) === Math.sign(native.real[i])) &&
+        verified.every((v, i) => Math.abs(v) > checks.neutralBand &&
+            Math.sign(v) === Math.sign(raw[i])) &&
         [stableCount, unstableCount].every(Number.isInteger) && stableCount + unstableCount === 2 &&
-        stableCount === checked.real.filter(v => v < 0).length && unstableCount === checked.real.filter(v => v > 0).length;
+        stableCount === verified.filter(v => v < 0).length && unstableCount === verified.filter(v => v > 0).length;
     let stability = "unresolved", type = "unresolved";
     if ((flags === 0 || flags === 64) && complete) {
         stability = stableCount === 2 ? "stable" : unstableCount === 2 ? "unstable" : "saddle";

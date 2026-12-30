@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -93,13 +94,18 @@ def summarize(entries, results):
 def merge(entries, folder):
     groups = partition(entries)
     reports = folder / "workers"
-    paths = [reports / f"modeldb-worker-{i}" for i in range(1, WORKERS + 1)]
-    if set(reports.iterdir()) != set(paths):
-        raise ValueError("missing or unexpected ModelDB worker report")
+    # Compare literal directory entries. MSYS2 Python can spell the parent
+    # path differently during enumeration and construction. Path equality
+    # also ignores case on Windows, but the artifact names are exact.
+    expected_names = [f"modeldb-worker-{i}" for i in range(1, WORKERS + 1)]
+    found = sorted(os.listdir(reports))
+    if found != sorted(expected_names):
+        raise ValueError(f"missing or unexpected ModelDB worker report in {reports}: {found!r}")
     combined = []
-    for path, group in zip(paths, groups):
+    for name, group in zip(expected_names, groups):
+        path = reports / name
         source = path / "results.json"
-        if set(path.iterdir()) != {source}:
+        if os.listdir(path) != ["results.json"] or not source.is_file():
             raise ValueError(f"expected only {source}")
         report = read_json(source)
         results = report["results"]

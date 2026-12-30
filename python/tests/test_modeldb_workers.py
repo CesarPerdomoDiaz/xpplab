@@ -101,6 +101,7 @@ def test_isolated_merge_preserves_evidence_and_exit_status(workers, tmp_path, fa
     run = subprocess.run([sys.executable, "-I", str(SCRIPT), "--folder", str(tmp_path), "merge"],
                          cwd=tmp_path, capture_output=True, text=True)
     assert run.returncode == int(bool(failure)), run.stderr
+    assert (tmp_path / "results.json").is_file(), run.stderr
     result = workers.read_json(tmp_path / "results.json")
     assert result["results"] == original
     summary = result["summary"]
@@ -158,3 +159,18 @@ def test_invalid_reports_do_not_publish_a_summary(workers, tmp_path, damage):
     with pytest.raises(ValueError):
         workers.merge(entries, tmp_path)
     assert not (tmp_path / "results.json").exists()
+
+
+def test_worker_names_are_exact_under_alternate_parent_spelling(workers, tmp_path):
+    entries = [{"id": i, "models": [{"name": "same.ode"}]} for i in range(1, 5)]
+    # The same parent can have multiple spellings in the runner's temp area.
+    folder = tmp_path / "job with spaces"
+    paths, original = write_reports(workers, entries, folder)
+    alternate = folder / "workers" / ".."
+    assert workers.merge(entries, alternate) == 0
+    assert workers.read_json(folder / "results.json")["results"] == original
+    # Rename through a third name so this tests case-insensitive filesystems too.
+    temporary = paths[0].rename(paths[0].with_name("temporary.json"))
+    temporary.rename(paths[0].with_name("RESULTS.json"))
+    with pytest.raises(ValueError, match="expected only"):
+        workers.merge(entries, alternate)

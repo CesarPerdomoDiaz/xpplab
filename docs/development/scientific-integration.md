@@ -806,3 +806,18 @@ A successful CI workflow can include skipped cases.
   missing, duplicate and inconsistent reports. Preserved the original
   data, error budgets, complete manifest and 600-second per-process limit.
   The final platform and scientific checks must cover the revised tools.
+
+### 30 December 2026, Windows report collection
+
+The [MinGW job](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52779359917/job/163364009003)
+failed the three synthetic ModelDB merge checks. Reproduced the issue
+with the same UCRT64 Python 3.14.11 package. With `MSYSTEM=UCRT64`,
+`Path.iterdir()` used a backslash for the last separator in a path
+otherwise written with forward slashes. The constructed and enumerated
+paths had matching components but different hashes. Checking the exact
+directory entry names avoids comparing differently spelled parents and
+detects case changes even on Windows. The isolated test produced a full
+250-file report for the matching fixture and preserved failure status for
+both mismatch fixtures. All 59 focused catalogue, course and ModelDB
+tests passed. The Linux browser and combined suites also passed before
+this correction. Recheck all platforms on the new revision.

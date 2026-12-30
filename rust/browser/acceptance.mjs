@@ -1,4 +1,4 @@
-// node acceptance.mjs <compiled Rust wasm> [existing C browser lab assets dir]
+// node acceptance.mjs <compiled Rust wasm> [C lab engine dir [C worker source dir]]
 import assert from "node:assert/strict";
 import { checkCycleII } from "./cycle-ii-check.mjs";
 import { createServer } from "node:http";
@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [binary, cAssets] = process.argv.slice(2);
+const [binary, cAssets, cSources = cAssets] = process.argv.slice(2);
 const trials = Number(process.env.BROWSER_BENCH_TRIALS || 0);
 if (!Number.isInteger(trials) || trials < 0 || trials > 100 || (trials && !cAssets)) {
     throw Error("Set BROWSER_BENCH_TRIALS to 1–100 with a C browser assets directory.");
@@ -20,10 +20,13 @@ const files = new Map(["index.html", "lab.css", "lab.mjs", "worker.mjs", "engine
     .map(name => ["/" + name, path.join(dir, name)]));
 files.set("/xpplab_web.wasm", binary);
 if (cAssets) {
-    for (const name of ["worker.mjs", "models.mjs", "diagnostics.mjs", "lab_engine.mjs", "lab_engine.wasm"]) {
+    // A built site keeps these together. CI can use the checkout's modules
+    // directly alongside the generated C engine without a second copy list.
+    const sources = ["worker.mjs", "models.mjs", "diagnostics.mjs", "saddle-engine.mjs", "equilibrium.mjs"];
+    for (const name of [...sources, "lab_engine.mjs", "lab_engine.wasm"]) {
         // A module import failure otherwise arrives from a worker as a
         // location-free error. Name the absent artifact before launch.
-        const file = path.join(cAssets, name);
+        const file = path.join(sources.includes(name) ? cSources : cAssets, name);
         const info = await stat(file);
         assert.ok(info.isFile() && info.size > 0, "Empty or invalid staged asset: " + name);
         files.set("/baseline/" + name, file);

@@ -147,7 +147,9 @@ node browser/acceptance.mjs target/wasm32-unknown-unknown/release/xpplab_web.was
 
 The smoke check runs the compiled module in Node and verifies the analytic logistic solution, RK4 diagnostics, memory ceiling, input validation and reuse after failure. The browser check serves the actual page over loopback and drives it with Playwright, including editing the model, reading its complete CSV, cancelling a run and submitting unsupported syntax. Use the repository's Playwright 1.58.0 acceptance environment or set `PLAYWRIGHT_MODULE` to an installed Playwright module. Set `BROWSER_EXECUTABLE` for a specific Chromium binary or `BROWSER_ENGINE=firefox` for Playwright Firefox.
 
-Pass the existing C lab's built `lab/assets` directory as the second argument to the browser check to compare both workers at every sample of two logistic runs. The test requires all C output cells to match the Rust output rounded to the C storage precision. Set `BROWSER_BENCH_TRIALS=15` to time each worker after the numerical comparisons. This measures a full worker request from creation to receipt of the trajectory, including module loading, parsing, integration and output preparation. Rust returns CSV and C returns typed arrays.
+Pass the existing C lab's built `lab/assets` directory as the second argument to the browser check to compare both workers at every sample of two logistic runs. The test requires all C output cells to match the Rust output rounded to the C storage precision. For separate build and source directories, pass the directory containing `lab_engine.mjs` and `lab_engine.wasm` as the second argument and `docs/lab/assets` as the third. The same test server checks and serves the production worker and its dependencies in both layouts.
+
+Set `BROWSER_BENCH_TRIALS=15` to time each worker after the numerical comparisons. This measures a full worker request from creation to receipt of the trajectory, including module loading, parsing, integration and output preparation. Rust returns CSV and C returns typed arrays.
 
 ## Cycle I Windows browser measurements
 

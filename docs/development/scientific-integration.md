@@ -705,3 +705,41 @@ A successful CI workflow can include skipped cases.
   API 28 source passed both clients, including the refusal of legacy
   map contours and the independent one-step map trajectory.
   Require the complete eleven-library report for acceptance.
+
+### 30 December 2026 · Checks on the combined browser engines
+
+- The [Rust browser comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52756180553)
+  at `4960607` failed before running the production worker. The separate
+  test server omitted `saddle-engine.mjs` and `equilibrium.mjs`. The
+  server now checks both files and can serve the checked-out sources
+  alongside the compiled engine without duplicating the module list
+  in CI. Chrome 159 passed the separate directories and Firefox 146
+  passed the assembled site. The original two 201-row comparisons
+  still require equality at every stored binary32 value.
+- The [full WebAssembly inventory](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52756363426)
+  exposed an inaccurate uniform-inflow control. The original 0.00025
+  limit was exceeded on both engines with the current solver inputs.
+  The [waterwheel measurements](../design/trajectory-differences.md#uniform-waterwheel-inflow)
+  identify the change in CVODE semantics. The original inputs remain
+  outside budget. The historical control and two stricter corrected
+  integrations meet the physical limit. The comparison also rejects
+  a partial trace, a bad clock, an unreported miss or a failure to
+  converge. Exercise the full inventory on pull requests.
+- Windows installation of the local test wheel from `4960607` checked
+  the packaged library and example path without development overrides.
+  All 117 selected cases passed. The pinned import investigation
+  reproduced the 292 supported SBML models and 27 jLEMS trials with
+  the same counts as the earlier report. The eleven-library hosted
+  check passed on this head. Neither of the two failed browser jobs
+  counts toward acceptance of the next revision.
+- [Combined verification](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52756180568)
+  at `4960607` passed 33 CTests and 2,721 Python tests without skips
+  (22 warnings), all 197 XPPAUT comparisons, all 79 session replays,
+  all 45 parity cases and all 12 studies. The import inventory loaded
+  145 of 153 upstream examples, refused eight and had no crashes.
+  [Browser acceptance](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52756180506)
+  separately reproduced 28 gallery, 141 upstream and 23 worked
+  notebooks, 94 summaries and 13 desktop or session outcomes.
+  Installer recovery, packaged update, stock XPPAUT on three operating
+  systems and the separate Miri run passed. The full-corpus checks
+  and Rust worker comparison still require fresh integrated runs.

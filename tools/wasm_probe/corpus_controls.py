@@ -94,7 +94,14 @@ def controls(key, source):
     if name == "waterwheel":
         yield "tight-cvode", options(source, "@ toler=1e-8,atoler=1e-9"), {}
         yield "displaced-IC", options(source, "init theta=.0500000001"), {}
-        yield "uniform-inflow", replace(source, "ff(u)=heav(cos(u)-cos(pi/n))", "ff(u)=1/n"), {}
+        uniform = replace(source, "ff(u)=heav(cos(u)-cos(pi/n))", "ff(u)=1/n")
+        # Reproduce the original physical control with its actual CVODE
+        # semantics. Keep the unmodified public inputs on the current solver
+        # as a separate observation, then refine BOTH tolerances twice.
+        yield "uniform-inflow", options(uniform, "@ cvodeold=1"), {}
+        yield "uniform-input", uniform, {}
+        yield "uniform-refined", options(uniform, "@ cvodeold=0,toler=1e-6,atoler=1e-5"), {}
+        yield "uniform-fine", options(uniform, "@ cvodeold=0,toler=1e-7,atoler=1e-6"), {}
     if name == "wcring":
         yield "shared-activation", shared_tanh(source), {}
         source = replace(source, "cos(beta*([j]-i'))", "weights([j]-i')")
@@ -104,7 +111,7 @@ def controls(key, source):
         yield "shared-kernel-and-activation", "table weights cos.tab\n" + shared_tanh(source), {"cos.tab": table}
 
 
-def trace(exe, source, extras):
+def trace(exe, source, extras, *, allow_partial=True):
     with tempfile.TemporaryDirectory(prefix="xpplab-corpus-") as directory:
         folder = Path(directory)
         (folder / "test.ode").write_text(source, encoding="ascii", errors="replace")
@@ -117,7 +124,7 @@ def trace(exe, source, extras):
         # Compare stored prefixes too; the tight-Gear control measures
         # this truncation. All other process failures remain fatal.
         partial = proc.returncode == 3 and b"Integration incomplete at t=" in (proc.stdout + proc.stderr)
-        if (proc.returncode and not partial) or not path.is_file() or not path.stat().st_size:
+        if (proc.returncode and not (partial and allow_partial)) or not path.is_file() or not path.stat().st_size:
             raise RuntimeError(f"Trajectory failed ({proc.returncode}): {(proc.stdout + proc.stderr)[-600:]!r}")
         data = np.loadtxt(path, ndmin=2)
         if not np.all(np.isfinite(data)):
@@ -196,12 +203,30 @@ def observables(key, a):
     return {}
 
 
+def bucket_observations(d):
+    # Ten equal buckets, flow=.5, leakage=.1 and zero initial fill.
+    # An inaccurate prefix or a missing output must not reduce the maximum.
+    if d.shape != (4001, 13) or not np.isfinite(d).all():
+        raise ValueError("Incomplete waterwheel output")
+    t = np.arange(4001, dtype=float) / 20
+    # The CLI prints decimal representations of binary32 output times.
+    if not np.all(np.abs(d[:, 0] - t) <= np.spacing(t.astype(np.float32))):
+        raise ValueError("Incorrect waterwheel output clock")
+    fill = 0.5 * (1 - np.exp(-0.1 * d[:, 0]))
+    errors = np.abs(d[:, 1:11] - fill[:, None])
+    row, bucket = np.unravel_index(errors.argmax(), errors.shape)
+    error = float(errors[row, bucket])
+    return dict(analytic_fill_error=error, peak_time=float(d[row, 0]), peak_bucket=int(bucket),
+                fill_status="resolved" if error < 0.00025 else "outside_budget")
+
+
 def run(key, native, wasm):
     source = (ROOT / "engine" / "xppaut" / (key + ".ode")).read_text(encoding="latin-1")
     baseline = None
     report = {}
     for variant, model, extras in [("baseline", source, {}), *controls(key, source)]:
-        a, b = (trace(command, model, extras) for command in (native, wasm))
+        uniform = key == "ode/waterwheel" and variant.startswith("uniform-")
+        a, b = (trace(command, model, extras, allow_partial=not uniform) for command in (native, wasm))
         section = key == "ode/nf3" and variant != "short-single-trajectory"
         cross = comparison(a, b, section)
         if variant == "short-single-trajectory" and (len(a) != 801 or len(b) != 801):
@@ -220,11 +245,9 @@ def run(key, native, wasm):
             if np.array_equal(raw_a < 0, raw_b < 0):
                 cross["max_float32_steps"] = int(np.max(np.abs(raw_a - raw_b)))
         data = {"native_vs_wasm": cross, "native": observables(key, a), "wasm": observables(key, b)}
-        if variant == "uniform-inflow":
-            # Ten equal buckets, flow=.5, leakage=.1 and zero initial fill.
+        if uniform:
             for name, d in [("native", a), ("wasm", b)]:
-                fill = 0.5 * (1 - np.exp(-0.1 * d[:, 0]))
-                data[name]["analytic_fill_error"] = float(np.max(np.abs(d[:, 1:11] - fill[:, None])))
+                data[name].update(bucket_observations(d))
         if baseline is None:
             baseline = a, b
         elif variant != "short-single-trajectory":

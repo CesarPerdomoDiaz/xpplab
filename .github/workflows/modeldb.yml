@@ -1,8 +1,7 @@
 name: ModelDB models
 
-# Runs the XPPAUT models published on ModelDB through XPP Lab and through
-# unmodified XPPAUT 8.0 (see docs/development/modeldb.md). On request only:
-# it downloads about 200 MB from modeldb.science and takes a while.
+# Manual comparison against unmodified XPPAUT 8.0. Disjoint groups of
+# whole downloads keep the total fetch volume at about 200 MB.
 on:
   workflow_dispatch:
 
@@ -10,9 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  modeldb:
-    name: ModelDB (Linux)
+  compare:
+    name: ModelDB worker ${{ matrix.worker }} (Linux)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,15 +31,44 @@ jobs:
           cmake --build build --target xppaut-headless
       - name: Build unmodified XPPAUT 8.0 with X11
         run: sh tests/build_reference.sh build-reference
-      - name: Fetch the models listed in tests/modeldb/manifest.json
-        run: python -I tools/fetch_modeldb.py
+      - name: Fetch and verify assigned ModelDB downloads
+        run: python -I tests/modeldb_workers.py fetch ${{ matrix.worker }}
       - name: Compare
         run: >-
           python -I tests/modeldb_check.py
+          --manifest build-modeldb/subset.json
           --exe build/cli/xppaut-headless
           --reference build-reference/xppaut-reference
+          --jobs 2 --timeout 600
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: modeldb-worker-${{ matrix.worker }}
+          path: build-modeldb/results.json
+          if-no-files-found: error
+
+  modeldb:
+    name: ModelDB (Linux)
+    needs: compare
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: modeldb-worker-*
+          path: build-modeldb/workers
+      - name: Verify every worker and combine reports
+        run: python -I tests/modeldb_workers.py merge
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: modeldb-results
           path: build-modeldb/results.json
+          if-no-files-found: error
+      - name: Require all worker steps to succeed
+        if: always() && needs.compare.result != 'success'
+        run: exit 1

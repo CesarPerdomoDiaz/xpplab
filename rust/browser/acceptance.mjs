@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { checkCycleII } from "./cycle-ii-check.mjs";
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,17 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 const files = new Map(["index.html", "lab.css", "lab.mjs", "worker.mjs", "engine.mjs", "equilibrium-switch.mjs"]
     .map(name => ["/" + name, path.join(dir, name)]));
 files.set("/xpplab_web.wasm", binary);
+// Pages must serve exactly the files the browsers exercise. Copy only
+// the Rust site, before registering the separate C comparison endpoints.
+const stage = process.env.XPPLAB_STAGE_RUST_LAB;
+if (stage) {
+    await mkdir(stage);
+    for (const [url, source] of files) {
+        const target = path.join(stage, path.basename(url));
+        await copyFile(source, target);
+        files.set(url, target);
+    }
+}
 if (cAssets) {
     // A built site keeps these together. CI can use the checkout's modules
     // directly alongside the generated C engine without a second copy list.

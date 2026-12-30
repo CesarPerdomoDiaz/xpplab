@@ -378,6 +378,13 @@
   font-size: .75rem;
   font-weight: 600;
 }
+.md-typeset .xl-video > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
 .xl-video button[hidden] { display: none; }
 .xl-studies section:target, .xl-video:target { outline: 2px solid var(--md-typeset-a-color); }
 .xl-video button {

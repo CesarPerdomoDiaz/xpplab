@@ -1,7 +1,9 @@
 r"""Opt-in ABI check using the current clients and eleven local historical engines.
 
 Run from a full checkout with CMake, Git, a C
-compiler and the Python client's dependencies installed. Build the current
+compiler and the Python client's dependencies installed. On Windows use
+MinGW-w64 and Ninja on PATH. The historical C99 complex arithmetic is
+incompatible with MSVC. Build the current
 engine_compat target first, then for example run
 
     python tests/engine_history.py --loader build/tests/engine_compat \
@@ -153,7 +155,10 @@ def build(work, revision, jobs):
         "CMakeLists.txt", "LICENSE", "engine", "packaging")
     with zipfile.ZipFile(archive) as snapshot:
         snapshot.extractall(src)
-    subprocess.run(["cmake", "-S", src, "-B", out, "-DCMAKE_BUILD_TYPE=Release",
+    # A new temporary build tree does not inherit the loader's generator.
+    # Default to the project's Windows toolchain without overriding user choices.
+    generator = ["-G", "Ninja"] if sys.platform == "win32" and not os.getenv("CMAKE_GENERATOR") else []
+    subprocess.run(["cmake", *generator, "-S", src, "-B", out, "-DCMAKE_BUILD_TYPE=Release",
                     "-DXPPS_BUILD_CLI=OFF", "-DXPPS_BUILD_APP=OFF",
                     "-DXPPS_BUILD_TESTS=OFF", "-DXPPS_FETCH_SDL3=OFF"],
                    check=True, capture_output=True)

@@ -743,3 +743,29 @@ A successful CI workflow can include skipped cases.
   Installer recovery, packaged update, stock XPPAUT on three operating
   systems and the separate Miri run passed. The full-corpus checks
   and Rust worker comparison still require fresh integrated runs.
+
+### 30 December 2026, following the video lessons into the lab
+
+- Checked the [Strange Lab channel](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q/videos)
+  and four public watch pages. All four use English audio. The first
+  lists automatic English captions. The other three also list English
+  caption tracks. The site stores local summaries and original exercises.
+  YouTube serves the recordings on demand.
+- Added a [four-part course](../learn/video-course.md) and
+  [Spanish counterpart](../learn/es/curso-en-video.md). The language
+  selector covers 26 paired routes. It keeps `#part-N` and the selected
+  bilingual recording. Other pages identify missing translations.
+- For the prediction lesson, compare two fixed-step Lorenz runs at
+  time 20. For the pencil lesson, verify the signs and eigendirections of
+  a linear saddle. These are companion examples. Neither is a numerical
+  reconstruction of the pendulum or the pencil.
+- In the switching exercise compare the second endpoint with
+  $(-4e^{-\pi/20},0)$, approximately $(-3.41854,0)$. In the oscillator
+  exercise compare the measured crossing spacings from two initial
+  states. Both give 13.37 at step 0.01 despite different crossing times.
+  The executable checks use tracked models so a fresh checkout can run
+  them before the documentation gallery has been generated.
+- Build the site in strict mode. Exercise direct links with scripts
+  disabled and player insertion with external media requests blocked.
+  Check the anchors after language changes on phones and desktops.
+  The branch preview is separate from the deployed site.

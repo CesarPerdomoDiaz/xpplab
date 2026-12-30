@@ -10,6 +10,9 @@ spec = importlib.util.spec_from_file_location("video_library", ROOT / "tools/vid
 library = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(library)
 PAIRS = {"lab/index.md": ["learn/es/laboratorio.md", "Laboratorio de simulación"],
+         "lab/parameter-maps.md": ["learn/es/mapas-de-parametros.md", "Mapas de parámetros"],
+         "learn/hoop.md": ["learn/es/aro.md", "Cuenta en un aro giratorio"],
+         "learn/neuroscience.md": ["learn/es/neurociencia.md", "Neurociencia"],
          "learn/lorenz.md": ["learn/es/lorenz.md", "Lorenz"],
          "learn/ecology.md": ["learn/es/ecologia.md", "Ecología"]}
 
@@ -115,3 +118,51 @@ def test_partial_coverage_keeps_unfilmed_study_downloads(data):
     data["studies"]['bad" key'] = data["studies"]["lorenz"]
     with pytest.raises(ValueError, match="study key"):
         library.validate(data, PAIRS, routes(data))
+
+
+def test_verified_course_has_unambiguous_translations_and_fallbacks():
+    data = json.loads(library.CATALOGUE.read_text("utf-8"))
+    course = {v["part"]: v for v in data["videos"] if "part" in v}
+    assert [course[i]["id"] for i in range(1, 5)] == [
+        "NZEV180gMWU", "PW4pZIWf0oU", "4UH9TljcPI0", "cxIJp0ttWbE"]
+    # Reordering the source by topic cannot change the teaching sequence.
+    data["videos"].reverse()
+    for es in [False, True]:
+        page = library.render(data, PAIRS, library.LIBRARY[es], str)
+        assert "<iframe" not in page and "youtube-nocookie" not in page
+        assert data["channel"] in page
+        last = -1
+        for part, video in sorted(course.items()):
+            identifier = video["id"]
+            start = page.index(f'id="video-{identifier}"')
+            assert start > last
+            last = start
+            assert page.count(f'id="video-{identifier}"') == 1
+            card = page[start:page.index("</section>", start)]
+            assert f'data-youtube="{identifier}" data-paired' in card
+            assert f'href="https://www.youtube.com/watch?v={identifier}"' in card
+            assert f'href="{library.COURSE[es]}#part-{part}"' in card
+            assert "button" in card and "hidden" in card
+            assert ("Audio en inglés" if es else "English audio") in card
+            assert (("automáticos" if es else "automatic") in card) == (video["captions"] == "auto-en")
+            content = video["es"] if es else video
+            assert library.escape(content["title"]) in card
+            assert library.escape(content["description"]) in card
+
+
+@pytest.mark.parametrize("invalid", [
+    {"part": 0}, {"part": True}, {"part": 1}, {"es": {"title": "Sin texto"}},
+    {"duration": "12:82"}, {"language": "es"}, {"captions": "unverified"},
+])
+def test_course_requires_unique_parts_language_and_matching_resources(data, invalid):
+    sample = dict(fixture_video(), part=1, duration="12:37", captions="auto-en",
+                  es=dict(title="Título", description="Práctica"))
+    data["videos"] = [sample, dict(sample, id="TEST_ONLY_2", part=2)]
+    pairs = {**PAIRS, library.COURSE[0]: [library.COURSE[1], "Curso en vídeo"]}
+    with pytest.raises(ValueError, match="missing paired course"):
+        library.validate(data, pairs, routes(data))
+    paths = routes(data) | set(library.COURSE)
+    library.validate(data, pairs, paths)
+    data["videos"][1].update(invalid)
+    with pytest.raises(ValueError):
+        library.validate(data, pairs, paths)

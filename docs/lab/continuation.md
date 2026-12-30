@@ -151,7 +151,7 @@ sets the negative starting drive used for continuation.
 
 [Download the phase-plane notebook](../gallery/notebooks/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
 [Video Library](../videos.md) ·
-[XPP Lab channel](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+[Strange Lab on YouTube](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
 
 ## Can a pair start growing without an HB label?
 

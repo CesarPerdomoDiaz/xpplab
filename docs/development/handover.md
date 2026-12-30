@@ -29,8 +29,15 @@ The sections below this entry describe earlier baselines.
   unresolved and unsampled entries as well as completed values.
 - The [English](../lab/index.md#saddle) and
   [Spanish](../learn/es/laboratorio.md#saddle) browser exercises compare
-  full trajectories, bounded prefixes and unresolved spectra. Keep
-  unverified recordings out of the Video Library.
+  full trajectories, bounded prefixes and unresolved spectra.
+- Follow **Video course** or **Curso en vídeo** on the home page.
+  Switch **English | Español** on [part 3](../learn/video-course.md#part-3)
+  and check that the switching exercise stays selected. The
+  [Video Library](../videos.md) and [Videoteca](../learn/es/videoteca.md)
+  share four public Strange Lab recordings, English audio and captions,
+  localized summaries and paired exercises. Check the direct links with
+  scripts disabled. The player should load only after a deliberate click.
+  English-only reference pages link to the Spanish index with a notice.
 
 ### Acceptance on one commit
 
@@ -76,12 +83,12 @@ published packages and production deployment remain separate.
 
 1. Follow the [Video Library](../videos.md) or [Videoteca](../learn/es/videoteca.md)
    from the home page. The eleven topic headings and three experiments
-   are independent of publication. No video has been registered. Follow
+   are independent of publication. No video was registered on 13 December. Follow
    the [catalogue instructions](https://github.com/CesarPerdomoDiaz/xpplab/blob/agent/learning-cycle-v/CONTRIBUTING.md)
    after verifying a recording. The same study key supplies the guide,
    model, notebook and lab. Keep external requests out of page load.
 2. Try a Lorenz search in each language, then switch languages at
-   `#study-lorenz` and in the simulation. The site has 15 paired routes.
+   `#study-lorenz` and in the simulation. The site then had 15 paired routes.
    The search workers filter the Material index by page path. Check worker
    loading and suggestions on every theme upgrade. Continuation controls
    and some engine diagnostics still use English.

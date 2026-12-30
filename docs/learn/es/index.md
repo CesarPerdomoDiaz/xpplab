@@ -23,6 +23,7 @@ con XPPAUT y AUTO en el navegador, en el escritorio o desde Python.</p>
 
 </nav>
 
+[Curso en vídeo](curso-en-video.md){ .md-button }
 [Instalar XPP Lab](instalacion.md){ .md-button .md-button--primary }
 [Escritorio y Python](escritorio-python.md){ .md-button }
 

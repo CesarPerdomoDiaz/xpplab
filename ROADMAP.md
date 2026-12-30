@@ -23,6 +23,10 @@ The C engine remains the default. API 38 shares checked saddle starts and
 corrected map contours across clients. Reusable studies, independent
 stability checks, AUTO traversal and restart tools, desktop replay and the
 English and Spanish browser experiments are ready for integrated review.
+The [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md)
+connect four public Strange Lab recordings with bilingual experiments.
+The site pairs 26 routes. Language changes keep the selected exercise,
+recording or model when both pages support it.
 
 | Priority | Next investigation | Evidence required to extend the current scope |
 | --- | --- | --- |
@@ -42,7 +46,7 @@ for test revisions, qualification gaps and the frozen candidate boundary.
 
 | Area | In review | Next acceptance test |
 | --- | --- | --- |
-| Scientific outreach | [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md) share eleven topics and three reproducible studies. The catalogue has no published entries. | After a recording is verified, [add it once](CONTRIBUTING.md) and check the matching guide, direct watch link, captions and keyboard-operated player in its audio language. |
+| Scientific outreach | [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md) share eleven topics and three reproducible studies. The catalogue was empty on 13 December. | After a recording is verified, [add it once](CONTRIBUTING.md) and check the matching guide, direct watch link, captions and keyboard-operated player in its audio language. |
 | Bilingual laboratory | Fifteen paired pages, language-scoped search and shared simulation controls. Lorenz, the rotating hoop and the physical budworm equation link to model and notebook downloads. | Extend localization to the continuation interface and technical errors. Preserve lesson URLs on phones and desktops, with storage refused and with scripts disabled where applicable. |
 | Computational studies | Python and MCP can save, reopen and plot two-axis studies. Partial runs distinguish failed, unresolved and unrun cells. | Reuse the same archive for desktop maps. Check cancellation and ordered progress before adding adaptive sampling. Compare attractors using independent long integrations. |
 | Native AUTO | API 31 reports why a run ended while preserving the original diagram and labels. | Check each endpoint of multi-branch runs separately and the behavior of process cancellation. Keep MX markers distinct from new converged points. |

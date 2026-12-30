@@ -6,8 +6,8 @@ Para usar AUTO en el escritorio, sigue la
 [guía de instalación](instalacion.md) y comprueba el resultado de una
 [simulación en el escritorio y en Python](escritorio-python.md).
 
-En la [Videoteca](videoteca.md) encontrarás propuestas para explorar los
-modelos del canal. Usa las prácticas de Lorenz y del aro para comparar dos trayectorias.
+Sigue el [curso en vídeo](curso-en-video.md) o elige un experimento
+en la [Videoteca](videoteca.md). Usa las prácticas de Lorenz y del aro para comparar dos trayectorias.
 
 | Práctica | Modelo | Pregunta |
 | --- | --- | --- |

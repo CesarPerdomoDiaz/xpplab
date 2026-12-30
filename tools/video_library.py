@@ -6,6 +6,7 @@ import re
 
 CATALOGUE = Path(__file__).with_name("video_catalogue.json")
 LIBRARY = ("videos.md", "learn/es/videoteca.md")
+COURSE = ("learn/video-course.md", "learn/es/curso-en-video.md")
 HOME = ("index.md", "learn/es/index.md")
 MODEL = re.compile(r"<!-- xpplab-model: ([a-z0-9_-]+\.ode) -->")
 
@@ -38,6 +39,7 @@ def validate(data, translations, paths):
             require(path in paths and path.endswith(suffix), f"missing or invalid resource {path}")
         require(re.fullmatch(r"[^?#]+\.md(?:\?lesson=[a-z0-9_-]+)?", study["lab"]),
                 f"invalid lab link for {key}")
+    parts = set()
     seen = set()
     for video in data["videos"]:
         identifier = video["id"]
@@ -48,6 +50,22 @@ def validate(data, translations, paths):
                 f"invalid language or category for {identifier}")
         require(all(isinstance(video[k], str) and video[k].strip() for k in ("title", "description")),
                 f"missing text for {identifier}")
+        if "part" in video:
+            part = video["part"]
+            require(type(part) is int and part > 0 and part not in parts,
+                    f"invalid or duplicate course part for {identifier}")
+            parts.add(part)
+            require(COURSE[0] in translations and translations[COURSE[0]][0] == COURSE[1]
+                    and all(path in paths for path in COURSE), "missing paired course")
+            require(video["language"] == "en" and video.get("captions") in ("en", "auto-en"),
+                    f"check course audio and captions for {identifier}")
+            require(isinstance(video.get("duration"), str)
+                    and re.fullmatch(r"[0-9]+:[0-5][0-9]", video["duration"]),
+                    f"invalid duration for {identifier}")
+            summary = video.get("es")
+            require(isinstance(summary, dict) and all(isinstance(summary.get(k), str)
+                    and summary[k].strip() for k in ("title", "description")),
+                    f"missing Spanish course text for {identifier}")
         studies = video["studies"]
         require(isinstance(studies, list) and len(set(studies)) == len(studies)
                 and all(s in data["studies"] for s in studies), f"unknown or duplicate study for {identifier}")
@@ -70,7 +88,7 @@ def render(data, translations, source, href):
     channel = data["channel"]
     library = LIBRARY[es]
     library_title = "Videoteca" if es else "Video Library"
-    videos = [v for v in data["videos"] if v["language"] == language]
+    videos = [v for v in data["videos"] if v["language"] == language or (es and "part" in v)]
     studies = data["studies"]
 
     def guide(item):
@@ -104,25 +122,37 @@ def render(data, translations, source, href):
         identifier = video["id"]
         label = "Ver en YouTube" if es else "Watch on YouTube"
         action = "Cargar reproductor de YouTube" if es else "Load YouTube player"
-        title = escape(video["title"])
+        part = video.get("part")
+        summary = video["es"] if es and part else video
+        title = escape(summary["title"])
+        paired = " data-paired" if part else ""
+        details = exercise = ""
+        if part:
+            title = f"{part}. {title}"
+            audio = "Audio en inglés" if es else "English audio"
+            if video["captions"] == "auto-en":
+                captions = "Subtítulos automáticos en inglés" if es else "English captions (automatic)"
+            else:
+                captions = "Subtítulos en inglés" if es else "English captions"
+            details = f'<p class="xl-video-language">{video["duration"]} · {audio} · {captions}</p>'
+            exercise = link(COURSE[es], f"Prueba la parte {part}" if es else f"Try part {part}",
+                            anchor=f"#part-{part}")
         related = "".join(f'<p><strong>{escape(studies[key]["titles"][es])}</strong></p>' + resources(key)
                           for key in video["studies"])
-        return (f'<section class="xl-video" id="video-{identifier}" data-youtube="{identifier}"><h3>{title}</h3>'
-                f'<p>{escape(video["description"])}</p>'
+        return (f'<section class="xl-video" id="video-{identifier}" data-youtube="{identifier}"{paired}>'
+                f'<h3>{title}</h3>{details}<p class="xl-video-summary">{escape(summary["description"])}</p>'
                 f'<a href="https://www.youtube.com/watch?v={identifier}" aria-label="{label} · {title}">{label}</a> '
                 f'<button type="button" hidden aria-label="{action} · {title}">{action}</button>'
-                f'{related}</section>')
+                f' {exercise}{related}</section>')
 
     if source in HOME:
         heading = ("Explora la belleza de las matemáticas y la física" if es else
                    "Explore the Beauty of Mathematics and Physics")
-        intro = ("¿Por qué un cambio diminuto puede alterar el futuro de un sistema? En YouTube "
-                 "exploraremos la dinámica, las matemáticas aplicadas y la física con explicaciones "
-                 "visuales y experimentos que podrás repetir en XPP Lab." if es else
-                 "How can a tiny change reshape a system’s future? Join us on YouTube for visual "
-                 "explanations of dynamical systems, applied mathematics and physics, with numerical "
-                 "experiments you can repeat in XPP Lab.")
-        action = "Explora nuestro canal de YouTube" if es else "Explore our YouTube channel"
+        intro = ("Del péndulo doble a los ciclos límite. Mira los cuatro vídeos de Strange Lab "
+                 "en inglés y prueba los experimentos en español desde tu navegador." if es else
+                 "Why does a double pendulum become hard to predict? Why does an oscillator recover "
+                 "its rhythm? Watch four Strange Lab lessons and test your ideas in the browser.")
+        action = "Strange Lab en YouTube" if es else "Strange Lab on YouTube"
         image = escape(href("gallery/img/classic-lorenz-dark.png"))
         caption = "Atractor de Lorenz" if es else "Lorenz attractor"
         return (f'<section class="xl-outreach" aria-labelledby="xl-outreach-title"><div>'
@@ -137,6 +167,10 @@ def render(data, translations, source, href):
         if not videos:
             text.append("<p>" + ("Aquí reuniremos los vídeos en español. Mientras tanto, prueba estos experimentos."
                                 if es else "English videos will appear here. In the meantime, try these experiments.") + "</p>")
+        course = sorted((v for v in videos if "part" in v), key=lambda v: v["part"])
+        if course:
+            text.append("<h2>" + ("Curso en vídeo" if es else "Video course") + "</h2>")
+            text.extend(card(v) for v in course)
         text.append("<h2>" + ("Experimentos para explorar" if es else "Experiments to explore") + "</h2>")
         text.append('<div class="xl-studies">')
         for key, item in studies.items():
@@ -147,12 +181,15 @@ def render(data, translations, source, href):
         text.append('<ul class="xl-topics">')
         for key, names in data["topics"].items():
             title = escape(names[es])
-            if any(v["category"] == key for v in videos):
-                title = f'<a href="#topic-{key}">{title}</a>'
+            recordings = [v for v in videos if v["category"] == key]
+            if recordings:
+                anchor = (f"topic-{key}" if any("part" not in v for v in recordings)
+                          else f'video-{recordings[0]["id"]}')
+                title = f'<a href="#{anchor}">{title}</a>'
             text.append(f"<li>{title}</li>")
         text.append("</ul>")
         for key, names in data["topics"].items():
-            entries = [card(v) for v in videos if v["category"] == key]
+            entries = [card(v) for v in videos if v["category"] == key and "part" not in v]
             if entries:
                 text.append(f'<h2 id="topic-{key}">{escape(names[es])}</h2>' + "".join(entries))
         return "\n".join(text)

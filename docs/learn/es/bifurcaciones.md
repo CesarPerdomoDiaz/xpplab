@@ -166,7 +166,7 @@ negativo que usa la continuación.
 
 [Descargar el cuaderno del plano de fases](cuadernos/wilson_cowan.ipynb){ download="wilson_cowan.ipynb" } ·
 [Videoteca](videoteca.md) ·
-[Canal de XPP Lab](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+[Strange Lab en YouTube](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
 
 ## ¿Puede empezar a crecer un par sin una etiqueta HB?
 

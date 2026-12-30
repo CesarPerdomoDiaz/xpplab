@@ -1,8 +1,8 @@
 # Videoteca
 
-¿Por qué importa una pequeña variación del estado inicial? ¿Cuándo puede
-un sistema saltar a otro equilibrio? En el canal de XPP Lab exploraremos
-estas preguntas a través de las matemáticas, la física y los experimentos
-numéricos.
+Sigue el curso de **Strange Lab** en orden o elige una pregunta.
+Cada parte incluye una [práctica en XPP Lab](curso-en-video.md).
+Las explicaciones y los ejercicios están en español. Los vídeos tienen
+audio en inglés.
 
 <!-- xpplab-videos -->

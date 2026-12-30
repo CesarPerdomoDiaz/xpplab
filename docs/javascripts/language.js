@@ -3,8 +3,8 @@
 // already has ordinary links for navigation, including with scripts disabled.
 (() => {
   const key = "xpplab.docs.language";
-  // Shared anchors identify studies in both libraries. A recording may only
-  // exist in one language, so never carry its video ID across the switch.
+  // Keep the selected study, shared recording or course exercise. A recording
+  // with no translated summary may exist in only one library.
   function updateCounterpart(link) {
     if (!link?.dataset.pair) return;
     const url = new URL(link.href);
@@ -14,7 +14,11 @@
       url.hash = location.hash === "#saddle" ? location.hash : "";
     }
     if (link.dataset.pair === "library") {
-      url.hash = /^#study-[a-z][a-z0-9-]*$/.test(location.hash) ? location.hash : "";
+      const pairedVideo = document.getElementById(location.hash.slice(1))?.matches(".xl-video[data-paired]");
+      url.hash = pairedVideo || /^#study-[a-z][a-z0-9-]*$/.test(location.hash) ? location.hash : "";
+    }
+    if (link.dataset.pair === "course") {
+      url.hash = /^#part-[1-9][0-9]*$/.test(location.hash) ? location.hash : "";
     }
     if (url.href !== link.href) link.href = url.href;
   }

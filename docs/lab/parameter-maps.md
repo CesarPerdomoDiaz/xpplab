@@ -65,4 +65,4 @@ can round to the same stored number.
   budget. The browser JSON retains the original reason.
 
 [Video Library](../videos.md#study-wilson-cowan) ·
-[XPP Lab channel](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+[Strange Lab on YouTube](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)

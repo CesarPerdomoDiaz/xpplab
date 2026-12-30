@@ -23,6 +23,7 @@ with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 
 </nav>
 
+[Video course](learn/video-course.md){ .md-button }
 [Download](install.md){ .md-button .md-button--primary }
 [Get started in 5 minutes](manual/welcome.md){ .md-button }
 [Reference](reference/reference.md){ .md-button }

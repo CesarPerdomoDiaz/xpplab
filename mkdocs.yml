@@ -110,6 +110,7 @@ extra:
       lab/continuation.md: [learn/es/bifurcaciones.md, Laboratorio de bifurcaciones]
       lab/parameter-maps.md: [learn/es/mapas-de-parametros.md, Mapas de parámetros]
       videos.md: [learn/es/videoteca.md, Videoteca]
+      learn/video-course.md: [learn/es/curso-en-video.md, Curso en vídeo]
       learn/lorenz.md: [learn/es/lorenz.md, Atractor de Lorenz]
       learn/hoop.md: [learn/es/aro.md, Cuenta en un aro giratorio]
       install.md: [learn/es/instalacion.md, Instalar XPP Lab]
@@ -166,6 +167,7 @@ nav:
   - Video Library: videos.md
   - Learn by example:
       - Overview: learn/index.md
+      - Video course: learn/video-course.md
       - Lorenz attractor: learn/lorenz.md
       - Bead on a rotating hoop: learn/hoop.md
       - Build a first model: learn/first-model.md

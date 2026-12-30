@@ -70,4 +70,4 @@ mismo número al guardarlos.
   El JSON del navegador conserva el motivo original de la parada.
 
 [Videoteca](videoteca.md#study-wilson-cowan) ·
-[Canal de XPP Lab](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)
+[Strange Lab en YouTube](https://www.youtube.com/channel/UCnzxBLkkjnatAy6deQ9wr2Q)

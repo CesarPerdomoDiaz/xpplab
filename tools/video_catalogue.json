@@ -92,5 +92,72 @@
       "category": "bifurcations"
     }
   },
-  "videos": []
+  "videos": [
+    {
+      "id": "NZEV180gMWU",
+      "language": "en",
+      "category": "foundations",
+      "part": 1,
+      "duration": "12:37",
+      "captions": "auto-en",
+      "title": "How far can we predict a double pendulum?",
+      "description": "Two pendulums start almost together. Follow the separation in phase space, then test how a small change grows in the Lorenz system.",
+      "es": {
+        "title": "¿Hasta cuándo podemos predecir el movimiento de un péndulo doble?",
+        "description": "Dos péndulos parten de estados casi idénticos. Sigue su separación en el espacio de fases y prueba cómo crece una pequeña diferencia en el sistema de Lorenz."
+      },
+      "studies": [
+        "lorenz"
+      ]
+    },
+    {
+      "id": "PW4pZIWf0oU",
+      "language": "en",
+      "category": "foundations",
+      "part": 2,
+      "duration": "13:38",
+      "captions": "en",
+      "title": "Why does an upright pencil fall?",
+      "description": "Use eigenvectors to find the direction in which a small tilt grows. Compare the pencil with a bead that can settle at different positions on a hoop.",
+      "es": {
+        "title": "¿Por qué cae un lápiz apoyado sobre la punta?",
+        "description": "Usa los vectores propios para encontrar la dirección en la que crece una pequeña inclinación. Compara el lápiz con una cuenta que puede detenerse en distintas posiciones de un aro."
+      },
+      "studies": [
+        "hoop"
+      ]
+    },
+    {
+      "id": "4UH9TljcPI0",
+      "language": "en",
+      "category": "control",
+      "part": 3,
+      "duration": "13:06",
+      "captions": "en",
+      "title": "Can switching between two stable systems cause instability?",
+      "description": "Follow a point through two alternating flows. Compare its distance from the origin after each switch and ask what a common Lyapunov function would imply.",
+      "es": {
+        "title": "¿Puede la alternancia entre dos sistemas estables causar inestabilidad?",
+        "description": "Sigue un punto al alternar dos flujos. Compara su distancia al origen tras cada cambio y piensa qué implicaría una función de Lyapunov común."
+      },
+      "studies": []
+    },
+    {
+      "id": "cxIJp0ttWbE",
+      "language": "en",
+      "category": "modelling",
+      "part": 4,
+      "duration": "10:59",
+      "captions": "en",
+      "title": "How does an oscillator recover its rhythm?",
+      "description": "Perturb a van der Pol oscillator. Does it return to the same loop, the same phase, or both? Compare its limit cycle with a rhythm in a neural population model.",
+      "es": {
+        "title": "¿Cómo recupera su ritmo un oscilador?",
+        "description": "Perturba un oscilador de van der Pol. ¿Regresa a la misma curva, a la misma fase o a ambas? Compara su ciclo límite con el de un modelo de poblaciones neuronales."
+      },
+      "studies": [
+        "wilson-cowan"
+      ]
+    }
+  ]
 }

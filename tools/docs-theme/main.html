@@ -34,6 +34,7 @@
                Native same-tab navigation preserves the fragment and query. #}
             <a lang="{{ code }}" hreflang="{{ code }}" target="_self" href="{{ translation.url | url }}"
                {% if page.file.src_uri in ["videos.md", "learn/es/videoteca.md"] %}data-pair="library"
+               {% elif page.file.src_uri in ["learn/video-course.md", "learn/es/curso-en-video.md"] %}data-pair="course"
                {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md", "lab/continuation.md", "learn/es/bifurcaciones.md", "lab/parameter-maps.md", "learn/es/mapas-de-parametros.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
           {% else %}
             <details lang="es">
@@ -73,7 +74,7 @@
   {% if locale and config.extra.outreach %}
     <nav class="xl-outreach-footer" aria-label="{{ 'Aprendizaje audiovisual' if locale == 'es' else 'Video learning' }}">
       <a href="{{ ('learn/es/videoteca/' if locale == 'es' else 'videos/') | url }}">{{ 'Videoteca' if locale == 'es' else 'Video Library' }}</a>
-      <a href="{{ config.extra.outreach.channel }}">{{ 'XPP Lab en YouTube' if locale == 'es' else 'XPP Lab on YouTube' }}</a>
+      <a href="{{ config.extra.outreach.channel }}">{{ 'Strange Lab en YouTube' if locale == 'es' else 'Strange Lab on YouTube' }}</a>
     </nav>
     {% if page and 'data-youtube="' in page.content %}
       <script defer src="{{ 'javascripts/video.js' | url }}"></script>

@@ -73,9 +73,9 @@ Lorenz in both languages and check every result.
 
 Edit [the catalogue](tools/video_catalogue.json). There is no feed fetch,
 API key or thumbnail service. One record feeds the selected-language
-library and each linked guide. Keep the list empty until there is a public
-recording. Check its URL, spoken language, captions and the credits for any
-figures before adding it.
+library and each linked guide. Check the public watch page, channel ID,
+spoken language, captions and figure credits before adding a recording.
+Link to the original. Do not copy the media or load a player on page entry.
 
 1. Choose a topic key from `topics`. Its labels are ordered English, Español.
 2. Reuse an existing study key such as `lorenz` or add a study with two
@@ -89,6 +89,14 @@ figures before adding it.
    to a list of study keys. Use an empty list for a standalone talk.
    Add a separate record for a separately published translation. Never
    populate the catalogue with sample identifiers.
+
+   For the Strange Lab course, add a unique positive `part`, `duration`
+   in minutes and seconds, `captions` (`en` or `auto-en`) and an `es`
+   object with a Spanish `title` and `description`. Keep `language` set
+   to `en` for English audio. Supply a matching `#part-N` experiment in
+   [English](docs/learn/video-course.md) and
+   [Spanish](docs/learn/es/curso-en-video.md). Include an independent
+   numerical check in `python/tests/test_video_course.py`.
 4. Related cards appear at the end of each guide automatically. For a
    precise position put `<!-- xpplab-study -->` on a line by itself in both
    guides. The library and home pages use `<!-- xpplab-videos -->`.
@@ -97,10 +105,11 @@ figures before adding it.
    digits or hyphens. Keep them stable. The gallery matches the model file
    automatically and links to the guide and `#study-<key>` in the library.
    The same anchor works in both languages. A specific recording has its
-   own `#video-<id>` anchor in the language of its audio.
+   own `#video-<id>` anchor. Course recordings share this anchor across
+   both languages. A translated explanation leaves the audio unchanged.
    Document equations, units, initial conditions, solver, step, expected
    results and the route to rerun them.
-5. Run `python -m pytest -q python/tests/test_video_library.py`. With the
+5. Run `python -m pytest -q python/tests/test_video_library.py python/tests/test_video_course.py`. With the
    docs dependencies and engine available, run `python tools/make_gallery.py`
    followed by `mkdocs build --strict`. Check the two translated routes,
    downloads and browser exercise. The hosted browser suite also verifies

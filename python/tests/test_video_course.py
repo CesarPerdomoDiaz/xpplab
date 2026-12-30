@@ -25,7 +25,7 @@ def test_course_links_and_exercises_match_in_both_languages():
 
 
 def test_lorenz_separation_and_switching_endpoints():
-    with xs.load(DOCS / "gallery/models/lorenz.ode") as m:
+    with xs.load(DOCS.parent / "examples/classics/lorenz.ode") as m:
         paths = [m.run(x=x, total=40, dt=.01) for x in (1., 1.00001)]
         assert all(not p.failure and p.t[2000] == 20 for p in paths)
         a, b = [p.to_numpy()[2000, 1:] for p in paths]

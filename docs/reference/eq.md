@@ -171,7 +171,12 @@ the trajectories.
   pairs for the one-dimensional sides of a saddle. With engine API 37,
   inspect `run.diagnostics["status"]` and `last_sample_time`. A run
   stopped by `BOUND` keeps its prefix. A false `pair_visible` means
-  that the paired starts coincide at output precision.
+  that binary32 output cannot represent the starting displacements
+  accurately. From engine API 38, `pair_error` measures the larger
+  relative error of the two offsets, before and after scaling each
+  coordinate by the larger of one and its absolute root value.
+  `root_ratio` compares the scaled Newton correction with the scaled
+  offset. Inspect the paths only when the sample times advance.
 
 ## More about
 
@@ -229,7 +234,11 @@ a Jacobian formed by finite differences, then the eigenvalues of that
 Jacobian, and for a saddle the integration of its manifolds from points a
 small distance along the right eigenvectors. The default displacement is
 one tenth of the absolute time step with the largest vector component
-normalized to one. Reduce the step and compare the paths, or set a
+normalized to one. API 38 uses the checked equilibrium, extrapolated
+Jacobian and a separate comparison against the compiled derivative.
+A loose one-sided Jacobian can give correct eigenvalues and incorrect
+directions. Earlier libraries can also center the pair on the uncorrected
+root. Reduce the step and compare the paths, or set a
 separate offset with [shoot](shoot.md). A failed direction check leaves
 the equilibrium available. The settings are XPPAUT's own:
 `NEWT_TOL` (0.001), `NEWT_ITER` (100) and `JAC_EPS` (0.001) by default.

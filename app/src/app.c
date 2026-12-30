@@ -2593,6 +2593,10 @@ static bool equilibrium(App *a, const double *guess) {
     int expected = 2 * ((e->unstable == 1) + (!e->discrete && n - e->unstable == 1));
     if (a->eng->api.xppe_api_version() < 37)
       app_log(a, "  Earlier engines can return left eigenvectors. Treat the branches as unverified.");
+    else if (a->eng->api.xppe_api_version() < 38)
+      app_log(a, "  Earlier engines use the original Newton point and one-sided Jacobian. Check directions.");
+    if (e->discrete)
+      app_log(a, "  Map saddle with %d growing and %d decaying directions.", e->unstable, n - e->unstable);
     if (e->discrete && n - e->unstable == 1)
       app_log(a, "  A stable branch needs an inverse map. Only forward unstable branches are available.");
     if (m < expected) app_log(a, "  A saddle direction or its starting offset could not be verified. Some branches are missing.");
@@ -2609,7 +2613,7 @@ static bool equilibrium(App *a, const double *guess) {
         char visible[16];
         app_snapshot_value(path->diagnostics, "pair_visible", visible, sizeof visible);
         if (!strcmp(visible, "false"))
-          app_log(a, "  Paired %s starts coincide at binary32 output precision. "
+          app_log(a, "  Paired %s starts are inaccurate at binary32 output precision. "
                      "Rescale the states or use shoot with a larger offset.",
                   type > 0 ? "unstable" : "stable");
       }

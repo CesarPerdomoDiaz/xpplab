@@ -405,7 +405,7 @@ reproduction. See [parallel trials](python/simulation.md#parallel-trials).
 
 ## Trace a saddle
 
-Use `saddle_manifolds` with the C engine (API 37 or later). Supply the
+Use `saddle_manifolds` with the C engine (API 38 or later). Supply the
 same `values` and `parameter_set` used to find the point. `guess` selects
 the Newton starting state and `options` controls the integration. A
 fresh process-local engine computes the directions for this model.
@@ -431,8 +431,10 @@ a full CSV, a SHA-256 of its little-endian binary64 sample array and the
 solver's diagnostic snapshot. The returned `python` script checks the root,
 spectrum, evidence, directions, diagnostics and samples on replay.
 
-* `partial` covers missing paths, empty output, a stop before the requested
-  horizon or two starts indistinguishable in binary32 output. Inspect
+* `partial` covers missing paths, fewer than two distinct ordered time
+  samples, Poincaré output, an early stop or offsets poorly represented
+  in binary32 output. A completed solver step alone cannot establish
+  a resolved path. The model must include every state in its output. Inspect
   `warnings`, `termination`, `last_sample_time` and `pair_visible` in context.
 * `forward_only` means the available unstable map paths completed.
   `inverse_unavailable` means the only one-dimensional side needs an inverse.

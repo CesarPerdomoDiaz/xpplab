@@ -199,3 +199,46 @@ def test_branches_distinguish_invisible_and_rounded_away_initial_offsets():
         with pytest.warns(RuntimeWarning, match="starting offset"):
             eq, paths = m.manifolds()
         assert eq.kind == "saddle" and not paths
+
+
+def test_translated_nonlinear_saddle_uses_the_local_tangent():
+    # u'=-u and w'=w-w^3. A one-sided h=.1 gives exactly the correct
+    # eigenvalues but tilts the horizontal incoming tangent by about 50 degrees.
+    src = ("par base=100\nu=x-base\nw=y-8*u*u\nx'=-u\ny'=w-w*w*w-16*u*u\n"
+           "init x=100,y=0\n@ total=.25,dt=.00390625,meth=rungekutta,bound=1e16\ndone\n")
+    with xs.Model.from_text(src) as m:
+        eq, paths = m.manifolds()
+        assert eq.kind == "saddle" and len(paths) == 4
+        for path in [p for k, p in paths if k == "stable"] + list(
+                m.shoot(directions="stable", eps=1/2560)):
+            assert abs(path["Y"][0]) < 1.e-12
+            assert abs(abs(path["X"][0] - 100.) - 1/2560) < 4.e-6
+        assert all(p.diagnostics["pair_error"] < .01 for _, p in paths)
+
+
+def test_controlled_offsets_must_straddle_the_checked_root():
+    with xs.Model.from_text("x'=x+x*x\ny'=-2*y\ninit x=.001,y=0\n"
+                            "@ total=1e-5,dt=1e-6,meth=rungekutta\ndone\n") as m:
+        eq, paths = m.manifolds()
+        assert eq["X"] > 9.e-7 and abs(eq.evidence.point[0]) < 1.e-15
+        np.testing.assert_allclose([p["X"][0] for k, p in paths if k == "unstable"],
+                                   [1.e-7, -1.e-7], rtol=2.e-7, atol=0)
+        m.set(x=1.e-5).set_options(dt=1.e-10, total=1.e-9, newt_tol=.0001)
+        with pytest.warns(RuntimeWarning, match="starting offset"):
+            eq, paths = m.manifolds()
+        assert eq.kind == "saddle" and not paths
+        with pytest.raises(ValueError, match="root correction"):
+            m.shoot(eps=1.e-11)
+
+
+def test_orthogonal_leakage_does_not_make_a_lost_start_visible():
+    src = "x'=x-1e8\ny'=-2*y\ninit x=1e8,y=0\n@ total=.25,dt=.125,bound=1e20,meth=rungekutta\ndone\n"
+    with xs.Model.from_text(src) as m:
+        with pytest.warns(RuntimeWarning, match="binary32"):
+            _, paths = m.manifolds()
+        assert len(paths) == 4
+        for kind, path in paths:
+            assert path.diagnostics["pair_visible"] == (kind == "stable")
+        with pytest.warns(RuntimeWarning, match="binary32"):
+            shots = m.shoot(eps=.0125)
+        assert len(shots) == 2

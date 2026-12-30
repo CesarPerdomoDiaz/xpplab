@@ -152,7 +152,15 @@ residual whose largest absolute entry exceeds
 $8\sqrt{\epsilon}(a+|\lambda|)b$. Here $a$ is the largest absolute
 row sum of the matrix, $b$ the largest absolute vector component and
 $\epsilon$ binary64 machine epsilon. The `shoot` offset uses a
-unit Euclidean vector. Repeat with smaller offsets to check the nonlinear
+unit Euclidean vector. API 38 also checks the residual against the
+derivative of the compiled expressions in both original and scaled
+coordinates. It refuses to launch if the estimated scaled correction to
+the root exceeds a tenth of the scaled offset or if the working offset
+misses its intended displacement by more than 10%. These practical
+screens keep an order of magnitude between offset and error. The same
+10% limit in binary32 output triggers a warning. A larger step can
+recover output precision but move the start outside the linear region.
+Repeat with smaller offsets to check the nonlinear
 paths. If the two starts coincide in the binary32 output, rescale the
 states or increase the offset and check again.
 

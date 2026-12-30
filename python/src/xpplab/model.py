@@ -1249,8 +1249,9 @@ class Model(AnalysisMixin):
         A map provides forward iterates only. A negative step does not
         supply an inverse, so stable map branches are omitted with a warning.
         From engine API 37 each run records its direction, termination and
-        whether the two starts are distinct at output precision in
-        ``diagnostics["pair_visible"]``. A failed direction check can omit
+        how well the two starts can be distinguished at output precision
+        in ``diagnostics["pair_visible"]``. API 38 checks the displacement
+        errors and rejects starts dominated by the root correction. A failed direction check can omit
         both branches without discarding the equilibrium.
 
         Args:
@@ -1287,6 +1288,10 @@ class Model(AnalysisMixin):
             warnings.warn("This older engine can seed saddle branches with left eigenvectors. "
                           "Treat these directions as unverified. Use engine API 37 or later.",
                           RuntimeWarning, stacklevel=2)
+        elif self._engine.api_version < 38:
+            warnings.warn("This engine uses the original Newton point and one-sided Jacobian. "
+                          "Verify offsets and directions independently or use API 38.",
+                          RuntimeWarning, stacklevel=2)
         if eq.discrete and dimension - counts == 1:
             warnings.warn("A stable map branch requires an inverse map. Returning only forward "
                           "unstable branches.", RuntimeWarning, stacklevel=2)
@@ -1308,9 +1313,18 @@ class Model(AnalysisMixin):
                     raise
                 failures.append((k + 1, exc))
                 continue
-            branches.append(("unstable" if kind.value > 0 else "stable", sol))
+            direction = "unstable" if kind.value > 0 else "stable"
+            info = sol.diagnostics or {}
+            if info.get("status") == "completed":
+                if info.get("poincare_mode"):
+                    warnings.warn("The branch contains Poincare samples. Turn off POIMAP to trace "
+                                  "the path.", RuntimeWarning, stacklevel=2)
+                elif len(sol) < 2 or not np.all(kind.value * np.diff(sol.t) > 0):
+                    warnings.warn("The branch needs two or more samples with strictly advancing "
+                                  "times. Check T0, DT, NOUT and TOTAL.", RuntimeWarning, stacklevel=2)
+            branches.append((direction, sol))
         if any((run.diagnostics or {}).get("pair_visible") is False for _, run in branches):
-            warnings.warn("Paired starts coincide at binary32 output precision. Rescale the states "
+            warnings.warn("Paired starts are inaccurate at binary32 output precision. Rescale the states "
                           "or choose a larger offset with shoot().", RuntimeWarning, stacklevel=2)
         if failures and not branches:
             raise failures[0][1]
@@ -1416,9 +1430,7 @@ class Model(AnalysisMixin):
             eq = self.equilibrium(at)
         if eq.stable is None or (eq.evidence and eq.evidence.flags):
             raise ValueError("shooting requires resolved stability and separated eigenvalues")
-        point = eq.values if eq.evidence is None else dict(zip(self.variables, eq.evidence.point))
-        lin = self.linearize(at=point)
-        x0 = np.array([point[v] for v in self.variables])
+        pairs = self._shoot_pairs(eq, eps, directions, discrete)
         ics = {v: float(self.get(v)) for v in self.variables}
         old_total, old_dt = float(self.get_option("TOTAL")), float(self.get_option("DT"))
         out = RunList()
@@ -1427,32 +1439,60 @@ class Model(AnalysisMixin):
         try:
             if total is not None:
                 self.set_options(TOTAL=float(total))
-            for lam in lin.eigenvalues:
-                if lam.imag != 0 or (abs(lam.real) == 1 if discrete else lam.real == 0):
-                    continue
-                forward = abs(lam.real) > 1 if discrete else lam.real > 0
-                if (directions == "unstable" and not forward) or (
-                        directions == "stable" and forward):
-                    continue
-                v = self.eigenvector(lin.A, lam.real)
+            for rate, pair, error in pairs:
+                forward = discrete or rate > 0
                 self.set_options(DT=abs(old_dt) if forward else -abs(old_dt))
-                pair = (x0 + eps * v, x0 - eps * v)
-                if any(not np.isfinite(start).all() or np.max(np.abs(start)) > np.finfo(np.float32).max
-                       or np.array_equal(start, x0) for start in pair):
-                    raise ValueError("the requested step does not give a distinct finite starting point "
-                                     "within the output range")
-                if np.array_equal(pair[0].astype(np.float32), pair[1].astype(np.float32)):
-                    warnings.warn("Paired starts coincide at binary32 output precision. "
+                if error > .1:
+                    warnings.warn("Paired starts are inaccurate at binary32 output precision. "
                                   "Rescale the states or choose a larger offset.",
                                   RuntimeWarning, stacklevel=2)
                 for sign, start in zip((1, -1), pair):
                     self.set(**dict(zip(self.variables, start)))
                     out.append(self.run())
-                    out.directions.append((float(lam.real), sign))
+                    out.directions.append((rate, sign))
         finally:
             self.set_options(TOTAL=old_total, DT=old_dt)
             self.set(**ics)
         return out
+
+    def _shoot_pairs(self, eq, eps, directions, discrete):
+        if self._engine.api_version >= 38:
+            n = len(self.variables)
+            width = 3 + 2*n
+            buf = (ctypes.c_double * (n * width))()
+            choice = ("unstable", "stable", "all").index(directions)
+            try:
+                count = self._engine.call("xppe_shoot_starts", eps, choice, buf, len(buf))
+            except E.EngineError as exc:
+                if exc.code in (E.ERR_RANGE, E.ERR_NUMERIC):
+                    raise ValueError(exc.args[0]) from exc
+                raise
+            return [(row[0], np.array(row[3:]).reshape(2, n), row[2])
+                    for row in (buf[i*width:(i+1)*width] for i in range(count))]
+        # Legacy engines do not offer the independent direction checks.
+        pairs = []
+        point = eq.values if eq.evidence is None else dict(zip(self.variables, eq.evidence.point))
+        lin = self.linearize(at=point)
+        x0 = np.array([point[v] for v in self.variables])
+        for lam in lin.eigenvalues:
+            if lam.imag != 0 or (abs(lam.real) == 1 if discrete else lam.real == 0):
+                continue
+            forward = abs(lam.real) > 1 if discrete else lam.real > 0
+            if (directions == "unstable" and not forward) or (
+                    directions == "stable" and forward):
+                continue
+            v = self.eigenvector(lin.A, lam.real)
+            pair = (x0 + eps * v, x0 - eps * v)
+            if any(not np.isfinite(start).all() or np.max(np.abs(start)) > np.finfo(np.float32).max
+                   or np.array_equal(start, x0) for start in pair):
+                raise ValueError("the requested step does not give a distinct finite starting point "
+                                 "within the output range")
+            if np.array_equal(pair[0].astype(np.float32), pair[1].astype(np.float32)):
+                warnings.warn("Paired starts are inaccurate at binary32 output precision. "
+                              "Rescale the states or choose a larger offset.",
+                              RuntimeWarning, stacklevel=2)
+            pairs.append((float(lam.real), pair, 0.))
+        return pairs
 
     def root_locus(self, parameter: str, values, steps: int = 101, *,
                    guess: dict | None = None):
@@ -3088,7 +3128,9 @@ class Equilibrium:
     def kind(self) -> str:
         """The kind of equilibrium, in words: ``"stable node"``,
         ``"unstable focus"``, ``"saddle"``, ``"saddle-focus"``, ...; for a
-        map ``"stable"`` or ``"unstable"``.
+        map ``"stable"`` or ``"unstable"``. A map saddle has both growing
+        and decaying directions and reports the aggregate ``"unstable"``.
+        Check ``evidence.unstable_count`` for this distinction.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))

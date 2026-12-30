@@ -961,8 +961,12 @@ class Session:
         """Trace one-dimensional saddle branches with a fresh engine and verify the replay."""
         entry, _ = self._entry(model, fresh=True)
         with entry.model as m:
-            if m._engine.api_version < 37:
-                raise ToolError("right eigenvector checks require engine API 37 or later")
+            if m._engine.api_version < 38:
+                raise ToolError("checked saddle starts require engine API 38 or later")
+            missing = [v for v in m.variables if v not in m.columns]
+            if missing:
+                raise ToolError("saddle_manifolds needs all states in the output. "
+                                "Include " + ", ".join(missing) + " or remove the only directive")
             if guess is not None:
                 if not isinstance(guess, dict):
                     raise ToolError("give the Newton guess as variable names and initial values")
@@ -995,9 +999,11 @@ class Session:
                     status = ("inverse_unavailable" if eq.discrete and n-count == 1
                               else "no_one_dimensional_side")
                 elif (len(paths) != expected or any(
-                        not len(run) or (run.diagnostics or {}).get("status") != "completed"
+                        len(run) < 2 or (run.diagnostics or {}).get("status") != "completed"
+                        or run.diagnostics.get("poincare_mode")
                         or not run.diagnostics.get("pair_visible")
-                        or not np.isfinite(run.to_numpy()).all() for _, run in paths)):
+                        or not np.all(np.diff(run.t) * (1 if direction == "unstable" else -1) > 0)
+                        or not np.isfinite(run.to_numpy()).all() for direction, run in paths)):
                     status = "partial"
                 elif eq.discrete:
                     status = "forward_only"

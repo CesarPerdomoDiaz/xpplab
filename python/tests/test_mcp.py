@@ -327,6 +327,19 @@ def test_saddle_manifolds_distinguish_partial_absent_and_forward_only(session):
             session.saddle_manifolds(bounded, guess=guess)
 
 
+@pytest.mark.parametrize("opts", ["dt=.125,total=.001", "dt=.125,total=.25,t0=1e8",
+                                  "dt=.125,total=.25,t0=1e19"])
+def test_saddle_without_resolved_sample_times_is_partial(session, opts):
+    r = session.saddle_manifolds(f"x'=x\ny'=-2*y\n@ meth=rungekutta,{opts}\ndone\n")
+    assert r["status"] == "partial"
+    assert any("advancing" in msg for msg in r["warnings"])
+
+
+def test_saddle_requires_the_output_coordinates(session):
+    with pytest.raises(ToolError, match="Include X"):
+        session.saddle_manifolds("x'=x\ny'=-2*y\nonly y\ndone\n")
+
+
 def test_equilibria_match_the_package(session):
     r = session.equilibria("lecar.ode", parameter_set="hopf")
     with xs.load(ODE / "lecar.ode") as m:

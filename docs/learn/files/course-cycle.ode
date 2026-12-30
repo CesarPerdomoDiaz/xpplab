@@ -1,0 +1,6 @@
+# Oscillator with a shifted equilibrium
+x'=4*(x-x^3/3-w)
+w'=(x+0.8)/4
+init x=0,w=0
+@ total=72,dt=0.01,meth=rungekutta
+done

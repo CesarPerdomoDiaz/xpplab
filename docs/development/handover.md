@@ -1,5 +1,64 @@
 # Development handover
 
+## Scientific integration, 30 December 2026
+
+Review [draft #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+on `codex/xpp-scientific-integration`. It includes the full #357 history.
+Keep the frozen candidate, public packages and production site unchanged.
+The C engine remains the default. See the [acceptance matrix and scientific
+report](scientific-validation.md) and [dated engineering log](scientific-integration.md).
+The sections below this entry describe earlier baselines.
+
+### What changed for a researcher
+
+- Check sampled trajectories and equilibrium evidence before comparing
+  summary values. Retain the native AUTO label and the separately
+  evaluated stability. The [crossing check](../reference/auto-crossing.md)
+  can recover a measured interval even without an HB label.
+- A [cycle guess](../reference/auto-cycle.md) needs a closed excursion.
+  A saved restart also needs compatible equations, axes, problem type,
+  mesh data and solver controls. Rust and AUTO have separate formats.
+- Use API 38 for checked [saddle starts](../reference/shoot.md) and
+  [map contours](../reference/nullclines.md). Read the termination and
+  output precision evidence. The map implementation follows forward
+  iterates only. A negative expanding multiplier can alternate sides.
+- Save the original source, includes and tables with the experiment.
+  A generated Python session can replay main-file edits. External
+  dependencies still need their original relative locations.
+  Reopen a [study](../reference/study.md) and compare the failed,
+  unresolved and unsampled entries as well as completed values.
+- The [English](../lab/index.md#saddle) and
+  [Spanish](../learn/es/laboratorio.md#saddle) browser exercises compare
+  full trajectories, bounded prefixes and unresolved spectra. Keep
+  unverified recordings out of the Video Library.
+
+### Acceptance on one commit
+
+1. Confirm the draft head and tree against the `revision` and `tree`
+   files in both integration artifacts. A later source or documentation
+   change requires fresh evidence. Inspect skipped jobs and individual
+   test counts even when the workflow is green.
+2. In `integrated-measurements` check the native and Python XML, original
+   XPPAUT comparison, independent orbit and branch checks, parity report
+   and desktop captures. The Linux display is virtual. Use hosted workers
+   for installer and display tests. Keep the primary desktop untouched.
+3. In `experiment-measurements` check all 12 studies in `science/index.json`,
+   the separate grid timing record, register corpus and paired and
+   same-binary controls. In `engine-history` require both clients on
+   eleven libraries from API 28 through 37, including both API 28 variants.
+   On Windows use the MinGW-w64 compiler and Ninja on PATH.
+4. Verify the browser and notebook checks, all native platforms, ASan and
+   four Valgrind partitions, Rust workspace, wheels, optional solver,
+   imports, compiled evaluator and WebAssembly. A skipped Miri job on a
+   push needs a separate manual run. Include the full WebAssembly corpus,
+   AUTO probe, upstream qualification, ModelDB, installer recovery,
+   packaged updater and build-only packaging checks on the same head.
+5. The [draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+   carries the revision-specific run ledger. The workflow named
+   `Release` builds and tests candidate artifacts with read permissions.
+   Publication, tagging, PyPI, deployment and merging remain separate
+   maintainer decisions. Do not run deployment or publishing workflows.
+
 ## Learning and numerical integration, 13 December 2026
 
 Review [#357](https://github.com/CesarPerdomoDiaz/xpplab/pull/357) on

@@ -290,6 +290,7 @@ nav:
       - Experimental Rust Edition: development/rust-edition.md
       - Development handover: development/handover.md
       - Scientific integration log: development/scientific-integration.md
+      - Scientific validation and performance: development/scientific-validation.md
       - Planar Floquet multipliers: development/planar-floquet.md
       - Checking Floquet spectra: development/floquet-screen.md
       - XPPAUT 8.4.2 briefing: development/upstream-842.md

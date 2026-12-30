@@ -10,13 +10,27 @@ The [development handover](docs/development/handover.md) identifies the
 published release, the qualified development source and its test results.
 The [project vision](docs/vision.md) describes the longer-term goals.
 
-## Scientific integration for 0.4.0 and later, 15 December 2026
+## Scientific integration for 0.4.0 and later, 30 December 2026
 
-The [development log and acceptance matrix](docs/development/scientific-integration.md)
-track the next cycle from #357. The first priorities are per-branch
-AUTO diagnostics, interrupted studies, reusable orbit checkpoints and a
-bilingual continuation lab. Each needs an independent numerical check or
-a full interface replay. Preserve the C default and stock XPPAUT results.
+[Draft #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+includes the #357 history. Review this branch as a unit. The
+[feature matrix and measurements](docs/development/scientific-validation.md)
+and [development log](docs/development/scientific-integration.md)
+record the implemented scope, numerical controls and failed experiments.
+The [handover](docs/development/handover.md) describes the final checks.
+
+The C engine remains the default. API 38 shares checked saddle starts and
+corrected map contours across clients. Reusable studies, independent
+stability checks, AUTO traversal and restart tools, desktop replay and the
+English and Spanish browser experiments are ready for integrated review.
+
+| Priority | Next investigation | Evidence required to extend the current scope |
+| --- | --- | --- |
+| 1 | Resolve more difficult spectra and distinguish multiple returns. | Retain every difficult and neutral control. Reduce withheld cases without adding an incorrect resolved sign. Independently verify the minimal period. |
+| 2 | Extend curve switching and mesh selection. | Verify branch identity through a moving parent and reverse traversal. Compare local errors, waveform and transverse modes before and after each mesh change. |
+| 3 | Improve phase and experiment archives. | Preserve source dependencies and distinguish finite-time from asymptotic evidence. Reopen on another supported platform and reproduce numerical arrays and diagnostics. |
+| 4 | Improve the experimental evaluator where loaded calls regressed. | Repeat the paired and identical-binary measurements with equivalent trajectory output and no expansion of unsupported language semantics. |
+| 5 | Expand exchange and classroom coverage. | Add a checked external model profile with refusal tests and matching bilingual executable lessons. Include a recording only after public availability is verified. |
 
 ## Integration baseline, 13 December 2026
 

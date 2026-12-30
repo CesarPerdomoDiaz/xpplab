@@ -642,3 +642,66 @@ A successful CI workflow can include skipped cases.
   A discrete affine map whose fixed point is (2, −1) returned the zero
   contours of the next state at (−2, 3). The field arrows already used
   displacement. Resolve these cases before closing the cycle.
+
+### 30 December 2026 · Phase-plane validation and integration
+
+- [Combined run 52752307545](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52752307545)
+  recorded source `bc79636890da122d83b34183106776c1c0b9988b` and tree
+  `94314762e498220dfaafa7e074c8661b3f7399de`. Both XML files report
+  zero skips and failures for 33 CTests and 2,699 Python cases. The
+  separate XPPAUT comparison had 197 matches, including ten expected
+  empty outputs. All 45 parity cases passed. Inspecting the actual
+  desktop captures showed three measured cells, a crossed failure and
+  two blank cells for the interrupted Range. The neutral row in the
+  equilibrium Range carried a diamond, a zero margin and a 1.19e−7 band.
+  The [browser run](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52752307576)
+  passed after spacing the real downloads. The previous failure could
+  be reproduced with 12 keyboard activations in 496 ms and only ten
+  saved files. Spacing them 300 ms apart retained all 12 byte for byte.
+  Windows, Linux, macOS, ASan and the enlarged Linux desktop passed on
+  that source. The four Valgrind partitions were still running at review.
+- Commits `b92761c` and `471eb2b` share the checked shooting starts
+  through API 38. Re-evaluate the residual and tangent at the corrected
+  point. Distinguish the working displacement from what survives in
+  the binary32 output. On x′ = x + x² from 0.001 the Newton result
+  near 9.99e−7 placed both starts on the positive side for an offset
+  of 1e−7. The checked point is within 2e−22 of zero and the two
+  starts straddle it. An offset below the correction budget is refused.
+  A lost component, a single output or a repeated time cannot establish
+  a complete branch. An older client can still read the original point.
+- Commit `61b145d` corrects discrete contours and draws phase samples
+  separately. In the affine regression, the previous intersection had
+  displacement (2, −3). The corrected intersection is (2, −1). Testing
+  every endpoint also covers a coupled map with the axes reversed. For
+  x next = 0.25x + 0.5y² − 0.1, the largest absolute displacement along
+  its interpolated zero contour fell from 0.002194 to 0.0005493 and
+  0.0001376 on 31, 62 and 124 cells per axis. The first batch fixture
+  wrote results beside the source model. Copying that fixture to the
+  private test directory isolated the outputs. A failed second component
+  now preserves the existing export, earlier frozen sets and parameter.
+  Twelve selected Python and MCP tests passed. All 29 non-graphical
+  Windows CTests passed, including the unchanged reference corpus.
+- Merged `1aab216` and `72c848d` into `64e2285`. The 12-study workflow
+  passed on Windows. The saddle study checked 58,312 samples, 150 dwell
+  windows and 13 manifest entries. The exact boundary cases remain
+  unresolved. The translated incoming tangent now has sine error
+  2.492e−21 on this build. The separate convergence experiments are
+  in the [study report](https://github.com/CesarPerdomoDiaz/xpplab/tree/1aab21622118d3fa3368778a63b5028227aa8d34/examples/studies/saddle-boundary).
+  The strict site build passed. With the integrated API 38 WebAssembly
+  engines, Chrome and Firefox each checked four bilingual scenarios,
+  keyboard access, accessibility and downloads. The local Firefox
+  bundle was in a second installation directory. After selecting that
+  existing bundle both complete browser groups ran. Each browser
+  reproduced 380 samples within 4.721e−8 of the branch peak, 21 native
+  solves and one expected failure. The largest spectral difference was
+  2.196e−11. BOUND prefixes and the unavailable inverse stayed explicit.
+  Commit `bf8561a` makes these studies, map controls and additional
+  historical engine checks part of the integration evidence.
+- Four local historical build attempts selected MSVC and failed before
+  either client ran. A separate reproduction traced this to unsupported
+  C99 complex arithmetic in `xppe_design.c`. The old attempt was stopped.
+  Commit `4ee7828` selects Ninja by default on Windows, respecting
+  explicit generator selection. With MinGW-w64 the first unchanged
+  API 28 source passed both clients, including the refusal of legacy
+  map contours and the independent one-step map trajectory.
+  Require the complete eleven-library report for acceptance.

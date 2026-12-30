@@ -126,6 +126,7 @@ add_library(xppengine_obj OBJECT
   api/xppe_double_zero.c
   api/xppe_hopf_crossing.c
   api/xppe_analysis.c
+  api/xppe_shoot.c
   api/xppe_data.c
   api/xppe_lyapunov.c
   upstream842/lyapunov.c

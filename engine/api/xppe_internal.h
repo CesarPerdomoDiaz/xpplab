@@ -21,10 +21,11 @@ int xppe_integration_result(int status);
 /* Capture requested settings before an integration can change global values.
    A nonzero branch marks a saddle trajectory (stable -1, unstable +1). */
 typedef struct {
-  int method, nout, poimap, history, cvode_mode, section_variable, section_sign, branch, pair_visible;
-  double section_plane, settings[8];
+  int method, nout, poimap, history, cvode_mode, section_variable, section_sign, branch;
+  double section_plane, settings[8], pair_error, root_ratio;
 } XppeRunContext;
-void xppe_record_saddle(int solved);
+void xppe_record_saddle(const double *x, const double *re, const double *im);
+int xppe_right_vector(int n, const double *a, double lambda, double tolerance, double *v);
 void xppe_capture_run(XppeRunContext *ctx, int branch);
 void xppe_finish_run(const XppeRunContext *ctx, int status);
 /* AUTO must interpolate a trajectory, not a result table, Poincare data

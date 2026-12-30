@@ -1,4 +1,4 @@
-r"""Opt-in ABI check using the current clients and ten local historical engines.
+r"""Opt-in ABI check using the current clients and eleven local historical engines.
 
 Run from a full checkout with CMake, Git, a C
 compiler and the Python client's dependencies installed. Build the current
@@ -43,6 +43,7 @@ PINS = (
     (34, "46dc0ac6b3fca8a3471247ef13bf6160f858506a", True),
     (35, "c81b769cfe89510637d05f2808d0f68ff739a01a", True),
     (36, "a81d4b99c8fa0054bea8eb0861e430d84f7e7b41", True),
+    (37, "bc79636890da122d83b34183106776c1c0b9988b", True),
 )
 
 LINE = "par k=2\nx'=k\ny'=x\ninit x=1,y=0\n@ dt=.125,total=1,nout=2,meth=rungekutta\ndone\n"
@@ -236,9 +237,9 @@ def main(argv=None):
     report = dict(format="xpplab.engine-history/1", status="incomplete", jobs=args.jobs, results=[])
     try:
         cases = [case_name(api, history) for api, _, history in PINS]
-        if ([p[0] for p in PINS] != [28, *range(28, 37)]
-                or len(set(cases)) != 10 or len({p[1] for p in PINS}) != 10):
-            raise ValueError("the required API 28 through 36 pins are incomplete")
+        if ([p[0] for p in PINS] != [28, *range(28, 38)]
+                or len(set(cases)) != len(PINS) or len({p[1] for p in PINS}) != len(PINS)):
+            raise ValueError("the required API 28 through 37 pins are incomplete")
         if not loader.is_file() or not os.access(loader, os.X_OK):
             raise ValueError("build the current engine_compat executable and pass it with --loader")
         build_parent()

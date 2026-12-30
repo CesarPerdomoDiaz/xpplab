@@ -591,7 +591,7 @@ extern unsigned long xpplab_browser_revision;
 extern int xpplab_section_stopped, batch_range, STOCH_FLAG;
 extern double MyTime;
 extern float **storage;
-static char run_diagnostics[6 * sizeof xpplab_batch_error + 1024];
+static char run_diagnostics[6 * sizeof xpplab_batch_error + 1280];
 static unsigned long run_revision;
 static XppeRunInfo run_info;
 static int run_method, run_section, run_branch;
@@ -721,6 +721,14 @@ void xppe_finish_run(const XppeRunContext *ctx, int status) {
              cvode_mode ? "historical" : "corrected",
              values[cvode_mode ? ABS_TOL : REL_TOL], values[cvode_mode ? REL_TOL : ABS_TOL]);
   json_number(plane, ctx->section_plane);
+  char pair[208] = "";
+  if (ctx->branch) {
+    char error[48], ratio[48];
+    json_number(error, ctx->pair_error);
+    json_number(ratio, ctx->root_ratio);
+    snprintf(pair, sizeof pair, ",\"pair_visible\":%s,\"pair_error\":%s,\"root_ratio\":%s",
+             ctx->pair_error <= .1 ? "true" : "false", error, ratio);
+  }
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
@@ -737,7 +745,7 @@ void xppe_finish_run(const XppeRunContext *ctx, int status) {
            ctx->section_variable, ctx->section_sign, plane, ctx->history ? "true" : "false",
            ctx->branch > 0 ? ",\"manifold\":\"unstable\"" :
            ctx->branch < 0 ? ",\"manifold\":\"stable\"" : "",
-           !ctx->branch ? "" : ctx->pair_visible ? ",\"pair_visible\":true" : ",\"pair_visible\":false");
+           pair);
   run_branch = ctx->branch;
   run_method = method;
   run_section = poimap;
@@ -1065,7 +1073,7 @@ int xppe_ensemble_column(int col, int which, double *out, int n) {
 
 int xppe_equilibrium(double *x, double *re, double *im) {
   int rc, ierr = 0;
-  xppe_record_saddle(0);
+  xppe_record_saddle(NULL, NULL, NULL);
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (!x || !re || !im) {
     xppe_set_error("give a guess and two eigenvalue buffers", NULL);
@@ -1088,6 +1096,6 @@ int xppe_equilibrium(double *x, double *re, double *im) {
                                "Newton's method did not converge", NULL);
     return XPPE_ERR_NUMERIC;
   }
-  xppe_record_saddle(1);
+  xppe_record_saddle(x, re, im);
   return XPPE_OK;
 }

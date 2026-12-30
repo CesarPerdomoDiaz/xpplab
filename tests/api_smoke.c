@@ -282,6 +282,7 @@ int main(int argc, char **argv) {
   CHECK(xppe_get("no_such_thing", &v) == XPPE_ERR_NAME, "unknown name");
   CHECK(xppe_get_option("no_such_thing", &v) == XPPE_ERR_NAME, "unknown option");
   CHECK(xppe_get_option("DT", &v) == XPPE_OK && isfinite(v), "get time step");
+  CHECK(xppe_shoot_starts(.001, XPPE_SHOOT_BOTH, NULL, 0) < 0, "missing shooting buffer");
   {
     double seed[XPPE_SEED_COUNT];
     CHECK(xppe_auto_seed(NULL, 0) == XPPE_ERR_RANGE, "seed without buffer");

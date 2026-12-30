@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 37
+#define XPPE_API_VERSION 38
 
 enum {
   XPPE_OK = 0,
@@ -152,6 +152,8 @@ XPPE_API int xppe_run(void);
    API 37, xppe_manifold() output ("manifold" is "stable" or "unstable"
    and dt includes the direction of integration). For a manifold, pair_visible
    indicates whether the two initial states differ at output precision.
+   From API 38 the stored displacements must also be accurate to 10%
+   of the intended offsets. See pair_error and root_ratio below.
    NULL before
    a run, after another operation replaces the table, or for a range or
    ensemble. The engine owns the string; copy it to keep a snapshot.
@@ -292,8 +294,25 @@ XPPE_API int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
    as the current run; *type is +1 for unstable, -1 for stable.
    Maps provide only forward unstable directions. Missing or inaccurate
    inverse iterations yield no branch for that direction. Recompute the
-   saddle after another root search, or a method, parameter or step change. */
+   saddle after another root search, or a method, parameter or step change.
+   From API 38, use the checked point and extrapolated Jacobian on the
+   supported models. Diagnostics include pair_error and root_ratio with
+   the same definitions as for xppe_shoot_starts() below. */
 XPPE_API int xppe_manifold_count(void);
+
+/* API 38. After xppe_equilibrium(), get both starts for each selected
+   real right eigendirection of the checked root. Flows can use either
+   sign. A map only offers forward iterates for abs(multiplier) > 1.
+   eps is the Euclidean length of the requested offset. Supply n rows
+   of XPPE_SHOOT_START + 2*n doubles for n variables (up to 32).
+   Returns the number of directions, zero if none, or a negative error.
+   Each row contains the eigenvalue, the scaled root correction divided
+   by the scaled offset, the worst relative displacement error in the
+   binary32 output, then the two n-vectors (+ before -). Output error
+   above 0.1 means the starting pair is poorly represented. */
+enum { XPPE_SHOOT_UNSTABLE, XPPE_SHOOT_STABLE, XPPE_SHOOT_BOTH };
+enum { XPPE_SHOOT_RATE, XPPE_SHOOT_ROOT_RATIO, XPPE_SHOOT_OUTPUT_ERROR, XPPE_SHOOT_START };
+XPPE_API int xppe_shoot_starts(double eps, int directions, double *out, int length);
 /* A branch stopped by BOUND retains its points and returns XPPE_ERR_BOUND. */
 XPPE_API int xppe_manifold(int k, int *type);
 

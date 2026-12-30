@@ -217,7 +217,7 @@ jobs:
           if-no-files-found: error
 
   engine-history:
-    name: C and Python clients against ten historical engines
+    name: C and Python clients against eleven historical engines
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

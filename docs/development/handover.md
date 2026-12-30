@@ -60,7 +60,11 @@ The sections below this entry describe earlier baselines.
    push needs a separate manual run. Include the full WebAssembly corpus,
    AUTO probe, upstream qualification, ModelDB, installer recovery,
    packaged updater and build-only packaging checks on the same head.
-5. The [draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+5. Inspect the [ModelDB comparison](modeldb.md) separately. Require all
+   250 files from 143 entries. Read the original outcomes as well as the
+   reciprocal controls. Keep timeouts, shared failures, partial traces and
+   the refused capacity distinct from completed simulations.
+6. The [draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
    carries the revision-specific run ledger. The workflow named
    `Release` builds and tests candidate artifacts with read permissions.
    Publication, tagging, PyPI, deployment and merging remain separate

@@ -10,6 +10,9 @@ download, and classified:
     fixed         they differ only because XPP Lab fixes an upstream bug
                   (docs/upstream-issues.md), checked by rerunning XPPAUT
                   without the bug's trigger where that can be done
+    historical    CVODE replays match exactly in both tolerance conventions
+    partial       the same failed prefix was verified, never a full solution
+    capacity-refused  invalid storage, verified separately at a legal capacity
     differs       both ran, the numbers differ
     ours-fails    XPPAUT ran it, XPP Lab did not
     ref-fails     XPP Lab ran it, XPPAUT did not
@@ -27,6 +30,7 @@ import argparse
 import glob
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -53,7 +57,10 @@ DONE = re.compile(r"^\s*#?done", re.I | re.M)
 LONG_INIT = re.compile(r"^\s*(i|init|initial)\s[^\n]*?\b[A-Za-z_]\w{9,}\s*=",
                        re.I | re.M)
 CLASSES = ["identical", "fixed", "differs", "ours-fails", "ref-fails",
-           "both-fail", "too-slow"]
+           "both-fail", "too-slow", "historical", "partial", "capacity-refused"]
+INCOMPLETE = re.compile(r"^Integration incomplete at t=[^\r\n]+", re.M)
+CVODE = re.compile(r"^CVODE (corrected|historical) tolerances: "
+                   r"relative=(\S+) absolute=(\S+) \(CVODEOLD=([01])\)", re.M)
 
 
 def unsafe_files(folder):
@@ -86,35 +93,64 @@ def read_output(paths):
     try:
         rows = golden.load_rows(text)
     except ValueError:
-        return {"status": "ok", "nonnumeric": True,
-                "sha256": hashlib.sha256(text.encode("latin-1")).hexdigest()}, None
-    return {"status": "ok", "rows": len(rows),
-            "cols": len(rows[0]) if rows else 0,
+        # Windows UCRT emits -nan(ind) for an indeterminate result. Keep
+        # the exact text digest. Inspect the shape without counting it as
+        # numeric output or declaring a nonfinite row a valid trajectory.
+        info = {"status": "ok", "nonnumeric": True,
+                "sha256": hashlib.sha256(text.encode("latin-1")).hexdigest()}
+        if "(ind)" in text:
+            try:
+                invalid = golden.load_rows(re.sub(r"(?i)\bnan\(ind\)", "nan", text))
+            except ValueError:
+                return info, None
+            if len(invalid) == 1 and invalid[0] and any(math.isnan(x) for x in invalid[0]):
+                info.update(rows=1, cols=len(invalid[0]), finite=False,
+                            first_time=invalid[0][0] if math.isfinite(invalid[0][0]) else None)
+        return info, None
+    cols = len(rows[0]) if rows else 0
+    return {"status": "ok", "rows": len(rows), "cols": cols,
+            "finite": bool(cols) and all(len(row) == cols and all(map(math.isfinite, row))
+                                         for row in rows),
+            "first_time": rows[0][0] if rows and math.isfinite(rows[0][0]) else None,
+            "last_time": rows[-1][0] if rows and math.isfinite(rows[-1][0]) else None,
             "sha256": golden.digest(rows)}, rows
 
 
-def run_xpp(exe, work, model, out, timeout):
+def run_xpp(exe, work, model, out, timeout, *, historical=False):
     """golden.run_model() for a model that may sit in a folder below the
     working directory, with this check's time limit."""
     env = dict(os.environ, HOME=str(work))  # keep ~/.xpprc out of the run
     try:
         proc = subprocess.run(
             [str(exe), Path(os.path.relpath(model, work)).as_posix(),
-             "-silent", "-outfile", out],
+             "-silent", "-outfile", out] + (["-with", "CVODEOLD=1"] if historical else []),
             cwd=work, env=env, capture_output=True, timeout=timeout,
             stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return {"status": "timeout"}, None
     log = (proc.stdout + proc.stderr).decode("latin-1")
     if proc.returncode != 0:
-        return {"status": "exit", "code": proc.returncode,
-                "log": log[-400:]}, None
+        failure = {"status": "exit", "code": proc.returncode, "log": log[-400:]}
+        stop = INCOMPLETE.search(log)
+        if proc.returncode == 3 and stop:
+            failure["termination"] = stop.group()
+            failure["log"] = stop.group()
+            if (work / out).is_file() and (work / out).stat().st_size:
+                prefix, rows = read_output([work / out])
+                failure["prefix"] = prefix
+                if match := CVODE.search(log):
+                    failure["cvode"] = match.group()
+                return failure, rows
+        return failure, None
     if not (work / out).is_file() or not (work / out).stat().st_size:
         return {"status": "nooutput", "log": log[-400:]}, None
-    return read_output([work / out])
+    info, rows = read_output([work / out])
+    if match := CVODE.search(log):
+        info["cvode"] = match.group()
+    return info, rows
 
 
-def run(exe, source, run_in, model, tmp, timeout, edit=None):
+def run(exe, source, run_in, model, tmp, timeout, edit=None, *, historical=False):
     """Run one model in a fresh copy of its folder; return (info, rows).
     edit(text) -> text changes the copy of the model file first."""
     top = Path(tempfile.mkdtemp(dir=tmp))
@@ -125,10 +161,10 @@ def run(exe, source, run_in, model, tmp, timeout, edit=None):
             return {"status": "unsafe"}, None
         work, target = top / run_in, top / model
         if edit:
-            text = target.read_text(encoding="latin-1")
-            target.write_text(edit(text), encoding="latin-1", newline="")
+            text = target.read_bytes().decode("latin-1")
+            target.write_bytes(edit(text).encode("latin-1"))
         out = target.stem + ".golden.dat"
-        info, rows = run_xpp(exe, work, target, out, timeout)
+        info, rows = run_xpp(exe, work, target, out, timeout, historical=historical)
         if info["status"] == "nooutput":
             # A range run writes out.0, out.1, ...; an "@ output=file" line
             # in the model overrides -outfile.
@@ -218,6 +254,125 @@ def options(text):
     return opts
 
 
+def swap_cvode(text):
+    """Exchange the two public settings in a private stock copy, nothing else.
+
+    XPPAUT defaults both to 0.001. Its TOL prefix does not include RTOL.
+    Accept repeated declarations only if they agree. Never read a rounded
+    value out of the CLI log and feed that to the reference.
+    """
+    lines = re.compile(r"^[ \t]*@[^\r\n]*", re.M)
+    settings = re.compile(r"(?<!\w)(a?tol(?:er)?[ \t]*=[ \t]*)([^,\s]+)", re.I)
+    values = {}
+    for line in lines.finditer(text):
+        for m in settings.finditer(line.group()):
+            key = m[1][0].lower()
+            if values.setdefault(key, m[2]) != m[2]:
+                return None
+    if not values:
+        return None
+    relative, absolute = values.get("t", "0.001"), values.get("a", "0.001")
+    try:
+        if not all(math.isfinite(float(x)) and float(x) > 0 for x in (relative, absolute)):
+            return None
+    except ValueError:
+        return None
+    if float(relative) == float(absolute):
+        return None
+
+    def exchange(m):
+        if m[1][0].lower() == "t":
+            return m[1] + absolute + ("" if "a" in values else ",atol=" + relative)
+        return m[1] + relative + ("" if "t" in values else ",tol=" + absolute)
+
+    return lines.sub(lambda line: settings.sub(exchange, line.group()), text)
+
+
+def verify_controls(result, target, replay):
+    """Keep the original outcome and require an independent, exact control.
+
+    replay() runs a fresh numerical copy. No rerun changes the manifest,
+    the distributed model or the original output digest.
+    """
+    a, b = result["ours"], result["ref"]
+    key = result["id"]
+    if b["status"] != "ok" or result.get("ours_varies"):
+        return
+    if key == 152113 and a["status"] == "exit" and a.get("code") in (255, 0xffffffff):
+        reason = "MAXSTOR must be a positive integer in the C int range"
+        if reason not in a.get("why", ""):
+            return
+        # The published file requests 10^16 rows. Stock atoi consumes
+        # just '10' and grows storage. Do not silently clamp the request.
+        original = target.read_bytes()
+        if hashlib.sha256(original).hexdigest() != (
+                "98aa16497bc9095a35d836e5e702502767f6126d294ffbd10e507a8f150d6b44"):
+            return
+        if not (b.get("finite") and b["rows"] == 260001 and b["cols"] == 19
+                and b["first_time"] == 0 and b["last_time"] == 13):
+            return
+        edited = original.replace(b"maxstore=10e15", b"maxstore=260002")
+        if hashlib.sha256(edited).hexdigest() != (
+                "84fb00702ecf542c47ca494b1294c6c48b4029ac7ada2279d18340afdd49212f"):
+            return
+        result["bounded_ours"] = replay("ours", edited)
+        result["bounded_ref"] = replay("ref", edited)
+        if all(same(result[k], b) for k in ("bounded_ours", "bounded_ref")):
+            result["class"] = "capacity-refused"
+            result["note"] = "10e15 rejected. Both 260002-row capacity copies match stock exactly."
+        return
+
+    prefix = a.get("prefix")
+    if prefix is not None:
+        if a.get("code") != 3 or not a.get("termination"):
+            return
+        if key in (267047, 267157):
+            # The only row contains undefined currents. Matching invalid
+            # output is evidence of a shared stop, never a valid solution.
+            if (a["termination"] == "Integration incomplete at t=0.01: V_E is NaN"
+                    and b.get("rows") == 1 and b["cols"] == 47 and b["first_time"] == 0
+                    and not b["finite"] and same(prefix, b)):
+                result["class"] = "partial"
+                result["note"] = "Shared nonfinite initial row. No numerical solution."
+            return
+        if (key != 118014 or a["termination"] != "Integration incomplete at t=2.44: VDOT out of bounds"
+                or b.get("rows") != 244 or b["cols"] != 10 or b["last_time"] != 2.4300001):
+            return
+
+    trace = prefix or a
+    if not (trace.get("finite") and b.get("finite") and trace.get("rows") == b.get("rows")
+            and trace["cols"] == b["cols"] and trace["last_time"] == b["last_time"]):
+        return
+    current = CVODE.fullmatch(a.get("cvode", ""))
+    if not current or current[1] != "corrected" or current[4] != "0":
+        return
+    text = target.read_bytes().decode("latin-1")
+    if prefix is None:
+        # A match between two truncated runs proves nothing about the
+        # requested interval. Check the last reported time as well.
+        try:
+            end = float(options(text)["total"])
+        except (KeyError, ValueError):
+            return
+        if not math.isfinite(end) or trace["first_time"] != 0 or trace["last_time"] != end:
+            return
+    swapped = swap_cvode(text)
+    if swapped is None:
+        return
+    old = result["historical"] = replay("ours", historical=True)
+    stock = result["stock_swapped"] = replay("ref", swapped.encode("latin-1"))
+    legacy = CVODE.fullmatch(old.get("cvode", ""))
+    if not (legacy and legacy[1] == "historical" and legacy[4] == "1"
+            and (legacy[2], legacy[3]) == (current[3], current[2])
+            and old.get("termination") == a.get("termination") and old["status"] == a["status"]
+            and same(old.get("prefix", old), b) and same(stock, trace)):
+        return
+    result["class"] = "partial" if prefix else "historical"
+    result["note"] = "Exact in both CVODE tolerance conventions."
+    if prefix:
+        result["note"] += " Matched only up to the bound stop."
+
+
 def check_one(job, args, tmp):
     entry, m = job
     source = args.cache / str(entry["id"])
@@ -239,7 +394,8 @@ def check_one(job, args, tmp):
         res["detail"] = (golden.compare(rb, ra, 0.0) if ra and rb else
                          "outputs differ (not all numbers)")
         # Is either side different from one run to the next?
-        a2, _ = run(args.exe, source, m["run_in"], m["name"], tmp, args.timeout)
+        del ra, rb
+        a2 = run(args.exe, source, m["run_in"], m["name"], tmp, args.timeout)[0]
         if not same(a, a2):
             res["ours_varies"] = True
     elif a["status"] == "ok":
@@ -252,8 +408,22 @@ def check_one(job, args, tmp):
         res["class"] = "both-fail"
         if a["status"] != b["status"]:
             res["detail"] = f"ours: {a['status']}, reference: {b['status']}"
-    if res["class"] in ("differs", "ref-fails", "ours-fails") \
-            and not res.get("ours_varies"):
+    if res["class"] in ("differs", "ours-fails"):
+        def replay(side, data=None, *, historical=False):
+            exe = args.exe if side == "ours" else args.reference
+            edit = None if data is None else lambda _: data.decode("latin-1")
+            info = run(exe, source, m["run_in"], m["name"], tmp, args.timeout,
+                       edit=edit, historical=historical)[0]
+            info.pop("log", None)
+            return info
+
+        verify_controls(res, model, replay)
+
+    # A failed control must stay a failure, even in a model containing
+    # another construct the old comparator recognizes as an upstream bug.
+    if (res["class"] in ("differs", "ref-fails", "ours-fails")
+            and not res.get("ours_varies") and "historical" not in res
+            and "bounded_ours" not in res and "prefix" not in a):
         cls, why = explain(text, a, b, args, source, m, tmp)
         if cls:
             res["class"], res["fixed"] = cls, why

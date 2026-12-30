@@ -169,6 +169,11 @@ and 29 were ineligible. Goodwin matched separately. Keep the evaluator
 experimental, profile those regressions and repeat the same-binary
 controls before any change in defaults.
 
+The [ModelDB comparison](modeldb.md) checks reported values against
+stock XPPAUT across 250 external files. Read the default and historical
+CVODE results separately. A verified prefix or storage refusal cannot
+supply a completed scientific trajectory.
+
 ## Reproducing the evidence
 
 Set `XPPLAB_ENGINE` to the absolute path of the built C library and

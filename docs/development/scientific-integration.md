@@ -787,3 +787,22 @@ A successful CI workflow can include skipped cases.
   conditions. The oscillator differed by at most 1.65e−6 from an independent
   DOP853 integration. Its final crossing intervals were 13.36976864 by
   event location and 13.37 on the exercise grid.
+
+### 30 December 2026, external model replay
+
+- The combined scientific and browser checks at `f178d7e` passed. The
+  [external comparison](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52756355277)
+  on the same engine found eight unexplained differences and four
+  apparent failures outside the bundled examples. Investigated each file
+  separately. The [ModelDB report](modeldb.md) describes the controls.
+- The focused Windows run used an independently built stock 8.0 binary.
+  Eight unequal-tolerance CVODE trajectories matched in both directions
+  across 859,008 rows and 11,951,085 reported values per direction.
+  Three partial outcomes remain explicit. A rejected storage request
+  was verified with two bounded copies and the original stock run.
+- Added negative tests for a changed value in either direction, incorrect
+  mode, mismatched tolerances, a truncated run, invalid output and an
+  unverified capacity replacement. Added four workers and checks for
+  missing, duplicate and inconsistent reports. Preserved the original
+  data, error budgets, complete manifest and 600-second per-process limit.
+  The final platform and scientific checks must cover the revised tools.

@@ -34,10 +34,9 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo build --locked --offline --release -p xpplab-web --target wasm32-unknown-unknown
           module=target/wasm32-unknown-unknown/release/xpplab_web.wasm
+          XPPLAB_STAGE_RUST_LAB=../build/site/dev/rust-lab \
           PLAYWRIGHT_MODULE="$GITHUB_WORKSPACE/build/lab-test/node_modules/playwright" BROWSER_ENGINE=firefox \
             node browser/acceptance.mjs "$module" ../build/site/lab/assets
-          mkdir -p ../build/site/dev/rust-lab
-          cp browser/{index.html,lab.css,lab.mjs,worker.mjs,engine.mjs} "$module" ../build/site/dev/rust-lab/
       - name: Record the deployed scientific module
         shell: python
         run: |

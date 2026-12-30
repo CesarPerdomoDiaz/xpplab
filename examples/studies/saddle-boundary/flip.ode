@@ -1,0 +1,5 @@
+# z=y-.5*x obeys z(n+1)=.5*z(n). The other multiplier is -2.
+x(t+1)=-2*x
+y(t+1)=.5*y-1.25*x
+@ meth=discrete,total=6,dt=1
+done

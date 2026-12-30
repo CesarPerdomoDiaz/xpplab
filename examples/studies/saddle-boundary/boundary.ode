@@ -1,0 +1,10 @@
+# Write s=(x-base)*scale and w=y-tilt*s-bend*s^2.
+# Then s'=-s, w'=w-w^3. The boundary w=0 leads to (base,0).
+par base=0,scale=1,tilt=.5,bend=2
+s=(x-base)*scale
+w=y-tilt*s-bend*s*s
+x'=-(x-base)
+y'=w-w*w*w-s*(tilt+2*bend*s)
+init x=0,y=0
+@ meth=rungekutta,total=8,dt=.015625,nout=1,bound=1000
+done

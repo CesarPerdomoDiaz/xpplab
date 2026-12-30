@@ -45,7 +45,8 @@ def load_library(path=None):
 
 
 class Native:
-    def __init__(self, source, path, resources=None, resource_dir=None):
+    def __init__(self, source, path, resources=None, resource_dir=None, evaluator="stack"):
+        mode = 256 if evaluator == "register" else 0
         self.lib = load_library(path)
         if resources is not None and resource_dir is not None:
             raise ValueError("Choose supplied resources or one authorized resource directory")
@@ -63,10 +64,12 @@ class Native:
                     raise ValueError("Resource bundle too large")
                 bundle.extend(name+b"\0"+value+b"\0")
             data = bytes(bundle)
-            self.handle = self.lib.xpr_model_resources(source, len(source), 1, data, len(data))
+            self.handle = self.lib.xpr_model_resources(source, len(source), mode | 1, data, len(data))
         elif resource_dir is not None:
             data = str(Path(resource_dir).resolve(strict=True)).encode("utf-8")
-            self.handle = self.lib.xpr_model_resources(source, len(source), 2, data, len(data))
+            self.handle = self.lib.xpr_model_resources(source, len(source), mode | 2, data, len(data))
+        elif mode:
+            self.handle = self.lib.xpr_model_resources(source, len(source), mode, None, 0)
         else:
             self.handle = self.lib.xpr_model(source, len(source))
         if not self.handle:
@@ -136,6 +139,8 @@ class Native:
         return handle
 
     def call(self, handle, op, args, code):
+        if any("\0" in v for v in args):
+            raise ValueError("A Rust option contains a NUL delimiter")
         payload = b"\x00".join(v.encode("utf-8") for v in args)
         status = self.lib.xpr_call(handle, op, payload, len(payload))
         metadata = self.metadata(handle)

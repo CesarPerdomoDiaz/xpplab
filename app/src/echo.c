@@ -25,10 +25,7 @@
 #include "app.h"
 #include "export.h"
 
-#ifdef _WIN32
-#include <direct.h>
-#define getcwd _getcwd
-#else
+#ifndef _WIN32
 #include <unistd.h>
 #endif
 
@@ -107,7 +104,9 @@ const char *echo_str(const char *s, char *buf, size_t len) {
 
 void echo_abs_path(const char *path, char *out, size_t len) {
 #ifdef _WIN32
-  if (!_fullpath(out, path, len)) snprintf(out, len, "%s", path);
+  /* _fullpath encodes the current directory with the Windows ANSI code
+     page. Relative exports must remain UTF-8 in the saved Python file. */
+  if (!app_destination_utf8(path, out, len)) snprintf(out, len, "%s", path);
 #else
   char cwd[1024];
   if (path[0] == '/' || !getcwd(cwd, sizeof cwd))
@@ -126,7 +125,10 @@ static void append(Echo *e, const char *line) {
     char *t;
     while (e->len + n + 2 > cap) cap *= 2;
     t = realloc(e->text, cap);
-    if (!t) return;
+    if (!t) {
+      e->incomplete = true;
+      return;
+    }
     e->text = t;
     e->cap = cap;
   }
@@ -158,9 +160,8 @@ static bool is_model_name(const App *a, const char *name) {
   return false;
 }
 
-bool echo_knows(App *a, const char *name) {
+bool echo_tracks_option(const char *name) {
   int k;
-  if (is_model_name(a, name)) return true;
   for (k = 0; k < ECHO_NOPTS; k++)
     if (SDL_strcasecmp(option_names[k], name) == 0) return true;
   return false;
@@ -172,11 +173,10 @@ static double value_of(App *a, const char *name) {
   return v;
 }
 
-/* xppe_get() looks among the variables and parameters first, so an option
-   that a model also uses as a name cannot be read (see get_option() in
-   app_analysis.c): it is left alone. */
+/* Unavailable or hidden on a legacy engine. */
 static double option_value(App *a, int k) {
-  return is_model_name(a, option_names[k]) ? NAN : value_of(a, option_names[k]);
+  double v;
+  return app_read_option(a, option_names[k], &v) == XPPE_OK ? v : NAN;
 }
 
 static bool same(double x, double y) { return x == y || (isnan(x) && isnan(y)); }
@@ -236,7 +236,7 @@ static const char *option_text(App *a, int k, double v, char *buf, size_t len) {
     return buf;
   }
   if (strcmp(option_names[k], "POIVAR") == 0)
-    return echo_str(m >= 1 && m <= a->nvars ? a->vars[m - 1] : "T", buf, len);
+    return echo_str(m >= 1 && m < a->ncols ? a->cols[m] : "T", buf, len);
   return echo_num(v, buf, len);
 }
 
@@ -247,12 +247,14 @@ static void write_options(App *a) {
   char line[1200], num[200], low[32];
   size_t k = 0;
   int i, j, meth = -1;
+  bool qualified = false;
   for (i = 0; i < ECHO_NOPTS; i++)
     if (strcmp(option_names[i], "METH") == 0) meth = i;
   if (meth >= 0) {
     double v = option_value(a, meth);
     if (!same(e->opt[meth], v)) {
-      echo_line(a, "m.set(meth=\"%s\")", app_method_name((int)v));
+      echo_line(a, "m.%s(meth=\"%s\")", is_model_name(a, "METH") ? "set_options" : "set",
+                app_method_name((int)v));
       e->opt[meth] = v;
       for (i = 0; i < ECHO_NOPTS; i++)
         if (!strcmp(option_names[i], "DT") || !strcmp(option_names[i], "NOUT"))
@@ -262,6 +264,7 @@ static void write_options(App *a) {
   for (i = 0; i < ECHO_NOPTS; i++) {
     double v = option_value(a, i);
     if (i == meth || same(e->opt[i], v) || (isnan(v) && !isnan(e->opt[i]))) continue;
+    if (is_model_name(a, option_names[i])) qualified = true;
     for (j = 0; option_names[i][j] && j < 31; j++)
       low[j] = (char)tolower((unsigned char)option_names[i][j]);
     low[j] = '\0';
@@ -269,7 +272,7 @@ static void write_options(App *a) {
                           option_text(a, i, v, num, sizeof num));
     e->opt[i] = v;
   }
-  if (k) echo_line(a, "m.set(%s)", line);
+  if (k) echo_line(a, "m.%s(%s)", qualified ? "set_options" : "set", line);
 }
 
 void echo_values(App *a) {
@@ -317,6 +320,79 @@ void echo_frame(App *a, bool busy) {
   sync_script(a);
 }
 
+/* The channel reads incremental lines from Echo.text by byte offset.
+   Keep those lines intact. At script export substitute private snapshots
+   only for loads whose source path the editor has since saved. */
+typedef struct EchoInput {
+  struct EchoInput *next;
+  size_t start, after;
+  bool embed;
+  const char *source;
+  char path[];
+} EchoInput;
+
+static void remember_input(App *a, size_t start) {
+  Echo *e = &a->echo;
+  if (!a->editor_disk || a->editor_has_nul) return;
+  size_t n = strlen(a->model_path) + 1, bytes = strlen(a->editor_disk) + 1;
+  EchoInput *input = calloc(1, sizeof *input + n + bytes);
+  if (!input) {
+    e->incomplete = true;
+    return;
+  }
+  input->start = start;
+  input->after = e->len;
+  memcpy(input->path, a->model_path, n);
+  input->source = memcpy(input->path + n, a->editor_disk, bytes);
+  if (e->last_input) e->last_input->next = input;
+  else e->first_input = input;
+  e->last_input = input;
+}
+
+void echo_saved_model(App *a) {
+  for (EchoInput *input = a->echo.first_input; input; input = input->next) {
+#if defined(_WIN32) || defined(__APPLE__)
+    if (!SDL_strcasecmp(input->path, a->model_path)) input->embed = true;
+#else
+    if (!strcmp(input->path, a->model_path)) input->embed = true;
+#endif
+  }
+}
+
+void echo_free_inputs(App *a) {
+  EchoInput *input = a->echo.first_input;
+  while (input) {
+    EchoInput *next = input->next;
+    free(input);
+    input = next;
+  }
+  a->echo.first_input = a->echo.last_input = NULL;
+}
+
+static void write_session(FILE *f, const Echo *e) {
+  static const char digits[] = "0123456789abcdef";
+  size_t cursor = 0;
+  for (const EchoInput *input = e->first_input; input; input = input->next) {
+    if (!input->embed) continue;
+    fwrite(e->text + cursor, 1, input->start - cursor, f);
+    char path[4300];
+    fputs("# An edited source revision. Keep its original companion files.\n"
+          "m = xs.Model.from_snapshot(bytes.fromhex(\n", f);
+    const unsigned char *p = (const unsigned char *)input->source;
+    do {
+      fputs("    \"", f);
+      for (int i = 0; i < 48 && *p; ++i, ++p) {
+        fputc(digits[*p >> 4], f);
+        fputc(digits[*p & 15], f);
+      }
+      fputs("\"\n", f);
+    } while (*p);
+    fprintf(f, "), %s)\n", echo_str(input->path, path, sizeof path));
+    cursor = input->after;
+  }
+  if (cursor < e->len) fwrite(e->text + cursor, 1, e->len - cursor, f);
+}
+
 void echo_model_loaded(App *a) {
   Echo *e = &a->echo;
   char path[2100];
@@ -334,8 +410,11 @@ void echo_model_loaded(App *a) {
   e->loaded = e->par && e->ic;
   if (e->load_line)
     echo_line(a, "%s", e->load_line);
-  else
+  else {
+    size_t start = e->len;
     echo_line(a, "m = xs.load(%s)", echo_str(a->model_path, path, sizeof path));
+    remember_input(a, start);
+  }
   sync_script(a);
 }
 
@@ -391,24 +470,31 @@ void echo_figure(App *a, int figure, const char *path) {
       echo_line(a, "ax.plot(sol[%s], sol[%s])", x, y);
       if (notes) echo_line(a, "notes[\"phase\"].draw(ax)");
       echo_line(a, "ax.figure.savefig(%s)", q);
-    } else if (figure == FIG_AUTO) {
+    } else if (figure == FIG_AUTO || figure == FIG_AUTO2) {
+      bool two = figure == FIG_AUTO2;
+      char source[512];
       int v = a->au.yvar;
-      const char *yname = v >= 0 && v < a->nvars ? echo_str(a->vars[v], x, sizeof x) : "\"norm\"";
-      if (notes) {
-        echo_line(a, "ax = m.auto.diagram.plot(%s)", yname);
-        echo_line(a, "notes[\"auto\"].draw(ax)");
-        echo_line(a, "ax.figure.savefig(%s)", q);
-      } else {
-        echo_line(a, "m.auto.diagram.plot(%s).figure.savefig(%s)", yname, q);
+      const char *yname = two ? "" :
+          v >= 0 && v < a->nvars ? echo_str(a->vars[v], x, sizeof x) : "\"norm\"";
+      app_auto_view_source(a, two, source, sizeof source);
+      echo_line(a, "ax = %s.plot(%s)", source, yname);
+      char vertical[240];
+      double cx, cy;
+      if (!two && app_crossing_marker(a, &cx, &cy, vertical, sizeof vertical)) {
+        echo_line(a, "ax.scatter([crossing.value], [%s], marker='D', label='Linear crossing', "
+                     "color='#167b86')", vertical);
+        echo_line(a, "ax.legend()");
       }
-    } else if (figure == FIG_AUTO2) {
-      if (notes) {
-        echo_line(a, "ax = m.auto.diagram.plot()");
-        echo_line(a, "notes[\"auto2\"].draw(ax)");
-        echo_line(a, "ax.figure.savefig(%s)", q);
-      } else {
-        echo_line(a, "m.auto.diagram.plot().figure.savefig(%s)", q);
+      if (two && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
+        echo_line(a, "ax.scatter([estimate.parameters[%s]], [estimate.parameters[%s]], "
+                     "marker=\"D\", label=estimate.classification, "
+                     "color=\"#13796b\" if estimate.classification == \"BT candidate\" else \"#9b580f\")",
+                  echo_str(app_auto_axis(a, true, false), x, sizeof x),
+                  echo_str(app_auto_axis(a, true, true), y, sizeof y));
+        echo_line(a, "ax.legend()");
       }
+      if (notes) echo_line(a, "notes[\"%s\"].draw(ax)", two ? "auto2" : "auto");
+      echo_line(a, "ax.figure.savefig(%s)", q);
     }
   }
   echo_end(a);
@@ -424,6 +510,10 @@ bool echo_save(App *a, const char *path) {
     flush(a);
     sync_script(a);
   }
+  if (e->incomplete) {
+    app_log(a, "error: not enough memory to record the entire session.");
+    return false;
+  }
   f = app_fopen_utf8(path, "wb");
   if (!f) {
     app_log(a, "error: cannot write %s", path);
@@ -436,8 +526,12 @@ bool echo_save(App *a, const char *path) {
         f);
   if (e->plt) fputs("# The figures also need matplotlib: pip install matplotlib\n", f);
   fputs("\nimport xpplab as xs\n\n", f);
-  if (e->text) fwrite(e->text, 1, e->len, f);
-  fclose(f);
+  write_session(f, e);
+  bool ok = !ferror(f);
+  if (fclose(f) != 0 || !ok) {
+    app_log(a, "error: could not finish writing %s", path);
+    return false;
+  }
   app_log(a, "Saved the session as a Python script: %s", path);
   app_status(a, "Saved the session as %s", path);
   return true;

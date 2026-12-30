@@ -37,6 +37,13 @@ double *y,*tim,dt,*work;
 int nt,neq,*istart;
 {
  int i;
+ /* XPP Lab fix: a file or a batch option can bypass the even-dimension
+    test in the graphical menu. one_step_symp always reads and writes j+1. */
+ if(neq<2 || neq%2){
+   extern void err_msg(char *);
+   err_msg("Symplectic is only for even dimensions");
+   return -3;
+ }
  if(NFlags==0){ 
    for(i=0;i<nt;i++)
      {

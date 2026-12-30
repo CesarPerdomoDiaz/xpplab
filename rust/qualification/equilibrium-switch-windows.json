@@ -1,0 +1,4884 @@
+{
+  "schema": 1,
+  "cli_sha256": "58c5275a17eb68d5745afc491068be313892f69e92157e06976075065974dc87",
+  "amplitudes": [
+    0.02,
+    0.04,
+    0.08
+  ],
+  "points_per_arm": 18,
+  "ds": 0.025,
+  "tolerance": 1e-12,
+  "cases": [
+    {
+      "name": "super",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-x*x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "19bd72863e95cce2d4d093810ebd80abcdfb35e7b6f0ac205435932d47d5451d",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049155538117134e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.5206172966393297e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0175693621050641e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801515486022709e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 0.0,
+            "eigenvalue": 9.997447314447072e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4507952051399116e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.1999941179619e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009610001922008387,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.0166374844398411,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                -1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                0.0009610001922008387,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.3791138129003464e-08,
+          "state": 0.0,
+          "eigenvalue": 2.3748916638810513e-08
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            9.823176151358539e-15
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                9.823176145154684e-15,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009610001921998558,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 0.9804738143296435,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                9.823176145154684e-15,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                0.0009610001921998558,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.5395670849294163e-16,
+          "state": 0.0,
+          "eigenvalue": 4.120137564456172e-10
+        }
+      }
+    },
+    {
+      "name": "super",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-x*x)\ninit x=0.0\ndone\n",
+      "source_sha256": "8eba55428db1c394011309b6847aaa0d25bbda6d8aef0260059bd65a50454e13",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049120843647614e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520583989948591e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 0.0,
+            "eigenvalue": 9.942935363937977e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801182419115321e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 0.0,
+            "eigenvalue": 1.006311700635365e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4503511159300615e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.200014119323578e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.000961000192200858,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.0166374829459048,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                0.000961000192200858,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.379113803185895e-08,
+          "state": 0.0,
+          "eigenvalue": 2.3764452794505786e-08
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.018165498684089e-14
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.018165498043024e-14,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.0009610001921998561,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 0.9804738143296432,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                1.018165498043024e-14,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                0.0009610001921998561,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.5363144784119598e-16,
+          "state": 0.0,
+          "eigenvalue": 4.120137564456172e-10
+        }
+      }
+    },
+    {
+      "name": "sub",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a+x*x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "075c44536f76f2c8e185800e93bdd8537714bdc836c8246a0daa8dc738ed0453",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 36,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049120843647614e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1.0000000000000002,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520583989948591e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 36,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 0.0,
+            "eigenvalue": 9.942935363937977e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            1.0000000000000002,
+            1,
+            1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801182419115321e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 36,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 0.0,
+            "eigenvalue": 1.006311700635365e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1.0000000000000002,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4503511159300615e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.200014119323578e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                -0.0009610001921998077,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": 23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.016637482945905,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                -1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                45,
+                2,
+                -0.0009610001921998077,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": 23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 42,
+          "stable": 0,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.3791131592565407e-08,
+          "state": 0.0,
+          "eigenvalue": 2.3764448353613687e-08
+        }
+      }
+    },
+    {
+      "name": "sub",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a+x*x)\ninit x=0.0\ndone\n",
+      "source_sha256": "9833f4e9b9b277759b4859a3440f7a9445a9b5b1e91be25b113d4bb62893f1b9",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 36,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049155538117134e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            1.0000000000000002,
+            1,
+            1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.5206172966393297e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 36,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0175693621050641e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1.0000000000000002,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801515486022709e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 7665,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 36,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 0.0,
+            "eigenvalue": 9.997447314447072e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            1.0000000000000002,
+            1,
+            1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4507952051399116e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.1999941179619e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                -0.0009610001921997885,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": 23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.0166374844398411,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                45,
+                2,
+                -0.0009610001921997885,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": 23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 42,
+          "stable": 0,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.3791138129003464e-08,
+          "state": 0.0,
+          "eigenvalue": 2.3748916611054938e-08
+        }
+      }
+    },
+    {
+      "name": "reverse",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(-a-x*x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "b07f53a44e4ad1f092345b584528908635f2b1442974d38864b99079dec6b366",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 8760,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049120843647614e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": -1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520583989948591e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 8760,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 0.0,
+            "eigenvalue": 9.942935363937977e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": -1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801182419115321e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 8760,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 0.0,
+            "eigenvalue": 1.006311700635365e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": -1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4503511159300615e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.200014119323578e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                -0.0009610001921998077,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.016637482945905,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                -1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                -0.0009610001921998077,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.3791131592565407e-08,
+          "state": 0.0,
+          "eigenvalue": 2.376444827034696e-08
+        }
+      }
+    },
+    {
+      "name": "reverse",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(-a-x*x)\ninit x=0.0\ndone\n",
+      "source_sha256": "30e1bb7581889241ecd6def8a76ccd738046edd9d34dec972afe5030510e3101",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 8760,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049155538117134e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": -1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.5206172966393297e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 8760,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 0.0,
+            "eigenvalue": 1.0175693621050641e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": -1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801515486022709e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 8760,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 0.0,
+            "eigenvalue": 9.997447314447072e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": -1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4507952051399116e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.1999941179619e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                -0.0009610001921997885,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.0166374844398411,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                -0.0009610001921997885,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.3791138129003464e-08,
+          "state": 0.0,
+          "eigenvalue": 2.3748916638810513e-08
+        }
+      }
+    },
+    {
+      "name": "trans",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "8fb856f23e02373b7f9b8f7eba3450207ba11670b1775455a959a1e8dd3879b2",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520028878436278e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.760014439218139e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3811174426336947e-13
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.200004118642739e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 59,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.03100000309978989,
+                0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 39,
+            "last_point": -19,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 40,
+            "preceding_gap": 0.8589407537328005,
+            "missing_spectra": [
+              [
+                40,
+                1,
+                -1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                41,
+                -2,
+                -0.03100000309978989,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 58,
+            "last_point": 19,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 38,
+        "counts": {
+          "negative": 18,
+          "positive": 18,
+          "unknown": 2,
+          "unstable": 17,
+          "stable": 17,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.1011317685726283e-13,
+          "state": 0.0,
+          "eigenvalue": 1.4679135684758648e-10
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.8270887131057443e-16
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 59,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.8270886489992468e-16,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.03100000309945264,
+                0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 39,
+            "last_point": -19,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 40,
+            "preceding_gap": 0.8589407063276282,
+            "missing_spectra": [
+              [
+                40,
+                1,
+                -1.8270886489992468e-16,
+                0.0
+              ],
+              [
+                41,
+                -2,
+                -0.03100000309945264,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 58,
+            "last_point": 19,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 38,
+        "counts": {
+          "negative": 18,
+          "positive": 18,
+          "unknown": 2,
+          "unstable": 17,
+          "stable": 17,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 5.473642372688658e-13,
+          "state": 0.0,
+          "eigenvalue": 1.5375978268394874e-10
+        }
+      }
+    },
+    {
+      "name": "trans",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-x)\ninit x=0.0\ndone\n",
+      "source_sha256": "3161846b44b40f6e2995f2e3042c30068938952a69c4c9403978d0926d91c2f5",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520028878436278e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.760014439218139e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3811174426336947e-13
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.200004118642739e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 59,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                -0.03100000309978989,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 39,
+            "last_point": 19,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 40,
+            "preceding_gap": 0.8589407537328005,
+            "missing_spectra": [
+              [
+                40,
+                1,
+                1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                41,
+                2,
+                0.03100000309978989,
+                0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 58,
+            "last_point": -19,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 38,
+        "counts": {
+          "negative": 18,
+          "positive": 18,
+          "unknown": 2,
+          "unstable": 17,
+          "stable": 17,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.1011317685726283e-13,
+          "state": 0.0,
+          "eigenvalue": 1.4679146786988895e-10
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.8270887131057443e-16
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 59,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.8270886489992468e-16,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                -0.03100000310053684,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 39,
+            "last_point": 19,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 40,
+            "preceding_gap": 0.8589407063276282,
+            "missing_spectra": [
+              [
+                40,
+                1,
+                1.8270886489992468e-16,
+                0.0
+              ],
+              [
+                41,
+                2,
+                0.03100000309945264,
+                0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 58,
+            "last_point": -19,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 38,
+        "counts": {
+          "negative": 18,
+          "positive": 18,
+          "unknown": 2,
+          "unstable": 17,
+          "stable": 17,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 5.473642372688658e-13,
+          "state": 0.0,
+          "eigenvalue": 1.5375978268394874e-10
+        }
+      }
+    },
+    {
+      "name": "mirror",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a+x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "c4f8127fd36f42d9d26228236aefe63aea104f486e8d475a5525b1f73a3c42fb",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520028878436278e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.760014439218139e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3811174426336947e-13
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.200004118642739e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 59,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                -0.03100000309978989,
+                0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 39,
+            "last_point": 19,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 40,
+            "preceding_gap": 0.8589407520356976,
+            "missing_spectra": [
+              [
+                40,
+                1,
+                -1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                41,
+                2,
+                0.03100000309978989,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 58,
+            "last_point": -19,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 38,
+        "counts": {
+          "negative": 18,
+          "positive": 18,
+          "unknown": 2,
+          "unstable": 17,
+          "stable": 17,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.1011317685726283e-13,
+          "state": 0.0,
+          "eigenvalue": 1.4679135684758648e-10
+        }
+      }
+    },
+    {
+      "name": "mirror",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a+x)\ninit x=0.0\ndone\n",
+      "source_sha256": "36676d54e494a8de21ce83c4784c90825d847ed6bff38248e83d277cd2b04b8f",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520028878436278e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.760014439218139e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 0.0,
+            "eigenvalue": 2.761679773755077e-15
+          },
+          "family": "transcritical_like",
+          "alpha": 1,
+          "coefficients": [
+            1,
+            1,
+            1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3811174426336947e-13
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.200004118642739e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 59,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.03100000309978989,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 39,
+            "last_point": -19,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 40,
+            "preceding_gap": 0.8589407520356976,
+            "missing_spectra": [
+              [
+                40,
+                1,
+                1.2000041177753773e-09,
+                0.0
+              ],
+              [
+                41,
+                -2,
+                -0.03100000309978989,
+                0.031000003100000003
+              ]
+            ],
+            "count": 19,
+            "last_index": 58,
+            "last_point": 19,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 38,
+        "counts": {
+          "negative": 18,
+          "positive": 18,
+          "unknown": 2,
+          "unstable": 17,
+          "stable": 17,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.1011317685726283e-13,
+          "state": 0.0,
+          "eigenvalue": 1.4679146786988895e-10
+        }
+      }
+    },
+    {
+      "name": "slanted",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=(x-2*a)*(a-(x-2*a)^2)\ninit x=-0.8\ndone\n",
+      "source_sha256": "95afc014b0425459d5d3846243ef85415662ef51899bcc4be99600656755a4f3",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          3.76943698705032e-09
+        ]
+      ],
+      "candidate": 3.76943698705032e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 18225,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.0841032772641626e-12,
+            "state": 0.0,
+            "eigenvalue": 1.4305334694597605e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 8.727818467946236e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 18045,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.486406468024896e-12,
+            "state": 0.0,
+            "eigenvalue": 1.4642634327266535e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.1820212303680364e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17775,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.514040612997206e-12,
+            "state": 0.0,
+            "eigenvalue": 1.543443151064139e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.45963274589667e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -8.160127301128084e-08
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 111,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 46,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                46,
+                1,
+                -8.16012729766887e-08,
+                -1.6320254603816072e-07
+              ],
+              [
+                47,
+                2,
+                0.004805040661483576,
+                -0.05970811231216973
+              ]
+            ],
+            "count": 22,
+            "last_index": 67,
+            "last_point": -22,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 68,
+            "preceding_gap": 0.7482460764910097,
+            "missing_spectra": [
+              [
+                68,
+                1,
+                -8.16012729766887e-08,
+                -1.6320254603816072e-07
+              ],
+              [
+                69,
+                -2,
+                0.004805137554247801,
+                0.0789281161551828
+              ]
+            ],
+            "count": 43,
+            "last_index": 110,
+            "last_point": -43,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 65,
+        "counts": {
+          "negative": 21,
+          "positive": 42,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 61,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 3.1419314744374205e-07,
+          "state": 0.0,
+          "eigenvalue": 3.14076845864264e-07
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "MX",
+            -7.839617461642926e-08
+          ]
+        ],
+        "termination": "corrector_failure",
+        "points": 19,
+        "segments": [],
+        "daughter_records_including_anchor": 0,
+        "counts": {
+          "negative": 0,
+          "positive": 0,
+          "unknown": 0,
+          "unstable": 0,
+          "stable": 0,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": null,
+          "state": null,
+          "eigenvalue": null
+        }
+      },
+      "auto_tight_reduced_steps": [
+        {
+          "step_divisor": 2,
+          "api": 31,
+          "labels": [
+            [
+              1,
+              "MX",
+              -7.903760191080388e-08
+            ]
+          ],
+          "termination": "corrector_failure",
+          "points": 37,
+          "segments": [],
+          "daughter_records_including_anchor": 0,
+          "counts": {
+            "negative": 0,
+            "positive": 0,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": null,
+            "state": null,
+            "eigenvalue": null
+          }
+        },
+        {
+          "step_divisor": 4,
+          "api": 31,
+          "labels": [
+            [
+              1,
+              "",
+              -0.12474000444377961
+            ],
+            [
+              1,
+              "MX",
+              -7.942420280730141e-08
+            ]
+          ],
+          "termination": "corrector_failure",
+          "points": 73,
+          "segments": [],
+          "daughter_records_including_anchor": 0,
+          "counts": {
+            "negative": 0,
+            "positive": 0,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 0,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": null,
+            "state": null,
+            "eigenvalue": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "slanted",
+      "direction": -1,
+      "source": "par a=0.4\nx'=(x-2*a)*(a-(x-2*a)^2)\ninit x=0.8\ndone\n",
+      "source_sha256": "020c839baa94eebfa2f44d81a69b4445d12331b90fffd939637568e63de926ca",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -7.1233351879747225e-09
+        ]
+      ],
+      "candidate": -7.1233351879747225e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 18225,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.0841032772641626e-12,
+            "state": 0.0,
+            "eigenvalue": 1.430688900683208e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 8.855050026568279e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 18045,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.486409937471848e-12,
+            "state": 0.0,
+            "eigenvalue": 1.4645978874128218e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -1.0000000000000004
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.2147617073642323e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17775,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.514044082444158e-12,
+            "state": 0.0,
+            "eigenvalue": 1.5418000209876936e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000004,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.53423973315148e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -8.002964582871919e-08
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 111,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 46,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                46,
+                1,
+                -8.002964635179967e-08,
+                -1.60059291396383e-07
+              ],
+              [
+                47,
+                -2,
+                0.004805137550641325,
+                0.07892811615518461
+              ]
+            ],
+            "count": 43,
+            "last_index": 88,
+            "last_point": -43,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 89,
+            "preceding_gap": 2.0820779957816353,
+            "missing_spectra": [
+              [
+                89,
+                1,
+                -8.002964635179967e-08,
+                -1.60059291396383e-07
+              ],
+              [
+                90,
+                -2,
+                0.004805040661328537,
+                -0.05970811231216872
+              ]
+            ],
+            "count": 22,
+            "last_index": 110,
+            "last_point": -22,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 65,
+        "counts": {
+          "negative": 21,
+          "positive": 42,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 61,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 3.141931473882309e-07,
+          "state": 0.0,
+          "eigenvalue": 3.1414798762341434e-07
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -8.002964582698446e-08
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 111,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 46,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                46,
+                1,
+                -8.002964713468574e-08,
+                -1.6005929100133046e-07
+              ],
+              [
+                47,
+                -2,
+                0.004805000960439797,
+                0.07892811615630849
+              ]
+            ],
+            "count": 44,
+            "last_index": 89,
+            "last_point": -44,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 90,
+            "preceding_gap": 2.112692564975799,
+            "missing_spectra": [
+              [
+                90,
+                1,
+                -8.002964713468574e-08,
+                -1.6005929100133046e-07
+              ],
+              [
+                91,
+                -2,
+                0.004805000961066823,
+                -0.059708112312301755
+              ]
+            ],
+            "count": 21,
+            "last_index": 110,
+            "last_point": -21,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 65,
+        "counts": {
+          "negative": 20,
+          "positive": 43,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 61,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 7.161710460779069e-13,
+          "state": 0.0,
+          "eigenvalue": 4.799756148088363e-10
+        }
+      },
+      "auto_tight_reduced_steps": [
+        {
+          "step_divisor": 2,
+          "api": 31,
+          "labels": [
+            [
+              1,
+              "BP",
+              -7.99271682215899e-08
+            ],
+            [
+              1,
+              "",
+              -0.14534451299909648
+            ],
+            [
+              2,
+              "",
+              0.30555467577957895
+            ]
+          ],
+          "termination": "parameter_max",
+          "points": 216,
+          "segments": [
+            {
+              "branch": 2,
+              "start_index": 91,
+              "preceding_gap": null,
+              "missing_spectra": [
+                [
+                  91,
+                  1,
+                  -7.992716800866647e-08,
+                  -1.598543365501264e-07
+                ],
+                [
+                  92,
+                  -2,
+                  0.0012012502395069517,
+                  0.037061557597651534
+                ]
+              ],
+              "count": 85,
+              "last_index": 175,
+              "last_point": -85,
+              "last_label": 6
+            },
+            {
+              "branch": 2,
+              "start_index": 176,
+              "preceding_gap": 2.0761523950175063,
+              "missing_spectra": [
+                [
+                  176,
+                  1,
+                  -7.992716800866647e-08,
+                  -1.598543365501264e-07
+                ],
+                [
+                  177,
+                  -2,
+                  0.0012012502405185437,
+                  -0.032256556636652535
+                ]
+              ],
+              "count": 40,
+              "last_index": 215,
+              "last_point": -40,
+              "last_label": 7
+            }
+          ],
+          "daughter_records_including_anchor": 125,
+          "counts": {
+            "negative": 39,
+            "positive": 84,
+            "unknown": 2,
+            "unstable": 0,
+            "stable": 121,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 8.460343970534412e-13,
+            "state": 0.0,
+            "eigenvalue": 4.738882619648166e-10
+          }
+        },
+        {
+          "step_divisor": 4,
+          "api": 31,
+          "labels": [
+            [
+              1,
+              "",
+              0.12474000444377961
+            ],
+            [
+              1,
+              "BP",
+              -7.980930363067282e-08
+            ],
+            [
+              1,
+              "",
+              -0.15093468338399837
+            ],
+            [
+              1,
+              "",
+              -0.4304432085223211
+            ],
+            [
+              2,
+              "",
+              0.12074122836902812
+            ],
+            [
+              2,
+              "",
+              0.31241753906210934
+            ],
+            [
+              2,
+              "",
+              0.5239941220006027
+            ],
+            [
+              2,
+              "",
+              0.39469409437439984
+            ]
+          ],
+          "termination": "parameter_max",
+          "points": 426,
+          "segments": [
+            {
+              "branch": 2,
+              "start_index": 181,
+              "preceding_gap": null,
+              "missing_spectra": [
+                [
+                  181,
+                  1,
+                  -7.980930371185473e-08,
+                  -1.596186072202698e-07
+                ],
+                [
+                  182,
+                  -2,
+                  0.00030031255887996206,
+                  0.017930153678701308
+                ]
+              ],
+              "count": 168,
+              "last_index": 348,
+              "last_point": -168,
+              "last_label": 10
+            },
+            {
+              "branch": 2,
+              "start_index": 349,
+              "preceding_gap": 2.0722102233331814,
+              "missing_spectra": [
+                [
+                  349,
+                  1,
+                  -7.980930371185473e-08,
+                  -1.596186072202698e-07
+                ],
+                [
+                  350,
+                  -2,
+                  0.00030031256077674997,
+                  -0.01672890343845084
+                ]
+              ],
+              "count": 77,
+              "last_index": 425,
+              "last_point": -77,
+              "last_label": 12
+            }
+          ],
+          "daughter_records_including_anchor": 245,
+          "counts": {
+            "negative": 76,
+            "positive": 167,
+            "unknown": 2,
+            "unstable": 0,
+            "stable": 241,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.2645210941721052e-12,
+            "state": 0.0,
+            "eigenvalue": 5.78664893780001e-10
+          }
+        }
+      ]
+    },
+    {
+      "name": "diagonal",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-x)\ninit x=-0.4\ndone\n",
+      "source_sha256": "5b7785de5e9af345f7a340baee6df4a5fe5755fd688baac02f01233d79b705ab",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -1.5612252886876694e-08
+        ]
+      ],
+      "candidate": -1.5612252886876694e-08,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.3149203947904198e-15,
+            "state": 0.0,
+            "eigenvalue": 1.3149203947904198e-15
+          },
+          "family": "transcritical_like",
+          "alpha": -1.0000000000000018,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.566835632933362e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.3530843112619095e-15,
+            "state": 0.0,
+            "eigenvalue": 1.3600232051658168e-15
+          },
+          "family": "transcritical_like",
+          "alpha": -1.0000000000000018,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3433698597964394e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.429412144204889e-15,
+            "state": 0.0,
+            "eigenvalue": 1.429412144204889e-15
+          },
+          "family": "transcritical_like",
+          "alpha": -1.0000000000000018,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 6.550315845288424e-14
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -3.274944655740075e-09
+          ]
+        ],
+        "termination": "parameter_min",
+        "points": 58,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 30,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                30,
+                1,
+                -3.2749446532868056e-09,
+                -3.2749446532868056e-09
+              ],
+              [
+                31,
+                -2,
+                0.04384062481655665,
+                0.0
+              ]
+            ],
+            "count": 14,
+            "last_index": 43,
+            "last_point": 14,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 0.6089407311592724,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                -3.2749446532868056e-09,
+                -3.2749446532868056e-09
+              ],
+              [
+                45,
+                2,
+                -0.04384062481777644,
+                2.524354896707238e-29
+              ]
+            ],
+            "count": 14,
+            "last_index": 57,
+            "last_point": -14,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 28,
+        "counts": {
+          "negative": 13,
+          "positive": 13,
+          "unknown": 2,
+          "unstable": 12,
+          "stable": 12,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 6.994405055138486e-15,
+          "state": 0.0,
+          "eigenvalue": 7.022160630754115e-15
+        }
+      }
+    },
+    {
+      "name": "diagonal",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-x)\ninit x=0.4\ndone\n",
+      "source_sha256": "4235eb0e81c0f0dead1bf9fe604fc55fd01576da7a34b14dd7050f2a4e0a1a49",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          1.5612252886876694e-08
+        ]
+      ],
+      "candidate": 1.5612252886876694e-08,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.3149203947904198e-15,
+            "state": 0.0,
+            "eigenvalue": 1.3149203947904198e-15
+          },
+          "family": "transcritical_like",
+          "alpha": -1.0000000000000018,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 2.566835632933362e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.3530843112619095e-15,
+            "state": 0.0,
+            "eigenvalue": 1.3600232051658168e-15
+          },
+          "family": "transcritical_like",
+          "alpha": -1.0000000000000018,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3433698597964394e-13
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 3435,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 18,
+            "stable": 18,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 1.429412144204889e-15,
+            "state": 0.0,
+            "eigenvalue": 1.429412144204889e-15
+          },
+          "family": "transcritical_like",
+          "alpha": -1.0000000000000018,
+          "coefficients": [
+            -1,
+            -1,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 6.550315845288424e-14
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            3.274944655740075e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 58,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 30,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                30,
+                1,
+                3.2749446532868056e-09,
+                3.2749446532868056e-09
+              ],
+              [
+                31,
+                2,
+                -0.04384062481708712,
+                0.0
+              ]
+            ],
+            "count": 14,
+            "last_index": 43,
+            "last_point": -14,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 0.6089407311592724,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                3.2749446532868056e-09,
+                3.2749446532868056e-09
+              ],
+              [
+                45,
+                -2,
+                0.04384062481777644,
+                -2.524354896707238e-29
+              ]
+            ],
+            "count": 14,
+            "last_index": 57,
+            "last_point": 14,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 28,
+        "counts": {
+          "negative": 13,
+          "positive": 13,
+          "unknown": 2,
+          "unstable": 12,
+          "stable": 12,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 6.994405055138486e-15,
+          "state": 0.0,
+          "eigenvalue": 7.008282842946301e-15
+        }
+      }
+    },
+    {
+      "name": "shear",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-x*x)+y\ny'=-y\ninit x=-0.0\ndone\n",
+      "source_sha256": "7e55e4192020317ad937ddc6175dd4e588c7d59a8157e23b6b82270864620671",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049155538117134e-13,
+            "state": 1.9852334701272664e-23,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.5206172966393297e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 1.9852334701272664e-23,
+            "eigenvalue": 1.0176137710260491e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801515486022709e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 1.3234889800848443e-23,
+            "eigenvalue": 9.997447314447072e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4507952051399116e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.1999941179619e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009610001922008387,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.0166374844398411,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                -1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                0.0009610001922008387,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.3791138129003464e-08,
+          "state": 3.3881317890172006e-21,
+          "eigenvalue": 2.3748916638810513e-08
+        }
+      }
+    },
+    {
+      "name": "shear",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-x*x)+y\ny'=-y\ninit x=0.0\ndone\n",
+      "source_sha256": "4b087d446189ea7787239baaf03df525d4a60c5dd3b7a95b1d8ab77f20558c96",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.049120843647614e-13,
+            "state": 1.3234889800848443e-23,
+            "eigenvalue": 1.0663692151524629e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 5.520583989948591e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.059563878972995e-13,
+            "state": 1.3234889800848443e-23,
+            "eigenvalue": 9.942935363937977e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -1,
+            -1.0000000000000002
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 1.3801182419115321e-11
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 5.039232919834546e-13,
+            "state": 1.9852334701272664e-23,
+            "eigenvalue": 1.006311700635365e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000002,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 3.4503511159300615e-12
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.200014119323578e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 67,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.000961000192200858,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 43,
+            "last_point": -23,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 44,
+            "preceding_gap": 1.0166374829459048,
+            "missing_spectra": [
+              [
+                44,
+                1,
+                1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                45,
+                -2,
+                0.000961000192200858,
+                0.031000003100000003
+              ]
+            ],
+            "count": 23,
+            "last_index": 66,
+            "last_point": -23,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 46,
+        "counts": {
+          "negative": 22,
+          "positive": 22,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 42,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 2.379113803185895e-08,
+          "state": 3.388131789017199e-21,
+          "eigenvalue": 2.3764452794505786e-08
+        }
+      }
+    },
+    {
+      "name": "range",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-y)\ny'=-y+x*x\ninit x=-0.0\ndone\n",
+      "source_sha256": "6d5811ff33a9524924524a41bd5a748d77487095b74f2d77361f68a1b73663b1",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.7603787311480943e-15,
+            "state": 2.2898349882893854e-15,
+            "eigenvalue": 3.2525093729418586e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1.0000000000000002,
+            -0.9999999999999998,
+            -1
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 0.000801282562294281
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.7599450502791e-15,
+            "state": 2.310651670001107e-15,
+            "eigenvalue": 3.0235536296885357e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9999999999999998,
+            -1,
+            -1.0000000000000029
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 0.0032206453213818875
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.7599450502791e-15,
+            "state": 2.3037127760972e-15,
+            "eigenvalue": 4.51122472711063e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1.0000000000000029,
+            -0.9999999999999792
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 0.013138556606248075
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.2000041203774625e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 75,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009610001921999821,
+                0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 47,
+            "last_point": -27,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 48,
+            "preceding_gap": 1.1659204226588247,
+            "missing_spectra": [
+              [
+                48,
+                1,
+                -1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                49,
+                -2,
+                0.0009610001921999821,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 74,
+            "last_point": -27,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 54,
+        "counts": {
+          "negative": 26,
+          "positive": 26,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 50,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.3775654797432146e-08,
+          "state": 1.3775657253800588e-08,
+          "eigenvalue": 3.618219194636109e-10
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.8357623304856283e-16
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 75,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.8357622663791309e-16,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009610001921999823,
+                0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 47,
+            "last_point": -27,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 48,
+            "preceding_gap": 1.1659199708478745,
+            "missing_spectra": [
+              [
+                48,
+                1,
+                -1.8357622663791309e-16,
+                0.0
+              ],
+              [
+                49,
+                -2,
+                0.0009610001921999823,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 74,
+            "last_point": -27,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 54,
+        "counts": {
+          "negative": 26,
+          "positive": 26,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 50,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.1102230246251565e-16,
+          "state": 1.1102230246251565e-16,
+          "eigenvalue": 2.908857473096704e-10
+        }
+      }
+    },
+    {
+      "name": "range",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-y)\ny'=-y+x*x\ninit x=0.0\ndone\n",
+      "source_sha256": "9870c6ec03447e14cf14b997e98f79284026160cdb34a20e9a5ef7a4aace4e2c",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.7602703109308457e-15,
+            "state": 2.2898349882893854e-15,
+            "eigenvalue": 2.400191156937126e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -1,
+            -0.9999999999999998
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 0.0008012825692009784
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.7603787311480943e-15,
+            "state": 2.3037127760972e-15,
+            "eigenvalue": 3.0207086831879337e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -1,
+            -0.9999999999999998,
+            -1.000000000000003
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 0.003220645323112281
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 17512,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 2.761679773755077e-15,
+            "state": 2.3175905639050143e-15,
+            "eigenvalue": 4.5202563914159555e-11
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9999999999999998,
+            -1.000000000000003,
+            -0.9999999999999789
+          ],
+          "probe_ratio_error": 0.0,
+          "mode_ratio_error": 0.013138556606685281
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.2000041203774625e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 75,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.0009610001921999823,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 47,
+            "last_point": -27,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 48,
+            "preceding_gap": 1.165920421400069,
+            "missing_spectra": [
+              [
+                48,
+                1,
+                1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                49,
+                -2,
+                0.0009610001921999823,
+                0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 74,
+            "last_point": -27,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 54,
+        "counts": {
+          "negative": 26,
+          "positive": 26,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 50,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.3775654797432146e-08,
+          "state": 1.3775657253800588e-08,
+          "eigenvalue": 3.618219194636109e-10
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.8357623304856283e-16
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 75,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.8357622663791309e-16,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.000961000192199982,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 47,
+            "last_point": -27,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 48,
+            "preceding_gap": 1.1659199708478742,
+            "missing_spectra": [
+              [
+                48,
+                1,
+                1.8357622663791309e-16,
+                0.0
+              ],
+              [
+                49,
+                -2,
+                0.000961000192199982,
+                0.031000003100000003
+              ]
+            ],
+            "count": 27,
+            "last_index": 74,
+            "last_point": -27,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 54,
+        "counts": {
+          "negative": 26,
+          "positive": 26,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 50,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.1102230246251565e-16,
+          "state": 1.1102230246251565e-16,
+          "eigenvalue": 2.908857473096704e-10
+        }
+      }
+    },
+    {
+      "name": "sine",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-sin(x)^2)\ninit x=-0.0\ndone\n",
+      "source_sha256": "ab5819912b47fac04527ac2531cff758c9a298bbe190cb0c383b38f0b87c40a9",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 9048,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 4.471215064860701e-13,
+            "state": 0.0,
+            "eigenvalue": 9.349621771237437e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9999861111759258,
+            -0.9999444454814721,
+            -0.9997777943697611
+          ],
+          "probe_ratio_error": 0.00011943906412004157,
+          "mode_ratio_error": 0.00013333688212369132
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 9048,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 4.4482820205082874e-13,
+            "state": 0.0,
+            "eigenvalue": 9.30576969648822e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9999444454814721,
+            -0.9997777943697611,
+            -0.9991113765535864
+          ],
+          "probe_ratio_error": 0.00047769158968147263,
+          "mode_ratio_error": 0.0005333902291673187
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 9048,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 4.45782299962616e-13,
+            "state": 0.0,
+            "eigenvalue": 9.269616324525387e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9997777943697611,
+            -0.9991113765535864,
+            -0.9964486896524067
+          ],
+          "probe_ratio_error": 0.0019097324443489994,
+          "mode_ratio_error": 0.0021342441102817356
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.1999941179619e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 69,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009606923911862934,
+                0.031000003100000003
+              ]
+            ],
+            "count": 24,
+            "last_index": 44,
+            "last_point": -24,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 45,
+            "preceding_gap": 1.081577635259515,
+            "missing_spectra": [
+              [
+                45,
+                1,
+                -1.1999941170945383e-09,
+                0.0
+              ],
+              [
+                46,
+                -2,
+                0.0009606923911862934,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 24,
+            "last_index": 68,
+            "last_point": -24,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 48,
+        "counts": {
+          "negative": 23,
+          "positive": 23,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 44,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.9667474537854446e-08,
+          "state": 0.0,
+          "eigenvalue": 1.9631817171905652e-08
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            9.823176151358539e-15
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 71,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                9.823176145154684e-15,
+                0.0
+              ],
+              [
+                22,
+                2,
+                0.0009606923911863606,
+                0.031000003100000003
+              ]
+            ],
+            "count": 25,
+            "last_index": 45,
+            "last_point": -25,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 46,
+            "preceding_gap": 1.0930680267746182,
+            "missing_spectra": [
+              [
+                46,
+                1,
+                9.823176145154684e-15,
+                0.0
+              ],
+              [
+                47,
+                -2,
+                0.0009606923911863606,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 25,
+            "last_index": 70,
+            "last_point": -25,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 50,
+        "counts": {
+          "negative": 24,
+          "positive": 24,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 46,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 8.959846753420209e-16,
+          "state": 0.0,
+          "eigenvalue": 2.6378432771423377e-10
+        }
+      }
+    },
+    {
+      "name": "sine",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-sin(x)^2)\ninit x=0.0\ndone\n",
+      "source_sha256": "7b4a709afd09f95d2387406437f054d27c7d82631be4f7351c90db6474e845cc",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 9048,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 4.471215064860701e-13,
+            "state": 0.0,
+            "eigenvalue": 9.349621771237437e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9999861111759257,
+            -0.9999444454814722,
+            -0.999777794369761
+          ],
+          "probe_ratio_error": 0.00011943905031841506,
+          "mode_ratio_error": 0.0001333368959250958
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 9048,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 4.4482820205082874e-13,
+            "state": 0.0,
+            "eigenvalue": 9.30576969648822e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.9999444454814722,
+            -0.999777794369761,
+            -0.9991113765535865
+          ],
+          "probe_ratio_error": 0.00047769158623089947,
+          "mode_ratio_error": 0.0005333902326177808
+        },
+        {
+          "termination": "completed",
+          "stage": "completed",
+          "message": null,
+          "work_units": 9048,
+          "counts": {
+            "negative": 18,
+            "positive": 18,
+            "unknown": 0,
+            "unstable": 0,
+            "stable": 36,
+            "stability_errors": 0
+          },
+          "maximum_error": {
+            "parameter": 4.45782299962616e-13,
+            "state": 0.0,
+            "eigenvalue": 9.269616324525387e-12
+          },
+          "family": "pitchfork_like",
+          "alpha": 1,
+          "coefficients": [
+            -0.999777794369761,
+            -0.9991113765535865,
+            -0.9964486896524065
+          ],
+          "probe_ratio_error": 0.001909732443486245,
+          "mode_ratio_error": 0.002134244111144268
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.200014119323578e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 69,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.0009606923911852626,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 24,
+            "last_index": 44,
+            "last_point": -24,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 45,
+            "preceding_gap": 1.0815776339103145,
+            "missing_spectra": [
+              [
+                45,
+                1,
+                1.2000141184562163e-09,
+                0.0
+              ],
+              [
+                46,
+                -2,
+                0.0009606923911852626,
+                0.031000003100000003
+              ]
+            ],
+            "count": 24,
+            "last_index": 68,
+            "last_point": -24,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 48,
+        "counts": {
+          "negative": 23,
+          "positive": 23,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 44,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.9667474426832143e-08,
+          "state": 0.0,
+          "eigenvalue": 1.937531179940777e-08
+        }
+      },
+      "auto_tight": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.018165498684089e-14
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 71,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.018165498043024e-14,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                0.0009606923911842611,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 25,
+            "last_index": 45,
+            "last_point": -25,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 46,
+            "preceding_gap": 1.093068026774618,
+            "missing_spectra": [
+              [
+                46,
+                1,
+                1.018165498043024e-14,
+                0.0
+              ],
+              [
+                47,
+                -2,
+                0.0009606923911842611,
+                0.031000003100000003
+              ]
+            ],
+            "count": 25,
+            "last_index": 70,
+            "last_point": -25,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 50,
+        "counts": {
+          "negative": 24,
+          "positive": 24,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 46,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 1.2035728316761585e-15,
+          "state": 0.0,
+          "eigenvalue": 2.6378432771423377e-10
+        }
+      }
+    },
+    {
+      "name": "quintic",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-x*x*x*x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "06c029dc13473761e0b878b2330765292841416e895eba65e080bc4d5143a1f9",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          2.8610229818287534e-09
+        ]
+      ],
+      "candidate": 2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "reduction",
+          "message": "cubic coefficient is weak, degenerate or inconsistent across nested amplitudes",
+          "work_units": 1771
+        },
+        {
+          "termination": "unresolved",
+          "stage": "reduction",
+          "message": "cubic coefficient is weak, degenerate or inconsistent across nested amplitudes",
+          "work_units": 1771
+        },
+        {
+          "termination": "unresolved",
+          "stage": "reduction",
+          "message": "cubic coefficient is weak, degenerate or inconsistent across nested amplitudes",
+          "work_units": 1771
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            -1.2000041203774625e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 73,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                -1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                22,
+                2,
+                -1.2000041203774625e-09,
+                0.031000003100000003
+              ]
+            ],
+            "count": 26,
+            "last_index": 46,
+            "last_point": -26,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 47,
+            "preceding_gap": 1.089399418120945,
+            "missing_spectra": [
+              [
+                47,
+                1,
+                -1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                48,
+                -2,
+                -1.2000041203774625e-09,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 26,
+            "last_index": 72,
+            "last_point": -26,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 52,
+        "counts": {
+          "negative": 25,
+          "positive": 25,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 48,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 9.247213735288332e-07,
+          "state": 0.0,
+          "eigenvalue": 6.50573029892243e-08
+        }
+      }
+    },
+    {
+      "name": "quintic",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-x*x*x*x)\ninit x=0.0\ndone\n",
+      "source_sha256": "b7cdff04a33453b04c8782cf81053981a177924ef19bc0f319a7a3d87680c24b",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          -2.8610229818287534e-09
+        ]
+      ],
+      "candidate": -2.8610229818287534e-09,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "reduction",
+          "message": "cubic coefficient is weak, degenerate or inconsistent across nested amplitudes",
+          "work_units": 1771
+        },
+        {
+          "termination": "unresolved",
+          "stage": "reduction",
+          "message": "cubic coefficient is weak, degenerate or inconsistent across nested amplitudes",
+          "work_units": 1771
+        },
+        {
+          "termination": "unresolved",
+          "stage": "reduction",
+          "message": "cubic coefficient is weak, degenerate or inconsistent across nested amplitudes",
+          "work_units": 1771
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [
+          [
+            1,
+            "BP",
+            1.2000041203774625e-09
+          ]
+        ],
+        "termination": "parameter_max",
+        "points": 73,
+        "segments": [
+          {
+            "branch": 2,
+            "start_index": 21,
+            "preceding_gap": null,
+            "missing_spectra": [
+              [
+                21,
+                1,
+                1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                22,
+                -2,
+                1.2000041203774625e-09,
+                -0.031000003100000003
+              ]
+            ],
+            "count": 26,
+            "last_index": 46,
+            "last_point": -26,
+            "last_label": 4
+          },
+          {
+            "branch": 2,
+            "start_index": 47,
+            "preceding_gap": 1.0893994167383103,
+            "missing_spectra": [
+              [
+                47,
+                1,
+                1.2000041203774625e-09,
+                0.0
+              ],
+              [
+                48,
+                -2,
+                1.2000041203774625e-09,
+                0.031000003100000003
+              ]
+            ],
+            "count": 26,
+            "last_index": 72,
+            "last_point": -26,
+            "last_label": 5
+          }
+        ],
+        "daughter_records_including_anchor": 52,
+        "counts": {
+          "negative": 25,
+          "positive": 25,
+          "unknown": 2,
+          "unstable": 0,
+          "stable": 48,
+          "stability_errors": 0
+        },
+        "maximum_error": {
+          "parameter": 9.223213652880783e-07,
+          "state": 0.0,
+          "eigenvalue": 6.505475524942739e-08
+        }
+      }
+    },
+    {
+      "name": "touch",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a*a-x*x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "0be452f8985018fa5c931ac971970d6978777fb6c3cb551e478b575026e22d73",
+      "original_special": [],
+      "candidate": 0.0,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "no strict sign change of an isolated real eigenvalue in the candidate bracket",
+          "work_units": 135
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "no strict sign change of an isolated real eigenvalue in the candidate bracket",
+          "work_units": 135
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "no strict sign change of an isolated real eigenvalue in the candidate bracket",
+          "work_units": 135
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [],
+        "termination": "parameter_max",
+        "points": 21,
+        "segments": [],
+        "daughter_records_including_anchor": 0
+      }
+    },
+    {
+      "name": "touch",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a*a-x*x)\ninit x=0.0\ndone\n",
+      "source_sha256": "302e45b83d6b9fafc14d415699d879002a20c2244c15717d1f4ccca312f7505a",
+      "original_special": [],
+      "candidate": 0.0,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "no strict sign change of an isolated real eigenvalue in the candidate bracket",
+          "work_units": 135
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "no strict sign change of an isolated real eigenvalue in the candidate bracket",
+          "work_units": 135
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "no strict sign change of an isolated real eigenvalue in the candidate bracket",
+          "work_units": 135
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [],
+        "termination": "parameter_min",
+        "points": 21,
+        "segments": [],
+        "daughter_records_including_anchor": 0
+      }
+    },
+    {
+      "name": "weak",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a*a*a-x*x)\ninit x=-0.0\ndone\n",
+      "source_sha256": "f332abd923949496829595abdb1b63efcde9a6b9081da29a3ec088c56f2c828a",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          0.00020931529998782555
+        ]
+      ],
+      "candidate": 0.00020931529998782555,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "kernel",
+          "message": "the parent eigenvalue crossing is weak or inconsistent across three radii",
+          "work_units": 1232
+        },
+        {
+          "termination": "unresolved",
+          "stage": "kernel",
+          "message": "the parent eigenvalue crossing is weak or inconsistent across three radii",
+          "work_units": 1232
+        },
+        {
+          "termination": "unresolved",
+          "stage": "kernel",
+          "message": "the parent eigenvalue crossing is weak or inconsistent across three radii",
+          "work_units": 1232
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [],
+        "termination": "parameter_max",
+        "points": 21,
+        "segments": [],
+        "daughter_records_including_anchor": 0
+      }
+    },
+    {
+      "name": "weak",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a*a*a-x*x)\ninit x=0.0\ndone\n",
+      "source_sha256": "c81d58215ed84dad87398674ed3b49e273898c634603811124aa53786c41cbac",
+      "original_special": [
+        [
+          "real_zero_candidate",
+          0.00020930957794186193
+        ]
+      ],
+      "candidate": 0.00020930957794186193,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "kernel",
+          "message": "the parent eigenvalue crossing is weak or inconsistent across three radii",
+          "work_units": 1232
+        },
+        {
+          "termination": "unresolved",
+          "stage": "kernel",
+          "message": "the parent eigenvalue crossing is weak or inconsistent across three radii",
+          "work_units": 1232
+        },
+        {
+          "termination": "unresolved",
+          "stage": "kernel",
+          "message": "the parent eigenvalue crossing is weak or inconsistent across three radii",
+          "work_units": 1232
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [],
+        "termination": "parameter_min",
+        "points": 21,
+        "segments": [],
+        "daughter_records_including_anchor": 0
+      }
+    },
+    {
+      "name": "double",
+      "direction": 1,
+      "source": "par a=-0.4\nx'=x*(a-x*x)\ny'=y*(a-y*y)\ninit x=-0.0\ndone\n",
+      "source_sha256": "728ff565998d3cdd3a618f34b83bd029ff45b861b1dfdd25e35f24b6e5233ae0",
+      "original_special": [],
+      "candidate": 0.0,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "an isolated simple real eigenvalue with a hyperbolic complement is required",
+          "work_units": 56
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "an isolated simple real eigenvalue with a hyperbolic complement is required",
+          "work_units": 56
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "an isolated simple real eigenvalue with a hyperbolic complement is required",
+          "work_units": 56
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [],
+        "termination": "parameter_max",
+        "points": 21,
+        "segments": [],
+        "daughter_records_including_anchor": 0
+      }
+    },
+    {
+      "name": "double",
+      "direction": -1,
+      "source": "par a=0.4\nx'=x*(a-x*x)\ny'=y*(a-y*y)\ninit x=0.0\ndone\n",
+      "source_sha256": "eefc1269693ed17dd705d4173fdd730720b0f1c3bcf7ec1de8fb6bfd9aeaba3b",
+      "original_special": [],
+      "candidate": 0.0,
+      "switches": [
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "an isolated simple real eigenvalue with a hyperbolic complement is required",
+          "work_units": 56
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "an isolated simple real eigenvalue with a hyperbolic complement is required",
+          "work_units": 56
+        },
+        {
+          "termination": "unresolved",
+          "stage": "parent",
+          "message": "an isolated simple real eigenvalue with a hyperbolic complement is required",
+          "work_units": 56
+        }
+      ],
+      "auto": {
+        "api": 31,
+        "labels": [],
+        "termination": "parameter_min",
+        "points": 21,
+        "segments": [],
+        "daughter_records_including_anchor": 0
+      }
+    }
+  ],
+  "auto": {
+    "settings": {
+      "ds": 0.031,
+      "dsmax": 0.05,
+      "parmin": -0.6,
+      "parmax": 0.6,
+      "nmax": 140
+    },
+    "tight": {
+      "epss": 1e-09,
+      "epsu": 1e-09,
+      "epsl": 1e-09,
+      "itmx": 20,
+      "itnw": 12
+    },
+    "engine_sha256": "e64cc8f9a0e4e46eb3c94f6977c456f20a73869df9254fce6b1545a80b8c31ad"
+  }
+}

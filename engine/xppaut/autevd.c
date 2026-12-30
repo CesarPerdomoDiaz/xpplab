@@ -150,8 +150,9 @@ void send_mult(ibr,ntot,n,ev)
   my_ev.pt=ntot;
   my_ev.br=ibr;
   for(i=0;i<n;i++){
-    my_ev.evr[i]=(ev+i)->r;
-    my_ev.evi[i]=(ev+i)->i;
+    /* XPP Lab fix: FLOWKM warned that this spectrum is unreliable. */
+    my_ev.evr[i]=ev ? (ev+i)->r : NAN;
+    my_ev.evi[i]=ev ? (ev+i)->i : NAN;
   }
 }
 

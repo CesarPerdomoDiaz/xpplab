@@ -23,6 +23,7 @@ with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 
 </nav>
 
+[Video course](learn/video-course.md){ .md-button }
 [Download](install.md){ .md-button .md-button--primary }
 [Get started in 5 minutes](manual/welcome.md){ .md-button }
 [Reference](reference/reference.md){ .md-button }
@@ -30,8 +31,9 @@ with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 [Windows](install.md#windows) · [macOS](install.md#macos) ·
 [Linux](install.md#linux) · [Python quick start](python/quickstart.md) · [Release notes](whats-new.md)
 
-[Documentation index](documentation-index.md) ·
-[Primeros pasos en español](learn/es/primera-simulacion.md){ lang=es hreflang=es }
+[Documentation index](documentation-index.md) · [Your first simulation](learn/first-simulation.md)
+
+<!-- xpplab-videos -->
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="images/demo-still.webp">

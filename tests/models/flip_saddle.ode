@@ -1,0 +1,5 @@
+# The y axis grows while changing sign. Forward x iterates cannot invert the map.
+x(t+1)=.5*x
+y(t+1)=-2*y
+@ total=3,dt=1,meth=discrete
+done

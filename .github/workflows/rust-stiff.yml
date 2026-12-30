@@ -48,11 +48,16 @@ jobs:
           python rust/qualification/stiff/qualify_source.py \
             --bdf rust/qualification/stiff/target/release/xpplab-bdf \
             --engine "$RUNNER_TEMP/c-reference/engine/libxppe.so" --output stiff-source.json
+          python rust/qualification/stiff/qualify_grid.py \
+            --bdf rust/qualification/stiff/target/release/xpplab-bdf --cli rust/target/release/xpplab-rs \
+            --engine "$RUNNER_TEMP/c-reference/engine/libxppe.so" --output stiff-grid.json
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
           name: stiff-source-qualification
-          path: stiff-source.json
+          path: |
+            stiff-source.json
+            stiff-grid.json
   corresponding-source:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -140,6 +140,7 @@ the same; the file says `total=20`, so only changed values are written):
 >>> m.set(total=30.0, dt=0.05, nout=1.0)
 >>> sol = m.run()
 >>> eq = m.equilibrium()
+>>> print(eq.kind, eq.evidence)
 >>> lin = m.linearize(inputs=["u"])
 >>> m.parameters["mu"] = -0.5
 >>> m.auto.set(parmin=-1.0, parmax=1.0)

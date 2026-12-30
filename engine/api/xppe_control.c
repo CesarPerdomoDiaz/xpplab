@@ -8,6 +8,7 @@
  * Model.linearize() and the desktop app both call these functions, so the
  * two give the same numbers, bit for bit.
  */
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -244,11 +245,16 @@ int xppe_delay_roots(int n, int m, const double *matrices, const double *lags,
 int xppe_eigenvalues(int n, const double *a, double *re, double *im) {
   double *h, *ev, *work;
   int i, j, ierr = 0;
-  if (n < 1 || !a || !re || !im) {
+  if (n < 1 || n > (INT_MAX / n) - 3 || !a || !re || !im) {
     xppe_set_error("give an n x n matrix and room for n eigenvalues", NULL);
     return XPPE_ERR_RANGE;
   }
-  h = malloc(sizeof(double) * (size_t)(n * n + 3 * n));
+  for (i = 0; i < n * n; ++i)
+    if (!isfinite(a[i])) {
+      xppe_set_error("eigenvalues require a finite matrix", NULL);
+      return XPPE_ERR_NUMERIC;
+    }
+  h = calloc((size_t)(n * n + 3 * n), sizeof(double));
   if (!h) {
     xppe_set_error("out of memory", NULL);
     return XPPE_ERR_RANGE;
@@ -259,10 +265,14 @@ int xppe_eigenvalues(int n, const double *a, double *re, double *im) {
   for (i = 0; i < n; i++)
     for (j = 0; j < n; j++) h[i + j * n] = a[i * n + j];
   eigen(n, h, ev, work, &ierr);
-  for (i = 0; i < n; i++) {
-    re[i] = ev[2 * i];
-    im[i] = ev[2 * i + 1];
-  }
+  if (!ierr)
+    for (i = 0; i < 2 * n; ++i)
+      if (!isfinite(ev[i])) ierr = 1;
+  if (!ierr)
+    for (i = 0; i < n; i++) {
+      re[i] = ev[2 * i];
+      im[i] = ev[2 * i + 1];
+    }
   free(h);
   if (ierr != 0) {
     xppe_set_error("the eigenvalues did not converge", NULL);
@@ -275,12 +285,21 @@ int xppe_eigenvalues(int n, const double *a, double *re, double *im) {
    which is row by row here, and returns the vector with its largest entry 1
    (in size). */
 int xppe_eigenvector(int n, const double *a, double lambda, double *v) {
+  return xppe_right_vector(n, a, lambda, EVEC_ERR, v);
+}
+
+int xppe_right_vector(int n, const double *a, double lambda, double tolerance, double *v) {
   double *h, *anew, *b, *bp, norm = 0;
   int *ipivot, i, ierr = 0;
-  if (n < 1 || !a || !v) {
-    xppe_set_error("give an n x n matrix and room for n values", NULL);
+  if (n < 1 || n > INT_MAX / 2 / n - 1 || !a || !v || !isfinite(lambda)) {
+    xppe_set_error("give a finite eigenvalue, an n x n matrix and room for n values", NULL);
     return XPPE_ERR_RANGE;
   }
+  for (i = 0; i < n * n; ++i)
+    if (!isfinite(a[i])) {
+      xppe_set_error("an eigenvector requires a finite matrix", NULL);
+      return XPPE_ERR_NUMERIC;
+    }
   h = malloc(sizeof(double) * (size_t)(2 * n * n + 2 * n));
   ipivot = malloc(sizeof(int) * (size_t)n);
   if (!h || !ipivot) {
@@ -293,7 +312,7 @@ int xppe_eigenvector(int n, const double *a, double lambda, double *v) {
   b = anew + n * n;
   bp = b + n;
   memcpy(h, a, sizeof(double) * (size_t)(n * n));
-  get_evec(h, anew, b, bp, n, EVEC_ITER, EVEC_ERR, ipivot, lambda, &ierr);
+  get_evec(h, anew, b, bp, n, EVEC_ITER, tolerance, ipivot, lambda, &ierr);
   if (ierr == 0)
     for (i = 0; i < n; i++) norm += b[i] * b[i];
   if (ierr != 0 || !(norm > 0) || !isfinite(norm)) {

@@ -409,9 +409,12 @@ class Linearization:
         for v in old.variables:
             if v in new.variables:
                 new.set(**{v: old.get(v)})
-        for o, val in old.options.items():
-            if o in new.options:
-                new.set(**{o: val})
+        settings, current = old.options, new.options
+        if settings.get("METH") != current.get("METH") and "METH" in settings:
+            new.set_options(METH=settings["METH"])
+            current = new.options  # changing the method can change DT and NOUT
+        new.set_options(**{k: v for k, v in settings.items()
+                           if k in current and v != current[k]})
         return new
 
     def root_locus(self, K, gain=(0.0, 1.0), steps: int = 201) -> "RootLocus":
@@ -565,6 +568,12 @@ class RootLocus:
     discrete: bool = False
     x: np.ndarray | None = None
     variables: list[str] = field(default_factory=list)
+    _pole_names: tuple[str, ...] = field(default=(), repr=False, init=False)
+
+    def _pole_labels(self, branch):
+        if self._pole_names:
+            return self._pole_names[2 * branch:2 * branch + 2]
+        return f"re{branch + 1}", f"im{branch + 1}"
 
     def crossings(self) -> list[tuple[float, complex]]:
         """Where a branch crosses the edge of stability: the imaginary
@@ -623,7 +632,7 @@ class RootLocus:
         n = self.poles.shape[1]
         cols = [self.name] + list(self.variables)
         for b in range(n):
-            cols += [f"re{b + 1}", f"im{b + 1}"]
+            cols.extend(self._pole_labels(b))
         rows = []
         for i, v in enumerate(self.values):
             row = [float(v)] + ([float(c) for c in self.x[i]] if self.x is not None else [])
@@ -656,7 +665,7 @@ class RootLocus:
             names += list(self.variables)
             cols += [np.asarray(self.x, dtype=float)[:, j] for j in range(len(self.variables))]
         for b in range(n):
-            names += [f"re{b + 1}", f"im{b + 1}"]
+            names.extend(self._pole_labels(b))
             cols += [self.poles[:, b].real + 0.0, self.poles[:, b].imag + 0.0]
         write_mat(path, names, cols)
 
@@ -785,9 +794,13 @@ def root_locus(model, parameter: str, values, steps: int = 101,
     n = (len(t.columns) - 1) // 3
     variables = t.columns[1:1 + n]
     x = np.column_stack([t[v] for v in variables])
-    poles = np.column_stack([t[f"re{b + 1}"] + 1j * t[f"im{b + 1}"] for b in range(n)])
-    return RootLocus(name, t[name], poles, model.get("METH") == "discrete", x,
-                     list(variables))
+    pole_names = tuple(t.columns[1 + n:])
+    poles = np.column_stack([t[real] + 1j * t[imag] for real, imag
+                             in zip(pole_names[::2], pole_names[1::2])])
+    result = RootLocus(name, t[name], poles, model.get_option("METH") == "discrete", x,
+                       list(variables))
+    result._pole_names = pole_names
+    return result
 
 
 def _check_conjugate(poles) -> None:
@@ -872,7 +885,7 @@ def linearize(model, at: dict | None = None, inputs=(), *,
     x0 = np.array([point[v] for v in names])
 
     f0 = model.rhs(x0)
-    discrete = model.get("METH") == "discrete"
+    discrete = model.get_option("METH") == "discrete"
     # for a continuous model the equilibrium has f = 0; for a map x = F(x)
     residual = float(np.max(np.abs(f0 - x0 if discrete else f0), initial=0.0))
 

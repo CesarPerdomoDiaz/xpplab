@@ -159,6 +159,112 @@ def with_assignments(*assignments):
     return MODEL.replace("<listOfReactions>", group + "<listOfReactions>")
 
 
+@pytest.mark.parametrize(("xml", "message"), [
+    (MODEL.replace('size="5"', 'size="1e-150"').replace('initialConcentration=".2"', 'initialConcentration="1e-200"'),
+     "initial amount of species SIN.*underflows"),
+    (MODEL.replace('size="2"', 'size="1e300"').replace('initialAmount="4"', 'initialAmount="1e-100"'),
+     "species sin.*unrepresentable initial concentration"),
+    (MODEL.replace('size="2"', 'size="1e-100"').replace('initialAmount="4"', 'initialAmount="1e300"'),
+     "species sin.*unrepresentable initial concentration"),
+    (with_assignments(initial_assignment("k", "<apply><times/><ci>timeRate</ci><ci>timeRate</ci></apply>"))
+     .replace('value=".2"', 'value="1e-200"'), "initial assignment product.*underflows"),
+    (MODEL.replace("two_compartments", "m" * 1024), "line limit"),
+])
+def test_unrepresentable_translations_are_atomic(tmp_path, xml, message):
+    path = tmp_path / "source.xml"
+    path.write_text(xml, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        xs.import_model(path)
+    assert not path.with_suffix(".ode").exists()
+    assert path.read_text(encoding="utf-8") == xml
+
+
+@pytest.mark.parametrize(("middle", "absolute", "diagnostic"), [
+    ("0.5,nan", "0.001", "nonfinite reference trajectory"),
+    ("0.5,inf", "0.001", "nonfinite reference trajectory"),
+    ("0,4", "0.001", "reference times"),
+    ("0.5,2", "nan", "invalid reference tolerances"),
+    ("0.5,2", "-1", "invalid reference tolerances"),
+])
+def test_corrupt_reference_cannot_pass_comparison(tmp_path, monkeypatch, middle, absolute, diagnostic):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "tools"))
+    from sbml_conformance import compare_case
+
+    path = tmp_path / "source.xml"
+    path.write_text(MODEL, encoding="utf-8")
+    (tmp_path / "test-settings.txt").write_text(
+        "start: 0\nduration: 1\nsteps: 2\nvariables: sin\namount: sin\nconcentration:\n"
+        f"absolute: {absolute}\nrelative: 0.0001\n")
+    (tmp_path / "test-results.csv").write_text(f"time,sin\n0,4\n{middle}\n1,1\n")
+    with pytest.raises(ValueError, match=diagnostic):
+        compare_case(tmp_path, "test", _compile_sbml(path),
+                     simulate=lambda *_: pytest.fail("invalid references must be rejected before integration"))
+
+
+def test_pinned_gate_detects_missing_cases_and_changed_hashes(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "tools"))
+    from sbml_conformance import pinned_mismatches
+
+    # These are deliberately corrupted control records, never comparison results.
+    bad = {"00001": {"status": "passed", "source_sha256": "wrong", "ode_sha256": "wrong"}}
+    errors = pinned_mismatches(bad)
+    assert any("expected 292 passes" in error for error in errors)
+    assert "00001: official model XML changed" in errors
+    assert "00002: previously qualified model did not pass" in errors
+    bad["00001"]["source_sha256"] = "afd102e64e68b7a71ebd8f6a3061a1bdec293ee2672260a589c533397a753d65"
+    assert "00001: generated XPPAUT source changed" in pinned_mismatches(bad)
+
+
+def test_archived_xml_hash_permits_only_git_checkout_endings(monkeypatch, tmp_path):
+    import hashlib
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "tools"))
+    from sbml_conformance import _matches_archived_xml
+
+    xml = b"<model>\n  <parameter value='1'/>\n</model>\n"
+    archived = xml.replace(b"\n", b"\r\n")
+    path = tmp_path / "model.xml"
+
+    def digest(data):
+        return hashlib.sha256(data).hexdigest()
+
+    for content in (xml, archived):
+        path.write_bytes(content)
+        assert _matches_archived_xml(path, digest(content), digest(archived))
+        assert not _matches_archived_xml(path, "stale report", digest(archived))
+    for content in (xml.rstrip(), xml.replace(b"1", b"2"),
+                    xml.replace(b"\n", b"\r\n", 1), xml.replace(b"\n", b"\r"),
+                    archived.replace(b"  ", b"\t")):
+        path.write_bytes(content)
+        assert not _matches_archived_xml(path, digest(content), digest(archived))
+    assert not _matches_archived_xml(tmp_path / "missing", digest(archived), digest(archived))
+
+
+def test_native_output_range_warning_preserves_small_initial_state(tmp_path):
+    path = tmp_path / "small.xml"
+    path.write_text(MODEL.replace('initialAmount="4"', 'initialAmount="1e-100"'), encoding="utf-8")
+    with pytest.warns(RuntimeWarning, match=r"binary32 output table.*amount of sin = 1e-100.*Rescale"):
+        model = xs.import_model(path)
+    with model:
+        # The solver state remains double precision even when the table rounds it to zero.
+        assert model.get("sba1") == 1e-100
+        assert model.run(total=.1)["SBA1"][0] == 0
+        source = model.path.read_text()
+        assert "init sba1=1e-100" in source
+        assert "# Native binary32 output cannot represent" in source
+        assert "#   amount of sin = 1e-100" in source
+
+
+def test_zero_products_and_cancellation_remain_valid(tmp_path):
+    path = tmp_path / "zero.xml"
+    xml = with_assignments(
+        initial_assignment("sin", "<apply><times/><ci>k</ci><cn>0</cn></apply>"),
+        initial_assignment("SIN", "<apply><minus/><ci>k</ci><ci>k</ci></apply>"),
+    )
+    path.write_text(xml, encoding="utf-8")
+    with xs.import_model(path) as model:
+        assert model.get("sba1") == model.get("sba2") == 0
+
+
 def test_species_initial_assignments_use_global_scope_and_species_units(tmp_path):
     # k=17 globally; the reaction's local k=.5 is out of scope here.
     xml = with_assignments(
@@ -198,7 +304,7 @@ def test_unsupported_initial_assignment_preserves_input(tmp_path, target, expres
     assert not path.with_suffix(".ode").exists()
 
 
-def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_path):
+def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_path, monkeypatch):
     xml = with_assignments(
         initial_assignment("SIN", "<apply><plus/><ci>k</ci><ci>timeRate</ci></apply>"),
         initial_assignment("k", "<apply><times/><cn>2</cn><ci>base</ci></apply>"),
@@ -210,7 +316,12 @@ def test_forward_parameter_assignments_feed_amount_concentration_and_factor(tmp_
                       '<parameter id="offset" value="99" constant="true"/></listOfParameters>')
     path = tmp_path / "chain.xml"
     path.write_text(xml, encoding="utf-8")
-    translated = _compile_sbml(path)
+    # Translation must work before either numerical library is loaded.
+    with monkeypatch.context() as patch:
+        def engine_loaded(*args, **kwargs):
+            pytest.fail("SBML polynomial initialization opened a numerical engine")
+        patch.setattr(xs.Model, "from_text", engine_loaded)
+        translated = _compile_sbml(path)
     with xs.Model.from_text(translated.source) as model:
         run = model.run(dt=.005, total=1)
     for key, value in (("offset", -1), ("base", 1), ("k", 2)):

@@ -1,0 +1,13 @@
+# Four coupled complex oscillators in real coordinates.
+# The vector (1,0,0,0,0,0,1,0) belongs to the plane growing at alpha.
+par alpha=.00000762939453125,beta=-.000244140625,feed=1
+v0'=feed*v2-2*v1+alpha*v0
+v1'=feed*v3+2*v0+alpha*v1
+v2'=feed*v4-2*v3+(alpha+beta)*v2
+v3'=feed*v5+2*v2+(alpha+beta)*v3
+v4'=feed*(v6-v0)-2*v5+(alpha+2*beta)*v4
+v5'=feed*(v7-v1)+2*v4+(alpha+2*beta)*v5
+v6'=feed*v2-2*v7+(alpha+3*beta)*v6-3*beta*v0
+v7'=feed*v3+2*v6+(alpha+3*beta)*v7-3*beta*v1
+@ total=2,dt=.001,meth=rungekutta
+done

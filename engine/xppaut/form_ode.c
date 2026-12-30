@@ -1401,7 +1401,7 @@ int nnn;
       			plintf("Including %s \n",includefilename[j]); 
 			IN_INCLUDED_FILE++;
        			do_new_parser(fnew,includefilename[j],1);
-       			fclose(fnew);
+                        xpps_fclose(fnew); /* XPP Lab fix: release guarded input */
 		}
        		/*continue;*/
 	}
@@ -1427,7 +1427,7 @@ int nnn;
        plintf("Including %s...\n",newfile); 
        IN_INCLUDED_FILE++;
        do_new_parser(fnew,newfile,1);
-       fclose(fnew);
+       xpps_fclose(fnew); /* XPP Lab fix: release guarded input */
        if (IN_INCLUDED_FILE > 0) 
        {
 	       if (feof(fp))

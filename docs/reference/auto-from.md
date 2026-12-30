@@ -16,9 +16,11 @@ resets needs a stability calculation that includes each jump.
 ```
 auto from LABEL ACTION
 auto from LABEL two PAR2
+auto from LABEL fixed PAR2
+auto from LABEL resume
 ```
 
-`ACTION` is `periodic`, `two`, `extend`, `switch`, `doubling` or `fixed`.
+`ACTION` is `periodic`, `two`, `extend`, `switch`, `doubling`, `fixed` or `resume`.
 
 - **In the app:** Bifurcation window > select a point in the table of
   special points, or click it on the plot > choose an action under
@@ -26,9 +28,15 @@ auto from LABEL two PAR2
 - **In Python:** `m.auto.continue_from(point, "periodic")`, where `point` is
   a point of a diagram or a label. The actions are `"periodic"`,
   `"two-parameter"` (with `second="PAR2"`), `"extend"`, `"switch"`,
-  `"doubling"` and `"fixed-period"`.
+  `"doubling"`, `"fixed-period"` and `"resume"`.
 
 ## Description
+
+Select a row to check its saved parameters. In a model with more than
+eight parameters, the values outside AUTO's slots can differ between
+runs. Restore the values shown under **Fixed parameters** before
+continuing that row. In Python, read `p.fixed_parameters` on the point.
+A value of `None` means the file or engine lacks that evidence.
 
 [auto steady](auto-steady.md) draws a branch of steady states and labels its
 special points. `auto from` starts a new computation at one of those labels
@@ -39,13 +47,38 @@ table and on the plot. What can be done depends on the kind of point:
 |---|---|---|
 | HB, a Hopf point | `periodic` | The branch of periodic orbits that starts there. |
 | HB, LP, BP, PD or TR | `two PAR2` | The curve of that bifurcation as a second parameter `PAR2` varies too. It appears in the **Two parameters** tab. |
-| Any labelled point of a branch | `extend` | More of the same branch, from that point. |
+| Label on a one-parameter branch that permits extension | `extend` | More of that branch. |
+| Regular label or endpoint on a supported two-parameter curve | `resume` | The same continuation problem on its original two axes. |
 | BP on a branch of periodic orbits | `switch` | The other branch that crosses there. |
 | PD, a period doubling | `doubling` | The branch of orbits of twice the period. |
 | PD, TR or a periodic orbit | `fixed` | Orbits of that same period, in two parameters. |
 
 `auto from LABEL` alone extends the branch. From a fold (LP) the only
-action is `two`.
+action is `two`. The command uses the labelled point's original
+continuation parameter, even if a later run used a different one.
+Choose a distinct second parameter for a two-parameter curve or a
+fixed-period family. A row number from [auto view](auto-view.md) is
+only for inspection. Pass the label shown on that row to `auto from`.
+A failed corrector (MX) is unsuitable for restarting.
+
+### Resume a two-parameter curve
+
+Select a numbered point on the **Two parameters** tab. With engine API
+35 the **Resume** button identifies a Hopf curve, a fold of equilibria,
+a fold of cycles or a fixed-period curve. Use `auto from LABEL resume`
+or `m.auto.continue_from(label, "resume")`. On these rows the default
+action and `extend` also keep the recorded pair of parameters. A change
+to the pending axes in the editor cannot change the restart problem.
+Other two-parameter labels have no verified restart action here.
+
+For example, after following the [Wilson–Cowan](auto-doublezero.md)
+Hopf curve for 36 points, the regular endpoint is EP #4. Set `nmax=12`
+and resume from 4 to see 12 more rows, including AUTO's saved starting
+sample. Inspect both coordinates before assuming that the curve has
+advanced. A positive `ds` can send a fold back along the previous arc.
+Change its sign to try the other direction. On a reopened diagram,
+use the same model and verify the continuation settings and stop reason.
+A saved label alone cannot guarantee successful correction.
 
 The settings of [auto steady](auto-steady.md#settings) apply: the new
 branch stops at **Par min** or **Par max**, or after **Max steps** points.

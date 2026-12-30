@@ -1,0 +1,1318 @@
+{
+  "schema": 1,
+  "rust_cli_sha256": "6b33949ca775b45b5ffd9282bf506e0da72193e91537e28e16985284596b0d5b",
+  "c_engine_sha256": "31bbf1755a8a2105aa7827e258a70dd6f66fad90dc71f3ab251fa7c19fd93609",
+  "scipy": "1.17.1",
+  "radial": {
+    "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+    "cases": [
+      {
+        "a": -25.0,
+        "analytical_period": 6.283185307179586,
+        "analytical_log_multiplier": -314.1592653589793,
+        "single": {
+          "period": 6.283185307250563,
+          "stability": "stable",
+          "bordered_condition": 1.1024922808231477,
+          "residual": 8.881784197001252e-16,
+          "neutral_flow_error": 2.142278848587864e-06
+        },
+        "meshes": [
+          {
+            "period": 6.283185307984421,
+            "max_defect": 1.0242278399919588e-11,
+            "phase_residual": 2.0328790734103208e-19,
+            "iterations": 2,
+            "scaled_condition": 18.772783256787182,
+            "rhs_calls": 10250,
+            "residual_history": [
+              0.005398133136005609,
+              1.4305335434672273e-05,
+              1.0242278399919588e-11
+            ],
+            "step_factors": [
+              1,
+              1
+            ],
+            "stability": "stable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  3.6506033294625173e-137,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  3.5859229807176314e-71,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                -314.15926529050654
+              ],
+              "neutral_transport_error": 3.954263824449052e-05,
+              "planar_divergence_log_multiplier": -314.15926529050654
+            },
+            "final_nodes": 8,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 66,
+            "grid": 512,
+            "segments": 8
+          },
+          {
+            "period": 6.2831853072406965,
+            "max_defect": 6.166748427009761e-13,
+            "phase_residual": 1.836367429647323e-18,
+            "iterations": 2,
+            "scaled_condition": 29.940790959041784,
+            "rhs_calls": 20498,
+            "residual_history": [
+              0.002877716507046546,
+              3.5092354021548644e-06,
+              6.166748427009761e-13
+            ],
+            "step_factors": [
+              1,
+              1
+            ],
+            "stability": "stable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  3.6506030764729123e-137,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  3.8553932788840894e-137,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                -314.1592653598073
+              ],
+              "neutral_transport_error": 2.1422778235422742e-06,
+              "planar_divergence_log_multiplier": -314.1592653598073
+            },
+            "final_nodes": 16,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 130,
+            "grid": 1024,
+            "segments": 16
+          }
+        ]
+      },
+      {
+        "a": -0.2,
+        "analytical_period": 6.283185307179586,
+        "analytical_log_multiplier": -2.5132741228718345,
+        "single": {
+          "period": 6.283185307253806,
+          "stability": "stable",
+          "bordered_condition": 1.0885785746698537,
+          "residual": 2.6645352591003757e-15,
+          "neutral_flow_error": 4.525863074907388e-12
+        },
+        "meshes": [
+          {
+            "period": 6.283185308367027,
+            "max_defect": 3.3306690738754696e-16,
+            "phase_residual": 2.8005026818595305e-20,
+            "iterations": 3,
+            "scaled_condition": 18.834670389862428,
+            "rhs_calls": 14346,
+            "residual_history": [
+              0.005402087072373414,
+              1.3332021686407458e-05,
+              6.754152792609602e-10,
+              3.3306690738754696e-16
+            ],
+            "step_factors": [
+              1,
+              1,
+              1
+            ],
+            "stability": "stable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  0.08100259212364107,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  0.0810025922858342,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                -2.5132741232953033
+              ],
+              "neutral_transport_error": 2.1085262777884564e-11,
+              "planar_divergence_log_multiplier": -2.5132741232953033
+            },
+            "final_nodes": 8,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 66,
+            "grid": 512,
+            "segments": 8
+          },
+          {
+            "period": 6.283185306635028,
+            "max_defect": 7.203693197510574e-11,
+            "phase_residual": 1.69935985042894e-20,
+            "iterations": 2,
+            "scaled_condition": 30.01004237511306,
+            "rhs_calls": 20498,
+            "residual_history": [
+              0.002701387147046207,
+              3.6559009933823106e-06,
+              7.203693197510574e-11
+            ],
+            "step_factors": [
+              1,
+              1
+            ],
+            "stability": "stable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  0.08100259185454149,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  0.0810025919449849,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                -2.513274126617414
+              ],
+              "neutral_transport_error": 8.918310530600685e-11,
+              "planar_divergence_log_multiplier": -2.513274126617414
+            },
+            "final_nodes": 16,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 130,
+            "grid": 1024,
+            "segments": 16
+          }
+        ]
+      },
+      {
+        "a": 0.25,
+        "analytical_period": 6.283185307179586,
+        "analytical_log_multiplier": 3.141592653589793,
+        "single": {
+          "period": 6.2831853072540955,
+          "stability": "unstable",
+          "bordered_condition": 22.14120723311709,
+          "residual": 2.909976060699423e-13,
+          "neutral_flow_error": 1.229344309391087e-10
+        },
+        "meshes": [
+          {
+            "period": 6.2831853083670195,
+            "max_defect": 3.848410551346372e-16,
+            "phase_residual": 4.213988912590144e-20,
+            "iterations": 3,
+            "scaled_condition": 19.040482949064344,
+            "rhs_calls": 14346,
+            "residual_history": [
+              0.005406115979199398,
+              1.8216532654657946e-05,
+              1.6147625458984294e-09,
+              3.848410551346372e-16
+            ],
+            "step_factors": [
+              1,
+              1,
+              1
+            ],
+            "stability": "unstable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  23.140692647746594,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  23.140692595468302,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                3.14159265423659
+              ],
+              "neutral_transport_error": 4.296842707884065e-11,
+              "planar_divergence_log_multiplier": 3.14159265423659
+            },
+            "final_nodes": 8,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 66,
+            "grid": 512,
+            "segments": 8
+          },
+          {
+            "period": 6.283185307253804,
+            "max_defect": 6.661338147750939e-16,
+            "phase_residual": 4.9339669177562995e-20,
+            "iterations": 3,
+            "scaled_condition": 31.42317859142302,
+            "rhs_calls": 28690,
+            "residual_history": [
+              0.0027023597058462717,
+              5.835834600009804e-06,
+              2.6016944154605426e-10,
+              6.661338147750939e-16
+            ],
+            "step_factors": [
+              1,
+              1,
+              1
+            ],
+            "stability": "unstable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  23.14069263367612,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  23.140692630405468,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                3.1415926536285497
+              ],
+              "neutral_transport_error": 1.2063439579714436e-12,
+              "planar_divergence_log_multiplier": 3.1415926536285497
+            },
+            "final_nodes": 16,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 130,
+            "grid": 1024,
+            "segments": 16
+          }
+        ]
+      },
+      {
+        "a": 2.5,
+        "analytical_period": 6.283185307179586,
+        "analytical_log_multiplier": 31.41592653589793,
+        "single": {
+          "error": "nonfinite fixed expression 1 at t=0"
+        },
+        "meshes": [
+          {
+            "period": 6.283185308334761,
+            "max_defect": 2.844746660457531e-11,
+            "phase_residual": 2.532628512290358e-19,
+            "iterations": 3,
+            "scaled_condition": 333.74036842341684,
+            "rhs_calls": 14346,
+            "residual_history": [
+              0.05229183158865336,
+              0.0024336476612838442,
+              5.6026502646133736e-06,
+              2.844746660457531e-11
+            ],
+            "step_factors": [
+              1,
+              1,
+              1
+            ],
+            "stability": "unstable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  44031506175455.195,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  44031379986706.664,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                31.415926543047885
+              ],
+              "neutral_transport_error": 1.3718559923073512e-06,
+              "planar_divergence_log_multiplier": 31.415926543047885
+            },
+            "final_nodes": 8,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 66,
+            "grid": 512,
+            "segments": 8
+          },
+          {
+            "period": 6.283185307253784,
+            "max_defect": 2.6645352591003757e-15,
+            "phase_residual": 3.8116482626443515e-20,
+            "iterations": 3,
+            "scaled_condition": 93.75683351905369,
+            "rhs_calls": 28690,
+            "residual_history": [
+              0.006665951348602928,
+              3.927524219238254e-05,
+              5.748711950914753e-09,
+              2.6645352591003757e-15
+            ],
+            "step_factors": [
+              1,
+              1,
+              1
+            ],
+            "stability": "unstable",
+            "transverse": {
+              "method": "planar_liouville",
+              "neutral_mode": "autonomous_time_shift",
+              "multipliers": [
+                [
+                  44031505877634.66,
+                  0
+                ]
+              ],
+              "projected_multipliers": [
+                [
+                  44031497811009.81,
+                  0
+                ]
+              ],
+              "log_moduli": [
+                31.41592653628408
+              ],
+              "neutral_transport_error": 1.0702395065551224e-08,
+              "planar_divergence_log_multiplier": 31.41592653628408
+            },
+            "final_nodes": 16,
+            "source_sha256": "189c765c7e9a68d92854533132adf69146859acaa417cab3ad5b66ba2f8be8df",
+            "jacobian_nonzeros": 130,
+            "grid": 1024,
+            "segments": 16
+          }
+        ]
+      }
+    ],
+    "collocation": {
+      "levels": [
+        {
+          "intervals": 8,
+          "period": 6.286392145991643,
+          "collocation_residual": 2.220446049250313e-16,
+          "off_node_defect": 0.0035127481418329998,
+          "period_change": null,
+          "aligned_node_change": null
+        },
+        {
+          "intervals": 16,
+          "period": 6.283390968767889,
+          "collocation_residual": 1.124100812432971e-14,
+          "off_node_defect": 0.00046631261199836516,
+          "period_change": 0.003001177223754148,
+          "aligned_node_change": 0.0005726627857336464
+        },
+        {
+          "intervals": 32,
+          "period": 6.283198248352181,
+          "collocation_residual": 5.551115123125783e-17,
+          "off_node_defect": 5.906413306946967e-05,
+          "period_change": 0.00019272041570772558,
+          "aligned_node_change": 3.793792493489434e-05
+        },
+        {
+          "intervals": 64,
+          "period": 6.2831861173961485,
+          "collocation_residual": 1.619399059293869e-13,
+          "off_node_defect": 7.3990736449841554e-06,
+          "period_change": 1.2130956032585516e-05,
+          "aligned_node_change": 2.406993900416765e-06
+        }
+      ],
+      "integrated_defect": 1.4069101939018225e-08
+    }
+  },
+  "relaxation": [
+    {
+      "mu": 1.0,
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "dop853_period": 6.663286859322966,
+      "dop853_log_multiplier": -7.05893280879566,
+      "full_grid_error": 8.580162336180308e-08,
+      "grid": 512,
+      "multiple": {
+        "period": 6.6632868844096285,
+        "max_defect": 2.8629099091403987e-11,
+        "phase_residual": 7.514749568537378e-31,
+        "iterations": 2,
+        "scaled_condition": 59.77510118421735,
+        "rhs_calls": 10250,
+        "residual_history": [
+          0.0022304748584125456,
+          4.95926706056693e-06,
+          2.8629099091403987e-11
+        ],
+        "step_factors": [
+          1,
+          1
+        ],
+        "stability": "stable",
+        "transverse": {
+          "method": "planar_liouville",
+          "neutral_mode": "autonomous_time_shift",
+          "multipliers": [
+            [
+              0.0008596950130108666,
+              0
+            ]
+          ],
+          "projected_multipliers": [
+            [
+              0.0008596950694838314,
+              0
+            ]
+          ],
+          "log_moduli": [
+            -7.058932867648826
+          ],
+          "neutral_transport_error": 2.0776785032118373e-08,
+          "planar_divergence_log_multiplier": -7.058932867648826
+        },
+        "final_nodes": 8,
+        "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+        "jacobian_nonzeros": 66
+      },
+      "single": {
+        "period": 6.663286884412537,
+        "residual": 5.769690267871801e-15,
+        "multipliers": [
+          [
+            1,
+            0
+          ],
+          [
+            0.0008596950696115718,
+            0
+          ]
+        ],
+        "neutral_error": 0,
+        "stability": "stable"
+      },
+      "collocation": {
+        "refinement": [
+          {
+            "intervals": 16,
+            "period": 6.665623743667926,
+            "collocation_residual": 1.2646739211419344e-10,
+            "off_node_defect": 0.22156845988409013,
+            "period_change": null,
+            "aligned_node_change": null
+          },
+          {
+            "intervals": 32,
+            "period": 6.663472188225546,
+            "collocation_residual": 3.3739533389365306e-10,
+            "off_node_defect": 0.035450753895647225,
+            "period_change": 0.0021515554423805483,
+            "aligned_node_change": 0.01105975034700335
+          },
+          {
+            "intervals": 64,
+            "period": 6.6632990064840785,
+            "collocation_residual": 6.661338147750939e-16,
+            "off_node_defect": 0.0047629232983656955,
+            "period_change": 0.00017318174146740972,
+            "aligned_node_change": 0.0006269839102710506
+          }
+        ],
+        "integrated_defect": 1.3317791433098414e-05
+      }
+    },
+    {
+      "mu": 5.0,
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "dop853_period": 11.612230667717597,
+      "dop853_log_multiplier": -85.45201854485907,
+      "full_grid_error": 7.71490168283151e-06,
+      "grid": 2048,
+      "multiple": {
+        "period": 11.612231002372617,
+        "max_defect": 3.4670365028964766e-10,
+        "phase_residual": 1.9001292539799076e-30,
+        "iterations": 2,
+        "scaled_condition": 1015.5201512615058,
+        "rhs_calls": 40978,
+        "residual_history": [
+          0.0047040705666197,
+          1.0015213730341088e-05,
+          3.4670365028964766e-10
+        ],
+        "step_factors": [
+          1,
+          1
+        ],
+        "stability": "stable",
+        "transverse": {
+          "method": "planar_liouville",
+          "neutral_mode": "autonomous_time_shift",
+          "multipliers": [
+            [
+              7.738515718718402e-38,
+              0
+            ]
+          ],
+          "projected_multipliers": [
+            [
+              7.738610435796473e-38,
+              0
+            ]
+          ],
+          "log_moduli": [
+            -85.4520236321693
+          ],
+          "neutral_transport_error": 5.247799909054452e-07,
+          "planar_divergence_log_multiplier": -85.4520236321693
+        },
+        "final_nodes": 16,
+        "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+        "jacobian_nonzeros": 130
+      },
+      "single": {
+        "period": 11.612231002386586,
+        "residual": 5.768475962844794e-14,
+        "multipliers": [
+          [
+            0.9999999999999828,
+            0
+          ],
+          [
+            -1.1014685418205505e-14,
+            0
+          ]
+        ],
+        "neutral_error": 1.7208456881689926e-14,
+        "stability": "stable"
+      },
+      "collocation": {
+        "refinement": [
+          {
+            "intervals": 32,
+            "period": 10.829635193493237,
+            "collocation_residual": 1.5543122344752192e-13,
+            "off_node_defect": 8.733441780489041,
+            "period_change": null,
+            "aligned_node_change": null
+          },
+          {
+            "intervals": 64,
+            "period": 11.566028070279359,
+            "collocation_residual": 1.7763568394002505e-15,
+            "off_node_defect": 3.3566183511297325,
+            "period_change": 0.7363928767861214,
+            "aligned_node_change": 0.854100842932751
+          },
+          {
+            "intervals": 128,
+            "period": 11.615393239030325,
+            "collocation_residual": 1.3322676295501878e-15,
+            "off_node_defect": 1.200402479069968,
+            "period_change": 0.04936516875096686,
+            "aligned_node_change": 0.30208482157446626
+          }
+        ],
+        "integrated_defect": 0.010054850869575915
+      }
+    },
+    {
+      "mu": 12.0,
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "dop853_period": 22.15822160725753,
+      "dop853_log_multiplier": -442.4934714519235,
+      "full_grid_error": 0.0017307486416218154,
+      "grid": 4096,
+      "multiple": {
+        "period": 22.158237162485268,
+        "max_defect": 4.884981308350689e-15,
+        "phase_residual": 1.582542653834068e-30,
+        "iterations": 3,
+        "scaled_condition": 1761.6336908846342,
+        "rhs_calls": 114722,
+        "residual_history": [
+          0.0013726738927165617,
+          1.7722653230799406e-05,
+          3.196223637769413e-09,
+          4.884981308350689e-15
+        ],
+        "step_factors": [
+          1,
+          1,
+          1
+        ],
+        "stability": "stable",
+        "transverse": {
+          "method": "planar_liouville",
+          "neutral_mode": "autonomous_time_shift",
+          "multipliers": [
+            [
+              6.7186251932451755e-193,
+              0
+            ]
+          ],
+          "projected_multipliers": [
+            [
+              2.2768242019826366e-193,
+              0
+            ]
+          ],
+          "log_moduli": [
+            -442.4940393985845
+          ],
+          "neutral_transport_error": 1.5128216587697975e-05,
+          "planar_divergence_log_multiplier": -442.4940393985845
+        },
+        "final_nodes": 32,
+        "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+        "jacobian_nonzeros": 258
+      },
+      "single": {
+        "period": 22.158237162485086,
+        "residual": 9.891198251752058e-13,
+        "multipliers": [
+          [
+            0.9999999999999442,
+            0
+          ],
+          [
+            -6.169290813267515e-14,
+            0
+          ]
+        ],
+        "neutral_error": 5.5844218138645374e-14,
+        "stability": "stable"
+      }
+    },
+    {
+      "mu": 12.0,
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "dop853_period": 22.15822160725753,
+      "dop853_log_multiplier": -442.4934714519235,
+      "full_grid_error": 0.00011188636847059286,
+      "grid": 8192,
+      "multiple": {
+        "period": 22.158222613055752,
+        "max_defect": 3.219646771412954e-15,
+        "phase_residual": 5.422584028365824e-30,
+        "iterations": 3,
+        "scaled_condition": 1761.6573619528947,
+        "rhs_calls": 229410,
+        "residual_history": [
+          0.0013757516530145501,
+          1.7803560849101355e-05,
+          3.2254368241972702e-09,
+          3.219646771412954e-15
+        ],
+        "step_factors": [
+          1,
+          1,
+          1
+        ],
+        "stability": "stable",
+        "transverse": {
+          "method": "planar_liouville",
+          "neutral_mode": "autonomous_time_shift",
+          "multipliers": [
+            [
+              6.722195040547694e-193,
+              0
+            ]
+          ],
+          "projected_multipliers": [
+            [
+              3.7474420659093926e-193,
+              0
+            ]
+          ],
+          "log_moduli": [
+            -442.4935082037133
+          ],
+          "neutral_transport_error": 8.703681495186244e-07,
+          "planar_divergence_log_multiplier": -442.4935082037133
+        },
+        "final_nodes": 32,
+        "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+        "jacobian_nonzeros": 258
+      },
+      "single": {
+        "period": 22.158222613055763,
+        "residual": 9.329329853228589e-13,
+        "multipliers": [
+          [
+            0.9999999999999667,
+            0
+          ],
+          [
+            -2.298434270758475e-14,
+            0
+          ]
+        ],
+        "neutral_error": 3.3306690738754696e-14,
+        "stability": "stable"
+      }
+    }
+  ],
+  "transverse_controls": [
+    {
+      "name": "neutral_family",
+      "reference": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          3.4873423562089973e-06,
+          0.0
+        ]
+      ],
+      "native": {
+        "period": 6.283185307179586,
+        "max_defect": 3.5148328692002906e-11,
+        "phase_residual": 0,
+        "iterations": 0,
+        "scaled_condition": null,
+        "rhs_calls": 4106,
+        "residual_history": [
+          3.5148328692002906e-11
+        ],
+        "step_factors": [],
+        "stability": "unresolved",
+        "transverse": {
+          "method": "segmented_tangent_quotient",
+          "neutral_mode": "autonomous_time_shift",
+          "multipliers": [
+            [
+              1,
+              0
+            ],
+            [
+              3.4873423537807804e-06,
+              0
+            ]
+          ],
+          "projected_multipliers": [
+            [
+              1,
+              0
+            ],
+            [
+              3.4873423537807804e-06,
+              0
+            ]
+          ],
+          "log_moduli": [
+            0,
+            -12.566370615055467
+          ],
+          "neutral_transport_error": 3.514810664739798e-11,
+          "planar_divergence_log_multiplier": null
+        },
+        "final_nodes": 8,
+        "source_sha256": "f7412cfa38ce543b00d4c0234ad4e89696b0cd6577d5d7b27dd54931fea787f9",
+        "jacobian_nonzeros": 0
+      }
+    },
+    {
+      "name": "torus",
+      "reference": [
+        [
+          0.08100259215794314,
+          0.0
+        ],
+        [
+          -0.8582161856688179,
+          0.5132883971570613
+        ],
+        [
+          -0.8582161856688179,
+          -0.5132883971570613
+        ]
+      ],
+      "native": {
+        "period": 6.283185307179586,
+        "max_defect": 4.1488600749373106e-12,
+        "phase_residual": 0,
+        "iterations": 0,
+        "scaled_condition": 16.308072119997234,
+        "rhs_calls": 4106,
+        "residual_history": [
+          4.1488600749373106e-12
+        ],
+        "step_factors": [],
+        "stability": "unresolved",
+        "transverse": {
+          "method": "segmented_tangent_quotient",
+          "neutral_mode": "autonomous_time_shift",
+          "multipliers": [
+            [
+              0.08100259217467604,
+              0
+            ],
+            [
+              -0.8582161856451995,
+              -0.5132883971439927
+            ],
+            [
+              -0.8582161856451995,
+              0.5132883971439927
+            ]
+          ],
+          "projected_multipliers": [
+            [
+              0.08100259217467604,
+              0
+            ],
+            [
+              -0.8582161856451995,
+              -0.5132883971439927
+            ],
+            [
+              -0.8582161856451995,
+              0.5132883971439927
+            ]
+          ],
+          "log_moduli": [
+            -2.513274122665262,
+            -2.6977642342637964e-11,
+            -2.6977642342637964e-11
+          ],
+          "neutral_transport_error": 9.277823008647756e-12,
+          "planar_divergence_log_multiplier": null
+        },
+        "final_nodes": 8,
+        "source_sha256": "efd9feff1c12a336e97b3089d9b157fee6f9206d688f46418698afc10757ed23",
+        "jacobian_nonzeros": 114
+      }
+    }
+  ],
+  "special_points": [
+    {
+      "name": "radial_fold",
+      "source_sha256": "2ced4932bb41dc18058c0675904fc065e2c623450ac6d0c72c0dbb15973fe494",
+      "stock_auto": [],
+      "analytical": [
+        0.0
+      ],
+      "base_grid": 128,
+      "refined_grid": 256,
+      "arclength": -0.02,
+      "point_count": 30,
+      "special_points": [
+        {
+          "kind": "fold",
+          "bracket": [
+            9,
+            10
+          ],
+          "status": "localized",
+          "message": null,
+          "coarse": {
+            "parameter": 2.437585944362686e-07,
+            "period": 6.2831856109288085,
+            "state": [
+              0.9999999335446512,
+              -6.8003897101227404e-18
+            ],
+            "multipliers": [
+              [
+                1.0000000000000504,
+                1.7653460234411428e-13
+              ],
+              [
+                1.0000000000000504,
+                -1.7653460234411428e-13
+              ]
+            ],
+            "test_value": -1.6663624877880974e-14,
+            "residual": 3.885780586188048e-15,
+            "phase_residual": 1.5407439555097887e-33,
+            "arclength_width": 1.5306527253797427e-07,
+            "slope": 7.9509746057634265
+          },
+          "refined": {
+            "parameter": 1.517950595761619e-08,
+            "period": 6.2831853261757615,
+            "state": [
+              0.9999999960337983,
+              -6.800392311756111e-18
+            ],
+            "multipliers": [
+              [
+                1.0000000000003804,
+                0
+              ],
+              [
+                0.999999999999993,
+                0
+              ]
+            ],
+            "test_value": -6.018314980089304e-14,
+            "residual": 3.4416913763379853e-15,
+            "phase_residual": 1.5407439555097887e-33,
+            "arclength_width": 1.5306527253797427e-07,
+            "slope": 7.950974013513472
+          },
+          "parameter_mesh_shift": 2.2857908847865242e-07
+        }
+      ]
+    },
+    {
+      "name": "square_prism",
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "stock_auto": [
+        {
+          "parameter": 54.581893676698826,
+          "period": 6.283307149201006
+        },
+        {
+          "parameter": 36.80203032794205,
+          "period": 6.283350508102487
+        }
+      ],
+      "analytical": null,
+      "base_grid": 128,
+      "refined_grid": 256,
+      "arclength": 0.25,
+      "point_count": 170,
+      "special_points": [
+        {
+          "kind": "fold",
+          "bracket": [
+            41,
+            42
+          ],
+          "status": "localized",
+          "message": null,
+          "coarse": {
+            "parameter": 54.58189133206559,
+            "period": 6.283307453088124,
+            "state": [
+              8.155944040243478,
+              0
+            ],
+            "multipliers": [
+              [
+                1.0000000000003737,
+                4.282727011670934e-10
+              ],
+              [
+                1.0000000000003737,
+                -4.282727011670934e-10
+              ]
+            ],
+            "test_value": 3.449029790850635e-14,
+            "residual": 4.938272013532696e-13,
+            "phase_residual": 0,
+            "arclength_width": 1.3465476065401308e-07,
+            "slope": -3.4337108085566506
+          },
+          "refined": {
+            "parameter": 54.58189336135195,
+            "period": 6.283307168396561,
+            "state": [
+              8.155944217383988,
+              0
+            ],
+            "multipliers": [
+              [
+                1.0000000000001237,
+                3.0554360118969306e-10
+              ],
+              [
+                1.0000000000001237,
+                -3.0554360118969306e-10
+              ]
+            ],
+            "test_value": 1.7167809506674715e-13,
+            "residual": 5.062616992290714e-13,
+            "phase_residual": 0,
+            "arclength_width": 1.3465476065401308e-07,
+            "slope": -3.433712117532772
+          },
+          "parameter_mesh_shift": 2.029286363836036e-06
+        },
+        {
+          "kind": "fold",
+          "bracket": [
+            114,
+            115
+          ],
+          "status": "localized",
+          "message": null,
+          "coarse": {
+            "parameter": 36.80203200855732,
+            "period": 6.283351036699997,
+            "state": [
+              8.819386254331773,
+              0
+            ],
+            "multipliers": [
+              [
+                0.9999999999734009,
+                6.971923023435143e-10
+              ],
+              [
+                0.9999999999734009,
+                -6.971923023435143e-10
+              ]
+            ],
+            "test_value": -6.287221657037481e-13,
+            "residual": 1.5774048733874224e-12,
+            "phase_residual": 0,
+            "arclength_width": 1.6460047978602497e-07,
+            "slope": 9.241664527120504
+          },
+          "refined": {
+            "parameter": 36.80200668334794,
+            "period": 6.2833507518294605,
+            "state": [
+              8.819382332293225,
+              0
+            ],
+            "multipliers": [
+              [
+                0.9999999999983931,
+                6.782309024039339e-10
+              ],
+              [
+                0.9999999999983931,
+                -6.782309024039339e-10
+              ]
+            ],
+            "test_value": -4.922201850893861e-13,
+            "residual": 1.6058265828178264e-12,
+            "phase_residual": 0,
+            "arclength_width": 1.6460047978602497e-07,
+            "slope": 9.2415659851506
+          },
+          "parameter_mesh_shift": 2.5325209378479485e-05
+        }
+      ]
+    },
+    {
+      "name": "period_doubling",
+      "source_sha256": "909df0264059d5f1e672923c38742ffaff8482f3e545864441427967ae8b4b40",
+      "stock_auto": [
+        {
+          "parameter": 0.16000000000011197,
+          "period": 6.283185307179714
+        }
+      ],
+      "analytical": [
+        0.16
+      ],
+      "base_grid": 128,
+      "refined_grid": 256,
+      "arclength": 0.007,
+      "point_count": 25,
+      "special_points": [
+        {
+          "kind": "period_doubling",
+          "bracket": [
+            9,
+            10
+          ],
+          "status": "localized",
+          "message": null,
+          "coarse": {
+            "parameter": 0.16000001193095806,
+            "period": 6.283185610900496,
+            "state": [
+              0.40000003475671925,
+              0,
+              0,
+              0
+            ],
+            "multipliers": [
+              [
+                0.13390575221586046,
+                0
+              ],
+              [
+                0.9999999999964654,
+                0
+              ],
+              [
+                -0.9999999999999711,
+                0
+              ],
+              [
+                -0.006561418243043529,
+                0
+              ]
+            ],
+            "test_value": 2.886579864025407e-14,
+            "residual": 1.4137579995576743e-12,
+            "phase_residual": 0,
+            "arclength_width": 1.068121209520824e-07,
+            "slope": -4.898671831597219
+          },
+          "refined": {
+            "parameter": 0.1600000006746806,
+            "period": 6.283185326178478,
+            "state": [
+              0.4000000021441821,
+              0,
+              0,
+              0
+            ],
+            "multipliers": [
+              [
+                0.13390572327846995,
+                0
+              ],
+              [
+                0.9999999999967204,
+                0
+              ],
+              [
+                -0.9999999999999759,
+                0
+              ],
+              [
+                -0.006561419829590865,
+                0
+              ]
+            ],
+            "test_value": 2.4091839634365897e-14,
+            "residual": 1.3116729924433912e-12,
+            "phase_residual": 0,
+            "arclength_width": 1.068121209520824e-07,
+            "slope": -4.898672636754224
+          },
+          "parameter_mesh_shift": 1.125627746567659e-08
+        }
+      ]
+    },
+    {
+      "name": "torus",
+      "source_sha256": "efd9feff1c12a336e97b3089d9b157fee6f9206d688f46418698afc10757ed23",
+      "stock_auto": [
+        {
+          "parameter": 0.19999999998512744,
+          "period": 6.283185307179713
+        }
+      ],
+      "analytical": [
+        0.2
+      ],
+      "base_grid": 128,
+      "refined_grid": 256,
+      "arclength": 0.009,
+      "point_count": 25,
+      "special_points": [
+        {
+          "kind": "torus",
+          "bracket": [
+            8,
+            9
+          ],
+          "status": "localized",
+          "message": null,
+          "coarse": {
+            "parameter": 0.20000000222959108,
+            "period": 6.283185610887647,
+            "state": [
+              0.4472136193463935,
+              1.6629832157347635e-18,
+              0,
+              0
+            ],
+            "multipliers": [
+              [
+                0.08100262550106416,
+                0
+              ],
+              [
+                0.9999999999831337,
+                0
+              ],
+              [
+                -0.8582162483370345,
+                -0.5132882923760204
+              ],
+              [
+                -0.8582162483370345,
+                0.5132882923760204
+              ]
+            ],
+            "test_value": -7.327471962526033e-15,
+            "residual": 7.542855229303314e-12,
+            "phase_residual": 3.851859888774472e-34,
+            "arclength_width": 1.373300683262857e-07,
+            "slope": 4.156035897398922
+          },
+          "refined": {
+            "parameter": 0.20000000006703478,
+            "period": 6.283185326178506,
+            "state": [
+              0.4472135969607782,
+              1.6629825944091277e-18,
+              0,
+              0
+            ],
+            "multipliers": [
+              [
+                0.08100259419203266,
+                0
+              ],
+              [
+                0.9999999999833824,
+                0
+              ],
+              [
+                -0.8582161895892527,
+                -0.5132883906020771
+              ],
+              [
+                -0.8582161895892527,
+                0.5132883906020771
+              ]
+            ],
+            "test_value": -1.6764367671839864e-14,
+            "residual": 7.431832926840798e-12,
+            "phase_residual": 5.7777898331617076e-34,
+            "arclength_width": 1.373300683262857e-07,
+            "slope": 4.1560361733343765
+          },
+          "parameter_mesh_shift": 2.162556300699947e-09
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,9 @@ XPP Lab is a workbench for dynamical systems: you write the equations,
 then simulate them, explore their phase plane and compute bifurcation
 diagrams with AUTO. Under the hood it runs **XPPAUT 8.0**, the program by
 Bard Ermentrout that a generation of scientists has used, with its own
-numerical code. Any XPPAUT `.ode` file works here as it is.
+numerical code. Open an XPPAUT `.ode` file directly. If a model needs
+an external file or an unsupported feature, read the diagnostic in the
+Command Window before using the results.
 
 ## A first look in one minute
 
@@ -16,7 +18,8 @@ numerical code. Any XPPAUT `.ode` file works here as it is.
 4. In **Workspace > Parameters**, drag the `iapp` slider (the injected
    current). The solution updates as you drag.
 5. [Find the equilibrium](cmd:eq) near the current state. The command window
-   reports its stability and eigenvalues.
+   reports the eigenvalues. Use `eq inspect` to see
+   which stability checks passed. A diamond marks an unresolved result.
 
 ## The windows
 
@@ -24,15 +27,26 @@ numerical code. Any XPPAUT `.ode` file works here as it is.
 |---|---|
 | Models | Example models and recent files. Hover a name for a description. |
 | Workspace | Parameters, initial values, numerics, sets, Range, Many runs, and Python. Use the section selector when the panel is narrow. |
+| Range results | Inspect a measurement or an equilibrium row. Use [Range](../reference/range.md) to start a new calculation. |
 | Editor | The `.ode` file. Press Ctrl+Enter to apply changes. |
 | Time Series | Variables against time. |
 | Phase Plane | One variable against another, with nullclines and flow. |
 | Bifurcation | AUTO: follow equilibria and periodic orbits as a parameter varies. |
+| Study map | Open a grid or a basin archive and inspect cells, missing values and comparisons. |
 | Command Window | A log of what happened, and a command line that takes commands or Python. |
 | Help | This manual. Press F1 any time. |
 
-Every window can be dragged, docked, stacked in tabs or closed. To get the
-original arrangement back, use **View > Reset window layout**.
+Every window can be dragged, docked, stacked in tabs or closed. Choose
+**View > Text size** to enlarge the labels. To fit the panels to the
+current text and window size, use **View > Reset window layout**.
+Resetting replaces a custom arrangement. Changing the text size alone
+keeps it.
+
+On a small display, **Panels** brings a tab forward even if its title
+is hidden. **Settings** holds the integration time, numerical method,
+**Live** and **Keep curves**. **Tools** offers the analyses in the
+**Run** menu. Press **F5** to run from any tab. In a short bifurcation
+plot, use the row button to inspect a point or isolate a traversal.
 
 ## Finding an action: the command palette
 

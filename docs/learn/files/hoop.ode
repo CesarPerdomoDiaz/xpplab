@@ -1,0 +1,8 @@
+# Bead on a rotating hoop, angle measured from the downward vertical.
+# Dimensionless time t*sqrt(g/R), spin = Omega^2 R/g.
+th'=v
+v'=sin(th)*(spin*cos(th)-1)-drag*v
+par spin=2,drag=0.8
+init th=0.1,v=0
+@ total=64,dt=0.015625,meth=rungekutta,nout=1,maxstor=8002
+done

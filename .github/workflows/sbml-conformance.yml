@@ -10,6 +10,7 @@ on:
       - "pyproject.toml"
       - "tools/sbml_*.py"
       - "rust/qualification/imported_models.py"
+      - "rust/qualification/cycle-iv-imports.json"
       - "engine/**"
 
 permissions:
@@ -42,7 +43,7 @@ jobs:
       - name: Compare the official references and run the independent analytic fixture
         run: |
           xpplab-import build/sbml-test-suite/cases/semantic/00001/00001-sbml-l3v2.xml --out build/imported.ode
-          python tools/sbml_conformance.py build/sbml-test-suite/cases/semantic build/sbml-conformance.json
+          python tools/sbml_conformance.py --check-pinned build/sbml-test-suite/cases/semantic build/sbml-conformance.json
           python -m pytest -q python/tests/test_sbml.py
       - name: Qualify the same translated sources through the Rust ABI
         shell: bash

@@ -62,6 +62,10 @@ typedef struct diagram {
   int icp1,icp2,icp3,icp4,icp5,flag2;
   struct diagram *prev;
   struct diagram *next;
+  const char *termination; /* XPP Lab: native stop on this row, if recorded. */
+  /* XPP Lab: independent variational checks (XPPE_VAR_COUNT fields). */
+  int has_variational;
+  double variational[10];
 } DIAGRAM;
 
 typedef struct {
@@ -114,6 +118,9 @@ void keep_last_plot(int flag);
 void init_auto_win(void);
 void plot_stab(double *evr, double *evi, int n);
 int yes_reset_auto(void);
+/* XPP Lab: preflight scratch paths and retain an installed restart. */
+int xpplab_auto_paths(const char *workdir);
+int xpplab_reset_auto(int keep_restart);
 int reset_auto(void);
 void auto_grab(void);
 
@@ -152,7 +159,8 @@ void auto_period_double(void);
 void auto_err(char *s);
 void auto_run(void);
 void load_auto_orbit(void);
-void load_auto_orbitx(int ibr,int flag, int lab, double per);
+/* XPP Lab fix: 1 on success, 0 on failure or -rows if MAXSTOR is too small. */
+int load_auto_orbitx(int ibr,int flag, int lab, double per);
 void save_auto(void);
 void save_auto_numerics(FILE *fp);
 void load_auto_numerics(FILE *fp);
@@ -163,7 +171,8 @@ void make_q_file(FILE *fp);
 int noinfo(char *s);
 void load_auto(void);
 int move_to_label(int mylab, int *nrow, int *ndim, FILE *fp);
-void get_a_row(double *u, double *t, int n, FILE *fp);
+/* XPP Lab fix: return whether a complete row was read. */
+int get_a_row(double *u, double *t, int n, FILE *fp);
 void auto_file(void);
 int check_plot_type(int flag2,int icp1, int icp2);
 

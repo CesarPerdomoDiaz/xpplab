@@ -9,6 +9,7 @@
 void xpps_guard_set(jmp_buf *jb);
 /* The code the engine passed to exit() when the guard last fired. */
 int xpps_guard_code(void);
+void xpps_close_inputs(void);
 
 /* Return everything printed since the last call (malloc'd, caller frees). */
 char *xpps_capture_take(void);

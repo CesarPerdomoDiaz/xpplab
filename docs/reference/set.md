@@ -44,6 +44,24 @@ options must be numbers, such as `0.1`, `-2` or `1e-3`, not formulas: a
 value that is not a number is refused and the old one kept. `meth` takes a
 method's name: `rungekutta`, `stiff`, `cvode`, `5dp` and so on.
 
+Use a positive whole number for `maxstor`. It sets the initial capacity
+in rows. Ordinary integration grows the buffer as needed, even if the
+first point fills the only slot. Lowering the limit leaves the last run
+intact. [Importing a saved orbit](auto-orbit.md) checks that the whole
+orbit fits before replacing any samples. A model variable or parameter
+named `maxstor` takes precedence in `set`. Use `set option maxstor=12000`
+to change the storage capacity independently.
+
+**Shared names.** Consider a model with `par dt=2` and `x'=dt`.
+Use `set dt=3` for the rate in the equation, then
+`set option dt=.0625 nout=1` for the integration step and output stride.
+The two commands in Python are `m.set(dt=3)` and
+`m.set_options(dt=.0625, nout=1)`. The Numerics panel and the saved
+Python session make the same distinction. Settings follow the order you
+give them. Choose the method before the step and stride, since some
+methods adjust those values. Explicit option commands require engine API
+36. A model's `@` line works on older engines too.
+
 A changed value is used by the next computation; with **Live** on in the
 app, the model also runs again at once.
 

@@ -446,7 +446,7 @@ int load_table(filename,index)
   length=atoi(bob);
   if(length<2){
     err_msg("Length too small");
-    fclose(fp);
+    xpps_fclose(fp); /* XPP Lab fix: release guarded input */
     return(0);
   }
   fgets(bob,100,fp);
@@ -455,14 +455,14 @@ int load_table(filename,index)
   xhi=atof(bob);
   if(xlo>=xhi){
     err_msg("xlo >= xhi ??? ");
-    fclose(fp); 
+    xpps_fclose(fp); /* XPP Lab fix: release guarded input */
     return(0);
   }
   if(my_table[index].flag==0){
    my_table[index].y=(double *)malloc(length*sizeof(double));
    if(my_table[index].y==NULL){
      err_msg("Unable to allocate table");
-     fclose(fp); 
+     xpps_fclose(fp); /* XPP Lab fix: release guarded input */
      return(0);
    }
    for(i=0;i<length;i++){
@@ -475,14 +475,14 @@ int load_table(filename,index)
    my_table[index].dx=(xhi-xlo)/(length-1);
    my_table[index].flag=1;
    strcpy(my_table[index].filename,filename2);
-   fclose(fp); 
+   xpps_fclose(fp); /* XPP Lab fix: release guarded input */
    return(1);
  }
   my_table[index].y=
     (double *)realloc((void *)my_table[index].y,length*sizeof(double));
   if(my_table[index].y==NULL){
      err_msg("Unable to reallocate table");
-     fclose(fp);
+     xpps_fclose(fp); /* XPP Lab fix: release guarded input */
      return(0);
    }
   for(i=0;i<length;i++){
@@ -494,7 +494,7 @@ int load_table(filename,index)
   my_table[index].n=length;
   my_table[index].dx=(xhi-xlo)/(length-1);
   my_table[index].flag=1;
-  fclose(fp);
+  xpps_fclose(fp); /* XPP Lab fix: release guarded input */
   return(1);
 }
    

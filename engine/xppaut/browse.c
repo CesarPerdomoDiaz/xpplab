@@ -1,4 +1,5 @@
 #include "browse.h"
+#include "storage.h" /* XPP Lab fix: keep new columns at full capacity. */
 #include <string.h>
 #include <strings.h>
 #include "parserslow.h"
@@ -312,7 +313,9 @@ int add_stor_col(name,formula,b)
      err_msg("Cant allocate formula space");
      return(0);
    }
-  if((storage[NEQ+1]=(float *)malloc(MAXSTOR * sizeof(float)))==NULL){
+  /* XPP Lab fix: MAXSTOR can be temporarily smaller than the current run. */
+  int rows=xpplab_storage_capacity();
+  if(rows<b->maxrow || (storage[NEQ+1]=(float *)malloc((size_t)rows*sizeof(float)))==NULL){
     err_msg("Cant allocate space ....");
     free(my_ode[NEQ]);
     return(0);

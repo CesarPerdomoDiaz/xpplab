@@ -1,3 +1,7 @@
+---
+template: simulation.html
+---
+
 # Browser laboratory
 
 Run a bundled or local model with the XPPAUT engine on this device. Change the
@@ -6,69 +10,10 @@ portrait. Download the exact model and settings to reproduce a run in
 the desktop application.
 
 To follow equilibria or periodic orbits as a parameter changes, open the
-[bifurcation laboratory](continuation.md).
+[bifurcation laboratory](continuation.md). For two inputs at once,
+[compare a grid of trajectories](parameter-maps.md).
 
-<section id="xpplab-browser" aria-label="XPP Lab simulator">
-  <form class="lab-controls">
-    <label for="lab-model">Model</label>
-    <select id="lab-model" name="model"></select>
-    <div data-model-equations role="group" aria-label="Model equations">
-      <pre data-equations></pre>
-    </div>
-    <div class="lab-editor" data-model-editor hidden>
-      <label for="lab-model-file">Open a local ODE file</label>
-      <input id="lab-model-file" name="model_file" type="file" accept=".ode,text/plain">
-      <label for="lab-model-source">ODE source</label>
-      <textarea id="lab-model-source" name="source" rows="10" maxlength="16384" spellcheck="false" aria-describedby="lab-local-policy"></textarea>
-      <p id="lab-local-policy">Use a self-contained model. The controls below set the integration time or number of map iterations for the run and the exported source.</p>
-      <button type="button" name="inspect" class="md-button">Inspect model</button>
-      <dl data-model-values hidden></dl>
-    </div>
-    <div class="lab-fields" data-model-inputs></div>
-    <fieldset class="lab-fields" name="ode_settings" aria-label="Integration settings">
-      <label>End time <input name="total" type="number" value="20" min="0.01" max="1000" step="any" required></label>
-      <label>Time step <input name="dt" type="number" value="0.05" min="0.0001" max="1" step="any" required></label>
-      <label>Method <select name="method"><option value="rungekutta">Runge–Kutta (RK4)</option><option value="cvode">CVODE</option></select></label>
-    </fieldset>
-    <fieldset class="lab-fields" name="map_settings" aria-label="Map settings" hidden disabled>
-      <label>Iterations <input name="iterations" type="number" value="100" min="1" max="8000" step="1" required></label>
-    </fieldset>
-    <div class="lab-actions">
-      <button type="submit" class="md-button md-button--primary">Run simulation</button>
-      <button type="button" name="cancel" class="md-button" disabled>Cancel</button>
-      <button type="button" name="ode" class="md-button">Download model</button>
-      <button type="button" name="csv" class="md-button" disabled>Export CSV</button>
-    </div>
-  </form>
-  <p role="status" data-status aria-live="polite">Choose a model and run it.</p>
-  <div class="lab-plots" data-plots hidden>
-    <figure><figcaption>Time series<span id="lab-series" data-series></span></figcaption>
-      <div class="lab-axes" data-series-controls>
-        <label>First time series <select data-first></select></label>
-        <label>Second time series <select data-second></select></label>
-      </div>
-      <canvas data-time aria-label="Time series" aria-describedby="lab-series" role="img"></canvas>
-    </figure>
-    <figure><figcaption>Phase portrait<span id="lab-phase" data-phase></span></figcaption>
-      <div class="lab-axes">
-        <label>Horizontal axis <select data-horizontal></select></label>
-        <label>Vertical axis <select data-vertical></select></label>
-      </div>
-      <canvas data-orbit aria-label="Phase portrait" aria-describedby="lab-phase" role="img"></canvas>
-    </figure>
-    <figure data-cobweb hidden>
-      <figcaption>Map cobweb<span>Horizontal axis: current state. Vertical axis: next state. Dashed line: equal states.</span></figcaption>
-      <div class="lab-axes">
-        <label>First iteration <input data-web-start type="number" step="1" min="0" value="0"></label>
-        <label>Steps to show <input data-web-count type="number" step="1" min="1" max="64" value="12"></label>
-      </div>
-      <svg data-web-plot viewBox="0 0 320 320" role="img" aria-label="Map cobweb diagram" aria-describedby="web-readout"></svg>
-      <p id="web-readout" data-web-readout></p>
-    </figure>
-  </div>
-</section>
-<link rel="stylesheet" href="assets/lab.css">
-<script type="module" src="assets/lab.mjs"></script>
+<!-- simulation panel -->
 
 Runs are limited to 8,000 output intervals and eight seconds. CVODE chooses
 its own internal steps. To resolve a fast oscillation, reduce the time step
@@ -88,8 +33,89 @@ and run the model again, the plots keep your selections.
 For a map with one state, the cobweb draws each measured return as a vertical
 step to $(x_n,x_{n+1})$ followed by a horizontal step to the diagonal.
 Set the first iteration and the number of steps to inspect early or late
-behavior. [One-dimensional maps laboratory](../learn/cobweb.md) ·
-[Introducción en español](../learn/es/mapas.md)
+behavior. [One-dimensional maps laboratory](../learn/cobweb.md)
+
+## Read a direction field
+
+[Open the harmonic oscillator with its field](index.md?lesson=direction-field).
+The equations are $X'=Y$ and $Y'=-\omega^2 X$. With $\omega=1$, the
+arrows at $(1,0)$ and $(0,1)$ should point down and right. Tap the
+portrait to check the derivatives. You can also focus the plot and press
+**Home**, then press **Right** or **Up** four times.
+
+1. Select $(0,1)$, choose **Use as start** and set `omega` to 2.
+2. Run the model. The quantity $\omega^2 X^2+Y^2$ is constant because
+   the two terms in its derivative cancel. Predict the largest $|X|$
+   and $|Y|$ and check the trajectory. You should find $1/2$ and $1$.
+3. Compare the derivatives at $(0,1)$ and $(1,0)$. Their magnitudes are
+   now 1 and 4. Arrows have equal length so you can read the direction.
+   Use **Field CSV** for all 289 sampled velocities in model order.
+
+You can also turn on **Show direction field** for the pendulum, rotating
+hoop, radial clock and Wilson–Cowan models. Choose distinct axes.
+A small derivative at one grid point cannot establish stability.
+**Show nullclines** adds the curves where one derivative vanishes.
+Compare two meshes in the [Wilson–Cowan exercise](../learn/neuroscience.md#where-does-each-population-stop-changing).
+
+### Check a candidate equilibrium
+
+Select a field sample and choose **Check equilibrium**. XPPAUT starts
+Newton's method at that sample. It may converge to a distant point
+or fail. The numerical evidence compares the returned eigenvalues
+with an independent calculation. Moving the sample clears the result.
+
+1. Choose **Nonlinear pendulum**, set `damping` to 0.2 and run.
+   Show the field, focus the portrait and press **Home**. Check the
+   origin. Its eigenvalues are $-0.1 \pm i\sqrt{0.99}$, so small
+   disturbances decay.
+2. Set `damping` to 2 and repeat. Both eigenvalues are $-1$. The decay
+   is clear even when roundoff prevents the numerical check from
+   resolving the eigenvalue pair.
+3. Choose **Bead on a rotating hoop**, set `spin` to 1 and `drag` to 0.8,
+   then run and show the field. Press **Home** and **Right** twice
+   to start at $(\pi/4,0)$. Check the candidate, select **Refine once** and
+   repeat the refinement. Near zero, $\sin\theta(\cos\theta-1)$ behaves like
+   $-\theta^3/2$. A tiny residual can coexist with a much larger
+   error in $\theta$. Inspect the scaled correction before deciding
+   how much confidence to place in the candidate.
+
+**Download evidence JSON** saves the model, starting sample, each
+Newton result and the checks. Each refinement starts a fresh Newton
+solve at the preceding candidate. **Use candidate** copies a resolved
+in-range state into the controls. Run again to trace a new trajectory.
+
+## Trace a saddle in both time directions {#saddle}
+
+At a saddle, a small displacement can grow or shrink depending on its
+direction. Predict which line leads back to the origin. This exercise runs
+a separate model and keeps the simulation above intact.
+
+<!-- saddle panel -->
+
+1. Choose **Tilted saddle** and **Trace branches**. The system is
+   $X'=X+4Y$, $Y'=-2Y$. Its Jacobian sends $(1,0)$ to itself and
+   $(-4,3)$ to $-2(-4,3)$. These **right eigenvectors** give the two
+   lines of motion. The initial offsets on each line point opposite ways.
+   Use the arrow keys on **Saved sample**, or press **Home** and **End**.
+2. On $Y=0$, the displacement grows as $e^t$. On $3X+4Y=0$, it varies
+   as $e^{-2t}$. Why do both traces move outward? The solver follows
+   the stable line **backwards** from a small offset. Read those samples
+   in reverse to see the motion towards the origin in forward time.
+3. Switch to **Sign-flipping map**. In each iteration $X$ halves and
+   $Y$ becomes $-2Y$. Predict the sign of the third iterate. Magnitudes
+   below and above one make this fixed point a saddle. Following its stable
+   line outwards would require an inverse map. A negative step cannot supply one.
+4. Try the **amplitude limit**. Compare the last saved time, the solver's
+   stop and the requested end. An early stop leaves a partial trace.
+   The **undamped oscillator** has purely imaginary eigenvalues.
+   A linear stability check cannot establish a saddle there.
+
+The CSV contains the retained samples in integration order. The ODE file
+contains the equations. The JSON also records the amplitude limit, the
+starting guess, the raw and checked spectra, and the engine diagnostics.
+Use the Python script with your own JSON and XPP Lab engine API 37 or later.
+A finite trace describes this run only. Explore how the local directions
+relate to [the pendulum's separatrices](../learn/mechanics.md).
 
 ## Open your own model
 
@@ -99,6 +125,31 @@ with XPPAUT, then run the simulation. Use the form to set integration time
 and method for ODEs or the iteration count for maps.
 The downloaded model includes those settings, and the CSV includes all
 output columns.
+
+If a file is empty, oversized, unreadable or has invalid UTF-8, the editor
+keeps your source and the last available CSV. A later edit takes priority
+over a pending read. You can reopen the same file to discard your edits.
+Check the model after opening it. The lab rejects numeric constants that
+overflow or round a nonzero coefficient to zero. Use only one spelling
+of each tolerance setting, such as `tol` or `toler`.
+
+To repeat a downloaded run, open the file and press **Apply file settings**.
+This copies its `total`, `dt` and `meth` options into the controls. For maps,
+`total` sets the number of iterations and `dt` must be one. Missing options
+keep their current values. Check the controls before running. A repeated
+option, an unsupported directive or a run outside the limits leaves the
+settings unchanged. For example, try saving a harmonic oscillator run with
+a time step of 0.02 and an end time of 10. Reopen it as a local model and
+compare all 501 CSV rows.
+
+Try the [damped oscillator](../gallery/models/oscillator.ode){ download="oscillator.ode" }
+with **Apply file settings**. The simulation runs to 50 at steps of 0.01
+and stores 5,001 samples. Desktop plot options `xp`, `yp`, `xlo`, `xhi`,
+`ylo` and `yhi` describe the view only. The status identifies which ones
+the lab omits from the run and its download. Choose the axes in the plots.
+For [Wilson–Cowan](../learn/neuroscience.md), use the
+[browser file](../learn/files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" }
+to stay within the step limit.
 
 Local models support scalar differential equations or discrete maps, numeric `par` and
 `init` declarations, fixed quantities and `aux` outputs. Finish the

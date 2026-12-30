@@ -19,6 +19,9 @@ if(Python3_FOUND)
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/golden.py check
             --exe $<TARGET_FILE:xppaut-headless>)
   set_tests_properties(golden_examples PROPERTIES TIMEOUT 1800)
+  add_test(NAME symplectic_headless
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/symplectic_check.py
+            $<TARGET_FILE:xppaut-headless>)
   add_test(NAME gillespie_headless
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py
             $<TARGET_FILE:xppaut-headless>)
@@ -32,6 +35,11 @@ target_include_directories(cvode_tolerance_forms PRIVATE ${PROJECT_SOURCE_DIR}/e
 target_link_libraries(cvode_tolerance_forms PRIVATE xppengine)
 add_test(NAME cvode_tolerance_forms COMMAND cvode_tolerance_forms)
 
+add_executable(output_capacity output_capacity.c)
+target_link_libraries(output_capacity PRIVATE xppengine)
+add_test(NAME output_capacity COMMAND output_capacity
+         ${CMAKE_CURRENT_SOURCE_DIR}/models/output_capacity.ode)
+
 add_executable(delay_workspace delay_workspace.c)
 target_link_libraries(delay_workspace PRIVATE xppengine)
 add_test(NAME delay_workspace COMMAND delay_workspace)
@@ -39,7 +47,7 @@ add_test(NAME delay_workspace COMMAND delay_workspace)
 add_executable(engine_compat engine_compat.c ${PROJECT_SOURCE_DIR}/engine/api/xpp_instance.c)
 target_include_directories(engine_compat PRIVATE ${PROJECT_SOURCE_DIR}/engine/api)
 target_link_libraries(engine_compat PRIVATE ${CMAKE_DL_LIBS})
-add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 30)
+add_test(NAME engine_compat COMMAND engine_compat $<TARGET_FILE:xppe> 38)
 
 if(Python3_FOUND)
   foreach(model ode/lecar ode/lorenz ode/fhn tstauto/bob)
@@ -63,6 +71,9 @@ if(Python3_FOUND)
   add_executable(auto_scope_check auto_scope_check.c)
   target_include_directories(auto_scope_check PRIVATE ${PROJECT_SOURCE_DIR}/engine/platform/embed)
   target_link_libraries(auto_scope_check PRIVATE xppengine)
+  if(NOT MSVC)
+    target_link_libraries(auto_scope_check PRIVATE m)
+  endif()
   add_test(NAME auto_planar_scope
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/auto_scope.py
             $<TARGET_FILE:auto_scope_check> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode/lecar.ode)
@@ -140,6 +151,9 @@ if(Python3_FOUND AND TARGET xpplab-batch)
             ${XPPS_BATCH} $<TARGET_FILE:xppaut-headless>
             ${PROJECT_SOURCE_DIR}/engine/xppaut/ode)
   set_tests_properties(batch_cli PROPERTIES TIMEOUT 600)
+  add_test(NAME study_archive
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/study_check.py ${XPPS_BATCH})
+  set_tests_properties(study_archive PROPERTIES TIMEOUT 300)
   add_test(NAME gillespie_batch
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py ${XPPS_BATCH})
   # The command palette: its table covers the menus and the commands, and
@@ -181,6 +195,13 @@ if(Python3_FOUND AND TARGET xpplab)
             $<TARGET_FILE:xpplab> ${PROJECT_SOURCE_DIR}/engine/xppaut/ode/lecar.ode)
   set_tests_properties(app_console PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 endif()
+
+# The stage is a regular file. Exercise an actual short write independently
+# of the editor's early refusal to replace devices.
+add_executable(file_write_check file_write_check.c ${PROJECT_SOURCE_DIR}/app/src/file_utf8.c)
+target_include_directories(file_write_check PRIVATE
+  ${PROJECT_SOURCE_DIR}/app/src ${PROJECT_SOURCE_DIR}/engine/api)
+add_test(NAME file_write COMMAND file_write_check)
 
 # The SHA-256 that checks the console's downloaded Python.
 add_executable(sha256_check sha256_check.c ${PROJECT_SOURCE_DIR}/app/src/sha256.c)

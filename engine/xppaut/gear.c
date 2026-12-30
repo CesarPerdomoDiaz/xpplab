@@ -9,6 +9,7 @@
 
 #include <stdlib.h> 
 #include <math.h>
+#include <float.h> /* XPP Lab: eigenvector residual scale */
 #include <stdio.h>
 #include "xpplim.h"
 #define DING ping()
@@ -27,6 +28,7 @@ extern int NFlags;
 double ShootIC[8][MAXODE];
 int ShootICFlag;
 int ShootIndex;
+unsigned long xpplab_shoot_revision; /* XPP Lab: identify the solve that owns ShootIC. */
 int ShootType[8];
 int gear_pivot[MAXODE];
 extern int storind,STORFLAG;
@@ -142,6 +144,7 @@ int maxit, n,*ierr;
  }
  ShootICFlag=0;
  ShootIndex=0;
+ xpplab_shoot_revision++; /* XPP Lab: previous directions are stale. */
  for(i=0;i<n;i++)old_x[i]=x[i];
  oldwork=work+n*n;
  eval=oldwork+n*n;
@@ -242,16 +245,10 @@ if(!PAR_FOL)
  
  *stabinfo=(float)(cp+rp)+(float)(cn+rn)/1000.0;
  
- /* Lets change Work back to transposed oldwork */
-   for(i=0;i<n;i++)
-     {
-       for(j=i+1;j<n;j++)
-	 {
-	   temp=oldwork[i+j*n];
-	   work[i+j*n]=oldwork[i*n+j];
-	   work[i*n+j]=temp;
-	 }
-     } 
+ /* XPP Lab fix: eigen() consumed the transposed matrix, including
+    its diagonal. Inverse iteration needs the original row-major
+    Jacobian for a right eigenvector. Restore every entry. */
+ for(i=0;i<n*n;i++)work[i]=oldwork[i];
  create_eq_box(cp,cn,rp,rn,im,x,eval,n);
  if(((rp==1)||(rn==1))&&(n>1))
  {
@@ -453,12 +450,14 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
  kmem=n*(2*n+5)+50;
  if((work=(double *)malloc(sizeof(double)*kmem))==NULL)
  {
-   /* printf("Insufficient core \n");  */
+   /* XPP Lab fix: an untouched spectrum must not count as a solution. */
+   *ierr=4;
   return;
  }
 
  ShootICFlag=0;
  ShootIndex=0;
+ xpplab_shoot_revision++; /* XPP Lab: previous directions are stale. */
  for(i=0;i<n;i++){old_x[i]=x[i];}
  oldwork=work+n*n;
  eval=oldwork+n*n;
@@ -477,6 +476,13 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
  /* for(i=0;i<n;i++)xl[i]=(float)x[i]; */
  
  for(i=0;i<n*n;i++){
+  /* XPP Lab fix: reject nonfinite roots and Jacobians before eigen(). */
+  if(!isfinite(work[i]) || (i<n && !isfinite(x[i]))){
+   *ierr=3;
+   for(j=0;j<n;j++)x[j]=old_x[j];
+   free(work);
+   return;
+  }
   oldwork[i]=work[i];
   /* plintf("dm=%g\n",oldwork[i]); */
  }
@@ -491,9 +497,13 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
   }
  }
  eigen(n,work,eval,ework,ierr);
+ /* XPP Lab fix: never publish a failed or nonfinite eigensolution. */
+ if(!*ierr)
+  for(i=0;i<2*n;i++)if(!isfinite(eval[i]))*ierr=1;
  if(*ierr!=0)
  {
- 
+  *ierr=2; /* XPP Lab fix: distinguish a failed spectrum from Newton. */
+  for(i=0;i<n;i++)x[i]=old_x[i];
   free(work);
   return;
  }
@@ -545,28 +555,26 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
  
 
  
- /* Lets change Work back to transposed oldwork */
-   for(i=0;i<n;i++)
-     {
-       for(j=i+1;j<n;j++)
-	 {
-	   temp=oldwork[i+j*n];
-	   work[i+j*n]=oldwork[i*n+j];
-	   work[i*n+j]=temp;
-	 }
-     } 
-
+ /* XPP Lab fix: eigen() consumed the transposed matrix, including
+    its diagonal. Inverse iteration needs the original row-major
+    Jacobian for a right eigenvector. Restore every entry. */
+ for(i=0;i<n*n;i++)work[i]=oldwork[i];
+ /* XPP Lab fix: use only a one-dimensional side of a saddle.
+    The forward map is not an inverse for stable directions. */
+ /* XPP Lab fix: a missing optional direction is not a failed root.
+    Do not overwrite the status of the converged equilibrium and spectrum. */
+ int vector_error=0;
  if((n>1))
  {
  
-   if(rp==1)
+   if(rp==1 && cp==0 && rn+cn>0)
    {
      /* plintf(" One real positive -- pos=%d lam=%g \n",pose,eval[2*pose]); */
      /*     for(i=0;i<n*n;i++)printf(" w=%g o=%g \n",work[i],oldwork[i]); */
-     get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,eval[2*pose],ierr);
+     get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,eval[2*pose],&vector_error);
 
 
-     if(*ierr==0)
+     if(vector_error==0)
      {
        pr_evec(x,b,n,pr,eval[2*pose],1);
 
@@ -575,13 +583,13 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
 
    }
 
-   if(rn==1)
+   if(rn==1 && cn==0 && rp+cp>0 && METHOD!=0)
    {
      
-     get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,eval[2*nege],ierr);
+     get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,eval[2*nege],&vector_error);
 
 
-     if(*ierr==0)
+     if(vector_error==0)
      {
        pr_evec(x,b,n,pr,eval[2*nege],-1);
 
@@ -609,6 +617,16 @@ double eval;
 
  int i;
  double d=fabs(DELTA_T)*.1;
+ /* XPP Lab fix: reject the pair if either perturbation rounds
+    back to the root, overflows or cannot be stored. */
+ int plus=0,minus=0;
+ for(i=0;i<n;i++){
+   double a=x[i]+d*ev[i],b=x[i]-d*ev[i];
+   if(!isfinite(a)||!isfinite(b)||fabs(a)>FLT_MAX||fabs(b)>FLT_MAX)return;
+   plus|=(a!=x[i]);
+   minus|=(b!=x[i]);
+ }
+ if(!plus||!minus)return;
  ShootICFlag=1;
  if(ShootIndex<7){
    for(i=0;i<n;i++){
@@ -691,6 +709,7 @@ void get_evec(a,anew,b,bp, n, maxit,
     sgefa(anew,n,n,ipivot,ierr);
     if(*ierr!=-1) {
       plintf(" Pivot failed\n");
+      *ierr=1; /* XPP Lab fix: the first singular pivot has index zero. */
       return;
     }
     for(j=0;j<n;j++)
@@ -717,8 +736,12 @@ void get_evec(a,anew,b,bp, n, maxit,
 	}
       }
       temp=b[jmax];
-      for(j=0;j<n;j++)
+      /* XPP Lab fix: do not normalize a zero or nonfinite vector. */
+      if(temp==0. || !isfinite(temp)){*ierr=1;return;}
+      for(j=0;j<n;j++){
+       if(!isfinite(b[j])){*ierr=1;return;}
        b[j]=b[j]/temp;
+      }
       temp=0.0;
       for(j=0;j<n;j++)
       {
@@ -748,6 +771,23 @@ void get_evec(a,anew,b,bp, n, maxit,
 	}
       temp=b[jmax];
       for(j=0;j<n;j++)b[j]=b[j]/temp;
+      /* XPP Lab fix: inverse iteration can converge to a vector for
+         another eigenvalue. Check the original matrix before shooting. */
+      double residual=0.,scale=0.;
+      for(j=0;j<n;j++){
+        double r=-eval*b[j],row=fabs(eval);
+        for(int k=0;k<n;k++){
+          r+=a[j*n+k]*b[k];
+          row+=fabs(a[j*n+k]);
+        }
+        if(!isfinite(r) || !isfinite(row)){*ierr=1;return;}
+        residual=fmax(residual,fabs(r));
+        scale=fmax(scale,row);
+      }
+      if(residual>8.*sqrt(DBL_EPSILON)*scale){
+        plintf(" eigenvector residual too large\n");
+        *ierr=1;
+      }
     }
      return;
   }

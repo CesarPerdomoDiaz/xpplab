@@ -9,6 +9,26 @@ import numpy as np
 from corpus_controls import CASES, ROOT
 
 
+def check_bucket_fill(wheel, runtime):
+    keys = ("uniform-inflow", "uniform-input", "uniform-refined", "uniform-fine")
+    for key in keys:
+        pair = wheel[key]["native_vs_wasm"]
+        assert pair["rows"] == [4001, 4001] and pair["paired"] == 4001, (key, "bucket coverage")
+        assert pair["columns"] == 13 and pair["final_times"] == [200, 200], (key, "bucket time")
+        row = wheel[key][runtime]
+        error = row["analytic_fill_error"]
+        assert np.isfinite(error) and error >= 0, (key, "invalid bucket error")
+        expected = "resolved" if error < 0.00025 else "outside_budget"
+        assert row["fill_status"] == expected, (key, "incorrect bucket decision")
+        print(runtime, key, expected, error, "at t =", row["peak_time"])
+    legacy, original, refined, fine = (wheel[key][runtime]["analytic_fill_error"] for key in keys)
+    assert legacy < 0.00025, "bucket fill"
+    # Local error inputs alone do not ensure the requested global accuracy.
+    # Require the physical budget AND convergence under the new semantics.
+    assert refined < min(0.00025, original / 4), "bucket first refinement"
+    assert fine < min(0.000025, refined / 4), "bucket second refinement"
+
+
 def check(report):
     golden = json.loads((ROOT / "tests/golden/index.json").read_text(encoding="utf-8"))
     for case in CASES:
@@ -34,7 +54,7 @@ def check(report):
             assert data["half-step"][runtime]["energy_balance_residual"] < (
                 data["baseline"][runtime]["energy_balance_residual"] / 4), "dissipated energy"
         # Absolute 0.05% of the analytic steady fill, 0.5.
-        assert report["ode/waterwheel"]["uniform-inflow"][runtime]["analytic_fill_error"] < 0.00025, "bucket fill"
+        check_bucket_fill(report["ode/waterwheel"], runtime)
 
         spikes = report["ode/hhred"]
         for variant in ("fixed-rk4", "refined-rk4"):
@@ -72,4 +92,4 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     args = parser.parse_args()
     check(json.loads(args.report.read_text(encoding="utf-8")))
-    print("All 17 baseline comparisons cover their common intervals; physical controls passed.")
+    print("All 17 baseline pairs cover their common intervals. Check the individual input budgets above.")

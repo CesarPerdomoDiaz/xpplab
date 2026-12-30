@@ -7,7 +7,8 @@ import webbrowser
 SITE = "https://cesarperdomodiaz.github.io/xpplab/"
 
 #: The reference pages (docs/reference), by the command's name.
-PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality", "auto save",
+PAGES = ("auto steady", "auto cycle", "auto from", "auto set", "auto orbit", "auto prepare", "auto criticality",
+         "auto crossing", "auto doublezero", "auto view", "auto save",
          "auto load", "auto reset", "run", "rust", "eq", "eq all", "nullclines", "range",
          "continue", "ic last", "ic shift", "whos",
          "ic read", "ic write", "use", "sets",
@@ -18,18 +19,28 @@ PAGES = ("auto steady", "auto from", "auto set", "auto orbit", "auto prepare", "
          "show", "hide", "layout", "theme", "palette", "clear", "quit", "annotate",
          "ensemble", "linearize", "poles", "lqr", "locus", "closedloop", "ic", "fit", "fitdata",
          "kinescope capture", "kinescope play", "kinescope clear", "py", "python",
-         "serve", "figure", "phase", "isochrons", "phase_model", "phase_locks", "phase_compare", "toolbox", "lyap_spectrum")
+         "serve", "figure", "phase", "isochrons", "phase_model", "phase_locks", "phase_compare", "toolbox", "study", "lyap_spectrum")
 
 #: The method of the package that does what a command does.
 #: A method of a class, ``Class.method``, wins over a bare name.
-METHODS = {"equilibria": "auto steady", "continue_from": "auto from",
+METHODS = {"CycleSeed": "auto cycle", "Auto.cycle_seed": "auto cycle",
+           "equilibria": "auto steady", "continue_from": "auto from",
            "orbit": "auto orbit", "Auto.prepare_cycle": "auto prepare",
-           "Auto.hopf_criticality": "auto criticality",
+           "HopfBracket": "auto crossing", "HopfRefinement": "auto crossing",
+           "Diagram.hopf_brackets": "auto crossing", "Auto.refine_hopf": "auto crossing",
+           "Auto.hopf_criticality": "auto criticality", "Auto.double_zero": "auto doublezero",
+           "double_zero": "auto doublezero", "estimate_ensemble": "ensemble",
            "Auto.save": "auto save", "Auto.load": "auto load",
+           "FloquetEvidence": "auto view", "VariationalCheck": "auto view",
            "Auto.set": "auto set", "reset": "auto reset", "Model.run": "run",
-           "equilibrium": "eq", "find_equilibria": "eq all",
+           "equilibrium": "eq", "EquilibriumEvidence": "eq", "find_equilibria": "eq all",
            "Model.nullclines": "nullclines",
-           "sweep": "range", "sweep_grid": "range",
+           "sweep": "range", "sweep_grid": "range", "EquilibriumSweep": "range",
+           "equilibrium_sweep": "range",
+           "run_grid": "range", "read_grid": "range", "grid_measure": "range",
+           "read_basins": "study", "run_basins": "study", "BasinStudy": "study",
+           "GridStudy": "study", "BasinStudy.to_csv": "study", "GridStudy.to_csv": "study",
+           "compare_cells": "study", "CellComparison": "study", "CellComparison.to_csv": "study",
            "continue_run": "continue", "ic_last": "ic last",
            "read_ics": "ic read", "write_ics": "ic write",
            "apply_set": "use",
@@ -52,6 +63,7 @@ METHODS = {"equilibria": "auto steady", "continue_from": "auto from",
            "fourier": "fourier", "power": "power",
            "run_many": "many", "sample_initial": "many",
            "Model.set": "set", "Model.get": "get",
+           "Model.get_option": "get", "Model.set_options": "set",
            "load": "open", "from_text": "new",
            "ensemble": "ensemble", "linearize": "linearize", "place_poles": "poles",
            "lqr": "lqr", "root_locus": "locus", "closed_loop": "closedloop",

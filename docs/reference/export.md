@@ -30,13 +30,21 @@ Any other ending, such as `.txt` or `.dat`, gets the CSV text.
 
 | `WHAT` | What is written |
 |---|---|
-| `auto` | The bifurcation diagram: one row per point. |
-| `range` | The table of a [range](range.md) that measures a variable or the Liapunov exponent; over two values, one row per run with both values. |
+| `auto` | The complete bifurcation diagram, one row per point. |
+| `auto-evidence` | The same rows in CSV with one-based `auto_row` and `auto_traversal`, plus `auto_stability` and `auto_termination`. Use `m.auto.diagram.to_csv("d.csv", evidence=True)` in Python. |
+| `range` | A [range](range.md) of measurements, exponents or original equilibrium rows. A two-axis range has a row for each visit. |
+| `range-evidence` | An equilibrium range with the checked coordinates, residuals, numerical flags, margins and sign counts appended. Missing checked counts indicate an unresolved sign or failed search. |
 | `analysis` | The result in the Analysis window: a histogram, spectrum, correlation and so on. |
 | `equilibria` | The equilibria the last [eq all](eq-all.md) found, with their eigenvalues. |
 | `nullclines` | The nullclines shown and frozen, as line segments: one row per segment, with the set (0 for the nullclines shown, then 1, 2, ... for those [frozen](nullclines-freeze.md)), which nullcline (1 for the horizontal variable's, 2 for the vertical one's, as XPPAUT numbers them) and the segment's ends `x1`, `y1`, `x2`, `y2`. XPPAUT's *Nullcline > Save*. |
 | `many` | The runs of [many](many.md) or [shoot](shoot.md), each with its ending: `run`, `event`, then the run's columns. |
 | `locus` | The root locus of the control tools. |
+
+The traditional `stable` column keeps XPPAUT's sign flag. For a
+classification use `auto_stability`, which can be `unknown`. A blank
+termination field means there is no recorded stop at that row.
+[auto view](auto-view.md) filters figures and leaves both data exports
+complete.
 
 `export FILE.svg FIGURE` saves a figure as a vector drawing: `time` (the
 Time Series), `phase`, `auto` or `auto2`. `.png` saves it as it looks on
@@ -129,7 +137,7 @@ column vector of doubles:
 | a run | `t`, then one vector per variable and auxiliary quantity, named as in the model, and the struct `params` with the parameter values the run used |
 | `range` | the swept value or values, then the measure (`V_max`, `V_min`, or `lyapunov`), and `params`; a Range that follows equilibria has the columns of the CSV and no `params` |
 | `auto` | `branch`, `point`, `label`, `stable`, `periodic`, `two_parameter`, `value`, `value2` (NaN for a one-parameter point), `norm`, `period`, then `V_max` and `V_min` for every variable. The text columns of the CSV (`type`, `parameter`, `parameter2`) are left out. |
-| `equilibria`, `nullclines`, `analysis`, `many`, `locus` | the columns of the CSV file |
+| `equilibria`, `nullclines`, `analysis`, `many`, `locus`, `range-evidence` | the columns of the CSV file |
 
 `export lin.mat analysis` after `linearize` is not available, because the
 table has a column of state names: use CSV.

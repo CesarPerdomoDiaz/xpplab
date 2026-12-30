@@ -22,11 +22,14 @@ FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
 HEADING = re.compile(r"^### (.+)$", re.M)
 MODEL = re.compile(r"\[([^\]]+)\]\(example:([^)]+)\)")
 TABLE = re.compile(r"^\|[^\n]+\|\n\|[- |:]+\|\n(?:\|[^\n]+\|(?:\n|$))+", re.M)
-APP = re.compile(r"^- \*\*In the app:\*\* (.*(?:\n  [^\n]+)*)", re.M)
-PYTHON = re.compile(r"^- \*\*In Python:\*\* (.*(?:\n  [^\n]+)*)", re.M)
+APP = re.compile(r"^- \*\*In the app:?\*\* (.*(?:\n  [^\n]+)*)", re.M)
+PYTHON = re.compile(r"^- \*\*In Python:?\*\* (.*(?:\n  [^\n]+)*)", re.M)
 
 # Some pages describe the methods in ordinary prose instead of syntax bullets.
 OTHER_ROUTES = {
+    "study": ("Select **Workspace > Studies > Open grid JSON...**.",
+              "Use `from xpplab.studies import read_grid`, then "
+              "`study = read_grid(path)` and `study.to_csv(output)`."),
     "auto-criticality": ("Select a labelled planar HB in **Bifurcation**, then **Inspect Hopf criticality**.",
                          "`m.auto.hopf_criticality(point)`"),
     "auto-prepare": ("Select a labelled stable orbit in **Bifurcation**, then **Prepare for phase analysis**.",
@@ -292,7 +295,7 @@ def packaged_models(text, slug):
 
 
 def template_model(slug, text):
-    filenames = {"new": "new-template.ode", "save": "fhn.ode"}
+    filenames = {"new": "new-template.ode", "save": "fhn.ode", "study": "constant-slope.ode"}
     if slug not in filenames:
         return None
     sources = [node.value for block in python_sources(EXAMPLES.search(text)[0])

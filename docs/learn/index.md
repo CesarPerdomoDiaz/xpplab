@@ -6,6 +6,10 @@ examples: a model you can save and run, what to expect and why, the Python
 that reproduces it, and exercises with worked solutions. They are meant for
 a course, or for self-study with the desktop app open beside the text.
 
+Follow the [video course](video-course.md) or choose a single experiment
+from the [Video Library](../videos.md). Start with the [Lorenz attractor](lorenz.md)
+and compare two flows that begin almost together.
+
 The [downloadable cobweb notebook](../gallery/notebooks/05_map_cobweb.ipynb){ download="05_map_cobweb.ipynb" }
 is a 30-minute lab on fixed points and two-cycles. It creates its own
 desktop model and CSVs, plots the actual map iterates and includes instructor checks.
@@ -15,7 +19,10 @@ integration step for a spring oscillator, measure its observed order, and explai
 early solver stop using the exact solution and the recorded diagnostics.
 
 To begin in a browser, [build a first model](first-model.md) and run it in
-the [simulation lab](../lab/index.md). Use the
+the [simulation lab](../lab/index.md). Inspect the
+[oscillator direction field](../lab/index.md?lesson=direction-field) to
+predict the direction and size of an orbit before you trace it. Compare the
+[branches of a saddle](../lab/index.md#saddle) in a flow and a map. Use the
 [bifurcation lab](../lab/continuation.md) to follow equilibria as a parameter
 changes. The [classroom sequence](#classroom-sequence) connects simulation,
 phase planes and continuation through one neuron model.
@@ -45,7 +52,7 @@ The full references are at the end of each page.
 | Page | Models | What you learn |
 |------|--------|----------------|
 | [Build a first model](first-model.md) | logistic growth | write an equation, edit parameters and check the numerical result |
-| [One-dimensional maps](cobweb.md) · [Español](es/mapas.md) | logistic map | use a cobweb to relate fixed-point slopes to convergence and a two-cycle |
+| [One-dimensional maps](cobweb.md) | logistic map | use a cobweb to relate fixed-point slopes to convergence and a two-cycle |
 | [Build a nonlinear pendulum](pendulum-builder.md) | damped pendulum | build two coupled equations, find visible equilibria and export a phase portrait |
 | [Neuroscience](neuroscience.md) | passive membrane, theta neuron, FitzHugh-Nagumo | equilibria and eigenvalues, excitability, saddle-node and Hopf onset of firing, relaxation oscillations |
 | [Ecology](ecology.md) | harvested population, Lotka-Volterra, Rosenzweig-MacArthur, competition | tipping points and hysteresis, conserved quantities, the paradox of enrichment, basins of attraction |
@@ -122,6 +129,21 @@ guided notebooks on first steps, bifurcations, control, and phase
 synchronization. Open them with `pip install "xpplab[all]" jupyterlab`
 and `jupyter lab notebooks/`. See the
 [Python quick start](../python/quickstart.md#notebooks).
+
+Work through [first steps](files/01_first_steps.ipynb){ download="01_first_steps.ipynb" },
+[bifurcations](files/02_bifurcations.ipynb){ download="02_bifurcations.ipynb" }
+and [control](files/03_control.ipynb){ download="03_control.ipynb" }
+on the same Morris–Lecar model. Try the
+[phase notebook](files/04_phase.ipynb){ download="04_phase.ipynb" }
+to study synchronization in two coupled oscillators.
+
+In *First steps*, the first `m.phase_plane()` may report
+`IK out of bounds` at a negative time. To draw the stable manifold of a
+saddle, XPP Lab traces two branches backward in time. One branch stops
+when the potassium current `IK` crosses the numerical bound. Check each
+forward simulation by evaluating `(float(sol.t[-1]), sol.failure)` just
+after `sol = m.run(...)`. Expect `(100.0, None)` for the first run and
+`(300.0, None)` for the second.
 
 ## Where to look things up
 

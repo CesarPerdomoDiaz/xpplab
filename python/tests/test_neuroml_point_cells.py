@@ -135,6 +135,33 @@ def test_public_point_cell_import_and_cli_share_source_and_spike_times(tmp_path)
         import_model(cell, current_pa=2)
 
 
+@pytest.mark.parametrize(("field", "value", "diagnostic"), [
+    ("leakReversal", "-65000uV", "leakReversal needs a value in V / mV"),
+    ("C", "2e-7mF", "C needs a value in F / uF / nF / pF"),
+    ("leakReversal", "-1e-500mV", "leakReversal.*underflows"),
+    ("leakConductance", "1e-322pS", "leakConductance.*underflows"),
+    ("reset", "-６５mV", "reset needs"),
+])
+def test_unrecognized_or_unrepresentable_quantities_leave_no_output(tmp_path, field, value, diagnostic):
+    cell = document(tmp_path / "source.nml", "iafRefCell", {**REF, field: value})
+    original = cell.read_bytes()
+    with pytest.raises(ValueError, match=diagnostic):
+        import_model(cell, format="neuroml-point-cell")
+    assert cell.read_bytes() == original
+    assert not cell.with_suffix(".ode").exists()
+
+
+def test_cli_preserves_nonzero_current_literal_until_checked(tmp_path, capsys):
+    cell = document(tmp_path / "source.nml", "iafRefCell", REF)
+    with pytest.raises(SystemExit) as error:
+        main([str(cell), "--format", "neuroml-point-cell", "--current-pa=1e-500"])
+    assert error.value.code == 2
+    assert "current is nonzero but underflows" in capsys.readouterr().err
+    assert not cell.with_suffix(".ode").exists()
+    assert main([str(cell), "--format", "neuroml-point-cell", "--current-pa=0.0e-500"]) == 0
+    assert "stim=0" in cell.with_suffix(".ode").read_text()
+
+
 def test_public_point_cell_refusal_keeps_existing_files(tmp_path):
     path = tmp_path / "invalid.nml"
     path.write_text("<neuroml>", encoding="utf-8")

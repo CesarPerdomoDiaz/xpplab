@@ -94,6 +94,8 @@ draws the isochrons together with the stored run.
 
 ## Measure phase and draw isochrons
 
+In Python, run `import xpplab as xs` and `m = xs.load("lambda.ode")` first.
+
 ```python
 import numpy as np
 
@@ -149,8 +151,9 @@ prediction is sensitive to numerical error and to higher-order effects.
 
 Try setting `q=0` and recomputing the full cycle and adjoint. The
 isochrons straighten while the odd interaction of this pair stays the
-same. The [phase notebook](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/notebooks/04_phase.ipynb)
-checks both predictions and produces the plots above. See the
+same. The [phase notebook](files/04_phase.ipynb){ download="04_phase.ipynb" }
+checks both predictions and produces the plots above. You can also
+[read it on GitHub](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/notebooks/04_phase.ipynb). See the
 [Python analysis guide](../python/analysis.md#asymptotic-phase-isochrons-and-phase-reduction)
 for method and export options.
 
@@ -177,7 +180,7 @@ stable and unstable locks meet. Above that threshold the phase drifts.
   <output aria-live="polite"></output>
 </section>
 
-Download [coupled-clocks.ode](files/coupled-clocks.ode) and open it in
+Download [coupled-clocks.ode](files/coupled-clocks.ode){ download="coupled-clocks.ode" } and open it in
 XPP Lab. This model integrates all four Cartesian states. The auxiliary
 `lag` wraps the angular difference into cycles from −0.5 to 0.5.
 
@@ -225,8 +228,8 @@ Increasing the grid to 1,800 points alone gave `7.1e-5`. Halving the
 RK4 step alone gave `1.3e-4`. Doing both gave `3.5e-6`, which met the
 `1e-5` transient target for this symmetric model.
 
-Download the [threshold script](files/detuned-threshold.py) and save it
-alongside [coupled-clocks.ode](files/coupled-clocks.ode) to reproduce
+Download the [threshold script](files/detuned-threshold.py){ download="detuned-threshold.py" } and save it
+alongside [coupled-clocks.ode](files/coupled-clocks.ode){ download="coupled-clocks.ode" } to reproduce
 the checks.
 
 ### Compare phase and amplitude in the full model
@@ -279,7 +282,7 @@ with xs.load("coupled-clocks.ode") as pair:
 
 ### Couple two van der Pol oscillators
 
-The [van der Pol comparison script](files/coupled-vanderpol.py) starts two
+The [van der Pol comparison script](files/coupled-vanderpol.py){ download="coupled-vanderpol.py" } starts two
 identical oscillators one fifth of a cycle apart and couples their `Y`
 equations. It uses each full trajectory's asymptotic phase as the lag
 observable. Using a measured period of 6.6633 time units, the largest
@@ -289,7 +292,7 @@ in phase in both trajectories, while its transient shows a larger error.
 
 ### Detune two FitzHugh–Nagumo oscillators
 
-Download and run the [reproducible comparison](files/coupled-fhn.py) with
+Download and run the [reproducible comparison](files/coupled-fhn.py){ download="coupled-fhn.py" } with
 NumPy, SciPy and XPP Lab. It uses the shipped FitzHugh–Nagumo model, which
 has an isolated period of 39.4744 time units. The exercise scales the second
 oscillator's vector field to give a known frequency difference and couples

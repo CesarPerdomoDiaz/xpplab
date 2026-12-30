@@ -8,6 +8,7 @@ from graphlib import CycleError, TopologicalSorter
 from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
+import warnings
 import xml.etree.ElementTree as ET
 
 from ._engine import EngineError
@@ -39,6 +40,7 @@ class _ReactionModel:
     amounts: dict[str, str]
     concentrations: dict[str, str]
     values: dict[str, str]
+    table_warnings: tuple[str, ...]
 
 
 def _children(node, group, item):
@@ -52,7 +54,16 @@ def _number(text, context):
         value = float("nan")
     if not isfinite(value):
         raise ValueError(f"{context} requires a finite literal")
+    if value == 0 and any(c in "123456789" for c in text.lower().split("e", 1)[0]):
+        raise ValueError(f"{context} is nonzero but underflows to zero")
     return value
+
+
+def _product(left, right, context):
+    result = left * right
+    if not result and left and right:
+        raise ValueError(f"{context} underflows to zero during conversion")
+    return result
 
 
 def _formula(node, symbols):
@@ -91,6 +102,23 @@ def _reject_extensions(root):
             _reject_extensions(child)
 
 
+def _polynomial_value(node, values):
+    """Evaluate validated initial-assignment MathML in binary64 operand order."""
+    tag = node.tag.removeprefix(_MATH)
+    if tag == "cn":
+        return _number(node.text, "MathML number")
+    if tag == "ci":
+        return values[(node.text or "").strip()]
+    op = node[0].tag.removeprefix(_MATH)
+    operands = iter(_polynomial_value(arg, values) for arg in list(node)[1:])
+    value = next(operands)
+    if op == "minus":
+        return -value if len(node) == 2 else value - next(operands)
+    for operand in operands:
+        value = _product(value, operand, "initial assignment product") if op == "times" else value + operand
+    return value
+
+
 def _initial_values(model, species_ids, parameters, rate_rules):
     """Resolve fixed global parameters before initializing species in SBML units."""
     assignments = {}
@@ -121,29 +149,22 @@ def _initial_values(model, species_ids, parameters, rate_rules):
     names = {target: f"sbi{i}" for i, target in enumerate(assignments, 1)}
     symbols = {ident: f"({value:.17g})" for ident, value in values.items()}
     symbols.update({ident: names[ident] for ident in parameters if ident in assignments})
-    definitions = {}
+
     dependencies = {}
     for target, expression in assignments.items():
         formula = _formula(expression, symbols)
         line = f"{names[target]}={formula}"
         if len(line) >= 1016:
             raise ValueError(f"initial assignment of {target} exceeds XPPAUT's line limit")
-        definitions[target] = line
+
         dependencies[target] = {(node.text or "").strip() for node in expression.iter(_MATH + "ci")} & assignments.keys()
     try:
         order = tuple(TopologicalSorter(dependencies).static_order())
     except CycleError as error:
         raise ValueError("circular initial assignments: " + " -> ".join(error.args[1])) from error
-    # Fixed expressions can reference earlier fixed expressions. evaluate()
-    # returns their double-precision values without rounding a stored row.
-    outputs = {target: f"sbo{i}" for i, target in enumerate(assignments, 1)}
-    lines = ["sbzero'=0", *(definitions[target] for target in order),
-             *(f"aux {outputs[target]}={names[target]}" for target in assignments), "done", ""]
-    with Model.from_text("\n".join(lines)) as scratch:
-        row = scratch.evaluate()
     initial = {}
-    for target, name in outputs.items():
-        value = row[name]
+    for target in order:
+        value = _polynomial_value(assignments[target], values)
         if target in species_ids and (not isfinite(value) or value < 0):
             raise ValueError(f"initial assignment of {target} requires a finite nonnegative value")
         if not isfinite(value):
@@ -207,6 +228,14 @@ def _compile_sbml(path: Path) -> _ReactionModel:
     symbols, values, volumes = {}, {}, {}
     amounts, concentrations, derivatives, reactions, observables = {}, {}, {}, [], []
     parameter_count = 0
+    table_warnings = []
+
+    def check_sample(label, value):
+        # The C integrator keeps binary64 state, but exports binary32 samples.
+        # At these round-to-nearest midpoints a finite, nonzero value becomes
+        # zero or infinity. Keep the original value in the generated source.
+        if value and (abs(value) <= 2.0**-150 or abs(value) >= float.fromhex("0x1.ffffffp127")):
+            table_warnings.append(f"{label} = {value:.17g}")
 
     def parameter(name, value):
         nonlocal parameter_count
@@ -225,6 +254,7 @@ def _compile_sbml(path: Path) -> _ReactionModel:
             raise ValueError(f"compartment {ident} requires a fixed positive size and dimensions 1–3")
         name = f"sbv{i}"
         parameter(name, size)
+        check_sample(f"compartment {ident}", size)
         remember(ident, name, compartment, "units")
         symbols[ident] = values[ident] = name
         volumes[ident] = (name, size)
@@ -251,6 +281,7 @@ def _compile_sbml(path: Path) -> _ReactionModel:
                                                 parameters, rate_rules)
     for i, (ident, item) in enumerate(parameters.items(), 1):
         name = f"sbp{i}"
+        check_sample(f"parameter {ident}", parameter_values[ident])
         if ident in rate_rules:
             lines.append(f"init {name}={parameter_values[ident]:.17g}")
         else:
@@ -286,9 +317,14 @@ def _compile_sbml(path: Path) -> _ReactionModel:
             amount = _number(species.get(initial[0]), f"species {ident}")
             concentration_initial = initial[0] == "initialConcentration"
         if concentration_initial:
-            amount *= size
+            amount = _product(amount, size, f"initial amount of species {ident}")
         if not isfinite(amount) or amount < 0:
             raise ValueError(f"species {ident} gives an invalid initial amount")
+        initial_concentration = amount / size
+        if not isfinite(initial_concentration) or (amount and not initial_concentration):
+            raise ValueError(f"species {ident} gives an unrepresentable initial concentration")
+        check_sample(f"amount of {ident}", amount)
+        check_sample(f"concentration of {ident}", initial_concentration)
         name, conc = f"sba{i}", f"sbc{i}"
         remember(ident, name, species, "substanceUnits")
         comments.append(f"# {conc} = concentration of {ident}")
@@ -357,10 +393,13 @@ def _compile_sbml(path: Path) -> _ReactionModel:
         equations.append("sbzero'=0")
     fixed_values = [f"aux sbu{i}={name}" for i, name in enumerate(values.values(), 1)]
     value_outputs = {ident: f"sbu{i}" for i, ident in enumerate(values, 1)}
-    content = lines + reactions + equations + observables + fixed_values + ["done"]
+    if table_warnings:
+        comments.append("# Native binary32 output cannot represent these initial samples. Rescale before using the table.")
+        comments.extend(f"#   {entry}" for entry in table_warnings)
+    content = comments + lines + reactions + equations + observables + fixed_values + ["done"]
     if any(len(line) >= 1016 for line in content):
         raise ValueError("a generated SBML declaration exceeds XPPAUT's line limit")
-    return _ReactionModel("\n".join(comments + content) + "\n", amounts, concentrations, value_outputs)
+    return _ReactionModel("\n".join(content) + "\n", amounts, concentrations, value_outputs, tuple(table_warnings))
 
 
 def import_model(path: str | Path, *, out: str | Path | None = None,
@@ -371,7 +410,7 @@ def import_model(path: str | Path, *, out: str | Path | None = None,
     Args:
         path: the source XML file.
         backend: execution backend for the translated ODE, either ``"c"`` or ``"rust"``.
-            SBML initial assignments can use the retained C expression evaluator during translation.
+            Supported polynomial initial assignments are evaluated during translation in Python.
         format: ``"sbml"`` (default) or ``"neuroml-point-cell"`` for the
             experimental isolated-cell profile. File extensions do not select a format.
         current_pa: constant injected current in pA for a NeuroML point cell.
@@ -395,7 +434,17 @@ def import_model(path: str | Path, *, out: str | Path | None = None,
     if format == "sbml":
         if current_pa is not None:
             raise ValueError("injected current is available only for NeuroML point cells")
-        source = _compile_sbml(path).source
+        translation = _compile_sbml(path)
+        source = translation.source
+        if backend == "c" and translation.table_warnings:
+            entries = ", ".join(translation.table_warnings[:3])
+            if len(translation.table_warnings) > 3:
+                entries += f" and {len(translation.table_warnings) - 3} more"
+            warnings.warn(
+                "The generated model retains its binary64 values, but the native binary32 output table "
+                f"cannot represent these initial samples: {entries}. Rescale the model before using the table.",
+                RuntimeWarning, stacklevel=2,
+            )
     elif format == "neuroml-point-cell":
         from ._neuroml import point_cell_ode
         try:
@@ -419,7 +468,8 @@ def main(argv=None):
     parser.add_argument("path", type=Path, help="source XML file")
     parser.add_argument("--out", type=Path, help="new ODE file (default: source with .ode suffix)")
     parser.add_argument("--format", choices=("sbml", "neuroml-point-cell"), default="sbml")
-    parser.add_argument("--current-pa", type=float, help="constant injected current for a NeuroML point cell")
+    # Keep the literal until the unit converter can detect nonzero values rounded to zero.
+    parser.add_argument("--current-pa", metavar="PA", help="constant injected current for a NeuroML point cell")
     args = parser.parse_args(argv)
     try:
         with import_model(args.path, out=args.out, format=args.format, current_pa=args.current_pa) as model:

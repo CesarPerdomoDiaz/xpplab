@@ -11,6 +11,7 @@
     const canvas = section.querySelector("canvas");
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const es = document.documentElement.lang === "es";
     const readout = section.querySelector("output");
 
     function render() {
@@ -39,9 +40,9 @@
       for (const [phase, label] of [[-Math.PI, "−0.5"], [0, "0"], [Math.PI, "0.5"]]) {
         ctx.fillText(label, x(phase), height - 27);
       }
-      ctx.fillText("Phase difference (cycles)", width / 2, height - 7);
+      ctx.fillText(es ? "Desfase (ciclos)" : "Phase difference (cycles)", width / 2, height - 7);
       ctx.textAlign = "left";
-      ctx.fillText("Angular drift", pad, 18);
+      ctx.fillText(es ? "Deriva angular" : "Angular drift", pad, 18);
 
       ctx.strokeStyle = dark ? "#76c7ee" : "#1b6d9b";
       ctx.lineWidth = 3;
@@ -58,7 +59,9 @@
         ctx.beginPath();
         ctx.arc(x(Math.PI / 2), y(0), 6, 0, tau);
         ctx.stroke();
-        readout.value = "At the locking threshold, the two zeros meet at 0.250 cycles.";
+        readout.value = es
+          ? "En el umbral de sincronización, los dos ceros coinciden en 0.250 ciclos."
+          : "At the locking threshold, the two zeros meet at 0.250 cycles.";
       } else if (ratio < 1) {
         const stable = Math.asin(ratio);
         const unstable = Math.PI - stable;
@@ -68,10 +71,14 @@
           if (filled) ctx.fill();
           else ctx.stroke();
         }
-        readout.value = "Stable lock " + (stable / tau).toFixed(3) +
-          " cycles. Unstable lock " + (unstable / tau).toFixed(3) + " cycles.";
+        const low = (stable / tau).toFixed(3), high = (unstable / tau).toFixed(3);
+        readout.value = es
+          ? `Desfase estable de ${low} ciclos. Desfase inestable de ${high} ciclos.`
+          : `Stable lock ${low} cycles. Unstable lock ${high} cycles.`;
       } else {
-        readout.value = "No phase-locked solution. The faster clock gains phase on each cycle.";
+        readout.value = es
+          ? "No hay un desfase constante. El reloj más rápido se adelanta en cada vuelta."
+          : "No phase-locked solution. The faster clock gains phase on each cycle.";
       }
     }
     section.hidden = false;

@@ -1,0 +1,303 @@
+{
+  "rust_sha256": "6df8a5be10c8bca74f639828090391750edaa3ca71475d8366ecf88ea908b577",
+  "engine_sha256": "3db8c7c75b2629366830850d1fe2defac2b05c6788fe22e7da8fbb51ffa3d12d",
+  "originals": [
+    {
+      "path": "engine/xppaut/ode/dae.ode",
+      "source_sha256": "a285d9186d8c7c1d67211efadcd6b82e720c10036b402b1a3ac924b8de0a0be3",
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 1,
+      "auxiliaries": [
+        "yy",
+        "zz"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.1751920592217857e-07,
+        "endpoint_state_aux_abs": 9.872380068998154e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 1.170992232069068e-07,
+        "endpoint_state_aux_abs": 5.564581347788922e-12
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex1.ode",
+      "source_sha256": "d5d29f9f74f2c421a0781d12a50fd98d6756f4ace0ab3374efafc5b3678c6f4d",
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 1,
+      "auxiliaries": [
+        "yy"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 2.630169260164905e-08,
+        "endpoint_state_aux_abs": 3.973039064408823e-09
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 2.935042575646918e-08,
+        "endpoint_state_aux_abs": 5.425111360146673e-09
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/dae_ex2.ode",
+      "source_sha256": "f7917f932252cdf8f47840d22496bf881f252ada5c1a7219db780f5360aed64a",
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 1,
+      "auxiliaries": [
+        "xdot"
+      ],
+      "settings": {
+        "dt": 0.05,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 1.1763777196804881e-07,
+        "endpoint_state_aux_abs": 5.859231366756035e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          401,
+          401
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          20.00000000000015,
+          20.00000000000015
+        ],
+        "rhs_evaluations": 1600,
+        "binary32_equal": true,
+        "max_time_abs": 7.629395994968036e-07,
+        "max_state_aux_abs": 1.1838504132555272e-07,
+        "endpoint_state_aux_abs": 1.4648080859380741e-08
+      }
+    },
+    {
+      "path": "engine/xppaut/ode/pend-cart1.ode",
+      "source_sha256": "103ba049db1584b14c3bafd344e603e2b20df22ff6e2e385252099dd4e043f4a",
+      "method": "rk4",
+      "dynamics": "algebraic",
+      "states": 4,
+      "auxiliaries": [
+        "xpp",
+        "th1pp"
+      ],
+      "settings": {
+        "dt": 0.02,
+        "total": 20,
+        "t0": 0,
+        "nout": 1,
+        "trans": 0
+      },
+      "short_grid": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          33,
+          33
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          0.25,
+          0.25
+        ],
+        "rhs_evaluations": 128,
+        "steps": 32,
+        "dt": 0.0078125,
+        "binary32_equal": true,
+        "max_time_abs": 0.0,
+        "max_state_aux_abs": 4.7383704782077984e-07,
+        "endpoint_state_aux_abs": 5.816009251979892e-08
+      },
+      "source_defaults": {
+        "classification": "completed-binary32-equal",
+        "rows": [
+          1001,
+          1001
+        ],
+        "statuses": [
+          "completed",
+          "completed"
+        ],
+        "solver_times": [
+          19.999999999999662,
+          19.999999999999662
+        ],
+        "rhs_evaluations": 4000,
+        "binary32_equal": true,
+        "max_time_abs": 9.155276714523097e-07,
+        "max_state_aux_abs": 4.760260310376907e-07,
+        "endpoint_state_aux_abs": 3.3981127955939883e-07
+      }
+    }
+  ],
+  "reduced_controls": {
+    "dae": {
+      "duration": 2.000000000000001,
+      "maximum_state_errors": [
+        1.6855570902807315e-05
+      ],
+      "initial_stored_aux": [
+        -1.0,
+        0.0
+      ]
+    },
+    "dae_ex1": {
+      "duration": 2.000000000000001,
+      "maximum_state_errors": [
+        1.9976178489145013e-08
+      ],
+      "initial_stored_aux": [
+        0.0
+      ],
+      "closed_form_x_max_abs": 1.9976097442864216e-08
+    },
+    "dae_ex2": {
+      "duration": 2.000000000000001,
+      "maximum_state_errors": [
+        3.724961535223059e-06
+      ],
+      "initial_stored_aux": [
+        1.0
+      ]
+    },
+    "pend-cart1": {
+      "duration": 2.0000000000000013,
+      "maximum_state_errors": [
+        2.261101388845166e-06,
+        3.991896158406227e-06,
+        4.272985090314485e-06,
+        1.876804318401426e-05
+      ],
+      "initial_stored_aux": [
+        0.0,
+        0.0
+      ],
+      "energy_max_drift": 5.808654822381243e-05,
+      "momentum_max_drift": 1.090109825430119e-05
+    }
+  },
+  "fixed_binding_control": {
+    "written": {
+      "newt_tol": 1e-08,
+      "jac_eps": 0.01,
+      "newt_iter": 12
+    },
+    "observed_c_controls": {
+      "newt_tol": 0.001,
+      "jac_eps": 0.001,
+      "newt_iter": 100.0
+    },
+    "closed_form_max_abs": 0.0009689999293178708
+  }
+}

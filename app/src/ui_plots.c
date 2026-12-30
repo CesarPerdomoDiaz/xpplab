@@ -35,6 +35,19 @@ static ImVec4_c ending_colour(const RunSet *r, int i) {
   return HEX(c[((k % 8) + 8) % 8]);
 }
 
+/* In a phase plane the samples of a map can alternate across the fixed
+   point. Connecting them would add states that were never visited. */
+static void draw_path(const char *id, const Trajectory *t, int x, int y,
+                      ImVec4_c color, float width) {
+  if (t->nrows <= 0) return;
+  if (t->discrete && x != 0)
+    ImPlot_PlotScatter_doublePtrdoublePtr(id, t->cols[x], t->cols[y], t->nrows,
+                                         SpecMarker(color, ImPlotMarker_Circle, 3));
+  else
+    ImPlot_PlotLine_doublePtrdoublePtr(id, t->cols[x], t->cols[y], t->nrows,
+                                      Spec(color, width));
+}
+
 static void draw_many(App *a, int xc, int yc) {
   RunSet *r = &a->many;
   int i;
@@ -52,8 +65,7 @@ static void draw_many(App *a, int xc, int yc) {
       shown[e] = true;
     } else
       snprintf(id, sizeof id, "##m%d", i);
-    ImPlot_PlotLine_doublePtrdoublePtr(id, t->cols[xc], t->cols[yc], t->nrows,
-                                       Spec(ending_colour(r, i), 1.0f));
+    draw_path(id, t, xc, yc, ending_colour(r, i), 1.0f);
   }
 }
 
@@ -358,10 +370,8 @@ static void draw_manifolds(App *a, Equilibrium *e) {
       if (SDL_strcasecmp(t->names[j], a->vars[a->pp.yvar]) == 0) jy = j;
     }
     if (jx < 0 || jy < 0) continue;
-    ImPlot_PlotLine_doublePtrdoublePtr(
-        e->manifold_type[k] > 0 ? "unstable manifold" : "stable manifold",
-        t->cols[jx], t->cols[jy], t->nrows,
-        Spec(e->manifold_type[k] > 0 ? HEX(0xff7f0e) : HEX(0x9467bd), 1.6f));
+    draw_path(e->manifold_type[k] > 0 ? "unstable manifold" : "stable manifold",
+              t, jx, jy, e->manifold_type[k] > 0 ? HEX(0xff7f0e) : HEX(0x9467bd), 1.6f);
   }
 }
 
@@ -370,10 +380,13 @@ static void draw_equilibria(App *a) {
   for (i = 0; i < a->neq; i++) {
     Equilibrium *e = &a->eq[i];
     double x = e->x[a->pp.xvar], y = e->x[a->pp.yvar];
-    draw_manifolds(a, e);
-    bool stable = e->unstable == 0;
-    ImPlotSpec_c s = SpecMarker(stable ? HEX(0x000000) : HEX(0xffffff),
-                                ImPlotMarker_Circle, 5.5f);
+    bool current = app_equilibrium_current(a, e);
+    if (current) draw_manifolds(a, e);
+    bool unresolved = e->unstable < 0;
+    ImPlotSpec_c s = SpecMarker(!current ? HEX(0xb7c0cc) : unresolved ? HEX(0xf0ad41) :
+                                e->unstable == 0 ? HEX(0x000000) : HEX(0xffffff),
+                                !current ? ImPlotMarker_Square :
+                                unresolved ? ImPlotMarker_Diamond : ImPlotMarker_Circle, 5.5f);
     s.MarkerLineColor = HEX(0x000000);
     s.LineWeight = 1.5f;
     ImPlot_PlotScatter_doublePtrdoublePtr("##eq", &x, &y, 1, s);
@@ -405,8 +418,8 @@ static void phase_options(App *a, bool inline_controls) {
     p->nc_dirty = true;
     a->echo.nc_written = false;
   }
-  Tooltip("Thicker gold: where dx/dt = 0. Plum: where dy/dt = 0. "
-          "Equilibria are where they cross (N N).");
+  Tooltip("Gold and plum mark zeros of the two derivatives (N N). "
+          "Use Equilibrium to check an apparent crossing.");
   if (inline_controls) {
     phase_same_line("Freeze...", button);
     freeze_menu(a);
@@ -482,7 +495,7 @@ void ui_phase_plot(App *a) {
     igEnd();
     return;
   }
-  compact = igGetContentRegionAvail().x < 25 * igGetFontSize();
+  compact = igGetContentRegionAvail().x < 40 * igGetFontSize();
   igSetNextItemWidth(axis_width);
   if (Combo("x", &p->xvar, a->vars, a->nvars)) {
     p->nc_dirty = true;
@@ -515,6 +528,12 @@ void ui_phase_plot(App *a) {
     }
   } else {
     phase_options(a, true);
+  }
+  if (a->neq) {
+    phase_same_line("Equilibrium checks...", button);
+    if (Button("Equilibrium checks...")) app_equilibrium_details(a, a->selected_eq);
+    Tooltip("Filled circles are stable, open circles unstable. A diamond marks unresolved "
+            "stability. Squares come from earlier parameters or a different map setting.");
   }
   if (a->nvars == 2) {
     phase_same_line("Phase analysis...", button);
@@ -575,14 +594,11 @@ void ui_phase_plot(App *a) {
       }
       if (fx < 0 || fy < 0) continue;
       snprintf(id, sizeof id, "##fr%d", k);
-      ImPlot_PlotLine_doublePtrdoublePtr(id, t->cols[fx], t->cols[fy], t->nrows,
-                                         Spec(faded(palette[0]), 1.0f));
+      draw_path(id, t, fx, fy, faded(palette[0]), 1.0f);
     }
     draw_many(a, column_of_var(a, p->xvar), column_of_var(a, p->yvar));
-    if (jx > 0 && jy > 0) {
-      ImPlot_PlotLine_doublePtrdoublePtr("trajectory", a->traj.cols[jx],
-                                         a->traj.cols[jy], a->traj.nrows,
-                                         Spec(palette[0], 2.0f));
+    if (jx > 0 && jy > 0 && a->traj.nrows > 0) {
+      draw_path("trajectory", &a->traj, jx, jy, palette[0], 2.0f);
       {
         double x0 = a->traj.cols[jx][0], y0 = a->traj.cols[jy][0];
         ImPlot_PlotScatter_doublePtrdoublePtr(

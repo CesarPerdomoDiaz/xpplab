@@ -1,0 +1,5 @@
+x'=-a*x-y
+y'=x-a*y
+par a=.01
+@ total=64,dt=.03125,maxstor=10000
+done

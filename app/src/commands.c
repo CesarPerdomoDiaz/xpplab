@@ -13,6 +13,7 @@
 #include "actions.h"
 #include "app.h"
 #include "toolboxes.h"
+#include "study.h"
 #include "channel.h"
 #include "docs.h"
 #include "export.h"
@@ -28,6 +29,8 @@ const CommandInfo app_command_table[] = {
     {"run", "[backend c|rust]", "Integrate from current values, or select the Run button backend.", "I G", NEED_MODEL},
     {"rust", "[open | set NAME=VALUE | run | wait | cancel | export FILE]", "Open or control the native Rust experiment window.", NULL, NEED_MODEL},
     {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
+    {"study", "open FILE | compare FILE | back | cell R C | export FILE | close", "Inspect a saved grid or basin study and export every cell.", NULL, NEED_NONE,
+     "Open grid and basin studies from JSON. Rows and columns start at 1."},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
     {"set", "NAME=VALUE ...", "Set parameters, initial values or options (total, meth, ...).", NULL, NEED_MODEL, "e.g.  set I=0.5 total=200 meth=stiff"},
     {"get", "NAME", "Show the value of a variable, parameter or option.", NULL, NEED_MODEL},
@@ -38,7 +41,8 @@ const CommandInfo app_command_table[] = {
     {"ic write", "FILE", "Write the initial values to a file.", NULL, NEED_MODEL},
     {"ic", "NAME = FORMULA", "Set a variable, or a range u[1..20] with [j] for the index, from a formula.", NULL, NEED_MODEL},
     {"click", "X Y", "Start a run at a point of the phase plane, as a click does.", NULL, NEED_MODEL},
-    {"eq", NULL, "Find an equilibrium near the initial values and its stability.", "S G", NEED_MODEL},
+    {"eq", "[inspect [N]]", "Find an equilibrium or check a saved root and its stability.", "S G", NEED_MODEL,
+     "eq starts at the initial values. eq inspect [N] opens the latest result or a displayed point by number."},
     {"eq all", NULL, "Find every equilibrium in the phase plane's window from random guesses.", NULL, NEED_MODEL, "eq all [GUESSES] sets the number of random guesses (Sing pts > Monte Carlo)."},
     {"nullclines", NULL, "Draw the nullclines in the phase plane.", "N N", NEED_MODEL, "nullclines off hides them."},
     {"nullclines freeze", NULL, "Keep the nullclines drawn.", "N F", NEED_MODEL, "nullclines freeze PAR FROM TO N keeps them for N values of PAR.\nnullclines show K shows the K-th alone (0: all)."},
@@ -51,15 +55,19 @@ const CommandInfo app_command_table[] = {
     {"use", "SET", "Apply a named parameter set of the model.", NULL, NEED_MODEL},
     {"sets", NULL, "List the model's named parameter sets.", NULL, NEED_MODEL},
     {"auto steady", NULL, "Follow steady states as a parameter varies (AUTO).", NULL, NEED_MODEL},
+    {"auto cycle", "[PAR]", "Integrate one period and continue the resulting cycle in PAR.", NULL, NEED_MODEL},
     {"auto from", "LABEL ACTION [PAR2]", "Continue from a labelled point of the diagram: periodic, two, extend, switch, doubling.", NULL, NEED_BRANCH},
-    {"auto set", "DS=0.01 ...", "Set AUTO's numerics (ds, dsmin, dsmax, nmax, npr, parmin, parmax, ntst).", NULL, NEED_MODEL},
+    {"auto set", "DS=0.01 ...", "Set AUTO steps, limits, mesh and precision. See help auto set.", NULL, NEED_MODEL},
     {"auto reset", NULL, "Clear the bifurcation diagram.", NULL, NEED_NONE},
     {"auto save", "FILE.auto", "Save the diagram, AUTO's settings and restart data.", NULL, NEED_BRANCH},
     {"auto load", "FILE.auto", "Bring a saved diagram back.", NULL, NEED_MODEL},
     {"auto orbit", "LABEL", "Show the periodic orbit at a point of the diagram as the run.", NULL, NEED_BRANCH},
+    {"auto view", "[ROW [only]]", "List traversals or inspect a diagram row. Add only to isolate its traversal.", NULL, NEED_BRANCH},
+    {"auto crossing", "[ROW]", "List oscillatory crossings or check the interval ending at this diagram row.", NULL, NEED_BRANCH},
+    {"auto doublezero", "LABEL", "Refine a possible double-zero limit of a planar two-parameter Hopf curve.", NULL, NEED_BRANCH},
     {"auto criticality", "LABEL", "Inspect the first Lyapunov coefficient at a smooth planar Hopf point.", NULL, NEED_BRANCH},
     {"auto prepare", "LABEL [INTERVALS]", "Sample a stable periodic orbit for phase analysis.", NULL, NEED_BRANCH},
-    {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows the equilibrium (Sing pts > Range). NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
+    {"range", "NAME FROM TO N ...", "Run over a range of a parameter or initial value (also sweep).", NULL, NEED_MODEL, "range NAME FROM TO N [NAME2 FROM2 TO2 [N2]] [VAR|lyap|eq] [continue]\nXPPAUT's Range: N runs over a parameter or initial value. With VAR it plots the maximum and minimum (a brute-force diagram), with lyap the Liapunov exponent; continue starts each run where the last ended; eq follows equilibria over one parameter. Use range inspect ROW to read a trial or its checks, and show range to explore the results. NAME2: a second value too, on a grid of N2 steps, or without N2 along with the first (XPPAUT's 2par range). film [FIGURE] draws each run alone and captures it for the Kinescope (Range's Movie)."},
     {"kinescope capture", NULL, "Take a picture of a figure for the Kinescope.", "K C", NEED_MODEL, "kinescope capture [FIG]: FIG is time, phase, auto or auto2. Also: kinescope stop, show K, save F.gif [MS], frames BASE (PNG files), film [FIG]."},
     {"kinescope play", NULL, "Play the Kinescope's pictures.", "K A", NEED_NONE, "kinescope play [MS] sets the time per picture."},
     {"kinescope clear", NULL, "Delete the Kinescope's pictures.", "K R", NEED_NONE},
@@ -97,12 +105,12 @@ const CommandInfo app_command_table[] = {
     {"locus", "gain LO HI [N]", "Root locus of the closed loop over a gain, a state or a parameter.", NULL, NEED_MODEL, "locus gain LO HI [N]: the poles of A - g B K for N gains g (K from poles). locus feedback INPUT STATE LO HI [N] feeds one state back; locus par P LO HI [N] follows the equilibrium as P changes (export F.csv locus saves it)."},
     {"open", "FILE", "Open a model file.", NULL, NEED_NONE},
     {"new", "[TEMPLATE]", "Start a new model from a template.", NULL, NEED_NONE},
-    {"builder", "PAR|INIT|EXPRESSION|UNDO|REDO|WRITE", "Edit or export the model source in the editor.", NULL, NEED_NONE},
+    {"builder", "PAR|INIT|EXPRESSION|UNDO|REDO|CHECK|WRITE", "Edit or export the model source in the editor.", NULL, NEED_NONE},
     {"save", NULL, "Save the model in the editor and reload it.", NULL, NEED_NONE},
-    {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|range|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
+    {"export", "FILE.csv [WHAT]", "Save data as CSV or MATLAB .mat, or a figure as SVG or PNG.", NULL, NEED_NONE, "export FILE.csv [auto|auto-evidence|range|range-evidence|analysis|equilibria|nullclines|locus]: the last run, or the bifurcation diagram, a range, the analysis, the last eq all, or the nullclines shown and frozen. FILE.mat writes a MATLAB file (not for linearize). export FILE.svg|png [time|phase|auto|auto2] saves a figure; .png as it looks on screen."},
     {"script", "FILE.py", "Save the session as a Python script that repeats it.", NULL, NEED_NONE},
     {"echo", "on | off", "Show each action as Python in the command window, or not.", NULL, NEED_NONE},
-    {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
+    {"show", "WINDOW", "Bring a window forward (time, phase, auto, editor, data, ...).", NULL, NEED_NONE, "WINDOW: time, phase, auto, editor, data, analysis, 3d, animator, diagnostics, help, console, workspace, models, array, range, study, kinescope, figure. The start of a window name is enough. show diagnostics opens the run report. show python opens the Workspace's Python tab."},
     {"hide", "WINDOW", "Close a window.", NULL, NEED_NONE, "WINDOW is as for show, except kinescope, figure and python."},
     {"layout", "side | tabs", "The phase plane beside the time series, or all plots in tabs.", NULL, NEED_NONE},
     {"theme", "dark | light", "Switch the colour theme.", NULL, NEED_NONE},
@@ -423,6 +431,16 @@ static bool is_number(const char *s) {
   if (!s) return false;
   strtod(s, &end);
   return end != s && *end == '\0';
+}
+
+static bool range_count(App *a, const char *word, int *out) {
+  double n = strtod(word, NULL);
+  if (!isfinite(n) || n < 2 || n > INT_MAX || n != floor(n)) {
+    app_log(a, "error: range steps must be whole numbers of at least two.");
+    return false;
+  }
+  *out = (int)n;
+  return true;
 }
 
 /* time, phase, auto or auto2: a figure; -1 for any other word. */
@@ -852,6 +870,8 @@ static void cmd_set(App *a, char *rest) {
             a->par[i].lo, a->par[i].hi, a->par[i].custom ? "custom" : "automatic", a->par[i].value);
     return;
   }
+  bool qualified = !SDL_strncasecmp(rest, "option", 6) && isspace((unsigned char)rest[6]);
+  if (qualified) rest = skip_space(rest + 6);
   char *tok = strtok(rest, " ,;");
   while (tok) {
     char *eq = strchr(tok, '=');
@@ -861,8 +881,9 @@ static void cmd_set(App *a, char *rest) {
       int i;
       double v;
       *eq = '\0';
-      i = app_find_par(a, tok);
-      if (i >= 0) {
+      if (qualified) {
+        app_set_solver_option(a, tok, eq + 1, true);
+      } else if ((i = app_find_par(a, tok)) >= 0) {
         if (set_number(a, tok, eq + 1, &v)) app_set_param(a, i, v);
       } else if ((i = app_find_var(a, tok)) >= 0) {
         if (set_number(a, tok, eq + 1, &v)) app_set_ic(a, i, v);
@@ -899,6 +920,16 @@ static void cmd_whos(App *a) {
 
 static const char *action_key(App *a, int point, const char *word) {
   const xppe_auto_point_info *p = &a->au.info[point];
+  if (p->two_parameter) {
+    const char *family = a->au.diagnostics[point].restart;
+    bool fixed = !strcmp(family, "fixed-period");
+    if (family[0] &&
+        (!strcmp(word, "resume") || !strcmp(word, "extend") ||
+         (fixed && !strcmp(word, "fixed")) ||
+         (!fixed && (!strcmp(word, "two") || !strcmp(word, "two-parameter")))))
+      return "resume";
+    return NULL;
+  }
   /* From a fold XPPAUT's AUTO always follows the fold in two parameters
      (auto_run() in auto_nox.c), whatever else is asked. */
   if (strcmp(p->type_name, "LP") == 0)
@@ -921,21 +952,33 @@ static const char *action_key(App *a, int point, const char *word) {
 /* The show_ flag of a window named as in 'show NAME'. */
 #define WINDOW_NAMES                                                              \
   "time, phase, auto, editor, data, help, console, workspace, models, array, "   \
-  "analysis, 3d, animator, diagnostics"
+  "analysis, 3d, animator, diagnostics, study, range"
 
 static bool *window_flag(App *a, const char *w) {
   static const char *names[] = {"time",      "phase",   "auto",   "editor",   "data",
                                 "help",      "console", "workspace", "models", "array",
-                                "analysis",  "3d",      "animator", "diagnostics"};
+                                "analysis",  "3d",      "animator", "diagnostics", "study", "range"};
   bool *flags[] = {&a->show_time,     &a->show_phase,    &a->show_auto,
                    &a->show_editor,   &a->show_data,     &a->show_help,
                    &a->show_console,  &a->show_workspace, &a->show_browser,
                    &a->show_array,    &a->show_analysis, &a->show_view3d,
-                   &a->show_ani,       &a->show_diagnostics};
+                   &a->show_ani,      &a->show_diagnostics, &a->show_study, &a->show_range};
   int i;
   for (i = 0; i < (int)(sizeof names / sizeof names[0]); i++)
     if (SDL_strncasecmp(w, names[i], strlen(w)) == 0) return flags[i];
   return NULL;
+}
+
+/* AUTO labels are positive integers. A missing label must never resolve
+   to one of the many regular rows with label zero. */
+static int auto_label_row(const App *a, const char *text) {
+  if (!text || !*text) return -1;
+  char *end;
+  long label = strtol(text, &end, 10);
+  if (*end || label < 1 || label > INT_MAX) return -1;
+  for (int i = 0; i < a->au.count; ++i)
+    if (a->au.info[i].label == label) return i;
+  return -1;
 }
 
 static void cmd_auto(App *a, char *rest) {
@@ -944,7 +987,8 @@ static void cmd_auto(App *a, char *rest) {
     app_log(a, "No model loaded.");
     return;
   }
-  if (!w || !strcmp(w, "steady") || !strcmp(w, "eq")) {
+  if (!w || !strcmp(w, "steady") || !strcmp(w, "eq") || !strcmp(w, "cycle")) {
+    bool cycle = w && !strcmp(w, "cycle");
     char *par = next_word(&rest);
     if (par) {
       int i = app_find_par(a, par);
@@ -952,14 +996,26 @@ static void cmd_auto(App *a, char *rest) {
         app_log(a, "error: no parameter %s", par);
         return;
       }
+      if (*skip_space(rest)) {
+        app_log(a, "error: use auto %s PARAM with one parameter", cycle ? "cycle" : "steady");
+        return;
+      }
+      if (i == a->au.second_par) a->au.second_par = a->au.main_par;
       a->au.main_par = i;
     }
     a->show_auto = true;
-    app_auto_equilibria(a);
+    if (cycle) app_auto_cycle(a);
+    else app_auto_equilibria(a);
   } else if (!strcmp(w, "from")) {
     char *lab = next_word(&rest), *act = next_word(&rest), *second = next_word(&rest);
-    int i, label = lab ? atoi(lab) : 0, point = -1;
+    int point = auto_label_row(a, lab);
+    bool two = act && (!strcmp(act, "two") || !strcmp(act, "two-parameter") || !strcmp(act, "fixed"));
+    int next_second = a->au.second_par;
     const char *key;
+    if (*skip_space(rest) || (second && !two)) {
+      app_log(a, "error: use auto from LABEL two or fixed for a second parameter");
+      return;
+    }
     if (second) {
       /* auto from LABEL two PAR2: the second parameter of the curve */
       int j = app_find_par(a, second);
@@ -967,26 +1023,90 @@ static void cmd_auto(App *a, char *rest) {
         app_log(a, "error: no parameter %s", second);
         return;
       }
-      a->au.second_par = j;
+      next_second = j;
     }
-    for (i = 0; i < a->au.count; i++)
-      if (a->au.info[i].label == label) point = i;
     if (point < 0) {
       app_log(a, "error: no point labelled %s", lab ? lab : "?");
       return;
     }
     key = action_key(a, point, act ? act : "extend");
+    if (!key && a->au.info[point].two_parameter) {
+      if (!a->eng->api.xppe_auto_point_restart)
+        app_log(a, "error: resuming a two-parameter curve requires engine API 35 or later.");
+      else if (a->au.diagnostics[point].restart[0])
+        app_log(a, "error: use auto from %d resume for this two-parameter curve.",
+                a->au.info[point].label);
+      else
+        app_log(a, "error: choose a labelled regular point or endpoint on a supported curve.");
+      return;
+    }
     if (!key && strcmp(a->au.info[point].type_name, "LP") == 0) {
       app_log(a, "error: from a fold (LP) AUTO can only follow the fold in two "
-                 "parameters: write auto from %d two", label);
+                 "parameters: write auto from %d two", a->au.info[point].label);
       return;
     }
     if (!key) {
       app_log(a, "error: unknown action %s", act);
       return;
     }
-    a->au.selected = point;
-    app_auto_continue(a, point, key);
+    const xppe_auto_point_info *p = &a->au.info[point];
+    const char *par = a->eng->api.xppe_auto_parameter_name(p->par1_slot);
+    int main = par ? app_find_par(a, par) : -1;
+    if (main < 0) {
+      app_log(a, "error: the labelled point has no continuation parameter");
+      return;
+    }
+    int old_main = a->au.main_par, old_second = a->au.second_par;
+    if (p->two_parameter) {
+      const char *par2 = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
+      int recorded = par2 ? app_find_par(a, par2) : -1;
+      if (recorded < 0 || (second && next_second != recorded)) {
+        app_log(a, "error: resume requires the recorded axes in their original order.");
+        return;
+      }
+      next_second = recorded;
+    }
+    if (!second && next_second == main && old_main != main) next_second = old_main;
+    if (two && (next_second < 0 || next_second == main)) {
+      app_log(a, "error: two-parameter continuation needs two distinct parameters");
+      return;
+    }
+    a->au.main_par = main;
+    a->au.second_par = next_second;
+    if (app_auto_continue(a, point, key))
+      a->au.selected = point < a->au.count ? point : -1;
+    else if (a->model_ok) {
+      a->au.main_par = old_main;
+      a->au.second_par = old_second;
+    }
+  } else if (!strcmp(w, "crossing")) {
+    char *arg = next_word(&rest);
+    if (!arg) {
+      app_auto_list_crossings(a);
+    } else {
+      char *end;
+      long row = strtol(arg, &end, 10);
+      if (*end || row <= 0 || row > a->au.count || *skip_space(rest))
+        app_log(a, "error: auto crossing needs one ending row from 1 to %d.", a->au.count);
+      else app_auto_crossing(a, (int)row - 1);
+    }
+  } else if (!strcmp(w, "view")) {
+    char *arg = next_word(&rest);
+    if (!arg) {
+      app_auto_list_views(a);
+    } else {
+      char *end, *option = next_word(&rest);
+      long row = strtol(arg, &end, 10);
+      if (*end || row <= 0 || row > a->au.count ||
+          (option && (strcmp(option, "only") || *skip_space(rest))))
+        app_log(a, "error: auto view ROW [only] needs a row from 1 to %d.", a->au.count);
+      else {
+        app_auto_view(a, (int)row - 1, option != NULL);
+        a->au.focus_plane = a->au.info[row - 1].two_parameter ? 2 : 1;
+        a->show_auto = true;
+        snprintf(a->focus, sizeof a->focus, "auto");
+      }
+    }
   } else if (!strcmp(w, "reset")) {
     app_auto_reset(a);
   } else if (!strcmp(w, "save") || !strcmp(w, "load")) {
@@ -997,12 +1117,13 @@ static void cmd_auto(App *a, char *rest) {
       app_auto_save(a, p);
     else
       app_auto_load(a, p);
-  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") || !strcmp(w, "criticality")) {
+  } else if (!strcmp(w, "orbit") || !strcmp(w, "prepare") ||
+             !strcmp(w, "criticality") || !strcmp(w, "doublezero")) {
     char *lab = next_word(&rest);
-    int i, label = lab ? atoi(lab) : 0, point = -1;
-    for (i = 0; i < a->au.count; i++)
-      if (a->au.info[i].label == label && label) point = i;
-    if (point < 0)
+    int point = auto_label_row(a, lab);
+    if (strcmp(w, "prepare") && *skip_space(rest))
+      app_log(a, "error: auto %s needs exactly one label", w);
+    else if (point < 0)
       app_log(a, "error: no point labelled %s", lab ? lab : "?");
     else {
       a->au.selected = point;
@@ -1010,6 +1131,8 @@ static void cmd_auto(App *a, char *rest) {
         app_auto_orbit(a, point);
       } else if (!strcmp(w, "criticality")) {
         app_auto_hopf_criticality(a, point);
+      } else if (!strcmp(w, "doublezero")) {
+        app_auto_double_zero(a, point);
       } else {
         char *count = next_word(&rest), *end;
         long intervals = count ? strtol(count, &end, 10) : 400;
@@ -1021,24 +1144,7 @@ static void cmd_auto(App *a, char *rest) {
       }
     }
   } else if (!strcmp(w, "set")) {
-    char *tok = strtok(rest, " ,;");
-    while (tok) {
-      char *eq = strchr(tok, '=');
-      if (eq) {
-        double v = atof(eq + 1);
-        *eq = '\0';
-        if (!SDL_strcasecmp(tok, "ds")) a->au.ds = v;
-        else if (!SDL_strcasecmp(tok, "dsmin")) a->au.dsmin = v;
-        else if (!SDL_strcasecmp(tok, "dsmax")) a->au.dsmax = v;
-        else if (!SDL_strcasecmp(tok, "nmax")) a->au.nmax = (int)v;
-        else if (!SDL_strcasecmp(tok, "npr")) a->au.npr = (int)v;
-        else if (!SDL_strcasecmp(tok, "ntst")) a->au.ntst = (int)v;
-        else if (!SDL_strcasecmp(tok, "parmin")) a->au.parmin = v;
-        else if (!SDL_strcasecmp(tok, "parmax")) a->au.parmax = v;
-        else app_log(a, "error: unknown AUTO setting %s", tok);
-      }
-      tok = strtok(NULL, " ,;");
-    }
+    app_auto_configure(a, rest);
   } else {
     app_log(a, "error: unknown auto command '%s'; try 'help'", w);
   }
@@ -1095,10 +1201,18 @@ static void cmd_shoot(App *a, char *rest) {
   while ((w = next_word(&rest)) != NULL) {
     if (!strcmp(w, "eps")) {
       char *v = next_word(&rest);
-      if (v) m->eps = strtod(v, NULL);
+      if (!v || !is_number(v) || !isfinite(strtod(v, NULL)) || strtod(v, NULL) <= 0) {
+        app_log(a, "error: shoot eps requires a finite positive number.");
+        return;
+      }
+      m->eps = strtod(v, NULL);
     } else if (!strcmp(w, "time")) {
       char *v = next_word(&rest);
-      if (v) m->shoot_total = strtod(v, NULL);
+      if (!v || !is_number(v) || !isfinite(strtod(v, NULL)) || strtod(v, NULL) < 0) {
+        app_log(a, "error: shoot time requires a finite nonnegative number.");
+        return;
+      }
+      m->shoot_total = strtod(v, NULL);
     } else if (!strcmp(w, "stable")) {
       m->dirs = 1;
     } else if (!strcmp(w, "both") || !strcmp(w, "all")) {
@@ -1502,6 +1616,31 @@ void app_command(App *a, const char *line_in) {
     app_continue(a, w ? atof(w) : 0.0);
   } else if (!strcmp(cmd, "toolbox")) {
     toolbox_command(a, rest);
+  } else if (!strcmp(cmd, "study")) {
+    char *action = next_word(&rest);
+    char *arg = skip_space(rest);
+    if (action && !strcmp(action, "open") && *arg) {
+      study_open(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "compare") && *arg) {
+      study_compare(a, arg, a->batch || a->ephemeral);
+    } else if (action && !strcmp(action, "back") && !*arg) {
+      study_back(a);
+    } else if (action && !strcmp(action, "export") && *arg) {
+      study_export(a, arg);
+    } else if (action && !strcmp(action, "close") && !*arg) {
+      study_close(a);
+    } else if (action && !strcmp(action, "cell")) {
+      char *end;
+      long r = strtol(arg, &end, 10);
+      char *column = skip_space(end);
+      long c = strtol(column, &end, 10);
+      if (r > 0 && c > 0 && r <= STUDY_MAX && c <= STUDY_MAX && !*skip_space(end))
+        study_select(a, (int)r, (int)c);
+      else
+        app_log(a, "error: study cell ROW COLUMN (positive integers)");
+    } else {
+      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close");
+    }
   } else if (!strcmp(cmd, "rust")) {
     rust_experiment_command(a, rest);
   } else if (!strcmp(cmd, "set")) {
@@ -1510,8 +1649,12 @@ void app_command(App *a, const char *line_in) {
   } else if (!strcmp(cmd, "get")) {
     char *n = next_word(&rest);
     double v = 0;
-    if (n && a->model_ok && a->eng->api.xppe_get(n, &v) == XPPE_OK) {
-      if (!SDL_strcasecmp(n, "meth") || !SDL_strcasecmp(n, "method"))
+    bool qualified = n && !SDL_strcasecmp(n, "option") && *skip_space(rest);
+    if (qualified) n = next_word(&rest);
+    if (n && a->model_ok &&
+        (qualified ? app_read_option(a, n, &v) : a->eng->api.xppe_get(n, &v)) == XPPE_OK) {
+      if ((qualified || (app_find_var(a, n) < 0 && app_find_par(a, n) < 0)) &&
+          (!SDL_strcasecmp(n, "meth") || !SDL_strcasecmp(n, "method")))
         app_log(a, "%s = %s", n, app_method_name((int)v)); /* not its number */
       else
         app_log(a, "%s = %.10g", n, v);
@@ -1645,6 +1788,13 @@ void app_command(App *a, const char *line_in) {
     if (w && !strcmp(w, "all")) {
       char *g = next_word(&rest);
       app_find_equilibria(a, g ? atoi(g) : 100);
+    } else if (w && !strcmp(w, "inspect")) {
+      char *s = next_word(&rest), *end = NULL;
+      long k = s ? strtol(s, &end, 10) : a->neq;
+      if ((s && (end == s || *end)) || next_word(&rest) || k < 1 || k > a->neq)
+        app_log(a, "error: run eq first, then use eq inspect [N] with a displayed point number.");
+      else
+        app_equilibrium_details(a, (int)k - 1);
     } else {
       app_equilibrium(a, NULL);
     }
@@ -1871,6 +2021,12 @@ void app_command(App *a, const char *line_in) {
        first: on a grid when STEPS2 is given, else both together. */
     char *par = next_word(&rest), *from = next_word(&rest), *to = next_word(&rest);
     char *w, *wd[24];
+    if (par && !strcmp(par, "inspect") && !to) {
+      char *end = NULL;
+      long row = from ? strtol(from, &end, 10) : 0;
+      app_range_inspect(a, end && !*end && row > 0 && row <= app_range_count(&a->sw) ? (int)row : 0);
+      return;
+    }
     int p = par ? app_find_par(a, par) : -1, ic = -1, nw = 0, k, film_fig = -1;
     bool bad = false, film = false;
     if (p < 0 && par) ic = app_find_var(a, par);
@@ -1879,7 +2035,10 @@ void app_command(App *a, const char *line_in) {
       app_log(a, "Write: range NAME FROM TO [STEPS] [NAME2 FROM2 TO2 [STEPS2]] "
                  "[VAR | lyap | eq] [continue]   (NAME: a parameter or initial "
                  "value; no VAR keeps the runs; STEPS2 makes a grid)");
+    } else if (!is_number(from) || !is_number(to) || !isfinite(atof(from)) || !isfinite(atof(to))) {
+      app_log(a, "error: range endpoints must be finite numbers.");
     } else {
+      SweepUI previous = a->sw;
       a->sw.over_ic = p < 0;
       a->sw.par = p >= 0 ? p : ic;
       a->sw.from = atof(from);
@@ -1900,15 +2059,26 @@ void app_command(App *a, const char *line_in) {
           a->sw.par2 = p2 >= 0 ? p2 : v2;
           a->sw.from2 = atof(wd[k + 1]);
           a->sw.to2 = atof(wd[k + 2]);
+          if (!isfinite(a->sw.from2) || !isfinite(a->sw.to2)) {
+            app_log(a, "error: range endpoints must be finite numbers.");
+            bad = true;
+            break;
+          }
           a->sw.grid = false;
           k += 2;
           if (k + 1 < nw && is_number(wd[k + 1])) {
-            a->sw.steps2 = atoi(wd[++k]);
+            if (!range_count(a, wd[++k], &a->sw.steps2)) {
+              bad = true;
+              break;
+            }
             a->sw.grid = true;
           }
-        } else if (is_number(w))
-          a->sw.steps = atoi(w);
-        else if (!strcmp(w, "continue"))
+        } else if (is_number(w)) {
+          if (!range_count(a, w, &a->sw.steps)) {
+            bad = true;
+            break;
+          }
+        } else if (!strcmp(w, "continue"))
           a->sw.continue_runs = true;
         else if (!strcmp(w, "film"))
           film = true; /* each run captured by the Kinescope */
@@ -1931,7 +2101,7 @@ void app_command(App *a, const char *line_in) {
           app_log(a, "note: ignored '%s'", w);
       }
       if (bad)
-        ;
+        a->sw = previous;
       else if (film && a->batch)
         app_log(a, "error: a film is pictures of the window: it needs the desktop app");
       else if (film)
@@ -1963,6 +2133,9 @@ void app_command(App *a, const char *line_in) {
         app_builder_backend(a, !strcmp(backend, "rust"));
         return;
       }
+    } else if (!strcmp(action, "check") && (!*skip_space(rest) || !strcmp(skip_space(rest), "c"))) {
+      app_check_editor(a);
+      return;
     } else if (!strcmp(action, "check") && !strcmp(skip_space(rest), "rust")) {
       app_builder_compile_rust(a);
       return;
@@ -2009,7 +2182,7 @@ void app_command(App *a, const char *line_in) {
       app_builder_write(a, skip_space(rest));
       return;
     }
-    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder number NAME VALUE, builder option NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder remove KIND NAME, builder inline PARAMETER, builder rename KIND NAME NEW_NAME, builder undo, builder redo or builder write FILE.ode");
+    app_log(a, "Write: builder par NAME VALUE, builder init NAME VALUE, builder number NAME VALUE, builder option NAME VALUE, builder expression LINE FORMULA, builder insert DECLARATION, builder remove KIND NAME, builder inline PARAMETER, builder rename KIND NAME NEW_NAME, builder undo, builder redo, builder check [c|rust] or builder write FILE.ode");
   } else if (!strcmp(cmd, "save")) {
     char *p = skip_space(rest);
     if (*p)
@@ -2023,6 +2196,12 @@ void app_command(App *a, const char *line_in) {
     size_t n = file ? strlen(file) : 0;
     if (!file) {
       app_log(a, "Write export FILE.csv, or export FILE.svg phase.");
+    } else if (which && !strcmp(which, "range-evidence")) {
+      if (n > 4 && (!SDL_strcasecmp(file + n - 4, ".csv") || !SDL_strcasecmp(file + n - 4, ".mat")))
+        app_export_range_evidence(a, file);
+      else app_log(a, "error: use a .csv or .mat file for range-evidence.");
+    } else if (which && !strcmp(which, "auto-evidence")) {
+      app_export_auto_csv(a, file, true);
     } else if (n > 4 && (!SDL_strcasecmp(file + n - 4, ".svg") ||
                          !SDL_strcasecmp(file + n - 4, ".png"))) {
       FigureKind k = FIG_PHASE;
@@ -2045,7 +2224,7 @@ void app_command(App *a, const char *line_in) {
       snprintf(command, sizeof command, "export %s", file);
       rust_experiment_command(a, command);
     } else if (which && !strcmp(which, "auto")) {
-      app_export_auto_csv(a, file);
+      app_export_auto_csv(a, file, false);
     } else if (which && !strcmp(which, "range")) {
       app_export_range_csv(a, file);
     } else if (which && (!strcmp(which, "nullclines") || !strcmp(which, "nc"))) {
@@ -2059,7 +2238,7 @@ void app_command(App *a, const char *line_in) {
     } else if (which && !strcmp(which, "locus")) {
       app_export_locus_csv(a, file);
     } else if (which && strcmp(which, "run") != 0) {
-      app_log(a, "error: export FILE.csv or FILE.mat takes run, auto, range, analysis, "
+      app_log(a, "error: export FILE.csv or FILE.mat takes run, auto, range, range-evidence, analysis, "
                  "equilibria, many or locus, not '%s'", which);
     } else {
       app_export_csv(a, file);
@@ -2090,6 +2269,8 @@ void app_command(App *a, const char *line_in) {
       snprintf(a->focus, sizeof a->focus, "workspace");
     } else if (w && (window_flag(a, w) || !SDL_strncasecmp(w, "kinescope", strlen(w)) ||
                      !SDL_strncasecmp(w, "figure", strlen(w)))) {
+      bool *shown = window_flag(a, w);
+      if (shown) *shown = true;
       snprintf(a->focus, sizeof a->focus, "%s", w);
     } else { /* any other word did nothing, without a word */
       app_log(a, "error: no window called %s; the windows are %s", w ? w : "?",

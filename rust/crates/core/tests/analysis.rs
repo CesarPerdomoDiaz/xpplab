@@ -148,6 +148,31 @@ fn grid_budget_counts_nested_calls_in_fixed_expressions() {
     );
 }
 #[test]
+fn scalar_crossings_remain_localized_when_the_field_is_rescaled() {
+    let tol = 1e-10;
+    for scale in ["1", "1e-14", "-1e-14", "1e6"] {
+        let exp = experiment(&format!("x'={scale}*(x-0.3)\ndone"));
+        let roots = scalar_nullcline(&exp, 0., [0., 1.], 1, tol).unwrap();
+        assert_eq!(roots.len(), 1, "scale {scale}");
+        assert!((roots[0] - 0.3).abs() <= tol, "{scale} gave {roots:?}");
+        assert!(exp.rhs(0., &roots).unwrap()[0].abs() <= tol);
+    }
+
+    // Two roots on mesh nodes and one non-grid crossing. Report each once.
+    let exp = experiment("x'=1e-14*x*(x-0.3)*(x-1)\ndone");
+    let roots = scalar_nullcline(&exp, 0., [0., 1.], 8, tol).unwrap();
+    assert_eq!(roots.len(), 3);
+    assert_eq!((roots[0], roots[2]), (0., 1.));
+    assert!((roots[1] - 0.3).abs() <= tol);
+
+    // A narrow bracket alone is insufficient at a sign jump.
+    let jump = experiment("x'=if(x>0.3)then(1)else(-1)\ndone");
+    assert!(scalar_nullcline(&jump, 0., [0., 1.], 1, tol)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
 fn scalar_zero_interval_is_reported_as_unresolved() {
     let exp = experiment("x'=0\ndone");
     assert!(scalar_nullcline(&exp, 0., [-1., 1.], 4, 1e-10)
@@ -195,4 +220,67 @@ fn discontinuities_and_corners_do_not_report_spurious_equilibrium_stability() {
         equilibrium(&smooth, &[0.], 1e-10).unwrap().stability,
         "nonhyperbolic_or_unresolved"
     );
+}
+
+#[test]
+fn scalar_scan_distinguishes_small_jumps_repeated_zeros_and_near_misses() {
+    use xpplab_core::analysis::field::scan_scalar;
+    let scan = |expression: &str| {
+        let e = experiment(&format!("x'={expression}\ndone"));
+        scan_scalar(&e, 0., [0., 1.], 8, 1e-10).unwrap()
+    };
+    for expression in [
+        "if(x>0.3)then(1e-16)else(-1e-14)",
+        "1e-14*(heav(x-.3)-.5)",
+        "if(x<.3)then(x-.3-1e-14)else(x-.3+1e-14)",
+        "1e-30/(x*x-.1)",
+        // The XPPAUT evaluator regularizes an exact zero divisor. The
+        // finite value at x = 0.3 must still fail the decay test.
+        "1e-30/(x-.3)",
+    ] {
+        let s = scan(expression);
+        assert!(s.roots.is_empty(), "{expression}: {s:?}");
+        assert_eq!(s.unresolved_crossings.len(), 1);
+    }
+    for expression in ["(x-.3)^2", "-(x-.3)^4", "1e-18*(x-.3)^2", "abs(x-.3)"] {
+        let s = scan(expression);
+        assert_eq!(s.roots, vec![0.3], "{expression}: {s:?}");
+        assert!(s.possible_contacts.is_empty());
+    }
+    let s = scan("(x-.3)^2+1e-18");
+    assert!(s.roots.is_empty());
+    assert_eq!(s.possible_contacts.len(), 1);
+    assert!((s.possible_contacts[0].0 - 0.3).abs() < 1e-9);
+    assert!(s.possible_contacts[0].1 > 0.);
+    let pair = scan("(x-.292)*(x-.318)");
+    assert!(pair.roots.is_empty());
+    assert_eq!(pair.unresolved_crossings.len(), 2);
+}
+
+#[test]
+fn isolated_sample_requires_decay_on_both_sides_of_an_exact_zero() {
+    use xpplab_core::analysis::field::scan_scalar;
+    for cells in [1, 8, 13] {
+        for field in [
+            "sign(x-.5)",
+            "1e-18*sign(x-.5)",
+            "if(x>.5)then(1)else(x-.5)",
+            "if(abs(x-.5)<.001)then(0)else(sign(x-.5))",
+        ] {
+            let exp = experiment(&format!("x'={field}\ndone"));
+            let s = scan_scalar(&exp, 0., [0., 1.], cells, 1e-10).unwrap();
+            assert!(s.roots.is_empty(), "{field}, {cells}: {s:?}");
+            assert_eq!(s.unresolved_zeros, [0.5], "{field}, {cells}: {s:?}");
+        }
+    }
+    for field in ["(x-.5)/(x-.5)", "1e-15*(x-.5)/(x-.5)"] {
+        let exp = experiment(&format!("x'={field}\ndone"));
+        let s = scan_scalar(&exp, 0., [0., 1.], 8, 1e-10).unwrap();
+        assert!(s.roots.is_empty());
+        assert_eq!(s.unresolved_zeros, [0.5]);
+    }
+    let exp = experiment("x'=x*(x-.5)^2*(1-x)\ndone");
+    let s = scan_scalar(&exp, 0., [0., 1.], 8, 1e-10).unwrap();
+    assert_eq!(s.roots, [0., 0.5, 1.]);
+    assert!(s.unresolved_zeros.is_empty());
 }

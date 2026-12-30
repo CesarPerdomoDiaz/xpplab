@@ -3,19 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { paintedExtent } from "./check_stationary.mjs";
 
-async function downloadText(page, button) {
-    const pending = page.waitForEvent("download");
-    await button.click();
-    return fs.readFile(await (await pending).path(), "utf8");
-}
-
 function trajectory(csv, columns) {
     const [header, ...lines] = csv.trim().split(/\r?\n/);
     assert.equal(header, columns);
     return lines.map(line => line.split(",").map(Number));
 }
 
-export async function checkMaps(page, panel, artifacts, browserName, setPalette) {
+export async function checkMaps(page, panel, artifacts, browserName, setPalette, downloadText) {
     const model = panel.getByRole("combobox", { name: "Model", exact: true });
     const iterations = panel.getByLabel("Iterations", { exact: true });
     const total = panel.getByLabel("End time"), dt = panel.getByLabel("Time step");

@@ -23,6 +23,11 @@ on:
       - 'tests/upstream/cvode/robertson.ode'
       - 'tools/wasm_probe/xppaut-node.mjs'
       - 'tools/wasm_probe/check_cvode_tolerances.py'
+      - 'tools/wasm_probe/check_seed_replay.mjs'
+      - 'engine/xppaut/markov.c'
+      - 'engine/xppaut/parserslow2.c'
+      - 'engine/xppaut/load_eqn.c'
+      - 'engine/api/xppe.c'
       - 'engine/xppaut/integrate.c'
       - 'engine/xppaut/autevd.c'
       - 'engine/platform/embed/auto_scope.*'
@@ -31,12 +36,25 @@ on:
       - 'engine/xppaut/auto_nox.c'
       - 'engine/xppaut/diagram.c'
       - 'engine/api/xppe_auto.c'
+      - 'engine/api/xppe_auto_archive.*'
+      - 'engine/api/xppe_auto_records.h'
+      - 'engine/api/xppe_auto_floquet.h'
+      - 'engine/api/xppe_variational.c'
+      - 'engine/api/xppe_hopf_crossing.c'
+      - 'engine/api/xppe_eq_tangent.h'
+      - 'tests/auto_scope_check.c'
+      - 'engine/api/xpp_atomic_file.h'
+      - 'engine/api/xppe_file.c'
       - 'tests/auto_smoke.c'
       - 'tools/wasm_probe/*auto*'
       - 'tools/wasm_probe/check_orbit_stability.py'
       - 'tools/wasm_probe/check_gear_termination.py'
       - 'tools/wasm_probe/check_hybrid_events.py'
       - 'tools/wasm_probe/check_cavity_history.py'
+      - 'tools/wasm_probe/corpus_controls.py'
+      - 'tools/wasm_probe/check_corpus_observables.py'
+      - 'tools/wasm_probe/check_bucket_control.py'
+      - 'engine/xppaut/ode/waterwheel.ode'
       - 'engine/xppaut/flags.c'
       - 'engine/xppaut/delay_handle.c'
       - 'engine/xppaut/volterra2.c'
@@ -90,6 +108,8 @@ jobs:
           google-chrome --headless --disable-gpu --user-data-dir="$RUNNER_TEMP/chrome-wasm-probe" \
             --dump-dom --virtual-time-budget=30000 http://127.0.0.1:8765/ >build/browser.html
           grep -F 'data-status="pass"' build/browser.html
+      - name: Check stateful seed replay against independent random variates
+        run: node tools/wasm_probe/check_seed_replay.mjs build/web/engine_probe.mjs
       - name: Qualify Node against the native command line
         run: |
           node --version
@@ -116,15 +136,16 @@ jobs:
             build/gear-reference/bin/python tools/wasm_probe/check_${experiment}.py build/web/xppaut-node > build/${experiment}-node.json
           done
       - name: Inventory numerical differences across the complete corpus
-        if: inputs.full_corpus || github.ref_name == 'codex/cycle-v-wasm-corpus'
+        if: inputs.full_corpus || github.event_name == 'pull_request' || github.ref_name == 'codex/cycle-v-wasm-corpus'
         run: |
           python3 tools/wasm_probe/qualify.py --native build/native-cli/cli/xppaut-headless \
             --node build/web/xppaut-node --all --inventory --report build/corpus-qualification.json
       - name: Test explanations for the 17 differing trajectories
-        if: inputs.full_corpus
+        if: inputs.full_corpus || github.event_name == 'pull_request'
         run: |
           python3 -m venv build/corpus-env
           build/corpus-env/bin/pip install numpy
+          build/corpus-env/bin/python tools/wasm_probe/check_bucket_control.py
           build/corpus-env/bin/python tools/wasm_probe/corpus_controls.py \
             --native build/native-cli/cli/xppaut-headless --node build/web/xppaut-node.mjs \
             --report build/corpus-controls.json

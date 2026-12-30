@@ -1,12 +1,16 @@
 /* The application's actions; see app.h. */
 #include "file_utf8.h"
 #include "app.h"
+#include "study.h"
 #include "rust_experiment.h"
 #include "export.h"
 
 #include <ctype.h>
 #include <errno.h>
+#include <stddef.h>
+#include "xppe_auto_rules.h"
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -121,7 +125,9 @@ static void dir_of(const char *path, char *out, size_t len) {
     snprintf(out, len, ".");
     return;
   }
-  snprintf(out, len, "%.*s", (int)(slash - path), path);
+  int n = (int)(slash - path);
+  if (!n || (n == 2 && path[1] == ':')) ++n; /* volume root */
+  snprintf(out, len, "%.*s", n, path);
 }
 
 static const char *base_of(const char *path) {
@@ -152,19 +158,20 @@ static void free_found(App *a) {
 }
 
 /* The engine's result table as a Trajectory (its columns, by name). */
-static void fetch_table(App *a, Trajectory *t) {
+static bool fetch_table(App *a, Trajectory *t) {
   xpp_engine_api *x = &a->eng->api;
   int rows = x->xppe_result_rows(), ncols = x->xppe_result_count(), j;
-  free_traj(t);
   t->nrows = rows;
   t->ncols = ncols;
   t->names = calloc((size_t)ncols + 1, APP_NAME_LEN);
   t->cols = calloc((size_t)ncols + 1, sizeof(double *));
+  if (!t->names || !t->cols) return false;
   for (j = 0; j < ncols; j++) {
     snprintf(t->names[j], APP_NAME_LEN, "%s", x->xppe_result_name(j));
     t->cols[j] = malloc(sizeof(double) * (size_t)(rows > 0 ? rows : 1));
-    x->xppe_result_column(j, t->cols[j], rows);
+    if (!t->cols[j] || x->xppe_result_column(j, t->cols[j], rows) != rows) return false;
   }
+  return true;
 }
 
 static void free_frozen_nullclines(PhasePlane *p);
@@ -199,12 +206,15 @@ static void free_model_cache(App *a) {
     echo_end(a);
   }
   free(a->au.info);
+  free(a->au.diagnostics);
   free(a->au.umax);
   free(a->au.umin);
   a->au.info = NULL;
+  a->au.diagnostics = NULL;
   a->au.umax = a->au.umin = NULL;
   a->au.count = 0;
   a->au.selected = -1;
+  app_auto_index_views(&a->au);
 }
 
 /* ---- Lifecycle ---------------------------------------------------------- */
@@ -249,6 +259,7 @@ void app_init(App *a, const char *base_dir, bool ephemeral) {
 }
 
 void app_shutdown(App *a) {
+  study_close(a);
   if (!a->ephemeral) app_save_settings(a);
   while (a->slider_ranges) {
     SliderRange *next = a->slider_ranges->next;
@@ -270,7 +281,9 @@ void app_shutdown(App *a) {
   a->eng = NULL;
   app_builder_close(a);
   free(a->editor);
+  free(a->editor_disk);
   free(a->log);
+  echo_free_inputs(a);
   free(a->echo.text);
   free(a->echo.par);
   free(a->echo.ic);
@@ -278,8 +291,48 @@ void app_shutdown(App *a) {
 
 /* ---- Loading ----------------------------------------------------------- */
 
+/* XPPAUT can report only the first offending character in xppe_error.
+   Keep the expression and caret from the parser, and look for the actual
+   declaration rather than the first occurrence of X in a comment or IC. */
+static int compiled_line(const char *text, const char *log) {
+  const char *name = strstr(log, "ERROR compiling ");
+  if (!name) return 0;
+  name += strlen("ERROR compiling ");
+  size_t n = strcspn(name, " \t\r\n=");
+  if (!n || n >= APP_NAME_LEN) return 0;
+  int row = 1, match = 0;
+  for (const char *line = text; *line; ++row) {
+    const char *end = strchr(line, '\n');
+    if (!end) end = line + strlen(line);
+    const char *p = line;
+    size_t i = 0;
+    while (p < end && i < n) {
+      if (*p == ' ' || *p == '\t') { p++; continue; }
+      if (toupper((unsigned char)*p) != toupper((unsigned char)name[i])) break;
+      p++;
+      i++;
+    }
+    while (p < end && (*p == ' ' || *p == '\t')) ++p;
+    if (i == n && p < end && *p == '=') {
+      if (match) return 0; /* ambiguous */
+      match = row;
+    }
+    line = *end ? end + 1 : end;
+  }
+  return match;
+}
+
+void app_editor_changed(App *a) {
+  a->editor_dirty = true;
+  a->error_line = 0;
+  a->jump_error = false;
+  a->load_error[0] = '\0';
+}
+
 /* Find the line of the editor that an engine error refers to. */
 static int guess_error_line(App *a, const char *log) {
+  int declaration = compiled_line(a->editor, log);
+  if (declaration) return declaration;
   const char *p = strstr(log, "line ");
   const char *err;
   if (p && isdigit((unsigned char)p[5])) return atoi(p + 5);
@@ -303,6 +356,34 @@ static int guess_error_line(App *a, const char *log) {
   return 0;
 }
 
+static void model_diagnostic(App *a, const char *reason, const char *log, bool draft) {
+  const char *detail = draft ? strstr(reason, ": ") : NULL;
+  const char *formula = NULL, *end = NULL;
+  if (!log) log = "";
+  for (const char *line = log; *line;) {
+    const char *next = strchr(line, '\n');
+    if (!next) break;
+    const char *caret = next + 1;
+    caret += strspn(caret, " \t");
+    if (*caret == '^') {
+      formula = line;
+      end = caret + 1;
+    }
+    line = next + 1;
+  }
+  if (detail) reason = detail + 2;
+  size_t n = formula ? (size_t)(end - formula) : 0;
+  snprintf(a->load_error, sizeof a->load_error, "%.400s%s%.*s",
+           reason, n ? "\n" : "", (int)(n < 600 ? n : 600), formula ? formula : "");
+  a->error_line = guess_error_line(a, log);
+  a->jump_error = a->error_line > 0;
+  if (a->error_line)
+    app_log(a, "error: %s near line %d: %s", draft ? "draft rejected" : "model error",
+            a->error_line, a->load_error);
+  else
+    app_log(a, "error: %s%s", draft ? "draft rejected: " : "", a->load_error);
+}
+
 static void copy_names(xpp_instance *e, int kind, int n,
                        char (*out)[APP_NAME_LEN]) {
   int i;
@@ -310,6 +391,36 @@ static void copy_names(xpp_instance *e, int kind, int n,
     const char *s = e->api.xppe_name(kind, i);
     snprintf(out[i], APP_NAME_LEN, "%s", s ? s : "?");
   }
+}
+
+/* Keep solver and plot settings distinct from names in the model. */
+static bool hides_option(App *a, const char *name) {
+  return app_find_par(a, name) >= 0 || app_find_var(a, name) >= 0;
+}
+
+int app_read_option(App *a, const char *name, double *v) {
+  if (!a->eng) return XPPE_ERR_NAME;
+  xpp_engine_api *x = &a->eng->api;
+  if (x->xppe_get_option) return x->xppe_get_option(name, v);
+  if (hides_option(a, name)) return XPPE_ERR_NAME;
+  return x->xppe_get(name, v);
+}
+
+static double option_value(App *a, const char *name) {
+  double v = 0;
+  app_read_option(a, name, &v);
+  return v;
+}
+
+int app_put_option_number(App *a, const char *name, double value) {
+  xpp_engine_api *x = &a->eng->api;
+  if (!x->xppe_set_option) {
+    if (hides_option(a, name)) return XPPE_ERR_NAME;
+    return x->xppe_set_number(name, value);
+  }
+  char buf[64];
+  snprintf(buf, sizeof buf, "%.17g", value);
+  return x->xppe_set_option(name, buf);
 }
 
 static double get_value(App *a, const char *name) {
@@ -324,20 +435,20 @@ void app_refresh_values(App *a) {
   a->pp.nc_dirty = a->pp.field_dirty = true;
   for (i = 0; i < a->npars; i++) a->par[i].value = get_value(a, a->pars[i]);
   for (i = 0; i < a->nvars; i++) a->ic[i] = get_value(a, a->vars[i]);
-  a->total = get_value(a, "TOTAL");
-  a->dt = get_value(a, "DT");
-  a->t0 = get_value(a, "T0");
-  a->trans = get_value(a, "TRANS");
-  a->bound = get_value(a, "BOUND");
-  a->tol = get_value(a, "TOL");
-  a->atol = get_value(a, "ATOL");
-  a->nout = (int)get_value(a, "NOUT");
-  a->meth = (int)get_value(a, "METH");
-  a->poimap = (int)get_value(a, "POIMAP");
-  a->poivar = (int)get_value(a, "POIVAR");
-  a->poisgn = (int)get_value(a, "POISGN");
-  a->poistop = (int)get_value(a, "POISTOP");
-  a->poipln = get_value(a, "POIPLN");
+  a->total = option_value(a, "TOTAL");
+  a->dt = option_value(a, "DT");
+  a->t0 = option_value(a, "T0");
+  a->trans = option_value(a, "TRANS");
+  a->bound = option_value(a, "BOUND");
+  a->tol = option_value(a, "TOL");
+  a->atol = option_value(a, "ATOL");
+  a->nout = (int)option_value(a, "NOUT");
+  a->meth = (int)option_value(a, "METH");
+  a->poimap = (int)option_value(a, "POIMAP");
+  a->poivar = (int)option_value(a, "POIVAR");
+  a->poisgn = (int)option_value(a, "POISGN");
+  a->poistop = (int)option_value(a, "POISTOP");
+  a->poipln = option_value(a, "POIPLN");
 }
 
 bool app_slider_bounds_valid(double lo, double hi) {
@@ -404,24 +515,85 @@ static void reset_slider_ranges(App *a) {
     apply_slider_range(&a->par[i], *find_range(a, a->model_path, a->pars[i]));
 }
 
+/* The command window, engine, form and script must agree on every field. */
+typedef struct {
+  const char *key;
+  size_t offset;
+  bool count;
+} AutoField;
+
+#define REAL_FIELD(key, field) {#key, offsetof(AutoNumerics, field), false}
+#define INT_FIELD(key, field) {#key, offsetof(AutoNumerics, field), true}
+static const AutoField auto_fields[] = {
+    REAL_FIELD(DS, ds), REAL_FIELD(DSMIN, dsmin), REAL_FIELD(DSMAX, dsmax),
+    REAL_FIELD(PARMIN, parmin), REAL_FIELD(PARMAX, parmax),
+    REAL_FIELD(NORMMIN, normmin), REAL_FIELD(NORMMAX, normmax),
+    INT_FIELD(NMAX, nmax), INT_FIELD(NPR, npr), INT_FIELD(NTST, ntst),
+    REAL_FIELD(EPSL, epsl), REAL_FIELD(EPSU, epsu), REAL_FIELD(EPSS, epss),
+    INT_FIELD(ITMX, itmx), INT_FIELD(ITNW, itnw), INT_FIELD(NCOL, ncol),
+    INT_FIELD(IAD, iad), INT_FIELD(IADS, iads), INT_FIELD(MXBF, mxbf)};
+#undef REAL_FIELD
+#undef INT_FIELD
+#define N_AUTO_FIELDS ((int)(sizeof auto_fields / sizeof auto_fields[0]))
+
+static double auto_field_value(const AutoNumerics *s, const AutoField *f) {
+  const void *at = (const unsigned char *)s + f->offset;
+  return f->count ? *(const int *)at : *(const double *)at;
+}
+
+static void auto_assign(AutoNumerics *s, const AutoField *f, double value) {
+  void *at = (unsigned char *)s + f->offset;
+  if (f->count)
+    *(int *)at = (int)value;
+  else
+    *(double *)at = value;
+}
+
+bool app_auto_configure(App *a, char *settings) {
+  AutoNumerics pending = a->au.num;
+  char *tok = strtok(settings, " ,;\t");
+  if (!tok) {
+    app_log(a, "error: expected auto set NAME=VALUE");
+    return false;
+  }
+  for (; tok; tok = strtok(NULL, " ,;\t")) {
+    char *end, *eq = strchr(tok, '=');
+    int i;
+    if (!eq || eq == tok || !eq[1]) {
+      app_log(a, "error: expected NAME=VALUE, got %s", tok);
+      return false;
+    }
+    *eq = '\0';
+    for (i = 0; i < N_AUTO_FIELDS; i++)
+      if (!SDL_strcasecmp(tok, auto_fields[i].key)) break;
+    if (i == N_AUTO_FIELDS) {
+      app_log(a, "error: unknown AUTO setting %s", tok);
+      return false;
+    }
+    const AutoField *f = &auto_fields[i];
+    errno = 0;
+    double v = strtod(eq + 1, &end);
+    const char *issue = (*end || errno == ERANGE) ? "needs a number in range" :
+                        xppe_auto_setting_issue(f->key, v, f->count);
+    if (issue) {
+      app_log(a, "error: AUTO %s %s", f->key, issue);
+      return false;
+    }
+    auto_assign(&pending, f, v);
+  }
+  a->au.num = pending;
+  return true;
+}
+
 static void read_auto_settings(App *a) {
   xpp_engine_api *x = &a->eng->api;
   double v;
   const char *name;
   int i;
-  x->xppe_auto_get("DS", &a->au.ds);
-  x->xppe_auto_get("DSMIN", &a->au.dsmin);
-  x->xppe_auto_get("DSMAX", &a->au.dsmax);
-  x->xppe_auto_get("PARMIN", &a->au.parmin);
-  x->xppe_auto_get("PARMAX", &a->au.parmax);
-  x->xppe_auto_get("NORMMIN", &a->au.normmin);
-  x->xppe_auto_get("NORMMAX", &a->au.normmax);
-  x->xppe_auto_get("NMAX", &v);
-  a->au.nmax = (int)v;
-  x->xppe_auto_get("NPR", &v);
-  a->au.npr = (int)v;
-  x->xppe_auto_get("NTST", &v);
-  a->au.ntst = (int)v;
+  for (i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    if (x->xppe_auto_get(f->key, &v) == XPPE_OK) auto_assign(&a->au.num, f, v);
+  }
   a->au.main_par = a->au.second_par = -1;
   name = x->xppe_auto_parameter_name(x->xppe_auto_main_slot(0));
   if (name) a->au.main_par = app_find_par(a, name);
@@ -446,7 +618,10 @@ static void close_model(App *a) {
   a->echo.loaded = false;
   a->load_error[0] = '\0';
   a->error_line = 0;
+  a->jump_error = false;
 }
+
+static bool populate_model(App *a);
 
 static bool load_engine(App *a) {
   char err[512], dir[1024];
@@ -463,15 +638,16 @@ static bool load_engine(App *a) {
   if (!change_dir_utf8(dir)) app_log(a, "warning: cannot change to %s", dir);
   rc = a->eng->api.xppe_load(base_of(a->model_path), 0, NULL);
   if (rc != XPPE_OK) {
-    const char *log = a->eng->api.xppe_log();
-    snprintf(a->load_error, sizeof a->load_error, "%s",
-             a->eng->api.xppe_error());
-    a->error_line = guess_error_line(a, log);
-    app_log(a, "error: %s", a->load_error);
+    model_diagnostic(a, a->eng->api.xppe_error(), a->eng->api.xppe_log(), false);
     xpp_instance_close(a->eng);
     a->eng = NULL;
     return false;
   }
+  return populate_model(a);
+}
+
+/* Both a fresh open and a validated draft adopt a loaded private engine. */
+static bool populate_model(App *a) {
   a->model_ok = true;
   a->nvars = a->eng->api.xppe_count(XPPE_VARIABLES);
   a->npars = a->eng->api.xppe_count(XPPE_PARAMETERS);
@@ -517,9 +693,9 @@ static bool load_engine(App *a) {
   /* Start the phase plane where the model file says (@ xp, yp, xlo, ...),
      as XPPAUT does. XP and YP count columns from 1; 0 means time. */
   {
-    int xp = (int)get_value(a, "XP"), yp = (int)get_value(a, "YP");
-    double xlo = get_value(a, "XLO"), xhi = get_value(a, "XHI");
-    double ylo = get_value(a, "YLO"), yhi = get_value(a, "YHI");
+    int xp = (int)option_value(a, "XP"), yp = (int)option_value(a, "YP");
+    double xlo = option_value(a, "XLO"), xhi = option_value(a, "XHI");
+    double ylo = option_value(a, "YLO"), yhi = option_value(a, "YHI");
     if (xp >= 1 && xp <= a->nvars && yp >= 1 && yp <= a->nvars && xp != yp) {
       a->pp.xvar = xp - 1;
       a->pp.yvar = yp - 1;
@@ -541,6 +717,7 @@ static bool load_engine(App *a) {
   free(a->sw.x2);
   free_traj(&a->sw.eqt);
   memset(&a->sw, 0, sizeof a->sw);
+  a->show_range = false;
   free_found(a);
   if (a->npars > 0) {
     a->sw.from = a->par[0].lo;
@@ -575,17 +752,22 @@ static bool open_source(App *a, const char *path) {
   /* Keep the absolute path: the working directory follows the model. */
   {
 #ifdef _WIN32
-    char *full = _fullpath(NULL, path, 0);
+    if (!app_destination_utf8(path, a->model_path, sizeof a->model_path)) {
+      app_log(a, "error: cannot resolve the full model path for %s", path);
+      free(text);
+      return false;
+    }
 #else
     char *full = realpath(path, NULL);
-#endif
     snprintf(a->model_path, sizeof a->model_path, "%s", full ? full : path);
     free(full);
+#endif
   }
   snprintf(a->model_name, sizeof a->model_name, "%s", base_of(path));
   set_editor_text(a, text);
   a->editor_has_nul = memchr(text, '\0', len) != NULL;
-  free(text);
+  free(a->editor_disk);
+  a->editor_disk = text;
   app_add_recent(a, a->model_path);
   return true;
 }
@@ -622,8 +804,10 @@ bool app_open_text(App *a, const char *text, const char *name) {
     app_log(a, "error: cannot write %s", path);
     return false;
   }
-  fputs(text, f);
-  fclose(f);
+  if (!app_finish_write(f, text, strlen(text))) {
+    app_log(a, "error: could not finish writing %s", path);
+    return false;
+  }
   return app_open(a, path);
 }
 
@@ -644,11 +828,12 @@ bool app_is_example(const App *a, const char *path) {
   size_t n;
   bool in;
 #ifdef _WIN32
-  char *dir = _fullpath(NULL, a->examples_dir, 0);
+  char dir[2048];
+  if (!app_destination_utf8(a->examples_dir, dir, sizeof dir)) return false;
 #else
   char *dir = realpath(a->examples_dir, NULL);
-#endif
   if (!dir) return false;
+#endif
   n = strlen(dir);
 #if defined(_WIN32) || defined(__APPLE__) /* case-insensitive file systems */
   in = SDL_strncasecmp(path, dir, n) == 0;
@@ -656,7 +841,9 @@ bool app_is_example(const App *a, const char *path) {
   in = strncmp(path, dir, n) == 0;
 #endif
   in = in && (path[n] == '/' || path[n] == '\\');
+#ifndef _WIN32
   free(dir);
+#endif
   return in;
 }
 
@@ -745,43 +932,203 @@ static void copy_companions(const App *a, const char *copy) {
   SDL_EnumerateDirectory(src, copy_companion, &c);
 }
 
-bool app_save_editor(App *a, const char *path) {
-  if (a->editor_has_nul) {
-    app_log(a, "error: the source has embedded NUL bytes and cannot be saved from the editor");
-    return false;
+static bool current_source_path(const App *a, const char *path) {
+#if defined(_WIN32) || defined(__APPLE__)
+  return SDL_strcasecmp(path, a->model_path) == 0;
+#else
+  return strcmp(path, a->model_path) == 0;
+#endif
+}
+
+static bool current_source_changed(const App *a, const char *path) {
+  if (!a->editor_disk || !current_source_path(a, path)) return false;
+  size_t n = 0;
+  char *disk = read_file(path, &n);
+  bool changed = !disk || n != strlen(a->editor_disk) || memcmp(disk, a->editor_disk, n);
+  free(disk);
+  return changed;
+}
+
+static bool draft_error(App *a, const char *reason) {
+  app_log(a, "error: %s", reason);
+  app_status(a, "%s", reason);
+  return false;
+}
+
+/* On Check, the input lives in a private engine directory, even when the
+   open file sits inside the application bundle. On Save it is a sibling of
+   the target so it can be renamed in one operation after compilation.
+   XPPAUT reads includes and tables relative to the intended model folder. */
+typedef enum { CHECK_DRAFT, SAVE_MODEL, COPY_DRAFT } EditorAction;
+
+static bool edit_model(App *a, const char *path, EditorAction action, bool report) {
+  bool save = action != CHECK_DRAFT;
+  char file[1024], dir[1024], stage[1200], message[1200], err[512];
+  if (a->editor_has_nul)
+    return draft_error(a, "the source has embedded NUL bytes and cannot be saved from the editor");
+  if (!a->editor[0]) return draft_error(a, "the editor is empty. Enter a model first.");
+  if (!app_destination_utf8(path, file, sizeof file) || !*base_of(file)) {
+    snprintf(message, sizeof message, "cannot write %s. Check the directory and file name.", path);
+    return draft_error(a, message);
   }
-  FILE *f = app_fopen_utf8(path, "wb");
-  if (!f) {
-    app_log(a, "error: cannot write %s", path);
-    return false;
+  if (action == COPY_DRAFT && current_source_path(a, file))
+    return draft_error(a, "builder write needs a separate file. Use Save to check and apply this draft.");
+  if (save && app_is_example(a, file))
+    return draft_error(a, "the installed examples are read-only. Save to your own folder.");
+  if (save && !app_regular_target_utf8(file)) {
+    snprintf(message, sizeof message, "could not finish writing %s. Select a regular file. "
+             "The editor cannot write to a device, directory or symbolic link.", file);
+    return draft_error(a, message);
   }
-  bool written = fputs(a->editor, f) != EOF;
-  if (fclose(f) != 0 || !written) {
-    a->editor_dirty = true;
-    app_log(a, "error: could not finish writing %s; the edited model is still open", path);
-    return false;
+  dir_of(file, dir, sizeof dir);
+  char *cwd = SDL_GetCurrentDirectory();
+  if (!cwd) return draft_error(a, "cannot determine the current directory");
+  xpp_instance *probe = action == COPY_DRAFT ? NULL :
+                        xpp_instance_open(a->engine_path, err, sizeof err);
+  if (action != COPY_DRAFT && !probe) {
+    SDL_free(cwd);
+    return draft_error(a, err);
   }
+  FILE *fp = NULL;
+  /* disc() tests the part after the first dot, including case. */
+  const char *ext = strchr(base_of(file), '.');
+  if (!ext || (strcmp(ext, ".dif") && strcmp(ext, ".dis"))) ext = ".ode";
+  for (int k = 0; k < 32; ++k) {
+    int n = snprintf(stage, sizeof stage, "%s" SEP "xpplab_draft_%llx_%d%s",
+                     save ? dir : probe->workdir, (unsigned long long)SDL_GetTicksNS(), k, ext);
+    if (n <= 0 || (size_t)n >= sizeof stage || (!save && n >= 255)) break;
+    if (!SDL_strcasecmp(stage, file)) continue;
+    fp = app_stage_utf8(stage);
+    if (fp || errno != EEXIST) break;
+  }
+  if (!fp) {
+    snprintf(message, sizeof message, "cannot write %s. Choose a writable model folder.", file);
+    xpp_instance_close(probe);
+    SDL_free(cwd);
+    return draft_error(a, message);
+  }
+  size_t len = strlen(a->editor);
+  bool written = app_finish_write(fp, a->editor, len);
+  bool changed_dir = false, ok = false;
+  if (!written) {
+    draft_error(a, "could not finish writing the draft. The previous file is unchanged.");
+    goto done;
+  }
+  /* A copy may contain unfinished equations. Never load it, mark it as
+     the active file or discard the live trajectory. */
+  if (action == COPY_DRAFT) {
+    if (!app_replace_utf8(stage, file)) {
+      snprintf(message, sizeof message, "cannot write %s. Check permissions or choose another name.", file);
+      draft_error(a, message);
+      goto done;
+    }
+    SDL_free(cwd);
+    return true;
+  }
+  if (!change_dir_utf8(dir)) {
+    draft_error(a, "cannot open the folder for the model's includes and tables");
+    goto done;
+  }
+  changed_dir = true;
+  int rc = probe->api.xppe_load(save ? base_of(stage) : stage, 0, NULL);
+  const char *log = probe->api.xppe_log();
+  const char *missing = log ? strstr(log, "Cant open include file <") : NULL;
+  if (rc != XPPE_OK || missing) {
+    if (missing)
+      snprintf(err, sizeof err, "%.*s", (int)strcspn(missing, "\r\n"), missing);
+    model_diagnostic(a, missing ? err : probe->api.xppe_error(), log, true);
+    a->show_editor = true;
+    snprintf(a->focus, sizeof a->focus, "editor");
+    const char *kept = a->model_ok ? "The previous model and results are still active." :
+                                     "Correct the draft and check again.";
+    app_status(a, "Draft rejected. %s", kept);
+    app_log(a, "No model was saved. %s", kept);
+    goto done;
+  }
+  if (!save) {
+    a->load_error[0] = '\0';
+    a->error_line = 0;
+    a->jump_error = false;
+    if (report) {
+      int nv = probe->api.xppe_count(XPPE_VARIABLES), np = probe->api.xppe_count(XPPE_PARAMETERS);
+      app_log(a, "XPPAUT loaded the draft: %d variable%s, %d parameter%s. No simulation or save.",
+              nv, nv == 1 ? "" : "s", np, np == 1 ? "" : "s");
+      app_status(a, "Draft check passed. Apply to save and run.");
+      app_echo_draft_check(a);
+    }
+    ok = true;
+    goto done;
+  }
+  if (current_source_changed(a, file)) {
+    draft_error(a, "the source changed on disk. Save as a new file or reopen the disk version.");
+    goto done;
+  }
+  char *saved = malloc(len + 1);
+  if (!saved) {
+    draft_error(a, "out of memory saving the model");
+    goto done;
+  }
+  memcpy(saved, a->editor, len + 1);
+  if (!app_replace_utf8(stage, file)) {
+    free(saved);
+    snprintf(message, sizeof message, "cannot write %s. Check permissions or use Save as.", file);
+    draft_error(a, message);
+    goto done;
+  }
+  /* Commit the loaded instance, source and caches together. Never discard
+     a valid trajectory merely to find out whether the new model parses. */
+  bool outer = echo_begin(a);
+  close_model(a);
+  a->eng = probe;
+  free(a->editor_disk);
+  a->editor_disk = saved;
   a->editor_dirty = false;
-  if (path != a->model_path) {
-    snprintf(a->model_path, sizeof a->model_path, "%s", path);
-    snprintf(a->model_name, sizeof a->model_name, "%s", base_of(path));
-    app_add_recent(a, path);
-  }
-  app_log(a, "Saved %s", path);
+  snprintf(a->model_path, sizeof a->model_path, "%s", file);
+  snprintf(a->model_name, sizeof a->model_name, "%s", base_of(file));
+  app_add_recent(a, file);
+  app_log(a, "Saved %s", file);
+  populate_model(a);
+  echo_saved_model(a);
+  app_log(a, "Reloaded %s.", a->model_name);
+  app_status(a, "Reloaded %s", a->model_name);
+  if (app_run(a) && outer) echo_line(a, "sol = m.run()");
+  echo_end(a);
+  SDL_free(cwd);
   return true;
+
+done:
+  if (changed_dir && !change_dir_utf8(cwd))
+    ok = draft_error(a, "the previous model directory is no longer available");
+  if (!SDL_RemovePath(stage) && save)
+    app_log(a, "warning: cannot remove temporary draft %s", stage);
+  xpp_instance_close(probe);
+  SDL_free(cwd);
+  return ok;
+}
+
+bool app_check_editor(App *a) {
+  return edit_model(a, a->model_path[0] ? a->model_path : "untitled.ode", CHECK_DRAFT, true);
+}
+
+bool app_save_editor(App *a, const char *path) {
+  return edit_model(a, path, SAVE_MODEL, true);
+}
+
+bool app_copy_draft(App *a, const char *path) {
+  return edit_model(a, path, COPY_DRAFT, false);
 }
 
 bool app_apply_editor(App *a) {
-  bool outer;
   if (!a->model_path[0]) {
+    char path[1024];
     char *pref = app_pref_dir();
-    snprintf(a->model_path, sizeof a->model_path, "%suntitled.ode",
-             pref ? pref : "");
+    snprintf(path, sizeof path, "%suntitled.ode", pref ? pref : "");
     SDL_free(pref);
-    snprintf(a->model_name, sizeof a->model_name, "untitled.ode");
+    return app_save_editor(a, path);
   }
   if (app_is_example(a, a->model_path)) {
     char copy[1024];
+    if (!edit_model(a, a->model_path, CHECK_DRAFT, false)) return false;
     if (!app_example_copy_path(a, copy, sizeof copy)) {
       app_log(a, "error: cannot make a folder for your copy in Documents: %s",
               SDL_GetError());
@@ -790,21 +1137,9 @@ bool app_apply_editor(App *a) {
     copy_companions(a, copy);
     app_log(a, "note: the examples come with the app and stay as they are; "
                "your version of %s is a copy in %s.", a->model_name, copy);
-    if (!app_save_editor(a, copy)) return false;
-  } else if (!app_save_editor(a, a->model_path)) {
-    return false;
+    return app_save_editor(a, copy);
   }
-  outer = echo_begin(a);
-  if (!load_engine(a)) {
-    app_status(a, "The model has errors: %s", a->load_error);
-    echo_end(a);
-    return false;
-  }
-  app_log(a, "Reloaded %s.", a->model_name);
-  app_status(a, "Reloaded %s", a->model_name);
-  if (app_run(a) && outer) echo_line(a, "sol = m.run()");
-  echo_end(a);
-  return true;
+  return app_save_editor(a, a->model_path);
 }
 
 void app_new_model(App *a) {
@@ -949,18 +1284,28 @@ bool app_set_ic(App *a, int i, double v) {
 
 bool app_set_option(App *a, const char *name, const char *value) {
   if (!a->model_ok) return false;
-  if (a->eng->api.xppe_set(name, value) != XPPE_OK) {
+  return app_set_solver_option(a, name, value, hides_option(a, name));
+}
+
+bool app_set_solver_option(App *a, const char *name, const char *value, bool qualified) {
+  if (!a->model_ok) return false;
+  xpp_engine_api *x = &a->eng->api;
+  if (qualified && !x->xppe_set_option) {
+    app_log(a, "error: set option requires engine API 36 or newer");
+    return false;
+  }
+  if ((qualified ? x->xppe_set_option(name, value) : x->xppe_set(name, value)) != XPPE_OK) {
     app_log(a, "error: %s", a->eng->api.xppe_error());
     return false;
   }
   /* The options the echo follows are written when they differ; any other
      is written as it was given. */
-  if (a->echo.depth == 0 && a->echo.loaded && !echo_knows(a, name)) {
+  if (a->echo.depth == 0 && a->echo.loaded && !echo_tracks_option(name)) {
     char low[64], v[600];
     int k;
     for (k = 0; name[k] && k < 63; k++) low[k] = (char)tolower((unsigned char)name[k]);
     low[k] = '\0';
-    echo_line(a, "m.set(%s=%s)", low, echo_str(value, v, sizeof v));
+    echo_line(a, "m.%s(%s=%s)", qualified ? "set_options" : "set", low, echo_str(value, v, sizeof v));
   }
   app_refresh_values(a);
   after_change(a);
@@ -1063,14 +1408,14 @@ static void fetch_run(App *a, Trajectory *t) {
   const char *info = x->xppe_run_diagnostics(NULL);
   t->diagnostics = info ? SDL_strdup(info) : NULL;
   double mode = 0, method = 0;
-  x->xppe_get("POIMAP", &mode);
-  x->xppe_get("METH", &method);
+  app_read_option(a, "POIMAP", &mode);
+  app_read_option(a, "METH", &method);
   t->discrete = method == 0;
   t->volterra = method == 6;
   t->poincare_mode = (int)mode;
-  x->xppe_get("POIVAR", &t->section_variable);
-  x->xppe_get("POISGN", &t->section_sign);
-  x->xppe_get("POIPLN", &t->section_plane);
+  app_read_option(a, "POIVAR", &t->section_variable);
+  app_read_option(a, "POISGN", &t->section_sign);
+  app_read_option(a, "POIPLN", &t->section_plane);
   if (info) {
     char field[32];
     app_snapshot_value(info, "poincare_mode", field, sizeof field);
@@ -1131,16 +1476,7 @@ static void recover_engine(App *a, const char *what) {
     a->au.yvar = keep.yvar;
     a->au.main_par = keep.main_par;
     a->au.second_par = keep.second_par;
-    a->au.ds = keep.ds;
-    a->au.dsmin = keep.dsmin;
-    a->au.dsmax = keep.dsmax;
-    a->au.parmin = keep.parmin;
-    a->au.parmax = keep.parmax;
-    a->au.normmin = keep.normmin;
-    a->au.normmax = keep.normmax;
-    a->au.nmax = keep.nmax;
-    a->au.npr = keep.npr;
-    a->au.ntst = keep.ntst;
+    a->au.num = keep.num;
     app_auto_refresh(a);
     app_refresh_values(a);
     echo_values(a); /* the session reopens the model too, then sets them */
@@ -1257,7 +1593,7 @@ bool app_ic_last(App *a, bool shift) {
       if (SDL_strcasecmp(a->traj.names[j], a->vars[i]) == 0)
         app_set_ic(a, i, a->traj.cols[j][a->traj.nrows - 1]);
   /* Shift: the time goes on from where the run ended. */
-  if (shift) a->eng->api.xppe_set_number("T0", a->traj.cols[0][a->traj.nrows - 1]);
+  if (shift) app_put_option_number(a, "T0", a->traj.cols[0][a->traj.nrows - 1]);
   a->live = live;
   /* The values as the run holds them, which Model.ic_last() would take
      from the engine in another precision: written as values. */
@@ -1349,11 +1685,11 @@ static bool continue_run(App *a, double more) {
   bool keep = a->keep_curves;
   int i, j;
   double delay = 0, history, mode = 0, method = 0, variable = 0, sign = 0, plane = 0;
-  a->eng->api.xppe_get("POIMAP", &mode);
-  a->eng->api.xppe_get("POIVAR", &variable);
-  a->eng->api.xppe_get("POISGN", &sign);
-  a->eng->api.xppe_get("POIPLN", &plane);
-  a->eng->api.xppe_get("METH", &method);
+  app_read_option(a, "POIMAP", &mode);
+  app_read_option(a, "POIVAR", &variable);
+  app_read_option(a, "POISGN", &sign);
+  app_read_option(a, "POIPLN", &plane);
+  app_read_option(a, "METH", &method);
   const char *reason = NULL;
   if (a->traj.poincare_mode == 3 || mode == 3)
     reason = "A return interval cannot restart the physical clock. Use one longer period-map run.";
@@ -1367,8 +1703,8 @@ static bool continue_run(App *a, double more) {
   else if (a->traj.volterra || method == 6)
     reason = "Volterra continuation needs the complete history interval. Use one longer run.";
   else if (a->traj.history_required ||
-           (a->eng->api.xppe_get("DELAY", &delay) == XPPE_OK && delay > 0)) {
-    int rc = a->eng->api.xppe_get("DDEHIST", &history);
+           (app_read_option(a, "DELAY", &delay) == XPPE_OK && delay > 0)) {
+    int rc = app_read_option(a, "DDEHIST", &history);
     if (rc == XPPE_ERR_NAME)
       app_log(a, "warning: This older engine restarts the prescribed prehistory. Use one longer run to preserve delay history.");
     else
@@ -1394,8 +1730,8 @@ static bool continue_run(App *a, double more) {
   a->have_traj = false;
   t_end = old.cols[0][old.nrows - 1];
   memcpy(ic_saved, a->ic, sizeof(double) * (size_t)a->nvars);
-  a->eng->api.xppe_set_number("T0", t_end);
-  a->eng->api.xppe_set_number("TOTAL", more);
+  app_put_option_number(a, "T0", t_end);
+  app_put_option_number(a, "TOTAL", more);
   for (i = 0; i < a->nvars; i++)
     for (j = 1; j < old.ncols; j++)
       if (SDL_strcasecmp(old.names[j], a->vars[i]) == 0)
@@ -1439,8 +1775,8 @@ static bool continue_run(App *a, double more) {
     a->have_traj = true;
   }
   a->keep_curves = keep;
-  a->eng->api.xppe_set_number("T0", t0);
-  a->eng->api.xppe_set_number("TOTAL", total);
+  app_put_option_number(a, "T0", t0);
+  app_put_option_number(a, "TOTAL", total);
   for (i = 0; i < a->nvars; i++) a->eng->api.xppe_set_number(a->vars[i], ic_saved[i]);
   free(ic_saved);
   app_refresh_values(a);
@@ -1521,6 +1857,9 @@ static void echo_sweep(App *a, bool overlay, bool two, bool grid, int n1, int n2
     echo_line(a, "try:");
     echo_line(a, "    sweep = %s", call);
     echo_line(a, "except xs.SweepError as stopped:");
+    echo_line(a, "    if len(stopped.measurements) != %d:", s->n);
+    echo_line(a, "        raise RuntimeError('The sweep stopped at a different trial.')");
+    echo_line(a, "    sweep_stop = dict(stopped.coordinates)");
     echo_line(a, "    sweep = np.asarray(stopped.measurements)");
     echo_line(a, "    sweep_values = [point[0] for point in stopped.completed_coordinates]");
     if (two) echo_line(a, "    sweep_values2 = [point[1] for point in stopped.completed_coordinates]");
@@ -1539,6 +1878,52 @@ static void echo_sweep(App *a, bool overlay, bool two, bool grid, int n1, int n2
            s->mode == SWEEP_MAXMIN ? a->vars[s->var] : "");
 }
 
+/* Store the axes separately from the next request, including the planned
+   values after an interrupted trial. The order follows XPPAUT do_range. */
+static void range_axes(SweepUI *s, int n1, int n2, int kind) {
+  s->result_mode = s->mode;
+  s->result_kind = kind;
+  s->n1 = n1;
+  s->n2 = n2;
+  s->axis[0] = s->par;
+  s->axis[1] = s->par2;
+  s->initial_axis[0] = s->over_ic;
+  s->initial_axis[1] = s->over_ic2;
+  s->start[0] = s->from;
+  s->end[0] = s->to;
+  s->start[1] = s->from2;
+  s->end[1] = s->to2;
+  s->result_var = s->var;
+  s->row = 1;
+}
+
+int app_range_count(const SweepUI *s) {
+  return s->result_mode == SWEEP_OVERLAY ? 0 : s->n1 * s->n2;
+}
+
+const char *app_range_axis(const App *a, int axis) {
+  const SweepUI *s = &a->sw;
+  if (!app_range_count(s) || axis < 0 || axis > 1 || (axis && !s->result_kind)) return "";
+  return s->initial_axis[axis] ? a->vars[s->axis[axis]] : a->pars[s->axis[axis]];
+}
+
+double app_range_coordinate(const SweepUI *s, int i, int axis) {
+  if (i < 0 || i >= app_range_count(s) || axis < 0 || axis > 1 ||
+      (axis && !s->result_kind)) return NAN;
+  if (i < s->n) return (axis ? s->x2 : s->x)[i];
+  bool vertical = axis && s->result_kind == 2;
+  int k = vertical ? i / s->n1 : i % s->n1;
+  int count = vertical ? s->n2 : s->n1;
+  return s->start[axis] + (s->end[axis] - s->start[axis]) * k / (count - 1);
+}
+
+static void reveal_range(App *a) {
+  a->sw.reveal = true;
+  a->show_workspace = true;
+  a->show_range = true;
+  snprintf(a->focus, sizeof a->focus, "range");
+}
+
 /* The runs go through the first value's steps for each of the second's
    (a grid, row by row), or through both together (a line), setting the
    first value then the second, as XPPAUT's do_range() does. */
@@ -1549,6 +1934,14 @@ bool app_sweep(App *a) {
   int k, n, n1, n2, col = -1, j;
   const char *what, *what2 = NULL;
   if (!a->model_ok) return false;
+  if (!isfinite(s->from) || !isfinite(s->to) ||
+      !isfinite((s->to - s->from) * (s->steps - 1.)) ||
+      (s->two && (!isfinite(s->from2) || !isfinite(s->to2) ||
+                  !isfinite((s->to2 - s->from2) *
+                            ((s->grid ? s->steps2 : s->steps) - 1.))))) {
+    app_log(a, "error: range endpoints and spacing must remain finite. Reduce the interval.");
+    return false;
+  }
   if (s->mode == SWEEP_EQUILIBRIA) return sweep_equilibria(a);
   if (s->over_ic ? (s->par < 0 || s->par >= a->nvars)
                  : (s->par < 0 || s->par >= a->npars))
@@ -1556,13 +1949,21 @@ bool app_sweep(App *a) {
   two = s->two && (s->over_ic2 ? s->par2 >= 0 && s->par2 < a->nvars
                                : s->par2 >= 0 && s->par2 < a->npars) &&
         !(s->over_ic2 == s->over_ic && s->par2 == s->par);
+  if (s->two && !two) {
+    app_log(a, "error: choose two different range axes.");
+    return false;
+  }
   grid = two && s->grid;
   what = s->over_ic ? a->vars[s->par] : a->pars[s->par];
   if (two) what2 = s->over_ic2 ? a->vars[s->par2] : a->pars[s->par2];
-  s->overlay = s->mode == SWEEP_OVERLAY;
+  bool overlay = s->mode == SWEEP_OVERLAY;
   n1 = s->steps < 2 ? 2 : s->steps;
   n2 = grid ? (s->steps2 < 2 ? 2 : s->steps2) : 1;
-  if (s->overlay && n1 * n2 > APP_MAX_FROZEN) {
+  if (n1 > INT_MAX / n2) {
+    app_log(a, "error: too many trials for a range. Reduce the grid size.");
+    return false;
+  }
+  if (overlay && n1 * n2 > APP_MAX_FROZEN) {
     if (grid) {
       app_log(a, "error: a grid that keeps each run holds at most %d runs: use "
                  "fewer steps, or measure a variable or the Liapunov exponent",
@@ -1572,13 +1973,27 @@ bool app_sweep(App *a) {
     n1 = APP_MAX_FROZEN;
   }
   n = n1 * n2;
+  ics = malloc(sizeof(double) * (size_t)(a->nvars + 1));
+  double *measurements[4] = {0};
+  if (!overlay)
+    for (int i = 0; i < 4; ++i) measurements[i] = calloc((size_t)n, sizeof(double));
+  if (!ics || (!overlay && (!measurements[0] || !measurements[1] ||
+                             !measurements[2] || !measurements[3]))) {
+    free(ics);
+    for (int i = 0; i < 4; ++i) free(measurements[i]);
+    app_log(a, "error: could not allocate the range. Reduce the number of trials.");
+    return false;
+  }
+  s->overlay = overlay;
   outer = echo_begin(a);
   old = s->over_ic ? a->ic[s->par] : a->par[s->par].value;
   if (two) old2 = s->over_ic2 ? a->ic[s->par2] : a->par[s->par2].value;
-  ics = malloc(sizeof(double) * (size_t)(a->nvars + 1));
   memcpy(ics, a->ic, sizeof(double) * (size_t)a->nvars);
   a->live = false;
   if (s->overlay) {
+    s->result_mode = SWEEP_OVERLAY;
+    s->n = 0;
+    a->show_range = false;
     app_clear_curves(a);
     free_traj(&a->traj);
     a->have_traj = false;
@@ -1588,15 +2003,12 @@ bool app_sweep(App *a) {
     free(s->x2);
     free(s->ymax);
     free(s->ymin);
-    s->x = malloc(sizeof(double) * (size_t)n);
-    s->x2 = malloc(sizeof(double) * (size_t)n);
-    s->ymax = malloc(sizeof(double) * (size_t)n);
-    s->ymin = malloc(sizeof(double) * (size_t)n);
+    s->x = measurements[0];
+    s->x2 = measurements[1];
+    s->ymax = measurements[2];
+    s->ymin = measurements[3];
     s->n = 0;
-    s->n1 = n1;
-    s->n2 = n2;
-    s->result_mode = s->mode;
-    s->result_kind = grid ? 2 : two ? 1 : 0;
+    range_axes(s, n1, n2, grid ? 2 : two ? 1 : 0);
   }
   for (k = 0; k < n; k++) {
     int i1 = k % n1, j2 = k / n1;
@@ -1654,9 +2066,8 @@ bool app_sweep(App *a) {
   a->keep_curves = keep;
   if (!s->overlay) {
     if (k == n) app_run(a);
-    s->reveal = true;
-    a->show_workspace = true;
-    snprintf(a->focus, sizeof a->focus, "workspace");
+    else s->row = k + 1;
+    reveal_range(a);
   }
   if (outer && (k == n || !s->overlay))
     echo_sweep(a, s->overlay, two, grid, n1, n2, what, what2, k < n);
@@ -1801,72 +2212,111 @@ void app_film_step(App *a) {
   k->film.waiting = true;
 }
 
-/* XPPAUT's Sing pts > Range over the Range tab's values: the equilibrium
-   followed from the initial values as the parameter changes. */
+/* Keep the original result table and status of each search separate.
+   With an older engine the sign of a raw eigenvalue is not a check. */
+int app_range_stability(const App *a, int i) {
+  const Trajectory *t = &a->sw.eqt;
+  int offset = a->nvars + 3;
+  if (i < 0 || i >= t->nrows || t->ncols < offset ||
+      !isfinite(t->cols[a->nvars + 1][i])) return EQ_RANGE_FAILED;
+  if (t->ncols < offset + XPPE_EQ_POINT) return EQ_RANGE_UNRESOLVED;
+  double count = t->cols[offset + XPPE_EQ_UNSTABLE][i];
+  if (!isfinite(count)) return EQ_RANGE_UNRESOLVED;
+  return count > 0 ? EQ_RANGE_UNSTABLE : EQ_RANGE_STABLE;
+}
+
+const char *app_range_status(const App *a, int i) {
+  if (i < 0 || i >= app_range_count(&a->sw)) return "no result";
+  if (a->sw.result_mode != SWEEP_EQUILIBRIA)
+    return i < a->sw.n ? "measured" : i == a->sw.n ? "failed" : "not run";
+  static const char *const names[] = {"no root", "unresolved", "stable", "unstable"};
+  return names[app_range_stability(a, i)];
+}
+
+/* XPPAUT's Sing pts > Range over the Range tab's values. */
 static bool sweep_equilibria(App *a) {
   SweepUI *s = &a->sw;
   xpp_engine_api *x = &a->eng->api;
-  int n = s->steps < 2 ? 2 : s->steps, k, rc, stable = 0, unstable = 0, failed = 0;
-  int col;
-  double *values;
-  bool outer;
+  int n = s->steps < 2 ? 2 : s->steps, rc, counts[4] = {0};
+  int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
+  bool checked = x->xppe_checked_equilibrium_sweep != NULL;
   if (s->over_ic || s->par < 0 || s->par >= a->npars) {
-    app_log(a, "error: equilibria are followed over a parameter, not an "
-               "initial value");
+    app_log(a, "error: choose a parameter to follow equilibria. Initial values only set the first guess.");
     return false;
   }
-  values = malloc(sizeof(double) * (size_t)n);
-  if (!values) return false;
-  for (k = 0; k < n; k++) values[k] = s->from + (s->to - s->from) * k / (n - 1);
-  outer = echo_begin(a);
-  rc = x->xppe_equilibrium_sweep(a->pars[s->par], values, n, a->ic);
+  if (s->two) {
+    app_log(a, "error: an equilibrium range varies one parameter. Clear the second value or use AUTO.");
+    return false;
+  }
+  double *values = malloc(sizeof(double) * (size_t)n);
+  if (!values) {
+    app_log(a, "error: cannot allocate this many parameter values.");
+    return false;
+  }
+  for (int k = 0; k < n; k++) values[k] = s->from + (s->to - s->from) * k / (n - 1);
+  bool outer = echo_begin(a);
+  rc = (checked ? x->xppe_checked_equilibrium_sweep : x->xppe_equilibrium_sweep)(
+      a->pars[s->par], values, n, a->ic);
   free(values);
   if (rc != XPPE_OK) {
     app_log(a, "error: %s", x->xppe_error());
     echo_end(a);
     return false;
   }
-  fetch_table(a, &s->eqt);
+  /* Commit the display and its exports together only after a full copy. */
+  Trajectory table = {0};
+  double *params = malloc(sizeof(double) * (size_t)n);
+  double *roots = malloc(sizeof(double) * (size_t)n);
+  double *unstable = malloc(sizeof(double) * (size_t)n);
+  int offset = a->nvars + 3;
+  if (!params || !roots || !unstable || !fetch_table(a, &table) || table.nrows != n ||
+      table.ncols != offset + (checked ? XPPE_EQ_POINT + a->nvars : 0)) {
+    free(params);
+    free(roots);
+    free(unstable);
+    free_traj(&table);
+    app_log(a, "error: could not read the full equilibrium range. Try fewer rows.");
+    echo_end(a);
+    return false;
+  }
+  free_traj(&s->eqt);
+  s->eqt = table;
   free(s->x);
   free(s->ymax);
   free(s->ymin);
-  s->n = s->eqt.nrows;
-  s->x = malloc(sizeof(double) * (size_t)(s->n + 1));
-  s->ymax = malloc(sizeof(double) * (size_t)(s->n + 1));
-  s->ymin = malloc(sizeof(double) * (size_t)(s->n + 1));
-  col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1;
-  for (k = 0; k < s->n && s->eqt.ncols > a->nvars + 1; k++) {
-    s->x[k] = s->eqt.cols[0][k];
-    s->ymax[k] = s->eqt.cols[col][k];
-    s->ymin[k] = s->eqt.cols[a->nvars + 1][k];
-    if (isnan(s->ymin[k]))
-      failed++;
-    else if (s->ymin[k] > 0)
-      unstable++;
-    else
-      stable++;
+  s->x = params;
+  s->ymax = roots;
+  s->ymin = unstable;
+  range_axes(s, n, 1, 0);
+  s->result_var = col - 1;
+  s->n = n;
+  for (int k = 0; k < n; k++) {
+    s->x[k] = table.cols[0][k];
+    s->ymax[k] = table.cols[col][k];
+    s->ymin[k] = checked ? table.cols[offset + XPPE_EQ_UNSTABLE][k] : NAN;
+    int status = app_range_stability(a, k);
+    if ((status == EQ_RANGE_UNRESOLVED || status == EQ_RANGE_FAILED) &&
+        !counts[EQ_RANGE_UNRESOLVED] && !counts[EQ_RANGE_FAILED]) s->row = k + 1;
+    ++counts[status];
   }
   s->overlay = false;
-  s->result_mode = SWEEP_EQUILIBRIA;
-  s->result_kind = 0;
-  s->reveal = true;
-  a->show_workspace = true;
-  snprintf(a->focus, sizeof a->focus, "workspace");
-  if (failed)
-    app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d "
-               "unstable, none found at %d.", a->pars[s->par], s->from, s->to,
-            n, stable, unstable, failed);
-  else
-    app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d "
-               "unstable.", a->pars[s->par], s->from, s->to, n, stable, unstable);
-  app_status(a, "Equilibria over %s done", a->pars[s->par]);
+  reveal_range(a);
+  app_log(a, "Equilibria over %s from %g to %g at %d values: %d stable, %d unstable, "
+             "%d unresolved, none found at %d.", a->pars[s->par], s->from, s->to, n,
+          counts[EQ_RANGE_STABLE], counts[EQ_RANGE_UNSTABLE],
+          counts[EQ_RANGE_UNRESOLVED], counts[EQ_RANGE_FAILED]);
+  if (!checked) app_log(a, "  Stability checks require engine API 34 or later.");
+  if (counts[EQ_RANGE_UNRESOLVED] || counts[EQ_RANGE_FAILED])
+    app_log(a, "  Use range inspect %d to inspect the first affected row.", s->row);
+  app_status(a, "Equilibria over %s: %d unresolved, %d failed", a->pars[s->par],
+             counts[EQ_RANGE_UNRESOLVED], counts[EQ_RANGE_FAILED]);
   if (outer) {
     char nm[160], f[64], t[64];
     echo_line(a, "sweep_values = [%s + (%s - %s) * k / %d for k in range(%d)]",
               echo_num(s->from, f, sizeof f), echo_num(s->to, t, sizeof t), f,
               n - 1, n);
-    echo_line(a, "eq_sweep = m.equilibrium_sweep(%s, sweep_values)",
-              echo_str(a->pars[s->par], nm, sizeof nm));
+    echo_line(a, "eq_sweep = m.equilibrium_sweep(%s, sweep_values%s)",
+              echo_str(a->pars[s->par], nm, sizeof nm), checked ? ", checked=True" : "");
     a->echo.sweep_mode = SWEEP_EQUILIBRIA;
     snprintf(a->echo.sweep_name, sizeof a->echo.sweep_name, "%s", a->pars[s->par]);
     a->echo.sweep_var[0] = '\0';
@@ -1877,21 +2327,182 @@ static bool sweep_equilibria(App *a) {
 
 /* ---- Equilibria ---------------------------------------------------------- */
 
-static void classify(Equilibrium *e, int n, bool discrete) {
-  int i, unstable = 0, complex_pair = 0;
-  for (i = 0; i < n; i++) {
-    double mag = sqrt(e->re[i] * e->re[i] + e->im[i] * e->im[i]);
-    if (discrete ? mag > 1 : e->re[i] > 0) unstable++;
-    if (fabs(e->im[i]) > 1e-10) complex_pair = 1;
+bool app_equilibrium_current(const App *a, const Equilibrium *e) {
+  if (e->discrete != (a->meth == 0) || (a->npars && !e->parameters)) return false;
+  for (int j = 0; j < a->npars; ++j)
+    if (e->parameters[j] != a->par[j].value) return false;
+  return true;
+}
+
+static void classify(App *a, Equilibrium *e, int n, bool discrete) {
+  int unstable = 0, complex_pair = 0, cluster = 0;
+  e->discrete = discrete;
+  e->unstable = -1;
+  strcpy(e->kind, "unresolved");
+  e->checked = a->eng->api.xppe_equilibrium_check != NULL;
+  if (a->npars) {
+    e->parameters = malloc(sizeof(double) * (size_t)a->npars);
+    if (e->parameters)
+      for (int j = 0; j < a->npars; ++j) e->parameters[j] = a->par[j].value;
+  }
+  for (int i = 0; i < XPPE_EQ_POINT + 32; ++i) e->evidence[i] = NAN;
+  for (int i = 0; i < 32; ++i) e->checked_re[i] = e->checked_im[i] = NAN;
+  if (e->checked) {
+    if (n > 32) {
+      e->evidence[XPPE_EQ_FLAGS] = XPPE_EQ_UNSUPPORTED;
+      return;
+    }
+    int rc = a->eng->api.xppe_equilibrium_check(e->x, e->re, e->im,
+        e->checked_re, e->checked_im, e->evidence, XPPE_EQ_POINT + n);
+    if (rc != XPPE_OK) {
+      app_log(a, "  Stability check failed: %s", a->eng->api.xppe_error());
+      e->evidence[XPPE_EQ_FLAGS] = XPPE_EQ_NUMERIC;
+      return;
+    }
+    int flags = (int)e->evidence[XPPE_EQ_FLAGS];
+    if (flags & ~XPPE_EQ_CLUSTER) return;
+    cluster = flags & XPPE_EQ_CLUSTER;
+    unstable = (int)e->evidence[XPPE_EQ_UNSTABLE];
+    for (int i = 0; i < n; ++i)
+      if (fabs(e->checked_im[i]) > 1e-10) complex_pair = 1;
+  } else {
+    /* Earlier engines can provide the raw spectrum only. */
+    for (int i = 0; i < n; ++i) {
+      double z = discrete ? hypot(e->re[i], e->im[i])-1. : e->re[i];
+      if (!isfinite(z) || z == 0 || !isfinite(e->im[i])) return;
+      if (z > 0) ++unstable;
+      if (fabs(e->im[i]) > 1e-10) complex_pair = 1;
+    }
   }
   e->unstable = unstable;
+  const char *state = unstable ? "unstable" : "stable";
   if (discrete)
-    snprintf(e->kind, sizeof e->kind, "%s", unstable ? "unstable" : "stable");
+    snprintf(e->kind, sizeof e->kind, "%s", state);
+  else if (cluster)
+    snprintf(e->kind, sizeof e->kind, "%s (type unresolved)",
+             unstable > 0 && unstable < n ? "saddle" : state);
   else if (unstable > 0 && unstable < n)
     snprintf(e->kind, sizeof e->kind, complex_pair ? "saddle-focus" : "saddle");
   else
-    snprintf(e->kind, sizeof e->kind, "%s %s",
-             unstable ? "unstable" : "stable", complex_pair ? "focus" : "node");
+    snprintf(e->kind, sizeof e->kind, "%s %s", state, complex_pair ? "focus" : "node");
+}
+
+static void log_equilibrium_metrics(App *a, const double *v) {
+  int flags = (int)v[XPPE_EQ_FLAGS];
+  if (flags & XPPE_EQ_UNSUPPORTED) {
+    app_log(a, "  No local stability check for this model. See eq help for supported equations.");
+    return;
+  }
+  if (flags & XPPE_EQ_NUMERIC)
+    app_log(a, "  The local numerical check did not finish. Inspect the model near this point.");
+  if (v[XPPE_EQ_DRIFT] > 0)
+    app_log(a, "  Checked a nearby root. Original residual %.17g, scaled displacement %.17g",
+            v[XPPE_EQ_RAW_RESIDUAL], v[XPPE_EQ_DRIFT]);
+  if (isfinite(v[XPPE_EQ_RESIDUAL_INF]))
+    app_log(a, "  Residual %.17g, scaled residual %.17g", v[XPPE_EQ_RESIDUAL_INF],
+            v[XPPE_EQ_SCALED_RESIDUAL]);
+  if (isfinite(v[XPPE_EQ_SCALED_CORRECTION]))
+    app_log(a, "  Scaled correction %.17g, reciprocal condition %.17g",
+            v[XPPE_EQ_SCALED_CORRECTION], v[XPPE_EQ_RCOND]);
+  if (isfinite(v[XPPE_EQ_MARGIN]))
+    app_log(a, "  Stability margin %.17g, uncertainty band %.17g, flags %d",
+            v[XPPE_EQ_MARGIN], v[XPPE_EQ_BAND], flags);
+  if (flags & (XPPE_EQ_RESIDUAL | XPPE_EQ_CORRECTION))
+    app_log(a, "  The residual or correction is too large. Tighten NEWT_TOL and solve again.");
+  if (flags & XPPE_EQ_CONDITION)
+    app_log(a, "  The root equations or the spectrum near the stability boundary are ill-conditioned.");
+  if (flags & XPPE_EQ_NEUTRAL)
+    app_log(a, "  A checked eigenvalue is too close to the stability boundary.");
+  if (flags & XPPE_EQ_DISAGREE)
+    app_log(a, "  The raw and checked spectra disagree about stability.");
+  if (flags & XPPE_EQ_CLUSTER)
+    app_log(a, "  Closely spaced eigenvalues leave the spectral type unresolved.");
+}
+
+static void log_equilibrium_evidence(App *a, const Equilibrium *e) {
+  if (e->checked) log_equilibrium_metrics(a, e->evidence);
+  else app_log(a, "  Raw spectrum only. Numerical checks require engine API 33.");
+}
+
+bool app_range_inspect(App *a, int row) {
+  const Trajectory *t = &a->sw.eqt;
+  SweepUI *s = &a->sw;
+  int count = app_range_count(s);
+  bool eq = s->result_mode == SWEEP_EQUILIBRIA;
+  if (!count) {
+    app_log(a, "error: compute a measured range first. Use range NAME FROM TO N VAR, lyap or eq.");
+    return false;
+  }
+  if (row < 1 || row > count) {
+    app_log(a, eq ? "error: choose an equilibrium range row from 1 to %d." :
+                    "error: choose a range row from 1 to %d.", count);
+    return false;
+  }
+  s->row = row;
+  a->show_range = true;
+  snprintf(a->focus, sizeof a->focus, "range");
+  int i = row - 1, offset = a->nvars + 3;
+  if (!eq) {
+    char second[APP_NAME_LEN + 40] = "";
+    if (s->result_kind)
+      snprintf(second, sizeof second, ", %s=%.17g", app_range_axis(a, 1),
+               app_range_coordinate(s, i, 1));
+    app_log(a, "Range row %d, %s=%.17g%s: %s.", row, app_range_axis(a, 0),
+            app_range_coordinate(s, i, 0), second, app_range_status(a, i));
+    if (i < s->n) {
+      if (s->result_mode == SWEEP_MAXMIN)
+        app_log(a, "  %s max=%.17g min=%.17g", a->vars[s->result_var], s->ymax[i], s->ymin[i]);
+      else app_log(a, "  Liapunov exponent=%.17g", s->ymax[i]);
+    }
+    if (echo_begin(a)) {
+      if (i == s->n) echo_line(a, "print('failed', sweep_stop)");
+      else if (i > s->n) echo_line(a, "print('Range row %d not run')", row);
+      else if (s->result_kind == 2 && count == s->n)
+        echo_line(a, "print(sweep_values[%d], sweep_values2[%d], sweep[%d, %d])",
+                  i % s->n1, i / s->n1, i / s->n1, i % s->n1);
+      else if (s->result_kind)
+        echo_line(a, "print(sweep_values[%d], sweep_values2[%d], sweep[%d])", i, i, i);
+      else echo_line(a, "print(sweep_values[%d], sweep[%d])", i, i);
+    }
+    echo_end(a);
+    return true;
+  }
+  bool checked = t->ncols > offset;
+  app_log(a, "Range row %d, %s=%.17g: %s.", row, t->names[0], t->cols[0][i], app_range_status(a, i));
+  if (app_range_stability(a, i) == EQ_RANGE_FAILED)
+    app_log(a, "  Newton search failed. Check the preceding guess or use AUTO to follow a fold.");
+  else {
+    for (int j = 0; j < a->nvars; ++j) {
+      app_log(a, "  %s = %.17g", t->names[j+1], t->cols[j+1][i]);
+      if (checked && t->cols[offset + XPPE_EQ_DRIFT][i] > 0)
+        app_log(a, "    checked at %.17g", t->cols[offset + XPPE_EQ_POINT + j][i]);
+    }
+    if (checked) {
+      double metrics[XPPE_EQ_POINT];
+      for (int j = 0; j < XPPE_EQ_POINT; ++j) metrics[j] = t->cols[offset + j][i];
+      log_equilibrium_metrics(a, metrics);
+    } else app_log(a, "  Stability checks require engine API 34 or later.");
+  }
+  if (echo_begin(a)) {
+    echo_line(a, "print(eq_sweep.to_numpy()[%d])", i);
+    if (checked) echo_line(a, "print(eq_sweep.status[%d], eq_sweep.issues[%d])", i, i);
+  }
+  echo_end(a);
+  return true;
+}
+
+bool app_equilibrium_details(App *a, int index) {
+  if (index < 0 || index >= a->neq) {
+    app_log(a, "error: run eq first, then choose a displayed equilibrium starting at 1.");
+    return false;
+  }
+  a->selected_eq = index;
+  a->show_eq_details = true;
+  const Equilibrium *e = &a->eq[index];
+  app_log(a, "Equilibrium %d (%s)%s", index + 1, e->kind,
+          app_equilibrium_current(a, e) ? "" : " at earlier parameter values or map setting");
+  log_equilibrium_evidence(a, e);
+  return true;
 }
 
 static void free_equilibrium(Equilibrium *e) {
@@ -1899,6 +2510,7 @@ static void free_equilibrium(Equilibrium *e) {
   free(e->x);
   free(e->re);
   free(e->im);
+  free(e->parameters);
   for (k = 0; k < e->nmanifolds; k++) free_traj(&e->manifold[k]);
   memset(e, 0, sizeof *e);
 }
@@ -1907,6 +2519,8 @@ void app_clear_equilibria(App *a) {
   int i;
   for (i = 0; i < a->neq; i++) free_equilibrium(&a->eq[i]);
   a->neq = 0;
+  a->selected_eq = 0;
+  a->show_eq_details = false;
 }
 
 static bool equilibrium(App *a, const double *guess);
@@ -1937,6 +2551,7 @@ bool app_equilibrium(App *a, const double *guess) {
   if (outer && ok) {
     const Equilibrium *e = &a->eq[a->neq - 1];
     echo_equilibrium(a, guess, e->nmanifolds > 0);
+    if (e->checked) echo_line(a, "print(eq.kind, eq.evidence)");
   }
   echo_end(a);
   return ok;
@@ -1956,6 +2571,11 @@ static bool equilibrium(App *a, const double *guess) {
   e->x = malloc(sizeof(double) * (size_t)n);
   e->re = calloc((size_t)n, sizeof(double));
   e->im = calloc((size_t)n, sizeof(double));
+  if (!e->x || !e->re || !e->im) {
+    free_equilibrium(e);
+    app_log(a, "error: not enough memory to store the equilibrium.");
+    return false;
+  }
   for (i = 0; i < n; i++) e->x[i] = guess ? guess[i] : a->ic[i];
   if (a->eng->api.xppe_equilibrium(e->x, e->re, e->im) != XPPE_OK) {
     app_log(a, "No equilibrium found near that point (%s).",
@@ -1964,20 +2584,39 @@ static bool equilibrium(App *a, const double *guess) {
     free_equilibrium(e);
     return false;
   }
-  classify(e, n, a->meth == 0);
-  a->neq++;
+  classify(a, e, n, a->meth == 0);
+  a->selected_eq = a->neq++;
   /* Saddles: XPPAUT's invariant sets, one branch on each side of every
      one-dimensional stable or unstable direction. */
   if (e->unstable > 0 && e->unstable < n && n > 1) {
     int k, m = a->eng->api.xppe_manifold_count();
-    for (k = 0; k < m && k < 8; k++) {
+    int expected = 2 * ((e->unstable == 1) + (!e->discrete && n - e->unstable == 1));
+    if (a->eng->api.xppe_api_version() < 37)
+      app_log(a, "  Earlier engines can return left eigenvectors. Treat the branches as unverified.");
+    else if (a->eng->api.xppe_api_version() < 38)
+      app_log(a, "  Earlier engines use the original Newton point and one-sided Jacobian. Check directions.");
+    if (e->discrete)
+      app_log(a, "  Map saddle with %d growing and %d decaying directions.", e->unstable, n - e->unstable);
+    if (e->discrete && n - e->unstable == 1)
+      app_log(a, "  A stable branch needs an inverse map. Only forward unstable branches are available.");
+    if (m < expected) app_log(a, "  A saddle direction or its starting offset could not be verified. Some branches are missing.");
+    for (k = 0; k < m && k < expected; k++) {
       int type = 0;
       int rc = a->eng->api.xppe_manifold(k, &type);
       if (rc != XPPE_OK) {
         app_log(a, "  Manifold branch %d: %s", k + 1, a->eng->api.xppe_error());
         if (rc != XPPE_ERR_BOUND) continue;
       }
-      fetch_run(a, &e->manifold[e->nmanifolds]);
+      Trajectory *path = &e->manifold[e->nmanifolds];
+      fetch_run(a, path);
+      if (path->diagnostics && k % 2 == 0) {
+        char visible[16];
+        app_snapshot_value(path->diagnostics, "pair_visible", visible, sizeof visible);
+        if (!strcmp(visible, "false"))
+          app_log(a, "  Paired %s starts are inaccurate at binary32 output precision. "
+                     "Rescale the states or use shoot with a larger offset.",
+                  type > 0 ? "unstable" : "stable");
+      }
       e->manifold_type[e->nmanifolds++] = type;
     }
   }
@@ -1994,11 +2633,14 @@ static bool equilibrium(App *a, const double *guess) {
                     e->im[i]);
     app_log(a, "%s", line);
     if (e->nmanifolds)
-      app_log(a, "  %d branches of its stable and unstable manifolds drawn in "
-                 "the phase plane.", e->nmanifolds);
+      app_log(a, "  %d branches of its %smanifolds drawn in the phase plane.", e->nmanifolds,
+              e->discrete ? "forward unstable " : "stable and unstable ");
   }
-  app_status(a, "Found %s %s", strchr("aeiou", e->kind[0]) ? "an" : "a",
-             e->kind);
+  log_equilibrium_evidence(a, e);
+  if (e->unstable < 0)
+    app_status(a, "Stability unresolved. Open Equilibrium checks for details.");
+  else
+    app_status(a, "Found %s %s", strchr("aeiou", e->kind[0]) ? "an" : "a", e->kind);
   return true;
 }
 
@@ -2026,10 +2668,10 @@ static bool shown_window(App *a, double w[4]) {
 
 bool app_phase_window(App *a, double w[4]) {
   if (shown_window(a, w)) return true;
-  w[0] = get_value(a, "XLO"); /* XPPAUT's plot window */
-  w[1] = get_value(a, "XHI");
-  w[2] = get_value(a, "YLO");
-  w[3] = get_value(a, "YHI");
+  w[0] = option_value(a, "XLO"); /* XPPAUT's plot window */
+  w[1] = option_value(a, "XHI");
+  w[2] = option_value(a, "YLO");
+  w[3] = option_value(a, "YHI");
   return w[1] > w[0] && w[3] > w[2];
 }
 
@@ -2098,6 +2740,14 @@ bool app_find_equilibria(App *a, int guesses) {
   f->re = malloc(sizeof(double) * (size_t)(count * n + 1));
   f->im = malloc(sizeof(double) * (size_t)(count * n + 1));
   f->unstable = calloc((size_t)count + 1, sizeof(int));
+  if (!f->x || !f->re || !f->im || !f->unstable) {
+    app_log(a, "error: not enough memory to store the equilibria.");
+    free_found(a);
+    free(lo);
+    free(hi);
+    echo_end(a);
+    return false;
+  }
   discrete = a->meth == 0;
   app_clear_equilibria(a);
   for (k = 0; k < count; k++) {
@@ -2113,10 +2763,15 @@ bool app_find_equilibria(App *a, int guesses) {
       e->x = malloc(sizeof(double) * (size_t)n);
       e->re = malloc(sizeof(double) * (size_t)n);
       e->im = malloc(sizeof(double) * (size_t)n);
+      if (!e->x || !e->re || !e->im) {
+        free_equilibrium(e);
+        app_log(a, "error: insufficient memory to plot equilibrium %d.", k + 1);
+        continue;
+      }
       memcpy(e->x, xk, sizeof(double) * (size_t)n);
       memcpy(e->re, rk, sizeof(double) * (size_t)n);
       memcpy(e->im, ik, sizeof(double) * (size_t)n);
-      classify(e, n, discrete);
+      classify(a, e, n, discrete);
       a->neq++;
     }
   }
@@ -2143,6 +2798,8 @@ bool app_find_equilibria(App *a, int guesses) {
                             echo_num(lo[i], v[0], 64), echo_num(hi[i], v[1], 64));
     echo_line(a, "eqs = m.find_equilibria(guesses=%d, box={%s}, tol=%s)", guesses, box,
               echo_num(tol, v[0], 64));
+    if (x->xppe_equilibrium_check)
+      echo_line(a, "for candidate in eqs: print(candidate.kind, candidate.evidence)");
   }
   echo_end(a);
   free(lo);
@@ -2156,6 +2813,28 @@ bool app_nullclines(App *a, double xlo, double xhi, double ylo, double yhi) {
   return app_compute_nullclines(a, xlo, xhi, ylo, yhi, a->pp.grid);
 }
 
+static bool read_contours(App *a, const double w[4], int grid, int max,
+                          float *x, float *y, int *nx, int *ny) {
+  PhasePlane *p = &a->pp;
+  xpp_engine_api *e = &a->eng->api;
+  if (a->meth == 0 && e->xppe_api_version() < 38) {
+    app_log(a, "error: map displacement contours require engine API 38 or later.");
+    return false;
+  }
+  for (int k = 0; k < 2; ++k) {
+    int n = e->xppe_nullcline(k, p->xvar, p->yvar, w[0], w[1], w[2], w[3],
+                               grid, k ? y : x, max);
+    if (n < 0) {
+      app_log(a, "error: %s", e->xppe_error());
+      app_status(a, "Nullcline unavailable. Check the command window.");
+      return false;
+    }
+    if (k) *ny = n;
+    else *nx = n;
+  }
+  return true;
+}
+
 bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double yhi, int grid) {
   PhasePlane *p = &a->pp;
   const int max = 40000;
@@ -2166,13 +2845,12 @@ bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double y
     p->ncx_n = p->ncy_n = 0;
     return false;
   }
-  p->ncx_n = a->eng->api.xppe_nullcline(0, p->xvar, p->yvar, xlo, xhi, ylo,
-                                        yhi, grid, p->ncx, max);
-  p->ncy_n = a->eng->api.xppe_nullcline(1, p->xvar, p->yvar, xlo, xhi, ylo,
-                                        yhi, grid, p->ncy, max);
+  double w[] = {xlo, xhi, ylo, yhi};
+  bool valid = read_contours(a, w, grid, max, p->ncx, p->ncy, &p->ncx_n, &p->ncy_n);
+  if (!valid) p->ncx_n = p->ncy_n = 0;
   /* Written once when they are switched on, not every time a pan or zoom
      computes them again. */
-  if (grid == p->grid && !a->echo.nc_written) {
+  if (valid && grid == p->grid && !a->echo.nc_written) {
     char x[160], y[160], n[4][64];
     if (echo_begin(a)) {
       echo_line(a, "nc = m.nullclines(%s, %s, (%s, %s), (%s, %s), grid=%d)",
@@ -2184,15 +2862,13 @@ bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double y
     }
     echo_end(a);
   }
-  if (p->ncx_n < 0) p->ncx_n = 0;
-  if (p->ncy_n < 0) p->ncy_n = 0;
   p->xlo = xlo;
   p->xhi = xhi;
   p->ylo = ylo;
   p->yhi = yhi;
   p->nc_dirty = false;
   p->nc_grid = grid;
-  return true;
+  return valid;
 }
 
 /* ---- Frozen nullclines ------------------------------------------------------- */
@@ -2228,12 +2904,10 @@ static bool freeze_at(App *a, const double w[4], const char *label) {
     free(buf);
     return false;
   }
-  nx = a->eng->api.xppe_nullcline(0, p->xvar, p->yvar, w[0], w[1], w[2], w[3], p->grid,
-                                  buf, max);
-  ny = a->eng->api.xppe_nullcline(1, p->xvar, p->yvar, w[0], w[1], w[2], w[3], p->grid,
-                                  buf + 4 * max, max);
-  if (nx < 0) nx = 0;
-  if (ny < 0) ny = 0;
+  if (!read_contours(a, w, p->grid, max, buf, buf + 4*max, &nx, &ny)) {
+    free(buf);
+    return false;
+  }
   f = &p->frozen[p->nfrozen];
   f->x = malloc(sizeof(float) * 4 * (size_t)(nx + 1));
   f->y = malloc(sizeof(float) * 4 * (size_t)(ny + 1));
@@ -2298,21 +2972,32 @@ bool app_freeze_nullcline_range(App *a, int par, double from, double to, int n) 
   int k;
   if (!a->model_ok || a->nvars < 2 || a->pp.xvar == a->pp.yvar) return false;
   if (par < 0 || par >= a->npars || n < 1) return false;
-  if (a->pp.nfrozen + n > APP_MAX_FROZEN_NC) {
+  if (n > APP_MAX_FROZEN_NC - a->pp.nfrozen) {
     app_log(a, "error: at most %d frozen nullclines are kept.", APP_MAX_FROZEN_NC);
     return false;
   }
   if (!app_phase_window(a, w)) return false;
   outer = echo_begin(a);
   old = get_value(a, a->pars[par]);
+  int before = a->pp.nfrozen;
   for (k = 0; k < n && ok; k++) {
     /* As Python computes the values the script lists. */
     double v = n > 1 ? from + (to - from) * k / (n - 1) : from;
-    a->eng->api.xppe_set_number(a->pars[par], v);
+    if (a->eng->api.xppe_set_number(a->pars[par], v) != XPPE_OK) {
+      app_log(a, "error: %s", a->eng->api.xppe_error());
+      ok = false;
+      break;
+    }
     snprintf(label, sizeof label, "%s = %g", a->pars[par], v);
     ok = freeze_at(a, w, label);
   }
   a->eng->api.xppe_set_number(a->pars[par], old);
+  while (!ok && a->pp.nfrozen > before) {
+    FrozenNullclines *f = &a->pp.frozen[--a->pp.nfrozen];
+    free(f->x);
+    free(f->y);
+    memset(f, 0, sizeof *f);
+  }
   if (ok && outer) {
     echo_frozen_list(a);
     echo_line(a, "nc_values = [%s + (%s - %s) * k / %d for k in range(%d)]",
@@ -2360,7 +3045,10 @@ bool app_export_nullclines_csv(App *a, const char *path) {
      (its line is written below). */
   if (now) {
     a->echo.nc_written = true;
-    app_nullclines(a, w[0], w[1], w[2], w[3]);
+    if (!app_nullclines(a, w[0], w[1], w[2], w[3])) {
+      a->echo.nc_written = false;
+      return false;
+    }
   }
   if (app_is_mat(path)) {
     static const char *const nm[6] = {"set", "nullcline", "x1", "y1", "x2", "y2"};
@@ -2424,27 +3112,86 @@ bool app_export_nullclines_csv(App *a, const char *path) {
 
 /* ---- AUTO -------------------------------------------------------------------- */
 
+int app_auto_stability(const AutoUI *u, int i) {
+  if (!strcmp(u->diagnostics[i].stability, "unknown")) return -1;
+  return u->info[i].stable != 0;
+}
+
 void app_auto_refresh(App *a) {
+  a->au.cycle_status[0] = 0;
   xpp_engine_api *x;
   int i, n;
   if (!a->model_ok) return;
   x = &a->eng->api;
   n = x->xppe_auto_count();
   free(a->au.info);
+  free(a->au.diagnostics);
   free(a->au.umax);
   free(a->au.umin);
+  g_figures[FIG_AUTO].valid = g_figures[FIG_AUTO2].valid = false;
   a->au.count = n;
   a->au.info = calloc((size_t)n + 1, sizeof *a->au.info);
+  a->au.diagnostics = calloc((size_t)n + 1, sizeof *a->au.diagnostics);
   a->au.umax = calloc((size_t)(n + 1) * (size_t)a->nvars, sizeof(double));
   a->au.umin = calloc((size_t)(n + 1) * (size_t)a->nvars, sizeof(double));
+  if (!a->au.info || !a->au.diagnostics || !a->au.umax || !a->au.umin) {
+    a->au.count = 0;
+    a->au.selected = -1;
+    app_auto_index_views(&a->au);
+    app_log(a, "Not enough memory to display the AUTO diagram.");
+    return;
+  }
   for (i = 0; i < n; i++) {
+    AutoDiagnostic *row = &a->au.diagnostics[i];
     x->xppe_auto_point(i, &a->au.info[i]);
+    row->stop = x->xppe_auto_point_termination ? x->xppe_auto_point_termination(i) : "";
+    const xppe_auto_point_info *point = &a->au.info[i];
+    row->two_axes = point->two_parameter && x->xppe_auto_parameter_name(point->par2_slot);
+    row->restart = x->xppe_auto_point_restart && point->label && point->two_parameter
+                     ? x->xppe_auto_point_restart(i) : "";
+    if (x->xppe_auto_point_stability) {
+      row->stability = x->xppe_auto_point_stability(i);
+    } else {
+      /* Older libraries still return the measured spectrum. Use the
+         plot buffers as scratch before filling them with the extrema. */
+      const xppe_auto_point_info *p = &a->au.info[i];
+      double *re = a->au.umax + (size_t)i * a->nvars;
+      double *im = a->au.umin + (size_t)i * a->nvars;
+      bool known = !p->two_parameter && strcmp(p->type_name, "MX") &&
+                   x->xppe_auto_point_data(i, XPPE_AUTO_EIG_RE, re, a->nvars) == a->nvars &&
+                   x->xppe_auto_point_data(i, XPPE_AUTO_EIG_IM, im, a->nvars) == a->nvars;
+      for (int j = 0; known && j < a->nvars; ++j)
+        known = isfinite(re[j]) && isfinite(im[j]);
+      row->stability = known ? (p->stable ? "stable" : "unstable") : "unknown";
+    }
+    if (!point->periodic && !point->two_parameter && x->xppe_api_version() >= 37) {
+      double b[XPPE_HW_FIELDS];
+      if (x->xppe_auto_point_data(i, XPPE_AUTO_HB_WINDOW, b, XPPE_HW_FIELDS) == XPPE_HW_FIELDS) {
+        row->crossing_first = (int)b[XPPE_HW_FIRST] + 1;
+        row->crossing_label = (int)b[XPPE_HW_LABEL];
+        row->crossing_pairs = (int)b[XPPE_HW_PAIRS];
+      }
+    }
+    if (point->periodic) {
+      if (x->xppe_api_version() >= 36) {
+        double f[XPPE_FL_COUNT], ready = 0.;
+        row->has_floquet = x->xppe_auto_point_data(i, XPPE_AUTO_FLOQUET, f,
+                                                    XPPE_FL_COUNT) == XPPE_FL_COUNT;
+        row->floquet_flags = row->has_floquet ? (int)f[XPPE_FL_FLAGS] : XPPE_FL_MISSING;
+        if (row->floquet_flags) row->stability = "unknown";
+        if (point->label && row->has_floquet)
+          row->can_prepare = x->xppe_auto_point_data(i, XPPE_AUTO_PHASE_READY, &ready, 1) == 1 && ready > 0;
+      } else {
+        row->can_prepare = !strcmp(row->stability, "stable");
+      }
+    }
     x->xppe_auto_point_data(i, XPPE_AUTO_UMAX, a->au.umax + (size_t)i * a->nvars,
                             a->nvars);
     x->xppe_auto_point_data(i, XPPE_AUTO_UMIN, a->au.umin + (size_t)i * a->nvars,
                             a->nvars);
   }
   if (a->au.selected >= n) a->au.selected = -1;
+  app_auto_index_views(&a->au);
 }
 
 bool app_auto_push_settings(App *a) {
@@ -2452,54 +3199,42 @@ bool app_auto_push_settings(App *a) {
   const char *second =
       a->au.second_par >= 0 ? a->pars[a->au.second_par] : NULL;
   if (a->au.main_par < 0) {
-    app_log(a, "AUTO: choose a parameter to vary first.");
+    app_log(a, "error: AUTO needs a parameter to vary.");
     return false;
+  }
+  /* Check the whole form before changing even the parameter slots. */
+  for (int i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    const char *why = xppe_auto_setting_issue(f->key, auto_field_value(&a->au.num, f), f->count);
+    if (why) {
+      app_log(a, "error: AUTO %s %s", f->key, why);
+      return false;
+    }
   }
   if (x->xppe_auto_parameters(a->pars[a->au.main_par], second) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     return false;
   }
-  x->xppe_auto_set("DS", a->au.ds);
-  x->xppe_auto_set("DSMIN", a->au.dsmin);
-  x->xppe_auto_set("DSMAX", a->au.dsmax);
-  x->xppe_auto_set("PARMIN", a->au.parmin);
-  x->xppe_auto_set("PARMAX", a->au.parmax);
-  x->xppe_auto_set("NORMMIN", a->au.normmin);
-  x->xppe_auto_set("NORMMAX", a->au.normmax);
-  x->xppe_auto_set("NMAX", a->au.nmax);
-  x->xppe_auto_set("NPR", a->au.npr);
-  x->xppe_auto_set("NTST", a->au.ntst);
+  for (int i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    if (x->xppe_auto_set(f->key, auto_field_value(&a->au.num, f)) != XPPE_OK) {
+      app_log(a, "error: %s", x->xppe_error());
+      return false;
+    }
+  }
   return true;
-}
-
-/* AUTO settings that are step counts, echoed as integers. */
-static bool is_auto_count(const char *key) {
-  return strcmp(key, "NMAX") == 0 || strcmp(key, "NPR") == 0 || strcmp(key, "NTST") == 0;
 }
 
 /* Before an AUTO action: the parameters and numerics that
    app_auto_push_settings() is about to give the engine, where they differ
    from what it holds (the script's model holds the same). */
 static void echo_auto_setup(App *a) {
-  static const char *keys[] = {"DS",      "DSMIN",   "DSMAX", "PARMIN", "PARMAX",
-                               "NORMMIN", "NORMMAX", "NMAX",  "NPR",    "NTST"};
   xpp_engine_api *x = &a->eng->api;
-  double want[10];
   const char *main, *second, *m1, *m2;
   char line[1200], name[2][160], num[64], low[16];
   size_t k = 0;
   int i, j;
   if (a->au.main_par < 0) return;
-  want[0] = a->au.ds;
-  want[1] = a->au.dsmin;
-  want[2] = a->au.dsmax;
-  want[3] = a->au.parmin;
-  want[4] = a->au.parmax;
-  want[5] = a->au.normmin;
-  want[6] = a->au.normmax;
-  want[7] = a->au.nmax;
-  want[8] = a->au.npr;
-  want[9] = a->au.ntst;
   main = a->pars[a->au.main_par];
   second = a->au.second_par >= 0 ? a->pars[a->au.second_par] : NULL;
   m1 = x->xppe_auto_parameter_name(x->xppe_auto_main_slot(0));
@@ -2513,18 +3248,18 @@ static void echo_auto_setup(App *a) {
     else
       echo_line(a, "m.auto.parameters(%s)", name[0]);
   }
-  for (i = 0; i < 10; i++) {
-    double now = 0;
-    x->xppe_auto_get(keys[i], &now);
-    if (now == want[i]) continue;
-    for (j = 0; keys[i][j] && j < 15; j++) low[j] = (char)tolower((unsigned char)keys[i][j]);
+  for (i = 0; i < N_AUTO_FIELDS; i++) {
+    const AutoField *f = &auto_fields[i];
+    double now = 0, want = auto_field_value(&a->au.num, f);
+    x->xppe_auto_get(f->key, &now);
+    if (now == want) continue;
+    for (j = 0; f->key[j] && j < 15; j++) low[j] = (char)tolower((unsigned char)f->key[j]);
     low[j] = '\0';
-    if (is_auto_count(keys[i]))
-      k += (size_t)snprintf(line + k, sizeof line - k, "%s%s=%ld", k ? ", " : "", low,
-                            (long)floor(want[i] + 0.5));
+    if (f->count)
+      snprintf(num, sizeof num, "%d", (int)want);
     else
-      k += (size_t)snprintf(line + k, sizeof line - k, "%s%s=%s", k ? ", " : "", low,
-                            echo_num(want[i], num, sizeof num));
+      echo_num(want, num, sizeof num);
+    k += (size_t)snprintf(line + k, sizeof line - k, "%s%s=%s", k ? ", " : "", low, num);
   }
   if (k) echo_line(a, "m.auto.set(%s)", line);
 }
@@ -2533,7 +3268,8 @@ static void echo_auto_setup(App *a) {
 static const char *auto_action(const char *type, const char *key) {
   static const struct { const char *key, *name; } names[] = {
       {"p", "periodic"}, {"t", "two-parameter"}, {"s", "switch"},
-      {"d", "doubling"}, {"f", "fixed-period"},  {"e", "extend"}, {"n", "new"}};
+      {"d", "doubling"}, {"f", "fixed-period"},  {"e", "extend"}, {"n", "new"},
+      {"resume", "resume"}};
   size_t i;
   /* From a fold, AUTO follows it in two parameters whatever the key. */
   if (strcmp(type, "LP") == 0) return "two-parameter";
@@ -2553,20 +3289,29 @@ static void report_auto(App *a, int before) {
                "XPPAUT itself would have closed. The points so far are kept.");
   for (i = before; i < a->au.count; i++) {
     xppe_auto_point_info *p = &a->au.info[i];
+    const AutoDiagnostic *row = &a->au.diagnostics[i];
+    if (row->stop[0])
+      app_log(a, "  Branch %d, %s #%d at %s = %.9g: %s", p->branch,
+              p->type_name, p->label, a->eng->api.xppe_auto_parameter_name(p->par1_slot),
+              p->par1, row->stop);
     if (p->label && p->type_name[0] && strcmp(p->type_name, "EP") != 0) {
       if (specials < 12)
         app_log(a, "  %-2s #%d at %s = %.6g (%s%s)", p->type_name, p->label,
                 a->eng->api.xppe_auto_parameter_name(p->par1_slot), p->par1,
-                p->stable ? "stable" : "unstable",
+                row->stability,
                 p->periodic ? " periodic orbit" : " steady state");
       specials++;
     }
   }
   if (specials > 12) app_log(a, "  ... and %d more special points", specials - 12);
   app_log(a, "AUTO computed %d points.", a->au.count - before);
+  if (a->au.count > before)
+    a->au.focus_plane = a->au.diagnostics[a->au.count - 1].two_axes ? 2 : 1;
+  if (a->eng->api.xppe_auto_termination)
+    app_log(a, "AUTO termination: %s", a->eng->api.xppe_auto_termination());
 }
 
-static bool auto_equilibria(App *a);
+static bool auto_start(App *a, bool cycle);
 
 bool app_auto_equilibria(App *a) {
   bool outer, ok;
@@ -2574,7 +3319,7 @@ bool app_auto_equilibria(App *a) {
   if (!a->model_ok) return false;
   outer = echo_begin(a);
   if (outer) echo_auto_setup(a);
-  ok = auto_equilibria(a);
+  ok = auto_start(a, false);
   if (outer && ok)
     echo_line(a, "m.auto.equilibria(%s)",
               echo_str(a->pars[a->au.main_par], name, sizeof name));
@@ -2582,17 +3327,66 @@ bool app_auto_equilibria(App *a) {
   return ok;
 }
 
-static bool auto_equilibria(App *a) {
+bool app_auto_cycle(App *a) {
+  double seed[XPPE_SEED_COUNT];
+  char name[160];
+  if (!a->model_ok) return false;
+  xpp_engine_api *x = &a->eng->api;
+  if (!x->xppe_auto_seed) {
+    app_log(a, "error: starting a cycle from a trajectory needs engine API 37.");
+    return false;
+  }
+  if (a->au.main_par < 0) {
+    app_log(a, "error: AUTO needs a parameter to vary.");
+    return false;
+  }
+  /* Recompute from the visible controls. The engine's last table may
+     belong to an analysis, or to an older parameter or IC selection. */
+  a->au.cycle_status[0] = 0;
+  if (!app_run(a)) return false;
+  if (x->xppe_auto_seed(seed, XPPE_SEED_COUNT) != XPPE_OK) {
+    snprintf(a->au.cycle_status, sizeof a->au.cycle_status, "%s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", a->au.cycle_status);
+    app_status(a, "%s", a->au.cycle_status);
+    return false;
+  }
+  bool outer = echo_begin(a);
+  if (outer) echo_auto_setup(a);
+  bool ok = auto_start(a, true);
+  if (ok) {
+    snprintf(a->au.cycle_status, sizeof a->au.cycle_status,
+             "Initial guess: %d samples, T=%.9g. Largest endpoint gap %.5g%% of the %s range.",
+             (int)seed[XPPE_SEED_SAMPLES], seed[XPPE_SEED_PERIOD],
+             100. * seed[XPPE_SEED_CLOSURE], a->vars[(int)seed[XPPE_SEED_COLUMN] - 1]);
+    app_log(a, "%s", a->au.cycle_status);
+    if (outer) {
+      echo_line(a, "seed = m.auto.cycle_seed()");
+      echo_line(a, "m.auto.start(\"periodic\", %s)",
+                echo_str(a->pars[a->au.main_par], name, sizeof name));
+    }
+  }
+  echo_end(a);
+  return ok;
+}
+
+static bool auto_start(App *a, bool cycle) {
   xpp_engine_api *x;
   int before, rc;
   if (!a->model_ok || !app_auto_push_settings(a)) return false;
   x = &a->eng->api;
-  /* Start from a nearby equilibrium, as one does in XPPAUT. */
-  {
+  /* Only a steady start may replace the state with an equilibrium. */
+  if (!cycle) {
     double *g = malloc(sizeof(double) * (size_t)a->nvars);
     double *re = malloc(sizeof(double) * (size_t)a->nvars);
     double *im = malloc(sizeof(double) * (size_t)a->nvars);
     int i;
+    if (!g || !re || !im) {
+      free(g);
+      free(re);
+      free(im);
+      app_log(a, "error: not enough memory to find an initial equilibrium for AUTO.");
+      return false;
+    }
     memcpy(g, a->ic, sizeof(double) * (size_t)a->nvars);
     if (x->xppe_equilibrium(g, re, im) == XPPE_OK)
       for (i = 0; i < a->nvars; i++) x->xppe_set_number(a->vars[i], g[i]);
@@ -2606,9 +3400,10 @@ static bool auto_equilibria(App *a) {
   }
   x->xppe_auto_ungrab();
   before = x->xppe_auto_count();
-  app_log(a, "AUTO: steady states as %s varies ...", a->pars[a->au.main_par]);
-  if ((rc = x->xppe_auto_run("s")) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+  app_log(a, "AUTO: %s as %s varies ...", cycle ? "periodic orbits" : "steady states",
+          a->pars[a->au.main_par]);
+  if ((rc = x->xppe_auto_run(cycle ? "p" : "s")) != XPPE_OK) {
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL)
       recover_engine(a, "AUTO");
     else
@@ -2620,14 +3415,19 @@ static bool auto_equilibria(App *a) {
   report_auto(a, before);
   /* Stopped at once without converging: say why and what to try. */
   if (a->au.count - before <= 3 && a->au.count > before &&
-      strcmp(a->au.info[a->au.count - 1].type_name, "MX") == 0)
-    app_log(a, "AUTO stopped at once (MX: no convergence). It follows a "
+      strcmp(a->au.info[a->au.count - 1].type_name, "MX") == 0) {
+    if (cycle)
+      app_log(a, "AUTO did not correct the initial orbit. Check the period and initial state, "
+                 "then refine the trajectory step and the AUTO mesh.");
+    else
+      app_log(a, "AUTO stopped at once (MX: no convergence). It follows a "
                "steady state, so it must start from one: run the model until "
                "it settles, take its end as the initial values (ic last, or "
                "I L), and try again. If no steady state can be found at all, "
                "the model's steady states may not be isolated: some variables "
                "(a position, a running total) can rest at any value, and AUTO "
                "cannot follow such steady states.");
+  }
   app_status(a, "AUTO: %d points", a->au.count);
   return true;
 }
@@ -2646,7 +3446,19 @@ int app_auto_actions(App *a, int point, const char **labels, const char **keys,
   if (point < 0 || point >= a->au.count) return 0;
   p = &a->au.info[point];
   t = p->type_name;
-  if (strcmp(t, "HB") == 0) {
+  if (!p->label || !strcmp(t, "MX")) return 0;
+  if (p->two_parameter) {
+    const char *family = a->au.diagnostics[point].restart;
+    if (!strcmp(family, "hopf-curve")) {
+      ADD("Resume the Hopf curve", "resume");
+    } else if (!strcmp(family, "fold-curve")) {
+      ADD("Resume the fold of equilibria", "resume");
+    } else if (!strcmp(family, "cycle-fold-curve")) {
+      ADD("Resume the fold of cycles", "resume");
+    } else if (!strcmp(family, "fixed-period")) {
+      ADD("Resume at fixed period", "resume");
+    }
+  } else if (strcmp(t, "HB") == 0) {
     ADD("Periodic orbits from this Hopf point", "p");
     ADD("Two-parameter curve of Hopf points", "t");
     ADD("Extend the steady-state branch", "e");
@@ -2661,10 +3473,12 @@ int app_auto_actions(App *a, int point, const char **labels, const char **keys,
     ADD("Two-parameter curve of branch points", "t");
   } else if (strcmp(t, "PD") == 0) {
     ADD("Period-doubled branch", "d");
+    ADD("Continue at fixed period", "f");
     ADD("Two-parameter curve of period doublings", "t");
     ADD("Extend this branch", "e");
   } else if (strcmp(t, "TR") == 0) {
     ADD("Two-parameter curve of torus points", "t");
+    ADD("Continue at fixed period", "f");
     ADD("Extend this branch", "e");
   } else if (p->periodic) {
     ADD("Extend the branch of periodic orbits", "e");
@@ -2688,14 +3502,58 @@ bool app_auto_continue(App *a, int point, const char *key) {
   label = a->au.info[point].label;
   snprintf(type, sizeof type, "%s", a->au.info[point].type_name);
   action = auto_action(type, key);
+  if (!label || !strcmp(type, "MX")) {
+    app_log(a, "error: choose a converged, labelled AUTO point to continue.");
+    return false;
+  }
+  if ((!strcmp(action, "two-parameter") || !strcmp(action, "fixed-period")) &&
+      (a->au.second_par < 0 || a->au.main_par == a->au.second_par)) {
+    app_log(a, "error: two-parameter continuation needs two distinct parameters");
+    return false;
+  }
+  const char *labels[8], *keys[8];
+  int nkeys = app_auto_actions(a, point, labels, keys, 8);
+  /* Give steady BP switches their specific explanation in auto_continue. */
+  bool allowed = !a->au.info[point].two_parameter && !strcmp(type, "BP") && !strcmp(key, "s");
+  for (int i = 0; i < nkeys; ++i)
+    if (!strcmp(keys[i], key)) allowed = true;
+  if (!allowed) {
+    app_log(a, "error: %s is unavailable from %s #%d. See help auto from.",
+            action, type[0] ? type : "point", label);
+    return false;
+  }
+  const char *recorded = a->eng->api.xppe_auto_parameter_name(a->au.info[point].par1_slot);
+  bool resume = !strcmp(key, "resume");
+  int old_main = a->au.main_par, old_second = a->au.second_par;
+  if (resume) {
+    const char *other = a->eng->api.xppe_auto_parameter_name(a->au.info[point].par2_slot);
+    int first = recorded ? app_find_par(a, recorded) : -1;
+    int second = other ? app_find_par(a, other) : -1;
+    if (first < 0 || second < 0 || first == second) {
+      app_log(a, "error: the stored curve has no distinct continuation axes.");
+      return false;
+    }
+    a->au.main_par = first;
+    a->au.second_par = second;
+  }
+  bool changed_axis = recorded && a->au.main_par >= 0 &&
+                      SDL_strcasecmp(recorded, a->pars[a->au.main_par]) != 0;
   outer = echo_begin(a);
   if (outer && label) echo_auto_setup(a);
   ok = auto_continue(a, point, key);
+  if (resume && !ok && a->model_ok) {
+    a->au.main_par = old_main;
+    a->au.second_par = old_second;
+  }
   if (outer && ok) {
-    if (strcmp(action, "two-parameter") == 0 && a->au.second_par >= 0)
-      echo_line(a, "m.auto.continue_from(%d, \"two-parameter\", parameter=%s, second=%s)",
-                label, echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]),
+    if ((resume || !strcmp(action, "two-parameter") || !strcmp(action, "fixed-period")) &&
+        a->au.second_par >= 0)
+      echo_line(a, "m.auto.continue_from(%d, \"%s\", parameter=%s, second=%s)",
+                label, action, echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]),
                 echo_str(a->pars[a->au.second_par], name[1], sizeof name[1]));
+    else if (changed_axis)
+      echo_line(a, "m.auto.continue_from(%d, \"%s\", parameter=%s)", label, action,
+                echo_str(a->pars[a->au.main_par], name[0], sizeof name[0]));
     else
       echo_line(a, "m.auto.continue_from(%d, \"%s\")", label, action);
   }
@@ -2726,14 +3584,14 @@ static bool auto_continue(App *a, int point, const char *key) {
   if (!app_auto_push_settings(a)) return false;
   x = &a->eng->api;
   if (x->xppe_auto_grab(p->label) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     return false;
   }
   before = x->xppe_auto_count();
   app_log(a, "AUTO: continuing from %s #%d ...",
           p->type_name[0] ? p->type_name : "point", p->label);
   if ((rc = x->xppe_auto_run(key)) != XPPE_OK) {
-    app_log(a, "AUTO: %s", x->xppe_error());
+    app_log(a, "error: AUTO: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL)
       recover_engine(a, "AUTO");
     else
@@ -2790,15 +3648,23 @@ bool app_auto_load(App *a, const char *path) {
     echo_end(a);
     return false;
   }
+  const char *report = a->eng->api.xppe_log();
+  bool legacy = strstr(report, "Legacy AUTO file:") != NULL;
+  bool inspection = strstr(report, "Inspection only:") != NULL;
   if (outer) echo_line(a, "m.auto.load(%s)", echo_str(p, q, sizeof q));
   echo_end(a);
   a->au.selected = -1;
   app_auto_refresh(a);
   read_auto_settings(a); /* the file brings AUTO's settings too */
   a->show_auto = true;
-  app_log(a, "Loaded a bifurcation diagram of %d points from %s; its labelled "
-             "points can be continued.", a->au.count, p);
-  app_status(a, "Loaded the diagram: %d points", a->au.count);
+  app_log(a, "Loaded a bifurcation diagram of %d points from %s.", a->au.count, p);
+  if (legacy)
+    app_log(a, "Legacy AUTO file: verify the source and settings before using its results.");
+  if (inspection)
+    app_log(a, "Inspection only: parameter slots or restart data are missing. "
+               "Reset the diagram before a new calculation.");
+  app_status(a, "%d diagram points%s", a->au.count,
+             inspection ? " (inspection only)" : legacy ? " (check source and settings)" : "");
   return true;
 }
 
@@ -2820,6 +3686,46 @@ bool app_auto_orbit(App *a, int point) {
   app_log(a, "The periodic orbit at point %d is now the run: one period, %d "
              "points.", label, a->traj.nrows);
   app_status(a, "Showing the orbit at point %d", label);
+  return true;
+}
+
+bool app_auto_double_zero(App *a, int point) {
+  double r[XPPE_DZ_COUNT];
+  if (!a->model_ok || point < 0 || point >= a->au.count) return false;
+  if (a->eng->api.xppe_auto_point_data(point, XPPE_AUTO_DOUBLE_ZERO, r, XPPE_DZ_COUNT) != XPPE_DZ_COUNT) {
+    app_log(a, "error: %s", a->eng->api.xppe_error());
+    return false;
+  }
+  const xppe_auto_point_info *p = &a->au.info[point];
+  a->au.estimate_row = point + 1;
+  memcpy(a->au.estimate, r, sizeof r);
+  a->au.selected = point;
+  a->au.view_row[1] = point + 1;
+  a->au.only[1] = 0;
+  a->au.focus_plane = 2;
+  a->show_auto = true;
+  snprintf(a->focus, sizeof a->focus, "auto");
+  ++a->fit_serial;
+  g_figures[FIG_AUTO2].valid = false;
+  const char *classification = r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "unresolved";
+  const char *first = a->eng->api.xppe_auto_parameter_name(p->par1_slot);
+  const char *second = a->eng->api.xppe_auto_parameter_name(p->par2_slot);
+  app_log(a, "Double zero from #%d: %s, %s=%.12g, %s=%.12g", p->label, classification,
+          first, r[XPPE_DZ_PAR1], second, r[XPPE_DZ_PAR2]);
+  app_log(a, "  %s=%.12g, %s=%.12g, residual=%.3g, trace=%.3g, det=%.3g",
+          a->vars[0], r[XPPE_DZ_X], a->vars[1], r[XPPE_DZ_Y], r[XPPE_DZ_RESIDUAL],
+          r[XPPE_DZ_TRACE], r[XPPE_DZ_DETERMINANT]);
+  app_log(a, "  a=%.9g (resolution %.3g), b=%.9g (resolution %.3g), reciprocal condition=%.3g (resolution %.3g)",
+          r[XPPE_DZ_A], r[XPPE_DZ_A_RESOLUTION], r[XPPE_DZ_B], r[XPPE_DZ_B_RESOLUTION],
+          r[XPPE_DZ_REGULARITY], r[XPPE_DZ_REGULARITY_RESOLUTION]);
+  app_log(a, "  %.0f Hopf points to omega=%.6g, predictor spread=%.3g, correction=%.3g, step spread=%.3g",
+          r[XPPE_DZ_ROWS], r[XPPE_DZ_OMEGA], r[XPPE_DZ_PREDICTION_SPREAD],
+          r[XPPE_DZ_CORRECTION], r[XPPE_DZ_STEP_SPREAD]);
+  app_log(a, "  Local estimate only. Verify independently. AUTO labels and stopping conditions are unchanged.");
+  app_status(a, "Double zero: %s. See the command window.", classification);
+  bool outer = echo_begin(a);
+  if (outer) echo_line(a, "estimate = m.auto.double_zero(%d)", p->label);
+  echo_end(a);
   return true;
 }
 
@@ -3018,6 +3924,18 @@ bool app_export_analysis_csv(App *a, const char *path) {
   return true;
 }
 
+bool app_export_range_evidence(App *a, const char *path) {
+  const SweepUI *s = &a->sw;
+  if (s->result_mode != SWEEP_EQUILIBRIA || s->eqt.ncols <= a->nvars + 3 ||
+      !s->eqt.nrows || a->echo.sweep_mode != SWEEP_EQUILIBRIA) {
+    app_log(a, "error: compute a range of equilibria with engine API 34 or later first.");
+    return false;
+  }
+  if (!app_write_table(a, path, &s->eqt)) return false;
+  echo_export(a, "eq_sweep", path);
+  return true;
+}
+
 bool app_export_range_csv(App *a, const char *path) {
   SweepUI *s = &a->sw;
   Trajectory t;
@@ -3031,8 +3949,10 @@ bool app_export_range_csv(App *a, const char *path) {
     return false;
   }
   if (s->result_mode == SWEEP_EQUILIBRIA) {
-    if (!app_write_table(a, path, &s->eqt)) return false;
-    echo_export(a, "eq_sweep", path);
+    t = s->eqt;
+    t.ncols = a->nvars + 3; /* Keep the established CSV and MAT columns. */
+    if (!app_write_table(a, path, &t)) return false;
+    echo_export(a, s->eqt.ncols > t.ncols ? "eq_sweep.raw" : "eq_sweep", path);
     return true;
   }
   /* One row per run, in the order run: the swept value or values, then
@@ -3177,7 +4097,7 @@ bool app_export_equilibria_csv(App *a, const char *path) {
 
 /* The points of the bifurcation diagram, with the columns xpplab's
    Diagram.to_csv() writes. */
-bool app_export_auto_csv(App *a, const char *path) {
+bool app_export_auto_csv(App *a, const char *path, bool evidence) {
   xpp_engine_api *x;
   FILE *f;
   char num[40];
@@ -3187,6 +4107,10 @@ bool app_export_auto_csv(App *a, const char *path) {
     return false;
   }
   x = &a->eng->api;
+  if (evidence && (strlen(path) < 5 || SDL_strcasecmp(path + strlen(path) - 4, ".csv"))) {
+    app_log(a, "error: use export FILE.csv auto-evidence for the diagram with text diagnostics.");
+    return false;
+  }
   if (app_is_mat(path)) {
     /* the numeric columns of the CSV (not type, parameter, parameter2) */
     static const char *const fixed[] = {"branch", "point", "label", "stable", "periodic",
@@ -3243,6 +4167,7 @@ bool app_export_auto_csv(App *a, const char *path) {
         "parameter2,value2,norm,period", f);
   for (j = 0; j < a->nvars; j++) fprintf(f, ",%s_max", a->vars[j]);
   for (j = 0; j < a->nvars; j++) fprintf(f, ",%s_min", a->vars[j]);
+  if (evidence) fputs(",auto_row,auto_traversal,auto_stability,auto_termination", f);
   fputc('\n', f);
   for (i = 0; i < a->au.count; i++) {
     const xppe_auto_point_info *p = &a->au.info[i];
@@ -3269,11 +4194,28 @@ bool app_export_auto_csv(App *a, const char *path) {
       app_format_double(num, sizeof num, a->au.umin[(size_t)i * a->nvars + j]);
       fprintf(f, ",%s", num);
     }
+    if (evidence) {
+      const AutoDiagnostic *d = &a->au.diagnostics[i];
+      fprintf(f, ",%d,%d,%s,%s", i + 1, d->traversal, d->stability, d->stop);
+    }
     fputc('\n', f);
   }
-  fclose(f);
+  bool failed = ferror(f) != 0;
+  if (fclose(f) != 0 || failed) {
+    app_log(a, "error: could not finish writing the diagram to %s", path);
+    return false;
+  }
   app_log(a, "Exported %d points of the bifurcation diagram to %s", a->au.count, path);
-  echo_export(a, "m.auto.diagram", path);
+  if (evidence) {
+    char p[2100], q[2200];
+    if (echo_begin(a)) {
+      echo_abs_path(path, p, sizeof p);
+      echo_line(a, "m.auto.diagram.to_csv(%s, evidence=True)", echo_str(p, q, sizeof q));
+    }
+    echo_end(a);
+  } else {
+    echo_export(a, "m.auto.diagram", path);
+  }
   return true;
 }
 
@@ -3371,7 +4313,7 @@ void app_load_settings(App *a) {
     }
   }
   fclose(f);
-  if (a->ui_scale < 0.5f || a->ui_scale > 3.0f) a->ui_scale = 1.0f;
+  if (!isfinite(a->ui_scale) || a->ui_scale < 0.5f || a->ui_scale > 3.0f) a->ui_scale = 1.0f;
 }
 
 const char *app_method_name(int i) {

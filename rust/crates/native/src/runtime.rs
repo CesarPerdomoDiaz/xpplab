@@ -106,7 +106,7 @@ impl Compiled {
     }
 
     pub fn load(source: &str, mode: u32, resources: &str) -> Result<Self, String> {
-        let m = Arc::new(match mode {
+        let mut m = match mode & !256 {
             0 if resources.is_empty() => Model::parse(source).map_err(|e| e.to_string()),
             1 => {
                 if !resources.is_empty() && !resources.ends_with('\0') {
@@ -127,7 +127,11 @@ impl Compiled {
             }
             2 => xpplab_resources::parse_from_directory(source, std::path::Path::new(resources)),
             _ => return Err("unknown resource policy".into()),
-        }?);
+        }?;
+        if mode & 256 != 0 {
+            m.compile_rhs().map_err(|e| e.to_string())?;
+        }
+        let m = Arc::new(m);
         let fingerprint = source_fingerprint(source.as_bytes());
         Ok(Self::from_experiment(
             m.clone(),
@@ -152,13 +156,14 @@ impl Compiled {
         let s = m.settings();
         let metadata = format!(
             concat!(
-                "{{\"protocol_version\":2,\"abi_version\":1,\"source_fingerprint\":\"{}\",",
+                "{{\"protocol_version\":2,\"abi_version\":1,\"source_fingerprint\":\"{}\",\"rhs_evaluator\":\"{}\",",
                 "\"states\":[{}],\"parameters\":[{}],\"auxiliaries\":[{}],\"initial\":[{}],",
                 "\"parameter_values\":[{}],\"method\":\"{}\",\"dt\":{},\"total\":{},\"t0\":{},",
                 "\"nout\":{},\"bound\":{},\"trans\":{},\"maxstor\":{},\"atol\":{},\"rtol\":{},\"tol\":{},\"dtmin\":{},",
                 "\"dynamics\":\"{}\",\"seed\":{},\"dependencies\":{{{}}},\"interactive_sets\":{{{}}},\"interactive_notes\":[{}],\"refreshes_parameter_tables\":{},\"sets\":{{{}}}}}"
             ),
             fingerprint,
+            if m.register_stats().is_some() {"register"}else{"stack"},
             names(m.states()),
             names(m.parameters()),
             names(m.auxiliaries()),
@@ -248,6 +253,8 @@ pub fn execute(
 ) -> Result<Reply, String> {
     let mut exp = model.baseline.clone();
     let mut parameters = Vec::new();
+    let mut analysis_name = None;
+    let mut science_args = Vec::new();
     let mut s = model.model.settings();
     let mut method = s.method.name();
     let mut options = AdaptiveOptions::default();
@@ -278,6 +285,8 @@ pub fn execute(
                     parameters.push((name, value));
                 }
             }
+            "--analysis" if op == 9 && analysis_name.is_none() => analysis_name = Some(v),
+            _ if op == 9 => science_args.push((flag, v)),
             "--time" if matches!(op, 1 | 6) => time = finite(v)?,
             "--tol" if matches!(op, 3 | 5) => tol = finite(v)?,
             "--period" if matches!(op, 7 | 8) => period = Some(finite(v)?),
@@ -348,6 +357,31 @@ pub fn execute(
     }
     exp.set_parameters(parameters).map_err(|e| e.to_string())?;
     match op {
+        9 => {
+            let name = analysis_name.ok_or("missing --analysis operation")?;
+            let report = xpplab_core::scientific_report::compute(
+                &mut exp,
+                &model.fingerprint,
+                name,
+                &science_args,
+                cancel,
+            )
+            .map_err(|e| e.to_string())?;
+            let mut result = Reply::json(report.json);
+            result.status = i32::from(!report.complete);
+            result.summary = report.summary;
+            for name in report.columns {
+                result.columns.extend(name.bytes());
+                result.columns.push(0);
+            }
+            for row in report.rows {
+                if let Some((coordinate, values)) = row.split_first() {
+                    result.blocks[0].push(*coordinate);
+                    result.blocks[1].extend(values);
+                }
+            }
+            Ok(result)
+        }
         7 | 8 => {
             use xpplab_core::periodic_report::{self, Branch};
             let branch = if op == 8 {
@@ -486,10 +520,10 @@ pub fn execute(
             let message = run.message.as_deref().map_or_else(|| "null".into(), quoted);
             let metadata=format!(concat!("{{\"protocol_version\":2,\"abi_version\":1,\"transport\":\"native\",",
                 "\"source_fingerprint\":\"{}\",\"dependencies\":{{{}}},\"dynamics\":\"{}\",\"seed\":{},\"status\":\"{}\",\"message\":{},\"selected_backend\":\"rust\",",
-                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"storage\":\"{}\",\"event_mode\":{},\"method\":\"{}\",\"dt\":{},",
+                "\"executed_backend\":\"rust\",\"output_precision\":\"binary64\",\"evaluator\":\"{}\",\"storage\":\"{}\",\"event_mode\":{},\"method\":\"{}\",\"dt\":{},",
                 "\"t0\":{},\"trans\":{},\"nout\":{},\"bound\":{},\"maxstor\":{},\"requested_endpoint\":{},",
                 "\"achieved_time\":{},\"last_stored_time\":{},\"steps\":{},\"rhs_evaluations\":{},\"rows\":{},\"event\":{}{} }}"),
-                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,storage,event_mode,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
+                model.fingerprint,model.dependency_json,model.model.dynamics().name(),exp.seed(),reason,message,if model.model.register_stats().is_some() {"register"}else{"stack"},storage,event_mode,method,s.dt,s.t0,s.trans,s.nout,s.bound,s.maxstor,run.requested_end,
                 run.solver_time,last,tr.steps,tr.rhs_evaluations,tr.times.len(),event,extra);
             Ok(Reply {
                 status: i32::from(!completed),

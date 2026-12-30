@@ -9,6 +9,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <locale.h>
+#include <limits.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,9 @@
 #include "cv2.h"
 #include "delay_handle.h"
 #include "integrate.h"
+#include "load_eqn.h"
+#include "numerics.h"
+#include "storage.h"
 #include "xpplim.h"
 
 /* ---- XPPAUT globals and functions used here ---------------------------- */
@@ -46,11 +50,12 @@ extern BROWSER my_browser;
 extern INTERN_SET intern_set[];
 
 void do_main(int argc, char **argv);
-void do_intern_set(char *name, char *value);
 void extract_internset(int j);
 void redo_stuff(void);
-int reallocstor(int ncol, int nrow);
 int get_val(char *name, double *value);
+int find_user_name(int type, char *name);
+int plintf(char *fmt, ...);
+extern const char *xpplab_option_error;
 void convert(char *source, char *dest);
 void do_sing_info(double *x, double eps, double err, double big, int maxit,
                   int n, double *er, double *em, int *ierr);
@@ -84,6 +89,7 @@ void xppe_end_call(void) {
 }
 
 void xppe_mark_broken(void) {
+  xpps_close_inputs();
   source_error = NULL;
   broken = 1;
   loaded = 0;
@@ -221,6 +227,7 @@ int xppe_load(const char *ode_path, int noptions, const char *const *options) {
        error that quotes the parser's message. */
     jmp_buf jb;
     if (setjmp(jb)) {
+      xpps_close_inputs();
       free(argv);
       broken = 1;
       xppe_end_call();
@@ -229,11 +236,12 @@ int xppe_load(const char *ode_path, int noptions, const char *const *options) {
     }
     xpps_guard_set(&jb);
     do_main(argc, argv); /* returns early when embedded; see main.c */
+    xpps_close_inputs();
     xpps_guard_set(NULL);
   }
   free(argv);
 
-  if (NODE + NMarkov <= 0) {
+  if (xpplab_option_error || NODE + NMarkov <= 0) {
     broken = 1;
     xppe_end_call();
     load_failed(ode_path);
@@ -335,7 +343,16 @@ int xppe_get(const char *name, double *value) {
       convert(buf, upper);
       if (get_val(upper, value)) return XPPE_OK;
     }
-  for (i = 0; i < (int)(sizeof option_table / sizeof option_table[0]); i++)
+  return xppe_get_option(name, value);
+}
+
+/* Internal callers that need a solver control refer to the option itself.
+   The public getter must keep resolving user-defined names first. */
+int xppe_get_option(const char *name, double *value) {
+  int rc = xppe_require_model();
+  if (rc != XPPE_OK) return rc;
+  if (!name || !value) return XPPE_ERR_RANGE;
+  for (int i = 0; i < (int)(sizeof option_table / sizeof option_table[0]); i++)
     if (xppe_same_name(name, option_table[i].name)) {
       *value = option_table[i].d ? *option_table[i].d
                                  : (double)*option_table[i].i;
@@ -350,7 +367,7 @@ int xppe_get(const char *name, double *value) {
 static int numeric_option(const char *n) {
   static const char *const names[] = {
       "TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "TOLER", "ATOLER", "DTMIN", "DTMAX",
-      "NOUT", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS",
+      "NOUT", "NJMP", "MAXSTOR", "DELAY", "NEWT_TOL", "NEWT_ITER", "JAC_EPS",
       "POISGN", "POISTOP", "NMESH"};
   size_t i;
   for (i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -377,9 +394,12 @@ static int resize_delay_history(double old_dt, double old_delay, int old_history
   return XPPE_OK;
 }
 
-int xppe_set(const char *name, const char *value) {
+static int set_value(const char *name, const char *value, int option_only) {
   extern int METHOD;
-  char n[256], v[256], *end;
+  enum { PARAM_BOX = 1, IC_BOX = 2 }; /* do_intern_set checks user names first */
+  /* do_intern_set converts the name into char[20]. Never give its
+     fixed buffers a name that will not fit, even on an unknown option. */
+  char n[20], v[256], *end;
   int rc, method = METHOD, is_meth;
   double old_dt = DELTA_T, old_delay = DELAY;
   int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
@@ -390,7 +410,33 @@ int xppe_set(const char *name, const char *value) {
   }
   strcpy(n, name);
   strcpy(v, value);
-  if (numeric_option(n)) {
+  if (!option_only && xppe_same_name(n, "SEED") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
+    xppe_set_error("An auxiliary column named SEED hides the random seed option", NULL);
+    return XPPE_ERR_NAME;
+  }
+  if (!option_only && xppe_same_name(n, "MAXSTOR") && find_user_name(IC_BOX, n) >= NODE + NMarkov) {
+    xppe_set_error("An auxiliary column named MAXSTOR hides the trajectory size option", NULL);
+    return XPPE_ERR_NAME;
+  }
+  int user_value = !option_only && (find_user_name(IC_BOX, n) >= 0 ||
+                                    find_user_name(PARAM_BOX, n) >= 0);
+  if (!user_value && xppe_same_name(n, "POIVAR")) {
+    int col = -1;
+    if (strlen(v) < 25) find_variable(v, &col);
+    if (col < 0) {
+      xppe_set_error("POIVAR needs a variable name or T", NULL);
+      return XPPE_ERR_NAME;
+    }
+  }
+  if (option_only && xppe_same_name(n, "POIMAP") && !xppe_same_name(v, "section") &&
+      !xppe_same_name(v, "max") && !xppe_same_name(v, "period") &&
+      !xppe_same_name(v, "off") && !xppe_same_name(v, "none") && strcmp(v, "0")) {
+    xppe_set_error("POIMAP needs off, section, max or period", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  if (user_value || numeric_option(n) || (option_only &&
+      (xppe_same_name(n, "POIPLN") || xppe_same_name(n, "DDEHIST") ||
+       xppe_same_name(n, "CVODEOLD")))) {
     double x = strtod(v, &end);
     while (*end && isspace((unsigned char)*end)) end++;
     if (end == v || *end || !isfinite(x)) {
@@ -399,29 +445,45 @@ int xppe_set(const char *name, const char *value) {
       xppe_set_error("%s", msg);
       return XPPE_ERR_RANGE;
     }
+    if (!user_value && (xppe_same_name(n, "NOUT") || xppe_same_name(n, "NJMP"))) {
+      if (x < 1 || x > INT_MAX || trunc(x) != x) {
+        xppe_set_error("NOUT must be a positive whole number of steps", NULL);
+        return XPPE_ERR_RANGE;
+      }
+      snprintf(v, sizeof v, "%d", (int)x);
+    } else if (option_only && (xppe_same_name(n, "POISGN") || xppe_same_name(n, "POISTOP") ||
+                               xppe_same_name(n, "NEWT_ITER") || xppe_same_name(n, "NMESH"))) {
+      if (x != trunc(x) || x < INT_MIN || x > INT_MAX ||
+          (xppe_same_name(n, "POISGN") && fabs(x) > 1.) ||
+          (xppe_same_name(n, "POISTOP") && x != 0. && x != 1.) ||
+          ((xppe_same_name(n, "NMESH") || xppe_same_name(n, "NEWT_ITER")) && x < 1)) {
+        xppe_set_error("invalid integer value for %s", n);
+        return XPPE_ERR_RANGE;
+      }
+      snprintf(v, sizeof v, "%d", (int)x);
+    }
   }
   /* XPPAUT takes a method by the first letter of its name and ignores any
      other, leaving the method as it was: say so instead. */
-  is_meth = xppe_same_name(n, "METH") || xppe_same_name(n, "METHOD");
+  is_meth = !user_value && (xppe_same_name(n, "METH") || xppe_same_name(n, "METHOD"));
   if (is_meth) METHOD = -1;
   xppe_begin_call();
   XPPE_GUARD_BEGIN(if (METHOD < 0) METHOD = method);
-  /* XPPAUT's POIMAP option knows only section/max/period; let 0, "off" or
-     "none" switch Poincare maps off again. */
-  if (xppe_same_name(n, "POIMAP") &&
+  xpplab_option_error = NULL;
+  /* XPPAUT's POIMAP option knows only section/max/period. Also accept
+     0, "off" or "none" to switch Poincare maps off again. */
+  if (!user_value && xppe_same_name(n, "POIMAP") &&
       (v[0] == '0' || v[0] == 'o' || v[0] == 'O' || v[0] == 'n' || v[0] == 'N'))
     POIMAP = 0;
-  /* MAXSTOR is the size of the storage already allocated: XPPAUT reads it
-     before allocating, and later only changes it together with the
-     storage (stor_full). Set here alone, a larger value let the next run
-     write past the end of the arrays. Grow the storage with it. */
-  else if (xppe_same_name(n, "MAXSTOR")) {
-    int rows = atoi(v);
-    if (rows > MAXSTOR && reallocstor(NEQ + 1, rows))
-      MAXSTOR = rows;
-    else if (rows > 0 && rows <= MAXSTOR)
-      MAXSTOR = rows; /* within what is allocated: safe */
-  } else
+  else if (option_only) {
+    /* The option path in do_intern_set, without looking up a user name. */
+    set_option(n, v, 1, NULL);
+    alloc_meth();
+    do_meth();
+  }
+  /* do_intern_set resolves a user parameter or state first. MAXSTOR
+     itself now reserves the rows here and when applying a model preset. */
+  else
     do_intern_set(n, v);
   if (is_meth && METHOD < 0)
     METHOD = method; /* no method has that first letter */
@@ -439,6 +501,10 @@ int xppe_set(const char *name, const char *value) {
   XPPE_GUARD_END;
   xppe_end_call();
   if (rc != XPPE_OK) return rc;
+  if (xpplab_option_error) {
+    xppe_set_error("%s", xpplab_option_error);
+    return XPPE_ERR_RANGE;
+  }
   /* A name that is no variable, parameter or option reaches XPPAUT's
      set_option(), which only prints that it does not know it and changes
      nothing: say so instead. */
@@ -459,6 +525,28 @@ int xppe_set(const char *name, const char *value) {
   return XPPE_OK;
 }
 
+int xppe_set(const char *name, const char *value) {
+  return set_value(name, value, 0);
+}
+
+int xppe_set_option(const char *name, const char *value) {
+  if (!name || !value) return XPPE_ERR_RANGE;
+  if (!numeric_option(name) && !xppe_same_name(name, "METH") &&
+      !xppe_same_name(name, "POIMAP") && !xppe_same_name(name, "POIVAR") &&
+      !xppe_same_name(name, "POIPLN") && !xppe_same_name(name, "DDEHIST") &&
+      !xppe_same_name(name, "CVODEOLD")) {
+    xppe_set_error("unknown numerical option %s", name);
+    return XPPE_ERR_NAME;
+  }
+  return set_value(name, value, 1);
+}
+
+int xppe_set_cycle_option(const char *name, double value) {
+  char v[64];
+  snprintf(v, sizeof v, "%.17g", value);
+  return set_value(name, v, 1);
+}
+
 int xppe_set_number(const char *name, double value) {
   char v[64];
   snprintf(v, sizeof v, "%.17g", value);
@@ -474,6 +562,7 @@ int xppe_apply_set(const char *set_name) {
       int old_history = StageDelayHistory, old_cvode_mode = CvodeLegacyTolerances;
       xppe_begin_call();
       XPPE_GUARD_BEGIN((void)0);
+      xpplab_option_error = NULL;
       extract_internset(i);
       /* XPPAUT resets the history when a preset is applied to a delay model. */
       if (StageDelayHistory < 0 || DELAY > 0 || DELAY != old_delay)
@@ -486,6 +575,10 @@ int xppe_apply_set(const char *set_name) {
       redo_stuff();
       XPPE_GUARD_END;
       xppe_end_call();
+      if (rc == XPPE_OK && xpplab_option_error) {
+        xppe_set_error("%s", xpplab_option_error);
+        return XPPE_ERR_RANGE;
+      }
       return rc;
     }
   xppe_set_error("no set named %s", set_name);
@@ -498,9 +591,12 @@ extern unsigned long xpplab_browser_revision;
 extern int xpplab_section_stopped, batch_range, STOCH_FLAG;
 extern double MyTime;
 extern float **storage;
-static char run_diagnostics[6 * sizeof xpplab_batch_error + 1024];
+static char run_diagnostics[6 * sizeof xpplab_batch_error + 1280];
 static unsigned long run_revision;
 static XppeRunInfo run_info;
+static int run_method, run_section, run_branch;
+static unsigned long orbit_revision;
+static int orbit_imported;
 enum RunValue {
   START_TIME, REQUESTED_END, OUTPUT_STEP, REL_TOL, ABS_TOL, MIN_STEP, MAX_STEP, TRANSIENT,
   SOLVER_TIME, LAST_SAMPLE, RUN_VALUES
@@ -511,6 +607,32 @@ const char *xppe_run_diagnostics(XppeRunInfo *info) {
       my_browser.data != storage) return NULL;
   if (info) *info = run_info;
   return run_diagnostics;
+}
+
+/* refresh_browser also changes the revision on replacement by other data.
+   Retain the actual data source if the user later changes T0 or POIMAP. */
+void xppe_mark_auto_orbit(void) {
+  orbit_revision = xpplab_browser_revision;
+  orbit_imported = 1;
+}
+
+int xppe_seed_source(void) {
+  if (METHOD == 0) {
+    xppe_set_error("AUTO trajectory starts need a flow, not a discrete map", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (orbit_imported && orbit_revision == xpplab_browser_revision && my_browser.data == storage)
+    return 2;
+  if (!xppe_run_diagnostics(NULL) || run_branch) {
+    xppe_set_error("AUTO needs a completed trajectory or an imported orbit in the current table", NULL);
+    return XPPE_ERR_STATE;
+  }
+  if (run_info.status != XPPE_RUN_COMPLETED || run_info.samples != xppe_rows() ||
+      run_method == 0 || run_section) {
+    xppe_set_error("AUTO needs an uninterrupted continuous trajectory without Poincare sampling", NULL);
+    return XPPE_ERR_STATE;
+  }
+  return 1;
 }
 
 /* Preserve the process locale. JSON uses a period and has no NaN literal. */
@@ -530,9 +652,28 @@ static void json_number(char out[48], double value) {
   }
 }
 
-static void make_run_diagnostics(int status, int method, int nout, int poimap, int history, int cvode_mode,
-                                 int section_variable, int section_sign, double section_plane,
-                                 const double settings[SOLVER_TIME]) {
+void xppe_capture_run(XppeRunContext *ctx, int branch) {
+  extern int NKernel;
+  _Static_assert(SOLVER_TIME == sizeof ctx->settings / sizeof *ctx->settings,
+                 "Keep the solver settings in step with RunValue");
+  orbit_imported = 0;
+  run_diagnostics[0] = 0;
+  *ctx = (XppeRunContext){
+    .method = METHOD, .nout = NJMP, .poimap = POIMAP,
+    .history = DELAY > 0 || NKernel > 0 || METHOD == 6,
+    .cvode_mode = CvodeLegacyTolerances, .branch = branch,
+    .section_variable = POIVAR, .section_sign = POISGN, .section_plane = POIPLN,
+    .settings = {
+      [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
+      [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
+      [MIN_STEP] = HMIN, [MAX_STEP] = HMAX, [TRANSIENT] = TRANS
+    }
+  };
+}
+
+void xppe_finish_run(const XppeRunContext *ctx, int status) {
+  const int method = ctx->method, poimap = ctx->poimap, cvode_mode = ctx->cvode_mode;
+  const double *settings = ctx->settings;
   /* Match the error tolerances passed by integrate.c. Newton iteration
      tolerances for implicit solves are separate from step error control. */
   static const struct { const char *name, *error_control; } methods[] = {
@@ -579,21 +720,35 @@ static void make_run_diagnostics(int status, int method, int nout, int poimap, i
     snprintf(cvode, sizeof cvode, "\"cvode_tolerance_mode\":\"%s\",\"effective_rtol\":%s,\"effective_atol\":%s,",
              cvode_mode ? "historical" : "corrected",
              values[cvode_mode ? ABS_TOL : REL_TOL], values[cvode_mode ? REL_TOL : ABS_TOL]);
-  json_number(plane, section_plane);
+  json_number(plane, ctx->section_plane);
+  char pair[208] = "";
+  if (ctx->branch) {
+    char error[48], ratio[48];
+    json_number(error, ctx->pair_error);
+    json_number(ratio, ctx->root_ratio);
+    snprintf(pair, sizeof pair, ",\"pair_visible\":%s,\"pair_error\":%s,\"root_ratio\":%s",
+             ctx->pair_error <= .1 ? "true" : "false", error, ratio);
+  }
   snprintf(run_diagnostics, sizeof run_diagnostics,
            "{\"status\":\"%s\",\"message\":%s,\"event\":%d,\"samples\":%d,"
            "\"start_time\":%s,\"requested_end_time\":%s,\"solver_time\":%s,\"last_sample_time\":%s,"
            "\"method\":\"%s\",\"dt\":%s,\"nout\":%d,\"toler\":%s,\"atoler\":%s,"
            "%s\"dtmin\":%s,\"dtmax\":%s,\"trans\":%s,\"backend\":\"%s\",\"engine_version\":\"%s\","
            "\"output_coordinate\":\"%s\",\"error_control\":\"%s\",\"poincare_mode\":%d,"
-           "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s}",
+           "\"poincare_variable\":%d,\"poincare_sign\":%d,\"poincare_plane\":%s,\"history_required\":%s%s%s}",
            labels[run_info.status], message, event, rows, values[START_TIME], values[REQUESTED_END],
            values[SOLVER_TIME], values[LAST_SAMPLE],
            known_method ? methods[method].name : "unknown",
-           values[OUTPUT_STEP], nout, values[REL_TOL], values[ABS_TOL],
+           values[OUTPUT_STEP], ctx->nout, values[REL_TOL], values[ABS_TOL],
            cvode, values[MIN_STEP], values[MAX_STEP], values[TRANSIENT], backend, xppe_version(),
            coordinate, known_method ? methods[method].error_control : "unknown", poimap,
-           section_variable, section_sign, plane, history ? "true" : "false");
+           ctx->section_variable, ctx->section_sign, plane, ctx->history ? "true" : "false",
+           ctx->branch > 0 ? ",\"manifold\":\"unstable\"" :
+           ctx->branch < 0 ? ",\"manifold\":\"stable\"" : "",
+           pair);
+  run_branch = ctx->branch;
+  run_method = method;
+  run_section = poimap;
   run_revision = xpplab_browser_revision;
 }
 
@@ -604,20 +759,13 @@ int xppe_integration_result(int status) {
 }
 
 int xppe_run(void) {
-  extern int NKernel;
   int rc, old_suppress;
+  XppeRunContext ctx;
+  orbit_imported = 0;
   run_diagnostics[0] = 0;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
-  const int method = METHOD, nout = NJMP, poimap = POIMAP, ordinary = !batch_range && !STOCH_FLAG;
-  const int cvode_mode = CvodeLegacyTolerances;
-  const int history = DELAY > 0 || NKernel > 0 || method == 6;
-  const int section_variable = POIVAR, section_sign = POISGN;
-  const double section_plane = POIPLN;
-  const double settings[] = {
-    [START_TIME] = T0, [REQUESTED_END] = T0 + (DELTA_T < 0 ? -TEND : TEND),
-    [OUTPUT_STEP] = DELTA_T, [REL_TOL] = TOLER, [ABS_TOL] = ATOLER,
-    [MIN_STEP] = HMIN, [MAX_STEP] = HMAX, [TRANSIENT] = TRANS
-  };
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
+  const int ordinary = !batch_range && !STOCH_FLAG;
+  if (ordinary) xppe_capture_run(&ctx, 0);
   xppe_begin_call();
   old_suppress = SuppressOut;
   SuppressOut = 1; /* keep the data in memory; write no output file */
@@ -626,8 +774,7 @@ int xppe_run(void) {
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
   xppe_end_call();
-  if (ordinary) make_run_diagnostics(rc, method, nout, poimap, history, cvode_mode,
-                                    section_variable, section_sign, section_plane, settings);
+  if (ordinary) xppe_finish_run(&ctx, rc);
   return xppe_integration_result(rc);
 }
 
@@ -823,13 +970,17 @@ static int ens_rows, ens_cols;
    do_stats() makes the mean and the variance, in single precision. */
 int xppe_ensemble(int trials) {
   extern float *my_mean[], *my_variance[];
-  extern int stoch_len, STOCH_FLAG, STOCH_HERE;
+  extern int stoch_len, STOCH_FLAG, STOCH_HERE, N_TRIALS;
   void free_stoch(void);
   void data_back(void);
   char item[64], v[32];
-  double cur = 0;
+  double cur = 0, before[MAXPAR];
   int rc, old_suppress, j, i;
-  if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  /* A rejected request must never expose an earlier table as its result. */
+  free(ens_data);
+  ens_data = NULL;
+  ens_rows = ens_cols = 0;
+  if ((rc = xppe_require_integrator()) != XPPE_OK) return rc;
   if (trials < 2) {
     xppe_set_error("an ensemble needs at least 2 runs", NULL);
     return XPPE_ERR_RANGE;
@@ -843,23 +994,48 @@ int xppe_ensemble(int trials) {
       (rc = xppe_set("RANGERESET", "yes")) != XPPE_OK ||
       (rc = xppe_set("RANGEOLDIC", "yes")) != XPPE_OK)
     return rc;
+  for (i = 0; i < NUPAR; ++i)
+    if ((rc = xppe_get(upar_names[i], before + i)) != XPPE_OK) return rc;
+  run_diagnostics[0] = 0;
   xppe_begin_call();
   old_suppress = SuppressOut;
   SuppressOut = 1;
-  XPPE_GUARD_BEGIN((void)0);
+  XPPE_GUARD_BEGIN(STOCH_FLAG = 0; SuppressOut = old_suppress);
   free_stoch();
+  N_TRIALS = 0;
   STOCH_FLAG = 1;
   rc = batch_integrate_once();
   STOCH_FLAG = 0;
   XPPE_GUARD_END;
   SuppressOut = old_suppress;
+  for (i = 0; i < NUPAR; ++i) {
+    double after;
+    if (xppe_get(upar_names[i], &after) == XPPE_OK && before[i] != after)
+      plintf("Ensemble warning: %s changed from %.17g to %.17g across trials. Check parameter resets.\n",
+             upar_names[i], before[i], after);
+  }
+  if (rc == BATCH_COMPLETE && STOCH_HERE && stoch_len > 0) {
+    size_t invalid = 0;
+    if (xppe_halt_flag())
+      plintf("Ensemble warning: Last trial stopped at event %d. Check the sampling horizon.\n",
+             xppe_halt_flag());
+    if (POIMAP)
+      plintf("Ensemble warning: Poincare samples use crossing times. Check the output grid.\n");
+    for (j = 1; j <= NEQ; ++j)
+      for (i = 0; i < stoch_len; ++i)
+        if (!isfinite(my_mean[j][i]) || !isfinite(my_variance[j][i]) || my_variance[j][i] < 0)
+          ++invalid;
+    if (invalid)
+      plintf("Ensemble warning: %zu nonfinite moments or negative variances. "
+             "Raw single-precision results retained.\n", invalid);
+  }
   xppe_end_call();
-  free(ens_data);
-  ens_data = NULL;
-  ens_rows = ens_cols = 0;
-  if (rc != BATCH_COMPLETE) return xppe_integration_result(rc);
-  if (!STOCH_HERE || stoch_len <= 0) {
-    xppe_set_error("the ensemble's runs did not complete", NULL);
+  if (rc != BATCH_COMPLETE || N_TRIALS != trials || !STOCH_HERE || stoch_len <= 0) {
+    char message[512];
+    snprintf(message, sizeof message, "Ensemble accumulated %d of %d trials. %.390s", N_TRIALS, trials,
+             rc == BATCH_COMPLETE ? "No complete shared output table." : xpplab_batch_error);
+    xppe_set_error("%s", message);
+    if (rc != BATCH_COMPLETE) return rc == BATCH_BOUND ? XPPE_ERR_BOUND : XPPE_ERR_NUMERIC;
     return XPPE_ERR_NUMERIC;
   }
   ens_cols = NEQ + 1;
@@ -897,15 +1073,29 @@ int xppe_ensemble_column(int col, int which, double *out, int n) {
 
 int xppe_equilibrium(double *x, double *re, double *im) {
   int rc, ierr = 0;
+  xppe_record_saddle(NULL, NULL, NULL);
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
+  if (!x || !re || !im) {
+    xppe_set_error("give a guess and two eigenvalue buffers", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  for (int j = 0; j < NODE; ++j)
+    if (!isfinite(x[j])) {
+      xppe_set_error("equilibrium search needs a finite guess", NULL);
+      return XPPE_ERR_RANGE;
+    }
   xppe_begin_call();
   XPPE_GUARD_BEGIN((void)0);
   do_sing_info(x, NEWT_ERR, EVEC_ERR, BOUND, EVEC_ITER, NODE, re, im, &ierr);
   XPPE_GUARD_END;
   xppe_end_call();
   if (ierr != 0) {
-    xppe_set_error("Newton's method did not converge", NULL);
+    xppe_set_error(ierr == 2 ? "the root was found but its eigenvalues did not converge" :
+                   ierr == 3 ? "nonfinite equilibrium or Jacobian" :
+                   ierr == 4 ? "out of memory for the equilibrium search" :
+                               "Newton's method did not converge", NULL);
     return XPPE_ERR_NUMERIC;
   }
+  xppe_record_saddle(x, re, im);
   return XPPE_OK;
 }

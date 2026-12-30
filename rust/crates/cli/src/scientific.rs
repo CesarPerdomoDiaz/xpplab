@@ -206,10 +206,18 @@ pub(super) fn execute(
             let x = opt.x.ok_or("--x MIN,MAX required")?;
             let cells = opt.cells.unwrap_or(32);
             if cmd == "nullclines" && exp.initial_values().len() == 1 {
-                let roots =
-                    field::scalar_nullcline(&exp, settings.t0, x, cells, tol).map_err(err)?;
+                let scan = field::scan_scalar(&exp, settings.t0, x, cells, tol).map_err(err)?;
                 writeln!(out, "x").map_err(io)?;
-                for x in roots {
+                for [lo, hi] in scan.unresolved_crossings {
+                    eprintln!("unresolved sign change in [{lo}, {hi}]");
+                }
+                for x in scan.unresolved_zeros {
+                    eprintln!("zero sample at {x} lacks evidence of an isolated continuous root");
+                }
+                for (x, f) in scan.possible_contacts {
+                    eprintln!("unconfirmed contact near {x} with residual {f}");
+                }
+                for x in scan.roots {
                     writeln!(out, "{x}").map_err(io)?;
                 }
             } else {

@@ -145,7 +145,7 @@ import xpplab as xs
 pend = xs.load("pend.ode")
 bottom = pend.equilibrium({"th": 0.1, "p": 0})
 top = pend.equilibrium({"th": 3.0, "p": 0})
-bottom.eigenvalues                     # +1j and -1j
+bottom.kind, bottom.eigenvalues        # 'unresolved', +1j and -1j
 top.kind, top.eigenvalues              # 'saddle', +1 and -1
 
 sol = pend.run()
@@ -153,12 +153,13 @@ E = sol["p"] ** 2 / 2 - np.cos(sol["th"])
 E[0], np.ptp(E)                        # 0.416, and a spread below 1e-6
 ```
 
-`bottom.kind` prints `'stable focus'`: the program sorts equilibria by the
-sign of the real parts of the eigenvalues, and here they are zero up to
-rounding. The linear analysis cannot tell a centre from a weakly stable or
-unstable focus. Lagrange's theorem can: $E$ has a strict minimum at the
-bottom, so the bottom is stable, though not asymptotically stable, since
-nearby orbits circle it for ever [MA §8.2.3, p. 199].
+`bottom.kind` prints `'unresolved'`. The real parts of the eigenvalues
+are zero up to rounding. Linear analysis alone cannot distinguish a
+centre from a weakly attracting or repelling focus. The energy provides
+the missing information. It has a strict minimum at the bottom, so
+Lagrange's theorem gives stability. Conservation of energy keeps nearby
+orbits circling the bottom and rules out asymptotic stability
+[MA §8.2.3, p. 199].
 
 **The period depends on the amplitude.** Only small swings take the same
 time whatever their size [MA Box 8.7, p. 198]. A swing of amplitude $a$
@@ -438,7 +439,8 @@ done
 ```
 
 Here `d` is $\Delta/\ell$, and the time step is small because the run has to
-follow the fast jiggle (60 steps per period of the support).
+follow the fast jiggle. With `w=30` and `dt=0.002` there are
+$2\pi/(30\cdot0.002)\approx105$ steps per period of the support.
 
 ```python
 vib = xs.load("vibpend.ode")
@@ -507,8 +509,9 @@ balance of the two is a self-sustained oscillation, a limit cycle.
 
 **The Hopf bifurcation.** The only equilibrium is the origin. Its Jacobian
 $\begin{pmatrix} 0 & 1 \\ -1 & \mu \end{pmatrix}$ has trace $\mu$ and determinant 1, so the eigenvalues are
-$\mu/2 \pm i \sqrt{1 - \mu^2/4}$: a stable focus for $\mu < 0$, an unstable one for
-$\mu > 0$. A complex pair crosses the imaginary axis at $\mu = 0$: a Hopf
+$\mu/2 \pm i \sqrt{1 - \mu^2/4}$: a stable focus for $-2 < \mu < 0$ and an unstable one for
+$0 < \mu < 2$. For $\lvert\mu\rvert > 2$ the eigenvalues are real.
+A complex pair crosses the imaginary axis at $\mu = 0$: a Hopf
 bifurcation [MA §9.1.1, p. 224].
 
 **Averaging.** For small $\mu$ the orbit is nearly a circle of slowly
@@ -562,6 +565,12 @@ other methods than the weakly nonlinear ones above (see Strogatz, ch. 7).
 With the substitution $u = \sqrt{\mu}\, x$, the model becomes the more common
 form $\ddot{x} - \mu\, (1 - x^2)\, \dot{x} + x = 0$, whose cycle has amplitude about 2 for
 every $\mu$.
+
+For $\mu>0$, set $v=\sqrt{\mu}\,y$ as well.
+[Start van der Pol from one cycle](../lab/continuation.md?lesson=vanderpol)
+in these $x,y$ coordinates. You can compare periods directly because
+the change of variables preserves time. Multiply the measured $x$
+amplitude by $\sqrt{\mu}$ before comparing it with $u$ in `vdp.ode`.
 
 !!! note "Exercises"
     1. Derive the averaged equation for $a$. Hint: substitute $u$ and $v$

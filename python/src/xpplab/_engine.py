@@ -20,8 +20,13 @@ from pathlib import Path
 
 __all__ = ["Engine", "EngineError", "find_engine_library"]
 
-API_VERSION = 30
-_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30}
+API_VERSION = 38
+_ADDED_IN = {"xppe_lyapunov_spectrum": 29, "xppe_delay_roots": 30,
+             "xppe_auto_termination": 31, "xppe_auto_point_termination": 32,
+             "xppe_auto_point_stability": 32, "xppe_equilibrium_check": 33,
+             "xppe_checked_equilibrium_sweep": 34, "xppe_auto_point_restart": 35,
+             "xppe_get_option": 36, "xppe_set_option": 36,
+             "xppe_auto_seed": 37, "xppe_shoot_starts": 38}
 
 OK = 0
 ERR_STATE = -1
@@ -45,6 +50,18 @@ AUTO_EIG_RE = 4
 AUTO_EIG_IM = 5
 AUTO_PARAMS = 6
 AUTO_HOPF = 7
+AUTO_DOUBLE_ZERO = 8
+AUTO_MODEL_PARAMS = 9
+AUTO_FLOQUET = 10
+FL_COUNT = 7
+AUTO_VARIATIONAL = 11
+VAR_COUNT = 10
+AUTO_PHASE_READY = 12
+AUTO_HB_WINDOW = 13
+AUTO_HB_CHECK = 14
+HW_FIELDS = 12
+HC_POINT = 15
+AUTO_HOPF_CURVE = 3  # xppe_auto_point_info.two_parameter for a Hopf curve
 
 _ERROR_NAMES = {
     ERR_STATE: "state",
@@ -237,6 +254,8 @@ _SIGNATURES = {
     "xppe_get": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double)],
                  ctypes.c_int),
     "xppe_set": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    "xppe_get_option": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
+    "xppe_set_option": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     "xppe_set_number": ([ctypes.c_char_p, ctypes.c_double], ctypes.c_int),
     "xppe_apply_set": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_run": ([], ctypes.c_int),
@@ -245,6 +264,7 @@ _SIGNATURES = {
     "xppe_column": ([ctypes.c_int, ctypes.POINTER(ctypes.c_double),
                      ctypes.c_int], ctypes.c_int),
     "xppe_equilibrium": ([ctypes.POINTER(ctypes.c_double)] * 3, ctypes.c_int),
+    "xppe_equilibrium_check": ([ctypes.POINTER(ctypes.c_double)] * 6 + [ctypes.c_int], ctypes.c_int),
     "xppe_rhs": ([ctypes.c_double, ctypes.POINTER(ctypes.c_double),
                   ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
     "xppe_columns_at": ([ctypes.c_double, ctypes.POINTER(ctypes.c_double),
@@ -259,6 +279,9 @@ _SIGNATURES = {
     "xppe_equilibrium_sweep": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double),
                                 ctypes.c_int, ctypes.POINTER(ctypes.c_double)],
                                ctypes.c_int),
+    "xppe_checked_equilibrium_sweep": ([ctypes.c_char_p, ctypes.POINTER(ctypes.c_double),
+                                        ctypes.c_int, ctypes.POINTER(ctypes.c_double)],
+                                       ctypes.c_int),
     "xppe_find_equilibria": ([ctypes.c_int, ctypes.c_double,
                               ctypes.POINTER(ctypes.c_double),
                               ctypes.POINTER(ctypes.c_double)], ctypes.c_int),
@@ -384,8 +407,14 @@ _SIGNATURES = {
     "xppe_auto_parameters": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_set_workdir": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_reset": ([], ctypes.c_int),
+    "xppe_shoot_starts": ([ctypes.c_double, ctypes.c_int, ctypes.POINTER(ctypes.c_double), ctypes.c_int], ctypes.c_int),
+    "xppe_auto_seed": ([ctypes.POINTER(ctypes.c_double), ctypes.c_int], ctypes.c_int),
     "xppe_auto_run": ([ctypes.c_char_p], ctypes.c_int),
     "xppe_auto_run_form": ([ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    "xppe_auto_termination": ([], ctypes.c_char_p),
+    "xppe_auto_point_termination": ([ctypes.c_int], ctypes.c_char_p),
+    "xppe_auto_point_stability": ([ctypes.c_int], ctypes.c_char_p),
+    "xppe_auto_point_restart": ([ctypes.c_int], ctypes.c_char_p),
     "xppe_auto_grab": ([ctypes.c_int], ctypes.c_int),
     "xppe_auto_ungrab": ([], ctypes.c_int),
     "xppe_auto_save": ([ctypes.c_char_p], ctypes.c_int),

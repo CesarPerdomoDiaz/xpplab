@@ -12,6 +12,7 @@
    fig[0].diagram(m.auto.diagram, "V", ...)); settings as they change
    (fig[0].set(xlabel=...), fig[0][1].set(color=...)), by comparing the
    figure with what the script has (a->fg.shadow). */
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -250,7 +251,22 @@ bool app_shoot(App *a) {
   char num[64], tot[64], counts[512];
   static const char *dirs[] = {"unstable", "stable", "all"};
   if (!a->model_ok) return false;
+  bool discrete = a->meth == 0;
+  if (!isfinite(m->eps) || m->eps <= 0 || !isfinite(m->shoot_total) || m->shoot_total < 0) {
+    app_log(a, "error: use a finite positive step and duration. Zero duration uses TOTAL.");
+    return false;
+  }
+  if (discrete && m->dirs != 0) {
+    app_log(a, "error: stable shooting requires an inverse map. Choose unstable directions.");
+    return false;
+  }
   e = &a->eng->api;
+  if (n > 32 && e->xppe_shoot_starts) {
+    app_log(a, "error: checked shooting supports at most 32 states.");
+    return false;
+  }
+  double *starts = e->xppe_shoot_starts ?
+      calloc((size_t)n * (XPPE_SHOOT_START + 2*n), sizeof(double)) : NULL;
   x0 = calloc((size_t)n + 1, sizeof(double));
   re = calloc((size_t)n + 1, sizeof(double));
   im = calloc((size_t)n + 1, sizeof(double));
@@ -258,7 +274,7 @@ bool app_shoot(App *a) {
   v = calloc((size_t)n + 1, sizeof(double));
   ics = calloc((size_t)n + 1, sizeof(double));
   x = calloc((size_t)n + 1, sizeof(double));
-  if (!x0 || !re || !im || !A || !v || !ics || !x) {
+  if (!x0 || !re || !im || !A || !v || !ics || !x || (e->xppe_shoot_starts && !starts)) {
     ok = false;
     goto done;
   }
@@ -273,36 +289,86 @@ bool app_shoot(App *a) {
     ok = false;
     goto done;
   }
-  if (e->xppe_linearize(x0, 0, NULL, 0.0, A, NULL, NULL, NULL) != XPPE_OK ||
-      e->xppe_eigenvalues(n, A, re, im) != XPPE_OK) {
-    app_log(a, "error: %s", e->xppe_error());
-    echo_end(a);
-    ok = false;
-    goto done;
+  int width = XPPE_SHOOT_START + 2*n, pairs = n;
+  bool checked = e->xppe_shoot_starts != NULL;
+  if (checked) {
+    pairs = e->xppe_shoot_starts(m->eps, m->dirs, starts, n*width);
+    if (pairs < 0) {
+      app_log(a, "error: %s", e->xppe_error());
+      echo_end(a);
+      ok = false;
+      goto done;
+    }
+  } else {
+    if (e->xppe_equilibrium_check) {
+      double evidence[XPPE_EQ_POINT + 32];
+      if (n > 32 || e->xppe_equilibrium_check(x0, re, im, v, x, evidence,
+                                              XPPE_EQ_POINT + n) != XPPE_OK ||
+          evidence[XPPE_EQ_FLAGS] != 0) {
+        app_log(a, "error: shooting requires resolved stability and separated eigenvalues. Inspect eq first.");
+        echo_end(a);
+        ok = false;
+        goto done;
+      }
+      memcpy(x0, evidence + XPPE_EQ_POINT, (size_t)n * sizeof(double));
+    }
+    if (e->xppe_linearize(x0, 0, NULL, 0.0, A, NULL, NULL, NULL) != XPPE_OK ||
+        e->xppe_eigenvalues(n, A, re, im) != XPPE_OK) {
+      app_log(a, "error: %s", e->xppe_error());
+      echo_end(a);
+      ok = false;
+      goto done;
+    }
   }
-  e->xppe_get("TOTAL", &total);
-  e->xppe_get("DT", &dt);
+  app_read_option(a, "TOTAL", &total);
+  app_read_option(a, "DT", &dt);
   app_many_free(a);
   if (!grow_set(r, 2 * n)) {
     echo_end(a);
     ok = false;
     goto done;
   }
-  if (m->shoot_total > 0) e->xppe_set_number("TOTAL", m->shoot_total);
-  for (k = 0; ok && k < n; k++) {
-    int s;
-    bool forward;
-    if (im[k] != 0 || re[k] == 0) continue;
-    forward = re[k] > 0;
-    if ((m->dirs == 0 && !forward) || (m->dirs == 1 && forward)) continue;
-    if (e->xppe_eigenvector(n, A, re[k], v) != XPPE_OK) {
-      app_log(a, "error: %s", e->xppe_error());
-      ok = false;
-      break;
+  if (m->shoot_total > 0) app_put_option_number(a, "TOTAL", m->shoot_total);
+  for (k = 0; ok && k < pairs; k++) {
+    bool forward, visible = false;
+    const double *row = checked ? starts + k*width : NULL;
+    if (checked) {
+      re[k] = row[XPPE_SHOOT_RATE];
+      visible = row[XPPE_SHOOT_OUTPUT_ERROR] <= .1;
+      forward = discrete || re[k] > 0.;
+    } else {
+      if (im[k] != 0 || (discrete ? fabs(re[k]) == 1. : re[k] == 0.)) continue;
+      forward = discrete ? fabs(re[k]) > 1. : re[k] > 0.;
+      if ((m->dirs == 0 && !forward) || (m->dirs == 1 && forward)) continue;
+      if (e->xppe_eigenvector(n, A, re[k], v) != XPPE_OK) {
+        app_log(a, "error: %s", e->xppe_error());
+        ok = false;
+        break;
+      }
+      bool plus = false, minus = false;
+      for (i = 0; i < n; i++) {
+        double p = x0[i] + m->eps * v[i], q = x0[i] - m->eps * v[i];
+        if (!isfinite(p) || !isfinite(q) || fabs(p) > FLT_MAX || fabs(q) > FLT_MAX) break;
+        if (p != x0[i]) plus = true;
+        if (q != x0[i]) minus = true;
+        if ((float)p != (float)q) visible = true;
+      }
+      if (!plus || !minus || i != n) {
+        app_log(a, "error: the requested step does not give a distinct finite starting point "
+                   "within the output range.");
+        ok = false;
+        break;
+      }
     }
-    e->xppe_set_number("DT", forward ? fabs(dt) : -fabs(dt));
-    for (s = 1; s >= -1; s -= 2) {
-      for (i = 0; i < n; i++) x[i] = x0[i] + s * m->eps * v[i];
+    app_put_option_number(a, "DT", forward ? fabs(dt) : -fabs(dt));
+    if (!visible)
+      app_log(a, "Paired starts are inaccurate at binary32 output precision. "
+                 "Rescale the states or choose a larger offset.");
+    for (int s = 1; s >= -1; s -= 2) {
+      if (checked)
+        memcpy(x, row + XPPE_SHOOT_START + (s > 0 ? 0 : n), n*sizeof(double));
+      else
+        for (i = 0; i < n; i++) x[i] = x0[i] + s * m->eps * v[i];
       r->lambda[r->n] = re[k];
       r->sign[r->n] = s;
       if (!run_from(a, x, r)) {
@@ -311,8 +377,8 @@ bool app_shoot(App *a) {
       }
     }
   }
-  e->xppe_set_number("TOTAL", total);
-  e->xppe_set_number("DT", dt);
+  app_put_option_number(a, "TOTAL", total);
+  app_put_option_number(a, "DT", dt);
   restore_ics(a, ics);
   if (ok && outer) {
     if (m->shoot_total > 0)
@@ -340,6 +406,7 @@ bool app_shoot(App *a) {
     app_many_free(a);
   }
 done:
+  free(starts);
   free(x0);
   free(re);
   free(im);
@@ -1098,7 +1165,7 @@ static bool is_aux(App *a, const char *name) {
 bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
   int n = a->au.count, i, k = 0, lo = 0, hi = n - 1;
   double *x, *y, *along = NULL, *along_lo = NULL, *wv = NULL;
-  char call[1200], nm[160], xn[160];
+  char call[1600], nm[160], xn[160], source[512] = "m.auto.diagram";
   size_t c = 0;
   bool aux = is_aux(a, d->y), waux = d->where[0] && is_aux(a, d->where);
   FigSeries *s;
@@ -1160,13 +1227,11 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
     /* as diagram_xy() in xpplab.figure */
 #define KEEP(j)                                                                         \
   ((j) >= lo && (j) <= hi && (!wv || (wv[j] >= d->where_lo && wv[j] <= d->where_hi)) && \
-   (d->stable < 0 || a->au.info[j].stable == d->stable) &&                              \
+   (!d->view || app_auto_visible(&a->au, (j), d->view == 2)) &&                         \
+   (d->stable < 0 || app_auto_stability(&a->au, j) == (d->stable == 2 ? -1 : d->stable)) && \
    (d->periodic < 0 || a->au.info[j].periodic == d->periodic) &&                        \
    (d->any_branch || a->au.info[j].branch == d->branch))
-#define FOLLOWS(j)                                                                      \
-  ((j) > 0 && a->au.info[j].branch == a->au.info[(j) - 1].branch &&                     \
-   a->au.info[j].periodic == a->au.info[(j) - 1].periodic &&                            \
-   abs(a->au.info[j].point) == abs(a->au.info[(j) - 1].point) + 1)
+#define FOLLOWS(j) app_auto_follows(&a->au, (j))
 #define XV(j) (d->x[0] ? app_auto_quantity(a, j, d->x, d->which, NULL) : a->au.info[j].par1)
 #define YV(j) app_auto_quantity(a, j, d->y, d->which, along)
     for (i = 0; i < n; i++) {
@@ -1194,10 +1259,11 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
 #undef YV
   }
 #define ADD(...) c += (size_t)snprintf(call + c, c < sizeof call ? sizeof call - c : 0, __VA_ARGS__)
-  ADD("diagram(m.auto.diagram, %s", echo_str(d->y, nm, sizeof nm));
+  if (d->view) app_auto_view_source(a, d->view == 2, source, sizeof source);
+  ADD("diagram(%s, %s", source, echo_str(d->y, nm, sizeof nm));
   if (d->x[0]) ADD(", x=%s", echo_str(d->x, xn, sizeof xn));
   if (d->which) ADD(", which=\"min\"");
-  if (d->stable >= 0) ADD(", stable=%s", d->stable ? "True" : "False");
+  if (d->stable >= 0) ADD(", stable=%s", d->stable == 2 ? "\"unknown\"" : d->stable ? "True" : "False");
   if (d->periodic >= 0) ADD(", periodic=%s", d->periodic ? "True" : "False");
   if (!d->any_branch) ADD(", branch=%d", d->branch);
   if (d->lab1 && d->lab2) ADD(", between=(%d, %d)", d->lab1, d->lab2);
@@ -1220,7 +1286,7 @@ bool app_fig_add_diagram(App *a, int panel, const FigDiagram *d) {
   if (d->stable == 0) s->line = FIG_LINE_DASHED;
   if (d->stable >= 0) {
     /* XPPAUT's colours: steady red/black, orbits green/blue */
-    unsigned col = d->periodic == 1 ? (d->stable == 0 ? 0x1f77b4 : 0x2ca02c)
+    unsigned col = d->stable == 2 ? 0x808080 : d->periodic == 1 ? (d->stable == 0 ? 0x1f77b4 : 0x2ca02c)
                                     : (d->stable == 0 ? 0x000000 : 0xd62728);
     s->color[0] = ((col >> 16) & 255) / 255.0f;
     s->color[1] = ((col >> 8) & 255) / 255.0f;
@@ -1437,48 +1503,71 @@ bool app_fig_from_plot(App *a, int figure) {
     int st, per, w;
     memset(&d, 0, sizeof d);
     snprintf(d.y, sizeof d.y, "%s", y);
+    d.view = 1;
     d.any_branch = true;
     for (per = 0; per <= 1; per++)
-      for (st = 1; st >= 0; st--)
+      for (st = 1; st >= -1; st--)
         for (w = 0; w <= (per && a->au.yvar >= 0 ? 1 : 0); w++) {
           bool have = false;
           int i;
           for (i = 0; i < a->au.count; i++)
-            if (!a->au.info[i].two_parameter && a->au.info[i].periodic == per &&
-                a->au.info[i].stable == st)
+            if (app_auto_visible(&a->au, i, false) && a->au.info[i].periodic == per &&
+                app_auto_stability(&a->au, i) == st)
               have = true;
           if (!have) continue;
-          d.stable = st;
+          d.stable = st < 0 ? 2 : st;
           d.periodic = per;
           d.which = w;
           if (app_fig_add_diagram(a, panel, &d)) {
             FigSeries *s = &p->s[p->nseries - 1];
             static const char *names[2][2] = {{"unstable steady states", "stable steady states"},
                                               {"unstable orbits", "stable orbits"}};
-            snprintf(s->label, FIG_TEXT, "%s", w ? "" : names[per][st]);
+            snprintf(s->label, FIG_TEXT, "%s", w ? "" : st < 0 ? "stability unknown" : names[per][st]);
+            if (st < 0 || s->n == 1) s->marker = FIG_MARK_POINT;
             any = true;
           }
         }
-    if (a->au.count > 0) {
-      const char *pn = a->eng->api.xppe_auto_parameter_name(a->au.info[0].par1_slot);
-      snprintf(p->xlabel, FIG_TEXT, "%s", pn ? pn : "");
+    double cx, cy;
+    char vertical[240];
+    if (any && app_crossing_marker(a, &cx, &cy, vertical, sizeof vertical)) {
+      char call[400];
+      snprintf(call, sizeof call, "line([crossing.value], [%s]", vertical);
+      FigSeries *point = add_series(a, panel, &cx, &cy, 1, call);
+      if (point) {
+        point->line = FIG_LINE_NONE;
+        point->marker = FIG_MARK_DIAMOND;
+        point->msize = 6;
+        snprintf(point->label, FIG_TEXT, "Linear crossing");
+        echo_series(a, a->fg.panel, call);
+      }
     }
+    snprintf(p->xlabel, FIG_TEXT, "%s", app_auto_axis(a, false, false));
     snprintf(p->ylabel, FIG_TEXT, "%s", y);
   } else if (figure == FIG_AUTO2) {
     FigDiagram d;
-    int i;
-    const char *n2 = NULL;
+    if (!a->au.view_row[1]) return false;
     memset(&d, 0, sizeof d);
+    d.view = 2;
     d.any_branch = true;
     d.stable = d.periodic = -1;
-    for (i = 0; i < a->au.count; i++)
-      if (a->au.info[i].two_parameter) {
-        n2 = a->eng->api.xppe_auto_parameter_name(a->au.info[i].par2_slot);
-        break;
-      }
-    if (!n2) return false;
-    snprintf(d.y, sizeof d.y, "%s", n2);
+    snprintf(d.y, sizeof d.y, "%s", app_auto_axis(a, true, true));
     any = app_fig_add_diagram(a, panel, &d);
+    snprintf(p->xlabel, FIG_TEXT, "%s", app_auto_axis(a, true, false));
+    snprintf(p->ylabel, FIG_TEXT, "%s", d.y);
+    if (any && app_auto_visible(&a->au, a->au.estimate_row - 1, true)) {
+      char call[400], x[160], y[160];
+      double *r = a->au.estimate;
+      snprintf(call, sizeof call, "line([estimate.parameters[%s]], [estimate.parameters[%s]]",
+               echo_str(p->xlabel, x, sizeof x), echo_str(d.y, y, sizeof y));
+      FigSeries *point = add_series(a, panel, r + XPPE_DZ_PAR1, r + XPPE_DZ_PAR2, 1, call);
+      if (point) {
+        point->line = FIG_LINE_NONE;
+        point->marker = FIG_MARK_DIAMOND;
+        point->msize = 6;
+        snprintf(point->label, FIG_TEXT, "%s", r[XPPE_DZ_CANDIDATE] ? "BT candidate" : "Unresolved limit");
+        echo_series(a, a->fg.panel, call);
+      }
+    }
   }
   g->dirty = true;
   app_fig_sync_echo(a);

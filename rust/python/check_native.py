@@ -46,6 +46,28 @@ def main():
     bad = lib.xpr_model_resources(source, len(source), 1, malformed, len(malformed))
     assert lib.xpr_status(bad) == -1 and lib.xpr_release(bad) == 1
 
+    # Each scientific request owns its JSON and table after the model is released.
+    source = b"x'=x\ninit x=1\ndone"
+    h = lib.xpr_model(source, len(source))
+    ticket, stopped = lib.xpr_prepare(h), lib.xpr_prepare(h)
+    assert lib.xpr_release(h) == 1
+    options = b"--analysis\0spectrum\0--duration\0.1\0--interval\0.05\0--dt\0.01"
+    assert lib.xpr_call(ticket,9,options,len(options)) == 0
+    assert lib.xpr_cancel(stopped) and lib.xpr_call(stopped,9,options,len(options)) == 1
+    def block(request, number):
+        count=lib.xpr_copy(request,number,None,0)
+        buffer=ctypes.create_string_buffer(count)
+        assert lib.xpr_copy(request,number,buffer,count)==count
+        return buffer.raw
+    done=json.loads(block(ticket,0))
+    assert json.loads(block(stopped,0))["termination"]=="cancelled"
+    assert block(ticket,4).split(b"\0") == [b"model_time",b"lambda_1",b""]
+    count=len(done["rows"])
+    assert list((ctypes.c_double*count).from_buffer_copy(block(ticket,1))) == [r["elapsed"] for r in done["rows"]]
+    assert list((ctypes.c_double*count).from_buffer_copy(block(ticket,2))) == [r["rates"][0] for r in done["rows"]]
+    assert lib.xpr_release(ticket) and lib.xpr_release(stopped)
+    assert lib.xpr_copy(ticket,0,None,0)==-1
+
     # Immutable configuration retains its own table samples and only publishes valid changes.
     source = b"par a=2,b=1\ntable tab % 3 0 2 sqrt(a-b)+t\nx'=a+tab(0)\ndone"
     model = lib.xpr_model(source, len(source))

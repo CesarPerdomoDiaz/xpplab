@@ -1,0 +1,8 @@
+# A stiff forced response on physical time, initialized at t=3.
+par k=80
+x'=-k*(x-cos(t))-sin(t)
+init x=-.7399924966004454
+aux offset=x-cos(t)
+aux slope=-k*(x-cos(t))-sin(t)
+@ t0=3,dt=.0009765625,total=8,maxstor=10000
+done

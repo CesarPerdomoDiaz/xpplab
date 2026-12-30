@@ -76,7 +76,13 @@ fn adaptive_ball_matches_analytical_impacts_and_coarse_scans_have_limits() {
         time += 2. * speed / 9.81;
     }
     assert!(time > 3.9);
-    for guard in ["(t-.271)^2", "(t-.26)*(t-.27)"] {
+    // Both positive minima and unsampled grazing contacts have no directed crossing.
+    // Oscillations in a narrow unsampled peak can still escape the quadratic probe.
+    for guard in [
+        "(t-.271)^2",
+        "(t-.271)^2+.00001",
+        "1-2*exp(-((t-.271)/.00001)^2)",
+    ] {
         let m = experiment(&format!(
             "x'=1\nglobal 0 {guard} {{arret=1}}\n@ dt=1,total=1\ndone"
         ));
@@ -90,5 +96,24 @@ fn adaptive_ball_matches_analytical_impacts_and_coarse_scans_have_limits() {
             .unwrap()
             .hits
             .is_empty());
+    }
+}
+
+#[test]
+fn quadratic_probe_brackets_hidden_close_pairs_respecting_direction_and_scale() {
+    for (direction, expected) in [(0, 0.2601), (-1, 0.2601), (1, 0.2602)] {
+        for scale in ["1e280", "1", "1e-280"] {
+            let m = experiment(&format!(
+                "x'=1\nglobal {direction} {scale}*(x-.2601)*(x-.2602) {{arret=1}}\n@ dt=1,total=1\ndone"
+            ));
+            let single = AdaptiveOptions {
+                first_step: 1.,
+                max_step: 1.,
+                ..Default::default()
+            };
+            let run = m.dopri5(m.model().settings(), single, &CANCEL).unwrap();
+            assert_eq!(run.outcome.termination, Termination::Event(1));
+            assert!((run.hits[0].time - expected).abs() < 3e-14);
+        }
     }
 }

@@ -1,0 +1,9 @@
+# Unit circle with angular speed 1 + a cos(theta).
+# The period is 2*pi/sqrt(1-a^2) for -1 < a < 1.
+par a=-.8
+g=.3*(1-x*x-y*y)
+w=1+a*x
+x'=g*x-w*y
+y'=g*y+w*x
+init x=1,y=0
+done

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import tempfile
 import warnings
@@ -14,6 +15,7 @@ import numpy as np
 
 from . import _engine as E
 from .analysis import AnalysisMixin
+from ._equilibrium import EquilibriumEvidence, evidence as _equilibrium_evidence
 from .sensitivity import Sensitivity
 
 __all__ = ["Model", "Trajectory", "RunList", "Values", "Equilibrium", "SweepError",
@@ -71,10 +73,15 @@ class SweepError(E.EngineError):
         self.measurements = tuple(measurements)
         self.completed_diagnostics = tuple(snapshots)
         self.trajectory = trajectory
-        location = ", ".join(f"{key}={value:g}" for key, value in self.coordinates.items())
-        super().__init__(f"Sweep trial {len(previous) + 1} ({location}) stopped after "
-                         f"{len(previous)} measured trials: {reason}", code)
+        self._reason = reason
+        super().__init__(self._message(len(previous)), code)
         self.diagnostics = diagnostics
+
+    def _message(self, completed):
+        """Format the position in the full experiment, including restored trials."""
+        location = ", ".join(f"{key}={value:g}" for key, value in self.coordinates.items())
+        return (f"Sweep trial {completed + 1} ({location}) stopped after "
+                f"{completed} measured trials: {self._reason}")
 
 # Numerical options readable through the engine (see xppe_get).
 OPTIONS = ["TOTAL", "DT", "T0", "TRANS", "BOUND", "TOL", "ATOL", "DTMIN",
@@ -89,6 +96,15 @@ def _b(s: str) -> bytes:
 
 def _key(name: str) -> str:
     return name.strip().upper()
+
+
+_OPTION_ALIASES = {"METHOD": "METH", "NJMP": "NOUT", "TOLER": "TOL", "ATOLER": "ATOL"}
+
+
+def _option_key(name: str) -> str:
+    """Only solver callers may canonicalize these. A model can use either name."""
+    key = _key(name)
+    return _OPTION_ALIASES.get(key, key)
 
 
 class _NamedValues(MutableMapping):
@@ -135,6 +151,8 @@ class Model(AnalysisMixin):
     Args:
         path: the .ode file. Files it includes, tables and data files are
             looked up in its folder.
+        working_directory: directory for relative paths in the model.
+            By default use the directory containing the source file.
         options: XPPAUT command-line options, such as ``["-silent"]``.
         engine_library: the engine's shared library; by default the one
             in the package, or ``$XPPLAB_ENGINE``.
@@ -181,19 +199,29 @@ class Model(AnalysisMixin):
     backend = "c"
 
     def __init__(self, path: str | os.PathLike, *, options: list[str] = (),
-                 engine_library: str | None = None):
+                 engine_library: str | None = None,
+                 working_directory: str | os.PathLike | None = None):
         self.path = Path(path).resolve()
         self._options = list(options)
         self._engine_library = engine_library
         if not self.path.exists():
             raise FileNotFoundError(self.path)
+        directory = (self.path.parent if working_directory is None
+                     else Path(working_directory).resolve())
+        if not directory.is_dir():
+            raise FileNotFoundError(directory)
+        # XPPAUT reads an explicit input filename while resolving tables
+        # and includes relative to its working directory.
+        filename = os.fsencode(self.path.name if directory == self.path.parent else self.path)
+        if len(filename) >= 255:
+            raise ValueError("the input file name is too long for XPPAUT")
         self._engine = E.Engine(engine_library)
-        self._engine.cwd = self.path.parent
+        self._engine.cwd = directory
         opts = [os.fsencode(o) if i and self._options[i - 1] == "-setfile" else _b(o)
                 for i, o in enumerate(self._options)]
         argv = (ctypes.c_char_p * max(1, len(opts)))(*opts)
         try:
-            self._engine.call("xppe_load", os.fsencode(self.path.name), len(opts), argv)
+            self._engine.call("xppe_load", filename, len(opts), argv)
         except E.EngineError:
             self._engine.close()
             raise
@@ -204,6 +232,7 @@ class Model(AnalysisMixin):
         self.columns = self._engine.names(E.COLUMNS)
         self.sets = self._engine.names(E.SETS)
         self._parameter_names = self._engine.names(E.PARAMETERS)
+        self._model_names = {_key(k) for k in (*self.variables, *self._parameter_names)}
         from .auto import Auto  # avoid an import cycle
         self.auto = Auto(self)
 
@@ -252,6 +281,51 @@ class Model(AnalysisMixin):
         if backend != "c":
             raise ValueError(f"unknown backend {backend!r}: choose 'c' or 'rust'")
         return cls._from_source_bytes(text.encode("utf-8"), name, **kw)
+
+    @classmethod
+    def from_snapshot(cls, source: bytes, path: str | os.PathLike, **kw) -> "Model":
+        r"""Replay saved model bytes with relative paths based at the original file.
+
+        Load the captured equations from a private file, even if an edit has
+        since replaced the original. The desktop session script uses this
+        for each revision of an edited model. Keep the original folder,
+        tables and include files available. Only the main source is embedded.
+
+        Args:
+            source: original file bytes.
+            path: original model path. The file itself may be absent.
+            **kw: additional options for [`Model`][xpplab.Model].
+
+        Returns:
+            A loaded C model whose `path` points to the private copy.
+            Closing the model removes that copy.
+
+        Raises:
+            FileNotFoundError: the original directory is missing.
+            ValueError: the source is empty, contains a NUL or has no filename.
+            EngineError: XPPAUT failed to load the model or an include.
+
+        Examples:
+            >>> draft = b"x'=-x\ninit x=1\n@ total=1,dt=.01\ndone\n"
+            >>> with xs.Model.from_snapshot(draft, "trial.ode") as m:
+            ...     print(f"{m.run()['X'][-1]:.5f}")
+            0.36788
+
+        See also:
+            [save](../reference/save.md) and [script](../reference/script.md).
+        """
+        if not isinstance(source, bytes):
+            raise TypeError("model snapshot requires bytes")
+        target = Path(path).absolute()
+        if not source or b"\0" in source or not target.name or target.is_dir():
+            raise ValueError("model snapshot requires a filename and nonempty source without NUL")
+        model = cls._from_source_bytes(source, target.name,
+                                       working_directory=target.parent, **kw)
+        for line in model.load_log.splitlines():
+            if "Cant open include file <" in line:
+                model.close()
+                raise E.EngineError(line.strip(), log=model.load_log)
+        return model
 
     @classmethod
     def _from_source_bytes(cls, source: bytes, name: str, **kw) -> "Model":
@@ -346,8 +420,10 @@ class Model(AnalysisMixin):
         These are the options that [`get`][xpplab.Model.get] reads: the
         integration (``TOTAL``, ``DT``, ``METH``, ``TOL``, ...), the
         Poincaré map (``POIMAP``, ...) and Newton's method for equilibria
-        (``NEWT_TOL``, ...). The dictionary is a copy: change an option
-        with [`set`][xpplab.Model.set].
+        (``NEWT_TOL``, ...). The dictionary is a copy. Change a solver
+        setting with [`set_options`][xpplab.Model.set_options]. API 36
+        distinguishes options from states and parameters with the same
+        name. Older engines omit options hidden by a model name.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -362,10 +438,104 @@ class Model(AnalysisMixin):
         out: dict[str, float | str] = {}
         for o in OPTIONS:
             try:
-                out[o] = self.get(o)
+                out[o] = self.get_option(o)
             except E.EngineError:
                 pass
         return out
+
+    def get_option(self, name: str) -> float | str:
+        r"""Read the solver or plot setting even if the model uses its name.
+
+        Args:
+            name: case-insensitive option name, for example ``DT``.
+
+        Returns:
+            The setting as a float, or the method name for ``METH``.
+
+        Raises:
+            EngineError: unknown option, or an ambiguous name before API 36.
+
+        Examples:
+            >>> m = xs.Model.from_text("par dt=2\nx'=dt\n@ dt=.125\ndone\n")
+            >>> m.get("dt"), m.get_option("dt")
+            (2.0, 0.125)
+            >>> m.close()
+
+        See also:
+            [get](../reference/get.md) and [`set_options`][xpplab.Model.set_options].
+        """
+        key = _option_key(name)
+        if self._engine.api_version < 36:
+            if key in self._model_names:
+                raise E.EngineError(f"Reading the hidden option {name} requires engine API 36")
+            return self.get(key)
+        v = ctypes.c_double()
+        self._engine.call("xppe_get_option", _b(key), ctypes.byref(v))
+        if key == "METH":
+            i = int(v.value)
+            return _METHOD_BY_INDEX[i] if 0 <= i < len(_METHOD_BY_INDEX) else i
+        return v.value
+
+    def set_options(self, **values) -> "Model":
+        r"""Set numerical controls without editing a model parameter or state.
+
+        Args:
+            **values: options from [`options`][xpplab.Model.options]. Use
+                a method name for ``meth``, a section kind for ``poimap``
+                and a variable name for ``poivar``. If a method and a step
+                or stride are given together, the method is applied first.
+                Aliases ``method``, ``njmp``, ``toler`` and ``atoler`` refer
+                to ``meth``, ``nout``, ``tol`` and ``atol`` respectively.
+
+        Returns:
+            The same model.
+
+        Raises:
+            ValueError: unrecognized solver option or method.
+            EngineError: invalid value or an ambiguous name before API 36.
+                Changes preceding a rejected value remain in force.
+
+        Examples:
+            >>> m = xs.Model.from_text("par dt=2\nx'=dt\n@ dt=.5,total=1\ndone\n")
+            >>> m.set_options(dt=.125) is m
+            True
+            >>> m.parameters["dt"], m.options["DT"], len(m.run())
+            (2.0, 0.125, 9)
+            >>> m.close()
+
+        See also:
+            [set](../reference/set.md), [`get_option`][xpplab.Model.get_option]
+            and [`set`][xpplab.Model.set].
+        """
+        # XPPAUT can reset DT or NOUT on a method change. Explicit controls
+        # in the same call take precedence regardless of dictionary order.
+        if len({_option_key(k) for k in values}) != len(values):
+            raise ValueError("repeated numerical option")
+        for name, value in sorted(values.items(), key=lambda pair: _option_key(pair[0]) != "METH"):
+            key = _option_key(name)
+            if key not in OPTIONS:
+                raise ValueError(f"unknown numerical option {name!r}")
+            if value is None or isinstance(value, (bool, np.bool_)):
+                raise ValueError(f"{key} needs a number or a supported name")
+            if key in ("POIVAR", "POIMAP") and not isinstance(value, str):
+                # Translate a snapshot back into XPPAUT's named inputs.
+                choices = (self.columns if key == "POIVAR"
+                           else ["off", "section", "max", "period"])
+                if not 0 <= value < len(choices) or value != int(value):
+                    raise ValueError(f"{key} needs a supported name or index")
+                value = choices[int(value)]
+            if self._engine.api_version < 36:
+                if key in self._model_names:
+                    raise E.EngineError(f"Setting the hidden option {name} requires engine API 36")
+                self.set(**{key: value})
+                continue
+            if key == "METH":
+                if not isinstance(value, str) or value.lower() not in METHODS:
+                    raise ValueError(f"unknown method {value!r}")
+                value = METHODS[value.lower()]
+            text = value if isinstance(value, str) else format(float(value), ".17g")
+            self._engine.call("xppe_set_option", _b(key), _b(text))
+        return self
 
     def get(self, name: str) -> float | str:
         """The value of a parameter, an initial condition or a numerical
@@ -392,7 +562,7 @@ class Model(AnalysisMixin):
         """
         v = ctypes.c_double()
         self._engine.call("xppe_get", _b(name), ctypes.byref(v))
-        if _key(name) == "METH":
+        if _key(name) == "METH" and "METH" not in self._model_names:
             i = int(v.value)
             return _METHOD_BY_INDEX[i] if 0 <= i < len(_METHOD_BY_INDEX) else i
         return v.value
@@ -432,7 +602,7 @@ class Model(AnalysisMixin):
             [`apply_set`][xpplab.Model.apply_set].
         """
         for name, value in values.items():
-            if _key(name) == "METH" and isinstance(value, str):
+            if _key(name) == "METH" and "METH" not in self._model_names and isinstance(value, str):
                 key = METHODS.get(value.lower())
                 if key is None:
                     raise ValueError(f"unknown method {value!r}; choose from "
@@ -721,13 +891,13 @@ class Model(AnalysisMixin):
         if trajectory is None or not len(trajectory):
             return self.run()
         prior = trajectory.segment_diagnostics[-1] if trajectory.segment_diagnostics else {}
-        mode = int(self.get("POIMAP"))
+        mode = int(self.get_option("POIMAP"))
         if (mode == 3 or prior.get("output_coordinate") == "return_interval"
                 or prior.get("poincare_mode") == 3):
             raise ValueError("A return interval cannot restart the physical clock. Use one longer period-map run.")
         if prior.get("poincare_mode", mode) != mode:
             raise ValueError("The continuation must use the same Poincaré output mode as the stored trajectory.")
-        method = self.get("METH")
+        method = self.get_option("METH")
         if ("method" in prior and (prior["method"] == "discrete") != (method == "discrete")):
             raise ValueError("Time and map iteration are different coordinates. Start a fresh run.")
         if mode:
@@ -735,16 +905,16 @@ class Model(AnalysisMixin):
             if mode == 1:
                 section.append(("poincare_plane", "POIPLN"))
             for field, option in section:
-                if field in prior and prior[field] != self.get(option):
+                if field in prior and prior[field] != self.get_option(option):
                     raise ValueError("The stored trajectory has a different Poincaré section. Start a fresh run.")
         missing = [v for v in self.variables if v not in trajectory]
         if missing:
             raise ValueError(f"Continuation requires all state columns; missing {', '.join(missing)}")
         if method == "volterra" or prior.get("method") == "volterra":
             raise ValueError("Volterra continuation needs the complete history interval. Use one longer run.")
-        if prior.get("history_required") or self.get("DELAY") > 0:
+        if prior.get("history_required") or self.get_option("DELAY") > 0:
             try:
-                self.get("DDEHIST")
+                self.get_option("DDEHIST")
             except E.EngineError as error:
                 if error.code != E.ERR_NAME:
                     raise
@@ -753,15 +923,16 @@ class Model(AnalysisMixin):
             else:
                 raise ValueError("Continuation of this model needs the complete history interval. "
                                  "Use one run with the full requested duration.")
-        t0, total = float(self.get("T0")), float(self.get("TOTAL"))
+        t0, total = float(self.get_option("T0")), float(self.get_option("TOTAL"))
         ics = {v: float(self.get(v)) for v in self.variables}
         more = float(time) if time is not None and time > 0 else total
         try:
-            self.set(T0=float(trajectory.t[-1]), TOTAL=more)
+            self.set_options(T0=float(trajectory.t[-1]), TOTAL=more)
             self.set(**{v: float(trajectory[v][-1]) for v in self.variables})
             new = self.run()
         finally:
-            self.set(T0=t0, TOTAL=total, **ics)
+            self.set_options(T0=t0, TOTAL=total)
+            self.set(**ics)
         skip = int(bool(len(new)) and new.t[0] == trajectory.t[-1])
         data = {k: np.concatenate([trajectory[k], new[k][skip:]])
                 for k in trajectory.columns if k in new}
@@ -828,7 +999,11 @@ class Model(AnalysisMixin):
         numbers (``wiener`` and ``ran()``) go on, so the runs differ. XPPAUT
         computes the mean and the variance of every column at each output
         time, as its batch mode does with ``@ stoch=1``, in single
-        precision. The last run stays as the engine's run
+        precision. The result retains the raw moments and warns about
+        invalid values or potential cancellation. For fixed-horizon
+        sample variances and standard errors use
+        [estimate_ensemble][xpplab.Model.estimate_ensemble].
+        The last run stays as the engine's run
         ([`last_run`][xpplab.Model.last_run]).
 
         Args:
@@ -861,9 +1036,11 @@ class Model(AnalysisMixin):
             [ensemble](../reference/ensemble.md) in the command window;
             [`run`][xpplab.Model.run].
         """
+        from .stochastic import _integer, legacy_diagnostics
+        trials = _integer(trials, "trials", -2147483648, 2147483647)
         if values:
             self.set(**values)
-        n = self._engine.call("xppe_ensemble", int(trials))
+        n = self._engine.call("xppe_ensemble", trials)
         parts = []
         for which in (0, 1):
             data = {}
@@ -875,7 +1052,49 @@ class Model(AnalysisMixin):
                 k = self._engine.call("xppe_ensemble_column", -1, which, buf, n)
                 data = {"T": np.frombuffer(buf, dtype=float, count=k).copy(), **data}
             parts.append(Trajectory(data, log=self._engine.log))
-        return Ensemble(parts[0], parts[1], int(trials))
+        notes = legacy_diagnostics(*parts, trials, self._engine.log)
+        if notes:
+            warnings.warn(" ".join(notes) + " Raw XPPAUT moments retained. "
+                          "For fixed-horizon trials, use estimate_ensemble().", RuntimeWarning, stacklevel=2)
+        return Ensemble(parts[0], parts[1], trials, notes)
+
+    def estimate_ensemble(self, trials: int, *, seed: int, **values) -> "EnsembleEstimate":
+        r"""Estimate a mean, sample variance and standard error at each output time.
+
+        Each trial integrates the original XPPAUT model. The generator is
+        seeded once and continues across trials. Event-modified parameters
+        and initial conditions are reset after every trial. This requires
+        engine API 32. Statistics use binary64 updates on stored binary32
+        samples. The standard error assumes independent trials and excludes
+        integration and sampling-grid error.
+
+        Args:
+            trials: number of complete runs, at least two.
+            seed: XPPAUT random seed from 0 through 2147483646. The generator
+                treats zero and one as the same seed.
+            **values: starting settings, applied and kept as by [set][xpplab.Model.set].
+
+        Returns:
+            An [EnsembleEstimate][xpplab.EnsembleEstimate] with the starting settings.
+
+        Raises:
+            ValueError: invalid trial count, seed or conflicting model name.
+            EnsembleError: a failed, stopped, nonfinite or incompatible trial.
+                Its samples are kept separately from earlier complete trials.
+
+        Examples:
+            >>> with xs.Model.from_text("x'=ran(1)\n@ meth=discrete,total=5\ndone") as model:
+            ...     e = model.estimate_ensemble(12, seed=17)
+            ...     bool(e.standard_error["X"][-1] > 0)
+            True
+
+        See also:
+            [ensemble](../reference/ensemble.md),
+            [EnsembleError][xpplab.EnsembleError] and
+            [XPPAUT batch ensembles][xpplab.Model.ensemble].
+        """
+        from .stochastic import estimate
+        return estimate(self, trials, seed, values)
 
     def last_run(self) -> "Trajectory":
         """The engine's most recent run, wherever it came from.
@@ -931,7 +1150,9 @@ class Model(AnalysisMixin):
 
         Returns:
             An [`Equilibrium`][xpplab.Equilibrium]: its ``values``,
-            ``eigenvalues``, ``kind`` and ``stable``.
+            ``eigenvalues``, ``kind``, ``stable`` and, with API 33 or later,
+            [numerical evidence][xpplab.EquilibriumEvidence]. Unresolved
+            stability is None. The original eigenvalues are always kept.
 
         Raises:
             EngineError: Newton's method did not converge.
@@ -964,11 +1185,12 @@ class Model(AnalysisMixin):
         im = (ctypes.c_double * n)()
         self._engine.call("xppe_equilibrium", x, re, im)
         values = {v: x[i] for i, v in enumerate(self.variables)}
+        evidence = _equilibrium_evidence(self._engine, x, re, im)
         if set_initial:
             self.set(**values)
         eig = np.array(re[:]) + 1j * np.array(im[:])
-        discrete = self.get("METH") == "discrete"
-        return Equilibrium(values, eig, discrete)
+        discrete = self.get_option("METH") == "discrete"
+        return Equilibrium(values, eig, discrete, evidence)
 
     def linearize(self, at: dict | None = None, inputs=(), *,
                   step: float | None = None, tol: float | None = None):
@@ -1024,6 +1246,13 @@ class Model(AnalysisMixin):
         unstable direction, each branch is integrated from just off the
         equilibrium along its eigenvector: forward in time for the unstable
         branches, backward for the stable ones. Each runs for ``TOTAL``.
+        A map provides forward iterates only. A negative step does not
+        supply an inverse, so stable map branches are omitted with a warning.
+        From engine API 37 each run records its direction, termination and
+        how well the two starts can be distinguished at output precision
+        in ``diagnostics["pair_visible"]``. API 38 checks the displacement
+        errors and rejects starts dominated by the root correction. A failed direction check can omit
+        both branches without discarding the equilibrium.
 
         Args:
             guess: where Newton's method starts, as for
@@ -1051,11 +1280,32 @@ class Model(AnalysisMixin):
             [`phase_plane`][xpplab.Model.phase_plane].
         """
         eq = self.equilibrium(guess)
+        counts = eq.evidence.unstable_count if eq.evidence is not None else eq.unstable_count
+        dimension = len(eq.values)
+        if eq.stable is None or counts in (0, dimension):
+            return eq, []
+        if self._engine.api_version < 37:
+            warnings.warn("This older engine can seed saddle branches with left eigenvectors. "
+                          "Treat these directions as unverified. Use engine API 37 or later.",
+                          RuntimeWarning, stacklevel=2)
+        elif self._engine.api_version < 38:
+            warnings.warn("This engine uses the original Newton point and one-sided Jacobian. "
+                          "Verify offsets and directions independently or use API 38.",
+                          RuntimeWarning, stacklevel=2)
+        if eq.discrete and dimension - counts == 1:
+            warnings.warn("A stable map branch requires an inverse map. Returning only forward "
+                          "unstable branches.", RuntimeWarning, stacklevel=2)
         n = self._engine.call("xppe_manifold_count", check=False)
+        expected = 2 * (int(counts == 1) + int(not eq.discrete and dimension - counts == 1))
+        if n < expected:
+            warnings.warn("A saddle direction or its starting offset could not be verified. Some branches are missing.",
+                          RuntimeWarning, stacklevel=2)
         branches = []
         failures = []
         kind = ctypes.c_int()
         for k in range(n):
+            if eq.discrete and k >= 2 * int(counts == 1):
+                break  # older libraries may also offer a spurious backward branch
             try:
                 sol = self._integrate_trajectory("xppe_manifold", k, ctypes.byref(kind))
             except E.EngineError as exc:
@@ -1063,7 +1313,19 @@ class Model(AnalysisMixin):
                     raise
                 failures.append((k + 1, exc))
                 continue
-            branches.append(("unstable" if kind.value > 0 else "stable", sol))
+            direction = "unstable" if kind.value > 0 else "stable"
+            info = sol.diagnostics or {}
+            if info.get("status") == "completed":
+                if info.get("poincare_mode"):
+                    warnings.warn("The branch contains Poincare samples. Turn off POIMAP to trace "
+                                  "the path.", RuntimeWarning, stacklevel=2)
+                elif len(sol) < 2 or not np.all(kind.value * np.diff(sol.t) > 0):
+                    warnings.warn("The branch needs two or more samples with strictly advancing "
+                                  "times. Check T0, DT, NOUT and TOTAL.", RuntimeWarning, stacklevel=2)
+            branches.append((direction, sol))
+        if any((run.diagnostics or {}).get("pair_visible") is False for _, run in branches):
+            warnings.warn("Paired starts are inaccurate at binary32 output precision. Rescale the states "
+                          "or choose a larger offset with shoot().", RuntimeWarning, stacklevel=2)
         if failures and not branches:
             raise failures[0][1]
         for number, exc in failures:
@@ -1093,6 +1355,10 @@ class Model(AnalysisMixin):
             [`shoot`][xpplab.Model.shoot].
         """
         A = np.asarray(A, dtype=float)
+        if A.ndim != 2 or A.shape[0] != A.shape[1] or not A.size:
+            raise ValueError("the eigenvector requires a nonempty square matrix")
+        if not np.isfinite(A).all() or not math.isfinite(float(eigenvalue)):
+            raise ValueError("the eigenvector requires a finite matrix and real eigenvalue")
         n = A.shape[0]
         a = (ctypes.c_double * (n * n))(*A.ravel())
         v = (ctypes.c_double * n)()
@@ -1111,7 +1377,9 @@ class Model(AnalysisMixin):
         $x_e - \\varepsilon v$: forward in time for an unstable direction,
         backward for a stable one. A node's two unstable directions both
         count, unlike XPPAUT's invariant sets, which are drawn for saddles
-        only. The initial conditions, ``TOTAL`` and ``DT`` are restored
+        only. For a discrete map only the unstable directions are available.
+        Their real multipliers satisfy $|\\lambda|>1$, including multipliers
+        below −1. The initial conditions, ``TOTAL`` and ``DT`` are restored
         afterwards.
 
         Args:
@@ -1119,8 +1387,8 @@ class Model(AnalysisMixin):
                 method starts, as for [`equilibrium`][xpplab.Model.equilibrium].
             eps: how far from the equilibrium each run starts.
             total: how long each run is; by default ``TOTAL``.
-            directions: ``"unstable"`` (eigenvalues > 0), ``"stable"``
-                (eigenvalues < 0) or ``"all"``.
+            directions: ``"unstable"``, ``"stable"`` or ``"all"`` for flows.
+                Only ``"unstable"`` for a discrete map.
 
         Returns:
             A [`RunList`][xpplab.RunList], two runs per direction, with
@@ -1128,7 +1396,8 @@ class Model(AnalysisMixin):
             each run.
 
         Raises:
-            ValueError: ``directions`` is not one of the three.
+            ValueError: invalid arguments, an unresolved or repeated spectrum,
+                a stale equilibrium or a request for inverse iterates of a map.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -1144,34 +1413,86 @@ class Model(AnalysisMixin):
         """
         if directions not in ("unstable", "stable", "all"):
             raise ValueError('directions is "unstable", "stable" or "all"')
-        eq = at if isinstance(at, Equilibrium) else self.equilibrium(at)
-        lin = self.linearize(at=eq.values)
-        x0 = np.array([eq.values[v] for v in self.variables])
+        if not math.isfinite(eps) or eps <= 0 or (
+                total is not None and (not math.isfinite(total) or total <= 0)):
+            raise ValueError("give a finite positive step off the equilibrium and duration")
+        discrete = self.get_option("METH") == "discrete"
+        if discrete and directions != "unstable":
+            raise ValueError("stable shooting requires an inverse map. Choose unstable directions")
+        if isinstance(at, Equilibrium):
+            if set(at.values) != set(self.variables) or discrete != at.discrete:
+                raise ValueError("the supplied equilibrium does not match this model")
+            eq = self.equilibrium(at.values)
+            if any(abs(eq.values[v] - at.values[v]) >
+                   np.cbrt(np.finfo(float).eps) * max(1., abs(at.values[v])) for v in self.variables):
+                raise ValueError("the supplied equilibrium has moved. Recompute it before shooting")
+        else:
+            eq = self.equilibrium(at)
+        if eq.stable is None or (eq.evidence and eq.evidence.flags):
+            raise ValueError("shooting requires resolved stability and separated eigenvalues")
+        pairs = self._shoot_pairs(eq, eps, directions, discrete)
         ics = {v: float(self.get(v)) for v in self.variables}
-        old_total, old_dt = float(self.get("TOTAL")), float(self.get("DT"))
+        old_total, old_dt = float(self.get_option("TOTAL")), float(self.get_option("DT"))
         out = RunList()
         out.equilibrium = eq
         out.directions = []
         try:
             if total is not None:
-                self.set(TOTAL=float(total))
-            for lam in lin.eigenvalues:
-                if lam.imag != 0 or lam.real == 0:
-                    continue
-                forward = lam.real > 0
-                if (directions == "unstable" and not forward) or (
-                        directions == "stable" and forward):
-                    continue
-                v = self.eigenvector(lin.A, lam.real)
-                self.set(DT=abs(old_dt) if forward else -abs(old_dt))
-                for sign in (1, -1):
-                    self.set(**dict(zip(self.variables, x0 + sign * eps * v)))
+                self.set_options(TOTAL=float(total))
+            for rate, pair, error in pairs:
+                forward = discrete or rate > 0
+                self.set_options(DT=abs(old_dt) if forward else -abs(old_dt))
+                if error > .1:
+                    warnings.warn("Paired starts are inaccurate at binary32 output precision. "
+                                  "Rescale the states or choose a larger offset.",
+                                  RuntimeWarning, stacklevel=2)
+                for sign, start in zip((1, -1), pair):
+                    self.set(**dict(zip(self.variables, start)))
                     out.append(self.run())
-                    out.directions.append((float(lam.real), sign))
+                    out.directions.append((rate, sign))
         finally:
-            self.set(TOTAL=old_total, DT=old_dt)
+            self.set_options(TOTAL=old_total, DT=old_dt)
             self.set(**ics)
         return out
+
+    def _shoot_pairs(self, eq, eps, directions, discrete):
+        if self._engine.api_version >= 38:
+            n = len(self.variables)
+            width = 3 + 2*n
+            buf = (ctypes.c_double * (n * width))()
+            choice = ("unstable", "stable", "all").index(directions)
+            try:
+                count = self._engine.call("xppe_shoot_starts", eps, choice, buf, len(buf))
+            except E.EngineError as exc:
+                if exc.code in (E.ERR_RANGE, E.ERR_NUMERIC):
+                    raise ValueError(exc.args[0]) from exc
+                raise
+            return [(row[0], np.array(row[3:]).reshape(2, n), row[2])
+                    for row in (buf[i*width:(i+1)*width] for i in range(count))]
+        # Legacy engines do not offer the independent direction checks.
+        pairs = []
+        point = eq.values if eq.evidence is None else dict(zip(self.variables, eq.evidence.point))
+        lin = self.linearize(at=point)
+        x0 = np.array([point[v] for v in self.variables])
+        for lam in lin.eigenvalues:
+            if lam.imag != 0 or (abs(lam.real) == 1 if discrete else lam.real == 0):
+                continue
+            forward = abs(lam.real) > 1 if discrete else lam.real > 0
+            if (directions == "unstable" and not forward) or (
+                    directions == "stable" and forward):
+                continue
+            v = self.eigenvector(lin.A, lam.real)
+            pair = (x0 + eps * v, x0 - eps * v)
+            if any(not np.isfinite(start).all() or np.max(np.abs(start)) > np.finfo(np.float32).max
+                   or np.array_equal(start, x0) for start in pair):
+                raise ValueError("the requested step does not give a distinct finite starting point "
+                                 "within the output range")
+            if np.array_equal(pair[0].astype(np.float32), pair[1].astype(np.float32)):
+                warnings.warn("Paired starts are inaccurate at binary32 output precision. "
+                              "Rescale the states or choose a larger offset.",
+                              RuntimeWarning, stacklevel=2)
+            pairs.append((float(lam.real), pair, 0.))
+        return pairs
 
     def root_locus(self, parameter: str, values, steps: int = 101, *,
                    guess: dict | None = None):
@@ -1219,7 +1540,7 @@ class Model(AnalysisMixin):
         return root_locus(self, parameter, values, steps, guess)
 
     def equilibrium_sweep(self, parameter: str, values, *,
-                          guess: dict | None = None):
+                          guess: dict | None = None, checked: bool = False):
         """Follow an equilibrium as a parameter changes, as XPPAUT's
         *Sing pts > Range* does: a quick diagram of steady states without
         AUTO.
@@ -1234,13 +1555,18 @@ class Model(AnalysisMixin):
             values: its values, in order.
             guess: where Newton's method starts at the first value, as for
                 [`equilibrium`][xpplab.Model.equilibrium].
+            checked: with C API 34 or later, preserve separate numerical
+                checks at every value and report unresolved stability.
+                The next guess still comes from the original XPPAUT row.
 
         Returns:
             A [`Table`][xpplab.Table]: the parameter, each variable, then
             ``unstable`` and ``stable``, the numbers of eigenvalues with
             positive and negative real parts (for maps, outside and inside
             the unit circle). Where Newton's method failed, the row holds
-            NaN.
+            NaN after the parameter. With ``checked=True`` the result is
+            an [`EquilibriumSweep`][xpplab.EquilibriumSweep]. Use its
+            ``status`` for stability and ``raw`` for the traditional table.
 
         Examples:
             The saddle of ``lecar.ode`` meets a fold between 0.05 and 0.1,
@@ -1260,14 +1586,20 @@ class Model(AnalysisMixin):
             [`equilibrium`][xpplab.Model.equilibrium],
             [`root_locus`][xpplab.Model.root_locus];
             [`auto.equilibria`][xpplab.auto.Auto.equilibria], which follows
-            the branch round its folds.
+            the branch round its folds. See [Range](../reference/range.md).
         """
+        from ._equilibrium_sweep import EquilibriumSweep
+        if not isinstance(checked, bool):
+            raise TypeError("checked must be a boolean")
+        if checked and self._engine.api_version < 34:
+            raise RuntimeError("checked equilibrium sweeps require C engine API 34 or later")
         name = self.parameters._lookup(parameter)
         vals = [float(v) for v in values]
         buf = (ctypes.c_double * max(len(vals), 1))(*vals)
-        self._engine.call("xppe_equilibrium_sweep", _b(name), buf, len(vals),
-                          self._state(guess))
-        return self._result(f"Equilibria as {name} changes")
+        method = "xppe_checked_equilibrium_sweep" if checked else "xppe_equilibrium_sweep"
+        self._engine.call(method, _b(name), buf, len(vals), self._state(guess))
+        table = self._result(f"Equilibria as {name} changes")
+        return EquilibriumSweep(table, self.variables) if checked else table
 
     def find_equilibria(self, guesses: int = 100, box: dict | None = None,
                         tol: float = 0.001) -> "EquilibriumList":
@@ -1313,13 +1645,13 @@ class Model(AnalysisMixin):
         x = (ctypes.c_double * n)()
         re = (ctypes.c_double * n)()
         im = (ctypes.c_double * n)()
-        discrete = self.get("METH") == "discrete"
+        discrete = self.get_option("METH") == "discrete"
         found = EquilibriumList(self.variables)
         for i in range(count):
             self._engine.call("xppe_found_equilibrium", i, x, re, im)
             found.append(Equilibrium({v: x[j] for j, v in enumerate(self.variables)},
                                      np.array(re[:]) + 1j * np.array(im[:]),
-                                     discrete))
+                                     discrete, _equilibrium_evidence(self._engine, x, re, im)))
         return found
 
     # -- phase plane --------------------------------------------------------
@@ -1419,8 +1751,12 @@ class Model(AnalysisMixin):
 
         The ``x`` nullcline is where $\\dot x = 0$, the ``y`` nullcline where
         $\\dot y = 0$. XPPAUT finds them on a grid of ``grid`` by ``grid``
-        cells, as line segments. The other variables keep their initial
-        values.
+        cells, as line segments. For a discrete map (API 38 and later)
+        these are the zeros of the respective displacements, so a fixed
+        point lies on both contours. Other coordinates keep their initial
+        values. The binary32 grid is approximate. Refine the mesh and
+        check the residual before interpreting an intersection. Invalid
+        sampled values and contours over 10,000 segments raise an error.
 
         Args:
             x: the variable along the horizontal axis.
@@ -1445,6 +1781,10 @@ class Model(AnalysisMixin):
             [`phase_plane`][xpplab.Model.phase_plane].
         """
         ix, iy = self._var_index(x), self._var_index(y)
+        if not isinstance(grid, (int, np.integer)) or not 2 <= grid < 2**31 - 1:
+            raise ValueError("nullcline grid must be an integer from 2 to 2147483646")
+        if self._engine.api_version < 38 and self.get_option("METH") == "discrete":
+            raise ValueError("map displacement contours require engine API 38 or later")
         maxseg = 40000
         out = []
         for which in (0, 1):
@@ -1532,7 +1872,7 @@ class Model(AnalysisMixin):
         X, Y = np.meshgrid(xs, ys)
         U, V = np.zeros_like(X), np.zeros_like(Y)
         base = np.array(self._state()[:])
-        discrete = self.get("METH") == "discrete"
+        discrete = self.get_option("METH") == "discrete"
         for i in range(n):
             for j in range(n):
                 s = base.copy()
@@ -2565,8 +2905,9 @@ class Ensemble:
 
     Attributes:
         mean (Trajectory): the mean of every column.
-        variance (Trajectory): the variance of every column.
-        trials (int): the number of runs.
+        variance (Trajectory): the raw population variance of every column.
+        trials (int): the number of completed runs.
+        diagnostics (tuple): warnings about affected columns and parameter changes.
 
     Examples:
         >>> m = xs.load(xs.example("classics/ornstein_uhlenbeck"))
@@ -2581,22 +2922,25 @@ class Ensemble:
     mean: Trajectory
     variance: Trajectory
     trials: int
+    diagnostics: tuple[str, ...] = ()
 
     @property
     def std(self) -> Trajectory:
-        """The standard deviation of every column; the time column as it
-        is.
+        """Standard deviations on the output grid.
+
+        Negative or nonfinite estimates yield NaN. Inspect the raw
+        variance and diagnostics before interpreting small values.
 
         Examples:
             >>> m = xs.load(xs.example("classics/ornstein_uhlenbeck"))
             >>> e = m.ensemble(100)
-            >>> bool(np.allclose(e.std["X"] ** 2, e.variance["X"].clip(0)))
+            >>> bool(np.allclose(e.std["X"] ** 2, e.variance["X"]))
             True
 
         See also:
             [`plot`][xpplab.Ensemble.plot], which draws a band of it.
         """
-        data = {k: (v if k == "T" else np.sqrt(np.clip(v, 0, None)))
+        data = {k: (v if k == "T" else np.sqrt(np.where(np.isfinite(v) & (v >= 0), v, np.nan)))
                 for k, v in self.variance._data.items()}
         return Trajectory(data)
 
@@ -2720,6 +3064,9 @@ class Equilibrium:
         eigenvalues (numpy.ndarray): the eigenvalues, complex.
         discrete (bool): the model is a map, so stability is about the unit
             circle.
+        evidence (EquilibriumEvidence | None): residual, root conditioning,
+            repeated spectra and uncertainty checks from engine API 33.
+            Older engines provide only the original spectrum.
 
     Examples:
         >>> m = xs.load(xs.example("lecar.ode"))
@@ -2736,11 +3083,15 @@ class Equilibrium:
     values: dict[str, float]
     eigenvalues: np.ndarray
     discrete: bool = False
+    evidence: EquilibriumEvidence | None = None
 
     @property
     def unstable_count(self) -> int:
-        """The number of unstable eigenvalues: with a positive real part,
-        or for a map outside the unit circle.
+        """Count positive real parts or map eigenvalues outside the unit circle.
+
+        This counts the original XPPAUT spectrum for compatibility with
+        Sing pts and CSV exports. A zero count can also occur at a center.
+        Check ``stable`` for a decision that allows unresolved results.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -2756,8 +3107,14 @@ class Equilibrium:
         return int(np.sum(self.eigenvalues.real > 0))
 
     @property
-    def stable(self) -> bool:
-        """Whether no eigenvalue is unstable.
+    def stable(self) -> bool | None:
+        """Return True for stable, False for unstable and None if unresolved.
+
+        With engine API 33 the check requires a small residual and correction,
+        a well-conditioned root and a spectrum separated from the stability
+        boundary. Repeated eigenvalues may leave the type unresolved even
+        when the stability counts agree. Earlier engines use the strict signs
+        of the original spectrum.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -2767,13 +3124,21 @@ class Equilibrium:
         See also:
             [`unstable_count`][xpplab.Equilibrium.unstable_count].
         """
-        return self.unstable_count == 0
+        if self.evidence is not None:
+            count = self.evidence.unstable_count
+            return None if count is None else count == 0
+        if not len(self.eigenvalues) or not np.isfinite(self.eigenvalues).all():
+            return None
+        edge = np.abs(self.eigenvalues) - 1 if self.discrete else self.eigenvalues.real
+        return None if np.any(edge == 0) else self.unstable_count == 0
 
     @property
     def kind(self) -> str:
         """The kind of equilibrium, in words: ``"stable node"``,
         ``"unstable focus"``, ``"saddle"``, ``"saddle-focus"``, ...; for a
-        map ``"stable"`` or ``"unstable"``.
+        map ``"stable"`` or ``"unstable"``. A map saddle has both growing
+        and decaying directions and reports the aggregate ``"unstable"``.
+        Check ``evidence.unstable_count`` for this distinction.
 
         Examples:
             >>> m = xs.load(xs.example("lecar.ode"))
@@ -2783,11 +3148,19 @@ class Equilibrium:
         See also:
             [`stable`][xpplab.Equilibrium.stable].
         """
-        ev = self.eigenvalues
+        if self.stable is None:
+            return "unresolved"
         if self.discrete:
             return "stable" if self.stable else "unstable"
-        complex_pair = np.any(np.abs(ev.imag) > 1e-10)
         n_unstable = self.unstable_count
+        ev = self.eigenvalues
+        if self.evidence is not None:
+            if "clustered_spectrum" in self.evidence.issues:
+                if 0 < n_unstable < len(ev):
+                    return "saddle (type unresolved)"
+                return ("unstable" if n_unstable else "stable") + " (type unresolved)"
+            ev = np.asarray(self.evidence.eigenvalues)
+        complex_pair = np.any(np.abs(ev.imag) > 1e-10)
         if 0 < n_unstable < len(ev):
             return "saddle-focus" if complex_pair else "saddle"
         base = "focus" if complex_pair else "node"
@@ -2919,7 +3292,7 @@ class EquilibriumList(list):
         if not len(self):
             return H.block("0 equilibria")
         rows = [[i + 1] + [H.fmt(e.values[v]) for v in self.variables]
-                + ["stable" if e.stable else "unstable", e.kind]
+                + ["unresolved" if e.stable is None else "stable" if e.stable else "unstable", e.kind]
                 for i, e in enumerate(self)]
         return H.block(f"{len(self)} equilibria",
                        H.table(["#"] + self.variables + ["stability", "kind"],

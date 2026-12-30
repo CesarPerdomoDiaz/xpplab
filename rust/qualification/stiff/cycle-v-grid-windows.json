@@ -1,0 +1,59 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source_sha256": "605c9baa83b3397ac121b55dbfddc3dfca6466855b1043be277644dd39d77933",
+  "cli_sha256": "e213757a962db3a44a4dabee8e501f086bf45fa9ecc60fdf9ad5ab5f4f3d9591",
+  "bdf_sha256": "f23f536827b0c40ce6b56c59d9bfbed3373e1017bf3c6b6205174ae2def89895",
+  "c_library_sha256": "31bbf1755a8a2105aa7827e258a70dd6f66fad90dc71f3ab251fa7c19fd93609",
+  "observations": 8193,
+  "physical_interval": [
+    3.0,
+    11.0
+  ],
+  "rtol": 1e-09,
+  "atol": 1e-12,
+  "columns": [
+    "x",
+    "offset",
+    "slope"
+  ],
+  "solvers": {
+    "dense": {
+      "solver_time": 11.0,
+      "accepted_steps": 480,
+      "error_test_failures": 11,
+      "linear_setups": 58,
+      "nonlinear_failures": 0,
+      "nonlinear_iterations": 573,
+      "rhs_calls": 576,
+      "jacobian_products": 10,
+      "max_abs_error": [
+        2.3629452838846987e-09,
+        2.362945233577718e-09,
+        1.89035618713973e-07
+      ]
+    },
+    "sparse": {
+      "solver_time": 11.0,
+      "accepted_steps": 480,
+      "error_test_failures": 11,
+      "linear_setups": 58,
+      "nonlinear_failures": 0,
+      "nonlinear_iterations": 573,
+      "rhs_calls": 576,
+      "jacobian_products": 10,
+      "max_abs_error": [
+        2.3629452838846987e-09,
+        2.362945233577718e-09,
+        1.89035618713973e-07
+      ]
+    },
+    "corrected_cvode": {
+      "max_abs_error": [
+        3.177538543397418e-08,
+        1.2070445754019943e-08,
+        1.0428222374514462e-06
+      ],
+      "output_precision": "binary32"
+    }
+  }
+}

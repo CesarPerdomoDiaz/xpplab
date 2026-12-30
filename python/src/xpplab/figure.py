@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 import re
+from typing import Literal
 
 import numpy as np
 
@@ -535,7 +536,7 @@ class Panel(_Annotated):
         return self.line(np.concatenate(xs[:-1]), np.concatenate(ys[:-1]), **style)
 
     def diagram(self, d, y: str, *, x: str | None = None, which: str = "max",
-                stable: bool | None = None, periodic: bool | None = None,
+                stable: bool | Literal["unknown"] | None = None, periodic: bool | None = None,
                 branch: int | None = None, between=None, where=None,
                 model=None, along=None, **style) -> Series:
         """Add a quantity along an AUTO diagram as a curve, as the desktop
@@ -558,7 +559,9 @@ class Panel(_Annotated):
             x: what goes along the horizontal axis, any of the same; by
                 default each point's continuation parameter.
             which: a variable's ``"max"`` or ``"min"`` over an orbit.
-            stable: only the stable (``True``) or unstable points.
+            stable: only the stable (``True``) or unstable points with a
+                measured spectrum. Use ``"unknown"`` for unclassified rows,
+                or leave unset to include every status.
             periodic: only the orbits (``True``) or the steady states.
             branch: only this branch.
             between: two labels: only the points from one to the other, in
@@ -1089,7 +1092,7 @@ def _along(model, column, pts):
 
 
 def diagram_xy(d, y: str, *, x: str | None = None, which: str = "max",
-               stable: bool | None = None, periodic: bool | None = None,
+               stable: bool | Literal["unknown"] | None = None, periodic: bool | None = None,
                branch: int | None = None, between=None, where=None,
                model=None, along=None):
     """Two arrays, one value per point of a diagram, with NaN between the
@@ -1111,6 +1114,8 @@ def diagram_xy(d, y: str, *, x: str | None = None, which: str = "max",
     table of ``model.auto.along(y, d)``).
     """
     pts = list(d)
+    if stable is not None and not isinstance(stable, (bool, np.bool_)) and stable != "unknown":
+        raise ValueError('stable must be True, False, "unknown" or None')
     tables = {}
 
     def table(column):
@@ -1153,14 +1158,13 @@ def diagram_xy(d, y: str, *, x: str | None = None, which: str = "max",
         p = pts[i]
         return (lo <= i <= hi
                 and (cond is None or bool(cond[i]))
-                and (stable is None or p.stable == stable)
+                and (stable is None or (stable == "unknown" and p.stability_description == "unknown")
+                     or (p.stability_description != "unknown" and p.stable == stable))
                 and (periodic is None or p.periodic == periodic)
                 and (branch is None or p.branch == branch))
 
-    def follows(i):  # point i continues point i - 1 on the same branch
-        return (i > 0 and pts[i].branch == pts[i - 1].branch
-                and pts[i].periodic == pts[i - 1].periodic
-                and abs(pts[i].point) == abs(pts[i - 1].point) + 1)
+    def follows(i):
+        return i > 0 and pts[i]._follows(pts[i - 1])
 
     def value(i, name, along_table):
         p = pts[i]

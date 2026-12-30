@@ -26,6 +26,8 @@
 #include "userbut.h"
 #include "volterra2.h"
 #include "storage.h"
+#include <limits.h> /* XPP Lab fix: validate MAXSTOR before converting. */
+#include <math.h>
 #include "tabular.h"
 
 #include <stdlib.h> 
@@ -184,6 +186,8 @@ extern int (*solver)();
  double POIPLN;
 
  extern int RandSeed;
+ /* XPP Lab fix: return invalid SEED and MAXSTOR options to the embedding API. */
+ const char *xpplab_option_error;
  int MaxEulIter;
 double EulTol;
 extern int cv_bandflag,cv_bandupper,cv_bandlower;
@@ -407,7 +411,7 @@ void load_eqn()
     if(std==1)sprintf(this_file,"console");
    okay=get_eqn(fptr);
    if(std==0)
-     fclose(fptr);
+     xpps_fclose(fptr); /* XPP Lab fix: release guarded input */
   
    if(okay==1)no_eqn=0;
   }
@@ -1330,12 +1334,19 @@ if(msc("UMC",s1)){
   if(msc("SEED",s1)){ 
      if ((notAlreadySet.RandSeed||force) || ((mask!=NULL)&&(mask->RandSeed==1)))
      {
-	    i=atoi(s2);
-	    if(i>=0){
-	      RandSeed=i;
-	      nsrand48(RandSeed);  
-	      notAlreadySet.RandSeed=0;
-	    }
+       /* XPP Lab fix: the ran1 modulus gives a zero variate, then
+          restarts at seed one. Never silently truncate a malformed seed. */
+       char *end;
+       long seed = strtol(s2, &end, 10);
+       if(end == s2 || end[strspn(end, " \t\r\n")] || seed < 0 || seed >= 2147483647L){
+         xpplab_option_error = "SEED must be an integer from 0 through 2147483646";
+         plintf("Error: %s\n", xpplab_option_error);
+         if(!force || !xpps_embedded) exit(-1);
+         return;
+       }
+       RandSeed=(int)seed;
+       nsrand48(RandSeed);
+       notAlreadySet.RandSeed=0;
      }
     return;
   }
@@ -1535,8 +1546,22 @@ if(msc(yyl,s1)){
    if(msc("MAXSTOR",s1)){ 
      if ((notAlreadySet.MAXSTOR||force) || ((mask!=NULL)&&(mask->MAXSTOR==1)))
      {
-    	MAXSTOR=atoi(s2);
-        notAlreadySet.MAXSTOR=0;
+        /* XPP Lab fix: a model preset may change this after allocation.
+           Reserve the rows before making the new limit visible. */
+        char *end;
+        double rows=strtod(s2,&end);
+        if(end==s2 || end[strspn(end," \t\r\n")] || !isfinite(rows) ||
+           rows<1 || rows>INT_MAX || trunc(rows)!=rows)
+          xpplab_option_error="MAXSTOR must be a positive integer in the C int range";
+        else if(force && !reallocstor(NEQ+1,(int)rows))
+          xpplab_option_error="Could not allocate the requested MAXSTOR rows";
+        else {
+          MAXSTOR=(int)rows;
+          notAlreadySet.MAXSTOR=0;
+          return;
+        }
+        plintf("Error: %s\n",xpplab_option_error);
+        if(!force || !xpps_embedded)exit(-1);
      } 
     return;
   }

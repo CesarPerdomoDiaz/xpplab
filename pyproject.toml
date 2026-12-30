@@ -75,3 +75,4 @@ XPPS_BUILD_CLI = "OFF"
 
 [tool.pytest.ini_options]
 testpaths = ["python/tests"]
+addopts = "-rs"

@@ -20,14 +20,37 @@ with. The labels of the loaded diagram work as if it had just been
 computed: [auto from](auto-from.md) continues from them, and
 [auto orbit](auto-orbit.md) shows their orbits.
 
-Open the model the diagram was computed from first, with the same
-parameter set. The file holds the diagram, not the model, but it names the
-model's variables and AUTO's parameters, and a file whose names do not
-match the open model is refused: the diagram shown stays.
+Open the original model and apply the same parameter set first. Keep
+the source, included files and external tables with the diagram. A file
+that names different variables or AUTO parameters is refused. API 35
+also checks the parsed model lines, including included equations, the
+map or flow type and the saved restart data for new diagrams. Line endings
+and trailing spaces may change. Even an edited comment can require the
+original model. A failed check leaves the current diagram and settings
+in place.
 
-Files saved by XPPAUT's *AUTO > File > Save diagram*, and by XPP Lab
-before 0.1.4, load too. They do not name the model, so they are not
-checked.
+The loader matches each restart record to its branch, point, type
+and label. It checks the mesh, tangent and parameter blocks before
+installing any of them. A partial set of records is an error even
+if the file ends exactly between two complete records. Older writers
+sometimes repeated the last line at the end of the file. The loader
+recognizes these exact copies and omits them from the new restart data.
+
+AUTO stores up to eight parameters at each point. For a new diagram
+with more parameters, API 35 records the other names and values for
+**each run**. You can reopen the whole diagram for inspection even
+when these differ between branches. [Select the row](auto-view.md)
+and match the extra parameters before continuing. In Python,
+`m.set(**p.fixed_parameters)` restores the known values for point
+`p`. A mismatch identifies the parameter to restore. Legacy files
+may lack this information.
+
+These fingerprints detect accidental changes. They cannot authenticate
+a file or check an external table. Open files from a trusted source.
+Check the model and settings yourself for legacy files. XPPAUT files
+and XPP Lab files before 0.1.4 lack even the model names. A legacy file
+with no restart vectors or missing parameter slots opens for inspection only.
+Use [auto reset](auto-reset.md) to start a new diagram.
 
 ## Examples
 

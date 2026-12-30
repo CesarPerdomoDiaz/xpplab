@@ -90,6 +90,9 @@ bool pyfetch_pip(App *a, const char *python, const char *packages) {
   return pyconsole_send(a, "");
 }
 void pyfetch_cancel(App *a) { (void)a; }
+void pyfetch_folder(char *out, size_t len) {
+  if (len) out[0] = 0;
+}
 bool pyfetch_python(char *out, size_t len) {
   (void)out, (void)len;
   return false;

@@ -1,4 +1,5 @@
 /* The main window: dock layout, keyboard shortcuts, theme, file dialogs. */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -6,6 +7,7 @@
 
 #include "export.h"
 #include "ui.h"
+#include "study.h"
 #include "sbml_import.h"
 
 UiFonts g_fonts;
@@ -167,7 +169,8 @@ void ui_apply_theme(App *a) {
 enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
-       DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE };
+       DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE,
+       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT, DLG_AUTO_EVIDENCE, DLG_RANGE_EVIDENCE, DLG_RANGE };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
@@ -252,6 +255,23 @@ void ui_dialog_save_as(App *a) {
 void ui_dialog_export_csv(App *a) {
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_EXPORT,
+                         (SDL_Window *)a->window, csv_filters, 3, NULL);
+}
+
+void ui_dialog_study(App *a, bool save, bool compare) {
+  static const SDL_DialogFileFilter grids[] = {{"Grid or basin study", "json"}, {"All files", "*"}};
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  if (save)
+    SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_STUDY_EXPORT,
+                           (SDL_Window *)a->window, csv_filters, 3, NULL);
+  else
+    SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)(compare ? DLG_STUDY_COMPARE : DLG_STUDY),
+                           (SDL_Window *)a->window, grids, 2, NULL, false);
+}
+
+void ui_dialog_range(App *a, bool checks) {
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)(checks ? DLG_RANGE_EVIDENCE : DLG_RANGE),
                          (SDL_Window *)a->window, csv_filters, 3, NULL);
 }
 
@@ -346,6 +366,9 @@ void ui_dialog_poll(App *a) {
   dlg_ready = false;
   SDL_UnlockMutex(dlg_lock);
   if (kind == DLG_OPEN) app_open(a, path);
+  if (kind == DLG_STUDY) study_open(a, path, false);
+  if (kind == DLG_STUDY_COMPARE) study_compare(a, path, false);
+  if (kind == DLG_STUDY_EXPORT) study_export(a, path);
   if (kind == DLG_SBML || kind == DLG_POINT_CELL) {
     snprintf(dlg_import_source, sizeof dlg_import_source, "%s", path);
     int save_kind = kind == DLG_POINT_CELL ? DLG_POINT_CELL_SAVE : DLG_SBML_SAVE;
@@ -365,7 +388,7 @@ void ui_dialog_poll(App *a) {
     size_t n = strlen(path);
     snprintf(p, sizeof p, "%s%s", path,
              (n < 4 || SDL_strcasecmp(path + n - 4, ".ode") != 0) ? ".ode" : "");
-    if (app_save_editor(a, p)) app_apply_editor(a);
+    app_save_editor(a, p);
   }
   if (kind == DLG_EXPORT) app_export_csv(a, path);
   if (kind == DLG_SCRIPT) {
@@ -416,11 +439,22 @@ void ui_dialog_poll(App *a) {
     with_data_extension(path, p, sizeof p);
     app_export_analysis_csv(a, p);
   }
+  if (kind == DLG_RANGE_EVIDENCE || kind == DLG_RANGE) {
+    char p[1100];
+    with_data_extension(path, p, sizeof p);
+    if (kind == DLG_RANGE_EVIDENCE) app_export_range_evidence(a, p);
+    else app_export_range_csv(a, p);
+  }
+  if (kind == DLG_AUTO_EVIDENCE) {
+    char p[1100];
+    with_extension(path, ".csv", p, sizeof p);
+    app_export_auto_csv(a, p, true);
+  }
   if (kind == DLG_DATA) {
     char p[1100];
     with_data_extension(path, p, sizeof p);
     if (dlg_figure == FIG_AUTO || dlg_figure == FIG_AUTO2)
-      app_export_auto_csv(a, p);
+      app_export_auto_csv(a, p, false);
     else
       app_export_csv(a, p);
   }
@@ -458,6 +492,9 @@ void ui_export_button(App *a, int figure) {
     if (igMenuItem_Bool(diagram ? "Diagram points as CSV or MAT..." : "Run as CSV or MAT...", NULL,
                         false, diagram ? a->au.count > 0 : a->have_traj))
       kind = DLG_DATA;
+    if (diagram && igMenuItem_Bool("Diagram with stability and stops (CSV)...", NULL, false,
+                                    a->au.count > 0))
+      kind = DLG_AUTO_EVIDENCE;
     if (figure == FIG_PHASE &&
         igMenuItem_Bool("Nullclines as CSV or MAT...", NULL, false,
                         a->pp.nullclines || a->pp.nfrozen > 0))
@@ -470,22 +507,41 @@ void ui_export_button(App *a, int figure) {
                              kind == DLG_PNG   ? png_filters
                              : kind == DLG_SVG ? svg_filters
                                                : csv_filters,
-                             kind == DLG_PNG || kind == DLG_SVG ? 1 : 2, NULL);
+                             kind == DLG_PNG || kind == DLG_SVG || kind == DLG_AUTO_EVIDENCE ? 1 : 2, NULL);
     }
     igEndPopup();
   }
 }
 
+void ui_plot_rect(float *plot) {
+  ImVec2_c p = ImPlot_GetPlotPos(), size = ImPlot_GetPlotSize();
+  plot[0] = p.x;
+  plot[1] = p.y;
+  plot[2] = p.x + size.x;
+  plot[3] = p.y + size.y;
+}
+
 void ui_figure_limits(int figure) {
   ImPlotRect_c lim = ImPlot_GetPlotLimits(ImAxis_X1, ImAxis_Y1);
+  ui_plot_rect(g_figures[figure].plot);
   g_figures[figure].xmin = lim.X.Min;
   g_figures[figure].xmax = lim.X.Max;
   g_figures[figure].ymin = lim.Y.Min;
   g_figures[figure].ymax = lim.Y.Max;
 }
 
+void ui_visible_rect(const float *plot, float *visible) {
+  ImDrawList *draw = igGetWindowDrawList();
+  ImVec2_c min = ImDrawList_GetClipRectMin(draw), max = ImDrawList_GetClipRectMax(draw);
+  visible[0] = fmaxf(plot[0], min.x);
+  visible[1] = fmaxf(plot[1], min.y);
+  visible[2] = fminf(plot[2], max.x);
+  visible[3] = fminf(plot[3], max.y);
+}
+
 void ui_figure_rect(int figure) {
   ImVec2_c lo = igGetItemRectMin(), hi = igGetItemRectMax();
+  ui_visible_rect(g_figures[figure].plot, g_figures[figure].visible);
   g_figures[figure].x0 = lo.x;
   g_figures[figure].y0 = lo.y;
   g_figures[figure].x1 = hi.x;
@@ -555,9 +611,17 @@ void ui_view_end(PlotView *v, bool hint) {
 
 void ui_view_hint(const PlotView *v, const char *otherwise) {
   if (!v->zoomed && !otherwise) return;
-  igSameLine(0, -1);
-  igTextDisabled("%s", v->zoomed ? "Zoomed: double-click or Fit to see all."
-                                 : otherwise);
+  const char *hint = v->zoomed ? "Zoomed: double-click or Fit to see all." : otherwise;
+  float space = igGetContentRegionAvail().x + igGetCursorScreenPos().x -
+                igGetItemRectMax().x - igGetStyle()->ItemSpacing.x;
+  if (space >= igCalcTextSize(hint, NULL, false, -1).x) {
+    igSameLine(0, -1);
+    igTextDisabled("%s", hint);
+  } else if (space >= igGetFontSize()) {
+    igSameLine(0, -1);
+    igTextDisabled("(?)");
+    Tooltip(hint);
+  }
 }
 
 /* ---- Keyboard ------------------------------------------------------------------- */
@@ -601,20 +665,43 @@ static void default_layout(App *a, ImGuiID dock, ImVec2_c size) {
   igDockBuilderRemoveNode(dock);
   igDockBuilderAddNode(dock, ImGuiDockNodeFlags_DockSpace);
   igDockBuilderSetNodeSize(dock, size);
-  igDockBuilderSplitNode(dock, ImGuiDir_Left, 0.22f, &left, &rest);
-  igDockBuilderSplitNode(left, ImGuiDir_Up, 0.38f, &left_top, &left_bottom);
-  /* With the manual closed, its column goes to the plots. */
-  if (a->show_help)
-    igDockBuilderSplitNode(rest, ImGuiDir_Right, 0.27f, &right, &center);
+  /* Aim for about 19 text heights per sidebar. A collapsed column
+     still has every panel, as tabs. Rebuild only on first launch or
+     explicit reset so changing the font never loses a custom layout. */
+  const float em = igGetFontSize();
+  bool beside_plots = a->layout == 1;
+  bool wide = size.x >= 86 * em;
+  bool tall = size.y >= 30 * em;
+  if (wide || (!beside_plots && size.x >= 60 * em)) {
+    igDockBuilderSplitNode(dock, ImGuiDir_Left, wide ? .22f : 19 * em / size.x, &left, &rest);
+    if (tall)
+      igDockBuilderSplitNode(left, ImGuiDir_Up, .38f, &left_top, &left_bottom);
+    else
+      left_top = left_bottom = left;
+  } else {
+    rest = dock;
+    left_top = left_bottom = 0;
+  }
+  if (wide && a->show_help)
+    igDockBuilderSplitNode(rest, ImGuiDir_Right, .27f, &right, &center);
+  else {
+    center = rest;
+    right = 0;
+  }
+  if (tall)
+    igDockBuilderSplitNode(center, ImGuiDir_Down, .27f, &bottom, &center);
   else
-    right = center = rest;
-  igDockBuilderSplitNode(center, ImGuiDir_Down, 0.27f, &bottom, &center);
+    bottom = 0;
   beside = center;
-  if (a->layout == 1)
+  if (beside_plots)
     igDockBuilderSplitNode(center, ImGuiDir_Right, 0.5f, &beside, &center);
-  igDockBuilderDockWindow(WIN_BROWSER, left_top);
-  igDockBuilderDockWindow(WIN_WORKSPACE, left_bottom);
+  if (!bottom) bottom = center;
+  if (!right) right = center;
+  igDockBuilderDockWindow(WIN_BROWSER, left_top ? left_top : center);
+  igDockBuilderDockWindow(WIN_WORKSPACE, left_bottom ? left_bottom : center);
   igDockBuilderDockWindow(WIN_TIME, beside);
+  igDockBuilderDockWindow(WIN_STUDY, center);
+  igDockBuilderDockWindow(WIN_RANGE, center);
   igDockBuilderDockWindow(WIN_PHASE, center);
   igDockBuilderDockWindow(WIN_AUTO, center);
   igDockBuilderDockWindow(WIN_ARRAY, center);
@@ -628,6 +715,37 @@ static void default_layout(App *a, ImGuiID dock, ImVec2_c size) {
   igDockBuilderDockWindow(WIN_KINE, bottom);
   igDockBuilderDockWindow(WIN_HELP, right);
   igDockBuilderFinish(dock);
+}
+
+/* Use the same names for the compact panel switcher and "show".
+   A newly opened tab needs a frame to join its dock node before focus. */
+void ui_panels(App *a, bool menu) {
+  const struct {
+    const char *key, *win;
+    bool *shown;
+  } map[] = {
+      {"time", WIN_TIME, &a->show_time}, {"phase", WIN_PHASE, &a->show_phase},
+      {"auto", WIN_AUTO, &a->show_auto}, {"editor", WIN_EDITOR, &a->show_editor},
+      {"data", WIN_DATA, &a->show_data}, {"help", WIN_HELP, &a->show_help},
+      {"console", WIN_CONSOLE, &a->show_console}, {"workspace", WIN_WORKSPACE, &a->show_workspace},
+      {"models", WIN_BROWSER, &a->show_browser}, {"array", WIN_ARRAY, &a->show_array},
+      {"analysis", WIN_ANALYSIS, &a->show_analysis}, {"3d", WIN_VIEW3D, &a->show_view3d},
+      {"animator", WIN_ANI, &a->show_ani}, {"kinescope", WIN_KINE, &a->show_kine},
+      {"figure", WIN_FIGURE, &a->show_figure}, {"diagnostics", WIN_DIAGNOSTICS, &a->show_diagnostics},
+      {"study", WIN_STUDY, &a->show_study}, {"range", WIN_RANGE, &a->show_range}};
+  for (int i = 0; i < (int)SDL_arraysize(map); ++i) {
+    if (menu) {
+      if (igMenuItem_Bool(map[i].win, NULL, false, true))
+        snprintf(a->focus, sizeof a->focus, "%s", map[i].key);
+    } else if (SDL_strncasecmp(a->focus, map[i].key, strlen(a->focus)) == 0) {
+      bool was_open = *map[i].shown;
+      *map[i].shown = true;
+      if (!was_open || igGetFrameCount() < 3) return;
+      igSetWindowFocus_Str(map[i].win);
+      break;
+    }
+  }
+  if (!menu) a->focus[0] = '\0';
 }
 
 void ui_draw(App *a) {
@@ -693,7 +811,19 @@ void ui_draw(App *a) {
   if (a->show_editor) ui_editor(a);
   ui_notes_frame(a);
   if (a->show_time) ui_time_plot(a);
+  if (a->show_range) {
+    ImGuiDockNode *center = igDockBuilderGetCentralNode(dock);
+    if (center) igSetNextWindowDockID(center->ID, ImGuiCond_FirstUseEver);
+    ui_range(a);
+  }
+  if (a->show_study) {
+    /* Existing layout files predate the study tab. Respect a saved move. */
+    ImGuiDockNode *center = igDockBuilderGetCentralNode(dock);
+    if (center) igSetNextWindowDockID(center->ID, ImGuiCond_FirstUseEver);
+    ui_study(a);
+  }
   if (a->show_phase) ui_phase_plot(a);
+  if (a->show_eq_details) ui_equilibrium_details(a);
   if (a->show_auto) ui_auto(a);
   if (a->show_console) ui_console(a);
   if (a->show_help) ui_help(a);
@@ -711,39 +841,7 @@ void ui_draw(App *a) {
     ImPlot_ShowDemoWindow(&a->show_demo);
   }
 
-  if (a->focus[0]) {
-    static const struct {
-      const char *key, *win;
-      bool *shown;
-    } map[] = {{"time", WIN_TIME, NULL},      {"phase", WIN_PHASE, NULL},
-               {"auto", WIN_AUTO, NULL},      {"editor", WIN_EDITOR, NULL},
-               {"data", WIN_DATA, NULL},      {"help", WIN_HELP, NULL},
-               {"console", WIN_CONSOLE, NULL}, {"workspace", WIN_WORKSPACE, NULL},
-               {"models", WIN_BROWSER, NULL}, {"array", WIN_ARRAY, NULL},
-               {"analysis", WIN_ANALYSIS, NULL}, {"3d", WIN_VIEW3D, NULL},
-               {"animator", WIN_ANI, NULL},   {"kinescope", WIN_KINE, NULL},
-               {"figure", WIN_FIGURE, NULL},  {"diagnostics", WIN_DIAGNOSTICS, NULL}};
-    int i;
-    for (i = 0; i < (int)(sizeof map / sizeof map[0]); i++)
-      if (SDL_strncasecmp(a->focus, map[i].key, strlen(a->focus)) == 0) {
-        if (i == 0) a->show_time = true;
-        if (i == 1) a->show_phase = true;
-        if (i == 2) a->show_auto = true;
-        if (i == 3) a->show_editor = true;
-        if (i == 4) a->show_data = true;
-        if (i == 5) a->show_help = true;
-        if (i == 9) a->show_array = true;
-        if (i == 10) a->show_analysis = true;
-        if (i == 11) a->show_view3d = true;
-        if (i == 12) a->show_ani = true;
-        if (i == 13) a->show_kine = true;
-        if (i == 14) a->show_figure = true;
-        if (i == 15) a->show_diagnostics = true;
-        igSetWindowFocus_Str(map[i].win);
-        break;
-      }
-    a->focus[0] = '\0';
-  }
+  if (a->focus[0]) ui_panels(a, false);
 
   /* Live mode: rerun after parameter edits, at most once per frame. */
   if (a->needs_run) app_run_live(a);

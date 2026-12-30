@@ -11,7 +11,7 @@ $$
 
 In the model, `strength` is $k$ and `drag` is $c$. Record a phase portrait
 and test a prediction about the three equilibria visible in the chosen
-plot. [Download the model](files/pendulum-builder.ode) or try changing a
+plot. [Download the model](files/pendulum-builder.ode){ download="pendulum-builder.ode" } or try changing a
 pendulum in the [browser laboratory](../lab/index.md).
 
 ## Build it in the desktop app

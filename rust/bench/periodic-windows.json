@@ -1,0 +1,1004 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+  "python": "3.12.10",
+  "numpy": "2.5.5",
+  "repetitions": 11,
+  "binaries": {
+    "engine": "6cf94fb2cb7ec69e72e441b2e571de85c0aee78008cddf2ace91799857cf98df",
+    "library": "efdb2bfb6636b4b10dd65b7a9ff4d666c3eb4b3b482ec01f8d9f6cedeb942796",
+    "previous": "b262baaef1d4b29de8049d980928e837fcc49168da66ee38130787447fb32f08"
+  },
+  "rk4": {
+    "square_prism": {
+      "order": [
+        [
+          "c",
+          "stack",
+          "register"
+        ],
+        [
+          "c",
+          "register",
+          "stack"
+        ],
+        [
+          "register",
+          "c",
+          "stack"
+        ],
+        [
+          "register",
+          "stack",
+          "c"
+        ],
+        [
+          "stack",
+          "register",
+          "c"
+        ],
+        [
+          "stack",
+          "c",
+          "register"
+        ],
+        [
+          "c",
+          "stack",
+          "register"
+        ],
+        [
+          "c",
+          "register",
+          "stack"
+        ],
+        [
+          "register",
+          "c",
+          "stack"
+        ],
+        [
+          "register",
+          "stack",
+          "c"
+        ],
+        [
+          "stack",
+          "register",
+          "c"
+        ],
+        [
+          "stack",
+          "c",
+          "register"
+        ]
+      ],
+      "timings": {
+        "c": {
+          "first_ms": 16.583,
+          "median_ms": 17.3936,
+          "samples_ms": [
+            216.3198,
+            19.7379,
+            17.3936,
+            15.2085,
+            14.5135,
+            20.7305,
+            15.6526,
+            16.9425,
+            15.6781,
+            19.2688,
+            134.5032
+          ],
+          "mad_ms": 2.1850999999999985
+        },
+        "stack": {
+          "first_ms": 79.7252,
+          "median_ms": 22.3892,
+          "samples_ms": [
+            79.3279,
+            30.1112,
+            22.3892,
+            19.1182,
+            15.7693,
+            87.2752,
+            23.85,
+            18.0863,
+            17.441,
+            58.8383,
+            18.1782
+          ],
+          "mad_ms": 4.9482
+        },
+        "register": {
+          "first_ms": 11.2622,
+          "median_ms": 7.645,
+          "samples_ms": [
+            60.288,
+            6.0897,
+            16.0438,
+            8.9996,
+            9.6468,
+            6.7281,
+            6.6566,
+            6.9206,
+            7.645,
+            7.3066,
+            8.8636
+          ],
+          "mad_ms": 1.2186000000000003
+        }
+      },
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "settings": {
+        "maxstor": 8256,
+        "total": 32.0,
+        "dt": 0.00390625,
+        "nout": 1,
+        "meth": "rungekutta",
+        "wind": 45.0,
+        "q": 11.0
+      },
+      "rows": 8193,
+      "fixed_steps": 8192,
+      "variables": [
+        "Q",
+        "V"
+      ],
+      "digests": {
+        "c": {
+          "storage": "63f91fd704a69dd2090e5027d077082bd0ec55c440f234af895595dbb1892486",
+          "full": "27d96ba5b7a799fd17463d2d51896ca628618ca0dad858c10635d36975c54233"
+        },
+        "stack": {
+          "storage": "63f91fd704a69dd2090e5027d077082bd0ec55c440f234af895595dbb1892486",
+          "full": "d93f75e1c118c868b2deba4e17f043447f92dfb97c8f94f4751f1e9a79c9a5aa"
+        },
+        "register": {
+          "storage": "63f91fd704a69dd2090e5027d077082bd0ec55c440f234af895595dbb1892486",
+          "full": "d93f75e1c118c868b2deba4e17f043447f92dfb97c8f94f4751f1e9a79c9a5aa"
+        }
+      }
+    },
+    "goodwin": {
+      "order": [
+        [
+          "c",
+          "stack",
+          "register"
+        ],
+        [
+          "c",
+          "register",
+          "stack"
+        ],
+        [
+          "register",
+          "c",
+          "stack"
+        ],
+        [
+          "register",
+          "stack",
+          "c"
+        ],
+        [
+          "stack",
+          "register",
+          "c"
+        ],
+        [
+          "stack",
+          "c",
+          "register"
+        ],
+        [
+          "c",
+          "stack",
+          "register"
+        ],
+        [
+          "c",
+          "register",
+          "stack"
+        ],
+        [
+          "register",
+          "c",
+          "stack"
+        ],
+        [
+          "register",
+          "stack",
+          "c"
+        ],
+        [
+          "stack",
+          "register",
+          "c"
+        ],
+        [
+          "stack",
+          "c",
+          "register"
+        ]
+      ],
+      "timings": {
+        "c": {
+          "first_ms": 7.9662,
+          "median_ms": 11.4249,
+          "samples_ms": [
+            11.4249,
+            16.1062,
+            8.0873,
+            7.2123,
+            16.0127,
+            15.5087,
+            11.7142,
+            9.0938,
+            8.7564,
+            11.3375,
+            13.2978
+          ],
+          "mad_ms": 2.6685
+        },
+        "stack": {
+          "first_ms": 7.0654,
+          "median_ms": 7.2451,
+          "samples_ms": [
+            6.6804,
+            11.6662,
+            7.2451,
+            6.389,
+            9.5251,
+            8.1655,
+            6.8993,
+            7.0632,
+            8.4306,
+            6.4895,
+            10.7791
+          ],
+          "mad_ms": 0.8560999999999996
+        },
+        "register": {
+          "first_ms": 4.0088,
+          "median_ms": 4.5995,
+          "samples_ms": [
+            4.159,
+            4.4753,
+            4.6436,
+            4.0025,
+            12.3587,
+            4.5995,
+            8.0411,
+            4.3093,
+            4.6835,
+            4.0711,
+            5.9784
+          ],
+          "mad_ms": 0.4405000000000001
+        }
+      },
+      "source_sha256": "78c87c91d6751db579374b02c19b2305b92a8ccc3e9e5eebd0568d15e4819ff4",
+      "settings": {
+        "maxstor": 8256,
+        "total": 32.0,
+        "dt": 0.00390625,
+        "nout": 1,
+        "meth": "rungekutta"
+      },
+      "rows": 8193,
+      "fixed_steps": 8192,
+      "variables": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "digests": {
+        "c": {
+          "storage": "3a9411b96cbc0911522f6be6d926a879ad926df2dc91aca4fe1b9136a4396f71",
+          "full": "4a9b9e8446b97b1bb36a5c606e31732076583978a817801de87139ba3645d1a1"
+        },
+        "stack": {
+          "storage": "3a9411b96cbc0911522f6be6d926a879ad926df2dc91aca4fe1b9136a4396f71",
+          "full": "3f381823fc16bb5bdeb9b913e4a67f8405c500376deb9c37ffbcaf15ddc9751b"
+        },
+        "register": {
+          "storage": "3a9411b96cbc0911522f6be6d926a879ad926df2dc91aca4fe1b9136a4396f71",
+          "full": "3f381823fc16bb5bdeb9b913e4a67f8405c500376deb9c37ffbcaf15ddc9751b"
+        }
+      }
+    },
+    "van_der_pol": {
+      "order": [
+        [
+          "c",
+          "stack",
+          "register"
+        ],
+        [
+          "c",
+          "register",
+          "stack"
+        ],
+        [
+          "register",
+          "c",
+          "stack"
+        ],
+        [
+          "register",
+          "stack",
+          "c"
+        ],
+        [
+          "stack",
+          "register",
+          "c"
+        ],
+        [
+          "stack",
+          "c",
+          "register"
+        ],
+        [
+          "c",
+          "stack",
+          "register"
+        ],
+        [
+          "c",
+          "register",
+          "stack"
+        ],
+        [
+          "register",
+          "c",
+          "stack"
+        ],
+        [
+          "register",
+          "stack",
+          "c"
+        ],
+        [
+          "stack",
+          "register",
+          "c"
+        ],
+        [
+          "stack",
+          "c",
+          "register"
+        ]
+      ],
+      "timings": {
+        "c": {
+          "first_ms": 16.2078,
+          "median_ms": 10.9086,
+          "samples_ms": [
+            15.0703,
+            9.5895,
+            10.5551,
+            14.0833,
+            6.866,
+            36.2869,
+            10.9086,
+            13.0105,
+            13.7727,
+            8.1895,
+            10.1056
+          ],
+          "mad_ms": 2.719099999999999
+        },
+        "stack": {
+          "first_ms": 7.3289,
+          "median_ms": 6.707,
+          "samples_ms": [
+            5.2488,
+            5.9299,
+            6.707,
+            7.8666,
+            5.3821,
+            5.9771,
+            8.0119,
+            7.3378,
+            49.5726,
+            5.0874,
+            14.7866
+          ],
+          "mad_ms": 1.3049000000000008
+        },
+        "register": {
+          "first_ms": 8.4589,
+          "median_ms": 4.8479,
+          "samples_ms": [
+            11.4122,
+            3.6923,
+            4.2544,
+            4.7007,
+            4.1194,
+            6.6145,
+            7.1967,
+            4.8479,
+            7.369,
+            3.6571,
+            11.5252
+          ],
+          "mad_ms": 1.1908000000000003
+        }
+      },
+      "source_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+      "settings": {
+        "maxstor": 8256,
+        "total": 32.0,
+        "dt": 0.00390625,
+        "nout": 1,
+        "meth": "rungekutta",
+        "mu": 5.0
+      },
+      "rows": 8193,
+      "fixed_steps": 8192,
+      "variables": [
+        "X",
+        "Y"
+      ],
+      "digests": {
+        "c": {
+          "storage": "ca2435133bea03d859a85556de2297922b99475ae125b75702da612915bbd8cc",
+          "full": "81672d01986e8585debbab44ca6c31c4ca440dfeb38ce323523e5d69136db097"
+        },
+        "stack": {
+          "storage": "ca2435133bea03d859a85556de2297922b99475ae125b75702da612915bbd8cc",
+          "full": "8669785d43112317cb3e335b3445c0ecb4fc92cbea96ae1d648b8e7237c9e984"
+        },
+        "register": {
+          "storage": "ca2435133bea03d859a85556de2297922b99475ae125b75702da612915bbd8cc",
+          "full": "8669785d43112317cb3e335b3445c0ecb4fc92cbea96ae1d648b8e7237c9e984"
+        }
+      }
+    }
+  },
+  "mesh": [
+    {
+      "order": [
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ]
+      ],
+      "timings": {
+        "current": {
+          "first_ms": 623.3736,
+          "median_ms": 674.6774,
+          "samples_ms": [
+            566.7866,
+            567.3174,
+            677.9132,
+            694.8743,
+            602.1985,
+            678.7202,
+            674.6774,
+            587.5535,
+            612.8285,
+            744.3728,
+            768.7662
+          ],
+          "mad_ms": 69.69539999999995
+        },
+        "previous": {
+          "first_ms": 900.4057,
+          "median_ms": 875.7058,
+          "samples_ms": [
+            828.5812,
+            826.4947,
+            838.2284,
+            1084.9586,
+            929.6255,
+            821.5308,
+            758.6826,
+            875.7058,
+            890.7828,
+            1038.7563,
+            1050.6026
+          ],
+          "mad_ms": 53.919700000000034
+        }
+      },
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "options": {
+        "--method": "multiple",
+        "--segments": 8,
+        "--grid": 256,
+        "--period": 6.283185307179586,
+        "--vary": "wind",
+        "--ds": 0.4,
+        "--steps": 28,
+        "--turn-tol": 1e-06,
+        "--tol": 1e-12
+      },
+      "settings": {
+        "wind": 45.0,
+        "q": 4.5
+      },
+      "work_units": 39177474,
+      "report_sha256": "3d8744d8cd71f7ca70b0f0420709f54bd6dd7db3250e672b29ed59190a9fc987"
+    },
+    {
+      "order": [
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ]
+      ],
+      "timings": {
+        "current": {
+          "first_ms": 46.9558,
+          "median_ms": 43.2437,
+          "samples_ms": [
+            63.3519,
+            130.6019,
+            41.0541,
+            43.2437,
+            54.4655,
+            54.4772,
+            37.8466,
+            47.0028,
+            38.3237,
+            37.637,
+            39.135
+          ],
+          "mad_ms": 5.397099999999995
+        },
+        "previous": {
+          "first_ms": 60.4947,
+          "median_ms": 67.2563,
+          "samples_ms": [
+            71.8894,
+            126.1142,
+            68.7261,
+            55.2645,
+            61.5754,
+            65.0416,
+            66.0152,
+            75.1349,
+            62.3308,
+            69.4052,
+            67.2563
+          ],
+          "mad_ms": 4.633099999999999
+        }
+      },
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "options": {
+        "--method": "collocation",
+        "--segments": 16,
+        "--grid": 256,
+        "--period": 6.283185307179586,
+        "--vary": "wind",
+        "--ds": 0.4,
+        "--steps": 28,
+        "--turn-tol": 1e-06,
+        "--tol": 1e-12
+      },
+      "settings": {
+        "wind": 45.0,
+        "q": 4.5
+      },
+      "work_units": 1996722,
+      "report_sha256": "4b18454f0d41b8ea01ae9758fc580dc789f46f7f0ac82c000901e00e563d2e85"
+    },
+    {
+      "order": [
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ]
+      ],
+      "timings": {
+        "current": {
+          "first_ms": 79.2464,
+          "median_ms": 82.3032,
+          "samples_ms": [
+            76.841,
+            86.1126,
+            97.0534,
+            80.2183,
+            71.1752,
+            76.5928,
+            84.3711,
+            82.3032,
+            86.8146,
+            76.1754,
+            87.9886
+          ],
+          "mad_ms": 5.46220000000001
+        },
+        "previous": {
+          "first_ms": 109.2441,
+          "median_ms": 111.7136,
+          "samples_ms": [
+            118.0771,
+            116.637,
+            124.9122,
+            106.5498,
+            107.4442,
+            120.8819,
+            111.7136,
+            109.0607,
+            112.8993,
+            106.3899,
+            105.6475
+          ],
+          "mad_ms": 5.163799999999995
+        }
+      },
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "options": {
+        "--method": "collocation",
+        "--segments": 32,
+        "--grid": 256,
+        "--period": 6.283185307179586,
+        "--vary": "wind",
+        "--ds": 0.4,
+        "--steps": 28,
+        "--turn-tol": 1e-06,
+        "--tol": 1e-12
+      },
+      "settings": {
+        "wind": 45.0,
+        "q": 4.5
+      },
+      "work_units": 3774834,
+      "report_sha256": "adf006983475361b146a55843cbcbee89b85197e36ed026694f609d0460abd0a"
+    },
+    {
+      "order": [
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ]
+      ],
+      "timings": {
+        "current": {
+          "first_ms": 179.5174,
+          "median_ms": 163.6728,
+          "samples_ms": [
+            141.1612,
+            164.5471,
+            170.2179,
+            153.0917,
+            162.884,
+            156.1106,
+            163.6728,
+            217.4817,
+            178.8876,
+            164.0158,
+            146.2222
+          ],
+          "mad_ms": 7.56219999999999
+        },
+        "previous": {
+          "first_ms": 218.8884,
+          "median_ms": 221.6982,
+          "samples_ms": [
+            221.0392,
+            211.98,
+            219.6113,
+            231.134,
+            221.6982,
+            250.4941,
+            242.9253,
+            336.0757,
+            243.1196,
+            187.7777,
+            203.3288
+          ],
+          "mad_ms": 18.369400000000013
+        }
+      },
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "options": {
+        "--method": "collocation",
+        "--segments": 64,
+        "--grid": 256,
+        "--period": 6.283185307179586,
+        "--vary": "wind",
+        "--ds": 0.4,
+        "--steps": 28,
+        "--turn-tol": 1e-06,
+        "--tol": 1e-12
+      },
+      "settings": {
+        "wind": 45.0,
+        "q": 4.5
+      },
+      "work_units": 7329042,
+      "report_sha256": "aaa5229dc0aba6ee328863ae8a0992fa3d15174f43a4d6391fb7c825423a82fc"
+    },
+    {
+      "order": [
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ],
+        [
+          "current",
+          "previous"
+        ],
+        [
+          "previous",
+          "current"
+        ]
+      ],
+      "timings": {
+        "current": {
+          "first_ms": 504.3991,
+          "median_ms": 571.7058,
+          "samples_ms": [
+            486.7301,
+            457.9457,
+            569.3948,
+            545.0761,
+            571.7058,
+            632.0181,
+            636.5794,
+            547.9726,
+            697.5975,
+            649.6248,
+            623.9687
+          ],
+          "mad_ms": 60.31230000000005
+        },
+        "previous": {
+          "first_ms": 598.4565,
+          "median_ms": 695.4107,
+          "samples_ms": [
+            600.3601,
+            563.7739,
+            662.9932,
+            605.4607,
+            602.3656,
+            695.4107,
+            761.8733,
+            755.0798,
+            723.6814,
+            799.918,
+            887.1307
+          ],
+          "mad_ms": 89.95000000000005
+        }
+      },
+      "source_sha256": "c83f69b1902c5b7a0789b0ef4c7590e0ffa1d1342bd41e53f14d01f1a050abc1",
+      "options": {
+        "--method": "collocation",
+        "--segments": 128,
+        "--grid": 256,
+        "--period": 6.283185307179586,
+        "--vary": "wind",
+        "--ds": 0.4,
+        "--steps": 28,
+        "--turn-tol": 1e-06,
+        "--tol": 1e-12
+      },
+      "settings": {
+        "wind": 45.0,
+        "q": 4.5
+      },
+      "work_units": 14388066,
+      "report_sha256": "01c20b342328f69275557809c13e019e5e03cda52c5b2d5376810c3119d45a2e"
+    }
+  ]
+}

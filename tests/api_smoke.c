@@ -31,9 +31,44 @@ static void check_linearize(int n, const double *x, const double *re,
   const char *in[1];
   double before = 0, after = 0;
   int i, j, rc;
+  double evidence[XPPE_EQ_EVIDENCE];
+  CHECK(xppe_equilibrium_check(x, re, im, lre, lim, evidence, XPPE_EQ_EVIDENCE-1) ==
+        XPPE_ERR_RANGE, "rejected short evidence buffer");
+  rc = xppe_equilibrium_check(x, re, im, lre, lim, evidence, XPPE_EQ_EVIDENCE);
+  CHECK(rc == XPPE_OK && isfinite(evidence[XPPE_EQ_FLAGS]), "equilibrium evidence unavailable");
+  if (rc == XPPE_OK && isfinite(evidence[XPPE_EQ_FLAGS])) {
+    int flags = (int)evidence[XPPE_EQ_FLAGS];
+    if (flags & ~XPPE_EQ_CLUSTER)
+      CHECK(isnan(evidence[XPPE_EQ_STABLE]) && isnan(evidence[XPPE_EQ_UNSTABLE]),
+            "unresolved stability reported a count");
+    else
+      CHECK(evidence[XPPE_EQ_STABLE] + evidence[XPPE_EQ_UNSTABLE] == n &&
+            evidence[XPPE_EQ_MARGIN] > evidence[XPPE_EQ_BAND],
+            "reported stability without a separated spectrum");
+  }
   if (xppe_count(XPPE_PARAMETERS) < 1) return;
   in[0] = xppe_name(XPPE_PARAMETERS, 0);
   xppe_get(in[0], &before);
+  double values[] = {before, before};
+  double flags[2], counts[2];
+  rc = xppe_checked_equilibrium_sweep(in[0], values, 2, x);
+  int offset = n + 3;
+  CHECK(rc == XPPE_OK && xppe_result_count() == offset + XPPE_EQ_POINT + n &&
+        xppe_result_rows() == 2, "checked equilibrium range: %d %s", rc, xppe_error());
+  CHECK(!strcmp(xppe_result_name(offset + XPPE_EQ_FLAGS), "eq_flags") &&
+        !strcmp(xppe_result_name(offset + XPPE_EQ_UNSTABLE), "eq_unstable") &&
+        !strncmp(xppe_result_name(offset + XPPE_EQ_POINT), "checked_", 8),
+        "checked range column names");
+  if (xppe_result_column(offset + XPPE_EQ_FLAGS, flags, 2) == 2 &&
+      xppe_result_column(offset + XPPE_EQ_UNSTABLE, counts, 2) == 2)
+    for (j = 0; j < 2; ++j)
+      CHECK((!isfinite(flags[j]) || ((int)flags[j] & ~XPPE_EQ_CLUSTER)) ?
+                isnan(counts[j]) : isfinite(counts[j]),
+            "checked range stability flags in row %d", j);
+  else
+    CHECK(0, "could not read checked range counts");
+  xppe_get(in[0], &after);
+  CHECK(before == after, "checked range changed %s", in[0]);
   rc = xppe_linearize(x, 1, in, 0.0, A, B, Ae, Be);
   CHECK(rc == XPPE_OK, "linearize: %d %s", rc, xppe_error());
   xppe_get(in[0], &after);
@@ -62,6 +97,11 @@ static void check_control_known(void) {
   const double A2[4] = {-1, 0, 0, -2}, B2[2] = {1, 0};
   double re[2], im[2], C[4], sv[2];
   int rank;
+  const double invalid[4] = {0, 1, NAN, -0.5};
+  re[0] = 17;
+  im[1] = -23;
+  CHECK(xppe_eigenvalues(2, invalid, re, im) == XPPE_ERR_NUMERIC &&
+        re[0] == 17 && im[1] == -23, "failed spectrum copied to output");
   CHECK(xppe_eigenvalues(2, A, re, im) == XPPE_OK, "eigenvalues");
   CHECK(fabs(re[0] + 0.25) < 1e-9 && fabs(re[1] + 0.25) < 1e-9 &&
             fabs(fabs(im[0]) - sqrt(3.9375)) < 1e-9 && im[0] == -im[1],
@@ -206,6 +246,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   CHECK(xppe_api_version() == XPPE_API_VERSION, "api version");
+  CHECK(!strcmp(xppe_auto_termination(), "not_run"), "no AUTO reason before a run");
   CHECK(xppe_run_diagnostics(NULL) == NULL, "no run diagnostics before loading");
   check_source_removal();
 
@@ -214,6 +255,11 @@ int main(int argc, char **argv) {
   if (rc != XPPE_OK) return 1;
 
   n = xppe_count(XPPE_VARIABLES);
+  CHECK(!xppe_auto_point_restart(-1) && !xppe_auto_point_restart(0),
+        "no restart before computing a diagram");
+  CHECK(xppe_auto_run("resume") == XPPE_ERR_STATE &&
+            !strcmp(xppe_auto_termination(), "not_run"),
+        "empty restart refused before running AUTO");
   printf("variables (%d):", n);
   for (i = 0; i < n; i++) printf(" %s", xppe_name(XPPE_VARIABLES, i));
   printf("\nparameters (%d):", xppe_count(XPPE_PARAMETERS));
@@ -234,6 +280,17 @@ int main(int argc, char **argv) {
   CHECK(xppe_get("dt", &v) == XPPE_OK, "get dt");
   printf(" dt=%g\n", v);
   CHECK(xppe_get("no_such_thing", &v) == XPPE_ERR_NAME, "unknown name");
+  CHECK(xppe_get_option("no_such_thing", &v) == XPPE_ERR_NAME, "unknown option");
+  CHECK(xppe_get_option("DT", &v) == XPPE_OK && isfinite(v), "get time step");
+  CHECK(xppe_shoot_starts(.001, XPPE_SHOOT_BOTH, NULL, 0) < 0, "missing shooting buffer");
+  {
+    double seed[XPPE_SEED_COUNT];
+    CHECK(xppe_auto_seed(NULL, 0) == XPPE_ERR_RANGE, "seed without buffer");
+    CHECK(xppe_auto_seed(seed, XPPE_SEED_COUNT - 1) == XPPE_ERR_RANGE, "seed buffer");
+    CHECK(xppe_auto_seed(seed, XPPE_SEED_COUNT) == XPPE_ERR_STATE, "missing trajectory");
+    CHECK(xppe_auto_run("p") == XPPE_ERR_STATE && !xppe_auto_count(), "no empty periodic start");
+  }
+  CHECK(xppe_set_option("no_such_thing", "0") == XPPE_ERR_NAME, "reject non-option");
 
   rc = xppe_run();
   rows = xppe_rows();
@@ -340,9 +397,16 @@ int main(int argc, char **argv) {
   n = xppe_count(XPPE_VARIABLES);
   if (n <= 64) {
     for (i = 0; i < n; i++) xppe_get(xppe_name(XPPE_VARIABLES, i), &x[i]);
+    CHECK(xppe_equilibrium(NULL, re, im) == XPPE_ERR_RANGE, "rejected missing equilibrium guess");
+    if (n > 0) {
+      double original = x[0];
+      x[0] = NAN;
+      CHECK(xppe_equilibrium(x, re, im) == XPPE_ERR_RANGE, "rejected nonfinite guess");
+      x[0] = original;
+    }
     rc = xppe_equilibrium(x, re, im);
     printf("equilibrium rc=%d:", rc);
-    for (i = 0; i < n; i++)
+    for (i = 0; rc == XPPE_OK && i < n; i++)
       printf(" %s=%.6g (eig %.4g%+.4gi)", xppe_name(XPPE_VARIABLES, i), x[i],
              re[i], im[i]);
     printf("\n");

@@ -1,0 +1,185 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source_sha256": "48a5dce09f0b84d9e108e01d83cd6be73a64bebcd0ec94999f31b0e4252fef37",
+  "cli_sha256": "56678b103f6134525f5516b970837b9a75cf7d04a94c95a60bba466443a78a3a",
+  "c_library_sha256": "31bbf1755a8a2105aa7827e258a70dd6f66fad90dc71f3ab251fa7c19fd93609",
+  "physical_duration": 4,
+  "lags": [
+    0.4375,
+    0.75
+  ],
+  "modes": {
+    "0": [
+      {
+        "dt": 0.03125,
+        "rows": 129,
+        "source_sha256": "c9dfe9449e835b87d027756e860f387e9fdd12efbfb23c744eacd5dd72d7b2cb",
+        "restart_count": 4,
+        "checkpoint_bytes": 416,
+        "final_checkpoint_sha256": "4a263a3d80985aedc3aa88c019c096bd43be4ceec98189e56f311d950573a755",
+        "max_state_aux_error": [
+          0.08111960256808448,
+          0.054580501656028346
+        ],
+        "c_max_state_aux_error": [
+          0.08111967666986875,
+          0.05458029323258451
+        ],
+        "c_rust_max_abs_difference": [
+          2.3457687348127365e-07,
+          2.3457687348127365e-07
+        ],
+        "equal_at_c_storage_precision": true
+      },
+      {
+        "dt": 0.015625,
+        "rows": 257,
+        "source_sha256": "c9dfe9449e835b87d027756e860f387e9fdd12efbfb23c744eacd5dd72d7b2cb",
+        "restart_count": 4,
+        "checkpoint_bytes": 672,
+        "final_checkpoint_sha256": "b88fc6d87f2839d62e9033e83d38995f3a60d080780ee6d8fefcb5020d87238f",
+        "max_state_aux_error": [
+          0.04080663434376408,
+          0.027442152522599628
+        ],
+        "c_max_state_aux_error": [
+          0.04080643280390195,
+          0.027442060047770056
+        ],
+        "c_rust_max_abs_difference": [
+          2.1807165317966337e-07,
+          2.1807165317966337e-07
+        ],
+        "equal_at_c_storage_precision": true
+      },
+      {
+        "dt": 0.0078125,
+        "rows": 513,
+        "source_sha256": "c9dfe9449e835b87d027756e860f387e9fdd12efbfb23c744eacd5dd72d7b2cb",
+        "restart_count": 4,
+        "checkpoint_bytes": 1184,
+        "final_checkpoint_sha256": "f27d3b8fd8d41ed3080a9329af840acdad29b0a56dc6be6ee3ec4887f9a2ad79",
+        "max_state_aux_error": [
+          0.020465533525340085,
+          0.01375933564323617
+        ],
+        "c_max_state_aux_error": [
+          0.020465513309273042,
+          0.013759217793131384
+        ],
+        "c_rust_max_abs_difference": [
+          2.3716397734574457e-07,
+          2.3673011462221893e-07
+        ],
+        "equal_at_c_storage_precision": true
+      },
+      {
+        "dt": 0.00390625,
+        "rows": 1025,
+        "source_sha256": "c9dfe9449e835b87d027756e860f387e9fdd12efbfb23c744eacd5dd72d7b2cb",
+        "restart_count": 4,
+        "checkpoint_bytes": 2208,
+        "final_checkpoint_sha256": "12d9c50951e4c55646436afe7837931d07bc96dc1c406c73d65a1277d8e77cd7",
+        "max_state_aux_error": [
+          0.010248384905227503,
+          0.006889268429118189
+        ],
+        "c_max_state_aux_error": [
+          0.010248323520454683,
+          0.006889424854898962
+        ],
+        "c_rust_max_abs_difference": [
+          2.381992860733817e-07,
+          2.381992860733817e-07
+        ],
+        "equal_at_c_storage_precision": true
+      }
+    ],
+    "1": [
+      {
+        "dt": 0.03125,
+        "rows": 129,
+        "source_sha256": "48a5dce09f0b84d9e108e01d83cd6be73a64bebcd0ec94999f31b0e4252fef37",
+        "restart_count": 4,
+        "checkpoint_bytes": 440,
+        "final_checkpoint_sha256": "6a50674c438fdbeb2c6ba1b46c8c816e0eb3dcaf79dadafa0fee930baabc21a4",
+        "max_state_aux_error": [
+          0.062416755724015616,
+          0.048926336604668386
+        ],
+        "c_max_state_aux_error": [
+          0.062416891018119536,
+          0.04892627186140963
+        ],
+        "c_rust_max_abs_difference": [
+          2.35534312054142e-07,
+          2.35534312054142e-07
+        ],
+        "equal_at_c_storage_precision": true
+      },
+      {
+        "dt": 0.015625,
+        "rows": 257,
+        "source_sha256": "48a5dce09f0b84d9e108e01d83cd6be73a64bebcd0ec94999f31b0e4252fef37",
+        "restart_count": 4,
+        "checkpoint_bytes": 696,
+        "final_checkpoint_sha256": "fef5474e40e1c265dfd5cc9facc3a8526a5dabb3e10d54ca1c32e70c58c606f1",
+        "max_state_aux_error": [
+          0.031163292616206206,
+          0.024427826861726842
+        ],
+        "c_max_state_aux_error": [
+          0.03116307632085391,
+          0.02442780918440768
+        ],
+        "c_rust_max_abs_difference": [
+          2.3791954451013453e-07,
+          2.272932100311209e-07
+        ],
+        "equal_at_c_storage_precision": true
+      },
+      {
+        "dt": 0.0078125,
+        "rows": 513,
+        "source_sha256": "48a5dce09f0b84d9e108e01d83cd6be73a64bebcd0ec94999f31b0e4252fef37",
+        "restart_count": 4,
+        "checkpoint_bytes": 1208,
+        "final_checkpoint_sha256": "db9fa452f940fde33f6501feab438ddbb436ce50a2d193b1e36bc36ec007f29d",
+        "max_state_aux_error": [
+          0.015570371067488153,
+          0.012205075113363328
+        ],
+        "c_max_state_aux_error": [
+          0.015570501247611723,
+          0.012205042308186975
+        ],
+        "c_rust_max_abs_difference": [
+          2.3640339463781856e-07,
+          2.3640339463781856e-07
+        ],
+        "equal_at_c_storage_precision": true
+      },
+      {
+        "dt": 0.00390625,
+        "rows": 1025,
+        "source_sha256": "48a5dce09f0b84d9e108e01d83cd6be73a64bebcd0ec94999f31b0e4252fef37",
+        "restart_count": 4,
+        "checkpoint_bytes": 2232,
+        "final_checkpoint_sha256": "db7bd1a69a38cab0e9fcda34ce98d0218a6d6b3983b85b6277c5da430fde79f1",
+        "max_state_aux_error": [
+          0.0077823664794838265,
+          0.006100327793587823
+        ],
+        "c_max_state_aux_error": [
+          0.007782319942680083,
+          0.006100096171712366
+        ],
+        "c_rust_max_abs_difference": [
+          2.3664082782204332e-07,
+          2.3664082782204332e-07
+        ],
+        "equal_at_c_storage_precision": true
+      }
+    ]
+  }
+}

@@ -152,6 +152,7 @@ pub extern "C" fn xpr_prepare(model: u64) -> u64 {
             cancelled: AtomicBool::new(false),
             started: AtomicBool::new(false),
             reply: OnceLock::new(),
+            result_bytes: OnceLock::new(),
         })),
         _ => 0,
     })
@@ -168,11 +169,36 @@ pub unsafe extern "C" fn xpr_call(request: u64, op: u32, p: *const u8, len: usiz
             return -2;
         }
         let reply = boundary(Reply::error("panic in native operation"), || {
+            let _slot = if matches!(op, 2 | 7..=9) {
+                let Some(slot) = store::Permit::computation() else {
+                    return Reply::error("eight numerical requests are already computing");
+                };
+                Some(slot)
+            } else {
+                None
+            };
             // SAFETY: options are a bounded UTF-8 buffer borrowed for the synchronous call.
             let result = unsafe { input(p, len, 32768) }
                 .map_err(str::to_owned)
                 .and_then(|args| runtime::execute(&req.model, op, args, &req.cancelled));
-            result.unwrap_or_else(|e| Reply::error(&e))
+            let reply = result.unwrap_or_else(|e| Reply::error(&e));
+            if reply.status >= 0 {
+                let bytes = reply.metadata.capacity()
+                    + reply.columns.capacity()
+                    + reply.summary.capacity()
+                    + reply
+                        .blocks
+                        .iter()
+                        .map(|b| b.capacity() * size_of::<f64>())
+                        .sum::<usize>();
+                let Some(charge) = store::ResultBytes::reserve(bytes) else {
+                    return Reply::error("retained numerical results exceed the shared 128 MiB budget; release earlier requests");
+                };
+                if req.result_bytes.set(charge).is_err() {
+                    return Reply::error("request result was already reserved");
+                }
+            }
+            reply
         });
         let status = reply.status;
         if req.reply.set(reply).is_err() {

@@ -736,6 +736,10 @@ double ndrand48()
 
 void nsrand48(int seed)
 {
+ /* XPP Lab fix: discard the spare Gaussian from the old stream when a
+    seed is explicitly set, including through a named parameter set. */
+ extern int BoxMullerFlag;
+ BoxMullerFlag=0;
  myrandomseed=-seed;
 }
 

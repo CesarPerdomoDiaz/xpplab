@@ -1,7 +1,5 @@
 # Neuroscience: from a leaky membrane to a spiking neuron
 
-[Leer en español](es/neurociencia.md){ lang=es hreflang=es }
-
 A neuron at rest sits at an equilibrium. Inject enough current and it fires
 action potentials, one after another. How the rest state gives way to
 firing, and what that implies for how the neuron responds to inputs, is a
@@ -418,6 +416,89 @@ for eps in (0.08, 0.04, 0.02, 0.01):
        The Hopf point, 0.3313, is a little beyond it: the trace
        $1 - (v^*)^2 - \varepsilon b$ is still negative at the knee, where $(v^*)^2 = 1$,
        and reaches zero only when $(v^*)^2$ has dropped to $1 - \varepsilon b$.
+
+## Extension · When two populations generate a rhythm
+
+A rhythm can emerge from feedback between two populations. In this
+[Wilson–Cowan type model](https://pmc.ncbi.nlm.nih.gov/articles/PMC6682846/),
+the dimensionless rates $u$ and $v$ describe excitatory and inhibitory
+activity. Increasing $u$ excites both groups. As $v$ catches up it suppresses
+both, allowing the cycle to start again. The coefficients below were chosen
+for a calculation you can check by hand.
+
+1. [Run the population model](../lab/index.md?lesson=wilson-cowan).
+   Keep `bias` at zero. At `drive = 0.08`, export the CSV and inspect the
+   last 50 time units. The excitatory rate swings between about 0.148 and 0.459.
+   Measure the time between two successive **upward** crossings of
+   $u=0.25$. You should find about 7.41 time units.
+2. Change `drive` to `-0.08` and run again. The oscillations fade.
+   The final point is near $(0.22137,0.21694)$. For a step check, set
+   the final time to 100. Compare the endpoints at that time for
+   steps 0.03125 and 0.015625. Both runs fit within the 8,000-step limit. A decaying spiral
+   can look periodic if you stop early.
+3. Predict the period at onset. Each rate relaxes toward a sigmoid
+   $S(z)=1/(1+3e^{-z})$ of its weighted inputs. At zero drive and bias,
+   both inputs vanish at $u=v=1/4$. The slope $S'(0)=3/16$ gives the
+   Jacobian rows $(5/4,-3/2)$ and $(3/2,-5/4)$. Its trace is zero and
+   its determinant is $11/16$. The small-amplitude period is therefore
+   $8\pi/\sqrt{11}$, about 7.58. Why is your measured period different?
+   The measurement is on a finite oscillation away from the Hopf point.
+
+### Where does each population stop changing?
+
+[Show the two nullclines](../lab/index.md?lesson=wilson-nullclines).
+On the plain line the excitatory rate is momentarily constant, so the
+motion is vertical. On the line with diamonds the inhibitory rate is
+momentarily constant, so the motion is horizontal. At a common zero both
+rates are stationary.
+
+Invert the sigmoid with $L(q)=\log(3q/(1-q))$ for $0<q<1$. Write $d$
+for `drive` and $b$ for `bias`. Each nullcline can now be checked without
+a numerical contour routine.
+
+$$
+\begin{aligned}
+u'=0 &\quad\Rightarrow\quad v=\tfrac14+\frac{12(u-1/4)+d-L(u)}{8},\\
+v'=0 &\quad\Rightarrow\quad u=\tfrac14+\frac{(4/3)(v-1/4)-b+L(v)}{8}.
+\end{aligned}
+$$
+
+With $b=0$, try $d=0.08$ and then $d=0$. The first curve moves down by
+0.01 and the second stays fixed. At zero drive substitute
+$u=v=1/4$ to verify the crossing. Compare **31 × 31** and **95 × 95**
+using **Nullcline CSV**. Check the derivative along each segment. The
+plotted lines approximate a continuous curve and their intersections
+can move with the mesh.
+
+At zero drive and bias, focus the portrait and press **Home**, then
+**Left** four times and **Down** four times to select $(1/4,1/4)$.
+Choose **Check equilibrium** and expand **Numerical evidence**. The
+original Newton spectrum can suggest a small positive real part even
+with a zero residual. The exact real part is zero. Compare it with
+the checked spectrum and the neutral band. At this parameter, the
+linearization alone cannot determine nonlinear stability.
+
+[Download the browser model](files/wilson-cowan-browser.ode){ download="wilson-cowan-browser.ode" }
+
+Use the links below for the drive–bias map, the desktop model with AUTO
+settings and the notebook that reproduces the figure.
+
+<!-- xpplab-study -->
+
+Both models use the same response function. The browser file writes it
+inside each equation and records 6,401 samples from 0 to 200 at intervals
+of 0.03125. Open it as a local model and press **Apply file settings** to
+repeat the first experiment. The desktop file uses 12,000 steps of 0.01
+to reach 120. That grid exceeds the browser limit.
+
+[Continue Wilson–Cowan equilibria](../lab/continuation.md?lesson=wilson_cowan)
+in the browser. At HB compare the linear period with your prediction.
+Then continue the periodic orbits and measure how much a small transverse
+disturbance shrinks in one cycle.
+
+In the desktop app, start the steady branch at `drive = -0.08` and follow
+increasing drive in [AUTO](../manual/auto.md). Compare the first HB label
+with your prediction.
 
 ## Where to go next
 

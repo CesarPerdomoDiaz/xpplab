@@ -1,0 +1,154 @@
+{
+  "source_sha256": "78c87c91d6751db579374b02c19b2305b92a8ccc3e9e5eebd0568d15e4819ff4",
+  "rust_sha256": "a2ceb1e5ef54cb75209ceef4caa076901ec3a216eb10b52bd7e4814d56a3c94e",
+  "parameter": 5.743491774985175,
+  "reference_coefficient": -0.1543385128200975,
+  "native": {
+    "schema_version": 1,
+    "backend": "rust",
+    "analysis": "hopf",
+    "source_sha256": "78c87c91d6751db579374b02c19b2305b92a8ccc3e9e5eebd0568d15e4819ff4",
+    "dependencies": {},
+    "output_precision": "binary64",
+    "states": [
+      "x",
+      "y",
+      "z"
+    ],
+    "parameters": [
+      "a",
+      "n"
+    ],
+    "parameter_values": [
+      5.743491774985175,
+      10
+    ],
+    "initial": [
+      1.148698354997035,
+      1.148698354997035,
+      1.148698354997035
+    ],
+    "method": "first_lyapunov_coefficient",
+    "termination": "completed",
+    "parameter": "a",
+    "equilibrium": [
+      1.148698354997035,
+      1.148698354997035,
+      1.148698354997035
+    ],
+    "omega": 1.7320508075688794,
+    "real_part": -5.55111512312581e-16,
+    "equilibrium_residual": 8.881784197001252e-16,
+    "crossing_speed": 0.012897045375305236,
+    "coefficient": -0.15433857395188552,
+    "resolution": 1.4682776641183892e-06,
+    "coefficients": [
+      -0.15433949167167943,
+      -0.15433875753284737,
+      -0.15433857395188552
+    ],
+    "classification": "supercritical",
+    "eigenvector": [
+      [
+        0.8728715609439696,
+        -5.551115123125783e-17
+      ],
+      [
+        0.21821789023599225,
+        -0.3779644730092272
+      ],
+      [
+        -0.10910894511799614,
+        -0.18898223650461407
+      ]
+    ]
+  },
+  "initialized": {
+    "schema_version": 1,
+    "backend": "rust",
+    "analysis": "hopf-orbit",
+    "source_sha256": "78c87c91d6751db579374b02c19b2305b92a8ccc3e9e5eebd0568d15e4819ff4",
+    "dependencies": {},
+    "output_precision": "binary64",
+    "states": [
+      "x",
+      "y",
+      "z"
+    ],
+    "parameters": [
+      "a",
+      "n"
+    ],
+    "parameter_values": [
+      5.743491774985175,
+      10
+    ],
+    "initial": [
+      1.148698354997035,
+      1.148698354997035,
+      1.148698354997035
+    ],
+    "method": "first_lyapunov_coefficient",
+    "termination": "completed",
+    "parameter": "a",
+    "equilibrium": [
+      1.148698354997035,
+      1.148698354997035,
+      1.148698354997035
+    ],
+    "omega": 1.7320508075688794,
+    "real_part": -5.55111512312581e-16,
+    "equilibrium_residual": 8.881784197001252e-16,
+    "crossing_speed": 0.012897045375305236,
+    "coefficient": -0.15433857395188552,
+    "resolution": 1.4682776641183892e-06,
+    "coefficients": [
+      -0.15433949167167943,
+      -0.15433875753284737,
+      -0.15433857395188552
+    ],
+    "classification": "supercritical",
+    "eigenvector": [
+      [
+        0.8728715609439696,
+        -5.551115123125783e-17
+      ],
+      [
+        0.21821789023599225,
+        -0.3779644730092272
+      ],
+      [
+        -0.10910894511799614,
+        -0.18898223650461407
+      ]
+    ],
+    "amplitude": 0.025,
+    "grid": 512,
+    "tolerance": 1e-11,
+    "orbit_parameter": 5.74982225677644,
+    "state": [
+      1.179592998213219,
+      1.1563435859591014,
+      1.1449756690987913
+    ],
+    "period": 3.6277093194213297,
+    "multipliers": [
+      [
+        1.8783414142078202e-05,
+        0
+      ],
+      [
+        0.9994085395393053,
+        0
+      ],
+      [
+        0.9999999999969655,
+        0
+      ]
+    ],
+    "stability": "stable",
+    "residual": 8.01581023779363e-14,
+    "neutral_error": 3.034461570905478e-12
+  },
+  "independent_closure": 1.5088374993865727e-11
+}

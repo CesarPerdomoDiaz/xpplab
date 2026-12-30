@@ -5,6 +5,7 @@
 #include "auto_nox.h"
 #include "auto_x11.h"
 #include <libgen.h>
+#include <float.h> /* XPP Lab fix: orbit storage range */
 /* #include "f2c.h" */
 #include "auto_f2c.h"
 #include "auto_c.h"
@@ -589,50 +590,41 @@ void close_auto(flg)  /* labels compatible with A2K  */
  
 }
 
+/* XPP Lab fix: check the whole set of paths before starting, including
+   the suffix used in the 200-byte restart buffer in open_auto. The old
+   strdup copies in both callers were never freed. */
+int xpplab_auto_paths(const char *workdir)
+{
+  char basec[XPP_MAX_NAME],dirc[XPP_MAX_NAME];
+  const char *home = workdir && *workdir ? workdir : getenv("HOME");
+  strcpy(basec,this_file);
+  strcpy(dirc,this_file);
+  const char *bname=basename(basec);
+  if(home==NULL)home=dirname(dirc);
+  if(strlen(home)+1+strlen(bname)+sizeof ".s">sizeof this_auto_file ||
+     strlen(home)+sizeof "/__tmp__">sizeof TMPSWAP)return 0;
+  sprintf(this_auto_file,"%s/%s",home,bname);
+  sprintf(fort3,"%s/fort.3",home);
+  sprintf(fort7,"%s/fort.7",home);
+  sprintf(fort8,"%s/fort.8",home);
+  sprintf(fort9,"%s/fort.9",home);
+  sprintf(TMPSWAP,"%s/__tmp__",home);
+  return 1;
+}
+
 void create_auto_file_name()
 {
-  char string[200];
- char *basec,*bname,*dirc,*dname;
-
-  basec = strdup(this_file);
-  dirc  = strdup(this_file);
-  bname = (char*)basename(basec);
-  dname = (char*)dirname(dirc);
-  
-  char* HOME = getenv("HOME");
-
-  if (HOME == NULL)
-  {
-  	HOME = dname;
-  }
- 
-  sprintf(this_auto_file,"%s/%s",HOME,bname);
-
+  if(!xpplab_auto_paths(NULL))auto_err("AUTO file path is too long");
 }
-  
+
 void open_auto(flg) /* compatible with new auto */
      int flg;
 {
   char string[200];
-  char *basec,*bname,*dirc,*dname;
-
-  basec = strdup(this_file);
-  dirc  = strdup(this_file);
-  bname = (char*)basename(basec);
-  dname = (char*)dirname(dirc);
-  
-  char* HOME = getenv("HOME");
-  if (HOME == NULL)
-  {
-  	HOME = dname;
+  if(!xpplab_auto_paths(NULL)){
+    auto_err("AUTO file path is too long");
+    return;
   }
- 
-  sprintf(this_auto_file,"%s/%s",HOME,bname);
-  sprintf(fort3,"%s/%s",HOME,"fort.3");
-  sprintf(fort7,"%s/%s",HOME,"fort.7");
-  sprintf(fort8,"%s/%s",HOME,"fort.8");
-  sprintf(fort9,"%s/%s",HOME,"fort.9");
-  sprintf(TMPSWAP,"%s/%s",HOME,"__tmp__");
   is_3_there=flg;
 
   if(flg==1){
@@ -1265,8 +1257,9 @@ void add_point(par,per,uhigh,ulow,ubar,a,type,flg,lab,npar,icp1,icp2,icp3,icp4,f
 {
   double x,y1,y2,par1,par2=0;
   int ix,iy1,iy2,type1=type;
-  char bob[5];
-  sprintf(bob,"%d",lab);
+  /* XPP Lab fix: five-digit AUTO labels also need a terminator. */
+  char bob[32];
+  snprintf(bob,sizeof bob,"%d",lab);
   par1=par[icp1];
   if(icp2<NAutoPar)par2=par[icp2];
 auto_xy_plot(&x,&y1,&y2,par1,par2,per,uhigh,ulow,ubar,a); /* figure out who sits on axes */
@@ -1419,13 +1412,14 @@ void new_info(ibr,pt,ty,lab,par,norm,u0,per,flag2,icp1,icp2)
      double per,*par,u0,norm;
      char *ty;
 {
-  char bob[80];
+  /* XPP Lab fix: the branch, point and label can all exceed four digits. */
+  char bob[128];
   double p1,p2=0.0;
   clear_auto_info();
   info_header(flag2,icp1,icp2);
   p1=par[icp1];
   if(icp2<NAutoPar)p2=par[icp2];
-  sprintf(bob,"%4d %4d %2s %4d %10.4g %10.4g %10.4g %10.4g %10.4g",
+  snprintf(bob,sizeof bob,"%4d %4d %2s %4d %10.4g %10.4g %10.4g %10.4g %10.4g",
 	  ibr,pt,ty,lab,p1,p2,norm,u0,per);
   draw_auto_info(bob,10,2*DCURYs+2);
   /* SmallGr(); */
@@ -1665,7 +1659,9 @@ void plot_stab(evr,evi,n)
     
 
 
-int yes_reset_auto()
+/* XPP Lab: preserve a successfully staged .s while discarding the
+   old diagram. The ordinary XPPAUT reset still removes all files. */
+int xpplab_reset_auto(int keep_restart)
 {
   char string[256];
   if(NBifs<=1)return(0);
@@ -1677,10 +1673,16 @@ int yes_reset_auto()
     deletef(string);
     sprintf(string,"%s.d",this_auto_file);
     deletef(string);
-    sprintf(string,"%s.s",this_auto_file);
-    deletef(string);
+    if(!keep_restart){
+      sprintf(string,"%s.s",this_auto_file);
+      deletef(string);
+    }
     mark_flag=0;
     return 1;
+}
+int yes_reset_auto()
+{
+  return xpplab_reset_auto(0);
 }
 int reset_auto()
 {
@@ -2700,39 +2702,45 @@ void load_auto_orbit()
 {
   load_auto_orbitx(grabpt.ibr,grabpt.flag,grabpt.lab,grabpt.per);
 }
-  void load_auto_orbitx(int ibr,int flag, int lab, double per)
+/* XPP Lab fix: reject missing, incomplete and oversized orbits before
+   replacing any of the current run. An augmented solution may store more
+   components than the model. Only its physical states enter storage. */
+int load_auto_orbitx(int ibr,int flag, int lab, double per)
 {
   FILE *fp;
   double *x;
   int i,j,nstor;
-  double u[NAUTO],t;
+  double u[N3AUTO],t;
   double period;
   char string[256];
-  int nrow,ndim,label,flg;
-  /* printf("Loading orbit ibr=%d ips=%d flag=%d\n",grabpt.ibr,Auto.ips, grabpt.flag);  */
-   
-  if((ibr>0&&(Auto.ips!=4)&&(Auto.ips!=3)&&(Auto.ips!=9))||flag==0)return; 
-   /* either nothing grabbed or just a fixed point and that is already loaded */
+  int nrow,ndim;
+  fpos_t first;
+  if((ibr>0&&(Auto.ips!=4)&&(Auto.ips!=3)&&(Auto.ips!=9))||flag==0)return 0;
   sprintf(string,"%s.s",this_auto_file);
   fp=fopen(string,"r");
   if(fp==NULL){
     auto_err("No such file");
-    return;
+    return 0;
   }
-  label=lab;
   period=per;
-  flg=move_to_label(label,&nrow,&ndim,fp);
-  nstor=ndim;
-  if(ndim>NODE)nstor=NODE;
-  if(flg==0){
-    printf("Could not find label %d in file %s \n",label,string);
-    auto_err("Cant find labeled pt");
+  if(!move_to_label(lab,&nrow,&ndim,fp) || ndim<NODE || ndim>N3AUTO ||
+     nrow<=0 || fgetpos(fp,&first)!=0)goto incomplete;
+  if(nrow>MAXSTOR){
     fclose(fp);
-    return;
+    auto_err("Increase MAXSTOR to fit the complete AUTO orbit");
+    return -nrow;
   }
+  nstor=NODE;
+  for(i=0;i<nrow;i++){
+    if(!get_a_row(u,&t,ndim,fp))goto incomplete;
+    double time=Auto.ips==4?t:t*period;
+    if(!isfinite(time) || fabs(time)>FLT_MAX)goto incomplete;
+    for(j=0;j<nstor;j++)if(fabs(u[j])>FLT_MAX)goto incomplete;
+  }
+  if(fsetpos(fp,&first)!=0)goto incomplete;
   x=&MyData[0];
   for(i=0;i<nrow;i++){
-    get_a_row(u,&t,ndim,fp);
+    if(!get_a_row(u,&t,ndim,fp))goto incomplete;
     if(Auto.ips!=4) 
       storage[0][i]=t*period;
     else
@@ -2753,10 +2761,13 @@ void load_auto_orbit()
   if(load_all_labeled_orbits==2)clr_all_scrns();
   drw_all_scrns();
   fclose(fp);
+  return 1;
+incomplete:
+  fclose(fp);
+  auto_err("No complete AUTO orbit for that label");
+  return 0;
 }
 
-
-     
 
 void save_auto()
 {
@@ -2857,11 +2868,10 @@ void save_q_file(fp)  /* I am keeping the name q_file even though they are s_fil
     auto_err("Couldnt open s-file");
     return;
   }
-  while(!feof(fq)){
-    fgets(string,500,fq);
+  /* XPP Lab fix: a failed read repeated the last restart vector line
+     at each save. Only copy data actually returned by fgets. */
+  while(fgets(string,500,fq)!=NULL)
     fputs(string,fp);
-    /* break; */
-  }
   fclose(fq);
 }
 
@@ -2878,8 +2888,8 @@ void make_q_file(fp)
     return;
   }
   
-  while(!feof(fp)){
-    fgets(string,500,fp);
+  /* XPP Lab fix: the same final-line duplication on load. */
+  while(fgets(string,500,fp)!=NULL){
     if(!noinfo(string)){
       fputs(string,fq);
     }
@@ -2941,33 +2951,34 @@ int move_to_label(mylab,nrow,ndim,fp)
   int ibr,ntot,itp,lab,nfpar,isw,ntpl,nar,nskip;
   int i;
   char line[MAXLINELENGTH];
-  while(1){
-    fgets(line,MAXLINELENGTH,fp);
-    sscanf(line,"%d%d %d %d %d %d %d %d %d",
-	   &ibr,&ntot,&itp,&lab,&nfpar,&isw,&ntpl,&nar,&nskip);
+  /* XPP Lab fix: a missing label cannot reuse the previous header. */
+  while(fgets(line,MAXLINELENGTH,fp)){
+    if(sscanf(line,"%d%d %d %d %d %d %d %d %d",
+              &ibr,&ntot,&itp,&lab,&nfpar,&isw,&ntpl,&nar,&nskip)!=9 ||
+       nskip<=0 || nar<=1)return 0;
     if(mylab==lab){
       *nrow=ntpl;
       *ndim=nar-1;
       return(1);
     }
     for(i=0;i<nskip;i++)
-      fgets(line,MAXLINELENGTH,fp);
-    if(feof(fp))break;
+      if(!fgets(line,MAXLINELENGTH,fp))return 0;
   }
   return(0);
 }
 
-void get_a_row(u,t,n,fp)
+/* XPP Lab fix: callers must be able to distinguish a short row. */
+int get_a_row(u,t,n,fp)
   double *u,*t;
  int n;
  FILE *fp;
  {
    int i;
-   fscanf(fp,"%lg ",t);
+   if(fscanf(fp,"%lg ",t)!=1 || !isfinite(*t))return 0;
    for(i=0;i<n;i++)
-     fscanf(fp,"%lg ",&u[i]);
+     if(fscanf(fp,"%lg ",&u[i])!=1 || !isfinite(u[i]))return 0;
+   return 1;
  }
-
 
 
 void auto_file()

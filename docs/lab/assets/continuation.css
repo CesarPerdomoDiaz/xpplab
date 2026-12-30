@@ -1,5 +1,20 @@
+.continuation-lab [data-diagram] { cursor: crosshair; }
+.continuation-lab [data-import] { padding: 0; border: 0; min-inline-size: 0; }
+.continuation-lab .lab-fields > div { min-width: 0; }
+/* Leave room for the sticky documentation tabs and the back-to-top button. */
+.continuation-lab :is(input, select, textarea, button, summary) { scroll-margin-block-start: 9rem; }
+#xpplab-browser [data-orbit-panel] figure { margin-block-start: .75rem; }
+.continuation-lab [role=status], .continuation-lab [data-detail] { overflow-wrap: anywhere; }
+.continuation-lab [data-detail] { border-inline-start: .16rem solid var(--md-typeset-a-color); padding-inline-start: .6rem; }
+.continuation-lab [data-detail][data-unresolved] { border-inline-start-style: dotted; }
 .continuation-lab details, .continuation-lab .lab-actions { margin-block: 0.8rem; }
 .continuation-lab summary { cursor: pointer; font-weight: 600; }
+.continuation-lab :is([data-floquet], [data-crossing-evidence]) dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .6rem 1rem;
+}
+.continuation-lab :is([data-floquet], [data-crossing-evidence]) dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .continuation-lab svg { width: 100%; max-height: 21rem; display: block; color: var(--md-default-fg-color); }
 .continuation-lab figure { display: block; width: 100%; }
 .continuation-lab svg text { fill: currentColor; font: 14px sans-serif; }

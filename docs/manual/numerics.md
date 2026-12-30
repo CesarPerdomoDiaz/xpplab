@@ -18,7 +18,7 @@ in **Workspace > Numerics**, or with `@ meth=...` in the model file.
 | backeul | backward Euler | Very stiff problems, noise. |
 | qualrk | quality-controlled RK4 | Adaptive RK4. |
 | volterra | for integral equations | Models with `int{...}`. |
-| ymp | symplectic | Mechanical (Hamiltonian) systems, long runs. |
+| ymp | symplectic | Consecutive position and velocity pairs with position-only forces from a potential. |
 | discrete | maps | Difference equations x(t+1) = f(x(t)). |
 
 ## The settings that matter
@@ -35,6 +35,28 @@ in **Workspace > Numerics**, or with `@ meth=...` in the model file.
   easily, and the run then ends early with "out of bounds". Raise it with
   `@ bound=1000000` in that case.
 - **Tolerances** (tol, atol): accuracy of adaptive methods.
+
+## Can I use the symplectic method?
+
+Use `ymp` for a unit-mass system such as the supplied `henhei.ode`. Write
+each position immediately before its velocity. For example,
+
+```text
+q'=v
+v'=-q
+init q=1
+@ meth=ymp,dt=.01,total=20
+done
+```
+
+XPPAUT advances each position directly with the following state. It ignores
+the formula you give for the position derivative. XPP Lab checks that this
+formula is exactly the velocity variable and that the acceleration depends
+only on positions and constants. It rejects even equivalent forms it cannot
+verify, such as `q'=1*v`. For damping, time-dependent forcing or a different
+ordering, use a general method such as `rungekutta`. The check cannot prove
+that a coupled force comes from a potential. Establish this separately,
+halve the step and compare the energy error and phase over the same interval.
 
 ## Is my system stiff?
 

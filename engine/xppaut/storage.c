@@ -1,5 +1,6 @@
 
 #include "storage.h"
+#include <stdint.h> /* XPP Lab fix: storage size bound */
 #include "ggets.h"
 #include <stdlib.h> 
 #include <stdio.h>
@@ -62,17 +63,32 @@ void alloc_meth()
   /* plintf(" I have allocated %d doubles \n",sz); */
 }
     
+/* XPP Lab fix: MAXSTOR can be temporarily lowered without discarding
+   the current run. Never shrink a live column on a subsequent increase.
+   Keep the old pointer if the allocator cannot grow a column. */
+static int allocated_rows;
+
+int xpplab_storage_capacity(void)
+{
+  return allocated_rows;
+}
+
 int reallocstor(int ncol,int nrow)
 {
-  int i=0;
-  while((storage[i]=(float *)realloc(storage[i],nrow*sizeof(float)))!=NULL){
-   i++;
-   if(i==ncol)return 1;
-   }  
-   err_msg("Cannot allocate sufficient storage");
-   return 0;
+  if(nrow<=0 || (size_t)nrow>SIZE_MAX/sizeof(float))return 0;
+  if(!storage || nrow<=allocated_rows)return 1;
+  for(int i=0;i<ncol;++i){
+    float *p=(float *)realloc(storage[i],(size_t)nrow*sizeof(float));
+    if(!p){
+      err_msg("Cannot allocate sufficient storage");
+      return 0;
+    }
+    storage[i]=p;
+  }
+  allocated_rows=nrow;
+  return 1;
 }
-  
+
 void init_stor(nrow,ncol)
 int nrow,ncol;
 {
@@ -80,6 +96,11 @@ int nrow,ncol;
  /* WORK=(double *)malloc(WORKSIZE*sizeof(double));
     if(WORK!=NULL){ */
 WORK=NULL;
+ /* XPP Lab fix: validate the size before allocating any trajectory. */
+ if(nrow<=0 || (size_t)nrow>SIZE_MAX/sizeof(float)){
+   err_msg("MAXSTOR must be a positive number of rows");
+   exit(-1);
+ }
  storage=(float **)malloc((MAXODE+1)*sizeof(float *));
  MAXSTOR=nrow;
  storind=0;
@@ -87,7 +108,10 @@ WORK=NULL;
    i=0;
    while((storage[i]=(float *)malloc(nrow*sizeof(float)))!=NULL){
    i++;
-   if(i==ncol)return;
+   if(i==ncol){
+     allocated_rows=nrow; /* XPP Lab fix: record physical capacity. */
+     return;
+   }
    }
  
  }
@@ -104,6 +128,8 @@ int ncol;
   int i;
   for(i=0;i<ncol;i++)free(storage[i]);
   free(storage);
+  storage=NULL; /* XPP Lab fix: clear capacity when the model closes. */
+  allocated_rows=0;
   if(WORK)free(WORK);
   
 }

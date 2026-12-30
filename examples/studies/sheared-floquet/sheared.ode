@@ -1,0 +1,17 @@
+# Two oscillators in a moving shear. The primary cycle has u=v=0.
+par a=-.1,crit=.25,sense=1,shear=3
+r2=x*x+y*y
+g=a-r2
+xd=g*x-y
+p=u-shear*x*v
+h=sense*(r2-crit)-p*p-v*v
+nu=sqrt(2)/4
+vd=nu*p+h*v
+x'=xd
+y'=x+g*y
+u'=h*p-nu*v+shear*(xd*v+x*vd)
+v'=vd
+init x=0,y=0,u=0,v=0
+@ meth=rungekutta,dt=.01,total=10,maxstor=5000
+@ ds=.02,dsmax=.025,nmax=18,parmin=-.2,parmax=.55
+done

@@ -19,7 +19,7 @@ from xpplab.mcp import create_server
 
 
 def main():
-    assert importlib.metadata.version("xpplab").endswith("+rust.4")
+    assert importlib.metadata.version("xpplab").endswith("+rust.5")
     assert not any(os.environ.get(k) for k in ("XPPLAB_RUST_CLI","XPPLAB_RUST_LIBRARY","XPPLAB_ENGINE"))
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "décay.ode"
@@ -71,7 +71,8 @@ def main():
             with open(result["csv"], newline="") as src:
                 assert len(list(csv.reader(src))) == 10
             server = create_server(session)
-            schemas = {tool.name: tool.inputSchema for tool in asyncio.run(server.list_tools())}
+            schemas = {tool.name: getattr(tool, "input_schema", None) or tool.inputSchema
+                       for tool in asyncio.run(server.list_tools())}
             for name in ("describe_model", "simulate", "equilibria"):
                 assert schemas[name]["properties"]["backend"]["enum"] == ["c", "rust"]
             answer = asyncio.run(server.call_tool("equilibria", {"model": "x'=0\ndone\n", "backend": "rust"}))

@@ -1,0 +1,8 @@
+# Two radius scales and a rotating field
+r2=x*x+y*y
+g=(r2-.25)*(1-r2)
+x'=g*x-y
+y'=g*y+x
+init x=.1,y=0
+@ total=64,dt=.03125,nout=1,maxstor=10000
+done

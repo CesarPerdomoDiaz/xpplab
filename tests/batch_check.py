@@ -8,6 +8,7 @@ runs the app's command language: a file of commands with a Range, AUTO and
 exports must succeed; a failing command stops it with exit status 1.
 """
 import csv
+import math
 import re
 import shutil
 import subprocess
@@ -42,6 +43,429 @@ with tempfile.TemporaryDirectory() as t:
     check(inspected.returncode == 0 and match and abs(float(match[1])-2) < 1e-6
           and abs(float(match[2])+1) < 3e-6,
           "batch inspects the bifurcation at the AUTO label")
+    # Exercise the real editor through the command layer. The failed
+    # preflights must not replace either file, reset the parameter, discard
+    # the current solution or prevent Undo from repairing the draft.
+    editor = Path(shutil.copy(Path(__file__).parent.resolve() / "models/logistic-builder.ode", tmp))
+    original = editor.read_bytes()
+    protected = tmp / "protected.ode"
+    protected.write_bytes(b"# keep this file\nz'=-z\ndone\n")
+    saved_before = protected.read_bytes()
+    attempts = ["set rate=1.5", "run", "export original.csv", "builder expression 4 rate*x + missing",
+                "builder check", "save", "save protected.ode", "get rate", "export after.csv",
+                "builder write diagnose.ode", "builder undo", "builder check c",
+                "get rate", "export after-undo.csv", "script recovered-editor.py"]
+    repaired = run([editor.name, "--keep-going",
+                    *[arg for command in attempts for arg in ("-c", command)]], tmp)
+    check(repaired.returncode == 1 and
+          repaired.stdout.count("error: draft rejected near line 4:") == 3 and
+          "RATE*X+MISSING" in repaired.stdout.upper() and "^" in repaired.stdout and
+          repaired.stdout.count("rate = 1.5") == 2 and
+          "XPPAUT loaded the draft: 1 variable, 2 parameters." in repaired.stdout and
+          editor.read_bytes() == original and protected.read_bytes() == saved_before and
+          "missing" in (tmp / "diagnose.ode").read_text().lower() and
+          (tmp / "original.csv").read_bytes() == (tmp / "after.csv").read_bytes()
+          == (tmp / "after-undo.csv").read_bytes() and
+          not list(tmp.glob("xpplab_draft_*.ode")),
+          "failed Check, Save and Save As keep files, live settings, Undo and trajectory")
+    blocked_copy = run([editor.name, "--keep-going", "-c", "builder expression 4 missing",
+                        "-c", "builder write ./" + editor.name,
+                        "-c", "builder write scratch.ode", "-c", "get rate"], tmp)
+    check(blocked_copy.returncode == 1 and "separate file" in blocked_copy.stdout
+          and "rate = 0.5" in blocked_copy.stdout and editor.read_bytes() == original
+          and "missing" in (tmp / "scratch.ode").read_text().lower()
+          and not list(tmp.glob("xpplab_draft_*.ode")),
+          "a raw draft copy can save a mistake without overwriting the open model")
+    sub = tmp / "saving"
+    sub.mkdir()
+    second = run([editor.name, "-c", "builder par rate 2", "-c", "builder check",
+                  "-c", "save saving/growth.ode", "-c", "get rate",
+                  "-c", "export changed.csv", "-c", "script checked.py"], tmp)
+    check(second.returncode == 0 and second.stdout.count("Reloaded growth.ode.") == 1 and
+          "rate = 2" in second.stdout and editor.read_bytes() == original and
+          (sub / "growth.ode").read_bytes() != original and
+          (sub / "changed.csv").read_bytes() != (tmp / "original.csv").read_bytes() and
+          "draft_info = b.check(" in (sub / "checked.py").read_text(encoding="utf-8") and
+          not list(sub.glob("xpplab_draft_*.ode")),
+          "Save As adopts the checked draft, working folder and script exactly once")
+    historic = tmp / "historia á"
+    historic.mkdir()
+    model = Path(shutil.copy(editor, historic / "working.ode"))
+    revisions = ["export first.csv", "builder par rate 1.25", "save", "export second.csv",
+                 "builder par rate 2", "save", "export third.csv"]
+    history = run([model.name, *[x for c in revisions for x in ("-c", c)],
+                   "--script", "history.py"], historic)
+    replay = (historic / "history.py").read_text(encoding="utf-8")
+    compile(replay, "history.py", "exec")
+    check(history.returncode == 0 and replay.count("m = xs.Model.from_snapshot(") == 3
+          and "m = xs.load(" not in replay and replay.count("historia á") == 6
+          and model.read_bytes() == original.replace(b".5,", b"2,")
+          and len({(historic / name).read_bytes() for name in
+                   ("first.csv", "second.csv", "third.csv")}) == 3,
+          "each in-place save keeps the earlier source and UTF-8 paths in the script")
+    editor.chmod(0o600)
+    applied = run([editor.name, "-c", "builder par rate 1.25", "-c", "save", "-c", "get rate"], tmp)
+    check(applied.returncode == 0 and "rate = 1.25" in applied.stdout and
+          editor.read_bytes() != original and (sys.platform == "win32" or editor.stat().st_mode & 0o777 == 0o600),
+          "an in-place save updates the equations and retains private Unix permissions")
+    on_disk = editor.read_bytes()
+    editor.chmod(0o400)
+    try:
+        blocked = run([editor.name, "--keep-going", "-c", "builder par rate 3", "-c",
+                       "builder check", "-c", "save", "-c", "get rate"], tmp)
+        check(blocked.returncode == 1 and "cannot write" in blocked.stdout and
+              "rate = 1.25" in blocked.stdout and editor.read_bytes() == on_disk,
+              "an unwritable target does not get replaced or invalidate the current model")
+    finally:
+        editor.chmod(0o600)
+    external = run([editor.name, "--keep-going", "-c", "builder par rate 2",
+                    "-c", "script " + editor.name, "-c", "save", "-c", "get rate"], tmp)
+    check(external.returncode == 1 and "source changed on disk" in external.stdout and
+          "rate = 1.25" in external.stdout and b"import xpplab" in editor.read_bytes(),
+          "a changed disk version is preserved and the current model stays live")
+    # Explicit #include is resolved relative to the *proposed* target.
+    # An unused missing include can otherwise go unnoticed by XPPAUT.
+    include = tmp / "with-include.ode"
+    inc_text = b"# model\n#include r.inc\nx'=-x\ninit x=1\n@ total=1\ndone\n"
+    include.write_bytes(inc_text)
+    (tmp / "r.inc").write_bytes(b"par gain=1\n#done\n")
+    missing = run([include.name, "--keep-going", "-c", "builder check",
+                   "-c", "save saving/absent.ode", "-c", "get gain"], tmp)
+    check(missing.returncode == 1 and "Cant open include file <r.inc>" in missing.stdout and
+          "gain = 1" in missing.stdout and not (sub / "absent.ode").exists() and
+          include.read_bytes() == inc_text, "missing dependency in the new folder prevents saving")
+    (sub / "r.inc").write_bytes(b"par gain=2\n#done\n")
+    moved = run([include.name, "-c", "save saving/moved.ode", "-c", "get gain"], tmp)
+    check(moved.returncode == 0 and "gain = 2" in moved.stdout and
+          (sub / "moved.ode").read_bytes() == inc_text and not list(sub.glob("xpplab_draft*")),
+          "a valid new folder uses its own companion file")
+    rotation = Path(shutil.copy(Path(__file__).parent.resolve() / "models/rotating_equilibrium.ode", tmp))
+    from saddle_check import verify_shots
+    for discrete in (False, True):
+        sample = "flip_saddle.ode" if discrete else "tilted_saddle.ode"
+        saddle = Path(shutil.copy(Path(__file__).parent.resolve() / "models" / sample, tmp))
+        table = sample + ".csv"
+        attempt = ["eq"] + (["shoot stable", "shoot both"] if discrete else [])
+        attempt += ["shoot eps .125 " + ("unstable" if discrete else "both"),
+                    f"export {table} many"]
+        branch = run([saddle.name, "--keep-going",
+                      *[word for command in attempt for word in ("-c", command)],
+                      "--script", sample + ".py"], tmp)
+        check(branch.returncode == int(discrete) and
+              branch.stdout.count("error: stable shooting requires an inverse map") == 2*discrete
+              and (tmp / (sample + ".py")).read_text().count("m.shoot(") == 1,
+              f"{sample} records only the physically available directions")
+        verify_shots(tmp / table, discrete)
+    rejected = run([str(rotation), "--keep-going", "-c", "set a=0", "-c", "shoot",
+                    "-c", "shoot eps nan", "-c", "shoot time -1", "-c", "run",
+                    "--script", "no-shots.py"], tmp)
+    check(rejected.returncode == 1 and
+          "shooting requires resolved stability and separated eigenvalues" in rejected.stdout and
+          "shoot eps requires a finite positive number" in rejected.stdout and
+          "shoot time requires a finite nonnegative number" in rejected.stdout and
+          "m.shoot(" not in (tmp / "no-shots.py").read_text() and
+          "Integrated " in rejected.stdout,
+          "uncertain directions and invalid offsets are refused before changing the run")
+    checked_range = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", "range inspect 2",
+                         "-c", "export raw-rows.csv range", "-c", "get a",
+                         "-c", "export with-checks.csv range-evidence",
+                         "-c", "script checked-rows.py"], tmp)
+    check(checked_range.returncode == 0 and
+          "1 stable, 1 unstable, 1 unresolved, none found at 0" in checked_range.stdout and
+          "Range row 2, a=0: unresolved." in checked_range.stdout and
+          "too close to the stability boundary" in checked_range.stdout,
+          "a centre is unresolved even though its raw unstable count is zero")
+    if checked_range.returncode == 0:
+        with (tmp / "raw-rows.csv").open() as stream:
+            raw = list(csv.reader(stream))
+        with (tmp / "with-checks.csv").open() as stream:
+            full = list(csv.reader(stream))
+        header = full[0]
+        check(raw[0] == ["a", "X", "Y", "unstable", "stable"] and
+              len(full) == 4 and [row[:5] for row in full] == raw and
+              float(full[2][header.index("eq_flags")]) == 16 and
+              math.isnan(float(full[2][header.index("eq_unstable")])) and
+              float(full[2][header.index("eq_margin")]) == 0,
+              "original columns retained and checked count unavailable at the boundary")
+        script = (tmp / "checked-rows.py").read_text(encoding="utf-8")
+        check("checked=True" in script and "eq_sweep.raw.to_csv(" in script and
+              "eq_sweep.to_csv(" in script and "eq_sweep.status[1]" in script,
+              "range inspection and both exports replay from one calculation")
+    for command, message in (("range inspect 4", "choose an equilibrium range row"),
+                             ("range a .1 .2 3 x 0 1 4 eq", "varies one parameter"),
+                             ("range a broken 1 3 eq", "finite numbers"),
+                             ("range a 0 1 2.5 eq", "whole numbers"),
+                             ("range a 0 1 nan eq", "whole numbers"),
+                             ("range a -1e308 1e308 3 eq", "remain finite"),
+                             ("range a 0 1 65536 x 0 1 65536 Y", "too many trials"),
+                             ("range a 0 1 3 a 1 2 3 Y", "two different range axes"),
+                             ("export no.svg range-evidence", ".csv or .mat")):
+        bad_request = run([str(rotation), "-c", "range a -0.1 0.1 3 eq x", "-c", command], tmp)
+        check(bad_request.returncode != 0 and message in bad_request.stdout + bad_request.stderr,
+              f"refused invalid equilibrium request {command}")
+    bounded = Path(shutil.copy(Path(__file__).parent.resolve() / "models/bounded_sweep.ode", tmp))
+    inspected = run([str(bounded), "--keep-going",
+                     "-c", "range k 2 1 3 x 1 0 2 X", "-c", "range inspect 1",
+                     "-c", "range inspect 5", "-c", "range x 0 1 2 x 0 1 2 X",
+                     "-c", "range inspect 5", "-c", "export descending.csv range",
+                     "-c", "range k 1 2 2 x 0 4 3 X", "-c", "range inspect 3",
+                     "-c", "range inspect 4", "-c", "range inspect 5", "-c", "range inspect 6",
+                     "-c", "export measured.csv range", "-c", "script measured.py"], tmp)
+    log = inspected.stdout.replace("\r\n", "\n")
+    check(inspected.returncode == 1 and "choose two different range axes" in log
+          and "Range row 1, k=2, X=1: measured.\n  X max=5 min=3" in log
+          and log.count("Range row 5, k=1.5, X=0: measured.\n  X max=3 min=1.5") == 2,
+          "a rejected replacement preserves the previous descending grid and variable")
+    check("Range row 3, k=1, X=2: measured.\n  X max=4 min=3" in log
+          and "Range row 4, k=2, X=2: failed." in log
+          and "Range row 5, k=1, X=4: not run." in log
+          and "Range row 6, k=2, X=4: not run." in log,
+          "the stopped trial and unvisited tail are separate from accepted measurements")
+    for filename, rows in (("descending.csv", [[k, x, x + 2*k, x + k] for x in (1, 0)
+                                                 for k in (2, 1.5, 1)]),
+                           ("measured.csv", [[1, 0, 2, 1], [2, 0, 4, 2], [1, 2, 4, 3]])):
+        with (tmp / filename).open() as stream:
+            header, *data = csv.reader(stream)
+        check(header == ["k", "X", "X_max", "X_min"]
+              and [list(map(float, r)) for r in data] == rows,
+              f"{filename} preserves the original axis order and analytical extrema")
+    script = (tmp / "measured.py").read_text(encoding="utf-8")
+    check("sweep[1, 1]" in script and "len(stopped.measurements) != 3" in script
+          and "print('failed', sweep_stop)" in script and "Range row 6 not run" in script,
+          "the session replays the measured, failed and unvisited trials")
+    line = run([str(bounded), "-c", "range k 1 2 3 x 1 0 X", "-c", "range inspect 2",
+                "-c", "range k 1 1 3 X", "-c", "range inspect 3", "-c", "show range"], tmp)
+    check(line.returncode == 0 and "Range row 2, k=1.5, X=0.5: measured." in line.stdout
+          and "Range row 3, k=1: measured." in line.stdout,
+          "linked axes and repeated trials can be inspected individually")
+    hidden = run([str(bounded), "-c", "range k 1 2 2 X", "-c", "range k 1 2 2",
+                  "-c", "range inspect 1"], tmp)
+    check(hidden.returncode == 1 and "compute a measured range" in hidden.stdout,
+          "kept trajectories do not expose a stale result from a previous measurement")
+    controls = shutil.copy(Path(__file__).parent.resolve() / "models/solver_names.ode", tmp)
+    separate = ["set dt=3", "set option meth=euler dt=.0625 nout=1 maxstor=64",
+                "get dt", "get option dt", "get meth", "get option meth",
+                "get nout", "get option nout", "run", "export control.csv"]
+    result = run([str(controls), *[x for c in separate for x in ("-c", c)],
+                  "--script", "settings.py"], tmp)
+    rows = list(csv.DictReader((tmp / "control.csv").read_text().splitlines()))
+    script = (tmp / "settings.py").read_text(encoding="utf-8")
+    check(result.returncode == 0 and
+          {"dt = 3", "dt = 0.0625", "meth = 0.4", "meth = euler", "nout = 0.125",
+           "nout = 1"} <= set(result.stdout.splitlines()) and
+          'm.set_options(meth="euler")' in script and 'm.parameters["dt"] = 3.0' in script and
+          len(rows) == 17 and all([float(r[k]) for k in ("T", "X", "TWICE")] ==
+                                  [j/16, 3*j/16, 6*j/16] for j, r in enumerate(rows)),
+          "solve, inspect and replay parameters and settings with shared names")
+    invalid = run([str(controls), "--keep-going", "-c", "set option X=1", "-c", "get X",
+                   "-c", "set option nout=.5", "-c", "get option nout"], tmp)
+    check(invalid.returncode != 0 and "unknown numerical option X" in invalid.stdout
+          and "X = 0" in invalid.stdout and "NOUT must be a positive" in invalid.stdout
+          and "nout = 2" in invalid.stdout, "invalid options leave the model and stride intact")
+    labels = Path(shutil.copy(Path(__file__).parent.resolve() / "models/column_names.ode", tmp))
+    named = run([str(labels), "-c", "range eq_flags .2 .4 3 eq stable",
+                 "-c", "export labels.csv range-evidence", "-c", "locus par re1 .5 .7 3",
+                 "-c", "export spectrum.csv locus"], tmp)
+    check(named.returncode == 0, "models may use the same names as computed fields")
+    if named.returncode == 0:
+        with (tmp / "labels.csv").open() as stream:
+            fields, *values = csv.reader(stream)
+        check(len(fields) == len({s.lower() for s in fields}) == 25 and
+              fields[:6] == ["eq_flags", "STABLE", "IM1", "unstable",
+                             "xpplab_result_stable", "xpplab_result_eq_flags"] and
+              all(math.isclose(float(row[0]), p) and float(row[4]) == 2 and
+                  float(row[5]) == 64 for p, row in zip([.2, .3, .4], values)) and
+              len(values) == 3, "desktop parameter, state, count and cluster flag are distinct")
+        with (tmp / "spectrum.csv").open() as stream:
+            fields, *values = csv.reader(stream)
+        check(fields == ["re1", "STABLE", "IM1", "xpplab_result_re1",
+                         "xpplab_result_im1", "re2", "im2"] and
+              len(values) == 3 and math.isclose(float(values[-1][0]), .7),
+              "desktop parameter locus retains all model and spectrum labels")
+
+    # Reproduce the two-parameter investigation without writing beside the original.
+    rates = "wilson_cowan.ode"
+    shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics" / rates, tmp)
+    neutral = run([rates, "-c", "set drive=0 bias=0 u=.25 v=.25", "-c", "eq",
+                   "-c", "eq inspect", "-c", "set drive=.08", "-c", "eq inspect 1"], tmp)
+    check(neutral.returncode == 0 and "Equilibrium (unresolved)" in neutral.stdout
+          and "too close to the stability boundary" in neutral.stdout
+          and "at earlier parameter values" in neutral.stdout,
+          "neutral fixed point retains its spectrum and earlier parameter setting")
+    bad_index = run([rates, "-c", "eq inspect 1"], tmp)
+    check(bad_index.returncode != 0 and "run eq first" in bad_index.stdout + bad_index.stderr,
+          "inspection needs an existing equilibrium")
+    commands = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500",
+                "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
+                "auto from 2 two bias", "auto doublezero 4"]
+    commands.extend(["export bt.svg auto2", "figure from auto2", "export branch.csv auto-evidence"])
+    estimate = run([rates, *[x for c in commands for x in ("-c", c)], "--script", "bt.py"], tmp)
+    candidate = (tmp / "bt.py").read_text(encoding="utf-8")
+    compile(candidate, "bt.py", "exec")
+    check("BT candidate (local estimate)" in (tmp / "bt.svg").read_text(encoding="utf-8")
+          and 'fig[0].line([estimate.parameters["drive"]]' in candidate
+          and "ax.scatter([estimate.parameters" in candidate, "the double zero is a separate estimate in figures")
+    got = re.search(r"BT candidate, drive=([^,]+), bias=(\S+)", estimate.stdout, re.IGNORECASE)
+    check(estimate.returncode == 0 and got and "AUTO termination: step_limit" in estimate.stdout
+          and abs(float(got[1]) + .82725352276) < 1e-8
+          and abs(float(got[2]) + .79908504559) < 1e-8
+          and "estimate = m.auto.double_zero(4)" in (tmp / "bt.py").read_text(encoding="utf-8"),
+          "double-zero refinement uses both settings and leaves the branch termination intact")
+    sheared = shutil.copy(Path(__file__).resolve().parents[1] /
+                          "examples/studies/sheared-floquet/sheared.ode", tmp)
+    audit = ["set sense=-.03", "auto set ds=.013 dsmax=.013 iads=0 nmax=17 npr=6",
+             "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 itmx=20 itnw=12", "auto steady a",
+             "auto crossing", "export original.csv auto-evidence", "auto crossing 8",
+             "export local.svg auto", "figure from auto", "export checked.csv auto-evidence",
+             "auto crossing 0", "auto crossing 7", "auto crossing 8x", "auto crossing 8 extra",
+             "set sense=0", "auto steady a", "auto crossing 25", "export two.csv auto-evidence",
+             "auto crossing 8", "export original.svg auto"]
+    probe = run([str(sheared), "--keep-going", *[x for c in audit for x in ("-c", c)],
+                 "--script", "crossing.py"], tmp)
+    code = (tmp / "crossing.py").read_text(encoding="utf-8")
+    compile(code, "crossing.py", "exec")
+    found = re.findall(r"Linear crossing at a=([^,]+), angular frequency=([^,]+)", probe.stdout)
+    check(probe.returncode != 0 and "no HB label" in probe.stdout and len(found) == 2
+          and all(abs(float(p)) < 1e-10 and abs(float(w)-1) < 1e-10 for p, w in found)
+          and "Other modes: 2 unstable" in probe.stdout
+          and "another mode is too close" in probe.stdout
+          and probe.stdout.count("auto crossing needs one ending row") == 3
+          and "no oscillatory crossing interval ends at row 7" in probe.stdout,
+          "distinguish an unlabelled crossing, a neutral companion pair and an invalid row")
+    check(code.count("crossing = m.auto.refine_hopf(m.auto.diagram[7])") == 2
+          and ".refine_hopf(m.auto.diagram[24])" not in code
+          and "brackets = m.auto.diagram.hopf_brackets()" in code
+          and "fig[0].line([crossing.value]" in code and "ax.scatter([crossing.value]" in code
+          and "Linear crossing (local estimate)" in (tmp / "local.svg").read_text(encoding="utf-8")
+          and (tmp / "original.csv").read_bytes() == (tmp / "checked.csv").read_bytes()
+          and len((tmp / "two.csv").read_text().splitlines()) == 35,
+          "the linear check overlays a diagnostic on the plot without appending data or labels")
+    vdp = shutil.copy(Path(__file__).resolve().parents[1] / "examples/classics/vanderpol.ode", tmp)
+    orbit = ["set x=2.00862 y=0 mu=1", "set option t0=0 trans=0 total=6.663296 dt=.01301425 nout=1",
+             "auto set ds=.02 dsmax=.02 parmin=.5 parmax=3 nmax=10 npr=3",
+             "auto set ntst=64 ncol=4 epsl=1e-9 epsu=1e-9 epss=1e-9 itnw=12 itmx=20",
+             "auto cycle mu", "export orbit.csv auto-evidence",
+             "set option t0=.5", "auto cycle mu", "set option t0=0 total=3.331648",
+             "auto cycle mu", "set x=0 y=0", "auto cycle mu",
+             "export kept.csv auto-evidence", "set x=2.00862 total=6.663296", "auto cycle",
+             "export again.csv auto-evidence"]
+    direct = run([str(vdp), "--keep-going", *[x for c in orbit for x in ("-c", c)],
+                  "--script", "cycle.py"], tmp)
+    code = (tmp / "cycle.py").read_text(encoding="utf-8")
+    check(direct.returncode != 0 and direct.stdout.count("Initial guess: 513 samples") == 2
+          and "time zero" in direct.stdout and "endpoints of" in direct.stdout
+          and "stationary" in direct.stdout and code.count("seed = m.auto.cycle_seed()") == 2
+          and code.count('m.auto.start("periodic", "mu")') == 2,
+          "check a new orbit before appending any rows and record only successful AUTO starts")
+    check((tmp / "orbit.csv").read_bytes() == (tmp / "kept.csv").read_bytes()
+          and len((tmp / "again.csv").read_text().splitlines()) == 21,
+          "recover a periodic continuation after offset, open and stationary trajectories")
+    source = shutil.copy(examples / "lecar.ode", tmp / "filtered.ode")
+    inspect = ["use hopf", "auto steady iapp", "auto set nmax=50 npr=10", "auto from 2 periodic",
+               "auto save filtered.auto", "auto reset", "auto load filtered.auto",
+               "auto view 59", "auto view 79", "export filtered.csv auto-evidence", "auto prepare 8"]
+    screened = run([str(source), *[x for c in inspect for x in ("-c", c)],
+                    "--script", "filtered.py"], tmp)
+    script = (tmp / "filtered.py").read_text(encoding="utf-8")
+    check(screened.returncode == 0 and "Phase error" in screened.stdout and
+          script.count("floquet = auto_point.floquet") == 2 and
+          "sol = m.auto.prepare_cycle(8" in script, "inspect the phase check before a fresh integration")
+    if screened.returncode == 0:
+        rows = list(csv.DictReader((tmp / "filtered.csv").read_text().splitlines()))
+        lp = [p for p in rows if p["type"] == "LP" and p["periodic"] == "1"]
+        check(len(rows) == 99 and len(lp) == 2 and all(p["auto_stability"] == "unknown" for p in lp)
+              and rows[78]["stable"] == "1" and rows[78]["label"] == "8",
+              "Floquet screen retains the raw AUTO flags and withholds fold signs")
+    fixed = shutil.copy(Path(__file__).parent.resolve() / "models/fixed_auto.ode", tmp)
+    starts = ["auto set nmax=15 npr=100 ds=.05 dsmax=.1 parmin=-5 parmax=5",
+              "auto steady a", "set k=10", "auto steady a", "auto save fixed.auto",
+              "auto reset", "auto load fixed.auto", "auto view 15 only",
+              "auto from 2 extend", "set k=9", "auto set nmax=6", "auto from 2 extend",
+              "set k=10", "auto from 4 extend", "export fixed.csv auto-evidence"]
+    recovered = run([str(fixed), "--keep-going", *[x for c in starts for x in ("-c", c)],
+                     "--script", "fixed.py"], tmp)
+    script = (tmp / "fixed.py").read_text(encoding="utf-8")
+    rows = list(csv.DictReader((tmp / "fixed.csv").read_text().splitlines()))
+    check(recovered.returncode != 0 and "Fixed k=9 (restore before continuing)" in recovered.stdout
+          and "AUTO requires k=9" in recovered.stdout and script.count("m.auto.continue_from(") == 2
+          and len(rows) == 42 and {int(r["branch"]) for r in rows} == {1, 2}
+          and all(abs(float(r["X_max"]) - float(r["value"]) + int(r["branch"])) < 1e-8
+                  for r in rows), "check fixed values for each start and keep failed restarts out of replay")
+    continued = ["set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
+                 "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=36 parmin=-1.05 parmax=1",
+                 "auto from 2 two bias", "export original.csv auto-evidence", "auto save rates.auto",
+                 "auto reset", "auto load rates.auto", "auto set nmax=12",
+                 "auto from 4 two drive", "auto from 4 periodic", "auto from 4",
+                 "auto view", "export resumed.csv auto-evidence"]
+    again = run([rates, "--keep-going", *[x for c in continued for x in ("-c", c)],
+                 "--script", "restart.py"], tmp)
+    script = (tmp / "restart.py").read_text(encoding="utf-8")
+    before = (tmp / "original.csv").read_bytes().splitlines()
+    after = (tmp / "resumed.csv").read_bytes().splitlines()
+    check(again.returncode != 0 and "recorded axes" in again.stdout
+          and "use auto from 4 resume" in again.stdout
+          and 'm.auto.continue_from(4, "resume", parameter="drive", second="bias")' in script
+          and script.count("m.auto.continue_from(4,") == 1,
+          "reject an axis change and a periodic start, then resume on the stored pair")
+    check(len(before) == 81 and len(after) == 93 and before == after[:len(before)]
+          and "rows 81-92, branch 2, drive and bias" in again.stdout,
+          "a saved Hopf curve resumes without changing the existing diagram")
+    # Changing the next continuation's parameter must not relabel old data.
+    (tmp / "axes.ode").write_text("par a=0,b=1\nx'=a+b-x\ninit x=1\ndone\n", encoding="ascii")
+    axes = ["auto set nmax=6 parmin=-5 parmax=5", "auto steady a", "auto steady b",
+            "auto view", "export latest.svg auto", "auto view 2 only", "export early.svg auto",
+            "figure from auto", "export both.csv auto", "export details.csv auto-evidence"]
+    views = run(["axes.ode", *[x for c in axes for x in ("-c", c)], "--script", "axes.py"], tmp)
+    check(views.returncode == 0 and "Traversal 1, rows 1-6" in views.stdout
+          and "Traversal 2, rows 7-12" in views.stdout and "AUTO row 2, traversal 1 only" in views.stdout,
+          "each run keeps its original axes and row range")
+    early, late = [(tmp / f).read_text(encoding="utf-8") for f in ("early.svg", "latest.svg")]
+    check(">a</text>" in early and ">b</text>" not in early and ">b</text>" in late
+          and ">a</text>" not in late and "stability unknown" in early,
+          "the SVG uses the displayed parameter and includes unclassified rows")
+    session = (tmp / "axes.py").read_text(encoding="utf-8")
+    compile(session, "axes.py", "exec")
+    check('auto_point = m.auto.diagram[1]' in session and 'auto_view = m.auto.diagram.traversals()[0]' in session
+          and 'fig[0].diagram(m.auto.diagram.traversals()[0]' in session and 'stable="unknown"' in session
+          and "evidence=True" in session, "selected arm, stability filter and export are reproducible")
+    with (tmp / "both.csv").open(newline="") as stream:
+        both = list(csv.reader(stream))
+    with (tmp / "details.csv").open(newline="") as stream:
+        details = list(csv.reader(stream))
+    check(len(both) == 13 and [r[:-4] for r in details] == both and details[1][-4:] == ["1", "1", "unknown", ""]
+          and details[6][-1] == details[12][-1] == "step_limit"
+          and details[7][-4:] == ["7", "2", "unknown", ""],
+          "legacy CSV stays complete and extended CSV keeps both stop reasons")
+    bad_views = ["auto view 0", "auto view 10", "auto view 1.5", "auto view 1 only extra",
+                 "auto view 2 bogus", "auto from 0", "auto from 2x", "auto from 2 two a",
+                 "auto from 2 periodic", "auto orbit 1oops", "export no.mat auto-evidence"]
+    recovery = run(["axes.ode", "--keep-going", "-c", axes[0], "-c", axes[1],
+                    *[x for c in bad_views for x in ("-c", c)], "-c", "auto view 3 only",
+                    "-c", "export one.csv auto"], tmp)
+    check(recovery.returncode != 0 and recovery.stdout.count("error:") == len(bad_views)
+          and "AUTO row 3, traversal 1 only" in recovery.stdout and not (tmp / "no.mat").exists()
+          and (tmp / "one.csv").read_text().splitlines() == (tmp / "both.csv").read_text().splitlines()[:7],
+          "invalid and inapplicable actions leave the first run usable and unchanged")
+    orbit_commands = [
+        "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=60 ncol=7 iad=0 npr=500 "
+        "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
+        "set drive=-0.08", "auto steady drive", "auto from 2 periodic",
+        "auto orbit 4", "export periodic.csv"]
+    cycle = run([rates, *[x for c in orbit_commands for x in ("-c", c)], "--script", "cycle.py"], tmp)
+    check(cycle.returncode == 0 and "iad=0" in (tmp / "cycle.py").read_text(encoding="utf-8")
+          and (tmp / "periodic.csv").is_file(), "the uniform-mesh orbit and its settings are saved")
+    with (tmp / "periodic.csv").open(newline="") as stream:
+        samples = list(csv.DictReader(stream))
+    check(len(samples) == 421 and all(abs(float(samples[0][k]) - float(samples[-1][k])) < 2e-6
+                                      for k in ("U", "V")),
+          "60 intervals of order 7 recover a closed Wilson-Cowan orbit")
+    for bad in ("nmax=1.5", "iad=3.5", "mxbf=-2147483648", "epss=nan", "ncol=8", "ds=bad", "npr", "itnw=0", "bogus=1"):
+        invalid = run([rates, "--keep-going", "-c", "auto set parmax=11 " + bad,
+                       "-c", "auto steady drive", "--script", "recovered.py"], tmp)
+        check(invalid.returncode == 1 and "error:" in invalid.stdout
+              and "AUTO computed" in invalid.stdout
+              and "parmax=11" not in (tmp / "recovered.py").read_text(encoding="utf-8"),
+              f"rejected the complete settings group containing {bad} and recovered")
     (tmp / "bounded.ode").write_text("x'=1\n@ total=2,dt=.1,bound=.25\ndone\n")
     stopped = run(["bounded.ode", "-c", "run"], tmp)
     check(stopped.returncode != 0 and "Integration incomplete" in stopped.stdout + stopped.stderr,
@@ -116,8 +540,43 @@ with tempfile.TemporaryDirectory() as t:
               "analytic nullcline x = %g in set %s" % (expected, index))
     if sys.platform.startswith("linux") and Path("/dev/full").exists():
         r = run([str(examples / "lecar.ode"), "-c", "save /dev/full"], tmp)
-        check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr),
+        check(r.returncode != 0 and "could not finish writing" in (r.stdout + r.stderr)
+              and "regular file" in r.stdout + r.stderr and Path("/dev/full").is_char_device(),
               "a failed model write is reported before the editor marks the draft saved")
+
+    # Map contours are zeros of F(x)-x. Frozen sets retain their own bias.
+    mapped = Path(shutil.copy(Path(__file__).parent.resolve() / "models/affine_map.ode", tmp))
+    r = run([str(mapped), "-c", "run", "-c", "freeze", "-c", "nullclines",
+             "-c", "nullclines freeze", "-c", "set bias=.5", "-c", "run",
+             "-c", "export map.csv nullclines", "-c", "export map.svg phase"], tmp)
+    check(r.returncode == 0, "discrete phase export: " + r.stderr)
+    with (tmp / "map.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    for index, value in ((0, 1.), (1, 2.)):
+        for nc, col, want in ((1, "x", value), (2, "y", -1.)):
+            coords = [float(row[col + end]) for row in rows
+                      if float(row["set"]) == index and float(row["nullcline"]) == nc
+                      for end in ("1", "2")]
+            check(coords and max(abs(x - want) for x in coords) < 1e-6,
+                  f"discrete displacement contour {index}, {col}={want}")
+    svg = (tmp / "map.svg").read_text()
+    check(svg.count("<circle clip-path='url(#plot)'") >= 12 and "<polyline" not in svg,
+          "both discrete trajectories draw their six iterates without connecting lines")
+
+    (tmp / "domain.ode").write_text("par bias=3\nx'=x-.1\ny'=sqrt(bias+x)-y\n"
+                                    "@ xp=x,yp=y,xlo=-1,xhi=1,ylo=-1,yhi=1\ndone\n")
+    target = tmp / "protected.csv"
+    target.write_bytes(b"keep\n")
+    r = run(["domain.ode", "-c", "nullclines", "-c", "set bias=0", "-c", "export protected.csv nullclines"], tmp)
+    check(r.returncode != 0 and "nonfinite" in r.stdout + r.stderr and
+          target.read_bytes() == b"keep\n", "a failed second contour preserves the old export")
+    r = run(["domain.ode", "--keep-going", "-c", "nullclines", "-c", "nullclines freeze",
+             "-c", "nullclines freeze bias 2 0 3", "-c", "export restored.csv nullclines"], tmp)
+    with (tmp / "restored.csv").open() as stream:
+        restored = list(csv.DictReader(stream))
+    check(r.returncode != 0 and "nonfinite" in r.stdout + r.stderr
+          and {float(row["set"]) for row in restored} == {0, 1},
+          "failed contour sweep drops the new sets and restores the parameter")
 
     # XPPAUT's -silent, model by model
     for name in ("lecar", "lorenz", "fhn", "kepler"):

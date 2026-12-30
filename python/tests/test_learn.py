@@ -17,7 +17,7 @@ import xpplab as xs
 ROOT = Path(__file__).resolve().parents[2]
 LEARN = ROOT / "docs" / "learn"
 NEUROSCIENCE = ["neuroscience", "es/neurociencia"]
-PAGES = NEUROSCIENCE + ["ecology", "chemistry", "mechanics", "kite", "control", "epidemics"]
+PAGES = NEUROSCIENCE + ["ecology", "es/ecologia", "chemistry", "mechanics", "kite", "control", "epidemics", "es/epidemias"]
 
 
 def blocks(page, language):
@@ -241,8 +241,9 @@ def test_neuroscience_fitzhugh_nagumo(runs, page):
 
 # -- ecology ----------------------------------------------------------------------
 
-def test_ecology_harvest(runs):
-    r = runs["ecology"]
+@pytest.mark.parametrize("lesson", ["ecology", "es/ecologia"])
+def test_ecology_harvest(runs, lesson):
+    r = runs[lesson]
     high, low = r.first("high"), r.first("low")
     assert (high.kind, low.kind) == ("stable node", "unstable node")
     approx(high["x"], 0.7236, 5e-5)
@@ -264,8 +265,9 @@ def test_ecology_harvest(runs):
     approx((1 - np.sqrt(1 - 4 * 0.16)) / 2, 0.2, 1e-12)
 
 
-def test_ecology_lotka_volterra(runs):
-    r = runs["ecology"]
+@pytest.mark.parametrize("lesson", ["ecology", "es/ecologia"])
+def test_ecology_lotka_volterra(runs, lesson):
+    r = runs[lesson]
     lv = r.ns["lv"]
     eq = r.first("eq")
     approx(eq["x"], 1.0, 1e-6)
@@ -302,8 +304,9 @@ def test_ecology_lotka_volterra(runs):
     m.close()
 
 
-def test_ecology_rosenzweig_macarthur(runs):
-    r = runs["ecology"]
+@pytest.mark.parametrize("lesson", ["ecology", "es/ecologia"])
+def test_ecology_rosenzweig_macarthur(runs, lesson):
+    r = runs[lesson]
     rm = r.ns["rm"]
     eq = r.history["eq"][-1]
     assert eq.kind == "stable focus"
@@ -343,25 +346,30 @@ def test_ecology_rosenzweig_macarthur(runs):
     approx(0.4 / 0.6, 0.667, 5e-4)
 
 
-def test_ecology_competition(runs):
-    r = runs["ecology"]
+@pytest.mark.parametrize("lesson", ["ecology", "es/ecologia"])
+def test_ecology_competition(runs, lesson):
+    r = runs[lesson]
     comp = r.ns["comp"]
     box = r.ns["box"]
 
     def classify(a, b):
         comp.set(a=a, b=b)
         found = comp.find_equilibria(200, box=box)
+        origin = min(found, key=lambda e: abs(e["x"]) + abs(e["y"]))
+        assert origin.evidence.issues == ("clustered_spectrum",)
+        assert origin.evidence.unstable_count == 2 and origin.stable is False
+        assert origin.evidence.eigenvalues == pytest.approx([1., 1.], abs=1e-6)
         return sorted((round(e["x"] + 0.0, 3), round(e["y"] + 0.0, 3), e.kind)
                       for e in found)
 
     assert classify(0.5, 0.5) == [
-        (0.0, 0.0, "unstable node"), (0.0, 1.0, "saddle"),
+        (0.0, 0.0, "unstable (type unresolved)"), (0.0, 1.0, "saddle"),
         (0.667, 0.667, "stable node"), (1.0, 0.0, "saddle")]
     assert classify(1.5, 1.5) == [
-        (0.0, 0.0, "unstable node"), (0.0, 1.0, "stable node"),
+        (0.0, 0.0, "unstable (type unresolved)"), (0.0, 1.0, "stable node"),
         (0.4, 0.4, "saddle"), (1.0, 0.0, "stable node")]
     assert classify(0.5, 1.5) == [
-        (0.0, 0.0, "unstable node"), (0.0, 1.0, "saddle"),
+        (0.0, 0.0, "unstable (type unresolved)"), (0.0, 1.0, "saddle"),
         (1.0, 0.0, "stable node")]
     assert r.ns["x_ahead"]["x"][-1] == pytest.approx(1.0, abs=1e-6)
     assert r.ns["y_ahead"]["y"][-1] == pytest.approx(1.0, abs=1e-6)
@@ -554,7 +562,9 @@ def test_mechanics_pendulum(runs):
     assert sorted(top.eigenvalues.real) == pytest.approx([-1, 1], abs=1e-5)
     assert np.abs(bottom.eigenvalues.real).max() < 1e-6
     assert sorted(bottom.eigenvalues.imag) == pytest.approx([-1, 1], abs=1e-6)
-    assert bottom.kind == "stable focus"           # what the text says it prints
+    assert bottom.kind == "unresolved" and bottom.stable is None
+    assert "near_neutral" in bottom.evidence.issues
+    assert bottom.evidence.margin <= bottom.evidence.neutral_band
     E0 = r.history["E"][0]
     approx(E0[0], 0.416, 5e-4)
     assert np.ptp(E0) < 1e-6
@@ -906,8 +916,20 @@ def test_control_reactor(runs):
     with pytest.raises(ValueError):
         nolin.place_poles([-1, -2])
 
-def test_epidemic_threshold(runs):
-    n = runs["epidemics"].ns
+@pytest.mark.parametrize("source,translated", [
+    ("ecology", "es/ecologia"),
+    ("epidemics", "es/epidemias"),
+    ("desktop-python", "es/escritorio-python"),
+])
+def test_translated_experiments_match(source, translated):
+    def fences(name):
+        return re.findall(rb"^```.*?^```", (LEARN / f"{name}.md").read_bytes(), re.S | re.M)
+    assert fences(source) and fences(source) == fences(translated)
+
+
+@pytest.mark.parametrize("lesson", ["epidemics", "es/epidemias"])
+def test_epidemic_threshold(runs, lesson):
+    n = runs[lesson].ns
     assert n["low"]["i"][1] < n["low"]["i"][0] and n["high"]["i"][1] > n["high"]["i"][0]
     for run in (n["low"],n["high"]):
         np.testing.assert_allclose(run["s"] + run["i"] + run["r"], 1., atol=1e-7, rtol=0.)

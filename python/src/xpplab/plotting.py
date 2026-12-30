@@ -7,6 +7,8 @@ blue. Unstable branches are also dashed, so the figures work in greyscale.
 
 from __future__ import annotations
 
+import warnings
+
 COLORS = {
     (False, True): "#d62728",   # steady, stable
     (False, False): "#000000",  # steady, unstable
@@ -26,6 +28,10 @@ def plot_trajectory(traj, y, x="T", ax=None, **kw):
     ax = _axes(ax)
     names = y or [c for c in traj.columns if c.upper() != x.upper()][:1]
     xs = traj[x]
+    if x.upper() != "T" and (traj.diagnostics or {}).get("method") == "discrete":
+        if not {"ls", "linestyle"}.intersection(kw):
+            kw["linestyle"] = "none"
+            kw.setdefault("marker", "o")
     for name in names:
         ax.plot(xs, traj[name], label=name, **kw)
     ax.set_xlabel("t" if x.upper() == "T" else x)
@@ -42,6 +48,8 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
     from matplotlib.collections import LineCollection
     import numpy as np
     ax = _axes(ax)
+    discrete = model.get_option("METH") == "discrete"
+    samples = dict(linestyle="none", marker="o", ms=3) if discrete else {}
     sol = model.run() if trajectory else None
     if xlim is None or ylim is None:
         if sol is not None and len(sol):
@@ -74,22 +82,24 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
                                     linewidths=1.8, label=f"{name} nullcline")
                 ax.add_collection(lc)
     if sol is not None:
-        ax.plot(sol[x], sol[y], color="#1f77b4", lw=1.6, label="trajectory")
+        ax.plot(sol[x], sol[y], color="#1f77b4", lw=1.6, label="trajectory", **samples)
         ax.plot(sol[x][:1], sol[y][:1], "s", color="#1f77b4", ms=4)
     if equilibrium:
         try:
             eq, branches = model.manifolds()
             labelled = set()
             for kind, s in branches:
-                ax.plot(s[x], s[y], lw=1.4,
+                ax.plot(s[x], s[y], lw=1.4, **samples,
                         color="#ff7f0e" if kind == "unstable" else "#9467bd",
                         label=None if kind in labelled else f"{kind} manifold")
                 labelled.add(kind)
-            ax.plot(eq[x], eq[y], "o", ms=7,
-                    mfc="k" if eq.stable else "w", mec="k", zorder=5,
+            unknown = eq.stable is None
+            ax.plot(eq[x], eq[y], "D" if unknown else "o", ms=7,
+                    mfc="#f0ad41" if unknown else "k" if eq.stable else "w", mec="k", zorder=5,
                     label=f"equilibrium ({eq.kind})")
-        except Exception:
-            pass
+        except (RuntimeError, ValueError) as error:
+            warnings.warn(f"Equilibrium overlay unavailable: {error}",
+                          RuntimeWarning, stacklevel=2)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_xlabel(x)
@@ -99,15 +109,18 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
 
 
 def _segments(points):
-    """Split points into runs of the same branch, kind and stability. Each
-    run starts at the previous run's last point so the curve is unbroken."""
+    """Keep adjacent points connected, never join two traversals of a branch."""
     runs, cur = [], []
     for p in points:
-        key = (p.branch, p.periodic, p.stable, p.two_parameter)
-        if cur and (cur[-1][0] != key or abs(cur[-1][1].point) + 1 != abs(p.point)):
-            same_branch = cur[-1][0][0] == key[0]
+        stable = None if p.stability_description == "unknown" else p.stable
+        key = (p.branch, p.periodic, stable, p.two_parameter)
+        adjacent = False
+        if cur:
+            prev = cur[-1][1]
+            adjacent = p._follows(prev)
+        if cur and (cur[-1][0] != key or not adjacent):
             runs.append(cur)
-            cur = [cur[-1]] if same_branch else []
+            cur = [cur[-1]] if adjacent else []
         cur.append((key, p))
     if cur:
         runs.append(cur)
@@ -119,12 +132,24 @@ def _segments(points):
 
 
 def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
+    planes = diagram.planes()
+    if len(planes) > 1:
+        if ax is not None:
+            raise ValueError("This diagram mixes different axes. Choose a diagram.planes() "
+                             "entry for each axis or omit ax for separate panels.")
+        from matplotlib import pyplot as plt
+        _, axes = plt.subplots(len(planes), 1, figsize=(7, 3.8 * len(planes)), tight_layout=True)
+        for panel, part in zip(axes, planes.values()):
+            plot_diagram(part, y=y, ax=panel, labels=labels, **kw)
+        return axes[0]
     ax = _axes(ax)
     pts = list(diagram)
     if not pts:
         return ax
-    two_par = [p for p in pts if p.two_parameter]
-    one_par = [p for p in pts if not p.two_parameter]
+    # Periodic folds start with AUTO's internal continuation variable.
+    # Only a recorded model parameter can provide a second axis.
+    two_par = [p for p in pts if p.two_parameter and p.parameter2]
+    one_par = [p for p in pts if not (p.two_parameter and p.parameter2)]
     var = y or diagram.variables[0]
 
     def yval(p, which):
@@ -139,9 +164,14 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
         raise KeyError(f"no variable {var!r}")
 
     for (branch, periodic, stable, _), run in _segments(one_par):
-        style = dict(color=COLORS[(periodic, stable)],
-                     linestyle="-" if stable else "--",
-                     linewidth=2.0 if stable else 1.2)
+        if stable is None:
+            style = dict(color="#808080", linestyle=":", linewidth=1.2)
+        else:
+            style = dict(color=COLORS[(periodic, stable)],
+                         linestyle="-" if stable else "--",
+                         linewidth=2.0 if stable else 1.2)
+        if len(run) == 1:
+            style.update(marker="o", markersize=4, zorder=4)
         style.update(kw)
         xs = [p.value for p in run]
         ax.plot(xs, [yval(p, "max") for p in run], **style)
@@ -150,12 +180,14 @@ def plot_diagram(diagram, y=None, ax=None, labels=True, **kw):
 
     for (_, _, stable, _), run in _segments(two_par):
         style = dict(color="#9467bd", linewidth=1.8)
+        if len(run) == 1:
+            style.update(marker="o", markersize=4, zorder=4)
         style.update(kw)
         ax.plot([p.value for p in run], [p.value2 for p in run], **style)
 
     if labels:
         for p in diagram.special():
-            if p.two_parameter:
+            if p.two_parameter and p.parameter2:
                 xy = (p.value, p.value2)
             else:
                 xy = (p.value, yval(p, "max"))

@@ -20,6 +20,7 @@ static struct {
   char editor_path[1024], *editor_source;
   char hash[65], resource_dir[1024], options[32768];
   size_t used;
+  bool registers;
   unsigned operation;
   SDL_Thread *thread;
 } abi;
@@ -70,15 +71,16 @@ static int SDLCALL calculate(void *unused) {
 
 bool rust_native_busy(void) { return abi.thread != NULL; }
 
-bool rust_native_start(const char *path, const char *hash, const char *root, unsigned operation, const char **args, char *message, size_t cap) {
+bool rust_native_start(const char *path, const char *hash, const char *root, bool registers, unsigned operation, const char **args, char *message, size_t cap) {
   if (abi.thread || !load_api(message,cap)) return false;
-  if (!abi.compiled || strcmp(abi.hash,hash) || strcmp(abi.resource_dir,root)) {
+  if (!abi.compiled || strcmp(abi.hash,hash) || strcmp(abi.resource_dir,root) || abi.registers!=registers) {
     size_t size=0;
     SDL_PathInfo file;
     void *bytes=NULL;
     if (SDL_GetPathInfo(path,&file) && file.size<=65536) bytes=SDL_LoadFile(path,&size);
     if (!bytes) { snprintf(message,cap,"Could not read the bounded Rust model."); return false; }
-    uint64_t h=*root ? abi.model_resources(bytes,size,2,root,strlen(root)) : abi.model(bytes,size);
+    uint32_t mode=(*root?2u:0u)|(registers?256u:0u);
+    uint64_t h=mode ? abi.model_resources(bytes,size,mode,root,strlen(root)) : abi.model(bytes,size);
     SDL_free(bytes);
     if (!h || abi.status(h)!=0) {
       if (!metadata(h,message,cap)) snprintf(message,cap,"Native model load failed.");
@@ -89,7 +91,7 @@ bool rust_native_start(const char *path, const char *hash, const char *root, uns
     if (!metadata(h,inspect,sizeof inspect) || !strstr(inspect,hash)) {
       snprintf(message,cap,"Source changed while opening the Rust model."); abi.release(h); return false;
     }
-    abi.release(abi.compiled); abi.compiled=h;
+    abi.release(abi.compiled); abi.compiled=h; abi.registers=registers;
     snprintf(abi.hash,sizeof abi.hash,"%s",hash);
     snprintf(abi.resource_dir,sizeof abi.resource_dir,"%s",root);
   }
@@ -153,11 +155,11 @@ failure:
 bool rust_native_poll(bool wait, Trajectory *out, char *message, size_t cap, int *code, char **analysis_json) {
   if (!abi.thread || (!wait && SDL_GetThreadState(abi.thread)!=SDL_THREAD_COMPLETE)) return false;
   SDL_WaitThread(abi.thread,code); abi.thread=NULL;
-  if (abi.operation != 2 && *code == 0) {
+  if (abi.operation != 2 && *code >= 0) {
     ptrdiff_t n=abi.copy(abi.request,0,NULL,0);
     char *data=n>0 && n<=8*1024*1024 ? SDL_malloc((size_t)n+1) : NULL;
     if (!data || abi.copy(abi.request,0,data,(size_t)n)!=n || !trajectory(out)) {
-      SDL_free(data); *code=-1; snprintf(message,cap,"Periodic result exceeds desktop limits or has inconsistent dimensions.");
+      SDL_free(data); *code=-1; snprintf(message,cap,"Scientific result exceeds desktop limits or has inconsistent dimensions.");
     } else {
       data[n]=0; *analysis_json=data;
       ptrdiff_t length=abi.copy(abi.request,5,message,cap-1);

@@ -2,10 +2,18 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkSaddle } from "./check_saddle.mjs";
+import { checkEquilibrium } from "./check_equilibrium.mjs";
+import { checkNullclines } from "./check_nullclines.mjs";
+import { checkPhaseField } from "./check_phase_field.mjs";
+import { checkSimulationReplay } from "./check_simulation_replay.mjs";
+import { checkAxisImport } from "./check_axis_import.mjs";
+import { checkWilsonCowan } from "./check_wilson_cowan.mjs";
 import { checkFirstModel } from "./check_first_model.mjs";
 import { checkGeneLesson } from "./check_gene_lab.mjs";
 import { checkStationary } from "./check_stationary.mjs";
 import { checkMaps } from "./check_maps.mjs";
+import { receiveDownload } from "./downloads.mjs";
 import { checkCobweb } from "./check_cobweb.mjs";
 
 const [url, modules, artifacts, scope] = process.argv.slice(2);
@@ -28,10 +36,9 @@ async function setPalette(page, scheme) {
     }, scheme);
 }
 
-async function downloadText(page, button) {
-    const downloaded = page.waitForEvent("download");
-    await button.click();
-    return fs.readFile(await (await downloaded).path(), "utf8");
+async function downloadText(page, button, mark) {
+    const { bytes } = await receiveDownload(page, button, { action: "click", mark });
+    return bytes.toString("utf8");
 }
 
 const selectedLabel = select => select.locator("option:checked").textContent();
@@ -43,12 +50,72 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        const page = await browser.newPage({ viewport, acceptDownloads: true });
-        page.setDefaultTimeout(12000);
+        const checks = [["field", checkPhaseField], ["nullclines", checkNullclines], ["equilibrium", checkEquilibrium],
+            ["saddle", checkSaddle]];
+        for (const [kind, test] of checks) {
+            if (scope && scope !== kind) continue;
+            const analysis = await browser.newContext({ viewport, acceptDownloads: true });
+            analysis.setDefaultTimeout(12000);
+            try {
+                await test(analysis, url, artifacts, name, downloadText, setPalette, axe);
+            } finally { await analysis.close(); }
+        }
+        if (checks.some(([kind]) => kind === scope)) continue;
+        // The paired cobweb lesson compares downloads in two tabs.
+        // Give both tabs the same viewport and download settings.
+        const context = await browser.newContext({ viewport, acceptDownloads: true });
+        context.setDefaultTimeout(12000);
+        const page = await context.newPage();
         await checkCobweb(page, url, artifacts, name, downloadText);
         if (scope === "cobweb") continue;
         await checkGeneLesson(page, url, downloadText);
         await checkFirstModel(page, url, artifacts, name);
+        await checkSimulationReplay(page, url, name, downloadText);
+        await checkAxisImport(browser, viewport, url, artifacts, name, downloadText);
+        await checkWilsonCowan(page, url, artifacts, name, downloadText);
+        for (const [prefix, samples] of [["", "samples"], ["../learn/es/laboratorio/", "muestras"]]) {
+            await page.goto(new URL(prefix + "?lesson=hoop", url).href);
+            const hoop = page.locator("#xpplab-browser");
+            const done = hoop.getByRole("status").filter({ hasText: "4097 " + samples });
+            await done.waitFor();
+            for (const [start, angle] of [[.1, Math.PI/3], [-.1, -Math.PI/3], [0, 0]]) {
+                if (start !== .1) {
+                    await hoop.locator('[name="init_TH"]').fill(String(start));
+                    await hoop.locator('button[type="submit"]').click();
+                    await done.waitFor();
+                }
+                const text = await downloadText(page, hoop.locator('[name="csv"]'));
+                const rows = text.trim().split(/\r?\n/);
+                assert.equal(rows[0], "T,TH,V");
+                assert.equal(rows.length, 4098);
+                const [time, th, velocity] = rows.at(-1).split(",").map(Number);
+                assert.ok(time === 64 && Math.abs(th - angle) < 2e-6 && Math.abs(velocity) < 2e-6);
+            }
+        }
+        await page.goto(new URL("?lesson=budworm", url).href);
+        const budworm = page.locator("#xpplab-browser");
+        await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();
+        assert.equal(await selectedLabel(budworm.locator("[data-first]")), "UA");
+        assert.equal(await selectedLabel(budworm.locator("[data-second]")), "UB");
+        const series = await downloadText(page, budworm.locator('[name="csv"]'));
+        const [labels, ...times] = series.trim().split("\n");
+        assert.equal(labels, "T,UA,UB,UC");
+        assert.equal(times.length, 2561);
+        const [end, low, high] = times.at(-1).split(",").map(Number);
+        assert.equal(end, 160);
+        assert.ok(Math.abs(low - (4 - Math.sqrt(11))) < 5e-7);
+        assert.ok(Math.abs(high - (4 + Math.sqrt(11))) < 5e-7);
+        assert.ok(times.every(row => Number(row.split(",")[3]) === 2));
+        await budworm.locator("[data-second]").selectOption({ label: "UC" });
+        assert.match(await budworm.locator("[data-series]").textContent(), /UA.*UC/);
+        await fs.writeFile(path.join(artifacts, name + "-budworm.csv"), series);
+        await fs.writeFile(path.join(artifacts, name + "-budworm.ode"),
+            await downloadText(page, budworm.locator('[name="ode"]')));
+        await budworm.locator('[name="init_UA"]').fill("1.999");
+        assert.ok(await budworm.locator('[name="csv"]').isDisabled());
+        await budworm.getByRole("button", { name: "Run simulation" }).click();
+        await budworm.getByRole("status").filter({ hasText: "2561 samples" }).waitFor();
+        assert.equal(await selectedLabel(budworm.locator("[data-second]")), "UC");
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
         let workers = 0;
@@ -245,7 +312,7 @@ for (const [name, engine, options, viewport] of [
         await run.click();
         await status.filter({ hasText: "41 samples · Local model" }).waitFor();
         await checkStationary(page, panel, setPalette, downloadText);
-        await checkMaps(page, panel, artifacts, name, setPalette);
+        await checkMaps(page, panel, artifacts, name, setPalette, downloadText);
         assert.deepEqual(localTraffic, []);
         assert.deepEqual(failures, []);
         console.log(`${name} passed plot selection, downloads, CVODE, limits and both themes with harmonic error ${maxError}`);

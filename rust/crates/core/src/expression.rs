@@ -17,9 +17,12 @@ pub(crate) enum Op {
     Parameter(usize),
     Fixed(usize),
     Argument(usize),
+    Algebraic(usize),
     Wiener(usize),
     Reaction(usize),
     Table(usize),
+    Network(usize, usize),
+    Endpoint(usize),
     Delayed(usize, Lag),
     Call(usize, usize),
     JumpIfZero(usize),
@@ -117,7 +120,7 @@ pub(crate) fn reserved(name: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Token<'a> {
-    Index,
+    Primed(&'a str),
     Number(f64),
     Name(&'a str),
     Symbol(u8),
@@ -134,9 +137,11 @@ pub(crate) struct Symbols<'a> {
     pub fixed: &'a [String],
     pub constants: &'a std::collections::BTreeMap<String, f64>,
     pub functions: &'a [(String, Vec<String>)],
+    pub algebraic: &'a [String],
     pub wiener: &'a [String],
     pub reaction: Option<(&'a str, usize)>,
     pub tables: &'a [String],
+    pub networks: &'a [(String, usize, usize)],
 }
 
 fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
@@ -156,9 +161,10 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
                 {
                     i += 1;
                 }
-                if &text[start..i] == "i" && bytes.get(i) == Some(&b'\'') {
+                if bytes.get(i) == Some(&b'\'') {
+                    let name = &text[start..i];
                     i += 1;
-                    Token::Index
+                    Token::Primed(name)
                 } else {
                     Token::Name(&text[start..i])
                 }
@@ -208,6 +214,7 @@ fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Error> {
 }
 
 struct Compiler<'a> {
+    endpoints: bool,
     symbols: &'a Symbols<'a>,
     arguments: &'a [String],
     tokens: &'a [Token<'a>],
@@ -303,11 +310,23 @@ impl Compiler<'_> {
                 self.expect(b')')?;
             }
             Some(Token::Number(value)) => self.program.push(Op::Literal(value)),
-            Some(Token::Index) => self.program.push(Op::Literal(
-                self.index
-                    .ok_or_else(|| Error::new("i' requires an enclosing sum"))?
-                    as f64,
-            )),
+            Some(Token::Primed("i")) if self.index.is_some() => {
+                self.program.push(Op::Literal(self.index.unwrap() as f64))
+            }
+            Some(Token::Primed(name)) if self.endpoints => {
+                let i = if name == "t" {
+                    self.symbols.states.len()
+                } else {
+                    self.symbols.states.iter().position(|v|v==name)
+                        .ok_or_else(||Error::new("only a differential state or time may be primed in a boundary condition"))?
+                };
+                self.program.push(Op::Endpoint(i));
+            }
+            Some(Token::Primed(_)) => {
+                return Err(Error::new(
+                    "primed variables require a boundary condition, or i' in a sum",
+                ))
+            }
             Some(Token::Name(name)) => {
                 if name == "sum" {
                     self.sum(depth)?;
@@ -395,6 +414,15 @@ impl Compiler<'_> {
                         self.position += 1;
                         self.expect(b')')?;
                         Op::Delayed(i, lag)
+                    } else if let Some(&(_, offset, n)) =
+                        self.symbols.networks.iter().find(|(s, _, _)| s == name)
+                    {
+                        self.expect(b'(')?;
+                        self.expression(0, depth + 1, true)?;
+                        self.expect(b')')?;
+                        Op::Network(offset, n)
+                    } else if let Some(i) = self.symbols.algebraic.iter().position(|v| v == name) {
+                        Op::Algebraic(i)
                     } else if let Some(i) = self.symbols.wiener.iter().position(|v| v == name) {
                         Op::Wiener(i)
                     } else if let Some((_, count)) =
@@ -506,6 +534,35 @@ pub(crate) fn compile(
     symbols: &Symbols<'_>,
     arguments: &[String],
 ) -> Result<Vec<Op>, Error> {
+    compile_program(
+        text,
+        symbols,
+        arguments,
+        false,
+        &mut Cancellation::default(),
+    )
+}
+
+/// Remember cancellation during compilation without changing the instructions
+/// produced by constant folding or the work charged by either evaluator.
+pub(crate) fn compile_tracked(
+    text: &str,
+    symbols: &Symbols<'_>,
+    arguments: &[String],
+    cancelled: &mut Cancellation,
+) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, arguments, false, cancelled)
+}
+pub(crate) fn compile_boundary(text: &str, symbols: &Symbols<'_>) -> Result<Vec<Op>, Error> {
+    compile_program(text, symbols, &[], true, &mut Cancellation::default())
+}
+fn compile_program(
+    text: &str,
+    symbols: &Symbols<'_>,
+    arguments: &[String],
+    endpoints: bool,
+    cancelled: &mut Cancellation,
+) -> Result<Vec<Op>, Error> {
     let tokens = tokenize(text)?;
     // Both historical neural-wave models declare 1/(1+exp(u)) as a
     // function. Recognize the complete expression, leaving all other
@@ -513,6 +570,7 @@ pub(crate) fn compile(
     let logistic = inverse_logistic_argument(&tokens);
     let body = logistic.unwrap_or(&tokens);
     let mut compiler = Compiler {
+        endpoints,
         symbols,
         arguments,
         tokens: body,
@@ -527,7 +585,7 @@ pub(crate) fn compile(
     if logistic.is_some() {
         compiler.program.push(Op::Smooth(Smooth::InverseLogistic));
     }
-    Ok(fold_literals(compiler.program))
+    Ok(fold_literals(compiler.program, cancelled))
 }
 
 fn inverse_logistic_argument<'a, 's>(tokens: &'a [Token<'s>]) -> Option<&'a [Token<'s>]> {
@@ -549,7 +607,43 @@ fn inverse_logistic_argument<'a, 's>(tokens: &'a [Token<'s>]) -> Option<&'a [Tok
     (depth == 0 && !body.is_empty()).then_some(body)
 }
 
-fn fold_literals(program: Vec<Op>) -> Vec<Op> {
+/// Estimate cancellation and its amplification by multiplication or
+/// division. The two maxima can come from different subexpressions.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Cancellation {
+    magnitude: f64,
+    gain: f64,
+}
+impl Cancellation {
+    pub fn sum(&mut self, a: f64, b: f64, width: f64) {
+        if a.is_sign_negative() != b.is_sign_negative() {
+            self.magnitude = self.magnitude.max(a.abs().min(b.abs()) / width);
+        }
+    }
+
+    // Successive products or quotients can amplify a lost addend
+    // even when no individual factor is large enough to flag it.
+    pub fn amplify(&mut self, product: &mut f64, factor: f64) {
+        *product *= factor.max(1.);
+        self.gain = self.gain.max(*product);
+    }
+
+    pub fn include(&mut self, other: Self) {
+        self.magnitude = self.magnitude.max(other.magnitude);
+        self.gain = self.gain.max(other.gain);
+    }
+
+    pub fn scale(self, folded: Self) -> f64 {
+        let magnitude = self.magnitude.max(folded.magnitude);
+        if magnitude == 0. {
+            0.
+        } else {
+            magnitude * self.gain.max(1.) * folded.gain.max(1.)
+        }
+    }
+}
+
+fn fold_literals(program: Vec<Op>, cancelled: &mut Cancellation) -> Vec<Op> {
     // Branch targets use instruction indices. Preserve branch programs intact.
     if program
         .iter()
@@ -558,15 +652,33 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
         return program;
     }
     let mut folded = Vec::with_capacity(program.len());
+    let mut product = 1.;
     for op in program {
+        if matches!(op, Op::Add | Op::Subtract) {
+            product = 1.;
+        }
         let value = match (&folded[..], op) {
             ([.., Op::Literal(x)], Op::Smooth(f)) => Some((1, f.value(*x))),
             ([.., Op::Literal(x)], Op::Unary(f)) => Some((1, f(*x))),
             ([.., Op::Literal(x), Op::Literal(y)], op) => match op {
-                Op::Add => Some((2, x + y)),
-                Op::Subtract => Some((2, x - y)),
-                Op::Multiply => Some((2, x * y)),
-                Op::Divide => Some((2, x / if *y == 0. { 2.23e-15 } else { *y })),
+                Op::Add => {
+                    cancelled.sum(*x, *y, 1.);
+                    Some((2, x + y))
+                }
+                Op::Subtract => {
+                    cancelled.sum(*x, -*y, 1.);
+                    Some((2, x - y))
+                }
+                Op::Multiply => {
+                    cancelled.amplify(&mut product, x.abs().max(y.abs()));
+                    Some((2, x * y))
+                }
+                Op::Divide => {
+                    let denominator = if *y == 0. { 2.23e-15 } else { *y };
+                    let value = x / denominator;
+                    cancelled.amplify(&mut product, value.abs().max(1.) / denominator.abs());
+                    Some((2, value))
+                }
                 Op::Power => Some((2, x.powf(*y))),
                 Op::Binary(f) => Some((2, f(*x, *y))),
                 _ => None,
@@ -586,6 +698,8 @@ fn fold_literals(program: Vec<Op>) -> Vec<Op> {
 pub(crate) struct Workspace {
     registers: Vec<f64>,
     pub external: Vec<f64>,
+    pub algebraic_bound: Option<f64>,
+    networks: Vec<f64>,
     pub fixed: [f64; crate::model::MAX_FIXED],
     stack: [f64; MAX_TOKENS],
 }
@@ -594,12 +708,17 @@ pub(crate) struct Workspace {
 pub(crate) struct Summary {
     pub cost: usize,
     pub fixed_mask: FixedRefs,
+    pub cancelled: Cancellation,
     pub time: bool,
+    pub network: bool,
     depth: usize,
 }
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FixedRefs([u64; crate::model::MAX_FIXED / 64]);
 impl FixedRefs {
+    pub fn contains(self, i: usize) -> bool {
+        self.0[i / 64] & (1 << (i % 64)) != 0
+    }
     pub fn insert(&mut self, i: usize) {
         self.0[i / 64] |= 1 << (i % 64);
     }
@@ -626,12 +745,15 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
             Op::Call(i, _) => {
                 let child = functions[i];
                 result.cost += child.cost;
+                result.cancelled.include(child.cancelled);
                 result.fixed_mask.extend(child.fixed_mask);
                 result.time |= child.time;
+                result.network |= child.network;
                 result.depth = result.depth.max(child.depth + 1);
             }
             Op::Fixed(i) => result.fixed_mask.insert(i),
             Op::Time => result.time = true,
+            Op::Network(_, _) => result.network = true,
             _ => {}
         }
     }
@@ -641,6 +763,13 @@ pub(crate) fn program_summary(code: &[Op], functions: &[Summary]) -> Summary {
 /// Bound the fully expanded cost, including calls inside untaken branches.
 /// A fixed expression cannot use a later fixed slot even indirectly through a function.
 pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, Error)> {
+    tracked_summaries(functions, &[])
+}
+
+pub(crate) fn tracked_summaries(
+    functions: &[Vec<Op>],
+    cancelled: &[Cancellation],
+) -> Result<Vec<Summary>, (usize, Error)> {
     fn visit(
         i: usize,
         code: &[Vec<Op>],
@@ -658,7 +787,8 @@ pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, E
                 visit(*j, code, marks, results)?;
             }
         }
-        let s = program_summary(&code[i], results);
+        let mut s = program_summary(&code[i], results);
+        s.cancelled.include(results[i].cancelled);
         if s.depth >= 8 || s.cost > 32_768 {
             return Err((
                 i,
@@ -671,6 +801,9 @@ pub(crate) fn summaries(functions: &[Vec<Op>]) -> Result<Vec<Summary>, (usize, E
     }
     let mut marks = vec![0; functions.len()];
     let mut results = vec![Summary::default(); functions.len()];
+    for (summary, &loss) in results.iter_mut().zip(cancelled) {
+        summary.cancelled = loss;
+    }
     for i in 0..functions.len() {
         visit(i, functions, &mut marks, &mut results)?;
     }
@@ -682,6 +815,8 @@ impl Default for Workspace {
         Self {
             registers: Vec::new(),
             external: Vec::new(),
+            algebraic_bound: None,
+            networks: Vec::new(),
             fixed: [0.; crate::model::MAX_FIXED],
             stack: [0.; MAX_TOKENS],
         }
@@ -715,13 +850,45 @@ impl Workspace {
             functions,
             fixed: &self.fixed,
             external: &self.external,
+            networks: &self.networks,
             tables,
         }
         .eval(program, &[], &mut self.stack)
     }
+    pub(crate) fn update_networks(
+        &mut self,
+        model: &crate::Model,
+        time: f64,
+        state: &[f64],
+        bindings: crate::model::Bindings<'_>,
+    ) -> Result<(), Error> {
+        self.networks.resize(model.network_values, 0.);
+        let context = Context {
+            time,
+            state,
+            parameters: bindings.parameters,
+            functions: &model.functions,
+            fixed: &self.fixed,
+            external: &self.external,
+            networks: &[],
+            tables: bindings.tables,
+        };
+        let mut output = self.networks.as_mut_slice();
+        for network in &model.networks {
+            let (rows, rest) = output.split_at_mut(network.n);
+            network
+                .evaluate(state, &self.fixed, bindings.tables, rows, |f, args| {
+                    context.eval(&model.functions[f], &args, &mut self.stack)
+                })
+                .ok_or_else(|| Error::new(format!("nonfinite direct convolution at t={time}")))?;
+            output = rest;
+        }
+        Ok(())
+    }
 }
 
 struct Context<'a> {
+    networks: &'a [f64],
     tables: &'a [crate::resources::Table],
     external: &'a [f64],
     time: f64,
@@ -744,11 +911,27 @@ impl Context<'_> {
                 Op::State(i) => self.state[i],
                 Op::Parameter(i) => self.parameters[i],
                 Op::Argument(i) => args[i],
+                Op::Network(offset, n) => {
+                    len -= 1;
+                    let index = stack[len].trunc();
+                    if index < i32::MIN as f64 || index > i32::MAX as f64 {
+                        return None;
+                    }
+                    if index < 0. || index >= n as f64 {
+                        0.
+                    } else {
+                        *self.networks.get(offset + index as usize)?
+                    }
+                }
                 Op::Table(i) => {
                     len -= 1;
                     self.tables.get(i)?.sample(stack[len])
                 }
-                Op::Wiener(i) | Op::Reaction(i) | Op::Delayed(i, _) => *self.external.get(i)?,
+                Op::Algebraic(i)
+                | Op::Wiener(i)
+                | Op::Reaction(i)
+                | Op::Delayed(i, _)
+                | Op::Endpoint(i) => *self.external.get(i)?,
                 Op::Fixed(i) => self.fixed[i],
                 Op::Jump(i) => {
                     pc = i;

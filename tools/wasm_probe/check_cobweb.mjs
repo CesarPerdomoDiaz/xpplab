@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 async function lessonResources(page, commandTab, downloadText) {
     const article = page.getByRole("article");
@@ -25,16 +26,24 @@ export async function checkCobweb(page, url, output, browser, downloadText) {
     await page.goto(new URL("../learn/es/mapas/", url).href);
     const spanish = await lessonResources(page, "Comandos", downloadText);
     const spanishLab = await page.getByRole("link", { name: "laboratorio interactivo", exact: true }).evaluate(link => link.href);
-    await page.getByRole("link", { name: "English version", exact: true }).click();
+    await page.locator(".xl-language").getByRole("link", { name: "English", exact: true }).click();
     const english = await lessonResources(page, "Command", downloadText);
-    assert.deepEqual(english, spanish);
+    assert.equal(english.model, spanish.model);
+    assert.deepEqual(english.table, spanish.table);
+    checkNotebookTranslation(english.notebook, spanish.notebook, "05_map_cobweb.ipynb");
     for (const [content, source] of [[english.model, "../../examples/classics/logistic_map.ode"],
         [english.notebook, "../../notebooks/05_map_cobweb.ipynb"]]) {
         const canonical = await fs.readFile(new URL(source, import.meta.url), "utf8");
         assert.equal(content.replace(/\r\n/g, "\n"), canonical.replace(/\r\n/g, "\n"));
     }
     const englishLab = page.getByRole("link", { name: "interactive map", exact: true });
-    assert.equal(await englishLab.evaluate(link => link.href), spanishLab);
+    assert.equal(spanishLab, new URL("../learn/es/laboratorio/?lesson=cobweb", url).href);
+    assert.equal(await englishLab.evaluate(link => link.href), new URL("?lesson=cobweb", url).href);
+    const spanishPage = await page.context().newPage();
+    await spanishPage.goto(spanishLab);
+    await spanishPage.locator("[data-web-readout]").filter({ hasText: "Primer retorno" }).waitFor();
+    const spanishCsv = await downloadText(spanishPage, spanishPage.getByRole("button", { name: "Exportar CSV" }));
+    await spanishPage.close();
     await englishLab.click();
     const panel = page.locator("#xpplab-browser"), web = panel.locator("[data-cobweb]");
     await web.waitFor();
@@ -64,7 +73,9 @@ export async function checkCobweb(page, url, output, browser, downloadText) {
     const csv = panel.getByRole("button", { name: "Export CSV" });
     const ode = panel.getByRole("button", { name: "Download model" });
     const trajectory = text => text.trim().split(/\r?\n/).slice(1).map(row => row.split(",").map(Number));
-    const first = trajectory(await downloadText(page, csv));
+    const firstCsv = await downloadText(page, csv);
+    assert.equal(firstCsv, spanishCsv);
+    const first = trajectory(firstCsv);
     for (const [i, value] of [0.1, 0.225, 0.4359375].entries()) assert.equal(first[i][1], Math.fround(value));
     const graph = await points(".web-map");
     assert.equal(graph.length, 129);

@@ -95,6 +95,13 @@ and `meth`, the options include `tol`, `atol`, `dtmin`, `dtmax`, `nout`,
 `newt_tol`, `newt_iter` and `jac_eps`: Python's `m.options` lists them
 all with their values.
 
+**Shared names.** A variable or parameter called `dt` takes precedence
+in `get dt` and `m.get("dt")`. Read the actual integration step with
+`get option dt` or `m.get_option("dt")`. On engine API 36 or newer
+`m.options["DT"]` always refers to the step. Older engines cannot read
+the hidden setting, so the snapshot omits it. See [set](set.md) for
+independent updates.
+
 ## Tips
 
 - After an action that changes values for you (`use`, `ic last`,

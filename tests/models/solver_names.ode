@@ -1,0 +1,7 @@
+# A rate named DT is independent of the integration step.
+par dt=2,nout=.125,meth=.4,poimap=.125,maxstor=.1
+x'=dt
+init x=0
+aux twice=2*x
+@ dt=.125,total=1,nout=2,maxstor=4
+done

@@ -529,7 +529,7 @@ int if_needed_load_set()
     return 0;
   }
   read_lunch(fp);
-  fclose(fp);
+  xpps_fclose(fp); /* XPP Lab fix: release guarded input */
   return 1;
 }
 

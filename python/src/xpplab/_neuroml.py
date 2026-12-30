@@ -9,9 +9,11 @@ import xml.etree.ElementTree as ET
 NML = "{http://www.neuroml.org/schema/neuroml2}"
 SCHEMA_LOCATION = "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-QUANTITY = re.compile(r"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-zA-Z_]+)\s*")
-VOLTAGE = {"V": 1000, "mV": 1, "uV": 0.001}
-CAPACITANCE = {"F": 1e12, "mF": 1e9, "uF": 1e6, "nF": 1000, "pF": 1}
+QUANTITY = re.compile(r"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-zA-Z_]+)\s*", re.ASCII)
+# Only accept symbols defined for the matching dimension in the pinned
+# NeuroMLCoreDimensions.xml. Similar-looking SI prefixes are not aliases.
+VOLTAGE = {"V": 1000, "mV": 1}
+CAPACITANCE = {"F": 1e12, "uF": 1e6, "nF": 1000, "pF": 1}
 CONDUCTANCE = {"S": 1e9, "mS": 1e6, "uS": 1000, "nS": 1, "pS": 0.001}
 TIME = {"s": 1000, "ms": 1}
 PER_TIME = {"per_s": 0.001, "Hz": 0.001, "per_ms": 1}
@@ -22,14 +24,20 @@ OUTPUT_STEP_MS = 0.01
 MAX_SUBSTEPS = 256
 
 
+def _scaled(text, scale, field):
+    value = float(text) * scale
+    if not math.isfinite(value) or abs(value) > 1e12:
+        raise ValueError(f"{field} is outside the supported finite range")
+    if value == 0 and isinstance(text, str) and any(c in "123456789" for c in text.lower().split("e", 1)[0]):
+        raise ValueError(f"{field} is nonzero but underflows to zero after conversion")
+    return value
+
+
 def _number(element, field, scales):
     match = QUANTITY.fullmatch(element.attrib.get(field, ""))
     if not match or match[2] not in scales:
         raise ValueError(f"{field} needs a value in {' / '.join(scales)}")
-    value = float(match[1]) * scales[match[2]]
-    if not math.isfinite(value) or abs(value) > 1e12:
-        raise ValueError(f"{field} is outside the supported finite range")
-    return value
+    return _scaled(match[1], scales[match[2]], field)
 
 
 def _document(path):
@@ -62,10 +70,7 @@ def _cell(path, allowed):
 
 
 def _current(current_pa):
-    current_pa = float(current_pa)
-    if not math.isfinite(current_pa) or abs(current_pa) > 1e12:
-        raise ValueError("the injected current is outside the supported finite range")
-    return current_pa
+    return _scaled(current_pa, 1, "the injected current")
 
 
 def _settings(substeps):

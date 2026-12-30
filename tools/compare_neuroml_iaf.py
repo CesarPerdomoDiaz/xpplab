@@ -7,10 +7,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 import numpy as np
 
-from xpplab import import_model
+from import_observations import require_trajectory
+from xpplab import _neuroml, import_model
 
 
 JAR_SHA256 = "45ee565a65a66008a3b41935358d11b7c19cb6b5a67bbec22481d519f53db931"
@@ -24,11 +26,63 @@ IB = dict(v0="-75mV", C="150pF", k="1.2nS_per_mV", vr="-75mV", vt="-45mV",
           vpeak="50mV", a="0.01per_ms", b="5nS", c="-56mV", d="130pA")
 
 
+def check_units(jar):
+    """Check every accepted symbol and SI scale against the actual reference library."""
+    with ZipFile(jar) as archive:
+        root = ET.fromstring(archive.read("NeuroML2CoreTypes/NeuroMLCoreDimensions.xml"))
+    units = {unit.get("symbol"): unit for unit in root if unit.get("symbol")}
+    checked = {}
+    for dimension, table, per_si in [
+        ("time", _neuroml.TIME, 1e3), ("per_time", _neuroml.PER_TIME, 1e-3),
+        ("voltage", _neuroml.VOLTAGE, 1e3), ("current", _neuroml.CURRENT, 1e12),
+        ("conductance", _neuroml.CONDUCTANCE, 1e9), ("capacitance", _neuroml.CAPACITANCE, 1e12),
+        ("conductance_per_voltage", _neuroml.CONDUCTANCE_PER_VOLTAGE, 1e6),
+    ]:
+        for symbol, scale in table.items():
+            unit = units.get(symbol)
+            if unit is None or unit.get("dimension") != dimension:
+                raise ValueError(f"{symbol} is not a NeuroML unit of {dimension}")
+            reference = float(unit.get("scale", 1)) * 10.0 ** int(unit.get("power")) * per_si
+            if float(unit.get("offset", 0)) or not np.isclose(reference, scale, rtol=1e-14, atol=0):
+                raise ValueError(f"{symbol} has an incompatible scale or offset")
+        checked[dimension] = sorted(table)
+    return checked
+
+
 def check_trace(times, voltage, name, start_tol, end_tol):
     if (len(times) < 2 or times.shape != voltage.shape or not np.isfinite(times).all()
             or not np.isfinite(voltage).all() or not np.all(np.diff(times) > 0)
             or abs(times[0]) > start_tol or abs(times[-1] - 100) > end_tol):
         raise ValueError(f"{name}: incomplete or nonfinite 100 ms trace")
+
+
+def reference_grid(trace, step, recovery):
+    """Check all reference records before interpolation, including the final one."""
+    rows = round(100 / step) + 1
+    if trace.shape != (3 if recovery else 2, rows) or not np.isfinite(trace).all():
+        raise ValueError(f"jLEMS requires {rows} finite time and state rows")
+    time = trace[0] * 1000  # seconds to milliseconds
+    # jLEMS writes seconds in single precision. The decimal text differs
+    # from the ideal 100 ms grid by at most 4e-6 ms in the pinned profiles.
+    if (time[0] != 0 or time[-1] != 100
+            or not np.allclose(time, np.arange(rows) * step, rtol=0, atol=1e-5)):
+        raise ValueError("jLEMS reference times are outside the requested grid")
+    return time
+
+
+def spike_times(lines):
+    times = []
+    for line in lines:
+        if not line.strip():
+            continue
+        fields = line.split()
+        if len(fields) != 2 or fields[0] != "0":
+            raise ValueError("jLEMS spike does not identify the isolated cell")
+        time = float(fields[1]) * 1000
+        if not 0 <= time <= 100 or (times and time <= times[-1]):
+            raise ValueError("invalid or unordered jLEMS spike time")
+        times.append(time)
+    return np.array(times)
 
 
 def lems_run(directory, jar, element, current, step, recovery):
@@ -50,7 +104,7 @@ def lems_run(directory, jar, element, current, step, recovery):
     subprocess.run(["java", "-Djava.awt.headless=true", "-Xmx1g", "-jar", str(jar), "run.xml", "-nogui"],
                    cwd=directory, check=True, stdout=subprocess.DEVNULL, timeout=180)
     trace = np.loadtxt(directory / "trace.dat", unpack=True)
-    time = trace[0] * 1000  # seconds to milliseconds
+    time = reference_grid(trace, step, recovery)
     values = {"V": trace[1] * 1000}  # volts to millivolts
     if recovery:
         values["U"] = trace[2] * 1e12  # amperes to picoamperes
@@ -58,8 +112,7 @@ def lems_run(directory, jar, element, current, step, recovery):
         check_trace(time, state, "jLEMS", 1e-6, step * 2)
     if np.max(np.diff(time)) > step * 1.15:
         raise ValueError("jLEMS reference grid contains a gap")
-    events = np.array([float(line.split()[1]) * 1000 for line in
-                       (directory / "events.dat").read_text().splitlines() if line.strip()])
+    events = spike_times((directory / "events.dat").read_text(encoding="utf-8").splitlines())
     return time, values, events
 
 
@@ -75,7 +128,8 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
     with import_model(source, format="neuroml-point-cell", current_pa=current_pa) as model:
         run = model.run()
         t = run["T"]
-        np.testing.assert_allclose(t, np.arange(10001) * 0.01, rtol=0, atol=1e-5)
+        require_trajectory(run, np.arange(10001) * 0.01, backend="native",
+                           method="rungekutta", atol=1e-5)
         increments = np.diff(run["SPIKES"])
         if run["SPIKES"][0] != 0 or not np.isin(increments, [0, 1]).all():
             raise ValueError(f"{name}: invalid cumulative spike count")
@@ -90,7 +144,10 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
             use &= np.abs(t - event) > 0.02
         result = {"case": name, "component": component, "jLEMS_step_ms": step, "spikes": len(events),
                   "spike_times_jLEMS_ms": events.tolist(), "output_points": len(t),
-                  "points_outside_resets": int(use.sum()),
+                  "points_outside_resets": int(use.sum()), "jLEMS_points": len(time),
+                  "state_observations": int(use.sum()) * len(states),
+                  "spike_times_XPPAUT_ms": spikes.tolist(), "current_pA": current_pa,
+                  "termination": run.diagnostics["status"],
                   "max_spike_time_error_ms": float(np.max(np.abs(spikes - events))) if len(events) else 0.0}
         for state, reference in states.items():
             check_trace(t, run[state], name, 1e-6, 0.002)
@@ -112,6 +169,7 @@ def compare(directory, jar, name, cell, current_pa, expected_spikes, *, componen
                     raise ValueError(f"{name}: missing samples inside refractory interval")
                 held |= inside
             if len(events):
+                np.testing.assert_array_equal(run["HOLD"][held], 1)
                 np.testing.assert_allclose(run["V"][held], reset, rtol=0, atol=1e-5)
                 np.testing.assert_allclose(np.interp(t[held], time, states["V"]), reset, rtol=0, atol=1e-5)
             result["refractory_samples"] = int(held.sum())
@@ -127,6 +185,7 @@ def main():
     jar = args.jar.resolve()
     if hashlib.sha256(jar.read_bytes()).hexdigest() != JAR_SHA256:
         parser.error("jNeuroML JAR does not match the pinned 0.14.0 SHA-256")
+    units = check_units(jar)
     cases = [
         ("slow-depolarizing", SLOW, 80, 0, {}), ("slow-spiking", SLOW, 250, 5, {}),
         ("fast-hyperpolarizing", FAST, -100, 0, {}), ("fast-deep-reset", FAST, 450, 13, {}),
@@ -147,6 +206,16 @@ def main():
         ("ib-single", IB, 350, 1, dict(component="izhikevich2007Cell")),
         ("ib-burst", IB, 550, 3, dict(component="izhikevich2007Cell")),
     ]
+    # Keep the original nineteen profiles and six refinement pairs. The
+    # two extra runs check physical-unit conversions through jLEMS itself.
+    cases.extend([
+        ("ref-equivalent-units", dict(REF, leakReversal="-0.065V", thresh="-0.05V",
+                                     reset="-0.068V", refract="5ms", C="2e-10 F", leakConductance="10000pS"),
+         250, 4, dict(component="iafRefCell", plateau=(5, -68))),
+        ("rs-equivalent-units", dict(RS, v0="-0.055V", C="0.1nF", k="7e-7S_per_V", a="30per_s",
+                                    b="-0.002uS", d="0.1nA"),
+         200, 4, dict(component="izhikevich2007Cell")),
+    ])
     results = []
     for name, cell, current, count, options in cases:
         if args.only and args.only not in name:
@@ -167,8 +236,10 @@ def main():
                     raise ValueError(f"{name}: refining jLEMS did not reduce {key}")
     if not results:
         parser.error("no matching case")
+    if not args.only and (len(results) != 27 or len({r["case"] for r in results}) != 21):
+        raise ValueError("the reference matrix must contain 21 distinct cases and 27 runs")
     if args.report:
-        args.report.write_text(json.dumps({"jNeuroML_jar_sha256": JAR_SHA256, "cases": results},
+        args.report.write_text(json.dumps({"jNeuroML_jar_sha256": JAR_SHA256, "units": units, "cases": results},
                                          indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 

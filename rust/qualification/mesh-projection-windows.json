@@ -1,0 +1,1287 @@
+{
+  "cli_sha256": "035e158cf94c1ccea4335fa7ab50d6aab9d7839d3b867b270f23d54b4b92b3a9",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "radial": {
+    "model_sha256": "e406f6ce85788cc7d0f11a5327ba3fab331f362aee737afc9a58d4434632e475",
+    "cases": [
+      {
+        "options": [
+          [
+            "method",
+            "multiple"
+          ],
+          [
+            "segments",
+            8
+          ],
+          [
+            "vary",
+            "a"
+          ],
+          [
+            "param",
+            "a=-25"
+          ],
+          [
+            "period",
+            6.24
+          ],
+          [
+            "grid",
+            8192
+          ],
+          [
+            "tol",
+            1e-10
+          ],
+          [
+            "ds",
+            -0.01
+          ],
+          [
+            "steps",
+            2
+          ]
+        ],
+        "trace_work_units": 19869969,
+        "modes": {
+          "default": {
+            "fine_grid": 8192,
+            "blocks": 1,
+            "work_units": 10322298,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 4.491312211030163e-09,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -314.15926536347706,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 1.405483507355143e-10,
+                  "scaled_endpoint_sum": 9.597942440819907e-10,
+                  "neutral_transport_error": 4.5908771148792504e-10,
+                  "neutral_transport_sum": 3.532099688669922e-09
+                },
+                "fine": {
+                  "log_multiplier": -314.15926535898575,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 1.4432899320127035e-15,
+                  "scaled_endpoint_sum": 6.338029059915762e-15,
+                  "neutral_transport_error": 4.5911390581241255e-10,
+                  "neutral_transport_sum": 3.134875652416529e-09
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 4.49603021479561e-09,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -314.2849290696229,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 1.406600391717916e-10,
+                  "scaled_endpoint_sum": 9.60545643025057e-10,
+                  "neutral_transport_error": 4.598053376824077e-10,
+                  "neutral_transport_sum": 3.537012598247045e-09
+                },
+                "fine": {
+                  "log_multiplier": -314.28492906512685,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 1.3167208480231035e-14,
+                  "scaled_endpoint_sum": 4.652659144456853e-14,
+                  "neutral_transport_error": 4.598316467764714e-10,
+                  "neutral_transport_sum": 3.139482056738441e-09
+                }
+              }
+            ]
+          },
+          "same_steps": {
+            "fine_grid": 8192,
+            "blocks": 4,
+            "work_units": 10324314,
+            "estimates": [
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 3.6506030794911856e-137,
+                "log_grid_difference": 4.4955754674447235e-09,
+                "log_resolution_margin": 0.0030844009068005107,
+                "coarse": {
+                  "log_multiplier": -314.1592653634761,
+                  "projected_log_multiplier": -314.15916897594786,
+                  "projection_error_sum": 9.638752833751596e-05,
+                  "scaled_endpoint_error": 1.405483507355143e-10,
+                  "scaled_endpoint_sum": 9.597942440819907e-10,
+                  "neutral_transport_error": 7.342292247514328e-09,
+                  "neutral_transport_sum": 1.6739224758416852e-07
+                },
+                "fine": {
+                  "log_multiplier": -314.1592653589805,
+                  "projected_log_multiplier": -314.1592595243907,
+                  "projection_error_sum": 5.834589883235708e-06,
+                  "scaled_endpoint_error": 1.4432899320127035e-15,
+                  "scaled_endpoint_sum": 6.338029059915762e-15,
+                  "neutral_transport_error": 4.5911390904469027e-10,
+                  "neutral_transport_sum": 1.3183669083001625e-08
+                }
+              },
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 3.219508393458193e-137,
+                "log_grid_difference": 4.501600869843969e-09,
+                "log_resolution_margin": 0.003090659052020328,
+                "coarse": {
+                  "log_multiplier": -314.2849290696243,
+                  "projected_log_multiplier": -314.2848324865289,
+                  "projection_error_sum": 9.658309537563525e-05,
+                  "scaled_endpoint_error": 1.406600391717916e-10,
+                  "scaled_endpoint_sum": 9.60545643025057e-10,
+                  "neutral_transport_error": 7.351220439035994e-09,
+                  "neutral_transport_sum": 1.675964203742418e-07
+                },
+                "fine": {
+                  "log_multiplier": -314.2849290651227,
+                  "projected_log_multiplier": -314.28492321877076,
+                  "projection_error_sum": 5.84635196076988e-06,
+                  "scaled_endpoint_error": 1.3167208480231035e-14,
+                  "scaled_endpoint_sum": 4.652659144456853e-14,
+                  "neutral_transport_error": 4.598316541761512e-10,
+                  "neutral_transport_sum": 1.3200410265111908e-08
+                }
+              }
+            ]
+          },
+          "fine": {
+            "fine_grid": 16384,
+            "blocks": 4,
+            "work_units": 16517466,
+            "estimates": [
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 3.650603080494302e-137,
+                "log_grid_difference": 2.7478108677314594e-10,
+                "log_resolution_margin": 0.00018670687626354265,
+                "coarse": {
+                  "log_multiplier": -314.1592653589805,
+                  "projected_log_multiplier": -314.1592595243907,
+                  "projection_error_sum": 5.834589883235708e-06,
+                  "scaled_endpoint_error": 1.4432899320127035e-15,
+                  "scaled_endpoint_sum": 6.338029059915762e-15,
+                  "neutral_transport_error": 4.5911390904469027e-10,
+                  "neutral_transport_sum": 1.3183669083001625e-08
+                },
+                "fine": {
+                  "log_multiplier": -314.15926535870574,
+                  "projected_log_multiplier": -314.1592649998957,
+                  "projection_error_sum": 3.588099826146163e-07,
+                  "scaled_endpoint_error": 8.61422044806659e-12,
+                  "scaled_endpoint_sum": 5.881894971082602e-11,
+                  "neutral_transport_error": 4.591172098710994e-10,
+                  "neutral_transport_sum": 3.781276278130734e-09
+                }
+              },
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 3.219508394345781e-137,
+                "log_grid_difference": 2.7569058147491887e-10,
+                "log_resolution_margin": 0.00018708326274463616,
+                "coarse": {
+                  "log_multiplier": -314.2849290651227,
+                  "projected_log_multiplier": -314.28492321877076,
+                  "projection_error_sum": 5.84635196076988e-06,
+                  "scaled_endpoint_error": 1.3167208480231035e-14,
+                  "scaled_endpoint_sum": 4.652659144456853e-14,
+                  "neutral_transport_error": 4.598316541761512e-10,
+                  "neutral_transport_sum": 1.3200410265111908e-08
+                },
+                "fine": {
+                  "log_multiplier": -314.284929064847,
+                  "projected_log_multiplier": -314.28492870528396,
+                  "projection_error_sum": 3.5956312949281255e-07,
+                  "scaled_endpoint_error": 8.624323477590679e-12,
+                  "scaled_endpoint_sum": 5.890243848227783e-11,
+                  "neutral_transport_error": 4.5983599140496954e-10,
+                  "neutral_transport_sum": 3.786615544398147e-09
+                }
+              }
+            ]
+          }
+        },
+        "exact_logs": [
+          -314.1592653589793,
+          -314.2849290651229
+        ]
+      },
+      {
+        "options": [
+          [
+            "method",
+            "multiple"
+          ],
+          [
+            "segments",
+            16
+          ],
+          [
+            "vary",
+            "a"
+          ],
+          [
+            "param",
+            "a=-60"
+          ],
+          [
+            "period",
+            6.24
+          ],
+          [
+            "grid",
+            8192
+          ],
+          [
+            "tol",
+            1e-10
+          ],
+          [
+            "ds",
+            -0.01
+          ],
+          [
+            "steps",
+            2
+          ]
+        ],
+        "trace_work_units": 19913145,
+        "modes": {
+          "default": {
+            "fine_grid": 8192,
+            "blocks": 1,
+            "work_units": 10322634,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 5.471270014822949e-08,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -753.9822369162603,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 8.549697616544449e-10,
+                  "scaled_endpoint_sum": 1.2157307716087473e-08,
+                  "neutral_transport_error": 6.519664393197115e-09,
+                  "neutral_transport_sum": 9.510620607137032e-08
+                },
+                "fine": {
+                  "log_multiplier": -753.9822368615476,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 2.142730437526552e-14,
+                  "scaled_endpoint_sum": 1.6103784972187896e-13,
+                  "neutral_transport_error": 6.519578638077199e-09,
+                  "neutral_transport_sum": 9.269119076330781e-08
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 5.471713393490063e-08,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -754.1079006224187,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 8.552685226703716e-10,
+                  "scaled_endpoint_sum": 1.216152845096019e-08,
+                  "neutral_transport_error": 6.522905743134887e-09,
+                  "neutral_transport_sum": 9.515345980090904e-08
+                },
+                "fine": {
+                  "log_multiplier": -754.1079005677016,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 2.19824158875781e-14,
+                  "scaled_endpoint_sum": 1.9140196155439937e-13,
+                  "neutral_transport_error": 6.522820119257645e-09,
+                  "neutral_transport_sum": 9.273759816556572e-08
+                }
+              }
+            ]
+          },
+          "same_steps": {
+            "fine_grid": 8192,
+            "blocks": 4,
+            "work_units": 10326666,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 8.409892e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 5.470315045386087e-08,
+                "log_resolution_margin": 0.26911653118827417,
+                "coarse": {
+                  "log_multiplier": -753.9822369162601,
+                  "projected_log_multiplier": -753.9738270246606,
+                  "projection_error_sum": 0.008409891599633568,
+                  "scaled_endpoint_error": 8.549697616544449e-10,
+                  "scaled_endpoint_sum": 1.2157307716087473e-08,
+                  "neutral_transport_error": 1.085886046513868e-07,
+                  "neutral_transport_sum": 4.825621244511958e-06
+                },
+                "fine": {
+                  "log_multiplier": -753.982236861557,
+                  "projected_log_multiplier": -753.9817501690634,
+                  "projection_error_sum": 0.00048669249328270325,
+                  "scaled_endpoint_error": 2.142730437526552e-14,
+                  "scaled_endpoint_sum": 1.6103784972187896e-13,
+                  "neutral_transport_error": 6.519578639364689e-09,
+                  "neutral_transport_sum": 3.753494207869331e-07
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 8.417120e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 5.4725092013541143e-08,
+                "log_resolution_margin": 0.26934782442231153,
+                "coarse": {
+                  "log_multiplier": -754.1079006224228,
+                  "projected_log_multiplier": -754.0994835029094,
+                  "projection_error_sum": 0.008417119513197235,
+                  "scaled_endpoint_error": 8.552685226703716e-10,
+                  "scaled_endpoint_sum": 1.216152845096019e-08,
+                  "neutral_transport_error": 1.0864452293536422e-07,
+                  "neutral_transport_sum": 4.828104678215153e-06
+                },
+                "fine": {
+                  "log_multiplier": -754.1079005676977,
+                  "projected_log_multiplier": -754.1074134631372,
+                  "projection_error_sum": 0.00048710456107414757,
+                  "scaled_endpoint_error": 2.19824158875781e-14,
+                  "scaled_endpoint_sum": 1.9140196155439937e-13,
+                  "neutral_transport_error": 6.52282011805147e-09,
+                  "neutral_transport_sum": 3.755390408585615e-07
+                }
+              }
+            ]
+          },
+          "fine": {
+            "fine_grid": 16384,
+            "blocks": 4,
+            "work_units": 16519818,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "transverse multiplier is outside the positive finite binary64 range",
+                "transverse_multiplier": null,
+                "log_grid_difference": 3.269292392360512e-09,
+                "log_resolution_margin": 0.015574159785046504,
+                "coarse": {
+                  "log_multiplier": -753.982236861557,
+                  "projected_log_multiplier": -753.9817501690634,
+                  "projection_error_sum": 0.00048669249328270325,
+                  "scaled_endpoint_error": 2.142730437526552e-14,
+                  "scaled_endpoint_sum": 1.6103784972187896e-13,
+                  "neutral_transport_error": 6.519578639364689e-09,
+                  "neutral_transport_sum": 3.753494207869331e-07
+                },
+                "fine": {
+                  "log_multiplier": -753.9822368582877,
+                  "projected_log_multiplier": -753.9822075868394,
+                  "projection_error_sum": 2.9271448406475997e-05,
+                  "scaled_endpoint_error": 5.101052913403237e-11,
+                  "scaled_endpoint_sum": 7.252198841456448e-10,
+                  "neutral_transport_error": 6.519573484064674e-09,
+                  "neutral_transport_sum": 1.1010416544852595e-07
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "transverse multiplier is outside the positive finite binary64 range",
+                "transverse_multiplier": null,
+                "log_grid_difference": 3.2634943636367097e-09,
+                "log_resolution_margin": 0.015587345954372722,
+                "coarse": {
+                  "log_multiplier": -754.1079005676977,
+                  "projected_log_multiplier": -754.1074134631372,
+                  "projection_error_sum": 0.00048710456107414757,
+                  "scaled_endpoint_error": 2.19824158875781e-14,
+                  "scaled_endpoint_sum": 1.9140196155439937e-13,
+                  "neutral_transport_error": 6.52282011805147e-09,
+                  "neutral_transport_sum": 3.755390408585615e-07
+                },
+                "fine": {
+                  "log_multiplier": -754.1079005644342,
+                  "projected_log_multiplier": -754.1078712683998,
+                  "projection_error_sum": 2.9296034151471417e-05,
+                  "scaled_endpoint_error": 5.102740452400667e-11,
+                  "scaled_endpoint_sum": 7.254850054039252e-10,
+                  "neutral_transport_error": 6.522814832687851e-09,
+                  "neutral_transport_sum": 1.1015932294886926e-07
+                }
+              }
+            ]
+          }
+        },
+        "exact_logs": [
+          -753.9822368615503,
+          -754.107900567694
+        ]
+      }
+    ]
+  },
+  "van_der_pol": {
+    "model_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+    "cases": [
+      {
+        "options": [
+          [
+            "method",
+            "multiple"
+          ],
+          [
+            "segments",
+            32
+          ],
+          [
+            "grid",
+            4096
+          ],
+          [
+            "vary",
+            "mu"
+          ],
+          [
+            "param",
+            "mu=12"
+          ],
+          [
+            "initial",
+            "x=2.0123598285672664"
+          ],
+          [
+            "initial",
+            "y=-3.387871580495805e-14"
+          ],
+          [
+            "period",
+            22.180379828864787
+          ],
+          [
+            "tol",
+            1e-09
+          ],
+          [
+            "ds",
+            0.025
+          ],
+          [
+            "steps",
+            2
+          ]
+        ],
+        "trace_work_units": 7858620,
+        "modes": {
+          "default": {
+            "fine_grid": 8192,
+            "blocks": 1,
+            "work_units": 4719384,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0731938548124162e-06,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -442.49403939657856,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 5.36753868354267e-10,
+                  "scaled_endpoint_sum": 1.1582460973462375e-09,
+                  "neutral_transport_error": 1.5118707116919507e-05,
+                  "neutral_transport_sum": 3.043358818469905e-05
+                },
+                "fine": {
+                  "log_multiplier": -442.4940414697724,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 3.123332643773737e-06,
+                  "scaled_endpoint_sum": 6.247611436250299e-06,
+                  "neutral_transport_error": 5.782510774649335e-05,
+                  "neutral_transport_sum": 0.00011570712354381986
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0904781194985844e-06,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -443.4585428496377,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 2.9673819810984194e-10,
+                  "scaled_endpoint_sum": 6.460600187226744e-10,
+                  "neutral_transport_error": 1.5253252045808982e-05,
+                  "neutral_transport_sum": 3.070413143567135e-05
+                },
+                "fine": {
+                  "log_multiplier": -443.4585449401158,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 3.148498744715113e-06,
+                  "scaled_endpoint_sum": 6.298002981368739e-06,
+                  "neutral_transport_error": 5.835558143172025e-05,
+                  "neutral_transport_sum": 0.00011676864527175637
+                }
+              }
+            ]
+          },
+          "same_steps": {
+            "fine_grid": 8192,
+            "blocks": 4,
+            "work_units": 4723992,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 2.560270e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0731940821860917e-06,
+                "log_resolution_margin": 0.08192865306061847,
+                "coarse": {
+                  "log_multiplier": -442.4940393965785,
+                  "projected_log_multiplier": -442.4914793421356,
+                  "projection_error_sum": 0.0025602704081443273,
+                  "scaled_endpoint_error": 5.36753868354267e-10,
+                  "scaled_endpoint_sum": 1.1582460973462375e-09,
+                  "neutral_transport_error": 1.5118707117140188e-05,
+                  "neutral_transport_sum": 3.0585516599409375e-05
+                },
+                "fine": {
+                  "log_multiplier": -442.4940414697726,
+                  "projected_log_multiplier": -442.4937806653026,
+                  "projection_error_sum": 0.00026082812730066074,
+                  "scaled_endpoint_error": 3.123332643773737e-06,
+                  "scaled_endpoint_sum": 6.247611436250299e-06,
+                  "neutral_transport_error": 5.782510774649335e-05,
+                  "neutral_transport_sum": 0.00011572039826384054
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 2.587677e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0904781763420033e-06,
+                "log_resolution_margin": 0.08280565753245472,
+                "coarse": {
+                  "log_multiplier": -443.4585428496375,
+                  "projected_log_multiplier": -443.4559553983518,
+                  "projection_error_sum": 0.00258767679788921,
+                  "scaled_endpoint_error": 2.9673819810984194e-10,
+                  "scaled_endpoint_sum": 6.460600187226744e-10,
+                  "neutral_transport_error": 1.5253252045146936e-05,
+                  "neutral_transport_sum": 3.0856942328635225e-05
+                },
+                "fine": {
+                  "log_multiplier": -443.4585449401157,
+                  "projected_log_multiplier": -443.4582815464888,
+                  "projection_error_sum": 0.0002634178222024469,
+                  "scaled_endpoint_error": 3.148498744715113e-06,
+                  "scaled_endpoint_sum": 6.298002981368739e-06,
+                  "neutral_transport_error": 5.835558143194093e-05,
+                  "neutral_transport_sum": 0.00011678199551414413
+                }
+              }
+            ]
+          },
+          "fine": {
+            "fine_grid": 16384,
+            "blocks": 4,
+            "work_units": 8262936,
+            "estimates": [
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 6.718610550886934e-193,
+                "log_grid_difference": 1.0818251894306741e-07,
+                "log_resolution_margin": 0.008346500073621144,
+                "coarse": {
+                  "log_multiplier": -442.4940414697726,
+                  "projected_log_multiplier": -442.4937806653026,
+                  "projection_error_sum": 0.00026082812730066074,
+                  "scaled_endpoint_error": 3.123332643773737e-06,
+                  "scaled_endpoint_sum": 6.247611436250299e-06,
+                  "neutral_transport_error": 5.782510774649335e-05,
+                  "neutral_transport_sum": 0.00011572039826384054
+                },
+                "fine": {
+                  "log_multiplier": -442.4940415779551,
+                  "projected_log_multiplier": -442.49391428844945,
+                  "projection_error_sum": 0.00012731124746218764,
+                  "scaled_endpoint_error": 3.303412033553875e-06,
+                  "scaled_endpoint_sum": 6.60783637488992e-06,
+                  "neutral_transport_error": 6.0292181767521375e-05,
+                  "neutral_transport_sum": 0.00012063797274945986
+                }
+              },
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 2.560949014787074e-193,
+                "log_grid_difference": 1.0903801239692257e-07,
+                "log_resolution_margin": 0.008429370310478301,
+                "coarse": {
+                  "log_multiplier": -443.4585449401157,
+                  "projected_log_multiplier": -443.4582815464888,
+                  "projection_error_sum": 0.0002634178222024469,
+                  "scaled_endpoint_error": 3.148498744715113e-06,
+                  "scaled_endpoint_sum": 6.298002981368739e-06,
+                  "neutral_transport_error": 5.835558143194093e-05,
+                  "neutral_transport_sum": 0.00011678199551414413
+                },
+                "fine": {
+                  "log_multiplier": -443.4585450491537,
+                  "projected_log_multiplier": -443.45841659124176,
+                  "projection_error_sum": 0.00012847976721017118,
+                  "scaled_endpoint_error": 3.329984980450088e-06,
+                  "scaled_endpoint_sum": 6.661041658627405e-06,
+                  "neutral_transport_error": 6.084510948550873e-05,
+                  "neutral_transport_sum": 0.00012174437953075386
+                }
+              }
+            ]
+          }
+        },
+        "independent": [
+          {
+            "parameter": 12,
+            "period": 22.15823716247779,
+            "period_error": 1.5555220258534064e-05,
+            "node_error": 2.036489377021944e-06,
+            "reference_log": -442.4934714519239,
+            "log_error": 0.0005701260312207523,
+            "radau_difference": {
+              "period": 2.355449169044732e-12,
+              "nodes": 2.69491096105412e-11,
+              "log": 7.383960110018961e-11
+            },
+            "return_time_error": 9.425949418329083e-06,
+            "return_x_error": 3.372999621831241e-07,
+            "max_reference_x_error": 5.684341886080802e-14,
+            "max_perturbed_difference": 7.993605777301127e-15
+          },
+          {
+            "parameter": 12.013565496920197,
+            "period": 22.179229426890387,
+            "period_error": 1.5696705915502207e-05,
+            "node_error": 2.0403946571212472e-06,
+            "reference_log": -443.45796909669446,
+            "log_error": 0.0005759524592576781,
+            "radau_difference": {
+              "period": 1.2327916465437738e-12,
+              "nodes": 8.090150771522531e-11,
+              "log": 3.3367086871294305e-11
+            },
+            "return_time_error": 9.509951873098998e-06,
+            "return_x_error": 3.4008159133236404e-07,
+            "max_reference_x_error": 5.329070518200751e-15,
+            "max_perturbed_difference": 2.220446049250313e-15
+          }
+        ]
+      },
+      {
+        "options": [
+          [
+            "method",
+            "multiple"
+          ],
+          [
+            "segments",
+            32
+          ],
+          [
+            "grid",
+            8192
+          ],
+          [
+            "vary",
+            "mu"
+          ],
+          [
+            "param",
+            "mu=12"
+          ],
+          [
+            "initial",
+            "x=2.0123598285672664"
+          ],
+          [
+            "initial",
+            "y=-3.387871580495805e-14"
+          ],
+          [
+            "period",
+            22.180379828864787
+          ],
+          [
+            "tol",
+            1e-09
+          ],
+          [
+            "ds",
+            0.025
+          ],
+          [
+            "steps",
+            2
+          ]
+        ],
+        "trace_work_units": 15716796,
+        "modes": {
+          "default": {
+            "fine_grid": 8192,
+            "blocks": 1,
+            "work_units": 5899032,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 5.889034e-1 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.073238476896222e-06,
+                "log_resolution_margin": 18.84490930894014,
+                "coarse": {
+                  "log_multiplier": -442.4935061284767,
+                  "projected_log_multiplier": -443.0823100177826,
+                  "projection_error_sum": 0.5889034159043793,
+                  "scaled_endpoint_error": 3.1245155726502935e-06,
+                  "scaled_endpoint_sum": 6.25017331841375e-06,
+                  "neutral_transport_error": 4.184727904649675e-05,
+                  "neutral_transport_sum": 8.384524529996711e-05
+                },
+                "fine": {
+                  "log_multiplier": -442.4935082017152,
+                  "projected_log_multiplier": -443.0728922694918,
+                  "projection_error_sum": 0.5794005125127306,
+                  "scaled_endpoint_error": 5.347516574518878e-10,
+                  "scaled_endpoint_sum": 1.153929698730614e-09,
+                  "neutral_transport_error": 8.608938819450882e-07,
+                  "neutral_transport_sum": 1.7332095819341542e-06
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 6.306901e-1 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.09052325317316e-06,
+                "log_resolution_margin": 20.182082233198415,
+                "coarse": {
+                  "log_multiplier": -443.45800842144513,
+                  "projected_log_multiplier": -444.08860444263405,
+                  "projection_error_sum": 0.6306900697874505,
+                  "scaled_endpoint_error": 3.1492193926293373e-06,
+                  "scaled_endpoint_sum": 6.299549448807367e-06,
+                  "neutral_transport_error": 4.2231565645663666e-05,
+                  "neutral_transport_sum": 8.461503170766323e-05
+                },
+                "fine": {
+                  "log_multiplier": -443.4580105119684,
+                  "projected_log_multiplier": -444.07854385394273,
+                  "projection_error_sum": 0.620549936834047,
+                  "scaled_endpoint_error": 2.967480404427374e-10,
+                  "scaled_endpoint_sum": 6.460887958503299e-10,
+                  "neutral_transport_error": 8.723231635567955e-07,
+                  "neutral_transport_sum": 1.7564023238554845e-06
+                }
+              }
+            ]
+          },
+          "same_steps": {
+            "fine_grid": 8192,
+            "blocks": 4,
+            "work_units": 5903640,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 2.448377e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0732385905830597e-06,
+                "log_resolution_margin": 0.07834806084827872,
+                "coarse": {
+                  "log_multiplier": -442.49350612847684,
+                  "projected_log_multiplier": -442.4910579608697,
+                  "projection_error_sum": 0.00244837690150871,
+                  "scaled_endpoint_error": 3.1245155726502935e-06,
+                  "scaled_endpoint_sum": 6.25017331841375e-06,
+                  "neutral_transport_error": 4.429406170073349e-05,
+                  "neutral_transport_sum": 9.219258712802578e-05
+                },
+                "fine": {
+                  "log_multiplier": -442.49350820171543,
+                  "projected_log_multiplier": -442.4933592718399,
+                  "projection_error_sum": 0.0001489445062616626,
+                  "scaled_endpoint_error": 5.347516574518878e-10,
+                  "scaled_endpoint_sum": 1.153929698730614e-09,
+                  "neutral_transport_error": 8.608938823864497e-07,
+                  "neutral_transport_sum": 1.7424334143898223e-06
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 2.474774e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0905230826429033e-06,
+                "log_resolution_margin": 0.07919277132821856,
+                "coarse": {
+                  "log_multiplier": -443.45800842144524,
+                  "projected_log_multiplier": -443.45553386617536,
+                  "projection_error_sum": 0.00247477410400683,
+                  "scaled_endpoint_error": 3.1492193926293373e-06,
+                  "scaled_endpoint_sum": 6.299549448807367e-06,
+                  "neutral_transport_error": 4.474149775437092e-05,
+                  "neutral_transport_sum": 9.302984849350345e-05
+                },
+                "fine": {
+                  "log_multiplier": -443.4580105119683,
+                  "projected_log_multiplier": -443.45786000195955,
+                  "projection_error_sum": 0.00015052510679003372,
+                  "scaled_endpoint_error": 2.967480404427374e-10,
+                  "scaled_endpoint_sum": 6.460887958503299e-10,
+                  "neutral_transport_error": 8.723231644395238e-07,
+                  "neutral_transport_sum": 1.7656810360883495e-06
+                }
+              }
+            ]
+          },
+          "fine": {
+            "fine_grid": 16384,
+            "blocks": 4,
+            "work_units": 9442584,
+            "estimates": [
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 6.722194326728248e-193,
+                "log_grid_difference": 1.0818632745213108e-07,
+                "log_resolution_margin": 0.004766224200373204,
+                "coarse": {
+                  "log_multiplier": -442.49350820171543,
+                  "projected_log_multiplier": -442.4933592718399,
+                  "projection_error_sum": 0.0001489445062616626,
+                  "scaled_endpoint_error": 5.347516574518878e-10,
+                  "scaled_endpoint_sum": 1.153929698730614e-09,
+                  "neutral_transport_error": 8.608938823864497e-07,
+                  "neutral_transport_sum": 1.7424334143898223e-06
+                },
+                "fine": {
+                  "log_multiplier": -442.49350830990176,
+                  "projected_log_multiplier": -442.493492894294,
+                  "projection_error_sum": 1.541736235555896e-05,
+                  "scaled_endpoint_error": 1.7956526034679342e-07,
+                  "scaled_endpoint_sum": 3.5918354048480735e-07,
+                  "neutral_transport_error": 3.328056854145871e-06,
+                  "neutral_transport_sum": 6.660186120583063e-06
+                }
+              },
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 2.5623180238015785e-193,
+                "log_grid_difference": 1.0904147984547308e-07,
+                "log_resolution_margin": 0.004816803417281079,
+                "coarse": {
+                  "log_multiplier": -443.4580105119683,
+                  "projected_log_multiplier": -443.45786000195955,
+                  "projection_error_sum": 0.00015052510679003372,
+                  "scaled_endpoint_error": 2.967480404427374e-10,
+                  "scaled_endpoint_sum": 6.460887958503299e-10,
+                  "neutral_transport_error": 8.723231644395238e-07,
+                  "neutral_transport_sum": 1.7656810360883495e-06
+                },
+                "fine": {
+                  "log_multiplier": -443.4580106210098,
+                  "projected_log_multiplier": -443.45799504600996,
+                  "projection_error_sum": 1.557669766852343e-05,
+                  "scaled_endpoint_error": 1.811968453324968e-07,
+                  "scaled_endpoint_sum": 3.624253028505775e-07,
+                  "neutral_transport_error": 3.361941965027177e-06,
+                  "neutral_transport_sum": 6.728246593543263e-06
+                }
+              }
+            ]
+          }
+        },
+        "independent": [
+          {
+            "parameter": 12,
+            "period": 22.158222613048327,
+            "period_error": 1.0057907964267088e-06,
+            "node_error": 1.1138158051426927e-07,
+            "reference_log": -442.4934714519239,
+            "log_error": 3.6857977875115466e-05,
+            "radau_difference": {
+              "period": 2.355449169044732e-12,
+              "nodes": 2.69491096105412e-11,
+              "log": 7.383960110018961e-11
+            },
+            "return_time_error": 5.979234529718269e-07,
+            "return_x_error": 2.2445294955986128e-08,
+            "max_reference_x_error": 5.773159728050814e-14,
+            "max_perturbed_difference": 9.769962616701378e-15
+          },
+          {
+            "parameter": 12.013565557171141,
+            "period": 22.17921483843709,
+            "period_error": 1.0150155702604025e-06,
+            "node_error": 1.1175931591278498e-07,
+            "reference_log": -443.45797338277316,
+            "log_error": 3.723823664358861e-05,
+            "radau_difference": {
+              "period": 2.8776980798284058e-12,
+              "nodes": 1.0873701938862723e-10,
+              "log": 9.089262675843202e-11
+            },
+            "return_time_error": 6.033862298693293e-07,
+            "return_x_error": 2.2626873708020412e-08,
+            "max_reference_x_error": 5.595524044110789e-14,
+            "max_perturbed_difference": 1.3322676295501878e-15
+          }
+        ]
+      },
+      {
+        "options": [
+          [
+            "method",
+            "multiple"
+          ],
+          [
+            "segments",
+            16
+          ],
+          [
+            "grid",
+            8192
+          ],
+          [
+            "vary",
+            "mu"
+          ],
+          [
+            "param",
+            "mu=12"
+          ],
+          [
+            "initial",
+            "x=2.0123598285672664"
+          ],
+          [
+            "initial",
+            "y=-3.387871580495805e-14"
+          ],
+          [
+            "period",
+            22.180379828864787
+          ],
+          [
+            "tol",
+            1e-09
+          ],
+          [
+            "ds",
+            0.025
+          ],
+          [
+            "steps",
+            2
+          ]
+        ],
+        "trace_work_units": 15704316,
+        "modes": {
+          "default": {
+            "fine_grid": 8192,
+            "blocks": 1,
+            "work_units": 5898648,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0689527673312114e-06,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -442.49350613423735,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 3.124734634866577e-06,
+                  "scaled_endpoint_sum": 6.2496992513732065e-06,
+                  "neutral_transport_error": 4.185084036707062e-05,
+                  "neutral_transport_sum": 8.384772044952075e-05
+                },
+                "fine": {
+                  "log_multiplier": -442.4935082031901,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 7.44624753784246e-10,
+                  "scaled_endpoint_sum": 1.4932780497051267e-09,
+                  "neutral_transport_error": 8.569038961822857e-07,
+                  "neutral_transport_sum": 1.7234016417216778e-06
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "transverse projection lost its sign or numerical resolution on the coarse grid",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.0861932625848567e-06,
+                "log_resolution_margin": null,
+                "coarse": {
+                  "log_multiplier": -443.45820854808676,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 3.1491565016193585e-06,
+                  "scaled_endpoint_sum": 6.298540807790057e-06,
+                  "neutral_transport_error": 4.2229994775549944e-05,
+                  "neutral_transport_sum": 8.460709284474545e-05
+                },
+                "fine": {
+                  "log_multiplier": -443.45821063428,
+                  "projected_log_multiplier": null,
+                  "projection_error_sum": null,
+                  "scaled_endpoint_error": 2.202389923432325e-10,
+                  "scaled_endpoint_sum": 4.415820463523409e-10,
+                  "neutral_transport_error": 8.737428547879565e-07,
+                  "neutral_transport_sum": 1.7572816991467943e-06
+                }
+              }
+            ]
+          },
+          "same_steps": {
+            "fine_grid": 8192,
+            "blocks": 4,
+            "work_units": 5900952,
+            "estimates": [
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 2.348184e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.068952483114117e-06,
+                "log_resolution_margin": 0.07514187965807917,
+                "coarse": {
+                  "log_multiplier": -442.49350613423724,
+                  "projected_log_multiplier": -442.49115877106465,
+                  "projection_error_sum": 0.002348183739314974,
+                  "scaled_endpoint_error": 3.124734634866577e-06,
+                  "scaled_endpoint_sum": 6.2496992513732065e-06,
+                  "neutral_transport_error": 4.198925883103655e-05,
+                  "neutral_transport_sum": 8.447757279935966e-05
+                },
+                "fine": {
+                  "log_multiplier": -442.4935082031897,
+                  "projected_log_multiplier": -442.49336594223666,
+                  "projection_error_sum": 0.00014231661626251668,
+                  "scaled_endpoint_error": 7.44624753784246e-10,
+                  "scaled_endpoint_sum": 1.4932780497051267e-09,
+                  "neutral_transport_error": 8.569038961822857e-07,
+                  "neutral_transport_sum": 1.728248340484582e-06
+                }
+              },
+              {
+                "stability": "unresolved",
+                "message": "under-resolved on the coarse grid with sum of log projection errors 2.371895e-3 above 1e-3",
+                "transverse_multiplier": null,
+                "log_grid_difference": 2.08619360364537e-06,
+                "log_resolution_margin": 0.07590062989244917,
+                "coarse": {
+                  "log_multiplier": -443.45820854808665,
+                  "projected_log_multiplier": -443.45583751975704,
+                  "projection_error_sum": 0.0023718946841390365,
+                  "scaled_endpoint_error": 3.1491565016193585e-06,
+                  "scaled_endpoint_sum": 6.298540807790057e-06,
+                  "neutral_transport_error": 4.236796022330183e-05,
+                  "neutral_transport_sum": 8.523536141718944e-05
+                },
+                "fine": {
+                  "log_multiplier": -443.45821063428025,
+                  "projected_log_multiplier": -443.45806697894335,
+                  "projection_error_sum": 0.00014371392354897705,
+                  "scaled_endpoint_error": 2.202389923432325e-10,
+                  "scaled_endpoint_sum": 4.415820463523409e-10,
+                  "neutral_transport_error": 8.737428543465923e-07,
+                  "neutral_transport_sum": 1.7621552263255502e-06
+                }
+              }
+            ]
+          },
+          "fine": {
+            "fine_grid": 16384,
+            "blocks": 4,
+            "work_units": 9439896,
+            "estimates": [
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 6.72219431856365e-193,
+                "log_grid_difference": 1.0792660987135605e-07,
+                "log_resolution_margin": 0.004554131720400534,
+                "coarse": {
+                  "log_multiplier": -442.4935082031897,
+                  "projected_log_multiplier": -442.49336594223666,
+                  "projection_error_sum": 0.00014231661626251668,
+                  "scaled_endpoint_error": 7.44624753784246e-10,
+                  "scaled_endpoint_sum": 1.4932780497051267e-09,
+                  "neutral_transport_error": 8.569038961822857e-07,
+                  "neutral_transport_sum": 1.728248340484582e-06
+                },
+                "fine": {
+                  "log_multiplier": -442.49350831111633,
+                  "projected_log_multiplier": -442.493493944285,
+                  "projection_error_sum": 1.4370488975040674e-05,
+                  "scaled_endpoint_error": 1.7934466283657965e-07,
+                  "scaled_endpoint_sum": 3.586965290841022e-07,
+                  "neutral_transport_error": 3.3240505510111766e-06,
+                  "neutral_transport_sum": 6.65025026211724e-06
+                }
+              },
+              {
+                "stability": "stable",
+                "message": null,
+                "transverse_multiplier": 2.5618052987763855e-193,
+                "log_grid_difference": 1.087776126951212e-07,
+                "log_resolution_margin": 0.004598845553567266,
+                "coarse": {
+                  "log_multiplier": -443.45821063428025,
+                  "projected_log_multiplier": -443.45806697894335,
+                  "projection_error_sum": 0.00014371392354897705,
+                  "scaled_endpoint_error": 2.202389923432325e-10,
+                  "scaled_endpoint_sum": 4.415820463523409e-10,
+                  "neutral_transport_error": 8.737428543465923e-07,
+                  "neutral_transport_sum": 1.7621552263255502e-06
+                },
+                "fine": {
+                  "log_multiplier": -443.45821074305786,
+                  "projected_log_multiplier": -443.4581962508983,
+                  "projection_error_sum": 1.449643604969908e-05,
+                  "scaled_endpoint_error": 1.8127403330332718e-07,
+                  "scaled_endpoint_sum": 3.625607278535841e-07,
+                  "neutral_transport_error": 3.3633494305669467e-06,
+                  "neutral_transport_sum": 6.729007747401439e-06
+                }
+              }
+            ]
+          }
+        },
+        "independent": [
+          {
+            "parameter": 12,
+            "period": 22.158222613053947,
+            "period_error": 1.0057964168197486e-06,
+            "node_error": 2.2452093517699723e-08,
+            "reference_log": -442.4934714519239,
+            "log_error": 3.6859192448446265e-05,
+            "radau_difference": {
+              "period": 2.355449169044732e-12,
+              "nodes": 2.69491096105412e-11,
+              "log": 7.383960110018961e-11
+            },
+            "return_time_error": 5.978064230305336e-07,
+            "return_x_error": 2.245204600015427e-08,
+            "max_reference_x_error": 5.728750807065808e-14,
+            "max_perturbed_difference": 9.769962616701378e-15
+          },
+          {
+            "parameter": 12.013568370298337,
+            "period": 22.179219191790995,
+            "period_error": 1.0150296851918483e-06,
+            "node_error": 2.262581588752255e-08,
+            "reference_log": -443.4581735037143,
+            "log_error": 3.7239343555484083e-05,
+            "radau_difference": {
+              "period": 3.0482283364108298e-12,
+              "nodes": 1.0895195856619466e-10,
+              "log": 9.492850949754938e-11
+            },
+            "return_time_error": 6.03420499345475e-07,
+            "return_x_error": 2.2625759932282108e-08,
+            "max_reference_x_error": 5.81756864903582e-14,
+            "max_perturbed_difference": 2.220446049250313e-15
+          }
+        ],
+        "two_blocks": {
+          "method": "segmented_rk4_divergence",
+          "blocks_per_interval": 2,
+          "coarse_grid": 8192,
+          "fine_grid": 16384,
+          "work_units": 9438360,
+          "termination": "completed",
+          "message": null,
+          "points": [
+            {
+              "stability": "unresolved",
+              "message": "under-resolved on the coarse grid with sum of log projection errors 5.829240e-1 above 1e-3",
+              "transverse_multiplier": null,
+              "log_grid_difference": 1.0792632565426175e-07,
+              "log_resolution_margin": 18.653569236713437,
+              "coarse": {
+                "log_multiplier": -442.49350820319,
+                "projected_log_multiplier": -443.07641580808905,
+                "projection_error_sum": 0.5829240386472949,
+                "scaled_endpoint_error": 7.44624753784246e-10,
+                "scaled_endpoint_sum": 1.4932780497051267e-09,
+                "neutral_transport_error": 8.569038952995625e-07,
+                "neutral_transport_sum": 1.725222479782394e-06
+              },
+              "fine": {
+                "log_multiplier": -442.49350831111633,
+                "projected_log_multiplier": -442.61020089513187,
+                "projection_error_sum": 0.11671420778426356,
+                "scaled_endpoint_error": 1.7934466283657965e-07,
+                "scaled_endpoint_sum": 3.586965290841022e-07,
+                "neutral_transport_error": 3.324050550128453e-06,
+                "neutral_transport_sum": 6.65006459448123e-06
+              }
+            },
+            {
+              "stability": "unresolved",
+              "message": "under-resolved on the coarse grid with sum of log projection errors 6.206476e-1 above 1e-3",
+              "transverse_multiplier": null,
+              "log_grid_difference": 1.0877778322537779e-07,
+              "log_resolution_margin": 19.860723129610754,
+              "coarse": {
+                "log_multiplier": -443.4582106342801,
+                "projected_log_multiplier": -444.07884163391617,
+                "projection_error_sum": 0.6206475978003361,
+                "scaled_endpoint_error": 2.202389923432325e-10,
+                "scaled_endpoint_sum": 4.415820463523409e-10,
+                "neutral_transport_error": 8.737428550086386e-07,
+                "neutral_transport_sum": 1.7591167824385305e-06
+              },
+              "fine": {
+                "log_multiplier": -443.45821074305786,
+                "projected_log_multiplier": -443.58284585085505,
+                "projection_error_sum": 0.12465704859865623,
+                "scaled_endpoint_error": 1.8127403330332718e-07,
+                "scaled_endpoint_sum": 3.625607278535841e-07,
+                "neutral_transport_error": 3.3633494316703574e-06,
+                "neutral_transport_sum": 6.728821096138387e-06
+              }
+            }
+          ],
+          "turns": []
+        }
+      }
+    ]
+  }
+}

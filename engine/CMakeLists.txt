@@ -119,13 +119,20 @@ add_library(xppengine_obj OBJECT
   platform/embed/auto_scope.c
   platform/embed/hopf_projection.c
   api/xppe.c
+  api/xppe_integrator.c
   api/xppe_auto.c
+  api/xppe_variational.c
+  api/xppe_auto_archive.c
+  api/xppe_double_zero.c
+  api/xppe_hopf_crossing.c
   api/xppe_analysis.c
+  api/xppe_shoot.c
   api/xppe_data.c
   api/xppe_lyapunov.c
   upstream842/lyapunov.c
   api/xppe_bvp.c
   api/xppe_eq.c
+  api/xppe_eq_check.c
   api/xppe_control.c
   api/xppe_design.c
   api/xppe_ani.c
@@ -151,11 +158,11 @@ target_compile_definitions(xppengine_obj PRIVATE
 if(WIN32)
   target_include_directories(xppengine_obj BEFORE PRIVATE platform/compat/win)
   target_compile_options(xppengine_obj PRIVATE
-    "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/compat/win/compat.h")
+    "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/platform/compat/win/compat.h\"")
 endif()
 # printf() and exit() go through the embedding layer (see xpps_embed.h).
 target_compile_options(xppengine_obj PRIVATE
-  "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/embed/xpps_embed.h")
+  "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/platform/embed/xpps_embed.h\"")
 
 # The upstream code predates C99 strictness: K&R-style declarations,
 # implicit int, implicit declarations and tentative definitions shared

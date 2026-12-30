@@ -17,14 +17,14 @@
 
 {% block content %}
   {% set index %}
-    <nav aria-label="Documentation sections">
+    <nav aria-label="{{ 'Secciones de la documentación' if locale == 'es' else 'Documentation sections' }}">
       <ul>
         {% for section in nav if section.is_section %}
           <li><a href="#section-{{ loop.index }}">{{ section.title }}</a></li>
         {% endfor %}
       </ul>
     </nav>
-    <nav aria-label="All documentation pages">
+    <nav aria-label="{{ 'Todas las páginas' if locale == 'es' else 'All documentation pages' }}">
       {% for section in nav if section.is_section %}
         <h2 id="section-{{ loop.index }}">{{ section.title }}</h2>
         {{ list_pages(section.children) }}

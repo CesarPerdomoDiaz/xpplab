@@ -24,7 +24,7 @@ export async function checkCycleIII(page) {
     assert.equal(hybrid.diagnostics.dynamics, "hybrid");
     assert.ok(hybrid.observations.values.some(([t, x]) => t > 1 && x < .05));
     await page.locator("#source").fill("#include coefficients.inc\nx'=rate*x\ninit x=1\ndone");
-    await page.locator("details summary").click();
+    await page.locator("form details summary").click();
     await page.locator("#resources").setInputFiles({name:"coefficients.inc", mimeType:"text/plain", buffer:Buffer.from("par rate=-1\n")});
     const resource = await run();
     const hash = resource.diagnostics.dependencies["coefficients.inc"];
@@ -38,7 +38,7 @@ export async function checkCycleIII(page) {
     assert.equal(first.diagnostics.seed, 37);
     assert.deepEqual(first.observations, second.observations);
     await page.locator("#seed").fill("");
-    await page.locator("details summary").click();
+    await page.locator("form details summary").click();
     await page.locator("#example").selectOption("logistic");
     return {foldParameter:fold.point.parameter, branchPoints:branch.points.length,
             dopriRhs:adaptive.rhsEvaluations, resourceSha256:hash, stochasticRows:first.observations.values.length};

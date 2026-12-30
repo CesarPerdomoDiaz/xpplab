@@ -14,6 +14,8 @@
 #define WIN_WORKSPACE "Workspace"
 #define WIN_EDITOR "Editor"
 #define WIN_TIME "Time Series"
+#define WIN_STUDY "Study map"
+#define WIN_RANGE "Range results"
 #define WIN_PHASE "Phase Plane"
 #define WIN_AUTO "Bifurcation"
 #define WIN_CONSOLE "Command Window"
@@ -81,6 +83,7 @@ bool ui_run_shortcut(void);
 void ui_classic_keys(App *a);
 void ui_menu_bar(App *a);
 /* Measure the required height, or draw the toolbar at the same width. */
+void ui_panels(App *a, bool menu);
 float ui_toolbar(App *a, float width, bool draw);
 void ui_status_bar(App *a, float height);
 void ui_browser(App *a);
@@ -88,6 +91,9 @@ void ui_workspace(App *a);
 void ui_editor(App *a);
 void ui_time_plot(App *a);
 void ui_phase_plot(App *a);
+void ui_study(App *a);
+void ui_range(App *a);
+void ui_equilibrium_details(App *a);
 void ui_array_plot(App *a);
 void ui_auto(App *a);
 void ui_console(App *a);
@@ -106,8 +112,10 @@ void ui_palette(App *a); /* the command palette, when open */
 void ui_dialog_open(App *a);
 void ui_dialog_import_model(App *a, bool point_cell);
 void ui_dialog_sync_model(App *a);
+void ui_dialog_study(App *a, bool save, bool compare);
 void ui_dialog_save_as(App *a);
 void ui_dialog_export_csv(App *a);
+void ui_dialog_range(App *a, bool checks);
 void ui_dialog_analysis_table(App *a);
 void ui_dialog_save_script(App *a);
 void ui_dialog_auto_file(App *a, bool save); /* an .auto diagram */
@@ -119,6 +127,8 @@ void ui_dialog_poll(App *a);
 /* An "Export" button with PNG and SVG choices for a figure; and the
    bookkeeping each plot does so its figure can be exported. */
 void ui_export_button(App *a, int figure);
+void ui_plot_rect(float *plot);
+void ui_visible_rect(const float *plot, float *visible);
 void ui_figure_limits(int figure); /* call inside BeginPlot/EndPlot */
 void ui_figure_rect(int figure);   /* call right after EndPlot */
 /* Annotations (ui_notes.c): the button and its menu; and, inside

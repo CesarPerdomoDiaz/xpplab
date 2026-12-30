@@ -37,6 +37,8 @@ method.
 
 ::: xpplab.DelaySpectrum
 
+::: xpplab.DelayCoverage
+
 ## Model source editing
 
 ::: xpplab.ModelBuilder
@@ -55,13 +57,97 @@ The experimental native wheels also provide a byte-preserving editor. Open it as
 
 ::: xpplab.Ensemble
 
+::: xpplab.EnsembleEstimate
+
+::: xpplab.EnsembleError
+
 ::: xpplab.Sensitivity
+
+## Ordered parameter sweeps
+
+[Compare the outbound and return paths](simulation.md#revisit-a-parameter).
+
+::: xpplab.sweeps.run_sweep
+
+::: xpplab.sweeps.read_sweep
+
+::: xpplab.sweeps.SweepProgress
+
+::: xpplab.sweeps.SweepStudy
+
+## Grid studies
+
+[Run, pause and reopen a study](simulation.md#reopen-a-grid-study) or use
+the same files with [MCP](../agents.md#explore-two-parameters).
+
+::: xpplab.studies.grid_measure
+
+::: xpplab.studies.run_grid
+
+::: xpplab.studies.read_grid
+
+::: xpplab.studies.GridProgress
+
+::: xpplab.studies.compare_cells
+
+::: xpplab.studies.CellComparison
+
+::: xpplab.studies.GridStudy
+
+## Attraction basins
+
+[Check physical attraction at two steps and two durations](analysis.md#finite-time-attraction-basins).
+
+::: xpplab.basins.run_basins
+
+::: xpplab.basins.read_basins
+
+::: xpplab.basins.BasinStudy
+
+## Return visits to a section
+
+[Check finite-time returns on unresolved basin cells](analysis.md#return-visits-to-a-section).
+
+::: xpplab.recurrence.run_returns
+
+::: xpplab.recurrence.read_returns
+
+::: xpplab.recurrence.ReturnStudy
+
+## Parameter estimation
+
+[Bounded least squares and local conditioning](analysis.md#fitting-a-model-to-data)
+require SciPy for optimization.
+
+::: xpplab.identification.Observation
+
+::: xpplab.identification.estimate_parameters
+
+::: xpplab.identification.Estimate
+
+[Save a calibration between optimizer starts](analysis.md#calibration-checkpoints).
+
+::: xpplab.calibration.run_calibration
+
+::: xpplab.calibration.read_calibration
+
+::: xpplab.calibration.CalibrationProgress
+
+::: xpplab.calibration.CalibrationStudy
 
 ## Equilibria
 
 ::: xpplab.Equilibrium
 
+::: xpplab.EquilibriumEvidence
+
+::: xpplab.EquilibriumSweep
+
 ::: xpplab.EquilibriumList
+
+::: xpplab.equilibria.read_equilibria
+
+::: xpplab.equilibria.EquilibriumStudy
 
 ## Bifurcations with AUTO
 
@@ -70,6 +156,16 @@ The experimental native wheels also provide a byte-preserving editor. Open it as
 ::: xpplab.Diagram
 
 ::: xpplab.Point
+
+::: xpplab.HopfBracket
+
+::: xpplab.HopfRefinement
+
+::: xpplab.CycleSeed
+
+::: xpplab.FloquetEvidence
+
+::: xpplab.VariationalCheck
 
 ## Analysis
 

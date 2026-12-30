@@ -1,0 +1,9 @@
+# Underdamped displacement response to a constant applied force
+# x in m, v in m/s, force in N, mass in kg, drag in N s/m, spring in N/m
+x'=v
+v'=(force-drag*v-spring*x)/mass
+force'=0
+par mass=1.25,drag=.7,spring=18
+init x=.04,v=0,force=0
+@ meth=rungekutta,total=5,dt=.00390625,nout=8
+done

@@ -30,6 +30,9 @@ struct Formula {
     parameters: BTreeSet<usize>,
 }
 impl Table {
+    pub(crate) fn samples(&self) -> &[f64] {
+        &self.y
+    }
     pub fn sample(&self, x: f64) -> f64 {
         let last = self.y.len() - 1;
         let slot = ((x - self.lo) / self.dx).trunc();
@@ -124,7 +127,7 @@ impl Table {
                     Op::Parameter(i) => {deps.insert(i);}
                     Op::Call(i,_) if visited.insert(i) => {pending.push(&functions[i]);}
                     Op::State(_) | Op::Fixed(_) | Op::Wiener(_) | Op::Reaction(_) |
-                    Op::Delayed(_,_) | Op::Table(_) => return Err(Error::new("table formulas require deterministic functions of the grid coordinate and parameters")),
+                    Op::Delayed(_,_) | Op::Table(_) | Op::Network(_,_) => return Err(Error::new("table formulas require deterministic functions of the grid coordinate and parameters")),
                     _ => {}
                 }
             }
@@ -328,19 +331,23 @@ pub(crate) fn parse(
                 s.eq_ignore_ascii_case("table") || s.eq_ignore_ascii_case("tabular")
             })
     }) {
-        return Model::parse_expanded(source, BTreeMap::new(), BTreeMap::new());
+        return Model::parse_expanded(source, source, BTreeMap::new(), BTreeMap::new());
     }
     let mut expansion = Expansion::default();
     expansion.add(source, "", load)?;
-    Model::parse_expanded(&expansion.text, expansion.tables, expansion.dependencies).map_err(
-        |mut error| {
-            if let Some((origin, line)) = error.line.and_then(|n| expansion.origins.get(n - 1)) {
-                error.line = Some(*line);
-                if !origin.is_empty() {
-                    error.message = format!("in {origin}: {}", error.message);
-                }
-            }
-            error
-        },
+    Model::parse_expanded(
+        &expansion.text,
+        source,
+        expansion.tables,
+        expansion.dependencies,
     )
+    .map_err(|mut error| {
+        if let Some((origin, line)) = error.line.and_then(|n| expansion.origins.get(n - 1)) {
+            error.line = Some(*line);
+            if !origin.is_empty() {
+                error.message = format!("in {origin}: {}", error.message);
+            }
+        }
+        error
+    })
 }

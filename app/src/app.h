@@ -47,8 +47,10 @@ typedef struct SliderRange {
 
 typedef struct {
   double *x;     /* one value per state variable */
-  double *re, *im;
-  int unstable;
+  double *re, *im, *parameters;
+  double evidence[XPPE_EQ_POINT + 32], checked_re[32], checked_im[32];
+  int unstable; /* -1 when stability cannot be decided */
+  bool discrete, checked;
   char kind[32]; /* "stable node", "saddle", ... */
   /* For saddles: the stable and unstable manifold branches. */
   Trajectory manifold[8];
@@ -92,15 +94,42 @@ typedef struct {
   double fr_from, fr_to;
 } PhasePlane;
 
+/* Static strings owned by the loaded engine. Cache them while the diagram
+   is read so rendering does not traverse its linked list at every frame. */
+typedef struct {
+  const char *stop;
+  const char *stability;
+  const char *restart; /* a two-parameter problem from API 35, or "" */
+  bool two_axes; /* two actual model parameters, not an internal AUTO variable */
+  bool can_prepare;
+  bool has_floquet;
+  int floquet_flags;
+  int crossing_first, crossing_label, crossing_pairs; /* first row is one-based, or zero */
+  int traversal; /* one-based in the full diagram */
+} AutoDiagnostic;
+
+typedef struct {
+  double ds, dsmin, dsmax, parmin, parmax, normmin, normmax;
+  double epsl, epsu, epss;
+  int nmax, npr, ntst, itmx, itnw, ncol, iad, iads, mxbf;
+} AutoNumerics;
+
 typedef struct {
   int count;
   xppe_auto_point_info *info;
+  AutoDiagnostic *diagnostics;
   double *umax, *umin; /* count x nvars */
   int selected;        /* index into the points, or -1 */
   int yvar;            /* variable on the vertical axis, -1 = norm */
-  int main_par, second_par;
-  double ds, dsmin, dsmax, parmin, parmax, normmin, normmax;
-  int nmax, npr, ntst;
+  int main_par, second_par; /* pending computation, independent of the displayed axes */
+  int traversals, view_row[2], only[2], focus_plane;
+  char cycle_status[272]; /* latest trajectory check, cleared on a new diagram */
+  int estimate_row; /* one-based, zero without a current local estimate */
+  double estimate[XPPE_DZ_COUNT];
+  int crossings, crossing_row, crossing_attempt; /* last successful check or attempted row */
+  double crossing[XPPE_HC_POINT + XPPE_HC_MAX_STATES];
+  char crossing_error[320];
+  AutoNumerics num;
 } AutoUI;
 
 /* XPPAUT's Initial conds > Range (the Range tab), and with
@@ -133,8 +162,14 @@ typedef struct {
   double *x, *x2, *ymax, *ymin; /* x2: the second value of each run.
                               Equilibria: the variable, and the number of
                               unstable eigenvalues (NaN: none found) */
-  Trajectory eqt;      /* equilibria: the parameter, every variable,
-                          unstable, stable */
+  Trajectory eqt;      /* raw equilibrium sweep, followed by any evidence */
+  int row;             /* one-based trial selected in Range results */
+  /* Settings below belong to the result. The form above can change. */
+  int axis[2], result_var;
+  bool initial_axis[2];
+  double start[2], end[2];
+  int visible_frame;
+  float plot[4], visible[4];
   int result_mode;     /* the mode the results above come from */
   bool reveal;         /* bring the Range tab forward next frame */
 } SweepUI;
@@ -235,6 +270,7 @@ typedef struct {
   double *values;          /* steps; one block holds all the numbers */
   double *re, *im;         /* branch by branch: re[b * steps + s] */
   double *x;               /* the equilibria, step by step (parameter) */
+  char (*pole_names)[APP_NAME_LEN]; /* keep the engine's unambiguous CSV labels */
   bool discrete;
   char crossings[700];     /* where a branch crosses the edge of stability */
   /* the form */
@@ -364,7 +400,8 @@ typedef struct {
                             im1, ..., mu1_re, mu1_im, mu1_abs, ... */
   char x[APP_NAME_LEN];  /* the same; empty: each point's parameter */
   int which;             /* 0 max, 1 min (orbits) */
-  int stable, periodic;  /* -1 either, 0 no, 1 yes */
+  int stable, periodic;  /* -1 either, 0 no, 1 yes. stable=2: unknown only */
+  int view;              /* 0 manual, 1 or 2 copy the displayed AUTO view */
   bool any_branch;
   int branch;
   int lab1, lab2;        /* between these labels; 0: everywhere */
@@ -435,6 +472,8 @@ typedef struct {
   int sweep_kind;     /* and how: one value (0), a line (1), a grid (2) */
   char sweep_name[APP_NAME_LEN], sweep_name2[APP_NAME_LEN], sweep_var[APP_NAME_LEN];
   const char *load_line; /* the next model load's line, if not m = xs.load() */
+  struct EchoInput *first_input, *last_input;
+  bool incomplete; /* a line or an input could not be recorded */
 } Echo;
 
 /* The command palette (actions.c, ui_palette.c). */
@@ -450,6 +489,12 @@ typedef struct {
 } CmdPalette;
 
 typedef struct App {
+  /* The archive and its decoder live outside the current model. */
+  struct StudyView *study;
+  struct StudyReader *study_reader;
+  bool reveal_study;
+  char study_message[512];
+
   /* engine */
   char engine_path[1024];
   char base_dir[1024];
@@ -470,6 +515,9 @@ typedef struct App {
   bool builder_refused;
   bool editor_has_nul;
   bool editor_dirty;
+  char *editor_disk; /* contents at the last successful open/save */
+  bool jump_error;
+  int visible_error_frame; /* last frame with the entire line marker on screen */
   char load_error[1024];
   int error_line; /* 1-based, or 0 when unknown */
 
@@ -500,7 +548,8 @@ typedef struct App {
   bool reveal_ics; /* bring the Initial values tab forward next frame */
   bool needs_run;
   Equilibrium eq[APP_MAX_EQUILIBRIA];
-  int neq;
+  int neq, selected_eq;
+  bool show_eq_details;
   FoundEquilibria found;
 
   PhasePlane pp;
@@ -530,7 +579,7 @@ typedef struct App {
   bool show_diagnostics;
   bool show_browser, show_workspace, show_editor, show_time, show_phase,
       show_auto, show_console, show_help, show_data, show_demo, show_array,
-      show_analysis, show_view3d, show_ani, show_kine, show_figure;
+      show_analysis, show_view3d, show_ani, show_kine, show_figure, show_study, show_range;
   int array_first, array_last; /* columns shown in the array plot */
   bool reset_layout;
   int layout; /* 0: the plots in tabs; 1: the phase plane beside the time series */
@@ -574,8 +623,12 @@ bool app_open_text(App *a, const char *text, const char *name);
 /* Where a model derived from the current one is written: next to it as
    STEM_suffix.ode, or in Documents/XPP Lab when it is an example. */
 bool app_derived_path(const App *a, const char *suffix, char *out, size_t len);
+void app_editor_changed(App *a);
+bool app_check_editor(App *a);
+void app_echo_draft_check(App *a);
 bool app_apply_editor(App *a);  /* save the editor text and reload */
 bool app_save_editor(App *a, const char *path);
+bool app_copy_draft(App *a, const char *path);
 bool app_builder_sync(App *a);
 void app_builder_backend(App *a, bool use_rust);
 void app_builder_compile_rust(App *a);
@@ -605,6 +658,9 @@ bool app_set_param(App *a, int i, double v);
 bool app_slider_bounds_valid(double lo, double hi);
 bool app_set_slider_range(App *a, int i, double lo, double hi, bool automatic);
 bool app_set_ic(App *a, int i, double v);
+int app_read_option(App *a, const char *name, double *value);
+int app_put_option_number(App *a, const char *name, double value);
+bool app_set_solver_option(App *a, const char *name, const char *value, bool qualified);
 bool app_set_option(App *a, const char *name, const char *value);
 bool app_apply_set(App *a, const char *name);
 int app_find_var(App *a, const char *name);
@@ -629,6 +685,8 @@ bool app_keep_curve(App *a, const Trajectory *source);
 void app_clear_curves(App *a);
 bool app_equilibrium(App *a, const double *guess);
 void app_clear_equilibria(App *a);
+bool app_equilibrium_current(const App *a, const Equilibrium *e);
+bool app_equilibrium_details(App *a, int index);
 /* Every equilibrium Newton's method finds from `guesses` random points
    (XPPAUT's Sing pts > Monte Carlo), in the phase plane's window and, for
    the other variables, the range of the last run widened by a quarter.
@@ -646,6 +704,13 @@ bool app_export_nullclines_csv(App *a, const char *path);
 /* XPPAUT's Initial conds > Range: run once per value of a parameter, and
    either keep each trajectory or record the max and min of a variable. */
 bool app_sweep(App *a);
+enum { EQ_RANGE_FAILED, EQ_RANGE_UNRESOLVED, EQ_RANGE_STABLE, EQ_RANGE_UNSTABLE };
+int app_range_count(const SweepUI *s);
+double app_range_coordinate(const SweepUI *s, int i, int axis);
+const char *app_range_axis(const App *a, int axis);
+int app_range_stability(const App *a, int i);
+const char *app_range_status(const App *a, int i);
+bool app_range_inspect(App *a, int row);
 /* Kinescope (app_kinescope.c). A capture is taken at the end of the frame,
    once the figure is drawn. */
 void app_kine_capture(App *a, int figure);
@@ -780,9 +845,25 @@ bool app_ani_grab(App *a, double x, double y, double x2, double y2);
 
 /* AUTO */
 bool app_auto_equilibria(App *a);
+bool app_auto_cycle(App *a);
 bool app_auto_continue(App *a, int point, const char *action);
 void app_auto_reset(App *a);
 void app_auto_refresh(App *a);
+/* Saved values outside AUTO's slots, in model order and owned by the caller. */
+typedef struct { int parameter; double value; } AutoFixed;
+int app_auto_fixed(const App *a, int i, AutoFixed **out);
+void app_auto_floquet_report(const App *a, int i, char *out, size_t capacity);
+bool app_auto_follows(const AutoUI *u, int i);
+void app_auto_index_views(AutoUI *u);
+bool app_auto_visible(const AutoUI *u, int i, bool two);
+const char *app_auto_axis(const App *a, bool two, bool vertical);
+void app_auto_view_source(const App *a, bool two, char *out, size_t len);
+void app_auto_list_views(App *a);
+void app_auto_view(App *a, int i, bool isolate);
+void app_auto_list_crossings(App *a);
+bool app_auto_crossing(App *a, int point);
+bool app_crossing_marker(const App *a, double *x, double *y, char *source, size_t capacity);
+int app_auto_stability(const AutoUI *u, int i); /* -1 unknown, 0 unstable, 1 stable */
 /* The diagram to and from an .auto file (XPPAUT's AUTO > File > Save and
    Load diagram), and the periodic orbit at a point as the run (Import
    orbit). */
@@ -791,6 +872,8 @@ bool app_auto_load(App *a, const char *path);
 bool app_auto_orbit(App *a, int point);
 bool app_auto_prepare_cycle(App *a, int point, int intervals);
 bool app_auto_hopf_criticality(App *a, int point);
+bool app_auto_double_zero(App *a, int point);
+bool app_auto_configure(App *a, char *settings);
 bool app_auto_push_settings(App *a);
 /* Actions available from a diagram point, as (label, key) pairs. */
 int app_auto_actions(App *a, int point, const char **labels, const char **keys,
@@ -808,8 +891,9 @@ bool app_write_mat(App *a, const char *path, int ncols, const char *const *names
 bool app_export_csv(App *a, const char *path);          /* the last run */
 bool app_write_table(App *a, const char *path, const Trajectory *t);
 bool app_write_csv_table(App *a, const char *path, const Trajectory *t, bool python_floats);
-bool app_export_auto_csv(App *a, const char *path);     /* the diagram's points */
+bool app_export_auto_csv(App *a, const char *path, bool evidence); /* full diagram, optionally with stop and stability */
 bool app_export_analysis_csv(App *a, const char *path); /* the Analysis result */
+bool app_export_range_evidence(App *a, const char *path);
 bool app_export_range_csv(App *a, const char *path);    /* a measuring Range */
 bool app_export_equilibria_csv(App *a, const char *path); /* app_find_equilibria */
 void app_format_double(char *buf, size_t len, double v);
@@ -832,6 +916,8 @@ bool echo_begin(App *a);
 void echo_end(App *a);
 void echo_line(App *a, const char *fmt, ...);
 void echo_model_loaded(App *a); /* m = xs.load(...) */
+void echo_saved_model(App *a);
+void echo_free_inputs(App *a);
 void echo_values(App *a);       /* write the values that changed */
 /* Once a frame: write what waits (a changed value, a live rerun) unless a
    control is still held (busy). */
@@ -839,7 +925,7 @@ void echo_frame(App *a, bool busy);
 void echo_figure(App *a, int figure, const char *path);
 bool echo_save(App *a, const char *path);
 /* Whether a name is a parameter, a variable or an option the echo follows. */
-bool echo_knows(App *a, const char *name);
+bool echo_tracks_option(const char *name);
 /* A number or a string as Python source; buf is returned. */
 const char *echo_num(double v, char *buf, size_t len);
 const char *echo_str(const char *s, char *buf, size_t len);

@@ -10,6 +10,7 @@
   const values = Object.fromEntries(controls.map((input) => [
     input.dataset.clock, demo.querySelector(`[data-value="${input.dataset.clock}"]`),
   ]));
+  const es = document.documentElement.lang === "es";
   const output = demo.querySelector("output");
   const turn = 2 * Math.PI;
   const omega = 1.5;
@@ -92,9 +93,10 @@
     ctx.fill();
 
     const phase = fractionalTurn(phaseAngle);
-    output.textContent = `Radius ${radius.toFixed(3)} · ` +
-      `State angle ${(360 * fractionalTurn(angle)).toFixed(1)}° · ` +
-      `Asymptotic phase ${phase.toFixed(3)} cycles`;
+    const stateDegrees = (360 * fractionalTurn(angle)).toFixed(1);
+    output.textContent = es
+      ? `Radio ${radius.toFixed(3)} · Ángulo del estado ${stateDegrees}° · Fase asintótica ${phase.toFixed(3)} ciclos`
+      : `Radius ${radius.toFixed(3)} · State angle ${stateDegrees}° · Asymptotic phase ${phase.toFixed(3)} cycles`;
   }
 
   demo.addEventListener("input", draw);

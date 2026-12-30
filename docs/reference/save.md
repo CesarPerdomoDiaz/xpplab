@@ -16,10 +16,14 @@ save FILE.ode
 
 ## Description
 
-The editor holds the model's text. `save` writes it to the model's file
-and opens it again: the new equations, parameters and options are then
-the model's. `save FILE.ode` writes it to another file and opens that
-one, which becomes the model from then on.
+Both commands check the draft with XPPAUT before replacing anything.
+`save` updates the current file. Installed examples go to a new copy
+in Documents/XPP Lab. `save FILE.ode` uses that file's directory to
+resolve tables and includes. A successful save starts a fresh model
+using the new equations, parameters and options. A [session script](script.md)
+can reproduce results from both sides of an in-place edit. It includes
+the model source for each saved revision. Keep external includes and
+tables available in their original folder.
 
 ## Examples
 
@@ -79,15 +83,19 @@ in the file. Save before a long analysis, not in the middle of one.
 
 ## Algorithms
 
-The editor's text is written to the file, which is then opened as by
-[open](open.md).
+The editor writes a temporary file beside the destination and checks it
+in a fresh engine. If the check or replacement fails, the working model
+and its results remain active. A successful replacement adopts the
+checked engine and runs the model. Use [builder check](builder.md)
+to test a draft before giving up results.
 
 ## When it fails
 
 | Message | Why | What to do |
 |---|---|---|
 | `error: cannot write FILE` | The folder cannot be written. | Save as... somewhere else. |
-| An error with a line number | The edited text has a mistake. | Fix the line in the editor and save again. |
+| `draft rejected` | XPPAUT could not load an equation or a dependency is missing. | Use **Show line** when available, repair the draft and check again. |
+| `source changed on disk` | Another edit has changed or removed the original. | Save the draft under a new name before reopening the other version. |
 
 ## References
 

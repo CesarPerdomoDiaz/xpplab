@@ -123,6 +123,9 @@ for (const [engine, options] of [[chromium, { channel: "chrome" }], [firefox, {}
         const folds = await download("Download the displayed table (CSV)", 1);
         assert(folds.includes("2,LP,-0.3849,0.5774"));
         assert.equal(await download("Download this model"), "x'=a*x+b-x^3\npar b=1,a=1\ndone\n");
+        await go("study");
+        assert.equal(await download("Download the example template (constant-slope.ode)"),
+            "par k=0\nx'=k\n@ total=2,dt=.125\ndone\n");
         await go("lqr");
         assert((await download("Download classics/pendulum.ode")).includes("sin("));
         await go("phase");

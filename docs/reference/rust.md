@@ -21,6 +21,8 @@ rust export FILE.csv
 
 ## Description
 
+Choose **Run → Scientific analysis with Rust** to analyze the current model, parameters and initial state. Select an operation, inspect the result columns and plot, then save the complete JSON or an executable Python session. The source fingerprint, selected evaluator, settings and termination reason travel with the result. [Experimental package examples](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/rust/python/README.md)
+
 The ordinary Rust run uses the saved model and the current parameter and initial-condition panels. The dedicated experiment view has its own settings. Both can use a persistent native model handle. Diagnostics identify the backend, source fingerprint and stopping condition. Use `run backend c` to return the ordinary Run button to the C engine.
 
 ## Examples

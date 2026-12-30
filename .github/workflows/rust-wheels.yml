@@ -33,12 +33,14 @@ jobs:
         shell: python
         run: |
           import pathlib, subprocess, sys
-          wheel, = pathlib.Path("wheelhouse").glob("*+rust.4-*.whl")
-          subprocess.run([sys.executable, "-m", "pip", "install", wheel, "pandas", "mcp>=1.25,<2"], check=True)
+          wheel, = pathlib.Path("wheelhouse").glob("*+rust.5-*.whl")
+          subprocess.run([sys.executable, "-m", "pip", "install", wheel, "pandas", "scipy", "mcp>=1.25,<2"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_wheel.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_native.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_science.py"], check=True)
           subprocess.run([sys.executable, "-I", "rust/python/check_cycle_iv.py"], check=True)
+          subprocess.run([sys.executable, "-I", "rust/python/check_cycle_v.py"], check=True)
+          subprocess.run([sys.executable, "-I", "rust/python/check_studies.py"], check=True)
           import tempfile
           with tempfile.TemporaryDirectory() as directory:
               subprocess.run([sys.executable, "-I", "-c",
@@ -56,7 +58,7 @@ jobs:
         shell: python
         run: |
           import pathlib, subprocess, sys
-          wheel, = pathlib.Path("wheelhouse").glob("*+rust.4-*.whl")
+          wheel, = pathlib.Path("wheelhouse").glob("*+rust.5-*.whl")
           subprocess.run([sys.executable, "-I", "rust/python/portable_desktop.py", "--build", "build/gui",
                           "--wheel", wheel, "--out", "build/portable-rust"], check=True)
       - if: runner.os == 'Windows'
@@ -110,10 +112,37 @@ jobs:
           with open("build/gui-edit/edited.csv") as f:
               edited = list(csv.DictReader(f))
           assert len(edited)==65 and abs(float(edited[-1]["X"])-math.exp(-4))<1e-6
+          subprocess.run([binary, "--model", "rust/qualification/gui/limit-cycle.ode", "--check-analysis", "build/gui-analysis"], check=True)
+          import json, tempfile, zipfile
+          science = json.loads(pathlib.Path("build/gui-analysis/analysis.json").read_text())
+          assert science["backend"] == "rust" and abs(sum(science["rows"][-1]["rates"]) + 2.0) < 1e-6
           subprocess.run([sys.executable, "rust/qualification/gui/package.py", "--binary", binary, "--out", "build/gui-artifacts"], check=True)
+          archive, = pathlib.Path("build/gui-artifacts").glob("*.zip")
+          with tempfile.TemporaryDirectory() as temp:
+              root = pathlib.Path(temp)
+              with zipfile.ZipFile(archive) as z:
+                  z.extractall(root)
+              app = root / json.loads((root / "build.json").read_text())["executable"]
+              app.chmod(0o755)
+              for var in ["XPPLAB_ENGINE", "XPPLAB_RUST_LIBRARY", "XPPLAB_RUST_CLI"]:
+                  os.environ.pop(var, None)
+              subprocess.run([app, "--check-startup", root / "result"], cwd=root, check=True)
+              assert json.loads((root / "result/analysis.json").read_text()) == science
+      - if: runner.os == 'Linux'
+        name: Render the scientific workspace with native plots
+        run: xvfb-run -a build/gui-prototype-target/release/xpplab-plot-prototype --model rust/qualification/gui/limit-cycle.ode --check-analysis-ui build/gui-analysis-ui
+        timeout-minutes: 3
       - if: runner.os == 'Linux'
         name: Render model edits, time series, phase plane and zoom on the virtual display
         run: xvfb-run -a build/gui-prototype-target/release/xpplab-plot-prototype --model rust/qualification/gui/oscillator.ode --check-editor-ui build/gui-render
+        timeout-minutes: 3
+      - if: runner.os == 'Linux'
+        name: Switch independent documents in the extracted standalone application
+        run: |
+          python -m zipfile -e "$(find build/gui-artifacts -name '*.zip' -print -quit)" build/installed-gui
+          chmod +x build/installed-gui/xpplab-rust
+          xvfb-run -a build/installed-gui/xpplab-rust --model build/installed-gui/limit-cycle.ode --check-project-ui build/gui-project-ui
+          test -s build/gui-project-ui/tabs.ppm
         timeout-minutes: 3
       - uses: actions/upload-artifact@v7
         with:

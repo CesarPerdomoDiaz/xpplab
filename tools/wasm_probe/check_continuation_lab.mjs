@@ -1,10 +1,19 @@
 // Exercise the published UI, exported numbers, and real AUTO worker at any site prefix.
 import assert from "node:assert/strict";
+import { countDownloads, receiveDownload } from "./downloads.mjs";
+import "./check_lab_contracts.mjs";
+import {
+    checkAnalyticRadius, checkCoarseTorus, checkFloquetRows, checkOrbitFocus, inspectCycle, inspectLecar,
+} from "./check_floquet.mjs";
+import { checkBilingualContinuation } from "./check_continuation_locales.mjs";
+import { checkSheared } from "./check_crossing.mjs";
+import { checkCycleSeed } from "./check_cycle_seed.mjs";
+import { checkWilsonContinuation } from "./check_wilson_continuation.mjs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-const [url, modules, output] = process.argv.slice(2);
+const [url, modules, output, scope] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
 const { source: axe } = require("axe-core");
@@ -17,8 +26,15 @@ function near(actual, expected, tolerance) {
 function parseCsv(text) {
     const [header, ...lines] = text.trim().split(/\r?\n/);
     const fields = header.split(",");
-    return lines.map(line => Object.fromEntries(line.split(",").map((v, i) =>
-        [fields[i], ["type", "stability"].includes(fields[i]) ? v : Number(v)])));
+    const rows = lines.map(line => {
+        const cells = line.split(",");
+        assert.equal(cells.length, fields.length);
+        return Object.fromEntries(cells.map((v, i) => [fields[i],
+            ["type", "stability", "termination", "native_stability", "floquet_issues", "stage"].includes(fields[i]) ?
+                v : v === "" ? null : Number(v)]));
+    });
+    if (fields.includes("native_stability")) checkFloquetRows(rows);
+    return rows;
 }
 for (const [name, engine, options, viewport] of [
     ["chrome", chromium, { channel: "chrome" }, { width: 1366, height: 900 }],
@@ -26,6 +42,13 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
+        const checks = { browser, name, url, output, viewport, axe, parseCsv, near };
+        if (scope !== "wilson" && scope !== "crossing") await checkCycleSeed(checks);
+        if (scope === "cycle") continue;
+        await checkWilsonContinuation(checks);
+        if (scope === "wilson") continue;
+        await checkSheared(checks);
+        if (scope === "crossing") continue;
         const page = await browser.newPage({ viewport, acceptDownloads: true });
         page.setDefaultTimeout(45000);
         const errors = [];
@@ -55,17 +78,12 @@ for (const [name, engine, options, viewport] of [
             await status.filter({ hasText: /diagram samples|failed|unexpected|invalid|unavailable|exceeded|Incomplete|outside|worker could not/i }).waitFor();
             assert.match(await status.textContent(), /diagram samples/);
         }
+        const checkCount = countDownloads(page);
         async function download(kind, stage = "") {
-            // Chromium can suppress bursts of programmatic downloads. Keep
-            // repeated export clicks below the rate of that limiter on fast runners.
-            if (name === "chrome") await new Promise(resolve => setTimeout(resolve, 300));
-            const [file] = await Promise.all([
-                page.waitForEvent("download"),
-                panel.locator('[data-download="' + kind + '"]').click(),
-            ]);
-            const text = await fs.readFile(await file.path(), "utf8");
-            await fs.writeFile(path.join(output, [name, stage, file.suggestedFilename()].filter(Boolean).join("-")), text);
-            return text;
+            const button = panel.locator('[data-download="' + kind + '"]');
+            const { name: filename, bytes } = await receiveDownload(page, button, { action: "click", artifact: stage || kind });
+            await fs.writeFile(path.join(output, [name, stage, filename].filter(Boolean).join("-")), bytes);
+            return bytes.toString("utf8");
         }
         async function select(label, rows) {
             const index = rows.findIndex(p => p.label === label);
@@ -73,6 +91,7 @@ for (const [name, engine, options, viewport] of [
             await special.selectOption(String(index));
             assert.equal(await sample.inputValue(), String(index));
         }
+        let lecar, torus;
         for (const id of ["saddle_node", "hopf", "lecar", "period_doubling", "torus"]) {
             await model.selectOption(id);
             await run(go);
@@ -82,7 +101,11 @@ for (const [name, engine, options, viewport] of [
             assert.match(ode, /^done\s*$/m);
             const settings = JSON.parse(await download("settings"));
             assert.equal(settings.model, id);
+            assert.ok(settings.apiVersion >= 36);
             assert.equal(settings.limit, settings.numerics.NMAX);
+            assert.equal(settings.terminations.length, 1);
+            assert.equal(settings.terminations[0].points, steady.length);
+            assert.match(settings.terminations[0].reason, /^(parameter_(min|max)|norm_(min|max)|step_limit|user_target)$/);
             assert.ok(settings.equilibrium.real.every(Number.isFinite));
             if (id === "saddle_node") {
                 const fold = steady.find(p => p.type === "LP");
@@ -123,7 +146,12 @@ for (const [name, engine, options, viewport] of [
                 await panel.getByLabel("Visible branch").selectOption("");
                 const hbAnalysis = await download("analysis");
                 await panel.getByLabel("Reopen saved analysis").setInputFiles({ name: "hopf.json", mimeType: "application/json", buffer: Buffer.from(hbAnalysis) });
-                await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+                try {
+                    await status.filter({ hasText: "Saved analysis reproduced." }).waitFor();
+                } catch (error) {
+                    console.error(name, "Hopf analysis replay", await status.textContent(), errors);
+                    throw error;
+                }
             }
             const first = cycles[0];
             assert.equal(first.stability, "unknown");
@@ -136,6 +164,7 @@ for (const [name, engine, options, viewport] of [
                 await select(folds[0].label, diagram);
                 const mesh = parseCsv(await download("orbit"));
                 assert.ok(Math.max(...mesh.map(p => p.V)) - Math.min(...mesh.map(p => p.V)) > 0.1);
+                lecar = await inspectLecar(panel, diagram, folds[0], download);
                 continue;
             }
             const endpoint = cycles.at(-1);
@@ -157,8 +186,20 @@ for (const [name, engine, options, viewport] of [
             assert.equal(cycles[i + 1].stability, "unstable");
             const eig = [1, 2, 3, 4].map(n => [event["spectrum_real_" + n], event["spectrum_imag_" + n]]);
             await select(event.label, diagram);
-            assert.match(await panel.locator("[data-detail]").textContent(), /marginal/);
+            assert.equal(event.stability, "unknown");
+            assert.equal(event.floquet_flags & 40, 40);
+            assert.ok(event.floquet_flags & 256);
+            assert.ok(event.variation_clearance <= event.variation_band);
+            checkAnalyticRadius(cycles, type);
+            await inspectCycle(panel, event, false);
+            assert.match(await panel.locator("[data-detail]").textContent(), /critical cycle/);
             if (type === "TR") {
+                const saved = await download("analysis", "critical");
+                const { selected } = JSON.parse(saved);
+                assert.equal(selected.floquet.variation.radius, event.variation_radius);
+                torus = { diagram, saved, index: diagram.indexOf(event) };
+                const control = await checkCoarseTorus(page, diagram, settings.numerics);
+                await fs.writeFile(path.join(output, name + "-torus-resolution.json"), JSON.stringify(control, null, 2) + "\n");
                 const pair = eig.filter(([, im]) => Math.abs(im) > 0.1);
                 assert.equal(pair.length, 2);
                 for (const [re, im] of pair) {
@@ -182,7 +223,10 @@ for (const [name, engine, options, viewport] of [
             }
         }
 
-        await panel.screenshot({ path: path.join(output, name + "-torus-lab.png") });
+        await panel.screenshot({
+            path: path.join(output, name + "-torus-lab.png"),
+            style: ".md-header, .md-tabs, .md-top { visibility: hidden !important }",
+        });
         await page.addScriptTag({ content: axe });
         await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
         for (const scheme of ["default", "slate"]) {
@@ -192,6 +236,7 @@ for (const [name, engine, options, viewport] of [
             })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
             assert.deepEqual(issues, [], name + " " + scheme);
         }
+        await checkOrbitFocus(panel);
         const previousLength = await sample.locator("option").count();
         await go.evaluate(button => { button.click(); document.querySelector("[data-cancel]").click(); });
         assert.match(await status.textContent(), /cancelled/);
@@ -383,7 +428,29 @@ for (const [name, engine, options, viewport] of [
         const help = panel.locator("[data-source-label]");
         assert.equal(await help.getAttribute("for"), await editor.getAttribute("id"));
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+        await page.getByRole("link", { name: "Load the spruce budworm example" }).click();
+        await panel.locator("#lesson-guide").filter({ hasText: "Spruce budworm" }).waitFor();
+        assert.equal(await model.inputValue(), "scalar");
+        await run(go);
+        const outbreak = parseCsv(await download("diagram", "budworm"));
+        const folds = outbreak.filter(p => p.type === "LP");
+        assert.equal(folds.length, 2);
+        for (const [i, [u, r]] of [[1.1378052, 0.559525012446], [4.7812838, 0.383970731627]].entries()) {
+            near(folds[i].r, r, 1e-6);
+            near(10 * folds[i].min_V, u, 3e-5);
+            await select(folds[i].label, outbreak);
+        }
+        for (const row of outbreak) {
+            const u = 10 * row.min_V;
+            assert.ok(u > 0);
+            near(row.r * u * (1 - u / 10) - u * u / (1 + u * u), 0, 1e-6);
+        }
+        console.log(name + " reproduced both budworm folds and the original equilibrium equation.");
+        await checkBilingualContinuation({
+            page, browser, name, url, output, axe, download, parseCsv, outbreak, clockRecord, radialBranches, radialMesh, lecar, torus,
+        });
+        checkCount(60);
         assert.deepEqual(errors, []);
-        console.log(name + " passed five fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
+        console.log(name + " passed eight fixed lessons, scalar and planar imports, analytic folds and Hopf orbits, analysis replay, keyboard and accessibility.");
     } finally { await browser.close(); }
 }

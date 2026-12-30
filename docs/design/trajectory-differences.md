@@ -46,7 +46,36 @@ named model substitutions establish its effect on their trajectories.
 | `ode/geisel` | A $10^{-10}$ shift in the native initial position yields a scaled discrepancy above $10^{-3}$ by $t=93.75$. The default cross-runtime pair reaches that threshold at $t=384$. Tighter tolerance reduces energy drift from 0.075–0.079 to 0.00092–0.00106 while long coordinates still diverge. | Check constancy of $(u^2+v^2)/2+a(\cos x+\cos y)+b\cos x\cos y$ and short-time convergence. The measured drift supports an absolute energy budget of 0.002 at the tested tight tolerances. Transport or spectral statistics over 8,000 time units need an ensemble study. |
 | `ode/fr`, `canonical/fp` | These delay–Volterra cavity models have the same evolution equations and use steps of 0.025 and 0.05. Halving the coarser step reduces the scaled disagreement from 1.95 to 0.000778 on its retained grid. Halving again in `fr` increases it to 0.297. At $t=50$, the transient cutoff is already too late for the default and refined native trajectories to agree to $10^{-3}$. | Require convergence of a common pre-transient history and a named optical observable under successive step halvings. A single pair of matching step sizes gives insufficient evidence for the late optical trajectory. The controls below isolate a linear delay interpolation error and exclude accumulation of the dummy kernel as an explanation on the tested grid. |
 | `ode/itoy`, `ode/toy_ok` | The rotary-force models use CVODE with different seeds and output intervals. Tightening tolerances reduces `itoy`'s cross-runtime maximum from 1.44 to 0.00279. `toy_ok` remains near 2. A native $10^{-10}$ displacement crosses $10^{-3}$ by $t=14.5$ in `itoy` and $t=1.75$ in `toy_ok`. | Verify both angles and both angular velocities across refinements on a stated short interval. Long-time orientation and the sequence of turns remain unqualified. These controls demonstrate sensitivity and tolerance dependence. They do not identify the first differing force evaluation. |
-| `ode/waterwheel` | With switching bucket inflow the two runtimes first exceed $10^{-3}$ at $t=6.35$. Tighter CVODE tolerances leave order-one late differences. Uniform inflow removes switching and gives a maximum scaled discrepancy below $8\times10^{-8}$. Both runtimes match the analytic fill $0.5(1-e^{-0.1t})$ to within 0.000140. | Require each bucket to stay within 0.05% of the steady fill (absolute error 0.00025) in the uniform-flow control. The original switched system needs event-resolved comparisons of fill and wheel speed before accepting a reversal sequence. Removing a switch changes the trajectory, so the control alone cannot assign a unique causal rounding event. |
+| `ode/waterwheel` | With switching bucket inflow the two runtimes first exceed $10^{-3}$ at $t=6.35$. Tighter CVODE tolerances leave order-one late differences. Uniform inflow removes switching and gives a maximum scaled discrepancy below $8\times10^{-8}$. The original CVODE settings gave a maximum error below 0.000140 against the analytic fill $0.5(1-e^{-0.1t})$. See the refinement study below for corrected tolerance semantics. | Require each bucket to stay within 0.05% of the steady fill (absolute error 0.00025) in the uniform-flow control. The original switched system needs event-resolved comparisons of fill and wheel speed before accepting a reversal sequence. Removing a switch changes the trajectory, so the control alone cannot assign a unique causal rounding event. |
+
+## Uniform waterwheel inflow
+
+Ten initially empty buckets each receive 0.05 units per unit time and leak
+at rate 0.1 times their content. The exact solution for one bucket is
+$0.5(1-e^{-0.1t})$. Equal loads remove the switching input. This control
+tests the fill equation across all 4,001 output times and ten buckets.
+It cannot establish agreement on the switched wheel's reversal times.
+
+After the [CVODE tolerance correction](../development/cvode-tolerances.md),
+the original public inputs no longer request the same integration.
+The [full corpus test](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52756363426)
+caught a genuine miss on both engines. The Windows native and Emscripten
+4.0.20 reruns measured identical maximum errors to the digits below.
+
+| Trial | Relative tolerance used | Absolute tolerance used | Maximum fill error | Time of maximum | Meets 0.00025 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Historical control, `CVODEOLD=1` | 1e−4 | 1e−5 | 0.000139716 | 36.95 | Yes |
+| Original inputs, corrected solver | 1e−5 | 1e−4 | 0.000334682 | 7.00 | No |
+| Both inputs divided by ten | 1e−6 | 1e−5 | 0.000040861 | 2.85 | Yes |
+| Both divided by ten again | 1e−7 | 1e−6 | 0.000004098 | 1.90 | Yes |
+
+Local solver tolerances do not guarantee global accuracy. The report
+retains the original-input observation as `outside_budget`. The historical
+control must still meet the original absolute limit. Both refinements
+must reduce the error more than fourfold, with the finer calculation
+also below 0.000025. The models in the original corpus remain unchanged.
+Use `@ cvodeold=0,toler=1e-7,atoler=1e-6` to reproduce the fine control
+after replacing the inflow function with `ff(u)=1/n` in a private copy.
 
 ## Reduced Hodgkin–Huxley termination
 

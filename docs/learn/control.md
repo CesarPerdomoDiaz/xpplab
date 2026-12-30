@@ -319,8 +319,8 @@ is colder, and the temperature is pulled back.
   `locus gain` (how the poles move as the gain grows) and `closedloop`.
 - [Python API reference](../python/reference.md): `Linearization`,
   `place_poles`, `lqr`, `closed_loop` and `root_locus`.
-- The `notebooks/` folder has a control notebook with the same calls on
-  the Morris-Lecar model.
+- [Download the control notebook](files/03_control.ipynb){ download="03_control.ipynb" }
+  to repeat these calls on the Morris–Lecar model.
 - [Chemistry](chemistry.md) and [Mechanics](mechanics.md), for bistable
   reactions and the pendulum.
 

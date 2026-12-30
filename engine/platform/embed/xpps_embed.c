@@ -32,8 +32,42 @@ FILE *xpps_log_stream(void) {
   return xpps_real_stdout();
 }
 
+/* An embedded parse error jumps out of get_eqn and any nested includes,
+   bypassing their fclose calls. Track only the input streams we own. Never
+   close the host's streams or rely on unloading a shared C runtime. */
+typedef struct InputFile {
+  FILE *stream;
+  struct InputFile *next;
+} InputFile;
+static InputFile *inputs;
+
 FILE *xpps_fopen(const char *path, const char *mode) {
-  return xpps_embedded ? xppe_fopen_utf8(path, mode) : fopen(path, mode);
+  if (!xpps_embedded) return fopen(path, mode);
+  InputFile *node = malloc(sizeof *node);
+  if (!node) return NULL;
+  node->stream = xppe_fopen_utf8(path, mode);
+  if (!node->stream) {
+    free(node);
+    return NULL;
+  }
+  node->next = inputs;
+  inputs = node;
+  return node->stream;
+}
+
+int xpps_fclose(FILE *file) {
+  InputFile **link = &inputs;
+  while (*link && (*link)->stream != file) link = &(*link)->next;
+  if (*link) {
+    InputFile *node = *link;
+    *link = node->next;
+    free(node);
+  }
+  return fclose(file);
+}
+
+void xpps_close_inputs(void) {
+  while (inputs) xpps_fclose(inputs->stream);
 }
 
 FILE *xpps_stdout(void) { return xpps_log_stream(); }
@@ -97,6 +131,9 @@ void xpps_capture_reset(void) {
   }
 }
 
+/* Release the API-owned parameter history with its model. */
+void xppe_auto_clear_fixed(void);
+
 /* Each model loads its own copy of the engine library, and every copy
    shares the process's C runtime. The capture stream belongs to that
    runtime, not to the copy, so a copy unloaded with its stream open left
@@ -113,14 +150,18 @@ void xpps_capture_reset(void) {
 #include <windows.h>
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
   (void)inst;
-  if (reason == DLL_PROCESS_DETACH && reserved == NULL && capture) {
-    fclose(capture);
-    capture = NULL;
+  if (reason == DLL_PROCESS_DETACH && reserved == NULL) {
+    xppe_auto_clear_fixed();
+    if (capture) {
+      fclose(capture);
+      capture = NULL;
+    }
   }
   return TRUE;
 }
 #elif defined(__GNUC__) || defined(__clang__)
 __attribute__((destructor)) static void xpps_capture_unload(void) {
+  xppe_auto_clear_fixed();
   if (capture) {
     fclose(capture);
     capture = NULL;

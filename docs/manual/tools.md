@@ -34,15 +34,19 @@ value. It keeps the runs, or the largest and smallest value of a variable
 (a brute-force bifurcation diagram, which appears on AUTO's when the
 parameters match), or the Liapunov exponent of each run, or, with no runs
 at all, the equilibrium and its stability at each value. Starting each run
-where the last ended follows one attractor, so sweeps up and down show
-hysteresis. **Vary a second value too** sweeps two values, on a grid
+where the last ended can reveal hysteresis. Repeat at longer dwell times
+to check whether a lag accounts for the gap. **Vary a second value too** sweeps two values, on a grid
 (drawn as a colour map) or together along a line.
 
 Try it: [open Morris-Lecar](example:lecar.ode) and type
 `range iapp 0 0.5 21 gca 0.8 1.4 13 V`: a 21 by 13 grid, coloured by the
-swing of `V` (max − min), which is zero where the system settles to an
-equilibrium. `export grid.csv range` writes one row per run with both
-values.
+swing of `V` (max − min). Small swings can indicate a steady voltage
+or a transient that still needs a longer run. Select a cell in
+**Range results**, or type `range inspect 137` for the centre trial.
+The readout gives the two coordinates and the measured extrema.
+`export grid.csv range` writes one row per completed trial. A crossed
+cell marks a failed integration. Cells after it are blank.
+`show range` returns to the plot without repeating the sweep.
 
 See [range](../reference/range.md).
 

@@ -56,6 +56,20 @@ UNICODE_DIR = "\u00f1and\u00fa_\u00e9"
 # Each case: a model and the commands; {out} is the case's folder. Every
 # CSV the commands export is compared with the script's.
 CASES = [
+    ("equilibrium_check", "examples/classics/wilson_cowan.ode", [
+        "set drive=0 bias=0 u=.25 v=.25", "run", "export {out}/onset.csv",
+        "eq", "eq inspect", "show phase", "then:export {out}/neutral.svg phase",
+        "then:set drive=.08", "then:eq inspect 1", "then:export {out}/earlier.svg phase",
+        "then:set drive=0", "then:eq inspect 1"]),
+    ("study_compare", "examples/classics/oscillator.ode", [
+        "study open {out}/two axes.json", "study compare {out}/later.json", "study cell 1 1",
+        "study export {out}/comparison-cells.csv", "then:show study"]),
+    ("study_basins", "examples/classics/oscillator.ode", [
+        "study open {out}/two sinks.json", "study cell 5 1", "study cell 5 9",
+        "study export {out}/basin-cells.csv", "then:show study"]),
+    ("study", "examples/classics/oscillator.ode", [
+        "study open {out}/two axes.json", "study cell 2 1",
+        "study export {out}/study-cells.csv", "then:show study"]),
     ("lyapunov_spectrum", "tests/models/radial_clock.ode", [
         "lyap_spectrum 12.5 8 0.4 1e-9", "export {out}/spectrum.csv analysis"]),
     ("runs", "lecar.ode", [
@@ -74,6 +88,12 @@ CASES = [
         "set total=21 poimap=section poivar=Y poisgn=1 poipln=0", "run",
         "export {out}/first.csv", "continue 10", "export {out}/extended.csv",
         "set poimap=max poivar=X", "run", "continue 10", "export {out}/extrema.csv"]),
+    ("range_trials", "tests/models/bounded_sweep.ode", [
+        "range k 2 1 3 x 1 0 2 X", "range inspect 5", "range x 0 1 2 x 0 1 2 X",
+        "range inspect 5", "export {out}/descending.csv range",
+        "range k 1 2 2 x 0 4 3 X", "range inspect 3", "range inspect 4",
+        "range inspect 5", "range inspect 6", "range inspect 4", "export {out}/accepted.csv range",
+        "then:show range"]),
     ("range_partial", "tests/models/bounded_sweep.ode", [
         "range k 1 2 2 x 0 2 2 X", "export {out}/accepted.csv range",
         "export {out}/failed.csv", "run", "export {out}/recovered.csv"]),
@@ -84,6 +104,13 @@ CASES = [
         "auto from 2 periodic", "export {out}/diagram.csv auto",
         "auto reset", "auto steady iapp", "export {out}/again.csv auto"]),
     # Counts are echoed as integers (nmax=600, not 600.0).
+    ("builder_history", "tests/models/logistic-builder.ode", [
+        "export {out}/first.csv", "builder par rate 1.25", "save", "export {out}/second.csv",
+        "builder par rate 2", "save", "export {out}/third.csv", "then:show editor"]),
+    ("builder_save", "tests/models/logistic-builder.ode", [
+        "set rate=1.5", "run", "export {out}/before.csv", "builder par rate 2",
+        "builder check", "export {out}/unchanged.csv", "save {out}/replacement.ode",
+        "export {out}/saved.csv", "then:show editor"]),
     ("builder_source", "tests/models/logistic-builder.ode", [
         "builder par RATE 1.25", "builder init x .75",
         "builder option DT .025", "builder option TOTAL 3",
@@ -109,6 +136,40 @@ CASES = [
         "auto set ds=.02 dsmax=.05 parmax=3 nmax=100", "auto steady b",
         "export {out}/diagram.csv auto", "new brusselator", "export {out}/cycle.csv",
         "new logistic-map", "export {out}/iterates.csv"]),
+    ("wc_periodic", "examples/classics/wilson_cowan.ode", [
+        "auto set nmax=100 dsmax=0.012 parmax=0.084 ntst=30 ncol=7 iad=0 npr=500 "
+        "epsl=1e-9 epsu=1e-9 epss=1e-9 itmx=20 itnw=12 ds=0.002",
+        "set drive=-0.08", "auto steady drive", "auto set ntst=60", "auto from 2 periodic", "auto orbit 4",
+        "export {out}/periodic.csv", "export {out}/curves.csv auto"]),
+    ("auto_fixed", "tests/models/fixed_auto.ode", [
+        "auto set nmax=15 npr=100 ds=.05 dsmax=.1 parmin=-5 parmax=5",
+        "auto steady a", "set k=10", "auto steady a", "auto save {out}/fixed.auto",
+        "auto reset", "auto load {out}/fixed.auto", "auto view 15 only", "set k=9",
+        "auto set nmax=6", "auto from 2 extend", "set k=10", "auto from 4 extend",
+        "export {out}/fixed.csv auto-evidence", "then:auto view 15 only"]),
+    ("auto_resume", "examples/classics/wilson_cowan.ode", [
+        "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
+        "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=36 parmin=-1.05 parmax=1",
+        "auto from 2 two bias", "export {out}/before.csv auto-evidence", "auto save {out}/rates.auto",
+        "auto reset", "auto load {out}/rates.auto", "auto set nmax=12",
+        "auto from 4 resume", "export {out}/after.csv auto-evidence", "then:auto view 92 only"]),
+    ("auto_crossing", "examples/studies/sheared-floquet/sheared.ode", [
+        "set sense=-.03", "auto set ds=.013 dsmax=.013 iads=0 nmax=17 npr=6",
+        "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 itmx=20 itnw=12", "auto steady a",
+        "auto crossing", "auto crossing 8", "export {out}/crossings.csv auto-evidence",
+        "then:show auto", "at:3:export {out}/crossing.svg auto", "at:3:figure from auto",
+        "at:4:show auto"]),
+    ("doublezero", "examples/classics/wilson_cowan.ode", [
+        "set drive=-0.08", "auto set epsu=1e-9 epsl=1e-9 epss=1e-9 npr=500 itmx=20 itnw=12",
+        "auto steady drive", "auto set ds=-0.02 dsmax=0.08 nmax=160 parmin=-1.05 parmax=1",
+        "auto from 2 two bias", "auto doublezero 4", "export {out}/diagram.csv auto",
+        "then:show auto", "at:3:export {out}/local.svg auto2", "at:3:figure from auto2",
+        "at:4:show auto"]),
+    ("auto_traversals", "engine/xppaut/tstauto/pf.ode", [
+        "auto set ds=.031 dsmax=.05 parmin=-2 parmax=2 nmax=160", "auto steady r",
+        "auto view", "export {out}/all.csv auto", "export {out}/evidence.csv auto-evidence",
+        "then:auto view 75 only", "at:3:export {out}/arm.svg auto", "at:3:figure from auto",
+        "at:4:show auto"]),
     ("hopf_criticality", "examples/studies/hopf-criticality/bautin.ode", [
         "auto steady a", "auto criticality 2", "auto from 2 periodic",
         "export {out}/diagram.csv auto"]),
@@ -140,6 +201,17 @@ CASES = [
     ("auto_counts", "lecar.ode", [
         "use hopf", "auto set parmax=0.6 nmax=600 npr=50 ntst=25",
         "auto steady iapp", "export {out}/diagram.csv auto"]),
+    ("auto_cycle", "examples/classics/vanderpol.ode", [
+        "set x=2.00862 y=0 mu=1", "set option t0=0 trans=0 total=6.663296 dt=.01301425 nout=1",
+        "auto set ds=.02 dsmax=.02 parmin=.5 parmax=3 nmax=10 npr=3",
+        "auto set ntst=64 ncol=4 epsl=1e-9 epsu=1e-9 epss=1e-9 itnw=12 itmx=20",
+        "auto cycle mu", "export {out}/seed.csv", "export {out}/cycles.csv auto-evidence",
+        "then:auto view 10"]),
+    ("auto_floquet", "lecar.ode", [
+        "use hopf", "auto steady iapp", "auto set nmax=50 npr=10", "auto from 2 periodic",
+        "auto save {out}/phases.auto", "auto reset", "auto load {out}/phases.auto",
+        "auto view 59", "auto view 79", "export {out}/evidence.csv auto-evidence",
+        "then:show auto"]),
     ("auto_phase", "lecar.ode", [
         "use hopf", "auto steady iapp", "auto set nmax=50 npr=10",
         "auto from 2 periodic", "auto prepare 8", "export {out}/cycle.csv",
@@ -221,6 +293,18 @@ CASES = [
     ("bvp_tol", "cable.ode", [
         "set total=1 dt=0.01 a=0 b=1", "bvp tol=1e-8 maxit=40",
         "export {out}/bvp.csv"]),
+    ("solver_names", "tests/models/solver_names.ode", [
+        "set dt=3", "set option meth=euler dt=.0625 nout=1 maxstor=64",
+        "run", "export {out}/solver.csv", "set option dt=.125 nout=2",
+        "set meth=2.5", "run", "export {out}/second.csv"]),
+    ("range_column_names", "tests/models/column_names.ode", [
+        "range eq_flags .2 .4 3 eq stable", "export {out}/raw.csv range",
+        "export {out}/data.csv range-evidence", "export {out}/data.mat range-evidence",
+        "locus par re1 .5 .7 3", "export {out}/locus.csv locus", "export {out}/locus.mat locus"]),
+    ("equilibrium_range", "tests/models/rotating_equilibrium.ode", [
+        "range a -.1 .1 3 eq x", "range inspect 2", "export {out}/raw.csv range",
+        "export {out}/checked.csv range-evidence", "export {out}/checked.mat range-evidence",
+        "then:show range"]),
     ("equilibria", "lecar.ode", [
         "range iapp 0 0.3 31 eq V", "export {out}/sweep.csv range",
         "eq all", "export {out}/all.csv equilibria",
@@ -277,6 +361,13 @@ CASES = [
         "export {out}/locus.csv locus"]),
     # Many runs with their stopping flags, shooting along eigenvectors, and
     # a figure built from them (the script must draw and save it too).
+    ("map_contours", "tests/models/affine_map.ode", [
+        "run", "nullclines", "nullclines freeze", "set bias=.5",
+        "export {out}/map.csv nullclines", "show phase"]),
+    ("saddle_right", "tests/models/tilted_saddle.ode", [
+        "eq", "shoot eps .125 both", "export {out}/checks.csv many"]),
+    ("saddle_map", "tests/models/flip_saddle.ode", [
+        "eq", "shoot eps .125 unstable", "export {out}/checks.csv many"]),
     ("many_shoot", "tests/models/kite.ode", [
         "set VW=2.1",
         "many 30 seed 3 gam 0 1.5707963 om -1.3 1.3 keep tens 0 inf",
@@ -390,6 +481,15 @@ CASES = [
 # expressions): the lines of the action that the case is about, so that the
 # case fails when the action is skipped.
 SCRIPT_LINES = {
+    "auto_cycle": [r"^seed = m\.auto\.cycle_seed\(\)", r'^m\.auto\.start\("periodic", "mu"\)',
+                   r"^m\.auto\.diagram\.to_csv\(.*evidence=True\)", r"^auto_point = m\.auto\.diagram\[9\]"],
+    "auto_floquet": [r"^auto_point = m\.auto\.diagram\[58\]", r"^floquet = auto_point\.floquet",
+                     r"^auto_point = m\.auto\.diagram\[78\]", r"^floquet = auto_point\.floquet",
+                     r"^m\.auto\.diagram\.to_csv\(.*evidence=True\)"],
+    "solver_names": [r'^m\.set_options\(maxstor="64"\)', r'^m\.set_options\(meth="euler"\)',
+                     r'^m\.set_options\(dt=0\.0625, nout=1\.0\)', r'^m\.parameters\["dt"\] = 3\.0',
+                     r'^sol = m\.run\(\)', r'^m\.set_options\(dt=0\.125, nout=2\.0\)',
+                     r'^m\.parameters\["meth"\] = 2\.5', r'^sol = m\.run\(\)'],
     "detuned_locks": [r"^adj = m\.adjoint\(\)", r"^reduced = m\.phase_model\(phase_coupling\)",
                      r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=.*?\)",
                      r"^locks\.to_csv\(", r"^locks = m\.phase_locks\(reduced, strength=.*?, detuning=-",
@@ -457,7 +557,8 @@ def cells_equal(x, y):
 
 def compare(app_csv, py_csv):
     """None if the files hold the same numbers, else what differs."""
-    if py_csv.suffix in (".mat", ".ode"):
+    if py_csv.suffix in (".mat", ".ode") or py_csv.name in (
+            "study-cells.csv", "basin-cells.csv", "comparison-cells.csv"):
         if not py_csv.exists():
             return "%s: the script did not write it" % py_csv.name
         if py_csv.read_bytes() != app_csv.read_bytes():
@@ -489,7 +590,7 @@ def compare(app_csv, py_csv):
     return None
 
 
-COUNTS = ("nmax", "npr", "ntst")
+COUNTS = ("nmax", "npr", "ntst", "itmx", "itnw", "ncol")
 
 
 def count_problems(script):
@@ -526,6 +627,19 @@ def auto_set_counts(script):
 # A case that runs an action through the palette must fail if the action was
 # skipped: its line must be in the saved script, as often as the case runs it.
 SCRIPT_HAS = {
+    "wc_periodic": [("iad=0", 1), ("ncol=7", 1), ("ntst=30", 1), ("ntst=60", 1)],
+    "auto_fixed": [('m.auto.continue_from(2, "extend")', 1), ('m.auto.continue_from(4, "extend")', 1),
+                   ("auto_point = m.auto.diagram[14]", 2), ("evidence=True", 1)],
+    "auto_resume": [('m.auto.continue_from(4, "resume", parameter="drive", second="bias")', 1),
+                    ("evidence=True", 2), ("auto_point = m.auto.diagram[91]", 1)],
+    "auto_crossing": [("brackets = m.auto.diagram.hopf_brackets()", 1),
+                      ("crossing = m.auto.refine_hopf(m.auto.diagram[7])", 1),
+                      ("ax.scatter([crossing.value]", 1), ("fig[0].line([crossing.value]", 1)],
+    "doublezero": [("estimate = m.auto.double_zero(4)", 1), ("itmx=20", 1), ("itnw=12", 1),
+                   ("ax.scatter([estimate.parameters", 1), ("fig[0].line([estimate.parameters", 1)],
+    "auto_traversals": [("auto_point = m.auto.diagram[74]", 1), ("evidence=True", 1),
+                        ("auto_view = m.auto.diagram.traversals()[1]", 1)],
+    "builder_history": [("m = xs.Model.from_snapshot(", 3), ("sol = m.run()", 3)],
     "builder_inline": [('b.inline_parameter("RATE")', 1), ('b.remove(', 0)],
     "palette_enter": ("sol = m.run()", 2),
     "palette_enter_command": ("m.initial_conditions.update(", 1),
@@ -545,6 +659,14 @@ def run_case(app, engine, out, name, model, cmds, timeout):
     d.mkdir(parents=True)
     (d / UNICODE_DIR).mkdir()
     script, log, shot = d / "session.py", d / "app.log", d / "shot.png"
+    if name in ("study", "study_compare"):
+        from study_check import check_comparison, check_table, fixture
+        fixture(d / "two axes.json")
+        if name == "study_compare":
+            fixture(d / "later.json", later=True)
+    if name == "study_basins":
+        from study_check import basin_fixture, check_basins
+        basin_fixture(d / "two sinks.json", engine_of(app))
     if model.startswith("learn:"):
         # a model of a Learn page, taken from the page itself
         _, page, ode = model.split(":")
@@ -554,23 +676,36 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         model_file = d / ode
         model_file.write_text(body[0], encoding="utf-8")
     else:
-        model_file = ROOT / model if model.startswith(("tests/", "examples/")) else EXAMPLES / model
+        model_file = ROOT / model if model.startswith(("tests/", "examples/", "engine/")) else EXAMPLES / model
+    if name == "builder_history":
+        model_file = Path(shutil.copy(model_file, d / "working.ode"))
     if name == "unicode_load":
         script = d / UNICODE_DIR / "séssion.py"
         shutil.copy(model_file, d / UNICODE_DIR / ("lécar" + model_file.suffix))
         model_file = d / UNICODE_DIR / ("lécar" + model_file.suffix)
     args = [str(app), str(model_file)]
     for c in cmds:
-        if not c.startswith("then:"):
+        if not c.startswith(("then:", "at:")):
             args += ["--cmd", c.replace("{out}", d.as_posix())]
     for c in cmds:
         if c.startswith("then:"):
             args += ["--then", c[5:].replace("{out}", d.as_posix())]
-    args += ["--then", "script " + script.as_posix(), "--screenshot", str(shot),
-             "--frames", "8", "--log", str(log)]
+    timed = [c.split(":", 2) for c in cmds if c.startswith("at:")]
+    for _, frame, command in timed:
+        args += ["--at", frame, command.replace("{out}", d.as_posix())]
+    if timed:
+        last = max(int(frame) for _, frame, _ in timed)
+        args += ["--at", str(last + 1), "script " + script.as_posix()]
+        frames = last + 11  # six warm-up frames and four after the last command
+    else:
+        args += ["--then", "script " + script.as_posix()]
+        frames = 8
+    args += ["--screenshot", str(shot), "--frames", str(frames), "--log", str(log)]
     problems = []
     try:
         env = dict(os.environ, XPPLAB_DOCUMENTS=str(d))
+        if name in ("study", "study_basins", "study_compare"):
+            env["XPPLAB_PYTHON"] = sys.executable
         r = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            errors="replace", env=env)
         if r.returncode != 0:
@@ -580,6 +715,100 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         return ["the app did not exit within %d s" % timeout]
     text = log.read_text(errors="replace") if log.exists() else ""
     errors = [l for l in text.splitlines() if l.startswith("error")]
+    if name in ("auto_traversals", "doublezero", "auto_crossing"):
+        filename = {"doublezero": "local.svg", "auto_traversals": "arm.svg",
+                    "auto_crossing": "crossing.svg"}[name]
+        svg = d / filename
+        if not svg.exists():
+            problems.append(f"missing active plot {filename}")
+        else:
+            drawing = svg.read_text(encoding="utf-8")
+            required = {"doublezero": ["BT candidate (local estimate)", ">drive</text>", ">bias</text>"],
+                        "auto_traversals": [">r</text>", "stability unknown"],
+                        "auto_crossing": ["Linear crossing (local estimate)", ">a</text>"]}[name]
+            if any(attr not in drawing for attr in required):
+                problems.append(f"incorrect axes or missing scientific evidence in {filename}")
+            svg.replace(d / ("desktop-" + filename))
+        if name == "auto_crossing":
+            detail = d / "crossings.csv"
+            rows = list(csv.DictReader(detail.read_text().splitlines())) if detail.exists() else []
+            if (len(rows) != 17 or any(p["type"] == "HB" for p in rows)
+                    or "no HB label" not in text or "Other modes: 2 unstable" not in text
+                    or "Linear crossing at a=" not in text):
+                problems.append("expected an independent crossing between two unstable unlabelled rows")
+        if name == "auto_traversals":
+            detail = d / "evidence.csv"
+            rows = list(csv.DictReader(detail.read_text().splitlines())) if detail.exists() else []
+            stops = [r for r in rows if r["auto_termination"]]
+            if (not rows or len(stops) != 3 or {r["auto_traversal"] for r in rows} != {"1", "2", "3"}
+                    or rows[0]["auto_stability"] != "unknown"
+                    or float(stops[1]["X_max"]) * float(stops[2]["X_max"]) >= 0):
+                problems.append("expected the parent and both opposite pitchfork arms with separate stops")
+    if name == "auto_cycle":
+        def samples(file):
+            return list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
+        seed = samples(d / "seed.csv")
+        rows = samples(d / "cycles.csv")
+        if (len(seed) != 513 or len(rows) != 10 or rows[0]["auto_stability"] != "unknown"
+                or float(seed[-1]["T"]) != float(rows[0]["period"])
+                or rows[-1]["auto_termination"] != "step_limit"
+                or rows[-1]["auto_stability"] != "stable"
+                or abs(float(rows[-1]["value"]) - 1.15785612) > 1e-7
+                or abs(float(rows[-1]["period"]) - 6.78608826) > 1e-7):
+            problems.append("expected a fresh van der Pol trajectory and nine corrected cycle samples")
+    if name == "auto_fixed":
+        path = d / "fixed.csv"
+        rows = list(csv.DictReader(path.read_text().splitlines())) if path.exists() else []
+        if (len(rows) != 42 or {int(r["branch"]) for r in rows} != {1, 2}
+                or not all(abs(float(r["X_max"]) - float(r["value"]) + int(r["branch"])) < 1e-8
+                           for r in rows)):
+            problems.append("expected both starts and both restarts at their own fixed parameter")
+    if name == "auto_resume":
+        def saved_rows(file):
+            return list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
+        original = saved_rows(d / "before.csv")
+        rows = saved_rows(d / "after.csv")
+        if (len(original) != 80 or len(rows) != 92 or rows[:80] != original or
+                original[0]["two_parameter"] != "0" or rows[-1]["auto_termination"] != "step_limit" or
+                any(t["auto_traversal"] != "3" or t["parameter2"] != "bias"
+                    or t["auto_stability"] != "unknown" for t in rows[80:]) or
+                abs(float(rows[-1]["value"]) + .7407978924) >= 1e-7):
+            problems.append("expected the original 80 rows followed by 12 Wilson-Cowan Hopf points")
+    if name == "wc_periodic":
+        file = d / "periodic.csv"
+        samples = list(csv.DictReader(file.read_text().splitlines())) if file.exists() else []
+        if len(samples) != 421 or any(abs(float(samples[0][k]) - float(samples[-1][k])) >= 2e-6
+                                      for k in ("U", "V")):
+            problems.append("expected a closed 421-point Wilson-Cowan cycle on the updated mesh")
+    if name == "equilibrium_check":
+        if "Equilibrium (unresolved)" not in text or "too close to the stability boundary" not in text:
+            problems.append("neutral onset was classified")
+        for svg, title in (("neutral.svg", "Stability unresolved"),
+                           ("earlier.svg", "Earlier parameter values or map setting")):
+            path = d / svg
+            if not path.exists() or f"<title>{title}</title>" not in path.read_text(encoding="utf-8"):
+                problems.append(f"{svg} did not distinguish {title}")
+    if name == "study":
+        if "Study [2,1] drive=3 X=0.125 failed" not in text:
+            problems.append("the failed cell and its coordinates must be identifiable")
+        try:
+            check_table(d / "study-cells.csv")
+        except (AssertionError, OSError, ValueError) as error:
+            problems.append(f"unexpected grid export: {error}")
+    if name == "study_compare":
+        if "1 equal pairs, 1 changed values" not in text or "B minus A: 0.5" not in text:
+            problems.append("the comparison must keep measured changes distinct from status changes")
+        try:
+            check_comparison(d / "comparison-cells.csv")
+        except (AssertionError, KeyError, OSError, ValueError) as error:
+            problems.append(f"unexpected comparison export {error}")
+    if name == "study_basins":
+        if "140 consistent, 13 unresolved" not in text or "Study [5,9] X=0 Y=0 unresolved" not in text:
+            problems.append("the finite-time basin study must keep its unresolved cells")
+        try:
+            check_basins(d / "basin-cells.csv")
+        except (AssertionError, KeyError, OSError, ValueError) as error:
+            problems.append(f"unexpected basin export: {error}")
     # These automatic previews reach BOUND before the requested integration.
     # Match the triggering action too. The explicit runs, the BVP and all
     # exported values below must still succeed and replay bit for bit.
@@ -594,6 +823,41 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             errors.remove(stop)
         else:
             problems.append(f"expected the bounded preview after {action}")
+    if name == "map_contours":
+        table = d / "map.csv"
+        contours = list(csv.DictReader(table.read_text().splitlines())) if table.is_file() else []
+        for index, value in ((0, 1.), (1, 2.)):
+            for nc, col, want in ((1, "x", value), (2, "y", -1.)):
+                points = [float(row[col + end]) for row in contours
+                          if float(row["set"]) == index and float(row["nullcline"]) == nc
+                          for end in ("1", "2")]
+                if not points or not all(abs(v - want) < 1e-6 for v in points):
+                    problems.append(f"incorrect map displacement contour {index}, {col}={want}")
+    if name in ("saddle_right", "saddle_map"):
+        from saddle_check import verify_shots
+        try:
+            verify_shots(d / "checks.csv", name == "saddle_map")
+        except (ValueError, KeyError, OSError) as exc:
+            problems.append(f"incorrect analytical shooting result: {exc}")
+    if name == "range_trials":
+        expected = ["error: choose two different range axes.",
+                    "error: Integration incomplete at t=1.625: X out of bounds (13 retained points)",
+                    "error: Range over k completed 3 of 6 trials."]
+        if errors != expected:
+            problems.append(f"unexpected grid errors: {errors}")
+        errors = [line for line in errors if line not in expected]
+        if (text.count("Range row 5, k=1.5, X=0: measured.") != 2 or
+                text.count("Range row 4, k=2, X=2: failed.") != 2 or
+                "Range row 6, k=2, X=4: not run." not in text):
+            problems.append("wrong axes or statuses after the interrupted grid")
+        for filename, values in (("descending.csv", [(k, x) for x in (1, 0) for k in (2, 1.5, 1)]),
+                                 ("accepted.csv", [(1, 0), (2, 0), (1, 2)])):
+            path = d / filename
+            records = list(csv.reader(path.read_text().splitlines())) if path.exists() else []
+            if not records or records[0] != ["k", "X", "X_max", "X_min"] or [
+                list(map(float, row)) for row in records[1:]
+            ] != [[k, x, x + 2*k, x + k] for k, x in values]:
+                problems.append(f"incorrect analytical grid in {filename}")
     if name == "range_partial":
         expected = ["error: Integration incomplete at t=1.625: X out of bounds (13 retained points)",
                     "error: Range over k completed 3 of 4 trials."]
@@ -656,12 +920,28 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             if found != times:
                 problems.append("the script has %d line(s) with %r, not %d: the "
                                 "action did not run" % (found, line, times))
+    if name == "doublezero":
+        if "Double zero from #4: BT candidate" not in text or "AUTO termination: step_limit" not in text:
+            problems.append("the estimate and the separate AUTO stop must both be reported")
     if name == "auto_counts" and auto_set_counts(script) != {
             "nmax": 600, "npr": 50, "ntst": 25}:
         problems.append("auto.set() counts in the script: %r" % auto_set_counts(script))
     exported = sorted(list(d.glob("*.csv")) + list(d.glob("*.mat"))
                       + list(d.glob(UNICODE_DIR + "/*.mat"))
                       + list(d.glob(UNICODE_DIR + "/*.csv")))
+    if name == "builder_history":
+        original = (ROOT / model).read_bytes()
+        if model_file.read_bytes() != original.replace(b".5,", b"2,"):
+            problems.append("the last in-place edit should be on disk")
+        # A later revision must survive replay and cannot supply its equations.
+        replacement = b"x'=-x\ndone\n"
+        model_file.write_bytes(replacement)
+        for file, rate in (("first.csv", .5), ("second.csv", 1.25), ("third.csv", 2.)):
+            path = d / file
+            rows = list(csv.DictReader(path.read_text().splitlines())) if path.exists() else []
+            expected = 3 / (1 + 2 * math.exp(-rate * 2))
+            if len(rows) != 201 or abs(float(rows[-1]["X"]) - expected) > 2e-7:
+                problems.append(f"missing or incorrect logistic revision at rate={rate}")
     if name == "builder_source":
         edited = d / "edited.ode"
         expected = model_file.read_bytes().replace(b".5,", b"1.25,").replace(b"x=1", b"x=.75")
@@ -714,6 +994,17 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         r = subprocess.run([sys.executable, str(script)], cwd=d, env=env,
                            capture_output=True, text=True, timeout=timeout,
                            errors="replace")
+        if name in ("auto_traversals", "doublezero", "auto_crossing") and not (d / filename).is_file():
+            problems.append("the Python replay failed to write the selected plot")
+        if name == "builder_history" and model_file.read_bytes() != replacement:
+            problems.append("replaying the earlier edits changed the current source")
+        if name == "range_trials" and ("Range row 6 not run" not in r.stdout or
+                                        "failed {'k': 2.0, 'X': 2.0}" not in r.stdout):
+            problems.append("the Python replay lost the failed or unvisited trial")
+        if name == "equilibrium_range" and "unresolved ('near_neutral',)" not in r.stdout:
+            problems.append("the Python replay lost the unresolved row or its reason")
+        if name == "equilibrium_check" and "unresolved EquilibriumEvidence(" not in r.stdout:
+            problems.append("the Python replay failed to report the unresolved spectrum")
         if r.returncode != 0:
             tail = "\n    ".join((r.stderr or "").strip().splitlines()[-6:])
             problems.append("the script failed (exit %s):\n    %s" % (r.returncode, tail))

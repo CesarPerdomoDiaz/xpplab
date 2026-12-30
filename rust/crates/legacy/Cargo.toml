@@ -4,5 +4,5 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Process-isolated interface to the XPP Lab API 30 C engine"
+description = "Process-isolated interface to XPP Lab C engine APIs 30 and 31"
 license.workspace = true

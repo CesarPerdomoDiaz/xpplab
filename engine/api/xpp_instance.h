@@ -163,8 +163,33 @@ extern "C" {
 #define XPP_ENGINE_FUNCTIONS_30(X)                                            \
   X(int, xppe_delay_roots, (int, int, const double *, const double *, int,     \
                             int, double *, int *, int *, int *))
+#define XPP_ENGINE_FUNCTIONS_31(X)                                            \
+  X(const char *, xppe_auto_termination, (void))
+#define XPP_ENGINE_FUNCTIONS_32(X)                                            \
+  X(const char *, xppe_auto_point_termination, (int))                          \
+  X(const char *, xppe_auto_point_stability, (int))
+#define XPP_ENGINE_FUNCTIONS_33(X)                                            \
+  X(int, xppe_equilibrium_check, (const double *, const double *,              \
+      const double *, double *, double *, double *, int))
+#define XPP_ENGINE_FUNCTIONS_34(X)                                            \
+  X(int, xppe_checked_equilibrium_sweep,                                      \
+    (const char *, const double *, int, const double *))
+#define XPP_ENGINE_FUNCTIONS_35(X)                                            \
+  X(const char *, xppe_auto_point_restart, (int))
+#define XPP_ENGINE_FUNCTIONS_36(X)                                            \
+  X(int, xppe_get_option, (const char *, double *))                           \
+  X(int, xppe_set_option, (const char *, const char *))
+#define XPP_ENGINE_FUNCTIONS_37(X)                                            \
+  X(int, xppe_auto_seed, (double *, int))
+#define XPP_ENGINE_FUNCTIONS_38(X)                                            \
+  X(int, xppe_shoot_starts, (double, int, double *, int))
 #define XPP_ENGINE_FUNCTIONS(X)                                               \
-  XPP_ENGINE_FUNCTIONS_28(X) XPP_ENGINE_FUNCTIONS_29(X) XPP_ENGINE_FUNCTIONS_30(X)
+  XPP_ENGINE_FUNCTIONS_28(X) XPP_ENGINE_FUNCTIONS_29(X)                        \
+  XPP_ENGINE_FUNCTIONS_30(X) XPP_ENGINE_FUNCTIONS_31(X)                        \
+  XPP_ENGINE_FUNCTIONS_32(X) XPP_ENGINE_FUNCTIONS_33(X)                        \
+  XPP_ENGINE_FUNCTIONS_34(X) XPP_ENGINE_FUNCTIONS_35(X)                        \
+  XPP_ENGINE_FUNCTIONS_36(X) XPP_ENGINE_FUNCTIONS_37(X)                        \
+  XPP_ENGINE_FUNCTIONS_38(X)
 
 typedef struct {
 #define XPP_FIELD(ret, name, params) ret(*name) params;

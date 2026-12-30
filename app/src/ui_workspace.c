@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include "pyconsole.h"
+#include "study.h"
 #include "ui.h"
 
 static char filter[64];
@@ -231,8 +232,12 @@ static void numerics_tab(App *a) {
   HelpMarker("rungekutta: fixed-step RK4, a good default.\n"
              "5dp / 83dp: adaptive Dormand-Prince, accurate.\n"
              "stiff / cvode / 2rb: for stiff systems.\n"
+             "ymp: position/velocity pairs with position-only forces.\n"
              "discrete: the equations are a map x(n+1) = f(x(n)).\n"
              "See Help > Numerical methods.");
+  if (a->meth == 14)
+    TextWrapped("Use q'=v, v'=F(q) in consecutive pairs. The symplectic method "
+                "assumes unit mass and a force from a potential.");
   option_double(a, "Rel. tolerance", "TOL", a->tol,
                 "Relative error tolerance of adaptive methods (TOL).");
   option_double(a, "Abs. tolerance", "ATOL", a->atol,
@@ -304,85 +309,6 @@ static void sets_tab(App *a) {
     if (ButtonW(a->sets[i], -1)) app_apply_set(a, a->sets[i]);
     igPopID();
   }
-}
-
-/* Blue below zero, white at zero, red above: ImPlot's RdBu the other way
-   round, so that chaotic runs (a positive Liapunov exponent) show red. */
-static ImPlotColormap blue_red(void) {
-#define RGB(r, g, b) (0xFF000000u | (ImU32)(b) << 16 | (ImU32)(g) << 8 | (ImU32)(r))
-  static const ImU32 cols[] = {
-      RGB(5, 48, 97),     RGB(33, 102, 172),  RGB(67, 147, 195), RGB(146, 197, 222),
-      RGB(209, 229, 240), RGB(247, 247, 247), RGB(253, 219, 199), RGB(244, 165, 130),
-      RGB(214, 96, 77),   RGB(178, 24, 43),   RGB(103, 0, 31)};
-#undef RGB
-  ImPlotColormap c = ImPlot_GetColormapIndex("BlueRed");
-  return c >= 0 ? c : ImPlot_AddColormap_U32Ptr("BlueRed", cols, 11, false);
-}
-
-/* A grid of measures as a map: the first value across, the second up, a
-   colour for the measure (max - min, max or min of the variable, or the
-   Liapunov exponent). */
-static void grid_map(App *a) {
-  SweepUI *s = &a->sw;
-  const bool lyap = s->result_mode == SWEEP_LYAPUNOV;
-  int n1 = s->n1, n2 = s->n2, i, j;
-  double *z, lo = INFINITY, hi = -INFINITY, dx, dy;
-  float h;
-  ImPlotPoint_c b0, b1;
-  if (!lyap) {
-    static const char *shows[] = {"max - min", "max", "min"};
-    igSetNextItemWidth(130);
-    igCombo_Str_arr("Show", &s->show, shows, 3, -1);
-  }
-  z = malloc(sizeof(double) * (size_t)(n1 * n2));
-  if (!z) return;
-  /* Row 0 of a heatmap is drawn at the top: the second value's last row. */
-  for (j = 0; j < n2; j++)
-    for (i = 0; i < n1; i++) {
-      int k = j * n1 + i;
-      double v = lyap || s->show == 1 ? s->ymax[k] : s->show == 2 ? s->ymin[k]
-                                                                : s->ymax[k] - s->ymin[k];
-      z[(n2 - 1 - j) * n1 + i] = v;
-      if (isfinite(v)) {
-        lo = fmin(lo, v);
-        hi = fmax(hi, v);
-      }
-    }
-  if (lyap && isfinite(lo)) { /* zero in the middle, white */
-    hi = fmax(fabs(lo), fabs(hi));
-    lo = -hi;
-  }
-  if (!(hi > lo)) {
-    lo = isfinite(lo) ? lo - 0.5 : 0;
-    hi = lo + 1;
-  }
-  dx = n1 > 1 ? (s->x[n1 - 1] - s->x[0]) / (n1 - 1) : 1;
-  dy = n2 > 1 ? (s->x2[(n2 - 1) * n1] - s->x2[0]) / (n2 - 1) : 1;
-  b0.x = s->x[0] - dx / 2;
-  b0.y = s->x2[0] - dy / 2;
-  b1.x = s->x[n1 - 1] + dx / 2;
-  b1.y = s->x2[(n2 - 1) * n1] + dy / 2;
-  /* At least a readable square, the tab scrolling if the panel is short. */
-  h = igGetContentRegionAvail().y;
-  if (h < 300) h = 300;
-  ImPlot_PushColormap_PlotColormap(lyap ? blue_red() : ImPlotColormap_Viridis);
-  if (ImPlot_BeginPlot("##grid", V2(-70, h), ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
-    static PlotView view;
-    const char *xl = a->echo.sweep_name;
-    const char *yl = a->echo.sweep_name2[0] ? a->echo.sweep_name2 : "";
-    ImPlotAxisFlags fit = ui_view_follow(a, &view, xl, yl) ? ImPlotAxisFlags_AutoFit : 0;
-    ImPlot_SetupAxes(xl, yl, fit, fit);
-    ImPlot_PlotHeatmap_doublePtr("##map", z, n2, n1, lo, hi, NULL, b0, b1,
-                                 Spec(V4(0, 0, 0, -1), 1.0f));
-    ui_view_end(&view, true);
-    ImPlot_EndPlot();
-  }
-  igSameLine(0, -1);
-  ImPlot_ColormapScale(lyap ? "Liapunov" : s->show == 1 ? "max" : s->show == 2 ? "min"
-                                                                             : "max - min",
-                       lo, hi, V2(60, h), "%.3g", 0, -1);
-  ImPlot_PopColormap(1);
-  free(z);
 }
 
 static void sweep_tab(App *a) {
@@ -470,7 +396,7 @@ static void sweep_tab(App *a) {
       igTextDisabled("%d runs", s->steps * s->steps2);
     }
     if (s->mode == SWEEP_EQUILIBRIA)
-      igTextColored(HEX(0xc96f00), "Equilibria follow the first value only.");
+      TextWrapped("Clear the second value to follow equilibria. Use AUTO for a two-parameter curve.");
   }
   igCheckbox("Start each run where the last ended", &s->continue_runs);
   Tooltip("XPPAUT's \"Use old ICs\" = No: follow an attractor as the value "
@@ -484,14 +410,13 @@ static void sweep_tab(App *a) {
           "brute-force bifurcation diagram. Compare it with AUTO's.");
   if (igRadioButton_Bool("Liapunov exponent", s->mode == SWEEP_LYAPUNOV))
     s->mode = SWEEP_LYAPUNOV;
-  Tooltip("The largest Liapunov exponent of each run: above zero means chaos "
-          "(XPPAUT's Liapunov with a range).");
+  Tooltip("The largest Liapunov exponent over each run. Check whether a positive "
+          "value persists after longer transients and step refinement.");
   if (igRadioButton_Bool("Equilibria (no runs)", s->mode == SWEEP_EQUILIBRIA))
     s->mode = SWEEP_EQUILIBRIA;
   Tooltip("Follow the equilibrium as the parameter changes, each search "
           "starting from the last one found (XPPAUT's Sing pts > Range): "
-          "steady states and their stability without AUTO. Red is stable, "
-          "black unstable.");
+          "steady states and checked stability. A diamond marks an unresolved sign.");
   if (s->mode == SWEEP_EQUILIBRIA && s->over_ic)
     igTextColored(HEX(0xe53935), "Choose a parameter: equilibria do not depend "
                                  "on initial values.");
@@ -509,6 +434,13 @@ static void sweep_tab(App *a) {
                "count.");
   }
   if (ButtonW("Run range", -1)) app_sweep(a);
+  if (app_range_count(s)) {
+    if (ButtonW("Open Range results", -1)) {
+      a->show_range = true;
+      snprintf(a->focus, sizeof a->focus, "range");
+    }
+    igTextWrapped("%s    %d / %d trials", app_range_axis(a, 0), s->n, app_range_count(s));
+  }
   if (s->mode != SWEEP_EQUILIBRIA &&
       ButtonW(a->ks.film.on ? "Filming..." : "Film it in the Kinescope", -1) &&
       !a->ks.film.on)
@@ -516,65 +448,6 @@ static void sweep_tab(App *a) {
   Tooltip("XPPAUT's Range with Movie: run each value in turn, each run drawn "
           "alone, and capture the Kinescope's figure (the Phase Plane unless "
           "you choose another there) after each. Keep that figure in view.");
-  if (s->result_kind == 2 && s->n == s->n1 * s->n2 && s->result_mode != SWEEP_OVERLAY) {
-    grid_map(a);
-    return;
-  }
-  if (s->result_mode != SWEEP_OVERLAY && s->n > 0 &&
-      ImPlot_BeginPlot("##sweep", V2(-1, -1), ImPlotFlags_NoTitle | ImPlotFlags_NoLegend)) {
-    static PlotView view;
-    const char *xl = s->over_ic ? a->vars[s->par] : a->pars[s->par];
-    ImPlotAxisFlags fit;
-    if (s->result_mode == SWEEP_EQUILIBRIA && s->eqt.ncols > a->nvars + 1) {
-      /* Recolour by stability; the variable shown can change afterwards. */
-      int col = s->var >= 0 && s->var < a->nvars ? s->var + 1 : 1, k, ns = 0, nu = 0;
-      double *sx = malloc(sizeof(double) * (size_t)(2 * s->n + 2)), *sy, *ux, *uy;
-      if (sx) {
-        sy = sx + s->n + 1;
-        ux = malloc(sizeof(double) * (size_t)(2 * s->n + 2));
-        uy = ux ? ux + s->n + 1 : NULL;
-        for (k = 0; ux && k < s->n; k++) {
-          double u = s->eqt.cols[a->nvars + 1][k];
-          if (isnan(u)) continue;
-          if (u > 0) {
-            ux[nu] = s->eqt.cols[0][k];
-            uy[nu++] = s->eqt.cols[col][k];
-          } else {
-            sx[ns] = s->eqt.cols[0][k];
-            sy[ns++] = s->eqt.cols[col][k];
-          }
-        }
-        fit = ui_view_follow(a, &view, s->eqt.names[0], a->vars[col - 1])
-                  ? ImPlotAxisFlags_AutoFit : 0;
-        ImPlot_SetupAxes(s->eqt.names[0], a->vars[col - 1], fit, fit);
-        ImPlot_PlotScatter_doublePtrdoublePtr("stable", sx, sy, ns,
-                                              SpecMarker(COL_STABLE_EQ, ImPlotMarker_Circle, 3.0f));
-        if (uy)
-          ImPlot_PlotScatter_doublePtrdoublePtr("unstable", ux, uy, nu,
-                                                SpecMarker(COL_UNSTABLE_EQ, ImPlotMarker_Circle, 3.0f));
-        free(ux);
-        free(sx);
-      }
-    } else if (s->result_mode == SWEEP_LYAPUNOV) {
-      double zero = 0;
-      ImPlotSpec_c line = Spec(V4(0.5f, 0.5f, 0.5f, 0.6f), 1.0f);
-      line.Flags = ImPlotInfLinesFlags_Horizontal;
-      fit = ui_view_follow(a, &view, xl, "Liapunov exponent") ? ImPlotAxisFlags_AutoFit : 0;
-      ImPlot_SetupAxes(xl, "Liapunov exponent", fit, fit);
-      ImPlot_PlotInfLines_doublePtr("##zero", &zero, 1, line);
-      ImPlot_PlotLine_doublePtrdoublePtr("lyap", s->x, s->ymax, s->n,
-                                         SpecMarker(HEX(0xd62728), ImPlotMarker_Circle, 2.5f));
-    } else {
-      fit = ui_view_follow(a, &view, xl, a->vars[s->var]) ? ImPlotAxisFlags_AutoFit : 0;
-      ImPlot_SetupAxes(xl, a->vars[s->var], fit, fit);
-      ImPlot_PlotScatter_doublePtrdoublePtr("max", s->x, s->ymax, s->n,
-                                            SpecMarker(HEX(0x1f77b4), ImPlotMarker_Circle, 2.5f));
-      ImPlot_PlotScatter_doublePtrdoublePtr("min", s->x, s->ymin, s->n,
-                                            SpecMarker(HEX(0xd62728), ImPlotMarker_Circle, 2.5f));
-    }
-    ui_view_end(&view, true);
-    ImPlot_EndPlot();
-  }
 }
 
 /* The console's variables: what the Python in the command window holds. */
@@ -678,7 +551,10 @@ static void many_tab(App *a) {
   igInputDouble("time", &m->shoot_total, 0, 0, "%.6g", 0);
   Tooltip("The time of each run; 0 keeps the model's total time.");
   igSetNextItemWidth(-1);
-  igCombo_Str_arr("##dirs", &m->dirs, dirs, 3, 3);
+  if (a->meth == 0) m->dirs = 0;
+  igCombo_Str_arr("##dirs", &m->dirs, dirs, a->meth == 0 ? 1 : 3, 3);
+  if (a->meth == 0)
+    TextWrapped("Maps use forward iterates along real multipliers outside the unit circle.");
   if (Button("Shoot")) app_shoot(a);
   if (r->n > 0) {
     igSeparator();
@@ -690,7 +566,8 @@ static void many_tab(App *a) {
 }
 
 enum {
-  WS_PARAMETERS, WS_INITIAL, WS_NUMERICS, WS_SETS, WS_RANGE, WS_MANY, WS_PYTHON, WS_COUNT
+  WS_PARAMETERS, WS_INITIAL, WS_NUMERICS, WS_SETS, WS_RANGE, WS_STUDIES, WS_MANY,
+  WS_PYTHON, WS_COUNT
 };
 
 static const struct {
@@ -702,6 +579,7 @@ static const struct {
     {"Numerics", numerics_tab},
     {"Sets", sets_tab},
     {"Range", sweep_tab},
+    {"Studies", study_controls},
     {"Many runs", many_tab},
     {"Python", python_tab},
 };
@@ -718,7 +596,8 @@ void ui_workspace(App *a) {
     return;
   }
   if (!a->model_ok) {
-    igTextDisabled("No model loaded.");
+    igTextDisabled("No model loaded. You can inspect a saved grid.");
+    study_controls(a);
     igEnd();
     return;
   }
@@ -727,10 +606,11 @@ void ui_workspace(App *a) {
     tabs_width += igCalcTextSize(workspace_sections[i].label, NULL, true, -1).x +
                   2 * style->FramePadding.x + 1;
   compact = tabs_width > igGetContentRegionAvail().x;
-  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python;
+  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python || a->reveal_study;
   if (a->reveal_ics) selected = WS_INITIAL;
   if (a->sw.reveal) selected = WS_RANGE;
   if (a->reveal_python) selected = WS_PYTHON;
+  if (a->reveal_study) selected = WS_STUDIES;
 
   if (compact) {
     igSetNextItemWidth(-1);
@@ -759,5 +639,6 @@ void ui_workspace(App *a) {
   a->sw.reveal = false;
   a->reveal_ics = false;
   a->reveal_python = false;
+  a->reveal_study = false;
   igEnd();
 }

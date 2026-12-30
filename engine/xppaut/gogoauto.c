@@ -32,11 +32,8 @@ int go_go_auto() /* this is the entry  at this point, xAuto has been set */
   rap_type rap;
   function_list list;
   int irs=xAuto.irs;
-  /* XPP Lab fix: binary mode. findlb() in autlib1.c steps backwards
-     through fort.3 with relative fseek(), which only works when a line
-     ends in one byte. In Windows text mode (CRLF) it lands on the wrong
-     record, so restarting from a labelled point read garbage. The "b"
-     changes nothing on POSIX systems. */
+  /* XPP Lab fix: use binary mode so findlb() can restore the exact
+     start of a fort.3 record on Windows with either LF or CRLF. */
   if(irs>0){
           fp3 = fopen(fort3,"rb");
   }
@@ -127,7 +124,12 @@ int go_go_auto() /* this is the entry  at this point, xAuto has been set */
    stay in the diagram. */
 int go_go_auto_guarded(void)
 {
+  /* XPP Lab: report an intercepted numerical abort independently of MX. */
+  extern const char *xpplab_auto_stop;
+  extern int xpplab_auto_partial;
   if(xpps_call_guarded(go_go_auto)) return 1;
+  xpplab_auto_stop = "numerical_failure";
+  xpplab_auto_partial = 1;
   if(fp3) fclose(fp3);
   if(fp7) fclose(fp7);
   if(fp9) fclose(fp9);

@@ -5,6 +5,40 @@ extern XAUTO xAuto;
 extern int NODE;
 extern int RestartLabel;
 int restart_flag=0;
+/* XPP Lab fix: distinguish exhausted retries from successful short solves. */
+static int xpplab_adptds(iap_type *iap, rap_type *rap, doublereal *rds, int retry);
+/* XPP Lab: preserve the cause before AUTO folds several stops into EP.
+   One Run command can follow several branches. Keep a failure across
+   later successful endpoints, otherwise retain the last endpoint. */
+const char *xpplab_auto_stop = NULL;
+/* XPP Lab: one-shot metadata for the row about to be written by addbif.
+   The run summary may retain a failure from an earlier branch. */
+const char *xpplab_auto_row_stop = NULL;
+int xpplab_auto_partial = 0;
+static void xpplab_record_stop(int stop, int cancel, double p, double lo,
+                               double hi, double amp, double amin, double amax,
+                               int at_limit)
+{
+  const char *reason = NULL;
+  if (stop == 1) {
+    reason = "corrector_failure";
+  } else if (stop == -1) {
+    reason = "user_target";
+  } else if (cancel == 1) {
+    reason = "cancelled";
+  } else if (p < lo || p > hi) {
+    reason = p < lo ? "parameter_min" : "parameter_max";
+  } else if (amp < amin || amp > amax) {
+    reason = amp < amin ? "norm_min" : "norm_max";
+  } else if (at_limit) {
+    reason = "step_limit";
+  }
+  xpplab_auto_row_stop = reason;
+  if (reason && !xpplab_auto_partial) {
+    xpplab_auto_stop = reason;
+    xpplab_auto_partial = stop == 1 || (stop != -1 && cancel == 1);
+  }
+}
 /* The memory for these are taken care of in main, and setubv for the
    mpi parallel case.  These are global since the they are used many times
    in the wrapper functions in autlib3.c (and autlib5.c) and the cost
@@ -1537,8 +1571,8 @@ solvae(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*
 
   mxt = itnw;
   iap->nit = mxt;
-  adptds(iap, rap, rds);
-  if (fabs(*rds) < dsmin) {
+  /* XPP Lab fix: a failed correction must take a strictly smaller step. */
+  if (xpplab_adptds(iap, rap, rds, 1) || fabs(*rds) < dsmin) {
     goto L4;
   }
   rlcur[0] = rlold[0] + *rds * rldot[0];
@@ -2228,7 +2262,9 @@ swpnt(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *r
     return 0;
   }
 
-  for (i = 0; i < nbif; ++i) {
+  /* XPP Lab fix: only nbif-1 points remain. The extra source index
+     read an unused slot, or one past the end when the queue was full. */
+  for (i = 0; i + 1 < nbif; ++i) {
     stla[i] = stla[i + 1];
     stld[i] = stld[i + 1];
     for (i1 = 0; i1 < ndim; ++i1) {
@@ -2269,7 +2305,6 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
   doublereal det;
   integer nit, mxt;
   doublereal umx, rlm1;
-  integer nit1;
 
   u1 = (double *)malloc(sizeof(doublereal)*(iap->ndim + 1));
 
@@ -2350,7 +2385,9 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
     u1[i] = u[i];
   }
 
-  for (nit = 0; nit < itnw; ++nit1) {
+  /* XPP Lab fix: increment the tested Newton counter. Incrementing the
+     unrelated nit1 left a failed branch switch in this loop forever. */
+  for (nit = 0; nit < itnw; ++nit) {
 
     iap->nit = nit + 1;
     par[icp[0]] = rlcur[0];
@@ -2418,6 +2455,7 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
     rdrlm = fabs(drlm) / (fabs(rlcur[0]) + 1.);
     rdumx = dumx / (umx + 1.);
     if (rdrlm < epsl && rdumx < epsu) {
+      free(u1);  /* XPP Lab fix: release the predictor on success too. */
       return 0;
     }
     /* L3: */
@@ -2434,8 +2472,8 @@ swprc(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*f
 
   mxt = itnw;
   iap->nit = mxt;
-  adptds(iap, rap, rds);
-  if (fabs(*rds) < dsmin) {
+  /* XPP Lab fix: a failed correction must take a strictly smaller step. */
+  if (xpplab_adptds(iap, rap, rds, 1) || fabs(*rds) < dsmin) {
     goto L4;
   }
   rlcur[0] = rlold[0] + *rds * rldot[0];
@@ -2821,6 +2859,8 @@ stplae(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
   rap->amp = amp;
   byeauto_(&iflag); 
   istop = iap->istop;
+  /* XPP Lab: record the steady-state stop with AUTO's exact comparisons. */
+  xpplab_record_stop(istop, iflag, rlcur[0], rl0, rl1, amp, a0, a1, ntot == nmx);
   if (istop == 1) {
     /*        Maximum number of iterations reached somewhere. */
     itp = -9 - itpst * 10;
@@ -3060,6 +3100,18 @@ wrline(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, integer *icu
   return 0;
 } /* wrline_ */
 
+/* XPP Lab fix: AUTO reads free-format integers. A value using all five
+   columns used to merge with its left neighbour. Make the first space
+   explicit in each later field, preserving the existing padding. */
+static void xpplab_restart_header(integer ibr, integer mtot, integer itp,
+                                  integer lab, integer nfpr, integer isw,
+                                  integer ntpl, integer nar, integer nrowpr,
+                                  integer ntst, integer ncol)
+{
+  fprintf(fp8,"%5ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4ld %4d\n",
+          ibr,mtot,itp,lab,nfpr,isw,ntpl,nar,nrowpr,ntst,ncol,NPARX);
+}
+
 /*     ---------- ------ */
 /* Subroutine */ int 
 wrtsp8(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, integer *lab, doublereal *rlcur, doublereal *u)
@@ -3118,18 +3170,7 @@ wrtsp8(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, integer *lab
   }
 
   mtot = ntot % 10000;
-  fprintf(fp8,"%5ld",ibr);
-  fprintf(fp8,"%5ld",mtot);
-  fprintf(fp8,"%5ld",itp);
-  fprintf(fp8,"%5ld",(*lab));
-  fprintf(fp8,"%5ld",nfpr);
-  fprintf(fp8,"%5ld",isw);
-  fprintf(fp8,"%5ld",ntpl);
-  fprintf(fp8,"%5ld",nar);
-  fprintf(fp8,"%5ld",nrowpr);
-  fprintf(fp8,"%5d",0);
-  fprintf(fp8,"%5d",0);
-  fprintf(fp8,"%5d\n",NPARX);
+  xpplab_restart_header(ibr,mtot,itp,*lab,nfpr,isw,ntpl,nar,nrowpr,0,0);
   fprintf(fp8,"    %19.10E",t);
   for (i = 0; i < ndim; ++i) {
     if((i>0)&&((i+1)%7==0))
@@ -3526,7 +3567,14 @@ wint(const integer n, doublereal *wi)
 /* Subroutine */ int 
 adptds(iap_type *iap, rap_type *rap, doublereal *rds)
 {
+  /* XPP Lab fix: preserve the normal adaptation rule after a success. */
+  return xpplab_adptds(iap, rap, rds, 0);
+}
+
+static int xpplab_adptds(iap_type *iap, rap_type *rap, doublereal *rds, int retry)
+{
   /* Local variables */
+  const doublereal previous = fabs(*rds);
   doublereal ards;
   integer ntop, itnw, ntot;
   doublereal dsmax;
@@ -3555,14 +3603,16 @@ adptds(iap_type *iap, rap_type *rap, doublereal *rds)
     n1 = itnw / 2;
   }
 
-  if (nit <= 1) {
+  /* XPP Lab fix: even ITNW=1 or 2 can mean a failed solve. Increasing
+     that retry at DSMAX would repeat exactly the same failed step. */
+  if (retry || nit >= itnw) {
+    *rds *= .5;
+  } else if (nit <= 1) {
     *rds *= 2.;
   } else if (nit == 2) {
     *rds *= (double)1.5;
-  } else if (nit > 2 && nit <= n1) {
+  } else if (nit <= n1) {
     *rds *= (double)1.1;
-  } else if (nit >= itnw) {
-    *rds *= .5;
   }
 
   ards = fabs(*rds);
@@ -3573,8 +3623,10 @@ adptds(iap_type *iap, rap_type *rap, doublereal *rds)
   fprintf(fp9,"%4li%6li        Iterations     %3li\n",abs(ibr),ntop - 1,nit);	
   fprintf(fp9,"%4li%6li        Stepsize      %14.6E\n",abs(ibr),ntop,(*rds));	
 
-  return 0;
-} /* adptds_ */
+  /* XPP Lab fix: DSMIN itself can underflow to zero. Never retry a
+     zero, nonfinite or unchanged step, in either direction. */
+  return retry && !(fabs(*rds) > 0. && fabs(*rds) < previous);
+} /* xpplab_adptds */
 
 
 /*     ---------- ----- */
@@ -4479,7 +4531,8 @@ findlb(iap_type *iap, const rap_type *rap,
        integer irs, integer *nfpr, logical *found)
 {
   /* Local variables */
-  integer nars;
+  integer nars, nfprs;
+  fpos_t record;
 
   integer labrs, nskip, itpst, iswrs, ntplrs, ntotrs, ibr, itp, 
     isw;
@@ -4496,6 +4549,10 @@ findlb(iap_type *iap, const rap_type *rap,
   isw = iap->isw;
   
   while(1) {
+    /* XPP Lab fix: save the exact start of this record. Seeking backwards
+       to byte one discarded the leading digit or sign of an unpadded
+       first branch number. Only change the selection after restoring it. */
+    if (fgetpos(fp3,&record)) break;
     if (fscanf(fp3,"%ld",&ibr) != 1) {
       break;
     }
@@ -4508,7 +4565,7 @@ findlb(iap_type *iap, const rap_type *rap,
     if (fscanf(fp3,"%ld",&labrs) != 1) {
       break;
     }
-    if (fscanf(fp3,"%ld",&(*nfpr)) != 1) {
+    if (fscanf(fp3,"%ld",&nfprs) != 1) {
       break;
     }
     if (fscanf(fp3,"%ld",&iswrs) != 1) {
@@ -4523,11 +4580,16 @@ findlb(iap_type *iap, const rap_type *rap,
     if (fscanf(fp3,"%ld",&nskip) != 1) {
       break;
     }
-    /*go to the end of the line*/
-    while(fgetc(fp3)!='\n');
-    iap->itp = itp;
-    iap->ibr = ibr;
+    int ch;
+    do {
+      ch = fgetc(fp3);
+      if (ch == EOF) return 0;
+    } while (ch != '\n');
     if (labrs == irs) {
+      if (fsetpos(fp3,&record)) break;
+      iap->itp = itp;
+      iap->ibr = ibr;
+      *nfpr = nfprs;
       *found = TRUE_;
       if (abs(isw) == 2) {
 	if (abs(itp) < 10) {
@@ -4540,10 +4602,6 @@ findlb(iap_type *iap, const rap_type *rap,
       } else {
         itpst = 0;
 	iap->itpst = itpst;
-      }
-      fseek(fp3,-2,SEEK_CUR);
-      while((fgetc(fp3)!='\n') && (ftell(fp3)!=1)){
-	fseek(fp3,-2,SEEK_CUR);
       }
       return 0;
     } else {
@@ -5741,8 +5799,8 @@ stepbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, FUNI_TYPE((*
 
   mxt = itnw;
   iap->nit = mxt;
-  adptds(iap, rap, rds);
-  if (fabs(*rds) < dsmin) {
+  /* XPP Lab fix: a failed correction must take a strictly smaller step. */
+  if (xpplab_adptds(iap, rap, rds, 1) || fabs(*rds) < dsmin) {
     goto L12;
   }
   for (i = 0; i < nfpr; ++i) {
@@ -6740,7 +6798,8 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
 
 /*  Compute the Floquet multipliers */
 
-  flowkm(&ndim, p0, p1, &iid, wrk, ev);
+  /* XPP Lab fix: withhold a failed eigensolve from the diagram. */
+  int failed_spectrum = flowkm(&ndim, p0, p1, &iid, wrk, ev);
   free(wrk);
   int planar = xAuto.planar_flow_supported && ndim == 2 && iap->ips == 2 &&
                funi == fnps && par[10] > 0. &&
@@ -6756,7 +6815,8 @@ fnspbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, logical *chn
   }
   /* FLOWKM puts its phase estimate first. Keep that independent accuracy
      check when the transverse mode was computed on the accepted orbit. */
-  send_mult(ibr,ntot+1,ndim,(doublecomplex *)&ev[0]);
+  /* XPP Lab fix: a failed measurement belongs to this point alone. */
+  send_mult(ibr,ntot+1,ndim,failed_spectrum ? NULL : (doublecomplex *)&ev[0]);
   amin = RLARGE;
   for (j = 0; !planar && j < ndim; ++j) {
     doublecomplex tmp;
@@ -7124,6 +7184,8 @@ stplbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
    call with iflag  */
   byeauto_(&iflag);
   istop = iap->istop;
+  /* XPP Lab: the boundary-value driver also stops above NMX. */
+  xpplab_record_stop(istop, iflag, par[icp[0]], rl0, rl1, amp, a0, a1, ntot >= nmx);
   if (istop == 1) {
     /*        ** Maximum number of iterations reached somewhere. */
     itp = -9 - itpst * 10;
@@ -7188,7 +7250,14 @@ stplbv(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
     
    
   */
-  addbif(iap,rap, ntots, ibrs, par,icp,labw,&amp, u_high, u_low, u_0, u_bar);  
+  addbif(iap,rap, ntots, ibrs, par,icp,labw,&amp, u_high, u_low, u_0, u_bar);
+  /* XPP Lab: check the full spectrum before the accepted mesh is discarded.
+     The check never supplies a value to AUTO. */
+  if (ibrs < 0 && ips == 2 && (ndim >= 3 || (ndim == 2 && labw && ntots < 0))) {
+    extern void xpplab_check_variation(int n, int intervals, int stride,
+                                       const double *ups, const double *dtm);
+    xpplab_check_variation(ndim, iap->ntst, *ndxloc, ups, dtm);
+  }
   
   
   wrline(iap, rap, par, icp, &icp[jtmp], &ibrs, &ntots,
@@ -7301,18 +7370,7 @@ wrtbv8(iap_type *iap, rap_type *rap, doublereal *par, integer *icp, doublereal *
   }
 
   mtot = ntot % 10000;
-  fprintf(fp8,"%5ld",ibr);
-  fprintf(fp8,"%5ld",mtot);
-  fprintf(fp8,"%5ld",itp);
-  fprintf(fp8,"%5ld",lab);
-  fprintf(fp8,"%5ld",nfpr);
-  fprintf(fp8,"%5ld",isw);
-  fprintf(fp8,"%5ld",ntpl);
-  fprintf(fp8,"%5ld",nar);
-  fprintf(fp8,"%5ld",nrowpr);
-  fprintf(fp8,"%5ld",ntst);
-  fprintf(fp8,"%5ld",ncol);
-  fprintf(fp8,"%5d\n",NPARX);
+  xpplab_restart_header(ibr,mtot,itp,lab,nfpr,isw,ntpl,nar,nrowpr,ntst,ncol);
 
 /* Write the entire solution on unit 8 : */
 

@@ -368,7 +368,9 @@ flowkm(integer *ndim, doublereal *c0, doublereal *c1, integer *iid, doublereal *
   free(qzalfr); 
   free(svdwrk); 
 
-  return 0;
+  /* XPP Lab fix: tell the diagram writer when the eigensolver
+     reported a failure. Leave AUTO's own calculations unchanged. */
+  return svdinf != 0 || qzierr != 0 || infev;
 
 } /* flowkm_ */
 

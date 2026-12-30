@@ -1,0 +1,6 @@
+par mu=1
+x'=mu*x-y-(x*x+y*y)*x
+y'=x+mu*y-(x*x+y*y)*y
+init x=1,y=0
+@ dt=.01,total=20
+done

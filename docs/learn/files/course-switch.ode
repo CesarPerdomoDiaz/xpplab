@@ -1,0 +1,7 @@
+# k=1 (A), k=4 (B). One time unit represents pi/4.
+par k=1
+x'=(pi/4)*(-0.1*x+k*y)
+y'=(pi/4)*(-4*x/k-0.1*y)
+init x=1,y=0
+@ total=1,dt=0.01,meth=rungekutta
+done

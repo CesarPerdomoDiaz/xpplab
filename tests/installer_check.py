@@ -140,9 +140,12 @@ def check(ok, what):
 
 
 def native_path(path):
-    # On MSYS2 the temp directory can keep forward slashes. NSIS requires
-    # a native absolute path for its /D option and registered commands.
-    return os.path.normpath(os.path.abspath(path))
+    # Even normpath can retain forward slashes under MSYS2. NSIS
+    # requires backslashes for /D and for registered commands.
+    native = os.path.normpath(os.path.abspath(path)).replace("/", "\\")
+    if len(native) < 3 or native[1:3] != ":\\":
+        raise ValueError(f"expected a local absolute Windows test path, got {native!r}")
+    return native
 
 
 def silent_install(*options, target=None, expected=0, package=installer):

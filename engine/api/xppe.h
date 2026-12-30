@@ -30,7 +30,7 @@ extern "C" {
 #define XPPE_API
 #endif
 
-#define XPPE_API_VERSION 30
+#define XPPE_API_VERSION 38
 
 enum {
   XPPE_OK = 0,
@@ -129,9 +129,16 @@ XPPE_API const char *xppe_name(int list, int index);
 XPPE_API int xppe_get(const char *name, double *value);
 /* Set an initial condition, parameter or option exactly as a "set"
    statement or an ODE-file "@" line would. value is text so that options
-   like METH=stiff work. */
+   like METH=stiff work. MAXSTOR is a positive integer in rows.
+   Adjusting it leaves the current trajectory intact. Model variables
+   and parameters take precedence over the storage option. */
 XPPE_API int xppe_set(const char *name, const char *value);
 XPPE_API int xppe_set_number(const char *name, double value);
+/* API 36. Read a built-in option or write a numerical solver option
+   even when its spelling is also a state or parameter name. As in
+   xppe_set, pass METH, POIMAP and POIVAR by name. */
+XPPE_API int xppe_get_option(const char *name, double *value);
+XPPE_API int xppe_set_option(const char *name, const char *value);
 /* Apply the named set from the model file. */
 XPPE_API int xppe_apply_set(const char *set_name);
 
@@ -141,7 +148,13 @@ XPPE_API int xppe_apply_set(const char *set_name);
    xppe_rows() and xppe_column() can still read any retained prefix. An
    intentional model event is successful; xppe_halt_flag() identifies it. */
 XPPE_API int xppe_run(void);
-/* JSON diagnostics for the current ordinary xppe_run() output. NULL before
+/* JSON diagnostics for the current ordinary xppe_run() output or, from
+   API 37, xppe_manifold() output ("manifold" is "stable" or "unstable"
+   and dt includes the direction of integration). For a manifold, pair_visible
+   indicates whether the two initial states differ at output precision.
+   From API 38 the stored displacements must also be accurate to 10%
+   of the intended offsets. See pair_error and root_ratio below.
+   NULL before
    a run, after another operation replaces the table, or for a range or
    ensemble. The engine owns the string; copy it to keep a snapshot.
    solver_time is the time recorded by the integrator, including a failed
@@ -207,6 +220,42 @@ XPPE_API int xppe_ensemble_column(int col, int which, double *out, int n);
    eigenvalues of the Jacobian there. */
 XPPE_API int xppe_equilibrium(double *x, double *re, double *im);
 
+/* API 33. Check an existing XPPAUT root and its raw spectrum at the
+   current parameter values. x, re, im and the two separate output arrays
+   have NODE entries. The second spectrum uses the Ridders linearization,
+   checked at two central difference scales. With XPPE_EQ_EVIDENCE doubles,
+   only the supplied point is tested. With XPPE_EQ_POINT + NODE doubles
+   or more, also retain the original checks and optionally verify a nearby
+   root with XPPAUT rooter() when only the residual or correction blocks
+   the stability decision. The spectral cluster warning is retained.
+   A nonzero drift identifies a separate verified state at XPPE_EQ_POINT.
+   The original root and spectrum stay untouched. Unavailable fields are NaN.
+   XPPE_EQ_RCOND concerns the root equations. XPPE_EQ_CONDITION also
+   covers a sensitive spectrum at sampled stability-boundary shifts.
+   XPPE_OK reports completion of the check, not a stability verdict.
+   Read the flags. Only XPPE_EQ_CLUSTER alone permits a stability count
+   with the individual spectral types unresolved. These checks are
+   empirical screens, not enclosures of the mathematical eigenvalues.
+   Stop-only flags are screened near the equilibrium. The verdict applies
+   to the local flow before a stop. State and parameter resets are excluded. */
+enum {
+  XPPE_EQ_UNSUPPORTED = 1, XPPE_EQ_RESIDUAL = 2, XPPE_EQ_CORRECTION = 4,
+  XPPE_EQ_CONDITION = 8, XPPE_EQ_NEUTRAL = 16, XPPE_EQ_DISAGREE = 32,
+  XPPE_EQ_CLUSTER = 64, XPPE_EQ_NUMERIC = 128
+};
+enum {
+  XPPE_EQ_FLAGS, XPPE_EQ_RESIDUAL_INF, XPPE_EQ_SCALED_RESIDUAL,
+  XPPE_EQ_SCALED_CORRECTION, XPPE_EQ_RCOND, XPPE_EQ_RAW_DIFFERENCE,
+  XPPE_EQ_REPEAT_DIFFERENCE, XPPE_EQ_BAND, XPPE_EQ_MARGIN, XPPE_EQ_STABLE,
+  XPPE_EQ_UNSTABLE, XPPE_EQ_SEPARATION, XPPE_EQ_EVIDENCE,
+  XPPE_EQ_RAW_FLAGS = XPPE_EQ_EVIDENCE, XPPE_EQ_RAW_RESIDUAL,
+  XPPE_EQ_RAW_SCALED_RESIDUAL, XPPE_EQ_RAW_CORRECTION, XPPE_EQ_RAW_RCOND,
+  XPPE_EQ_DRIFT, XPPE_EQ_POINT
+};
+XPPE_API int xppe_equilibrium_check(const double *x, const double *re, const double *im,
+                                    double *checked_re, double *checked_im,
+                                    double *evidence, int len);
+
 /* The right-hand side of the ODEs at time t and state x (one value per
    ODE variable). For maps it is the next state. */
 XPPE_API int xppe_rhs(double t, const double *x, double *dxdt);
@@ -231,7 +280,9 @@ XPPE_API int xppe_halt_flag(void);
 
 /* Nullcline of variable `which` (0: the x-variable, 1: the y-variable) in
    the plane of ODE variables ix and iy (0-based) over the given window, on
-   a grid x grid mesh, by XPPAUT's own contouring. Writes up to
+   a grid x grid mesh, by XPPAUT's own contouring. API 38 uses the
+   displacement F_i(x)-x_i for maps and rejects incomplete internal
+   contours and nonfinite fields. Flow contours use f_i(x). Writes up to
    max_segments line segments as (x1, y1, x2, y2) quadruples and returns
    their number. */
 XPPE_API int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
@@ -242,8 +293,28 @@ XPPE_API int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
    a saddle with a one-dimensional stable or unstable direction, there are
    xppe_manifold_count() branches (two per direction). xppe_manifold(k)
    integrates branch k (backward in time for stable branches) and leaves it
-   as the current run; *type is +1 for unstable, -1 for stable. */
+   as the current run; *type is +1 for unstable, -1 for stable.
+   Maps provide only forward unstable directions. Missing or inaccurate
+   inverse iterations yield no branch for that direction. Recompute the
+   saddle after another root search, or a method, parameter or step change.
+   From API 38, use the checked point and extrapolated Jacobian on the
+   supported models. Diagnostics include pair_error and root_ratio with
+   the same definitions as for xppe_shoot_starts() below. */
 XPPE_API int xppe_manifold_count(void);
+
+/* API 38. After xppe_equilibrium(), get both starts for each selected
+   real right eigendirection of the checked root. Flows can use either
+   sign. A map only offers forward iterates for abs(multiplier) > 1.
+   eps is the Euclidean length of the requested offset. Supply n rows
+   of XPPE_SHOOT_START + 2*n doubles for n variables (up to 32).
+   Returns the number of directions, zero if none, or a negative error.
+   Each row contains the eigenvalue, the scaled root correction divided
+   by the scaled offset, the worst relative displacement error in the
+   binary32 output, then the two n-vectors (+ before -). Output error
+   above 0.1 means the starting pair is poorly represented. */
+enum { XPPE_SHOOT_UNSTABLE, XPPE_SHOOT_STABLE, XPPE_SHOOT_BOTH };
+enum { XPPE_SHOOT_RATE, XPPE_SHOOT_ROOT_RATIO, XPPE_SHOOT_OUTPUT_ERROR, XPPE_SHOOT_START };
+XPPE_API int xppe_shoot_starts(double eps, int directions, double *out, int length);
 /* A branch stopped by BOUND retains its points and returns XPPE_ERR_BOUND. */
 XPPE_API int xppe_manifold(int k, int *type);
 
@@ -254,9 +325,21 @@ XPPE_API int xppe_manifold(int k, int *type);
    then "unstable" and "stable", the numbers of eigenvalues with positive
    and negative real parts (for maps, outside and inside the unit circle).
    A row where Newton's method failed holds NaN after the parameter. The
-   parameter is restored afterwards. Since API version 3. */
+   parameter is restored afterwards. Since API version 3. From version
+   34, if a generated label in either range or the parameter locus has
+   the same name as the parameter or state (ignoring case), the generated
+   label alone gains an "xpplab_result_" prefix. */
 XPPE_API int xppe_equilibrium_sweep(const char *parameter, const double *values,
                                     int n, const double *guess);
+/* API 34. Same searches, guesses and raw columns. Append the evidence
+   at each parameter before advancing to the next root. Offset each
+   XPPE_EQ_* field by NODE + 3. This includes XPPE_EQ_POINT + j for
+   each checked coordinate. The verified point is never carried into the
+   next search. Failed searches have NaN in every column except the input.
+   A finite raw root with NaN checked counts has unresolved stability.
+   Markov states have no equilibrium equation and are unsupported. */
+XPPE_API int xppe_checked_equilibrium_sweep(const char *parameter, const double *values,
+                                            int n, const double *guess);
 /* Root locus over a parameter: the same steps as xppe_equilibrium_sweep()
    for steps values evenly from from to to (the last exactly to), keeping
    the eigenvalues at each equilibrium. Each step's eigenvalues are put in
@@ -711,25 +794,74 @@ XPPE_API int xppe_ani_grab_end(int *index, int *runnow);
  *   periodic point:   e extend, f fixed period
  *   branch point:     s switch, e extend, n new point, t two-parameter
  *   limit point and ordinary steady states need no choice.
+ *   API 35: "resume" after selecting a supported two-parameter label and
+ *   its two recorded axes uses the matching XPPAUT continuation menu.
+ *   Choose DS with care. Its sign determines the initial orientation of
+ *   the new run, which can retrace an existing arc.
  */
 
 /* Numerical settings: NTST, NMAX, NPR, DS, DSMIN, DSMAX, PARMIN, PARMAX,
    NORMMIN, NORMMAX, NCOL, EPSL, EPSU, EPSS, IAD, MXBF, IID, ITMX, ITNW,
-   NWTN, IADS, SUPPBP. */
+   NWTN, IADS, SUPPBP. API 32 rejects nonfinite numbers, fractional or
+   out-of-range counts and unsupported mesh orders with XPPE_ERR_RANGE.
+   NCOL is 2..7, NPR may be zero, and correction tolerances must be
+   positive. A rejected setting leaves the old value intact. */
 XPPE_API int xppe_auto_get(const char *name, double *value);
 XPPE_API int xppe_auto_set(const char *name, double value);
 /* The main continuation parameter and, for two-parameter runs, the second
-   one (may be NULL). */
+   one (may be NULL). If rows exist, their parameter slots are immutable.
+   Choose parameters in those slots or save and reset the diagram first.
+   Rejection leaves the active parameters and the slots unchanged. */
 XPPE_API int xppe_auto_parameters(const char *main_par, const char *second_par);
 /* AUTO's scratch and output files (fort.*, model.b/.d/.s) go here. */
 XPPE_API int xppe_auto_set_workdir(const char *dir);
 /* Forget the bifurcation diagram. */
 XPPE_API int xppe_auto_reset(void);
 XPPE_API int xppe_auto_run(const char *choice);
+
+/* API 37. Inspect the current trajectory before a periodic start, without
+   changing the diagram, selection, parameters, or trajectory. Supply at
+   least XPPE_SEED_COUNT doubles. COLUMN is the one-based state index of
+   the largest endpoint discrepancy relative to that state's excursion.
+   TIME_ERROR is the largest deviation from a uniform grid divided by
+   the period. IMPORTED is one for an orbit read from AUTO's restart data.
+   Success means a usable initial guess, not a periodic solution or a
+   minimal period. With nothing grabbed, xppe_auto_run("p") applies the
+   same checks. Continuing from an HB does not use a trajectory. */
+enum {
+  XPPE_SEED_SAMPLES, XPPE_SEED_PERIOD, XPPE_SEED_TIME_ERROR,
+  XPPE_SEED_CLOSURE, XPPE_SEED_COLUMN, XPPE_SEED_MOVING, XPPE_SEED_IMPORTED,
+  XPPE_SEED_COUNT
+};
+XPPE_API int xppe_auto_seed(double *out, int length);
 /* Like xppe_auto_run, and answers the dialog some starts open (homoclinic and
    heteroclinic: "Homoclinic info") with `form`, "label=value;label=value",
    for example "dim unstable=1;dim stable=1;X_L=0.14;Y_L=0". */
 XPPE_API int xppe_auto_run_form(const char *choice, const char *form);
+/* API 31. Last AUTO run in this image. Read-only static code, independent
+   of the log and unchanged by point reads. A reset or diagram load clears
+   it. Ordered stops: parameter_min, parameter_max, norm_min, norm_max,
+   step_limit, user_target. Partial runs: corrector_failure, numerical_failure,
+   cancelled. Also not_run, no_points, unknown. On multi-branch runs a
+   failure takes precedence over later ordinary stops. XPPE_OK still means
+   diagram points are available, even after an early stop. */
+XPPE_API const char *xppe_auto_termination(void);
+/* API 32. Read-only static strings for a zero-based diagram row. Both
+   return NULL on a bad index. The endpoint code uses the run vocabulary
+   above, or "" if no stop was recorded at that row (including old files).
+   A guarded abort can end a run without writing an endpoint. */
+XPPE_API const char *xppe_auto_point_termination(int i);
+/* AUTO's signed flag as "stable" or "unstable" on a measured, one-parameter
+   point. "unknown" for MX, two-parameter curves and missing spectra. This
+   is a report of AUTO's flag. For orbits, use XPPE_AUTO_FLOQUET
+   to check whether the transverse signs are numerically separated. */
+XPPE_API const char *xppe_auto_point_stability(int i);
+/* API 35. Available two-parameter restart for a labelled output point or
+   ordinary endpoint. Static "hopf-curve", "fold-curve", "cycle-fold-curve"
+   or "fixed-period". "" when unsupported, NULL on an invalid index.
+   This checks the diagram record only. Missing restart data or a failure
+   of the corrector can still prevent the next run. */
+XPPE_API const char *xppe_auto_point_restart(int i);
 /* Select the point with this label as the start of the next run. */
 XPPE_API int xppe_auto_grab(int label);
 XPPE_API int xppe_auto_ungrab(void);
@@ -737,12 +869,20 @@ XPPE_API int xppe_auto_ungrab(void);
 /* XPPAUT's AUTO > File > Save diagram and Load diagram: an .auto file holds
    AUTO's settings, the diagram and AUTO's restart data, so a loaded
    diagram's labelled points can be grabbed and continued. Loading replaces
-   the diagram. Files open in XPPAUT both ways. Since API version 4. */
+   the diagram. Files open in XPPAUT both ways. Since API version 4.
+   API 35 validates the labelled restart records and adds optional
+   checks on the model, settings, diagram and restart vectors. It stores
+   the axis order, tolerances and collocation order. Parameters outside AUTO's eight slots must
+   match the selected point before a restart. Saving retains each run's
+   fixed values even after a parameter edit.
+   Check xppe_log() for legacy files. A legacy
+   diagram with missing slots or restart data is for inspection only. */
 XPPE_API int xppe_auto_save(const char *path);
 XPPE_API int xppe_auto_load(const char *path);
 /* Import orbit: the periodic orbit at a labelled point, one period from
    AUTO's restart data, becomes the current run (read it with
-   xppe_column()). Since API version 4. */
+   xppe_column()). Since API version 4. An incomplete orbit or one
+   requiring more than MAXSTOR rows leaves the previous run in place. */
 XPPE_API int xppe_auto_orbit(int label);
 /* Integrate one uniformly sampled period from a stable labelled AUTO
    orbit. Success keeps the branch parameters, DT and NOUT active for
@@ -781,12 +921,112 @@ enum {
   XPPE_AUTO_EIG_RE = 4, /* eigenvalues or Floquet multipliers, real part */
   XPPE_AUTO_EIG_IM = 5, /* ... imaginary part */
   XPPE_AUTO_PARAMS = 6, /* the values of all AUTO parameter slots */
-  XPPE_AUTO_HOPF = 7   /* planar HB projection at the point's saved parameters */
+  XPPE_AUTO_HOPF = 7,  /* planar HB projection at the point's saved parameters */
+  XPPE_AUTO_DOUBLE_ZERO = 8, /* local planar Hopf-curve refinement */
+  XPPE_AUTO_MODEL_PARAMS = 9, /* API 35. Model order, including fixed values.
+                                 Zero if they are unknown. */
+  XPPE_AUTO_FLOQUET = 10, /* API 36. XPPE_FL_COUNT fields on periodic rows,
+                             zero fields for a steady point. */
+  XPPE_AUTO_VARIATIONAL = 11, /* API 36. XPPE_VAR_COUNT fields when both
+                                 independent variational runs succeeded. */
+  XPPE_AUTO_PHASE_READY = 12, /* API 36. One number. Does the evidence support
+                                attempting a new uniform-time integration?
+                                This does not classify the stored point. */
+  XPPE_AUTO_HB_WINDOW = 13, /* API 37. XPPE_HW_FIELDS or zero if no
+                                candidate interval ends at this row. */
+  XPPE_AUTO_HB_CHECK = 14   /* API 37. XPPE_HC_POINT + NODE fields for a
+                                separately checked oscillatory crossing. */
+};
+
+/* Equilibrium spectra are stored as exp(lambda). PHASE therefore lies
+   in (0, pi) and may be aliased. The two rows and their parameter
+   coordinates follow continuation order, which can be decreasing.
+   Both row indices are zero-based. LABEL is zero and NATIVE is NaN
+   without a measured AUTO HB in this interval. COMPANION is NaN for
+   a planar problem. One interval may contain several changing pairs.
+   No computed annotation inserts an AUTO point or a restart label. */
+enum {
+  XPPE_HW_FIRST, XPPE_HW_LAST, XPPE_HW_P0, XPPE_HW_P1,
+  XPPE_HW_RATE0, XPPE_HW_RATE1, XPPE_HW_PHASE0, XPPE_HW_PHASE1,
+  XPPE_HW_PAIRS, XPPE_HW_LABEL, XPPE_HW_NATIVE, XPPE_HW_COMPANION,
+  XPPE_HW_FIELDS
+};
+/* Local refinement on a smooth equilibrium branch. SLOPE and COARSE
+   use the two smallest resolved symmetric spacings out of SCALES.
+   LOCAL differentiates the compiled equations along the equilibrium.
+   SCALE is the empirical spectral
+   warning band converted to parameter units. It is not a rigorous bound.
+   A successful check alone cannot certify nonlinear Hopf criticality. */
+enum {
+  XPPE_HC_PARAMETER, XPPE_HC_FREQUENCY, XPPE_HC_RATE, XPPE_HC_BAND,
+  XPPE_HC_SLOPE, XPPE_HC_COARSE, XPPE_HC_SPACING, XPPE_HC_SCALE,
+  XPPE_HC_RESIDUAL, XPPE_HC_RCOND, XPPE_HC_COMPANION,
+  XPPE_HC_UNSTABLE_OTHERS, XPPE_HC_EVALUATIONS, XPPE_HC_LOCAL,
+  XPPE_HC_SCALES, XPPE_HC_POINT,
+  XPPE_HC_MAX_STATES = 32
+};
+
+/* Resolution screen on an autonomous cycle. Any flag withholds a verdict.
+   Neither a zero mask nor the measured band proves convergence. Unavailable
+   values are NaN. Raw signed point numbers and stored multipliers survive. */
+enum {
+  XPPE_FL_UNSUPPORTED = 1, /* smooth autonomous one-parameter cycle required */
+  XPPE_FL_MISSING = 2,     /* incomplete or failed eigensolve */
+  XPPE_FL_PHASE = 4,       /* phase estimate too far from +1 */
+  XPPE_FL_NEAR = 8,        /* another multiplier near the unit circle */
+  XPPE_FL_CONFLICT = 16,   /* raw flag differs from measured transverse signs */
+  XPPE_FL_CRITICAL = 32,   /* labelled LP, BP, PD or TR */
+  XPPE_FL_CONSTANT = 64,   /* no resolved excursion in the saved state */
+  XPPE_FL_UNCHECKED = 128, /* missing higher-dimensional variational evidence */
+  XPPE_FL_DISPUTED = 256   /* variational checks do not resolve the sign */
+};
+enum {
+  XPPE_FL_FLAGS,
+  XPPE_FL_PHASE_ERROR,     /* |mu[0] - 1|, using the deflated phase slot */
+  XPPE_FL_BAND,            /* 8 * max(sqrt(DBL_EPSILON), phase error) */
+  XPPE_FL_NEAREST,         /* zero-based nonphase index nearest the circle */
+  XPPE_FL_GAP,             /* min_j>0 | |mu[j]| - 1 | */
+  XPPE_FL_RADIUS,          /* max_j>0 |mu[j]| */
+  XPPE_FL_OUTSIDE,         /* raw number of transverse moduli above one */
+  XPPE_FL_COUNT
+};
+
+/* Two DOP853 integrations of the flow and its tangent on AUTO's accepted
+   cycle, starting at different mesh knots. These are checks only. Distances
+   between two spectra match complex modes one to one, with each distance
+   divided by max(1, modulus of reference). */
+enum {
+  XPPE_VAR_DIFFERENCE,     /* maximum matched distance to AUTO */
+  XPPE_VAR_REPEAT,         /* distance between the two integrations */
+  XPPE_VAR_CLOSURE,        /* worst scaled state mismatch at a mesh knot */
+  XPPE_VAR_DETERMINANT,    /* relative error in Liouville's identity */
+  XPPE_VAR_CLEARANCE,      /* minimum normalized transverse gap */
+  XPPE_VAR_BAND,           /* normalized numerical warning band */
+  XPPE_VAR_RADIUS,         /* transverse spectral radius of second run */
+  XPPE_VAR_OUTSIDE,        /* number outside in second run, excluding phase */
+  XPPE_VAR_PHASE,          /* worst distance from expected phase mode */
+  XPPE_VAR_EVALUATIONS,    /* combined right-hand side evaluation count */
+  XPPE_VAR_COUNT
 };
 
 enum {
   XPPE_AUTO_HOPF_CURVE = 3  /* two_parameter field for XPPAUT's HB2 curve */
 };
+/* Double-zero refinement for a labelled point on a planar two-parameter
+   Hopf curve. The first four entries are the two state components and two
+   active parameters in AUTO order. The estimate is separate from the diagram.
+   A nonzero CANDIDATE means the regularity and quadratic checks resolved
+   numerically. It does not certify the bifurcation or a homoclinic branch. */
+enum {
+  XPPE_DZ_X, XPPE_DZ_Y, XPPE_DZ_PAR1, XPPE_DZ_PAR2,
+  XPPE_DZ_SEED_X, XPPE_DZ_SEED_Y, XPPE_DZ_SEED_PAR1, XPPE_DZ_SEED_PAR2,
+  XPPE_DZ_OMEGA, XPPE_DZ_ROWS, XPPE_DZ_PREDICTION_SPREAD, XPPE_DZ_CORRECTION,
+  XPPE_DZ_STEP_SPREAD, XPPE_DZ_RESIDUAL, XPPE_DZ_TRACE, XPPE_DZ_DETERMINANT,
+  XPPE_DZ_J_NORM, XPPE_DZ_REGULARITY, XPPE_DZ_QX, XPPE_DZ_QY,
+  XPPE_DZ_A, XPPE_DZ_B, XPPE_DZ_A_RESOLUTION, XPPE_DZ_B_RESOLUTION,
+  XPPE_DZ_CANDIDATE, XPPE_DZ_REGULARITY_RESOLUTION, XPPE_DZ_COUNT
+};
+
 /* XPPE_AUTO_HOPF result indices. L1 is the finest of three directional
    difference estimates. SIGN is -1, 0 (unresolved), or +1. Each real or
    imaginary part of an eigenvector is a pair of state components. */

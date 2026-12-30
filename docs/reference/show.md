@@ -10,7 +10,8 @@ show WINDOW
 
 `WINDOW` is one of `time`, `phase`, `auto`, `editor`, `data`, `help`,
 `console`, `workspace`, `models`, `array`, `analysis`, `3d`, `animator`,
-`diagnostics`, `kinescope`, `figure` and `python`; the start of a name is enough.
+`diagnostics`, `study`, `range`, `kinescope`, `figure` and `python`.
+The start of a name is enough.
 
 - **In the app:** the View menu.
 - **In Python:** figures are drawn with matplotlib: `sol.plot("V")`,
@@ -23,9 +24,13 @@ show WINDOW
 model's editor, the Data table, Help, the console, the Workspace, the
 Models window, the Array plot, the Analysis window, the 3-D view, the
 Animator, the Kinescope or the Figure window. `show python` opens the
-Workspace at its Python tab.
+Workspace at its Python tab. `show range` brings forward the latest
+[Range results](range.md). `show study` opens the [Study map](study.md)
+for archived grid or basin results.
 `show diagnostics` opens the **Run diagnostics** window for the trajectory on screen.
 You can also open it from the Data table.
+`show study` brings the [Study map](study.md) forward. Closing its tab
+keeps the archive and selected cell available until `study close`.
 
 It is how a script of commands, or an agent driving the app, makes sure
 the window it is about to use is the one in view.

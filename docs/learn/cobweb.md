@@ -1,7 +1,5 @@
 # One-dimensional maps and cobwebs
 
-[Abrir la práctica en español](es/mapas.md)
-
 In this 30-minute lab, predict the stability of a fixed point, trace the first
 two iterations by hand, and compare the predictions with a numerical orbit.
 You need only basic algebra and the derivative of a quadratic.

@@ -1,0 +1,442 @@
+{
+  "cli_sha256": "15dd49f38e246c67deee761513114d615ee61253658247957ea190a18d5973b5",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "repeller": {
+    "model_sha256": "e406f6ce85788cc7d0f11a5327ba3fab331f362aee737afc9a58d4434632e475",
+    "cases": [
+      {
+        "method": "multiple",
+        "segments": 8,
+        "unseeded_error": "nonfinite fixed expression 1 at t=0",
+        "work_units": 7914543,
+        "maximum_period_error": 4.3216097367348993e-11,
+        "maximum_node_error": 3.667133840815416e-10,
+        "maximum_log_error": 6.016947367015746e-07,
+        "labels": [
+          "unstable",
+          "unstable",
+          "unstable",
+          "unstable"
+        ]
+      },
+      {
+        "method": "multiple",
+        "segments": 16,
+        "unseeded_error": "nonfinite fixed expression 1 at t=0",
+        "work_units": 7915383,
+        "maximum_period_error": 7.44586614587206e-11,
+        "maximum_node_error": 3.672879840081208e-10,
+        "maximum_log_error": 1.4198210607219153e-07,
+        "labels": [
+          "unstable",
+          "unstable",
+          "unstable",
+          "unstable"
+        ]
+      },
+      {
+        "method": "multiple",
+        "segments": 32,
+        "unseeded_error": "nonfinite fixed expression 1 at t=0",
+        "work_units": 7917063,
+        "maximum_period_error": 7.45075112718041e-11,
+        "maximum_node_error": 3.672308768321398e-10,
+        "maximum_log_error": 7.588607786601642e-08,
+        "labels": [
+          "unstable",
+          "unstable",
+          "unstable",
+          "unstable"
+        ]
+      },
+      {
+        "method": "collocation",
+        "segments": 32,
+        "unseeded_error": "nonfinite fixed expression 1 at t=0",
+        "work_units": 3837351,
+        "maximum_period_error": 1.9522597163756927e-05,
+        "maximum_node_error": 7.590138853637116e-06,
+        "maximum_log_error": 0.0010633449428425479,
+        "labels": [
+          "unresolved",
+          "unresolved",
+          "unresolved",
+          "unresolved"
+        ]
+      },
+      {
+        "method": "collocation",
+        "segments": 64,
+        "unseeded_error": "nonfinite fixed expression 1 at t=0",
+        "work_units": 3935463,
+        "maximum_period_error": 1.2244094760305302e-06,
+        "maximum_node_error": 4.772180511320656e-07,
+        "maximum_log_error": 4.916202646398915e-05,
+        "labels": [
+          "unstable",
+          "unstable",
+          "unstable",
+          "unstable"
+        ]
+      },
+      {
+        "method": "collocation",
+        "segments": 128,
+        "unseeded_error": "nonfinite fixed expression 1 at t=0",
+        "work_units": 4172007,
+        "maximum_period_error": 7.680450675451311e-08,
+        "maximum_node_error": 2.9941528479034176e-08,
+        "maximum_log_error": 2.6945045021875558e-06,
+        "labels": [
+          "unstable",
+          "unstable",
+          "unstable",
+          "unstable"
+        ]
+      }
+    ]
+  },
+  "van_der_pol": {
+    "model_sha256": "08cc72b6e9b55a6320deb95d09e6e6097cd20237165608f9b8aeaab9d223d942",
+    "controls": [
+      {
+        "start": "forward",
+        "failure": "periodic mesh line search stalled"
+      },
+      {
+        "start": "uniform",
+        "work_units": 972336,
+        "period_error": 5.878506097591416,
+        "period": 28.036727704848946,
+        "parameter": 12,
+        "scaled_defect": 2.085836830556809,
+        "scaled_integrated_defect": 1.210793495442037,
+        "accepted": false
+      },
+      {
+        "start": "mixed",
+        "work_units": 880176,
+        "period_error": 0.00027842994445848035,
+        "period": 22.15850003720199,
+        "parameter": 12,
+        "scaled_defect": 0.0029139508551415416,
+        "scaled_integrated_defect": 0.00032488707183081657,
+        "accepted": false
+      }
+    ],
+    "coarse_warning": {
+      "segments": 64,
+      "grid": 2048,
+      "redistributions": 2,
+      "work_units": 2216556,
+      "node_error": 0.06637607361661324,
+      "period_error": 0.0003495151201882152,
+      "guard": {
+        "period": 22.15857112237772,
+        "parameter": 12,
+        "scaled_defect": 0.000630234258549701,
+        "scaled_integrated_defect": 0.00010762189579852582,
+        "accepted": true
+      },
+      "stability": "unresolved",
+      "diagnostic": "planar grid of 1024 steps: nonfinite expression in 'y' at t=0"
+    },
+    "cases": [
+      {
+        "segments": 128,
+        "grid": 4096,
+        "redistributions": 1,
+        "work_units": 5360772,
+        "stability_work": 3600432,
+        "maximum": {
+          "period_error": 3.9657504920853626e-05,
+          "node_error": 0.006077583524080055,
+          "log_error": 0.0018735521414896539,
+          "return_time_error": 3.4236167628876046e-05,
+          "return_x_error": 2.9756602248909303e-07
+        },
+        "peak_defect": 6.502403554392381e-05,
+        "peak_mismatch": 8.510906643360729e-06,
+        "points": [
+          {
+            "mu": 12,
+            "period": 22.15825919673135,
+            "reference_period": 22.15822160725753,
+            "period_error": 3.758947381982125e-05,
+            "node_error": 0.005926355017283669,
+            "reference_closure": 1.1889295971345692e-12,
+            "reference_log": -442.4934714519239,
+            "log_error": 0.001772683291960675,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 2.355449169044732e-12,
+              "nodes": 3.544489146634078e-10,
+              "log": 7.383960110018961e-11
+            },
+            "return_time_error": 3.293552233785135e-05,
+            "return_x_error": 2.5611164211625237e-07,
+            "max_reference_x_error": 5.684341886080802e-14,
+            "max_perturbed_difference": 8.43769498715119e-15
+          },
+          {
+            "mu": 12.010499193250773,
+            "period": 22.17450690679598,
+            "reference_period": 22.174468628483936,
+            "period_error": 3.827831204361587e-05,
+            "node_error": 0.005976625757202925,
+            "reference_closure": 2.1965545701774225e-12,
+            "reference_log": -443.2398646233714,
+            "log_error": 0.0018062674470229467,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 2.8066438062523957e-12,
+              "nodes": 6.144027508980798e-10,
+              "log": 8.86188900039997e-11
+            },
+            "return_time_error": 3.336729620428969e-05,
+            "return_x_error": 2.7002350577731704e-07,
+            "max_reference_x_error": 5.240252676230739e-14,
+            "max_perturbed_difference": 1.3322676295501878e-14
+          },
+          {
+            "mu": 12.020998416942893,
+            "period": 22.190755390261824,
+            "reference_period": 22.190716422897964,
+            "period_error": 3.896736386010957e-05,
+            "node_error": 0.006027038211138702,
+            "reference_closure": 9.599725528386394e-13,
+            "reference_log": -443.98689244572824,
+            "log_error": 0.001839879897602259,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 2.3305801732931286e-12,
+              "nodes": 4.2316727899560647e-10,
+              "log": 6.843947630841285e-11
+            },
+            "return_time_error": 3.380069507841199e-05,
+            "return_x_error": 2.8383374983675935e-07,
+            "max_reference_x_error": 8.43769498715119e-14,
+            "max_perturbed_difference": 1.7319479184152442e-14
+          },
+          {
+            "mu": 12.031497670682992,
+            "period": 22.20700464605128,
+            "reference_period": 22.20696498854636,
+            "period_error": 3.9657504920853626e-05,
+            "node_error": 0.006077583524080055,
+            "reference_closure": 1.8058740267057338e-12,
+            "reference_log": -444.73455489944064,
+            "log_error": 0.0018735521414896539,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 3.0233593406592263e-12,
+              "nodes": 4.4641979002335574e-10,
+              "log": 1.0311396181350574e-10
+            },
+            "return_time_error": 3.4236167628876046e-05,
+            "return_x_error": 2.9756602248909303e-07,
+            "max_reference_x_error": 4.3520742565306136e-14,
+            "max_perturbed_difference": 2.708944180085382e-14
+          }
+        ]
+      },
+      {
+        "segments": 192,
+        "grid": 6144,
+        "redistributions": 1,
+        "work_units": 8013444,
+        "stability_work": 5400624,
+        "maximum": {
+          "period_error": 5.25015138919116e-06,
+          "node_error": 0.0008484340293577475,
+          "log_error": 0.0002506478244868049,
+          "return_time_error": 4.666772255745855e-06,
+          "return_x_error": 3.202041165550895e-08
+        },
+        "peak_defect": 5.699172638272168e-06,
+        "peak_mismatch": 6.563969822098253e-07,
+        "points": [
+          {
+            "mu": 12,
+            "period": 22.15822649431941,
+            "reference_period": 22.15822160725753,
+            "period_error": 4.887061880509691e-06,
+            "node_error": 0.0008272235917949899,
+            "reference_closure": 1.1889295971345692e-12,
+            "reference_log": -442.4934714519239,
+            "log_error": 0.0002339951001317786,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 2.355449169044732e-12,
+              "nodes": 5.974172267997346e-10,
+              "log": 7.383960110018961e-11
+            },
+            "return_time_error": 4.448265972456511e-06,
+            "return_x_error": 2.4147320587530885e-08,
+            "max_reference_x_error": 5.639932965095795e-14,
+            "max_perturbed_difference": 7.549516567451064e-15
+          },
+          {
+            "mu": 12.010499887417865,
+            "period": 22.174474710657673,
+            "reference_period": 22.174469702699753,
+            "period_error": 5.007957920355466e-06,
+            "node_error": 0.0008342715852123206,
+            "reference_closure": 2.33385229544969e-12,
+            "reference_log": -443.2399139929835,
+            "log_error": 0.00023953575322366305,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 2.8173019472887972e-12,
+              "nodes": 4.69166039351876e-10,
+              "log": 9.276845958083868e-11
+            },
+            "return_time_error": 4.520837702415292e-06,
+            "return_x_error": 2.6783351980697034e-08,
+            "max_reference_x_error": 5.3734794391857577e-14,
+            "max_perturbed_difference": 1.3766765505351941e-14
+          },
+          {
+            "mu": 12.020999793670276,
+            "period": 22.190723682277866,
+            "reference_period": 22.190718553464194,
+            "period_error": 5.128813672428123e-06,
+            "node_error": 0.0008413424826798632,
+            "reference_closure": 1.0368260069948398e-12,
+            "reference_log": -443.98699044244177,
+            "log_error": 0.00024508055537353357,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 1.3322676295501878e-12,
+              "nodes": 5.777138767371071e-10,
+              "log": 3.865352482534945e-11
+            },
+            "return_time_error": 4.593583092571407e-06,
+            "return_x_error": 2.9403151469153954e-08,
+            "max_reference_x_error": 4.263256414560601e-14,
+            "max_perturbed_difference": 1.5987211554602254e-14
+          },
+          {
+            "mu": 12.031499718572038,
+            "period": 22.20697340806595,
+            "reference_period": 22.20696815791456,
+            "period_error": 5.25015138919116e-06,
+            "node_error": 0.0008484340293577475,
+            "reference_closure": 1.841386418344193e-12,
+            "reference_log": -444.7347007933823,
+            "log_error": 0.0002506478244868049,
+            "diagnostic": "transverse projection lost its sign or numerical resolution on the coarse grid",
+            "radau_difference": {
+              "period": 2.3661073100811336e-12,
+              "nodes": 3.893845246238925e-10,
+              "log": 7.298694981727749e-11
+            },
+            "return_time_error": 4.666772255745855e-06,
+            "return_x_error": 3.202041165550895e-08,
+            "max_reference_x_error": 4.440892098500626e-14,
+            "max_perturbed_difference": 2.7533531010703882e-14
+          }
+        ]
+      },
+      {
+        "segments": 240,
+        "grid": 7680,
+        "redistributions": 1,
+        "work_units": 9982212,
+        "stability_work": 6750768,
+        "maximum": {
+          "period_error": 1.9274783298328657e-06,
+          "node_error": 0.0003261891459604982,
+          "log_error": 8.971247211775335e-05,
+          "return_time_error": 1.8501423930672445e-06,
+          "return_x_error": 4.244743223580372e-09
+        },
+        "peak_defect": 1.93810686305887e-06,
+        "peak_mismatch": 1.9746462050445325e-07,
+        "points": [
+          {
+            "mu": 12,
+            "period": 22.158223398012566,
+            "reference_period": 22.15822160725753,
+            "period_error": 1.790755035813163e-06,
+            "node_error": 0.00031884981659402456,
+            "reference_closure": 1.1889295971345692e-12,
+            "reference_log": -442.4934714519239,
+            "log_error": 8.348218767650906e-05,
+            "diagnostic": "under-resolved on the coarse grid with neutral transport error 1.151674e-3 above 1e-4",
+            "radau_difference": {
+              "period": 2.355449169044732e-12,
+              "nodes": 4.740101644529204e-10,
+              "log": 7.383960110018961e-11
+            },
+            "return_time_error": 1.7670990928309038e-06,
+            "return_x_error": 1.3017444899787733e-09,
+            "max_reference_x_error": 5.773159728050814e-14,
+            "max_perturbed_difference": 1.021405182655144e-14
+          },
+          {
+            "mu": 12.010500066188522,
+            "period": 22.174471815862656,
+            "reference_period": 22.17446997934536,
+            "period_error": 1.8365172955725484e-06,
+            "node_error": 0.00032127716788821203,
+            "reference_closure": 2.3220743904095453e-12,
+            "reference_log": -443.23992670727,
+            "log_error": 8.556346580235186e-05,
+            "diagnostic": "under-resolved on the coarse grid with neutral transport error 1.148794e-3 above 1e-4",
+            "radau_difference": {
+              "period": 2.8244073746463982e-12,
+              "nodes": 6.479652370217082e-10,
+              "log": 9.384848453919403e-11
+            },
+            "return_time_error": 1.7948026602709888e-06,
+            "return_x_error": 2.293505385608796e-09,
+            "max_reference_x_error": 5.240252676230739e-14,
+            "max_perturbed_difference": 1.4654943925052066e-14
+          },
+          {
+            "mu": 12.021000149785804,
+            "period": 22.190720986501468,
+            "reference_period": 22.19071910457299,
+            "period_error": 1.8819284761661947e-06,
+            "node_error": 0.00032370712484031117,
+            "reference_closure": 1.3039382941448796e-12,
+            "reference_log": -443.9870157910422,
+            "log_error": 8.763452137827699e-05,
+            "diagnostic": "under-resolved on the coarse grid with neutral transport error 1.145904e-3 above 1e-4",
+            "radau_difference": {
+              "period": 2.021494083237485e-12,
+              "nodes": 4.862776847858186e-10,
+              "log": 6.212985681486316e-11
+            },
+            "return_time_error": 1.822399045892098e-06,
+            "return_x_error": 3.270208548400433e-09,
+            "max_reference_x_error": 8.260059303211165e-14,
+            "max_perturbed_difference": 1.7319479184152442e-14
+          },
+          {
+            "mu": 12.031500250627545,
+            "period": 22.206970908816366,
+            "reference_period": 22.206968981338036,
+            "period_error": 1.9274783298328657e-06,
+            "node_error": 0.0003261891459604982,
+            "reference_closure": 1.7513607751540317e-12,
+            "reference_log": -444.7347386976267,
+            "log_error": 8.971247211775335e-05,
+            "diagnostic": "under-resolved on the coarse grid with neutral transport error 1.143004e-3 above 1e-4",
+            "radau_difference": {
+              "period": 2.369660023759934e-12,
+              "nodes": 6.605915814361651e-10,
+              "log": 7.742073648842052e-11
+            },
+            "return_time_error": 1.8501423930672445e-06,
+            "return_x_error": 4.244743223580372e-09,
+            "max_reference_x_error": 4.4853010194856324e-14,
+            "max_perturbed_difference": 2.7533531010703882e-14
+          }
+        ]
+      }
+    ]
+  }
+}

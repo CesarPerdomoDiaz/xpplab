@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat
 
 try:  # mcp >= 2
     from mcp.server.mcpserver import Image, MCPServer as _Server
@@ -23,7 +23,8 @@ except ImportError:  # mcp 1.x
     from mcp.server.fastmcp.exceptions import ToolError as _SDKToolError
 
 from .. import __version__
-from .session import Session, ToolError, describe_file, doc_path, examples_dir
+from ..studies import MAX_GRID_WORKERS
+from .session import Session, ToolError, _example_paths, describe_file, doc_path, examples_dir
 
 Backend = Annotated[Literal["c", "rust"], Field(description="Numerical backend. C is the default; Rust runs the experimental native model subset.")]
 
@@ -40,6 +41,9 @@ files (Ermentrout's XPPAUT 8.0, bit for bit).
   continuation(from_label=N) continues from its labelled points with the
   values and settings that computed them, and plot_bifurcation draws it.
   It is cleared when the model file changes, or with reset=true.
+- Use calibrate for parameter fits that need checkpoints. calibration_study
+  can inspect or compare the saved records, resume the unrun starts or
+  replay a trusted model.
 - Results are compact JSON; full data goes to CSV files in the work folder;
   every result has a "python" entry that reproduces it with the xpplab
   package.
@@ -56,6 +60,36 @@ and plot_bifurcation. Check stable branches against simulation with sweep.
 """
 
 # -- argument types (their descriptions become the tools' JSON schemas) -------
+
+class _ReturnSection(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    axis: str = Field(description="Basin state defining the section.")
+    level: StrictFloat = Field(default=0., description="Coordinate of the section.")
+    direction: Literal["rising", "falling"] = Field(default="rising", description="Crossing orientation.")
+    intervals: int = Field(default=4, ge=3, strict=True, description="Consecutive late return intervals.")
+    min_speed: StrictFloat = Field(gt=0, description="Minimum directed derivative at the section.")
+    min_excursion: StrictFloat = Field(gt=0, description="Required distance on each side per interval.")
+    state_tolerance: Dict[str, StrictFloat] = Field(description="Absolute tolerances for both states.")
+    time_tolerance: StrictFloat = Field(gt=0, description="Absolute tolerance on the interval spread.")
+
+
+class _ObservationRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    times: List[float] = Field(description="Strictly increasing physical times.")
+    values: Dict[str, List[float]] = Field(description="Measured state series, one value per time.")
+    initial: Dict[str, float] = Field(default_factory=dict, description="Known initial states at t0.")
+    sigma: Dict[str, Union[StrictFloat, List[StrictFloat]]] = Field(
+        default_factory=dict, description="Positive standard deviations per state or per measurement.")
+
+
+class _CalibrationRecord(_ObservationRecord):
+    times: List[StrictFloat] = Field(description="Strictly increasing physical times.")
+    values: Dict[str, List[StrictFloat]] = Field(description="One measurement per time and state.")
+    initial: Dict[str, StrictFloat] = Field(default_factory=dict, description="Known initial states at t0.")
+
+
+CalibrationBatch = Annotated[Optional[int], Field(strict=True, ge=1, le=400, description=(
+    "Pause after this many additional optimizer starts, including failed starts."))]
 
 ModelArg = Annotated[str, Field(description=(
     "A path to an .ode file (relative to the server's folder), the name of an "
@@ -201,6 +235,9 @@ def create_server(session: Optional[Session] = None):
             event_mode: Annotated[Optional[Literal["refined", "xppaut8"]], Field(description=(
                 "Rust hybrid event location. Refined uses RK4 bracketing or DOPRI5 dense output. "
                 "Xppaut8 reproduces historical forward RK4 endpoint-secant resets."))] = None,
+            options: Annotated[Optional[Dict[str, Union[float, str]]], Field(description=(
+                "C numerical settings for this run only. Use options for a solver setting "
+                "such as dt when values also sets a model parameter named dt."))] = None,
     ) -> str:
         """Integrate with the selected C or experimental Rust backend. Returns min, max,
         mean and final value of each column, what the run does in the end
@@ -208,20 +245,43 @@ def create_server(session: Optional[Session] = None):
         settled), warnings (blow-up, early stop), and the CSV file of the
         whole run."""
         return call("simulate", model=model, values=values,
-                    parameter_set=parameter_set, columns=columns, points=points, backend=backend, storage=storage, event_mode=event_mode)
+                    parameter_set=parameter_set, columns=columns, points=points, backend=backend,
+                    storage=storage, event_mode=event_mode, options=options)
 
     @tool
     def ensemble(
             model: ModelArg,
-            trials: Annotated[int, Field(ge=2, le=2147483647, description="Number of independent runs.")],
-            seed: Annotated[Optional[int], Field(ge=0, le=2147483646, description=(
-                "Random seed after applying overrides. Omit to use the model's seed."))] = None,
+            trials: Annotated[int, Field(ge=2, le=2147483647, strict=True, description="Number of runs.")],
+            seed: Annotated[Optional[int], Field(ge=0, le=2147483646, strict=True, description=(
+                "Integer seed after overrides. Required for checked estimates."))] = None,
             values: Values = None, parameter_set: ParameterSet = None,
+            checked: Annotated[bool, Field(strict=True, description=(
+                "True for a fixed-horizon sample variance and standard error of the mean. "
+                "False for native XPPAUT population moments."))] = False,
     ) -> str:
-        """Compute XPPAUT's stochastic ensemble in a fresh engine. The CSV
-        contains every output time and each state and auxiliary's mean and variance."""
+        """Run an ensemble in a fresh engine and return CSV and Python replay.
+        Inspect warnings for raw population moments. For checked estimates verify
+        complete before using csv. Failure reports the rejected trial and any
+        earlier prefix separately. A stopped prefix can be biased."""
         return call("ensemble", model=model, trials=trials, seed=seed, values=values,
-                    parameter_set=parameter_set)
+                    parameter_set=parameter_set, checked=checked)
+
+    @tool
+    def saddle_manifolds(
+            model: ModelArg,
+            guess: Annotated[Optional[Dict[str, float]], Field(description=(
+                "Starting state for Newton's method. Omitted coordinates use the initial values."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None,
+            options: Annotated[Optional[Dict[str, Union[float, str]]], Field(description=(
+                "Solver controls for this calculation, including dt, total and bound."))] = None,
+    ) -> str:
+        """Follow one-dimensional sides of a saddle with the C engine. Obtain the
+        checked equilibrium, branch diagnostics, full CSVs and Python replay.
+        Flows run forward on unstable branches and backward on stable ones.
+        Maps only offer forward unstable iterates. Check status and warnings
+        for missing directions or partial trajectories before using a result."""
+        return call("saddle_manifolds", model=model, guess=guess, values=values,
+                    parameter_set=parameter_set, options=options)
 
     @tool
     def equilibria(
@@ -233,8 +293,13 @@ def create_server(session: Optional[Session] = None):
             backend: Backend = "c",
     ) -> str:
         """Equilibria by Newton's method from the initial conditions and from
-        each guess, with the eigenvalues of the Jacobian, stability and type
-        (stable node, unstable focus, saddle, ...). Duplicates are removed."""
+        each guess. Read attempts for failed and grouped guesses, and use
+        their zero-based index into equilibria. Returned candidates can
+        have unresolved root accuracy or stability. See candidate_note on C.
+        With C API 33, inspect evidence for residual, correction, root
+        conditioning, the checked spectrum and possible disagreement with
+        XPPAUT. C saves a JSON study with all attempts. Use equilibrium_study
+        for exact verification of their raw and checked values."""
         return call("equilibria", model=model, values=values,
                     parameter_set=parameter_set, guesses=guesses, backend=backend)
 
@@ -251,10 +316,62 @@ def create_server(session: Optional[Session] = None):
             values: Values = None, parameter_set: ParameterSet = None,
     ) -> str:
         """Search from uniform random guesses in a fresh XPPAUT engine. Returns distinct
-        Newton roots, stability, residuals at t=0, a full precision CSV and Python replay.
-        The box bounds the starts. Newton can converge to roots outside it."""
+        Newton candidates, stability, residuals at t=0, a full precision CSV and Python
+        replay. roots_found includes unresolved candidates. See candidate_note.
+        Individual attempts are unavailable. The box bounds the starts.
+        Newton can converge to candidates outside it."""
         return call("find_equilibria", model=model, guesses=guesses, box=box, tol=tol,
                     seed=seed, values=values, parameter_set=parameter_set)
+
+    @tool
+    def delay_spectrum(
+            instantaneous: Annotated[List[List[float]], Field(min_length=1, max_length=16,
+                description="Square real matrix A0 with equation rows and state columns, up to 16 states.")],
+            lags: Annotated[List[float], Field(max_length=32,
+                description="Strictly positive constant delays in model time units. Use [] for an ODE.")],
+            delayed: Annotated[List[List[List[float]]], Field(max_length=32,
+                description="One real square matrix Ak for each lag, in the same order. Use [] for an ODE.")],
+            count: Annotated[int, Field(ge=1, le=256, description="Maximum returned distinct roots.")] = 8,
+            mesh: Annotated[Optional[int], Field(ge=10, le=40, description=(
+                "Chebyshev intervals. For delays require states times (mesh+1) <= 256."))] = None,
+    ) -> str:
+        """Check x'(t) = A0 x(t) + sum Ak x(t-lag_k). Supply the linearization explicitly.
+        Returns local root signs and residuals, an independent numerical count of unstable
+        modes including multiplicity or an unresolved status, full CSV and replayable Python.
+        Negative candidates alone cannot establish stability."""
+        return call("delay_spectrum", instantaneous=instantaneous, lags=lags, delayed=delayed,
+                    count=count, mesh=mesh)
+
+    @tool
+    def equilibrium_sweep(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Model parameter to vary.")],
+            at: Annotated[List[float], Field(min_length=1, max_length=2000, description=(
+                "Parameter values in visit order. Repetitions and reversals are retained."))],
+            guess: Annotated[Optional[Dict[str, float]], Field(description=(
+                "First Newton guess by state. Other states use their current initial values."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None,
+    ) -> str:
+        """Follow one equilibrium by successive Newton searches. Returns counts of
+        stable, unstable, unresolved and failed rows, a full CSV with numerical
+        checks, and replayable Python. A fold can cause a jump. Use continuation
+        to trace folds and sweep_path to follow time trajectories instead."""
+        return call("equilibrium_sweep", model=model, parameter=parameter, at=at, guess=guess,
+                    values=values, parameter_set=parameter_set)
+
+    @tool
+    def equilibrium_study(
+            path: Annotated[str, Field(description="JSON study from equilibria or find_equilibria.")],
+            action: Annotated[Literal["inspect", "compare", "replay"], Field(description=(
+                "Read, compare or repeat a completed search with a trusted model."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second study for compare.")] = None,
+    ) -> str:
+        """Inspect or compare completed C equilibrium searches without running
+        a model. Replay runs the trusted archived source, saves new outputs
+        and checks every recorded outcome and stability measurement exactly.
+        See coverage for all attempts versus distinct candidates, and
+        candidate_note for how to interpret the count."""
+        return call("equilibrium_study", path=path, action=action, other=other)
 
     @tool
     def sweep(
@@ -288,6 +405,162 @@ def create_server(session: Optional[Session] = None):
                     transient=transient, continue_runs=continue_runs,
                     lyapunov=lyapunov)
 
+    @tool
+    def sweep_path(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Name of the model parameter to vary.")],
+            at: Annotated[List[StrictFloat], Field(description="Coordinates in visit order.")],
+            variable: Annotated[str, Field(description="State or auxiliary column to measure.")],
+            measure: Annotated[Literal["min", "max", "peak_to_peak", "period", "final"],
+                               Field(description="Stored extrema, range, estimated period or final sample.")] = "final",
+            continue_runs: Annotated[bool, Field(strict=True, description=(
+                "Carry each solver endpoint into the next run. Otherwise reset initial conditions."))] = False,
+            round_trip: Annotated[bool, Field(strict=True, description=(
+                "Append a reverse leg to strictly monotone coordinates. Visit the turnaround once."))] = False,
+            transient: Annotated[StrictFloat, Field(ge=0, description="Exclude this much stored time.")] = 0.,
+            values: Values = None, parameter_set: ParameterSet = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "Pause after this many trials. Resume with sweep_study."))] = None,
+    ) -> str:
+        """Archive up to 400 ordered parameter visits to a deterministic ODE or map.
+        Each visit starts at T0. A return gap can reflect finite relaxation.
+        Unresolved periods are null. A failed trial or mismatched endpoint
+        stops the path. Includes all visits in CSV, the study JSON and Python replay."""
+        return call("sweep_path", model=model, parameter=parameter, at=at, variable=variable,
+                    measure=measure, continue_runs=continue_runs, round_trip=round_trip,
+                    transient=transient, values=values, parameter_set=parameter_set, max_trials=max_trials)
+
+    @tool
+    def sweep_study(
+            path: Annotated[str, Field(description="JSON study returned by sweep_path.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Inspect or compare without running a model. Replay or resume executes a trusted archive."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second ordered study for compare.")] = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "For resume only, pause after this many new trials."))] = None,
+    ) -> str:
+        """Inspect, compare, replay or resume an ordered Range archive.
+        Resume verifies every prior full-precision state before adding any
+        new visits. Failed trials cannot be skipped."""
+        return call("sweep_study", path=path, action=action, other=other, max_trials=max_trials)
+
+    @tool
+    def sweep_grid(
+            model: ModelArg,
+            parameter: Annotated[str, Field(description="Parameter or initial condition along each row.")],
+            start: Annotated[float, Field(description="First value along a row.")],
+            stop: Annotated[float, Field(description="Last value along a row.")],
+            parameter2: Annotated[str, Field(description="Distinct parameter or initial condition across rows.")],
+            start2: Annotated[float, Field(description="Value on the first row.")],
+            stop2: Annotated[float, Field(description="Value on the last row.")],
+            variable: Annotated[str, Field(description="State or auxiliary column to measure.")],
+            steps: Annotated[int, Field(ge=2, description="Number of values along each row.")] = 11,
+            steps2: Annotated[int, Field(ge=2, description="Number of rows.")] = 11,
+            measure: Annotated[Literal["min", "max", "peak_to_peak", "period", "final"],
+                               Field(description="Stored extrema, range, estimated period or final sample.")] = "max",
+            transient: Annotated[float, Field(ge=0, description="Elapsed time to exclude from each run.")] = 0.,
+            values: Values = None, parameter_set: ParameterSet = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "Pause after this many trials. Continue an eligible checkpoint with grid_study."))] = None,
+            workers: Annotated[int, Field(ge=1, le=MAX_GRID_WORKERS, description=(
+                "Maximum isolated C worker processes. Use more than one for expensive independent "
+                "trials on a trusted deterministic, self-contained model."))] = 1,
+    ) -> str:
+        """Run a two-dimensional Range of at most 400 independent simulations.
+        Returns up to 30 rows, a CSV, a JSON study, Python replay and any
+        first failed trial. Unresolved periods are null and do not stop the sweep."""
+        return call("sweep_grid", model=model, parameter=parameter, start=start, stop=stop,
+                    parameter2=parameter2, start2=start2, stop2=stop2, variable=variable,
+                    steps=steps, steps2=steps2, measure=measure, transient=transient,
+                    values=values, parameter_set=parameter_set, max_trials=max_trials, workers=workers)
+
+    @tool
+    def grid_study(
+            path: Annotated[str, Field(description="Path to the JSON study returned by sweep_grid.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Inspect or compare without executing a model, replay a trusted study exactly, "
+                "or resume an eligible paused grid in a new file."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second JSON study path for compare.")] = None,
+            max_trials: Annotated[Optional[int], Field(ge=1, le=400, description=(
+                "For resume only, pause after this many additional trials."))] = None,
+            workers: Annotated[int, Field(ge=1, le=MAX_GRID_WORKERS, description=(
+                "For resume only, maximum isolated C worker processes."))] = 1,
+    ) -> str:
+        """Inspect, compare, replay or resume a two-axis Range archive.
+        Compare returns a CSV of all cells, separating status and value changes.
+        Replay and resume run the archived model. Use trusted, self-contained,
+        deterministic ODEs or maps. Resume never skips a failed cell."""
+        return call("grid_study", path=path, action=action, other=other, max_trials=max_trials,
+                    workers=workers)
+
+    @tool
+    def equilibrium_basins(
+            model: ModelArg,
+            axes: Annotated[Dict[str, List[float]], Field(description=(
+                "Both state names mapped to increasing initial values, horizontal first. "
+                "At most 400 cells per stage."))],
+            radii: Annotated[Dict[str, float], Field(description="Positive sink-box radii by state name.")],
+            dwell: Annotated[float, Field(gt=0, description="Final time interval inside one sink box.")],
+            guesses: Annotated[Optional[List[Dict[str, float]]], Field(description=(
+                "Full Newton starts for finding candidate sinks. All outcomes are retained."))] = None,
+            starts: Annotated[Optional[int], Field(ge=0, le=400, description=(
+                "Additional uniform Newton starts. Defaults to 32 without guesses, zero with guesses."))] = None,
+            seed: Annotated[int, Field(ge=0, le=2147483647, description="SplitMix64 seed.")] = 1,
+            values: Values = None,
+            refine: Annotated[bool, Field(description=(
+                "Use odd-sized axes and refine around mixed or unresolved corners. "
+                "Other interiors stay explicitly unsampled."))] = False,
+            extended_total: Annotated[Optional[float], Field(gt=0, description=(
+                "Third-stage duration. Defaults to twice the original duration."))] = None,
+            stability_tol: Annotated[float, Field(gt=0, description=(
+                "Minimum decay rate of every sink eigenmode, in inverse model time."))] = 1e-6,
+            max_stages: Annotated[Optional[int], Field(ge=1, le=3, description=(
+                "Pause after this many stages. Continue with basin_study."))] = None,
+    ) -> str:
+        """Check finite-time attraction to sinks of a planar polynomial ODE.
+        Inspect equilibrium_evidence and inconclusive_candidates. With API 33
+        every target requires native stability checks. A positive label requires the
+        same sink under baseline RK4, half-step and longer-duration integrations.
+        Inspect unresolved, failed and unsampled counts before interpreting the map.
+        Returns an all-cell CSV, a JSON study and a verified Python replay."""
+        return call("equilibrium_basins", model=model, axes=axes, radii=radii, dwell=dwell,
+                    guesses=guesses, starts=starts, seed=seed, values=values, refine=refine,
+                    extended_total=extended_total, stability_tol=stability_tol, max_stages=max_stages)
+
+    @tool
+    def basin_study(
+            path: Annotated[str, Field(description="Path to a JSON equilibrium_basins study.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Read, compare, repeat the same search and stages or continue a checkpoint."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second JSON study path for compare.")] = None,
+            max_stages: Annotated[Optional[int], Field(ge=1, le=3, description=(
+                "For resume only, pause after this many additional stages."))] = None,
+    ) -> str:
+        """Inspect or compare basin archives without executing a model.
+        Compare includes a per-cell CSV and compares labels only for identical ordered targets.
+        Resume and replay run a trusted model from the archived bytes in a fresh C engine.
+        Earlier files are preserved. Check the per-cell and Newton outcome counts."""
+        return call("basin_study", path=path, action=action, other=other, max_stages=max_stages)
+
+    @tool
+    def basin_returns(
+            path: Annotated[str, Field(description="Basin study for run, return study for other actions.")],
+            action: Annotated[Literal["run", "inspect", "compare", "replay", "resume"], Field(
+                description="Run a separate section experiment or inspect, compare, replay or resume it."
+            )] = "inspect",
+            section: Annotated[Optional[_ReturnSection], Field(
+                description="Required section and tolerances for run only.")] = None,
+            other: Annotated[Optional[str], Field(description="Second return study for compare.")] = None,
+            max_cells: Annotated[Optional[int], Field(ge=1, le=400, strict=True,
+                description="Pause after this many additional cell checks for run or resume.")] = None,
+    ) -> str:
+        """Check late oriented returns for unresolved planar basin cells using two
+        durations and two steps in the C engine. Repeatable returns are finite evidence only.
+        Basin labels stay unchanged. Inspect and compare never execute archived models.
+        Run, resume and replay require trusted model bytes."""
+        return call("basin_returns", path=path, action=action, other=other, max_cells=max_cells,
+                    section=section.model_dump() if section is not None else None)
+
     # -- AUTO ---------------------------------------------------------------------
 
     @tool
@@ -300,14 +573,21 @@ def create_server(session: Optional[Session] = None):
                 "Instead, continue from this labelled point of the diagram "
                 "(labels come from earlier continuation results)."))] = None,
             action: Annotated[Optional[str], Field(description=(
-                "What to do from the labelled point. From HB: 'periodic' "
+                "Use 'refine-hopf' with row alone to inspect a measured crossing of an "
+                "oscillatory pair, including intervals without an HB label. "
+                "Use 'cycle' without a label to integrate a fresh nearly closed period. "
+                "From HB: 'periodic' "
                 "(limit cycles), 'two-parameter', 'extend', 'new'. From LP: "
                 "'two-parameter'. From BP: 'switch' (a BP of periodic "
                 "orbits; at a BP of steady states AUTO has already followed "
                 "the other branch), 'extend', 'new', "
                 "'two-parameter'. From PD: 'doubling', 'two-parameter', "
                 "'fixed-period', 'extend'. From TR: 'two-parameter', "
-                "'fixed-period', 'extend'. From a regular point: 'extend'."))] = None,
+                "'fixed-period', 'extend'. For a two-parameter regular label or endpoint "
+                "with curve_restart, 'resume' keeps both axes. From a one-parameter "
+                "regular point use 'extend'. For a labelled "
+                "point on a planar Hopf curve with falling frequency use 'double-zero', "
+                "with from_label alone, to inspect a local BT candidate."))] = None,
             second_parameter: Annotated[Optional[str], Field(description=(
                 "The second parameter of a two-parameter continuation."))] = None,
             values: Values = None, parameter_set: ParameterSet = None,
@@ -320,21 +600,35 @@ def create_server(session: Optional[Session] = None):
             reset: Annotated[bool, Field(description=(
                 "Clear this model's diagram first."))] = False,
             backend: Backend = "c",
+            options: Annotated[Optional[Dict[str, Union[float, str]]], Field(description=(
+                "Solver controls for action=cycle only. Use t0=0, trans=0, poimap=off, "
+                "total equal to one period, dt equal to the period divided by the "
+                "number of integration steps and nout=1. Use values for the initial state."))] = None,
+            row: Annotated[Optional[int], Field(description=(
+                "Ending row from hopf_brackets.intervals, one-based like auto_row in the CSV. "
+                "Only for action='refine-hopf' on the current C diagram."))] = None,
     ) -> str:
         """AUTO continuation. With parameter: a branch of steady states. With
-        from_label: periodic orbits from a Hopf point, two-parameter curves
+        action=cycle: integrate one period from current values, check the
+        guess and continue corrected cycles. Returns seed_csv and cycle_seed.
+        With action=refine-hopf and row, check a candidate linear crossing
+        and its slope without adding an AUTO label. With from_label, follow
+        periodic orbits from a Hopf point, two-parameter curves
         of folds or Hopf points, branch switching, period doubling. Returns
         the special points (HB Hopf, LP fold, BP branch point, PD period
         doubling, TR torus) with their labels, parameter values, stability
-        and the actions possible from each; where the branch is stable; why
-        it ended; advice for the next step; and a CSV of every point. Labels
+        and possible actions. Check termination for the whole run and ends
+        for individual branches. Stability can be null when unmeasured.
+        MX marks a correction failure. The CSV includes all rows. A double-zero
+        query returns a separate estimate, residuals and resolution without changing the diagram. Labels
         stay valid until the model file changes or reset=true. With backend=rust,
         action=periodic follows a shooting branch from the initial state using
         settings period (required), ds, nmax, grid and tol."""
         return call("continuation", model=model, parameter=parameter,
                     from_label=from_label, action=action,
                     second_parameter=second_parameter, values=values,
-                    parameter_set=parameter_set, settings=settings, reset=reset, backend=backend)
+                    parameter_set=parameter_set, settings=settings, reset=reset, backend=backend,
+                    options=options, row=row)
 
     # -- analysis ------------------------------------------------------------------
 
@@ -360,17 +654,39 @@ def create_server(session: Optional[Session] = None):
                     length=length, window=window)
 
     @tool
+    def scientific_report(
+            model: ModelArg,
+            operation: Annotated[Literal["bvp_report", "lyapunov_spectrum", "phase_response", "phase_interaction",
+                "phase_drift", "hopf_criticality", "hopf_orbit", "poincare_section", "mimo_response",
+                "periodic_multiple", "periodic_collocation", "switch_period_doubling",
+                "switch_equilibrium", "extend_equilibrium_switch",
+                "trajectory_study", "convergence_study", "trajectory_statistics", "isochrons", "phase_amplitude",
+                "periodic_mesh_branch", "periodic_session", "resume_periodic_session"], Field(description="Numerical operation to run on the persistent Rust model.")],
+            options: Annotated[Optional[Dict[str, Any]], Field(description=(
+                "Named Python method arguments. For example {duration:10,interval:1} for lyapunov_spectrum, "
+                "{parameter:'a',candidate:0,points:8} for switch_equilibrium, "
+                "verify_radius for two-grid checks in switch_period_doubling, "
+                "min_half_period_separation for periodic_mesh_branch on even uniform meshes, "
+                "{period:6.28,segments:4} for periodic_multiple, or {inputs:['u'],outputs:['x'],omega:[0,1]} for mimo_response."))] = None,
+            values: Values = None, parameter_set: ParameterSet = None) -> str:
+        """Compute a scientific result, save its JSON, and return a reproducible Python call."""
+        return call("scientific_report", model=model, operation=operation, options=options,
+                    values=values, parameter_set=parameter_set)
+
+    @tool
     def lyapunov_spectrum(
             model: ModelArg,
             duration: Annotated[float, Field(description="Measurement length in model time units or whole map iterates.")] = 100,
             transient: Annotated[float, Field(description="Unmeasured initial duration for the orbit and tangent frame.")] = 20,
             interval: Annotated[float, Field(description="Maximum interval between QR orthogonalizations.")] = 1,
             tolerance: Annotated[float, Field(description="Absolute and relative flow integration tolerance.")] = 1e-9,
-            values: Values = None, parameter_set: ParameterSet = None) -> str:
+            values: Values = None, parameter_set: ParameterSet = None, backend: Backend = "c",
+            dt: Annotated[Optional[float], Field(description="Maximum fixed RK4 step for Rust tangent integration.")] = None) -> str:
         """Full finite-time QR spectrum for a smooth deterministic model from its initial
         conditions. Compare longer measurement durations; maps use whole iterations."""
         return call("lyapunov_spectrum", model=model, duration=duration, transient=transient,
-                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set)
+                    interval=interval, tolerance=tolerance, values=values, parameter_set=parameter_set,
+                    backend=backend, dt=dt)
 
     @tool
     def lyapunov(model: ModelArg, values: Values = None,
@@ -519,13 +835,93 @@ def create_server(session: Optional[Session] = None):
                     tolerance=tolerance, max_iterations=max_iterations)
 
     @tool
+    def estimate_parameters(
+            model: ModelArg,
+            observations: Annotated[List[_ObservationRecord], Field(
+                description="Training records with times and state values, optional initial and sigma.")],
+            bounds: Annotated[Dict[str, List[float]], Field(
+                description="Fitted parameter names mapped to finite increasing [lower, upper] pairs.")],
+            starts: Annotated[List[Dict[str, float]], Field(
+                description="Initial guesses with one value for each fitted parameter.")],
+            settings: Annotated[Optional[Dict[str, Union[float, str]]], Field(
+                description="Forward RK4 options, e.g. dt, nout and total.")] = None,
+            held_out: Annotated[Optional[List[_ObservationRecord]], Field(
+                description="Independent records evaluated only after choosing the fit.")] = None,
+            loss: Annotated[Literal["linear", "huber", "soft_l1"], Field(
+                description="Least-squares or robust objective.")] = "linear",
+            f_scale: Annotated[float, Field(gt=0, description="Positive standardized loss scale.")] = 1.,
+            perturbation: Annotated[float, Field(ge=0, description=(
+                "Additional relative Jacobian uncertainty for local diagnostics only."))] = 0.,
+            known_noise: Annotated[bool, Field(strict=True, description=(
+                "Request local covariance only with independent additive errors of known absolute "
+                "standard deviation. Supply sigma for every training state."))] = False,
+    ) -> str:
+        """Fit a self-contained smooth RK4 model with optional SciPy. Returns
+        all starts, local ranks with a storage precision check, validation errors,
+        CSV predictions, a portable JSON record and Python replay. A full local
+        rank cannot establish uniqueness. Use calibrate for checkpointed fits
+        and fit for XPPAUT Levenberg-Marquardt."""
+        return call("estimate_parameters", model=model, observations=[r.model_dump() for r in observations],
+                    bounds=bounds, starts=starts, settings=settings,
+                    held_out=[r.model_dump() for r in (held_out or [])],
+                    loss=loss, f_scale=f_scale, perturbation=perturbation, known_noise=known_noise)
+
+    @tool
+    def calibrate(
+            model: ModelArg,
+            observations: Annotated[List[_CalibrationRecord], Field(
+                description="Training records with times and state values, optional initial and sigma.")],
+            bounds: Annotated[Dict[str, List[StrictFloat]], Field(
+                description="Fitted parameter names mapped to finite increasing [lower, upper] pairs.")],
+            starts: Annotated[List[Dict[str, StrictFloat]], Field(
+                min_length=1, max_length=400, description="One to 400 complete initial guesses.")],
+            settings: Annotated[Optional[Dict[str, Union[StrictFloat, str]]], Field(
+                description="Forward RK4 options, e.g. dt, nout and total.")] = None,
+            held_out: Annotated[Optional[List[_CalibrationRecord]], Field(
+                description="Independent records evaluated only after choosing the fit.")] = None,
+            loss: Annotated[Literal["linear", "huber", "soft_l1"], Field(
+                description="Least-squares or robust objective.")] = "linear",
+            f_scale: Annotated[StrictFloat, Field(gt=0, description="Positive standardized loss scale.")] = 1.,
+            perturbation: Annotated[StrictFloat, Field(ge=0, description=(
+                "Additional relative Jacobian uncertainty for local diagnostics only."))] = 0.,
+            known_noise: Annotated[bool, Field(strict=True, description=(
+                "Request local covariance only with independent additive errors of known absolute "
+                "standard deviation. Supply sigma for every training state."))] = False,
+            max_starts: CalibrationBatch = None,
+    ) -> str:
+        """Use this for bounded SciPy fits that need checkpointing. Saves a
+        calibration_study JSON after every optimizer start on a trusted
+        smooth RK4 model. Inspect counts before interpreting the result.
+        Only a completed assessment returns a selected fit, training and
+        held-out errors, local rank, uncertainty if requested and a CSV."""
+        return call("calibrate", model=model, observations=[r.model_dump() for r in observations],
+                    bounds=bounds, starts=starts, settings=settings,
+                    held_out=[r.model_dump() for r in (held_out or [])],
+                    loss=loss, f_scale=f_scale, perturbation=perturbation, known_noise=known_noise,
+                    max_starts=max_starts)
+
+    @tool
+    def calibration_study(
+            path: Annotated[str, Field(description="Calibration JSON returned by calibrate.")],
+            action: Annotated[Literal["inspect", "compare", "replay", "resume"], Field(description=(
+                "Inspect or compare without executing code. Resume and replay run a trusted model."))] = "inspect",
+            other: Annotated[Optional[str], Field(description="Second calibration for compare.")] = None,
+            max_starts: CalibrationBatch = None,
+    ) -> str:
+        """Inspect, compare, resume or replay a checkpointed multistart fit.
+        Resume keeps prior outcomes and restarts the unfinished optimizer
+        start. Only resume accepts max_starts. Replay checks exact agreement.
+        Both write a new study and require SciPy."""
+        return call("calibration_study", path=path, action=action, other=other, max_starts=max_starts)
+
+    @tool
     def bvp(model: ModelArg, values: Values = None,
-            parameter_set: ParameterSet = None) -> str:
+            parameter_set: ParameterSet = None, backend: Backend = "c") -> str:
         """Solve the model's boundary-value problem (its bndry statements) by
         XPPAUT's shooting method over [t0, t0+total], from the initial
         conditions as the first guess. Returns the initial conditions that
         solve it and the CSV of the solution."""
-        return call("bvp", model=model, values=values, parameter_set=parameter_set)
+        return call("bvp", model=model, values=values, parameter_set=parameter_set, backend=backend)
 
     # -- control design ------------------------------------------------------------------
 
@@ -730,10 +1126,20 @@ def create_server(session: Optional[Session] = None):
         lines = [f"# Example models ({ex})", "",
                  "Pass a name as `model` to any tool; read one with "
                  "xpplab://examples/<name>.", ""]
-        for p in sorted(ex.glob("*.ode"), key=lambda p: p.name.lower()):
+        for name, p in sorted(_example_paths().items(), key=lambda item: item[0].lower()):
             about = describe_file(p)
-            lines.append(f"- {p.name}" + (f": {about}" if about else ""))
+            lines.append(f"- {name}" + (f": {about}" if about else ""))
         return "\n".join(lines) + "\n"
+
+    @server.resource("xpplab://examples/classics/{name}", name="classic-model",
+                     title="A classic model",
+                     description="The text of one supplied classic .ode file.",
+                     mime_type="text/plain")
+    def classic_model(name: str) -> str:
+        path = _example_paths().get("classics/" + name)
+        if path is None:
+            raise ValueError(f"no classic example named {name!r}")
+        return path.read_text(encoding="utf-8")
 
     @server.resource("xpplab://examples/{name}", name="example-model",
                      title="An example model",

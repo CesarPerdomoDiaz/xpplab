@@ -1,0 +1,254 @@
+name: Integrated scientific workflows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrated-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  combined:
+    name: Python, C, Rust and desktop on a virtual display
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MPLBACKEND: Agg
+      XPPLAB_REQUIRE_SCIPY: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the dependencies together
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev xvfb
+          python -m pip install numpy pytest matplotlib pandas mcp nbclient nbformat ipykernel scipy python-libsbml
+          python -m pip check
+      - name: Build the complete application and the separate Rust backend
+        id: build
+        run: |
+          cmake -S . -B build -G Ninja -DXPPS_FETCH_SDL3=ON -DXPPS_BUILD_TESTS=ON \
+            -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --build build --parallel 4
+          (cd rust && cargo build --locked --offline --workspace --release)
+          mkdir -p build/validation
+          git rev-parse HEAD > build/validation/revision
+          git rev-parse 'HEAD^{tree}' > build/validation/tree
+          sha256sum build/engine/libxppe.so build/app/xpplab build/app/xpplab-batch \
+                    rust/target/release/libxpplab_native.so rust/target/release/xpplab-rs \
+                    > build/validation/binaries.sha256
+          python -m pip freeze > build/validation/environment.txt
+          {
+            echo "PYTHONPATH=$PWD/python/src"
+            echo "XPPLAB_ENGINE=$PWD/build/engine/libxppe.so"
+            echo "XPPLAB_APP=$PWD/build/app/xpplab"
+            echo "XPPLAB_RUST_LIBRARY=$PWD/rust/target/release/libxpplab_native.so"
+            echo "XPPLAB_RUST_CLI=$PWD/rust/target/release/xpplab-rs"
+          } >> "$GITHUB_ENV"
+      - name: Native and desktop tests with a platform-local XPPAUT oracle
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          xvfb-run -a ctest --test-dir build --output-on-failure -E '^golden_examples$' \
+            --output-junit validation/ctest.xml
+          python tests/require_results.py build/validation/ctest.xml \
+            app_console app_channel app_toolbox_workflow app_python_fetch app_exit_status study_archive
+      - name: Compare every reference trajectory with a local build of XPPAUT
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          sh tests/build_reference.sh build-reference
+          python tests/golden.py compare --exe build/cli/xppaut-headless \
+            --reference build-reference/xppaut-reference | tee build/validation/golden.txt
+      - name: Complete Python suite with desktop, SBML, MCP and Rust
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xvfb-run -a python -m pytest -ra -q python/tests --junitxml=build/validation/pytest.xml
+          python tests/require_results.py build/validation/pytest.xml
+      - name: Check time integration, equilibria, Hopf curves, periodic orbits and stability independently
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python examples/studies/wilson-cowan/verify.py --out build/validation/wilson-cowan.json
+          python -W error tests/verify_cycle_seed.py --out build/validation/van-der-pol.json
+      - name: Compare switched equilibrium arms with analytic solutions and record C AUTO outcomes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python rust/qualification/equilibrium_switch.py --cli "$XPPLAB_RUST_CLI" --auto \
+            --out build/validation/equilibrium-switch.json
+      - name: Check both periodic solvers against independent reference orbits
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python rust/qualification/mesh_stability.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-stability.json
+          python -W error rust/qualification/mesh_seed.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-seed.json
+          python -W error rust/qualification/mesh_projection.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/mesh-projection.json
+      - name: Distinguish period-doubled branches and independently check the waveform
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python -W error rust/qualification/half_period.py --cli "$XPPLAB_RUST_CLI" \
+            --out build/validation/half-period.json
+          python -W error rust/qualification/verify_doubling.py --cli "$XPPLAB_RUST_CLI" \
+            --engine "$XPPLAB_ENGINE" --trials 5 --out build/validation/verified-doubling.json
+      - name: Repeat desktop exports through generated Python
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a python tests/replay.py --app "$XPPLAB_APP"
+      - name: Desktop parity and every shipped XPPAUT example
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: xvfb-run -a python tests/parity.py --app "$XPPLAB_APP" --out build/parity --all-examples
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integrated-measurements
+          path: |
+            build/validation/
+            build/Testing/Temporary/LastTest.log
+            build/parity/parity.json
+            build/replay/*.json
+            build/replay/study*/shot.png
+            build/replay/doublezero/shot.png
+            build/replay/auto_traversals/shot.png
+            build/replay/auto_resume/shot.png
+            build/replay/auto_fixed/shot.png
+            build/replay/auto_floquet/shot.png
+            build/replay/auto_crossing/shot.png
+            build/replay/auto_crossing/desktop-crossing.svg
+            build/replay/auto_crossing/crossing.svg
+            build/replay/auto_cycle/shot.png
+            build/replay/auto_cycle/seed.csv
+            build/replay/auto_cycle/cycles.csv
+            build/replay/equilibrium_check/shot.png
+            build/replay/equilibrium_range/shot.png
+            build/replay/map_contours/shot.png
+            build/replay/map_contours/map.app.csv
+            build/replay/map_contours/map.csv
+            build/replay/saddle_*/checks*.csv
+            build/replay/range_trials/shot.png
+            build/replay/range_trials/desktop-descending.csv
+            build/replay/range_trials/desktop-accepted.csv
+            build/replay/builder_save/shot.png
+          if-no-files-found: warn
+
+  experiments:
+    name: Reproduce studies and measure serial and parallel execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      XPPLAB_ENGINE: ${{ github.workspace }}/build/engine/libxppe.so
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the release configuration of the C library
+        id: engine
+        run: |
+          python -m pip install numpy scipy matplotlib psutil
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DXPPS_BUILD_APP=OFF -DXPPS_BUILD_TESTS=OFF -DXPPS_BUILD_CLI=OFF
+          cmake --build build --parallel 3 --target xppe
+          mkdir -p build/studies
+          git rev-parse HEAD > build/studies/revision
+          git rev-parse 'HEAD^{tree}' > build/studies/tree
+          cmake --version > build/studies/toolchain.txt
+          cc --version >> build/studies/toolchain.txt
+      - name: Replay sweeps, calibration, basins, returns and known-load sensitivity
+        run: python tests/experiment_workflow.py --out build/studies/science
+      - name: Compare one and two workers on three workloads
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python tests/experiment_workflow.py --benchmark --out build/studies/timing
+      - name: Build both Rust evaluators on the same host and pinned toolchain
+        id: evaluators
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        env:
+          BASELINE: 55e701afbbc4e9b1a216ae2603e1203ad3cbc268
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          git rev-parse "$BASELINE" > build/studies/compiler-baseline
+          mkdir -p build/baseline
+          git archive "$BASELINE" | tar -xf - -C build/baseline
+          for root in build/baseline/rust rust; do
+            (cd "$root"
+             rustc -Vv
+             cargo build --offline --locked --release -p xpplab-core --example scientific-bench
+             cargo build --offline --locked --release -p xpplab-cli -p xpplab-native)
+          done
+          (cd rust && rustc -Vv && cargo -V) >> build/studies/toolchain.txt
+      - name: Compare both register implementations and the stack evaluator on the frozen sources
+        if: ${{ !cancelled() && steps.evaluators.outcome == 'success' }}
+        run: |
+          python rust/qualification/register_corpus.py --cli rust/target/release/xpplab-rs \
+            --previous build/baseline/rust/target/release/xpplab-rs --out build/studies/register-corpus.json
+          python tests/verify_register_study.py corpus build/studies/register-corpus.json
+      - name: Alternate release binaries for 20 paired runs, including prepared library calls
+        if: ${{ !cancelled() && steps.evaluators.outcome == 'success' }}
+        run: |
+          python rust/bench/checked.py --before build/baseline/rust/target/release \
+            --after rust/target/release --engine "$XPPLAB_ENGINE" --repeats 20 --native-batch 8 \
+            --out build/studies/evaluator.json
+          python tests/verify_register_study.py paired build/studies/evaluator.json
+      - name: Measure same-binary timing noise with the identical paired protocol
+        if: ${{ !cancelled() && steps.evaluators.outcome == 'success' }}
+        run: |
+          python rust/bench/checked.py --before rust/target/release \
+            --after rust/target/release --engine "$XPPLAB_ENGINE" --repeats 20 --native-batch 8 \
+            --out build/studies/control.json
+          python tests/verify_register_study.py control build/studies/control.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: experiment-measurements
+          path: build/studies/
+          if-no-files-found: error
+
+  engine-history:
+    name: C and Python clients against eleven historical engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CMAKE_GENERATOR: Ninja
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the current C loader and check the Python environment
+        run: |
+          python -m pip install ninja numpy scipy
+          python -m pip check
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DXPPS_BUILD_TESTS=ON -DXPPS_BUILD_CLI=ON -DXPPS_BUILD_APP=OFF
+          cmake --build build --parallel 3 --target engine_compat
+      - name: Rebuild pinned libraries locally and verify both clients
+        run: |
+          python tests/engine_history.py --loader build/tests/engine_compat \
+            --output build/engine-history.json --jobs 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: engine-history
+          path: build/engine-history.json
+          if-no-files-found: error

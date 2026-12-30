@@ -32,6 +32,8 @@ static void free_linear(LinearSystem *L) {
 
 static void free_locus(RootLocusUI *R) {
   free(R->values); /* one block holds all the numbers */
+  free(R->pole_names);
+  R->pole_names = NULL;
   R->values = R->re = R->im = R->x = NULL;
   R->kind = LOCUS_NONE;
   R->steps = R->n = R->nx = 0;
@@ -155,19 +157,6 @@ bool app_bvp(App *a, int maxit, double tol, double eps) {
   return true;
 }
 
-/* A plot option from the model's @ lines. xppe_get() looks among the
-   variables and parameters first, so an option a model also uses as a name
-   cannot be read that way (lor2.ode has variables xp, yp and zp, and "XP"
-   gave the initial value of xp, -8): the default stays. */
-static void get_option(App *a, const char *name, double *value) {
-  int i;
-  for (i = 0; i < a->nvars; i++)
-    if (SDL_strcasecmp(a->vars[i], name) == 0) return;
-  for (i = 0; i < a->npars; i++)
-    if (SDL_strcasecmp(a->pars[i], name) == 0) return;
-  a->eng->api.xppe_get(name, value);
-}
-
 /* A column for the 3D view: the one asked for if it exists, else fallback. */
 static int column_or(const App *a, double asked, int fallback) {
   return asked >= 0 && asked < a->ncols ? (int)asked : fallback;
@@ -182,12 +171,12 @@ void app_view3d_reset(App *a) {
   v->zoom = 1;
   v->auto_box = true;
   if (!a->eng || a->ncols < 2) return;
-  get_option(a, "XP", &xp);
-  get_option(a, "YP", &yp);
-  get_option(a, "ZP", &zp);
-  get_option(a, "AXES", &axes);
-  get_option(a, "VIEW_THETA", &th);
-  get_option(a, "VIEW_PHI", &ph);
+  app_read_option(a, "XP", &xp);
+  app_read_option(a, "YP", &yp);
+  app_read_option(a, "ZP", &zp);
+  app_read_option(a, "AXES", &axes);
+  app_read_option(a, "VIEW_THETA", &th);
+  app_read_option(a, "VIEW_PHI", &ph);
   /* XP, YP and ZP number the columns from 0 for time, as App.cols does. */
   v->x = column_or(a, xp, 1);
   v->y = column_or(a, yp, a->ncols > 2 ? 2 : 1);
@@ -196,7 +185,7 @@ void app_view3d_reset(App *a) {
   v->theta = (float)th;
   v->phi = (float)ph;
   if (axes == 5) {
-    for (i = 0; i < 6; i++) get_option(a, keys[i], &v->box[i]);
+    for (i = 0; i < 6; i++) app_read_option(a, keys[i], &v->box[i]);
     v->auto_box = !(v->box[0] < v->box[1] && v->box[2] < v->box[3] &&
                     v->box[4] < v->box[5]);
     a->show_view3d = true; /* the model asks for a 3D plot */
@@ -768,10 +757,10 @@ static int phase_response(App *a) {
   /* Settle, then look for a few cycles; if there are not enough, keep
      going with twice the time (the period is not known in advance). */
   for (attempt = 0; attempt < 6 && period <= 0; attempt++) {
-    x->xppe_set_number("TOTAL", settle);
+    app_put_option_number(a, "TOTAL", settle);
     if ((rc = x->xppe_run()) != XPPE_OK) goto done;
     start_from_end(a);
-    x->xppe_set_number("TOTAL", length);
+    app_put_option_number(a, "TOTAL", length);
     if ((rc = x->xppe_run()) != XPPE_OK) goto done;
     rows = x->xppe_rows();
     free(t);
@@ -796,11 +785,11 @@ static int phase_response(App *a) {
     goto done;
   }
   start_from_end(a);
-  x->xppe_set_number("TOTAL", period);
+  app_put_option_number(a, "TOTAL", period);
   if ((rc = x->xppe_run()) != XPPE_OK) goto done;
   rc = x->xppe_adjoint(0, 0.0);
 done:
-  x->xppe_set_number("TOTAL", total);
+  app_put_option_number(a, "TOTAL", total);
   for (i = 0; i < a->nvars; i++) x->xppe_set_number(a->vars[i], ics[i]);
   free(ics);
   free(t);
@@ -1722,7 +1711,15 @@ static void find_crossings(RootLocusUI *R) {
 static bool locus_alloc(RootLocusUI *R, int steps, int n, int nx) {
   free_locus(R);
   R->values = malloc(sizeof(double) * ((size_t)steps * (size_t)(2 * n + nx + 1) + 1));
-  if (!R->values) return false;
+  R->pole_names = calloc((size_t)2 * n, sizeof *R->pole_names);
+  if (!R->values || !R->pole_names) {
+    free_locus(R);
+    return false;
+  }
+  for (int b = 0; b < n; ++b) {
+    snprintf(R->pole_names[2*b], APP_NAME_LEN, "re%d", b+1);
+    snprintf(R->pole_names[2*b + 1], APP_NAME_LEN, "im%d", b+1);
+  }
   R->re = R->values + steps;
   R->im = R->re + (size_t)steps * n;
   R->x = R->im + (size_t)steps * n;
@@ -1867,6 +1864,8 @@ bool app_parameter_locus(App *a, int par, double lo, double hi, int steps) {
   if (x->xppe_result_rows() != steps || n < 1 || n > a->nvars ||
       !locus_alloc(R, steps, n, n))
     goto done;
+  for (j = 0; j < 2*n; ++j)
+    snprintf(R->pole_names[j], APP_NAME_LEN, "%s", x->xppe_result_name(1 + n + j));
   R->kind = LOCUS_PARAMETER;
   R->discrete = a->meth == 0;
   snprintf(R->name, sizeof R->name, "%s", a->pars[par]);
@@ -1913,18 +1912,13 @@ bool app_write_locus_csv(App *a, const char *path) {
     int nc = 1 + R->nx + 2 * R->n, steps = R->steps;
     const char **nm = calloc((size_t)nc, sizeof *nm);
     const double **col = calloc((size_t)nc, sizeof *col);
-    char (*lab)[16] = calloc((size_t)(2 * R->n + 1), sizeof *lab);
     double *buf = calloc((size_t)nc * (size_t)(steps > 0 ? steps : 1), sizeof *buf);
-    bool ok = nm && col && lab && buf;
+    bool ok = nm && col && buf;
     for (j = 0; ok && j < nc; j++) col[j] = buf + (size_t)j * steps;
     if (ok) nm[0] = R->name;
     for (j = 0; ok && j < R->nx; j++) nm[1 + j] = a->vars[j];
-    for (b = 0; ok && b < R->n; b++) {
-      snprintf(lab[2 * b], sizeof lab[0], "re%d", b + 1);
-      snprintf(lab[2 * b + 1], sizeof lab[0], "im%d", b + 1);
-      nm[1 + R->nx + 2 * b] = lab[2 * b];
-      nm[2 + R->nx + 2 * b] = lab[2 * b + 1];
-    }
+    for (j = 0; ok && j < 2*R->n; ++j)
+      nm[1 + R->nx + j] = R->pole_names[j];
     for (s = 0; ok && s < steps; s++) {
       buf[s] = R->values[s];
       for (j = 0; j < R->nx; j++) buf[(size_t)(1 + j) * steps + s] = R->x[(size_t)s * R->nx + j];
@@ -1936,7 +1930,6 @@ bool app_write_locus_csv(App *a, const char *path) {
     ok = ok && app_write_mat(a, path, nc, nm, (const double *const *)col, steps, 0, NULL, NULL);
     free(nm);
     free(col);
-    free(lab);
     free(buf);
     if (!ok) return false;
     app_log(a, "Exported the root locus (%d steps) to %s", steps, path);
@@ -1949,7 +1942,7 @@ bool app_write_locus_csv(App *a, const char *path) {
   }
   fputs(R->name, f);
   for (j = 0; j < R->nx; j++) fprintf(f, ",%s", a->vars[j]);
-  for (b = 0; b < R->n; b++) fprintf(f, ",re%d,im%d", b + 1, b + 1);
+  for (j = 0; j < 2*R->n; ++j) fprintf(f, ",%s", R->pole_names[j]);
   fputc('\n', f);
   for (s = 0; s < R->steps; s++) {
     app_format_double(num, sizeof num, R->values[s]);

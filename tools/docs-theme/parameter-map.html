@@ -1,0 +1,61 @@
+{% extends "main.html" %}
+{% block content %}
+  {% set es = locale == 'es' %}
+  {% set laboratory %}
+<noscript>{{ 'Activa JavaScript para calcular el mapa en este dispositivo.' if es else 'Enable JavaScript to compute a map on this device.' }}</noscript>
+<section hidden id="xpplab-browser" class="parameter-map" aria-label="{{ 'Mapas de parámetros' if es else 'Parameter maps' }}">
+  <div class="lab-controls">
+    <label for="grid-example">{{ 'Experimento' if es else 'Experiment' }}</label>
+    <select id="grid-example">
+      <option value="harmonic">{{ 'Oscilador armónico' if es else 'Harmonic oscillator' }}</option>
+      <option value="wilson_cowan">{{ 'Máximo de Wilson y Cowan' if es else 'Wilson–Cowan peak activity' }}</option>
+    </select>
+    <p data-protocol></p>
+    <div class="lab-actions">
+      <button class="md-button md-button--primary" data-run></button>
+      <button class="md-button" data-row>{{ 'Calcular una fila' if es else 'Run one row' }}</button>
+      <button class="md-button" data-cancel disabled>{{ 'Cancelar' if es else 'Cancel' }}</button>
+    </div>
+    <progress max="35" value="0" aria-label="{{ 'Celdas medidas' if es else 'Measured cells' }}"></progress>
+    <p role="status" aria-live="polite"></p>
+    <details data-engine-log hidden><summary>{{ 'Diagnóstico original' if es else 'Original diagnostic' }}</summary><pre lang="en"></pre></details>
+  </div>
+  <div data-grid>
+    <p data-axes></p>
+    <table class="grid-table">
+      <caption>{{ 'Elige una celda con el puntero o las flechas.' if es else 'Choose a cell with the pointer or arrow keys.' }}</caption>
+      <thead></thead><tbody></tbody>
+    </table>
+    <div class="grid-scale" aria-hidden="true"><span></span><i></i><span></span></div>
+    <p>{{ '— Sin calcular · ? Sin resolver · × Fallo' if es else '— Unrun · ? Unresolved · × Failed' }}</p>
+    <p data-selected aria-live="polite" aria-atomic="true"></p>
+    <figure data-trajectory hidden>
+      <figcaption id="grid-trace-caption"></figcaption>
+      <svg viewBox="0 0 360 128" role="img" aria-labelledby="grid-trace-caption">
+        <path d="M47 8V101H350"></path>
+        <rect y="8" height="93" x="47"></rect>
+        <polyline></polyline><circle r="3.1"></circle>
+        <text x="43" y="13" text-anchor="end"></text>
+        <text x="43" y="101" text-anchor="end"></text>
+        <text x="47" y="119" text-anchor="middle">0</text>
+        <text x="199" y="119" text-anchor="middle"></text>
+        <text x="350" y="119" text-anchor="end"></text>
+      </svg>
+    </figure>
+    <div class="lab-actions">
+      <button class="md-button" data-download="ode">{{ 'Modelo de la celda' if es else 'Cell model' }}</button>
+      <button class="md-button" data-download="csv">{{ 'Exportar CSV' if es else 'Export CSV' }}</button>
+      <button class="md-button" data-download="json">{{ 'Guardar mapa' if es else 'Save map' }}</button>
+      <button class="md-button" data-download="py">{{ 'Descargar programa en Python' if es else 'Download Python replay' }}</button>
+    </div>
+  </div>
+  <p>{{ 'Guarda el mapa antes de cambiar de idioma. Puedes volver a abrirlo en cualquiera de los dos idiomas.' if es else 'Save the map before changing language. You can reopen it in either language.' }}</p>
+  <label for="grid-file">{{ 'Reabrir y comprobar mapa (.json)' if es else 'Reopen and verify map (.json)' }}</label>
+  <input id="grid-file" type="file" accept=".json,application/json">
+</section>
+<link rel="stylesheet" href="{{ 'lab/assets/lab.css' | url }}">
+<link rel="stylesheet" href="{{ 'lab/assets/parameter-map.css' | url }}">
+<script type="module" src="{{ 'lab/assets/parameter-map.mjs' | url }}"></script>
+  {% endset %}
+  {{ super() | replace("<!-- parameter map panel -->", laboratory) }}
+{% endblock %}

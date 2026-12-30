@@ -23,6 +23,13 @@ run. The Time Series and Phase Plane windows show the orbit, and you can
 export its sampled values. Its samples are on AUTO's adaptive mesh.
 The current model parameters keep their values.
 
+An orbit with `ntst` intervals and `ncol` collocation points per
+interval occupies `ntst * ncol + 1` rows. These counts come from the
+saved orbit. Changing the current mesh settings does not resize it.
+If it needs more room, use `set maxstor=5000` or
+`m.set(maxstor=5000)` with at least the number of rows reported.
+A missing, incomplete or oversized orbit leaves the previous run in place.
+
 AUTO keeps the whole orbit only at labelled points: the special points, the
 ends of a branch, and one point every **Label every** (`npr`) steps. To
 look at an orbit somewhere else on a branch, lower `npr` and compute the

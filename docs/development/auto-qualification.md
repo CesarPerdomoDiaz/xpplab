@@ -24,6 +24,16 @@ contain the commands and fixtures for the independent periodic checks.
 
 ## Reading the stability output
 
+The [endpoint tests](https://github.com/CesarPerdomoDiaz/xpplab/blob/codex/xpp-scientific-integration/python/tests/test_auto_endpoints.py)
+follow $x'=x(a-x)$ from $a=-1$ with $-1.05 \leq a \leq 1$.
+The parent $x=0$ crosses the upper bound. AUTO reuses a branch number
+for the two directions of $x=a$. Their endpoint labels have distinct
+indices and native causes. Diagram slices and reopened files retain
+the recorded row codes. For an older file, absence of these codes
+means the cause was not recorded. A subsequent run gets its own summary.
+The session test checks each label and signed point in the MCP response
+against the replayed diagram, including the unknown stability of starts.
+
 Native diagrams preserve AUTO's signed point number. At a start or branch
 switch, the new point can already have a sign while its spectrum is still
 missing. On the transcritical daughter the first signed points on **both**

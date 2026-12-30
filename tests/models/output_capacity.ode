@@ -1,0 +1,7 @@
+# Constant velocity. Time and state should coincide in binary32.
+x'=1
+init x=0
+@ maxstor=1,dt=.03125,total=1
+set longer {maxstor=256,total=4}
+set invalid {maxstor=7.5}
+done

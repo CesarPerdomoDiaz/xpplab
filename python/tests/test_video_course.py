@@ -19,7 +19,12 @@ def test_course_links_and_exercises_match_in_both_languages():
         assert re.findall(r"https://www.youtube.com/watch\?v=([\w-]+)", text) == [
             "NZEV180gMWU", "PW4pZIWf0oU", "4UH9TljcPI0", "cxIJp0ttWbE"]
         for link in re.findall(r"\]\((?!https:)([^)#?]+)", text):
-            assert (page.parent / link).is_file()
+            target = (page.parent / link).resolve()
+            assert target.is_file()
+            # A second language switch in the article would lose #part-N.
+            # Only the page-level language control preserves the exercise.
+            if target.suffix == ".md":
+                assert target.is_relative_to(LEARN / "es") == (page.parent == LEARN / "es")
     for pattern in (r"\$\$(.*?)\$\$|\$([^\n$]+)\$", r"`(.+?)`", r"course-\w+\.ode"):
         assert re.findall(pattern, texts[0], re.S) == re.findall(pattern, texts[1], re.S)
 

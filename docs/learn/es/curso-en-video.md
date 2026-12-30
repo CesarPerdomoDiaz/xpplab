@@ -1,6 +1,6 @@
 # Cuatro experimentos de dinámica
 
-[English](../video-course.md) · [Videoteca](videoteca.md)
+[Videoteca](videoteca.md)
 
 Haz una predicción, simula y comprueba un resultado. Los vídeos se abren
 en YouTube. Puedes hacer los cuatro experimentos sin verlos.
@@ -52,8 +52,10 @@ ver cómo se acerca.
 Para $\dot z=Az$ o $\dot z=Bz$ con $z=(x,y)^T$, toma
 
 $$
-A=\begin{pmatrix}-0.1&1\\-4&-0.1\end{pmatrix},\qquad
-B=\begin{pmatrix}-0.1&4\\-1&-0.1\end{pmatrix}.
+\begin{aligned}
+A&=\begin{pmatrix}-0.1&1\\-4&-0.1\end{pmatrix},\\[4pt]
+B&=\begin{pmatrix}-0.1&4\\-1&-0.1\end{pmatrix}.
+\end{aligned}
 $$
 
 Prueba el método directo de Lyapunov. Deriva $V_A=4x^2+y^2$ en el

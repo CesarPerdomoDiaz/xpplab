@@ -769,3 +769,21 @@ A successful CI workflow can include skipped cases.
   disabled and player insertion with external media requests blocked.
   Check the anchors after language changes on phones and desktops.
   The branch preview is separate from the deployed site.
+
+### 30 December 2026, full site navigation and exercise replay
+
+- The focused browser checks passed on `e3cc72f`. The
+  [complete index check](https://github.com/CesarPerdomoDiaz/xpplab/actions/runs/52760941318)
+  then found a second route to the other language inside each course
+  article. It jumped to the start of the course. Removed these duplicate
+  links, constrained the lesson links to the current language and kept
+  the page selector that preserves the exercise. Stacked the matrices
+  so both can be read on a narrow phone.
+- Downloaded each model from the course, opened it in the browser lab,
+  applied its settings and ran both starts or modes in Chrome and Firefox
+  in both languages. The 16 exports had 58,416 rows. All four versions of
+  each run agreed sample for sample. The largest absolute state error in
+  the switched system was 1.20e−7 or less using the displayed initial
+  conditions. The oscillator differed by at most 1.65e−6 from an independent
+  DOP853 integration. Its final crossing intervals were 13.36976864 by
+  event location and 13.37 on the exercise grid.

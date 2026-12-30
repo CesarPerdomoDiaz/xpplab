@@ -1,6 +1,6 @@
 # Four experiments in dynamics
 
-[Español](es/curso-en-video.md) · [Video library](../videos.md)
+[Video library](../videos.md)
 
 Predict what changes, run the experiment, then check one number. The
 videos open on YouTube. You can do all four experiments without watching.
@@ -51,8 +51,10 @@ because it runs backward. Read the times in reverse to see decay.
 For $\dot z=Az$ or $\dot z=Bz$ with $z=(x,y)^T$, take
 
 $$
-A=\begin{pmatrix}-0.1&1\\-4&-0.1\end{pmatrix},\qquad
-B=\begin{pmatrix}-0.1&4\\-1&-0.1\end{pmatrix}.
+\begin{aligned}
+A&=\begin{pmatrix}-0.1&1\\-4&-0.1\end{pmatrix},\\[4pt]
+B&=\begin{pmatrix}-0.1&4\\-1&-0.1\end{pmatrix}.
+\end{aligned}
 $$
 
 Try Lyapunov's direct method. Differentiate $V_A=4x^2+y^2$ under

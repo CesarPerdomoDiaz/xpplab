@@ -5,11 +5,121 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
-const [home, modules, output] = process.argv.slice(2);
+const [home, modules, output, scope] = process.argv.slice(2);
 const require = createRequire(path.resolve(modules, "package.json"));
 const { chromium, firefox } = require("playwright");
 const versions = JSON.parse(await fs.readFile(new URL("../docs_versions.json", import.meta.url), "utf8"));
 await fs.mkdir(output, { recursive: true });
+
+// Pin the published lessons independently of the catalogue. A later lesson
+// can be added without losing the links to the original four course parts.
+const lessons = ["NZEV180gMWU", "PW4pZIWf0oU", "4UH9TljcPI0", "cxIJp0ttWbE"];
+const catalogue = JSON.parse(await fs.readFile(new URL("../video_catalogue.json", import.meta.url), "utf8"));
+const library = es => new URL(es ? "learn/es/videoteca/" : "videos/", home).href;
+const course = es => new URL(es ? "learn/es/curso-en-video/" : "learn/video-course/", home).href;
+const media = /^https?:\/\/(?:[^/]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|ytimg\.com|googlevideo\.com)\//i;
+
+async function blockMedia(page) {
+    const requests = [];
+    await page.route(media, route => {
+        requests.push(route.request().url());
+        return route.abort();
+    });
+    return requests;
+}
+
+async function checkVideoCards(page, es, scripts) {
+    await page.waitForLoadState("load");
+    const videos = page.locator(".xl-video[data-youtube]");
+    const ids = await videos.evaluateAll(cards => cards.map(c => c.dataset.youtube));
+    assert.equal(new Set(ids).size, ids.length, "Duplicate video card");
+    for (const id of ids) assert.ok(lessons.includes(id) || catalogue.videos.some(video => video.id === id),
+        "Unlisted video " + id);
+    assert.equal(await page.locator("iframe[src*='youtube']").count(), 0);
+    const summaries = {};
+    for (const [index, id] of lessons.entries()) {
+        assert.ok(ids.includes(id), "Missing video " + id);
+        const card = videos.and(page.locator("#video-" + id));
+        assert.ok(await card.getByRole("heading", { level: 3 }).isVisible());
+        assert.equal(await card.getAttribute("data-youtube"), id);
+        const audio = card.locator(".xl-video-language");
+        assert.ok(await audio.isVisible());
+        assert.match(await audio.innerText(), es ? /Audio en inglés/ : /English audio/);
+        assert.match(await audio.innerText(), es ? /subtítulos|CC/i : /captions|CC/i);
+        const summary = card.locator(".xl-video-summary");
+        assert.ok(await summary.isVisible());
+        summaries[id] = (await summary.innerText()).trim();
+        assert.ok(summaries[id].split(/\s+/).length > 5, "Missing lesson summary " + id);
+        const watch = card.getByRole("link", { name: es ? /Ver en YouTube/ : /Watch on YouTube/ });
+        assert.ok(await watch.isVisible());
+        assert.equal(await watch.getAttribute("href"), "https://www.youtube.com/watch?v=" + id);
+        const load = card.locator("button");
+        assert.equal(await load.count(), 1);
+        assert.equal(await load.isVisible(), scripts);
+        if (scripts) {
+            assert.equal(await load.getAttribute("aria-expanded"), "false");
+            assert.match(await load.innerText(), es ? /Cargar reproductor/ : /Load YouTube player/);
+        }
+        const part = "#part-" + (index + 1);
+        const lesson = card.locator('a[href$="' + part + '"]');
+        assert.ok(await lesson.isVisible());
+        assert.equal(await lesson.evaluate(a => a.href), course(es) + part);
+    }
+    assert.equal(new Set(Object.values(summaries)).size, lessons.length);
+    return summaries;
+}
+
+async function checkVideoRoutes(browser, touch, name) {
+    const viewport = touch ? { width: 360, height: 800 } : { width: 1366, height: 900 };
+    const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: "reduce" });
+    page.setDefaultTimeout(10000);
+    const requests = await blockMedia(page);
+    const follow = link => touch ? link.tap() : link.press("Enter");
+    const language = page.locator(".xl-language");
+    const counterpart = language.getByRole("link");
+    let english;
+    for (const es of [false, true]) {
+        await page.goto(library(es));
+        const summaries = await checkVideoCards(page, es, true);
+        if (!es) english = summaries;
+        else for (const id of lessons) assert.notEqual(summaries[id], english[id], "Untranslated summary " + id);
+        assert.equal(await language.locator("[aria-current=page]").innerText(), es ? "Español" : "English");
+        assert.equal(await counterpart.innerText(), es ? "English" : "Español");
+        const box = await counterpart.boundingBox();
+        assert.ok(box && box.width >= 44 && box.height >= 44 && box.x >= 0 && box.y >= 0 &&
+            box.x + box.width <= viewport.width && box.y + box.height <= viewport.height);
+        if (!touch) {
+            // The language switch must be reachable in the normal tab order.
+            for (let i = 0; i < 6 && !await counterpart.evaluate(a => a.matches(":focus-visible")); i++)
+                await page.keyboard.press("Tab");
+            assert.ok(await counterpart.evaluate(a => a.matches(":focus-visible") &&
+                getComputedStyle(a).outlineStyle !== "none"));
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        for (const id of lessons) {
+            const hash = "#video-" + id;
+            await page.goto(library(es) + hash);
+            await page.locator(hash + ":target").waitFor();
+            await page.waitForFunction(url => document.querySelector(".xl-language a").href === url,
+                library(!es) + hash);
+        }
+        await follow(counterpart);
+        await page.waitForURL(library(!es) + "#video-" + lessons.at(-1));
+        await page.locator("#video-" + lessons.at(-1) + ":target").waitFor();
+        await follow(page.locator("#video-" + lessons[2] + ' a[href$="#part-3"]'));
+        await page.waitForURL(course(!es) + "#part-3");
+        await page.locator("#part-3:target").waitFor();
+        await follow(counterpart);
+        await page.waitForURL(course(es) + "#part-3");
+        await page.locator("#part-3:target").waitFor();
+        for (let i = 1; i <= 4; i++) assert.ok(await page.locator("#part-" + i).isVisible());
+        assert.equal(await page.locator("html").getAttribute("lang"), es ? "es" : "en");
+        await checkContentLinks(page);
+    }
+    assert.deepEqual(requests, [], "Unsolicited video request");
+    await page.close();
+    console.log(name + (touch ? " mobile" : " desktop") + " verified bilingual videos and course links.");
+}
 
 async function checkContentLinks(page) {
     const broken = await page.getByRole("article").evaluate(async article => {
@@ -184,6 +294,7 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
     try {
         // A bookmark and its counterpart must also work as ordinary HTML links.
         const plain = await browser.newPage({ javaScriptEnabled: false });
+        const plainMedia = await blockMedia(plain);
         await plain.goto(new URL("learn/ecology/", home).href);
         assert.equal(await plain.locator('head link[rel="alternate"][hreflang="es"]').evaluate(a => a.href),
             new URL("learn/es/ecologia/", home).href);
@@ -192,9 +303,12 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         assert.equal(await plain.locator("html").getAttribute("lang"), "es");
         await plain.locator(".xl-language a[hreflang=en]").click();
         await plain.waitForURL(new URL("learn/ecology/", home).href);
-        await plain.goto(new URL("videos/", home).href);
+        await plain.goto(library(false));
+        await checkVideoCards(plain, false, false);
         await plain.locator(".xl-language a[hreflang=es]").click();
-        await plain.waitForURL(new URL("learn/es/videoteca/", home).href);
+        await plain.waitForURL(library(true));
+        await checkVideoCards(plain, true, false);
+        assert.deepEqual(plainMedia, []);
         await plain.locator('.xl-studies a[href$="/lorenz/"]').click();
         await plain.waitForURL(new URL("learn/es/lorenz/", home).href);
         await plain.close();
@@ -219,6 +333,8 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         assert.equal(await fixture.locator("iframe").count(), 0);
         assert.equal(await fixture.locator("button:focus").getAttribute("aria-expanded"), "false");
         await fixture.close();
+        for (const touch of [false, true]) await checkVideoRoutes(browser, touch, name);
+        if (scope === "videos") continue;
         const studies = await browser.newPage();
         await studies.goto(new URL("gallery/", home).href);
         await studies.locator('[data-model-study="lorenz.ode"] a[href$="#study-lorenz"]').click();
@@ -290,6 +406,11 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             for (const es of [false, true]) {
                 if (es) await page.goto(new URL("learn/es/", home).href);
                 await promo.waitFor();
+                const courseLink = page.getByRole("article").getByRole("link", {
+                    name: es ? "Curso en vídeo" : "Video course", exact: true,
+                }).first();
+                assert.ok(await courseLink.isVisible());
+                assert.equal(await courseLink.evaluate(a => a.href), course(es));
                 assert.equal(await promo.locator(".xl-channel").getAttribute("href"), channel);
                 assert.equal(await page.locator(".xl-outreach-footer a").last().getAttribute("href"), channel);
                 const title = es ? "Videoteca" : "Video Library";

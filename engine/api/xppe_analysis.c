@@ -3,6 +3,8 @@
  * XPPAUT's own nullcline algorithm, with the plot window passed in instead
  * of read from XPPAUT's graphics state.
  */
+#include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <setjmp.h>
 #include <stdlib.h>
@@ -81,12 +83,23 @@ int xppe_halt_flag(void) { return xppe_loaded() ? xpplab_halt_flag() : 0; }
 int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
                    double ylo, double yhi, int grid, float *segments,
                    int max_segments) {
+  extern int xpplab_null_status;
   float *store, *top, *bot, *old_top = NTop, *old_bot = NBot;
   int i, n = 0, rc;
   if ((rc = xppe_require_model()) != XPPE_OK) return rc;
   if (ix < 0 || iy < 0 || ix >= NODE || iy >= NODE || ix == iy || grid < 2 ||
-      (which != 0 && which != 1)) {
+      (which != 0 && which != 1) || max_segments < 0 || grid == INT_MAX ||
+      !isfinite(xlo) || !isfinite(xhi) || !isfinite(ylo) || !isfinite(yhi) ||
+      fabs(xlo) > FLT_MAX || fabs(xhi) > FLT_MAX || fabs(ylo) > FLT_MAX || fabs(yhi) > FLT_MAX ||
+      fabs(xhi-xlo) > FLT_MAX || fabs(yhi-ylo) > FLT_MAX ||
+      (float)xlo == (float)xhi || (float)ylo == (float)yhi) {
     xppe_set_error("bad nullcline request", NULL);
+    return XPPE_ERR_RANGE;
+  }
+  float dx = ((float)xhi-(float)xlo)/grid, dy = ((float)yhi-(float)ylo)/grid;
+  if ((float)xlo+dx == (float)xlo || (float)xhi-dx == (float)xhi ||
+      (float)ylo+dy == (float)ylo || (float)yhi-dy == (float)yhi) {
+    xppe_set_error("nullcline grid is too fine for binary32 coordinates", NULL);
     return XPPE_ERR_RANGE;
   }
   store = malloc(sizeof(float) * 4 * MAX_NULL);
@@ -100,7 +113,7 @@ int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
     return XPPE_ERR_RANGE;
   }
   xppe_begin_call();
-  XPPE_GUARD_BEGIN((NTop = old_top, NBot = old_bot));
+  XPPE_GUARD_BEGIN((NTop = old_top, NBot = old_bot, free(store), free(top), free(bot)));
   for (i = NODE; i < NODE + NMarkov; i++) set_ivar(i + 1 + FIX_VAR, last_ic[i]);
   NTop = top;
   NBot = bot;
@@ -112,6 +125,16 @@ int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,
   XPPE_GUARD_END;
   NTop = old_top;
   NBot = old_bot;
+  if (xpplab_null_status) {
+    free(store);
+    free(top);
+    free(bot);
+    xppe_end_call();
+    xppe_set_error(xpplab_null_status == 1 ?
+                   "nullcline exceeds 10000 segments. Narrow the window or use a coarser grid" :
+                   "nullcline field is nonfinite or outside the output range. Check the window", NULL);
+    return XPPE_ERR_NUMERIC;
+  }
   if (n > max_segments) n = max_segments;
   if (segments) memcpy(segments, store, sizeof(float) * 4 * (size_t)n);
   free(store);

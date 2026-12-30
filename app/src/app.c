@@ -2813,6 +2813,28 @@ bool app_nullclines(App *a, double xlo, double xhi, double ylo, double yhi) {
   return app_compute_nullclines(a, xlo, xhi, ylo, yhi, a->pp.grid);
 }
 
+static bool read_contours(App *a, const double w[4], int grid, int max,
+                          float *x, float *y, int *nx, int *ny) {
+  PhasePlane *p = &a->pp;
+  xpp_engine_api *e = &a->eng->api;
+  if (a->meth == 0 && e->xppe_api_version() < 38) {
+    app_log(a, "error: map displacement contours require engine API 38 or later.");
+    return false;
+  }
+  for (int k = 0; k < 2; ++k) {
+    int n = e->xppe_nullcline(k, p->xvar, p->yvar, w[0], w[1], w[2], w[3],
+                               grid, k ? y : x, max);
+    if (n < 0) {
+      app_log(a, "error: %s", e->xppe_error());
+      app_status(a, "Nullcline unavailable. Check the command window.");
+      return false;
+    }
+    if (k) *ny = n;
+    else *nx = n;
+  }
+  return true;
+}
+
 bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double yhi, int grid) {
   PhasePlane *p = &a->pp;
   const int max = 40000;
@@ -2823,13 +2845,12 @@ bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double y
     p->ncx_n = p->ncy_n = 0;
     return false;
   }
-  p->ncx_n = a->eng->api.xppe_nullcline(0, p->xvar, p->yvar, xlo, xhi, ylo,
-                                        yhi, grid, p->ncx, max);
-  p->ncy_n = a->eng->api.xppe_nullcline(1, p->xvar, p->yvar, xlo, xhi, ylo,
-                                        yhi, grid, p->ncy, max);
+  double w[] = {xlo, xhi, ylo, yhi};
+  bool valid = read_contours(a, w, grid, max, p->ncx, p->ncy, &p->ncx_n, &p->ncy_n);
+  if (!valid) p->ncx_n = p->ncy_n = 0;
   /* Written once when they are switched on, not every time a pan or zoom
      computes them again. */
-  if (grid == p->grid && !a->echo.nc_written) {
+  if (valid && grid == p->grid && !a->echo.nc_written) {
     char x[160], y[160], n[4][64];
     if (echo_begin(a)) {
       echo_line(a, "nc = m.nullclines(%s, %s, (%s, %s), (%s, %s), grid=%d)",
@@ -2841,15 +2862,13 @@ bool app_compute_nullclines(App *a, double xlo, double xhi, double ylo, double y
     }
     echo_end(a);
   }
-  if (p->ncx_n < 0) p->ncx_n = 0;
-  if (p->ncy_n < 0) p->ncy_n = 0;
   p->xlo = xlo;
   p->xhi = xhi;
   p->ylo = ylo;
   p->yhi = yhi;
   p->nc_dirty = false;
   p->nc_grid = grid;
-  return true;
+  return valid;
 }
 
 /* ---- Frozen nullclines ------------------------------------------------------- */
@@ -2885,12 +2904,10 @@ static bool freeze_at(App *a, const double w[4], const char *label) {
     free(buf);
     return false;
   }
-  nx = a->eng->api.xppe_nullcline(0, p->xvar, p->yvar, w[0], w[1], w[2], w[3], p->grid,
-                                  buf, max);
-  ny = a->eng->api.xppe_nullcline(1, p->xvar, p->yvar, w[0], w[1], w[2], w[3], p->grid,
-                                  buf + 4 * max, max);
-  if (nx < 0) nx = 0;
-  if (ny < 0) ny = 0;
+  if (!read_contours(a, w, p->grid, max, buf, buf + 4*max, &nx, &ny)) {
+    free(buf);
+    return false;
+  }
   f = &p->frozen[p->nfrozen];
   f->x = malloc(sizeof(float) * 4 * (size_t)(nx + 1));
   f->y = malloc(sizeof(float) * 4 * (size_t)(ny + 1));
@@ -2955,21 +2972,32 @@ bool app_freeze_nullcline_range(App *a, int par, double from, double to, int n) 
   int k;
   if (!a->model_ok || a->nvars < 2 || a->pp.xvar == a->pp.yvar) return false;
   if (par < 0 || par >= a->npars || n < 1) return false;
-  if (a->pp.nfrozen + n > APP_MAX_FROZEN_NC) {
+  if (n > APP_MAX_FROZEN_NC - a->pp.nfrozen) {
     app_log(a, "error: at most %d frozen nullclines are kept.", APP_MAX_FROZEN_NC);
     return false;
   }
   if (!app_phase_window(a, w)) return false;
   outer = echo_begin(a);
   old = get_value(a, a->pars[par]);
+  int before = a->pp.nfrozen;
   for (k = 0; k < n && ok; k++) {
     /* As Python computes the values the script lists. */
     double v = n > 1 ? from + (to - from) * k / (n - 1) : from;
-    a->eng->api.xppe_set_number(a->pars[par], v);
+    if (a->eng->api.xppe_set_number(a->pars[par], v) != XPPE_OK) {
+      app_log(a, "error: %s", a->eng->api.xppe_error());
+      ok = false;
+      break;
+    }
     snprintf(label, sizeof label, "%s = %g", a->pars[par], v);
     ok = freeze_at(a, w, label);
   }
   a->eng->api.xppe_set_number(a->pars[par], old);
+  while (!ok && a->pp.nfrozen > before) {
+    FrozenNullclines *f = &a->pp.frozen[--a->pp.nfrozen];
+    free(f->x);
+    free(f->y);
+    memset(f, 0, sizeof *f);
+  }
   if (ok && outer) {
     echo_frozen_list(a);
     echo_line(a, "nc_values = [%s + (%s - %s) * k / %d for k in range(%d)]",
@@ -3017,7 +3045,10 @@ bool app_export_nullclines_csv(App *a, const char *path) {
      (its line is written below). */
   if (now) {
     a->echo.nc_written = true;
-    app_nullclines(a, w[0], w[1], w[2], w[3]);
+    if (!app_nullclines(a, w[0], w[1], w[2], w[3])) {
+      a->echo.nc_written = false;
+      return false;
+    }
   }
   if (app_is_mat(path)) {
     static const char *const nm[6] = {"set", "nullcline", "x1", "y1", "x2", "y2"};

@@ -361,6 +361,9 @@ CASES = [
         "export {out}/locus.csv locus"]),
     # Many runs with their stopping flags, shooting along eigenvectors, and
     # a figure built from them (the script must draw and save it too).
+    ("map_contours", "tests/models/affine_map.ode", [
+        "run", "nullclines", "nullclines freeze", "set bias=.5",
+        "export {out}/map.csv nullclines"]),
     ("saddle_right", "tests/models/tilted_saddle.ode", [
         "eq", "shoot eps .125 both", "export {out}/checks.csv many"]),
     ("saddle_map", "tests/models/flip_saddle.ode", [
@@ -820,6 +823,16 @@ def run_case(app, engine, out, name, model, cmds, timeout):
             errors.remove(stop)
         else:
             problems.append(f"expected the bounded preview after {action}")
+    if name == "map_contours":
+        with (d / "map.csv").open() as stream:
+            contours = list(csv.DictReader(stream))
+        for index, value in ((0, 1.), (1, 2.)):
+            for nc, col, want in ((1, "x", value), (2, "y", -1.)):
+                points = [float(row[col + end]) for row in contours
+                          if float(row["set"]) == index and float(row["nullcline"]) == nc
+                          for end in ("1", "2")]
+                if not points or not all(abs(v - want) < 1e-6 for v in points):
+                    problems.append(f"incorrect map displacement contour {index}, {col}={want}")
     if name in ("saddle_right", "saddle_map"):
         from saddle_check import verify_shots
         try:

@@ -324,6 +324,21 @@ static void polyline(Svg *s, const double *x, const double *y, int n, int stride
   if (open) fputs("'/>\n", s->f);
 }
 
+static void phase_path(Svg *s, const Trajectory *t, int jx, int jy,
+                       const char *color, double width, double opacity) {
+  const double *x = t->cols[jx], *y = t->cols[jy];
+  if (!t->discrete) {
+    polyline(s, x, y, t->nrows, 1, color, width, false, opacity);
+    return;
+  }
+  for (int i = 0; i < t->nrows; ++i) {
+    if (!isfinite(x[i]) || !isfinite(y[i]) || x[i] < s->xmin || x[i] > s->xmax ||
+        y[i] < s->ymin || y[i] > s->ymax) continue;
+    fprintf(s->f, "<circle clip-path='url(#plot)' cx='%.2f' cy='%.2f' r='2.5' "
+                  "fill='%s' fill-opacity='%.2f'/>\n", px(s, x[i]), py(s, y[i]), color, opacity);
+  }
+}
+
 static void segments(Svg *s, const float *seg, int n, const char *color, double width,
                      double opacity) {
   int i;
@@ -386,14 +401,12 @@ static void svg_phase(App *a, Svg *s) {
   for (k = 0; k < a->nfrozen; k++) {
     int jx = col_of(&a->frozen[k], xn), jy = col_of(&a->frozen[k], yn);
     if (jx > 0 && jy > 0)
-      polyline(s, a->frozen[k].cols[jx], a->frozen[k].cols[jy], a->frozen[k].nrows,
-               1, palette[0], 1.2, false, 0.35);
+      phase_path(s, &a->frozen[k], jx, jy, palette[0], 1.2, 0.35);
   }
   if (a->have_traj) {
     int jx = col_of(&a->traj, xn), jy = col_of(&a->traj, yn);
     if (jx > 0 && jy > 0) {
-      polyline(s, a->traj.cols[jx], a->traj.cols[jy], a->traj.nrows, 1, palette[0],
-               2.0, false, 1);
+      phase_path(s, &a->traj, jx, jy, palette[0], 2.0, 1);
       legend_add(s, "trajectory", palette[0], false);
     }
   }
@@ -405,7 +418,7 @@ static void svg_phase(App *a, Svg *s) {
       int jx = col_of(t, xn), jy = col_of(t, yn);
       const char *c = e->manifold_type[k] > 0 ? "#ff7f0e" : "#9467bd";
       if (jx > 0 && jy > 0) {
-        polyline(s, t->cols[jx], t->cols[jy], t->nrows, 1, c, 1.6, false, 1);
+        phase_path(s, t, jx, jy, c, 1.6, 1);
         legend_add(s, e->manifold_type[k] > 0 ? "unstable manifold" : "stable manifold",
                    c, false);
       }
@@ -535,7 +548,7 @@ static bool data_limits(App *a, FigureKind kind, FigureState *f) {
   memset(f, 0, sizeof *f);
   if (kind == FIG_PHASE) {
     if (a->nvars < 2 || !app_phase_window(a, w)) return false;
-    if (a->pp.nullclines) app_nullclines(a, w[0], w[1], w[2], w[3]);
+    if (a->pp.nullclines && !app_nullclines(a, w[0], w[1], w[2], w[3])) return false;
     a->pp.xlo = w[0];
     a->pp.xhi = w[1];
     a->pp.ylo = w[2];

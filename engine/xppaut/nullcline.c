@@ -15,6 +15,9 @@
 #include <stdlib.h> 
 #include <string.h>
 #include <math.h>
+#include <float.h> /* XPP Lab: check the binary32 grid. */
+extern int METHOD;
+int xpplab_null_status; /* XPP Lab: 1 too many segments, 2 invalid field. */
 #include <stdio.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -925,6 +928,7 @@ void new_nullcline(course,xlo,ylo,xhi,yhi,stor,npts)
      float *stor;
 {
  num_index=0;
+ xpplab_null_status=0; /* XPP Lab: reset the contour status. */
  saver=stor;
  do_cline(course,xlo,ylo,xhi,yhi);
  *npts=num_index;
@@ -936,7 +940,12 @@ void stor_null(x1,y1,x2,y2)
 float x1,y1,x2,y2;
 {
  int i;
- if(num_index>=MAX_NULL)return;
+ /* XPP Lab fix: do not certify a truncated contour as complete. */
+ if(num_index>=MAX_NULL){if(!xpplab_null_status)xpplab_null_status=1;return;}
+ if(!isfinite(x1)||!isfinite(y1)||!isfinite(x2)||!isfinite(y2)){
+   xpplab_null_status=2;
+   return;
+ }
  i=4*num_index;
  saver[i]=x1;
  saver[i+1]=y1;
@@ -956,7 +965,12 @@ float fnull( x, y)
   y1[null_iy-1]=(double)y;
   rhs(0.0,y1,ydot,NODE);
   /*  plintf(" %f  %f %f \n ", x,y,ydot[WHICH_CRV-1]); */
-  return((float)ydot[WHICH_CRV-1]);
+  /* XPP Lab fix: a map coordinate is stationary when F_i(x) = x_i.
+     For a flow the original right hand side is the velocity. */
+  double z=ydot[WHICH_CRV-1];
+  if(METHOD==0)z-=y1[WHICH_CRV-1];
+  if(!isfinite(z)||fabs(z)>FLT_MAX||(z!=0.0 && (float)z==0.f)){xpplab_null_status=2;return 0.f;}
+  return (float)z;
  }
 
 
@@ -966,7 +980,12 @@ int interpolate(p1,p2,z,x,y)
 {
  float scale;
   if(p1.z==p2.z)return(0);
-  scale=(z-p1.z)/(p2.z-p1.z);
+  /* XPP Lab fix: reject same-sign endpoints even if the product
+     underflowed, and handle opposite near-maximum floats. */
+  if((p1.z>z && p2.z>z)||(p1.z<z && p2.z<z))return(0);
+  if(fabs((double)p2.z-p1.z)>FLT_MAX)
+    scale=(float)(((double)z-p1.z)/((double)p2.z-p1.z));
+  else scale=(z-p1.z)/(p2.z-p1.z);
   *x=p1.x+scale*(p2.x-p1.x);
   *y=p1.y+scale*(p2.y-p1.y);
    return(1);

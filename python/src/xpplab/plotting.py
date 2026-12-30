@@ -7,6 +7,8 @@ blue. Unstable branches are also dashed, so the figures work in greyscale.
 
 from __future__ import annotations
 
+import warnings
+
 COLORS = {
     (False, True): "#d62728",   # steady, stable
     (False, False): "#000000",  # steady, unstable
@@ -26,6 +28,10 @@ def plot_trajectory(traj, y, x="T", ax=None, **kw):
     ax = _axes(ax)
     names = y or [c for c in traj.columns if c.upper() != x.upper()][:1]
     xs = traj[x]
+    if x.upper() != "T" and (traj.diagnostics or {}).get("method") == "discrete":
+        if not {"ls", "linestyle"}.intersection(kw):
+            kw["linestyle"] = "none"
+            kw.setdefault("marker", "o")
     for name in names:
         ax.plot(xs, traj[name], label=name, **kw)
     ax.set_xlabel("t" if x.upper() == "T" else x)
@@ -42,6 +48,8 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
     from matplotlib.collections import LineCollection
     import numpy as np
     ax = _axes(ax)
+    discrete = model.get_option("METH") == "discrete"
+    samples = dict(linestyle="none", marker="o", ms=3) if discrete else {}
     sol = model.run() if trajectory else None
     if xlim is None or ylim is None:
         if sol is not None and len(sol):
@@ -74,14 +82,14 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
                                     linewidths=1.8, label=f"{name} nullcline")
                 ax.add_collection(lc)
     if sol is not None:
-        ax.plot(sol[x], sol[y], color="#1f77b4", lw=1.6, label="trajectory")
+        ax.plot(sol[x], sol[y], color="#1f77b4", lw=1.6, label="trajectory", **samples)
         ax.plot(sol[x][:1], sol[y][:1], "s", color="#1f77b4", ms=4)
     if equilibrium:
         try:
             eq, branches = model.manifolds()
             labelled = set()
             for kind, s in branches:
-                ax.plot(s[x], s[y], lw=1.4,
+                ax.plot(s[x], s[y], lw=1.4, **samples,
                         color="#ff7f0e" if kind == "unstable" else "#9467bd",
                         label=None if kind in labelled else f"{kind} manifold")
                 labelled.add(kind)
@@ -89,8 +97,9 @@ def plot_phase_plane(model, x, y, xlim=None, ylim=None, trajectory=True,
             ax.plot(eq[x], eq[y], "D" if unknown else "o", ms=7,
                     mfc="#f0ad41" if unknown else "k" if eq.stable else "w", mec="k", zorder=5,
                     label=f"equilibrium ({eq.kind})")
-        except Exception:
-            pass
+        except (RuntimeError, ValueError) as error:
+            warnings.warn(f"Equilibrium overlay unavailable: {error}",
+                          RuntimeWarning, stacklevel=2)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_xlabel(x)

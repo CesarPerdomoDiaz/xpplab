@@ -2830,11 +2830,19 @@ class Session:
         x = _match(x or m.variables[0], m.variables, "variable")
         y = _match(y or m.variables[1], m.variables, "variable")
         plt, fig, ax = self._figure()
-        with self._using(entry, values, parameter_set):
-            m.phase_plane(x, y, xlim=xlim, ylim=ylim, trajectory=trajectory,
-                          nullclines=nullclines, field=field, ax=ax)
-        ax.set_title(entry.name)
-        path = self._save(plt, fig, entry, "phase", format)
+        try:
+            with self._using(entry, values, parameter_set), warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", RuntimeWarning)
+                if m.get_option("METH") == "discrete":
+                    notes.append("For maps, arrows follow F(x) - x, contours mark zero displacement "
+                                 "in each coordinate and points are iterates. Saddle branches are forward only.")
+                m.phase_plane(x, y, xlim=xlim, ylim=ylim, trajectory=trajectory,
+                              nullclines=nullclines, field=field, ax=ax)
+                notes.extend(str(w.message) for w in caught)
+            ax.set_title(entry.name)
+            path = self._save(plt, fig, entry, "phase", format)
+        finally:
+            plt.close(fig)
         kw = _kwargs({k: v for k, v in (("xlim", xlim), ("ylim", ylim))
                       if v is not None}
                      | {k: False for k, v in (("nullclines", nullclines),

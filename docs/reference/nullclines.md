@@ -24,22 +24,27 @@ nullclines off
 
 ## Description
 
-`nullclines` draws, in the Phase Plane, the two curves of the plotted
-variables: on the first, the first variable's derivative is zero; on the
-second, the second variable's is. The curves are redrawn whenever the
-window moves or a parameter changes. `nullclines off` hides them.
+For a flow the two curves show where the corresponding derivative
+vanishes. For a discrete map $z_{n+1}=F(z_n)$, the red and green
+curves show where the next value of each plotted coordinate equals its
+current value. The arrows use the same one-step displacement $F(z)-z$.
+Each dot on a map trajectory is a saved iterate. A straight line between
+successive dots could cross a fixed point without the orbit visiting it.
 
-The other variables, if the model has more than two, are held at their
-initial values while the curves are computed.
+For example, consider $x_{n+1}=x_n/2+1$ and $y_{n+1}=y_n/4-3/4$.
+Setting the two changes to zero gives $x=2$ and $y=-1$. Starting at
+$(0,0)$ and iterating approaches this intersection. Engine API 38 corrects
+an upstream error that would instead find the preimage of the origin,
+$(-2,3)$. Use a current engine to compute map contours.
 
-Nullclines are the quickest way to understand a model in the plane:
-
-- every crossing of the two curves is an equilibrium;
-- on each side of a nullcline its variable increases on one side and
-  decreases on the other, so the curves divide the plane into regions where
-  the flow points in one of four directions;
-- as a parameter changes the curves move, and equilibria appear or
-  disappear where they stop crossing.
+The curves update as the window moves or a parameter changes.
+`nullclines off` hides them. The engine samples the equations at time
+zero with other coordinates held at their initial values. For a smooth
+autonomous planar system an intersection suggests an equilibrium.
+Check with [eq](eq.md) and refine the grid. For higher dimensions
+or explicit time dependence, a zero of two components on this slice
+can still have other components or later values that are nonzero.
+A component need not change sign across a tangent zero.
 
 ## Examples
 
@@ -141,7 +146,7 @@ are created and destroyed.
 
 ## Algorithms
 
-XPPAUT's own nullcline routine: the right-hand side is evaluated on a grid
+XPPAUT's own nullcline routine: the velocity or map displacement is sampled on a grid
 over the window, and in each cell the zero curve of each component is
 traced by linear interpolation along the cell's edges. The result is a set
 of short line segments.
@@ -151,6 +156,8 @@ of short line segments.
 | Symptom | Why | What to do |
 |---|---|---|
 | A nullcline has gaps, or a sharp bend is cut off | The grid is coarse for the curve. | Zoom in, or raise `grid` in Python. |
+| The field cannot be sampled | A grid point is outside the domain or binary32 range. | Check the equations and narrow the window. |
+| More than 10,000 segments | The internal buffer cannot hold a complete contour. | Zoom in and inspect separate windows. No partial contour is exported. |
 | No nullcline appears | It lies outside the window, or the model has fewer than two variables. | Zoom out, or choose the plotted variables. |
 | The crossings do not match `eq` | The model has more than two variables, and the others are not at an equilibrium. | Use [eq](eq.md) for the whole model. |
 

@@ -280,7 +280,9 @@ XPPE_API int xppe_halt_flag(void);
 
 /* Nullcline of variable `which` (0: the x-variable, 1: the y-variable) in
    the plane of ODE variables ix and iy (0-based) over the given window, on
-   a grid x grid mesh, by XPPAUT's own contouring. Writes up to
+   a grid x grid mesh, by XPPAUT's own contouring. API 38 uses the
+   displacement F_i(x)-x_i for maps and rejects incomplete internal
+   contours and nonfinite fields. Flow contours use f_i(x). Writes up to
    max_segments line segments as (x1, y1, x2, y2) quadruples and returns
    their number. */
 XPPE_API int xppe_nullcline(int which, int ix, int iy, double xlo, double xhi,

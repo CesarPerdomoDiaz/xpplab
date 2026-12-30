@@ -544,6 +544,40 @@ with tempfile.TemporaryDirectory() as t:
               and "regular file" in r.stdout + r.stderr and Path("/dev/full").is_char_device(),
               "a failed model write is reported before the editor marks the draft saved")
 
+    # Map contours are zeros of F(x)-x. Frozen sets retain their own bias.
+    mapped = Path(shutil.copy(Path(__file__).parent.resolve() / "models/affine_map.ode", tmp))
+    r = run([str(mapped), "-c", "run", "-c", "freeze", "-c", "nullclines",
+             "-c", "nullclines freeze", "-c", "set bias=.5", "-c", "run",
+             "-c", "export map.csv nullclines", "-c", "export map.svg phase"], tmp)
+    check(r.returncode == 0, "discrete phase export: " + r.stderr)
+    with (tmp / "map.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    for index, value in ((0, 1.), (1, 2.)):
+        for nc, col, want in ((1, "x", value), (2, "y", -1.)):
+            coords = [float(row[col + end]) for row in rows
+                      if float(row["set"]) == index and float(row["nullcline"]) == nc
+                      for end in ("1", "2")]
+            check(coords and max(abs(x - want) for x in coords) < 1e-6,
+                  f"discrete displacement contour {index}, {col}={want}")
+    svg = (tmp / "map.svg").read_text()
+    check(svg.count("<circle clip-path='url(#plot)'") >= 12 and "<polyline" not in svg,
+          "both discrete trajectories draw their six iterates without connecting lines")
+
+    (tmp / "domain.ode").write_text("par bias=3\nx'=x-.1\ny'=sqrt(bias+x)-y\n"
+                                    "@ xp=x,yp=y,xlo=-1,xhi=1,ylo=-1,yhi=1\ndone\n")
+    target = tmp / "protected.csv"
+    target.write_bytes(b"keep\n")
+    r = run(["domain.ode", "-c", "nullclines", "-c", "set bias=0", "-c", "export protected.csv nullclines"], tmp)
+    check(r.returncode != 0 and "nonfinite" in r.stdout + r.stderr and
+          target.read_bytes() == b"keep\n", "a failed second contour preserves the old export")
+    r = run(["domain.ode", "--keep-going", "-c", "nullclines", "-c", "nullclines freeze",
+             "-c", "nullclines freeze bias 2 0 3", "-c", "export restored.csv nullclines"], tmp)
+    with (tmp / "restored.csv").open() as stream:
+        restored = list(csv.DictReader(stream))
+    check(r.returncode != 0 and "nonfinite" in r.stdout + r.stderr
+          and {float(row["set"]) for row in restored} == {0, 1},
+          "failed contour sweep drops the new sets and restores the parameter")
+
     # XPPAUT's -silent, model by model
     for name in ("lecar", "lorenz", "fhn", "kepler"):
         model = examples / (name + ".ode")

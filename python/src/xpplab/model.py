@@ -1751,8 +1751,12 @@ class Model(AnalysisMixin):
 
         The ``x`` nullcline is where $\\dot x = 0$, the ``y`` nullcline where
         $\\dot y = 0$. XPPAUT finds them on a grid of ``grid`` by ``grid``
-        cells, as line segments. The other variables keep their initial
-        values.
+        cells, as line segments. For a discrete map (API 38 and later)
+        these are the zeros of the respective displacements, so a fixed
+        point lies on both contours. Other coordinates keep their initial
+        values. The binary32 grid is approximate. Refine the mesh and
+        check the residual before interpreting an intersection. Invalid
+        sampled values and contours over 10,000 segments raise an error.
 
         Args:
             x: the variable along the horizontal axis.
@@ -1777,6 +1781,10 @@ class Model(AnalysisMixin):
             [`phase_plane`][xpplab.Model.phase_plane].
         """
         ix, iy = self._var_index(x), self._var_index(y)
+        if not isinstance(grid, (int, np.integer)) or not 2 <= grid < 2**31 - 1:
+            raise ValueError("nullcline grid must be an integer from 2 to 2147483646")
+        if self._engine.api_version < 38 and self.get_option("METH") == "discrete":
+            raise ValueError("map displacement contours require engine API 38 or later")
         maxseg = 40000
         out = []
         for which in (0, 1):

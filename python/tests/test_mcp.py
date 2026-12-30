@@ -1089,6 +1089,15 @@ def is_png(path):
     return Path(path).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+def test_map_plot_reports_interpretation_and_missing_inverse(session):
+    pytest.importorskip("matplotlib")
+    model = "x(t+1)=.5*x\ny(t+1)=-2*y\n@ meth=discrete,total=3,dt=1\ndone\n"
+    r = session.plot_phase_plane(model, xlim=[-2, 2], ylim=[-2, 2])
+    assert is_png(r["file"])
+    assert any("F(x) - x" in note for note in r["notes"])
+    assert any("inverse map" in note for note in r["notes"])
+
+
 def test_plots(session):
     pytest.importorskip("matplotlib")
     assert is_png(session.plot_simulation("lecar.ode", y=["V"])["file"])

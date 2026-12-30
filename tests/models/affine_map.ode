@@ -1,0 +1,8 @@
+# Both one-step displacements vanish at (2,-1).
+par bias=1
+x(t+1)=.5*x+bias
+y(t+1)=.25*y-.75
+init x=0,y=0
+@ meth=discrete,total=5,dt=1
+@ xp=x,yp=y,xlo=-3.1,xhi=3.7,ylo=-4.2,yhi=3.8
+done

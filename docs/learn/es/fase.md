@@ -74,16 +74,15 @@ puedes pasar el texto a `xs.Model.from_text` en Python.
 <!-- lesson block: lambda.ode -->
 
 Abre el plano de fases y simula. Cambia el radio inicial para observar
-la aproximación al círculo unidad. Ejecuta [`prc 20`](../../reference/prc.md)
+la aproximación al círculo unidad. Ejecuta [`prc 20`](reference/prc.md)
 para calcular la respuesta de fase tras un transitorio de 20 unidades
-de tiempo. Prueba después [`hfun X'-X; Y'-Y`](../../reference/hfun.md)
-para explorar el acoplamiento difusivo por ambas variables. Las fichas
-de los comandos están en inglés.
+de tiempo. Prueba después [`hfun X'-X; Y'-Y`](reference/hfun.md)
+para explorar el acoplamiento difusivo por ambas variables.
 
 Con `x=1,y=0` ya estás sobre el círculo unidad. Ejecuta estos comandos
 para guardar un periodo completo de $2\pi/1.5$ antes de medir la
-[fase](../../reference/phase.md) o dibujar las
-[isócronas](../../reference/isochrons.md).
+[fase](reference/phase.md) o dibujar las
+[isócronas](reference/isochrons.md).
 
 <!-- lesson block: commands -->
 
@@ -138,8 +137,8 @@ de orden superior pueden afectar a la predicción de primer orden.
 Fija `q=0` y vuelve a calcular el ciclo completo y el adjunto. Las
 isócronas se enderezan y la parte impar de la interacción de este par
 se mantiene. Compruébalo con el cuaderno de fase. La
-[guía de análisis en Python](../../python/analysis.md#asymptotic-phase-isochrons-and-phase-reduction)
-(en inglés) detalla los métodos y las opciones de exportación.
+[guía de análisis en Python](python/analysis.md#asymptotic-phase-isochrons-and-phase-reduction)
+detalla los métodos y las opciones de exportación.
 
 ## Cuando los relojes tienen frecuencias distintas
 
@@ -188,7 +187,7 @@ entre −0.5 y 0.5.
 
 ### Mide el umbral
 
-Para localizar los ceros, ejecuta [phase_locks](../../reference/phase_locks.md)
+Para localizar los ceros, ejecuta [phase_locks](reference/phase_locks.md)
 sobre el reloj individual ya preparado. Usa `STRENGTH=KAPPA` y
 `DETUNING=DW/(2*pi)`. Obtendrás cada desfase aislado en ciclos y su
 estabilidad.
@@ -237,7 +236,7 @@ es específica de este par simétrico. Contrasta siempre el modelo completo
 cuando el acoplamiento sea fuerte o la pendiente en el cero sea pequeña.
 
 Para superponer los desfases reducido y observado, abre
-[Synchronization comparison](../../reference/phase_compare.md) en el reloj
+[Synchronization comparison](reference/phase_compare.md) en el reloj
 individual y elige el modelo acoplado. En **Detuning** introduce el valor
 numérico de `DW/(2*pi)`. Selecciona `LAG` para el desfase y `RADIUS1` y
 `RADIUS2` para las amplitudes. El error circular máximo en los dos

@@ -82,8 +82,8 @@ qué distancia del inicio acaba la trayectoria? En un ciclo plano exacto
 el multiplicador transversal vale $\exp(\int_0^T \mu(1-x(t)^2)\,dt)$.
 
 [Descargar el oscilador](../../gallery/models/vanderpol.ode){ download="vanderpol.ode" } ·
-[Repetir con auto cycle (en inglés)](../../reference/auto-cycle.md) ·
-[Comparar errores de malla (en inglés)](../../design/browser.md#van-der-pol-from-a-measured-period)
+[Repetir con auto cycle](reference/auto-cycle.md) ·
+[Comparar errores de malla](design/browser.md#van-der-pol-from-a-measured-period)
 
 ## ¿Cuándo se puede determinar la estabilidad de un ciclo?
 
@@ -188,11 +188,11 @@ estabilidad a partir de una curva horizontal?
    no puede aislar un único cruce. Examina el diagnóstico y el
    espectro original.
 
-El [comando de escritorio `auto crossing 8` (en inglés)](../../reference/auto-crossing.md)
+El [comando de escritorio `auto crossing 8`](reference/auto-crossing.md)
 usa la última fila del
 intervalo. El programa en Python usa `steady.hopf_brackets()[0]`.
 Ambos aplican la misma comprobación. Guarda el análisis para conservar
-los datos del cruce. Las [notas numéricas (en inglés)](../../design/browser.md#local-oscillatory-crossings)
+los datos del cruce. Las [notas numéricas](design/browser.md#local-oscillatory-crossings)
 explican la diferencia entre las comprobaciones locales y las etiquetas
 de AUTO.
 

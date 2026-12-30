@@ -172,10 +172,29 @@
   .xl-hero {
     padding-top: 0;
   }
-  .xl-hero img.xl-logo {
-    width: 64px;
-    height: 64px;
+  .xl-hero > p:first-child,
+  .xl-hero h1 {
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0 0 .55rem;
   }
+  .xl-hero img.xl-logo {
+    display: block;
+    margin-right: .4rem;
+    width: 44px;
+    height: 44px;
+  }
+  .xl-hero h1 { font-size: 1.65rem; }
+  .xl-hero p.xl-tagline {
+    font-size: .9rem;
+    line-height: 1.45;
+    margin-bottom: .75rem;
+    color: var(--md-default-fg-color);
+  }
+  .xl-hero .xl-start ul { gap: .45rem; }
+  .md-typeset .xl-hero .xl-start li { margin: 0; }
+  .xl-start a { line-height: 1.3; }
+  .md-main__inner:has(.xl-hero) { margin-top: .5rem; }
 }
 
 .md-typeset .md-button--primary {
@@ -405,3 +424,18 @@
   .md-typeset .xl-outreach { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .md-typeset .xl-outreach figure { width: min(100%, 15rem); justify-self: center; }
 }
+
+/* Keep the edition notice compact on small screens. */
+.md-banner .md-banner__inner:has(.xl-language) { margin-block: .35rem; }
+.xl-docs-bar > div { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; }
+.xl-docs-bar .xl-docs-versions { margin: 0; }
+.md-typeset .xl-translation {
+  padding: .55rem .8rem;
+  margin: 0 0 1.15rem;
+  border-inline-start: .2rem solid #c98a00;
+  background: var(--md-code-bg-color);
+  color: var(--md-default-fg-color);
+  font-size: .73rem;
+  line-height: 1.5;
+}
+.md-typeset .xl-translation + h1 { margin-top: 0; }

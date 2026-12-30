@@ -461,8 +461,8 @@ Las etiquetas admiten expresiones matemáticas, por ejemplo
 cada serie. Exporta al tamaño de la página en **PDF...**, **SVG...**,
 **EPS...** o **PNG...**. Al guardar la sesión con **File > Save session
 as Python script**, se registran las llamadas a `xs.Figure` que
-reproducen las figuras. La [guía de figuras](../../manual/figures.md)
-está en inglés.
+reproducen las figuras. Para ajustar los ejes o exportar los resultados,
+consulta la [guía de figuras](manual/figures.md).
 
 !!! note "Ejercicios"
     1. Duplica el área de la cometa y fija `lam=490`. ¿Dónde quedan

@@ -6,6 +6,20 @@ examples: a model you can save and run, what to expect and why, the Python
 that reproduces it, and exercises with worked solutions. They are meant for
 a course, or for self-study with the desktop app open beside the text.
 
+## First investigation { #first-investigation }
+
+1. [Predict whether a fish population will recover](explore.md#experiment).
+   Keep the initial population at 0.30 and try quotas of 0.20, 0.21 and
+   0.22. Which changes the sign of the initial growth rate?
+2. [Run the same model in XPP Lab](explore.md#check-the-time-series-in-xpp-lab).
+   Record the population at $t=10$. Use the exported CSV to check your
+   reading of the graph.
+3. [Trace both equilibria with AUTO](explore.md#trace-the-branches-with-auto).
+   Why can a quota below 0.25 still lead to collapse? Explain the role
+   of the initial population using the lower branch.
+
+## Choose a learning path
+
 Follow the [video course](video-course.md) or choose a single experiment
 from the [Video Library](../videos.md). Start with the [Lorenz attractor](lorenz.md)
 and compare two flows that begin almost together.

@@ -213,11 +213,24 @@ export async function checkCycleSeed({ browser, name, url, output, viewport, axe
         assert.equal(await trial.inputValue(), "0");
         assert.equal(await sample.inputValue(), "9");
         assert.equal(await download(csv, "reopened.csv"), await fs.readFile(prefix + "16-trial.csv", "utf8"));
-        const evidence = page.getByRole("link", { name: es ? "Comparar errores de malla (en inglés)" : "Compare the mesh errors" });
-        assert.equal(await evidence.evaluate(a => a.href), new URL("../../design/browser/#van-der-pol-from-a-measured-period", url).href);
-        const manual = page.getByRole("link", { name: es ? "Repetir con auto cycle (en inglés)" : "Repeat with auto cycle" });
+        const edition = new URL(es ? "../../learn/es/" : "../../", url);
+        const evidence = page.getByRole("link", {
+            name: es ? "Comparar errores de malla" : "Compare the mesh errors", exact: true,
+        });
+        const section = "van-der-pol-from-a-measured-period";
+        const report = new URL("design/browser/#" + section, edition);
+        assert.equal(await evidence.evaluate(a => a.href), report.href);
+        const response = await page.request.get(report.href);
+        assert.ok(response.ok(), report.href);
+        const html = await response.text();
+        assert.ok(html.includes('id="' + section + '"'));
+        assert.ok(html.includes('<html lang="' + (es ? "es" : "en") + '"'));
+        const manual = page.getByRole("link", {
+            name: es ? "Repetir con auto cycle" : "Repeat with auto cycle", exact: true,
+        });
         await manual.press("Enter");
-        await page.waitForURL(new URL("../../reference/auto-cycle/", url).href);
+        await page.waitForURL(new URL("reference/auto-cycle/", edition).href);
+        assert.equal(await page.locator("html").getAttribute("lang"), es ? "es" : "en");
         await page.locator("h1#auto-cycle").filter({ hasText: /^auto cycle/ }).waitFor();
         assert.match(await page.locator("article").textContent(), /auto cycle mu/);
         assert.deepEqual(errors, []);

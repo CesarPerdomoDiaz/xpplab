@@ -138,8 +138,8 @@ Si el instalador indica que un archivo está en uso, resuelve el problema
 y vuelve a ejecutar el instalador. Para los paquetes portátiles, extrae
 la copia nueva en otra carpeta y abre los modelos desde tu espacio de trabajo.
 
-En [Versiones de la documentación](../../versions.md) puedes elegir el manual
-que corresponde a la versión que has descargado. Esta lista está en inglés.
+En [Versiones de la documentación](versions.md) puedes elegir el manual
+que corresponde a la versión que has descargado.
 
 ## Compilación y asistencia
 

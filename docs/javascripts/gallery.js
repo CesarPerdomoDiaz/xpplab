@@ -16,7 +16,9 @@ document.addEventListener("DOMContentLoaded", () => {
       card.hidden = !matches;
       found += Number(matches);
     });
-    status.textContent = found === 0 ? "No matching models" : `${found} of ${cards.length} models`;
+    status.textContent = document.documentElement.lang === "es"
+      ? (found === 0 ? "Ningún modelo coincide" : `${found} de ${cards.length} modelos`)
+      : (found === 0 ? "No matching models" : `${found} of ${cards.length} models`);
   }
 
   input.addEventListener("input", update);

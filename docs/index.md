@@ -23,6 +23,10 @@ with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 
 </nav>
 
+<link rel="stylesheet" href="learn/files/harvest.css">
+
+[<span><span class="eyebrow">Interactive lesson</span><strong>Will the fish population recover?</strong><span class="steps">Make a prediction, change the quota and discover a fold.</span><span class="go">Explore stability →</span></span>![](learn/files/fold.svg)](learn/explore.md){ .xl-field-guide }
+
 [Video course](learn/video-course.md){ .md-button }
 [Download](install.md){ .md-button .md-button--primary }
 [Get started in 5 minutes](manual/welcome.md){ .md-button }

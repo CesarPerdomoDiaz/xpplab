@@ -1,0 +1,120 @@
+/* A short route from the homepage to the worked investigation. */
+.md-typeset .xl-field-guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem;
+    align-items: center;
+    max-width: 40rem;
+    margin: .85rem auto;
+    gap: .75rem;
+    border-radius: .55rem;
+    background: #122e45;
+    color: #fff;
+    text-align: left;
+    padding: .8rem 1rem;
+}
+.md-typeset .xl-field-guide:hover { color: #fff; background: #19415a; }
+.md-typeset .xl-field-guide:focus-visible { outline: 3px solid var(--md-typeset-a-color); outline-offset: 3px; }
+.xl-field-guide span, .xl-field-guide strong { display: block; }
+.xl-field-guide strong { font-size: 1.03rem; line-height: 1.25; margin: .18rem 0; }
+.xl-field-guide .eyebrow {
+    text-transform: uppercase;
+    font-size: .64rem;
+    letter-spacing: .07em;
+    font-weight: 700;
+    color: #89ecdf;
+}
+.xl-field-guide .steps { font-size: .76rem; color: #e6f4ff; }
+.xl-field-guide .go { color: #ffda75; font-weight: 700; }
+.md-typeset .xl-field-guide img { width: 100%; margin: 0; }
+@media (max-width: 32rem) {
+    .md-typeset .xl-field-guide { grid-template-columns: 1fr; gap: 0; }
+    .md-typeset .xl-field-guide img { display: none; }
+}
+
+/* The branch diagram and the time series share their population scale. */
+.md-typeset .xl-harvest {
+    --ink: #122e45;
+    --paper: #fff;
+    --wash: #eff5f8;
+    --grid: #bdcbd3;
+    --green: #007266;
+    --ochre: #a74b00;
+    --blue: #1654a4;
+    --pink: #b31e52;
+    background-color: var(--wash);
+    color: var(--ink);
+    border: 1px solid var(--grid);
+    padding: .9rem;
+    border-radius: .6rem;
+    font-variant-numeric: tabular-nums;
+    margin: 1rem 0;
+}
+[data-md-color-scheme="slate"] .md-typeset .xl-harvest {
+    --ink: #edf5ff;
+    --paper: #1c2537;
+    --wash: #222f46;
+    --grid: #475777;
+    --green: #6de0c6;
+    --ochre: #ffbc73;
+    --blue: #9dcaff;
+    --pink: #ff95b4;
+}
+.xl-harvest [data-sliders], .xl-harvest [data-graphs] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+    gap: .8rem;
+}
+.xl-harvest label { font-weight: 600; }
+.xl-harvest label span { float: right; color: var(--blue); }
+.xl-harvest input[type="range"] {
+    display: block;
+    appearance: auto;
+    width: 100%;
+    height: 44px;
+    accent-color: var(--blue);
+    margin: 0;
+    cursor: pointer;
+}
+.md-typeset .xl-harvest p { margin: .35rem 0; }
+.xl-harvest [data-choices] { display: flex; flex-wrap: wrap; gap: .45rem; }
+.xl-harvest button {
+    background: var(--paper);
+    color: var(--ink);
+    font-size: .77rem;
+    font-weight: 600;
+    padding: .3rem .6rem;
+    border-radius: .3rem;
+    border: 1px solid var(--blue);
+    min-height: 44px;
+    cursor: pointer;
+}
+.xl-harvest button:hover { color: var(--paper); background: var(--blue); }
+.xl-harvest :is(input, button):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.md-typeset .xl-harvest p[role="status"]:not(:empty) {
+    margin: .8rem 0;
+    padding: .55rem .8rem;
+    background: var(--paper);
+    border-left: .2rem solid var(--green);
+}
+.md-typeset .xl-harvest figure {
+    display: block;
+    width: 100%;
+    border-radius: .4rem;
+    padding: .55rem .15rem 0;
+    background: var(--paper);
+    margin: 0;
+}
+.md-typeset .xl-harvest figcaption { margin: 0; font-weight: 600; font-style: normal; font-size: .75rem; }
+.md-typeset .xl-harvest svg { display: block; width: 100%; max-height: 14rem; }
+.xl-harvest svg text { fill: var(--ink); font-size: 14px; }
+.xl-harvest polyline { fill: none; stroke-width: 3; }
+.xl-harvest .grid { stroke: var(--grid); stroke-width: 1; }
+.xl-harvest .axis { stroke: var(--ink); stroke-width: 1; }
+.xl-harvest .upper { stroke: var(--green); }
+.xl-harvest .lower { stroke: var(--ochre); stroke-dasharray: 6 4; }
+.xl-harvest .slice { stroke: var(--ink); stroke-dasharray: 2 3; stroke-width: 2; }
+.xl-harvest .root { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.xl-harvest .start { fill: var(--pink); }
+.xl-harvest .end { fill: var(--blue); }
+.xl-harvest .trace { stroke: var(--blue); }
+.md-typeset .xl-harvest .key { font-size: .74rem; margin: .6rem 0 0; }

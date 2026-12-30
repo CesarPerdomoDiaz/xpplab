@@ -23,6 +23,10 @@ con XPPAUT y AUTO en el navegador, en el escritorio o desde Python.</p>
 
 </nav>
 
+<link rel="stylesheet" href="../files/harvest.css">
+
+[<span><span class="eyebrow">Práctica interactiva</span><strong>¿Se recuperará la población de peces?</strong><span class="steps">Predice el cambio, ajusta la cuota y descubre un pliegue.</span><span class="go">Explora la estabilidad →</span></span>![](../files/fold.svg)](explora.md){ .xl-field-guide }
+
 [Curso en vídeo](curso-en-video.md){ .md-button }
 [Instalar XPP Lab](instalacion.md){ .md-button .md-button--primary }
 [Escritorio y Python](escritorio-python.md){ .md-button }

@@ -35,7 +35,9 @@
             <a lang="{{ code }}" hreflang="{{ code }}" target="_self" href="{{ translation.url | url }}"
                {% if page.file.src_uri in ["videos.md", "learn/es/videoteca.md"] %}data-pair="library"
                {% elif page.file.src_uri in ["learn/video-course.md", "learn/es/curso-en-video.md"] %}data-pair="course"
-               {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md", "lab/continuation.md", "learn/es/bifurcaciones.md", "lab/parameter-maps.md", "learn/es/mapas-de-parametros.md"] %}data-pair="lab"{% endif %}>{{ label }}</a>
+               {% elif page.file.src_uri in ["lab/index.md", "learn/es/laboratorio.md", "lab/continuation.md", "learn/es/bifurcaciones.md", "lab/parameter-maps.md", "learn/es/mapas-de-parametros.md"] %}data-pair="lab"
+               {% elif page.shared_anchors %}data-pair="document"
+               {% if page.unpaired_ids %}data-unpaired='{{ page.unpaired_ids | tojson }}'{% endif %}{% endif %}>{{ label }}</a>
           {% else %}
             <details lang="es">
               <summary>Español</summary>
@@ -63,7 +65,7 @@
           {% for version in config.extra.docs_releases %}
             · <a href="{{ base }}{{ version }}/">{{ version }}</a>
           {% endfor %}
-          · <a href="{{ base }}versions/">{{ "Notas y versiones" if es else "Release notes and versions" }}</a>
+          · <a href="{{ base }}{{ 'learn/es/' if es else '' }}versions/">{{ "Notas y versiones" if es else "Release notes and versions" }}</a>
         </nav>
       </details>
     </div>

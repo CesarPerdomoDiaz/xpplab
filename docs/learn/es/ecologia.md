@@ -443,8 +443,8 @@ con `nullclines` y `dirfield`, o utiliza `comp.phase_plane("x", "y")` en Python.
 
 - Prueba `ecofilip.ode` para estudiar capturas que se activan al superar un umbral. En `logbif.ode` puedes seguir la cascada de duplicación de periodo del mapa logístico [MA §9.1 y §10.3.1].
 - Los capítulos 1 de [MB] y 3 de [S] estudian el modelo de la oruga de las yemas del abeto con dos estados estables separados por uno inestable.
-- La [guía de AUTO](../../manual/auto.md) explica cómo continuar el punto de Hopf en el plano $(K,d)$.
-- Consulta la [guía del plano de fases](../../python/phase-plane.md) para representar isoclinas, campos de direcciones y variedades en Python.
+- La [guía de AUTO](manual/auto.md) explica cómo continuar el punto de Hopf en el plano $(K,d)$.
+- Consulta la [guía del plano de fases](python/phase-plane.md) para representar isoclinas, campos de direcciones y variedades en Python.
 
 ## Referencias
 

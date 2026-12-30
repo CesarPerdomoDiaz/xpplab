@@ -6,11 +6,26 @@ Para usar AUTO en el escritorio, sigue la
 [guía de instalación](instalacion.md) y comprueba el resultado de una
 [simulación en el escritorio y en Python](escritorio-python.md).
 
+## Primera investigación { #first-investigation }
+
+1. [Predice si se recuperará la población de peces](explora.md#experiment).
+   Mantén la población inicial en 0,30 y prueba cuotas de 0,20, 0,21
+   y 0,22. ¿Con qué cuota cambia de signo la tasa de crecimiento inicial?
+2. [Simula el mismo modelo en XPP Lab](explora.md#comprueba-la-evolucion-temporal-en-xpp-lab).
+   Anota la población en $t=10$. Usa el CSV exportado para comprobar tu
+   lectura de la gráfica.
+3. [Traza los dos equilibrios con AUTO](explora.md#traza-las-ramas-con-auto).
+   ¿Por qué puede desaparecer la población aunque la cuota sea inferior
+   a 0,25? Usa la rama inferior para explicar el papel de la población inicial.
+
+## Elige un itinerario
+
 Sigue el [curso en vídeo](curso-en-video.md) o elige un experimento
 en la [Videoteca](videoteca.md). Usa las prácticas de Lorenz y del aro para comparar dos trayectorias.
 
 | Práctica | Modelo | Pregunta |
 | --- | --- | --- |
+| [Explora la estabilidad](explora.md) | Población con capturas | ¿Qué cuota permite que se recupere la población? |
 | [Tu primera simulación](primera-simulacion.md) | Crecimiento logístico | ¿Cómo cambia la trayectoria al variar la población inicial? |
 | [Escritorio y Python](escritorio-python.md) | Crecimiento logístico | ¿Cómo compruebas que se obtiene el mismo CSV? |
 | [Atractor de Lorenz](lorenz.md) | Convección | ¿Cuánto tardan en separarse dos trayectorias cercanas? |
@@ -54,10 +69,10 @@ los comandos y las etiquetas que genera el código se conservan en inglés.
 
 Para trabajar en Jupyter, instala `pip install "xpplab[all]" jupyterlab`
 y ejecuta `jupyter lab` desde la carpeta que contiene los cuadernos. La
-práctica de convergencia requiere la versión de desarrollo. Las páginas
-de ayuda sobre el [formato de los modelos](../../manual/odefile.md),
-los [métodos de integración](../../manual/numerics.md) y la
-[API de Python](../../python/reference.md) están en inglés.
+práctica de convergencia requiere la versión de desarrollo. Consulta el
+[formato de los modelos](manual/odefile.md),
+los [métodos de integración](manual/numerics.md) y la
+[API de Python](python/reference.md).
 
 Descarga los cuadernos de [primeros pasos](cuadernos/01_first_steps.ipynb){ download="01_first_steps.ipynb" },
 [bifurcaciones](cuadernos/02_bifurcations.ipynb){ download="02_bifurcations.ipynb" }
@@ -76,21 +91,21 @@ En la primera debes obtener `(100.0, None)` y en la segunda, `(300.0, None)`.
 
 ## Una secuencia para el aula
 
-Sigue el mismo modelo de Morris y Lecar durante las tres actividades. Las
-instrucciones detalladas del manual están en inglés.
+Sigue el mismo modelo de Morris y Lecar durante las tres actividades.
+Cada enlace te lleva a las instrucciones del manual.
 
-1. En [reposo y disparos](../../manual/neuron-tutorial.md#1-simulate-rest-and-firing),
+1. En [reposo y disparos](manual/neuron-tutorial.md#1-simulate-rest-and-firing),
    elige el conjunto `hopf`. Registra una serie temporal con corriente
    aplicada 0.1 y otra con 0.3. Anota los ajustes de integración.
-2. En el [plano de fases](../../manual/neuron-tutorial.md#2-the-phase-plane-and-the-nullclines),
+2. En el [plano de fases](manual/neuron-tutorial.md#2-the-phase-plane-and-the-nullclines),
    localiza los equilibrios con las nulclinas. Predice su estabilidad y
    compruébala partiendo de dos puntos cercanos.
-3. Sigue con [AUTO](../../manual/auto.md) los equilibrios al variar la
+3. Sigue con [AUTO](manual/auto.md) los equilibrios al variar la
    corriente. Desde un punto de Hopf, continúa las órbitas periódicas.
    En una misma figura, sitúa las dos simulaciones del primer paso sobre
    las ramas de equilibrios y de órbitas periódicas.
 
 Entrega el modelo `.ode`, la figura anotada y la
-[sesión guardada en Python](../../reference/script.md). Vuelve a ejecutar
+[sesión guardada en Python](reference/script.md). Vuelve a ejecutar
 la sesión y explica por qué en un caso la neurona termina en reposo y
 en el otro mantiene los disparos.

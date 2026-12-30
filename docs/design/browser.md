@@ -50,8 +50,8 @@ models for bitwise use, and the native golden gate stays unchanged.
 
 ## Replaying a two-axis parameter map
 
-The [parameter maps](../lab/parameter-maps.md) and
-[mapas de parámetros](../learn/es/mapas-de-parametros.md) share the simulator's
+The [parameter maps](../lab/parameter-maps.md){ hreflang="en" } and
+[mapas de parámetros](../learn/es/mapas-de-parametros.md){ hreflang="es" } share the simulator's
 model generator. Each request selects one of two bounded experiments.
 Both use XPPAUT RK4, time zero, unit output stride and independent
 initial conditions at each coordinate. A worker sets and reads back
@@ -164,8 +164,8 @@ repository permissions.
 
 ## Direction fields for planar lessons
 
-The [English](../lab/index.md?lesson=direction-field) and
-[Spanish](../learn/es/laboratorio.md?lesson=direction-field) exercises
+The [English](../lab/index.md?lesson=direction-field){ hreflang="en" } and
+[Spanish](../learn/es/laboratorio.md?lesson=direction-field){ hreflang="es" } exercises
 use the same XPPAUT worker and saved trajectory. Each run of a reviewed
 autonomous, two-state preset also evaluates `xppe_rhs` at $t=0$ on a
 $17 \times 17$ grid. A failure at any point withholds the entire field.
@@ -501,7 +501,7 @@ the doubled orbit, and results from both real browser workers.
 
 ## Bifurcation laboratory
 
-The [English](../lab/continuation.md) and [Spanish](../learn/es/bifurcaciones.md)
+The [English](../lab/continuation.md){ hreflang="en" } and [Spanish](../learn/es/bifurcaciones.md){ hreflang="es" }
 pages share one form template, one set of request bounds and one worker.
 The language link carries a public lesson name. Model text, edited values
 and results stay out of the URL and browser storage. Save an analysis to

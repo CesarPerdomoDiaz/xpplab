@@ -347,10 +347,10 @@ Zhabotinsky.
 - Compara la oscilación determinista con la simulación estocástica
   `gill_bruss.ode` de la carpeta de ejemplos. Usa `lo.ode` para
   estudiar la forma normal de Hopf.
-- La [guía de AUTO](../../manual/auto.md) en inglés explica los
+- La [guía de AUTO](manual/auto.md) explica los
   diagramas, los puntos especiales y la continuación de pliegues
   y puntos de Hopf en dos parámetros.
-- La [guía de análisis de datos](../../python/analysis.md) en inglés
+- La [guía de análisis de datos](python/analysis.md)
   trata la transformada de Fourier y el periodo de los ciclos límite.
 - En la [práctica de control](control.md) puedes estabilizar el
   régimen intermedio de un reactor.

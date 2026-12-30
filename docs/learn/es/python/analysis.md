@@ -545,7 +545,7 @@ El solucionador de matrices densas admite de 1 a 16 variables de estado,
 hasta 32 retardos discretos constantes, de 10 a 40 intervalos de Chebyshev
 y hasta 256 incógnitas de colocación en total. Esta operación requiere la
 API 30 del motor o posterior. Los cargadores de Python y del código nativo
-admiten las API 28 a 35 para las operaciones disponibles en cada versión.
+admiten las API 28 a 38 para las operaciones disponibles en cada versión.
 [Referencia de Python](reference.md#xpplab.delay_spectrum)
 
 ## Curvas de respuesta de fase { #phase-response-curves }

@@ -17,6 +17,13 @@
       const pairedVideo = document.getElementById(location.hash.slice(1))?.matches(".xl-video[data-paired]");
       url.hash = pairedVideo || /^#study-[a-z][a-z0-9-]*$/.test(location.hash) ? location.hash : "";
     }
+    if (link.dataset.pair === "document") {
+      // Only carry fragments whose targets occur in both articles.
+      const ids = link.dataset.unpaired ? JSON.parse(link.dataset.unpaired) : [];
+      let id = "";
+      try { id = decodeURIComponent(location.hash.slice(1)); } catch { /* malformed URL */ }
+      url.hash = id && !ids.includes(id) && document.getElementById(id) ? location.hash : "";
+    }
     if (link.dataset.pair === "course") {
       url.hash = /^#part-[1-9][0-9]*$/.test(location.hash) ? location.hash : "";
     }

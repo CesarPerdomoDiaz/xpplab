@@ -19,6 +19,7 @@ runs:
       run: |
         python tools/reference_outcomes.py --check
         mkdocs build --strict
+        python tools/check_spanish_site.py build/site
     - name: Replay the worked subject notebooks
       shell: bash
       run: python tools/check_subject_lessons.py build/site

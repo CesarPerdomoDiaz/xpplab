@@ -2,9 +2,9 @@
 
 ## Scientific integration, 30 December 2026
 
-Review [draft #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
-on `codex/xpp-scientific-integration`. It includes the full #357 history.
-Keep the frozen candidate, public packages and production site unchanged.
+See [integration #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+from `codex/xpp-scientific-integration`. It includes the full #357 history.
+It landed on main without changing the frozen candidate or public packages.
 The C engine remains the default. See the [acceptance matrix and scientific
 report](scientific-validation.md) and [dated engineering log](scientific-integration.md).
 The sections below this entry describe earlier baselines.
@@ -27,21 +27,28 @@ The sections below this entry describe earlier baselines.
   dependencies still need their original relative locations.
   Reopen a [study](../reference/study.md) and compare the failed,
   unresolved and unsampled entries as well as completed values.
-- The [English](../lab/index.md#saddle) and
-  [Spanish](../learn/es/laboratorio.md#saddle) browser exercises compare
+- The [English](../lab/index.md#saddle){ hreflang="en" } and
+  [Spanish](../learn/es/laboratorio.md#saddle){ hreflang="es" } browser exercises compare
   full trajectories, bounded prefixes and unresolved spectra.
 - Follow **Video course** or **Curso en vídeo** on the home page.
   Switch **English | Español** on [part 3](../learn/video-course.md#part-3)
   and check that the switching exercise stays selected. The
-  [Video Library](../videos.md) and [Videoteca](../learn/es/videoteca.md)
+  [Video Library](../videos.md){ hreflang="en" } and [Videoteca](../learn/es/videoteca.md){ hreflang="es" }
   share four public Strange Lab recordings, English audio and captions,
   localized summaries and paired exercises. Check the direct links with
   scripts disabled. The player should load only after a deliberate click.
-  English-only reference pages link to the Spanish index with a notice.
+  Check a command page in both languages. The heading must keep the literal
+  command and the language link must preserve a shared section.
+- The current manual pairs 181 pages and 292 notebooks. In the
+  [fish population investigation](../learn/explore.md), compare the
+  prediction with the exported trajectory and locate the fold with AUTO.
+  The browser test checks all 1201 samples against the exact solution.
+  Use `python tools/check_spanish_site.py build/site` before adding the
+  historical release snapshots. See `tools/spanish/README.md` for updates.
 
 ### Acceptance on one commit
 
-1. Confirm the draft head and tree against the `revision` and `tree`
+1. Confirm the tested commit and tree against the `revision` and `tree`
    files in both integration artifacts. A later source or documentation
    change requires fresh evidence. Inspect skipped jobs and individual
    test counts even when the workflow is green.
@@ -64,11 +71,11 @@ The sections below this entry describe earlier baselines.
    250 files from 143 entries. Read the original outcomes as well as the
    reciprocal controls. Keep timeouts, shared failures, partial traces and
    the refused capacity distinct from completed simulations.
-6. The [draft](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+6. The [integration record](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
    carries the revision-specific run ledger. The workflow named
    `Release` builds and tests candidate artifacts with read permissions.
-   Publication, tagging, PyPI, deployment and merging remain separate
-   maintainer decisions. Do not run deployment or publishing workflows.
+   The documentation workflow deploys from main. Publishing a package,
+   tagging a version or updating PyPI still needs separate authorization.
 
 ## Learning and numerical integration, 13 December 2026
 
@@ -85,7 +92,7 @@ published packages and production deployment remain separate.
 
 ### Reproduce the learning paths
 
-1. Follow the [Video Library](../videos.md) or [Videoteca](../learn/es/videoteca.md)
+1. Follow the [Video Library](../videos.md){ hreflang="en" } or [Videoteca](../learn/es/videoteca.md){ hreflang="es" }
    from the home page. The eleven topic headings and three experiments
    are independent of publication. No video was registered on 13 December. Follow
    the [catalogue instructions](https://github.com/CesarPerdomoDiaz/xpplab/blob/agent/learning-cycle-v/CONTRIBUTING.md)

@@ -80,7 +80,7 @@ cuaderno también funcionan con el paquete publicado 0.2.0.
     ```
 
     Para guardar los cambios en el código del modelo con el paquete de
-    desarrollo, consulta la [referencia de ModelBuilder](../../reference/builder.md#change-the-growth-rate-of-a-logistic-model).
+    desarrollo, consulta la [referencia de ModelBuilder](reference/builder.md#change-the-growth-rate-of-a-logistic-model).
 
 La población con mayor tasa de crecimiento parte por debajo de la original
 y la supera antes de $t=1$. Su solución exacta es $x(t)=3/(1+3e^{-1.25t})$.
@@ -94,7 +94,7 @@ y la supera antes de $t=1$. Su solución exacta es $x(t)=3/(1+3e^{-1.25t})$.
 ¿Qué ocurrirá si la población empieza en 4? Haz una predicción, ejecuta el
 modelo y comprueba desde qué lado se acerca a la capacidad de carga.
 
-[Referencia de los comandos de edición](../../reference/builder.md) ·
+[Referencia de los comandos de edición](reference/builder.md) ·
 [Práctica de neurociencia](neurociencia.md)
 
 </div>

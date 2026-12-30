@@ -689,9 +689,9 @@ ya no basta para predecir una trayectoria a partir de la otra
   visualizar el movimiento con archivos `.ani`.
 - La editorial de [MA] ofrece programas de MATLAB para los capítulos
   8 a 10 sobre estos ejemplos.
-- La [guía de AUTO](../../manual/auto.md) en inglés explica los puntos
+- La [guía de AUTO](manual/auto.md) explica los puntos
   de ramificación, los de Hopf y la continuación de órbitas periódicas.
-  La [guía de análisis](../../python/analysis.md) trata los espectros,
+  La [guía de análisis](python/analysis.md) trata los espectros,
   el exponente de Lyapunov y el periodo de los ciclos límite.
 - Usa estas ideas para analizar el [vuelo de una cometa](cometa.md).
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkExplore } from "./check_explore.mjs";
 import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 const [home, modules, output, scope] = process.argv.slice(2);
@@ -235,7 +236,7 @@ async function checkIndex(page, home) {
                 const href = a.getAttribute("href");
                 const link = new URL(href, base);
                 if (link.origin !== location.origin || !/\.(ode|ipynb|py)$/.test(link.pathname)) return [];
-                const filename = link.pathname.split("/").at(-1);
+                const filename = decodeURIComponent(link.pathname.split("/").at(-1));
                 if (a.getAttribute("download") !== filename) throw new Error("Missing download attribute: " + href);
                 // Notebook routes change with the language. Model and script paths must match exactly.
                 return [filename.endsWith(".ipynb") ? filename : link.href];
@@ -263,6 +264,12 @@ async function checkIndex(page, home) {
                     if (address.pathname.endsWith(".ipynb") && address.origin === location.origin &&
                         address.href.startsWith(root + "cuadernos/") !== spanish)
                         throw new Error("Wrong notebook language on " + base + ": " + address.href);
+                    if (a.hreflang && address.origin === location.origin) {
+                        // Explicit comparisons in technical reports link to both editions.
+                        const expected = a.hreflang === "es" ? translated : targets;
+                        if (!expected.has(address.href)) throw new Error("Incorrect hreflang on " + a.href);
+                        continue;
+                    }
                     if (spanish) spanishLinks.push([base, address.href]);
                     else if (translated.has(address.href))
                         throw new Error("Unexpected Spanish link on " + base + ": " + address.href);
@@ -278,6 +285,8 @@ async function checkIndex(page, home) {
         const lessons = [...targets].filter(url => url.startsWith(learn));
         if (lessons.length < 18 || lessons.some(url => !pairedEnglish.has(url)))
             throw new Error("Every learner page needs a Spanish counterpart");
+        if (pairedEnglish.size !== targets.size || translated.size !== targets.size)
+            throw new Error("Every documentation page needs a reciprocal translation");
         if (definitions.size !== vocabulary.size) throw new Error("Missing Spanish glossary definitions");
         for (const [base, href] of spanishLinks) {
             if (pairedEnglish.has(href)) throw new Error("Use the Spanish translation on " + base + ": " + href);
@@ -292,6 +301,7 @@ async function checkIndex(page, home) {
 for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" }], ["firefox", firefox, {}]]) {
     const browser = await engine.launch(options);
     try {
+        await checkExplore(browser, home);
         // A bookmark and its counterpart must also work as ordinary HTML links.
         const plain = await browser.newPage({ javaScriptEnabled: false });
         const plainMedia = await blockMedia(plain);
@@ -530,10 +540,12 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
             const csv = await fs.readFile(await (await saved).path(), "utf8");
             const last = csv.trim().split(/\r?\n/).at(-1).split(",").map(Number);
             assert.ok(Math.abs(last[0] - 2) < 1e-5 && Math.abs(last[1] - 3/(1+3*Math.exp(-2.5))) < 2e-5);
-            await page.goto(new URL("reference/run/", home).href);
-            await follow(languages.locator("summary"));
-            assert.match(await languages.innerText(), /solo está disponible en inglés/);
-            assert.equal(new URL(page.url()).href, new URL("reference/run/", home).href);
+            await page.goto(new URL("reference/run/#examples", home).href);
+            await choose("Español");
+            await page.waitForURL(new URL("learn/es/reference/run/#examples", home).href);
+            assert.match(await page.locator("article h2#examples").innerText(), /Ejemplos/);
+            await choose("English");
+            await page.waitForURL(new URL("reference/run/#examples", home).href);
             await page.goto(new URL("learn/es/epidemias/", home).href);
             await choose("English");
             await page.waitForURL(new URL("learn/epidemics/", home).href);

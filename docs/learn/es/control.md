@@ -252,10 +252,10 @@ esa subida.
   [mecánica](mecanica.md).
 - [Descarga el cuaderno de control de Morris y Lecar](cuadernos/03_control.ipynb){ download="03_control.ipynb" }
   para usar la corriente aplicada como entrada.
-- La [referencia de comandos](../../manual/commands.md) en inglés explica
+- La [referencia de comandos](manual/commands.md) explica
   `linearize`, `poles`, `lqr`, `locus gain` y `closedloop`. Usa `locus gain`
   para ver cómo se desplazan los polos al aumentar la ganancia.
-- Consulta en la [API de Python](../../python/reference.md) en inglés
+- Consulta en la [API de Python](python/reference.md)
   `Linearization`, `place_poles`, `lqr`, `closed_loop` y `root_locus`.
 
 ## Referencias

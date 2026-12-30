@@ -751,8 +751,8 @@ A successful CI workflow can include skipped cases.
   lists automatic English captions. The other three also list English
   caption tracks. The site stores local summaries and original exercises.
   YouTube serves the recordings on demand.
-- Added a [four-part course](../learn/video-course.md) and
-  [Spanish counterpart](../learn/es/curso-en-video.md). The language
+- Added a [four-part course](../learn/video-course.md){ hreflang="en" } and
+  [Spanish counterpart](../learn/es/curso-en-video.md){ hreflang="es" }. The language
   selector covers 26 paired routes. It keeps `#part-N` and the selected
   bilingual recording. Other pages identify missing translations.
 - For the prediction lesson, compare two fixed-step Lorenz runs at

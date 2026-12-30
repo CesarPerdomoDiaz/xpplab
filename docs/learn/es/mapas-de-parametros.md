@@ -63,9 +63,9 @@ mismo número al guardarlos.
   Solo se reanuda una interrupción verificada. Un fallo o un ensayo sin
   resolver exigen empezar de nuevo.
 - **Descargar programa en Python** requiere una versión de XPP Lab con
-  [`run_grid`](../../python/simulation.md). El programa repite los ensayos
+  [`run_grid`](python/simulation.md). El programa repite los ensayos
   medidos, comprueba cada celda e imprime la ruta del archivo nativo
-  para [el escritorio](../../reference/study.md) y MCP. Un mapa parcial
+  para [el escritorio](reference/study.md) y MCP. Un mapa parcial
   genera un estudio nativo parcial, limitado al número de ensayos medidos.
   El JSON del navegador conserva el motivo original de la parada.
 

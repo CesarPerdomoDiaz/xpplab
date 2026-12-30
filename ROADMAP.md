@@ -12,8 +12,8 @@ The [project vision](docs/vision.md) describes the longer-term goals.
 
 ## Scientific integration for 0.4.0 and later, 30 December 2026
 
-[Draft #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
-includes the #357 history. Review this branch as a unit. The
+[Integration #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
+includes the #357 history and is now on main. The
 [feature matrix and measurements](docs/development/scientific-validation.md)
 and [development log](docs/development/scientific-integration.md)
 record the implemented scope, numerical controls and failed experiments.
@@ -22,11 +22,21 @@ The [handover](docs/development/handover.md) describes the final checks.
 The C engine remains the default. API 38 shares checked saddle starts and
 corrected map contours across clients. Reusable studies, independent
 stability checks, AUTO traversal and restart tools, desktop replay and the
-English and Spanish browser experiments are ready for integrated review.
+English and Spanish browser experiments are integrated.
 The [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md)
 connect four public Strange Lab recordings with bilingual experiments.
-The site pairs 26 routes. Language changes keep the selected exercise,
-recording or model when both pages support it.
+The current manual pairs 181 routes in English and Spanish. The 154 new
+translations cover the app and Python guides, the gallery, the command and
+API references, and the development reports. Language changes preserve the
+selected exercise, recording or model when both pages support it.
+
+Start with the [fish population investigation](docs/learn/explore.md)
+or [la práctica de pesca](docs/learn/es/explora.md). A learner predicts
+the initial change, compares a simulation against the exact solution and
+uses AUTO to find the fold at a harvest rate of 0.25. The bilingual audit
+checks article links, assets, shared examples and 292 notebook pairs.
+See [how to maintain the Spanish edition](tools/spanish/README.md).
+The versioned release manuals remain historical snapshots.
 
 | Priority | Next investigation | Evidence required to extend the current scope |
 | --- | --- | --- |

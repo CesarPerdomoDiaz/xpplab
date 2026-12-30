@@ -156,3 +156,51 @@
 #equilibrium-result dd { margin: 0 0 0.4rem; }
 #equilibrium-result ol { padding-left: 0.8rem; }
 #equilibrium-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#saddle-panel {
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: .45rem;
+  padding: .8rem;
+  overflow-wrap: anywhere;
+}
+#saddle-panel [hidden] { display: none; }
+#saddle-panel :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+#saddle-panel .saddle-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#saddle-panel label { font-weight: 600; }
+#saddle-panel select {
+  max-width: 100%;
+  border: 1px solid var(--md-default-fg-color--light);
+  border-radius: .2rem;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  padding: .4rem;
+}
+#saddle-panel input, #saddle-panel #saddle-side { display: block; width: 100%; margin: .25rem 0 .6rem; }
+#saddle-panel input { height: 1.6rem; }
+#saddle-panel .md-button { white-space: normal; max-width: 100%; }
+#saddle-panel .md-button:not(.md-button--primary) {
+  color: var(--md-typeset-a-color);
+  background: var(--md-default-bg-color);
+}
+#saddle-panel p { margin: .5rem 0; }
+#saddle-panel [data-verdict] { font-weight: 700; }
+#saddle-panel [data-warning] { padding-inline-start: .55rem; border-inline-start: .2rem solid currentColor; }
+#saddle-panel [data-explorer]:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: center;
+  gap: .8rem;
+  margin: .8rem 0;
+}
+#saddle-panel figure { margin: 0; min-width: 0; }
+#saddle-panel figcaption { margin-top: .3rem; text-align: left; }
+#saddle-panel svg { display: block; width: 100%; max-height: 16rem; }
+#saddle-panel svg text { fill: currentColor; font: 12px sans-serif; }
+#saddle-panel svg .axis { stroke: currentColor; stroke-width: 1; }
+#saddle-panel svg .flow { fill: none; stroke: var(--md-typeset-a-color); stroke-width: 4; }
+#saddle-panel svg .stable { stroke-dasharray: 6 3; }
+#saddle-panel svg .iterate { fill: var(--md-typeset-a-color); }
+#saddle-panel svg .start { fill: currentColor; }
+#saddle-panel svg .point { fill: none; stroke: currentColor; stroke-width: 2.5; }
+#saddle-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#saddle-panel code { white-space: normal; }

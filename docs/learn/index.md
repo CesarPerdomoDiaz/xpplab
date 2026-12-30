@@ -21,7 +21,8 @@ early solver stop using the exact solution and the recorded diagnostics.
 To begin in a browser, [build a first model](first-model.md) and run it in
 the [simulation lab](../lab/index.md). Inspect the
 [oscillator direction field](../lab/index.md?lesson=direction-field) to
-predict the direction and size of an orbit before you trace it. Use the
+predict the direction and size of an orbit before you trace it. Compare the
+[branches of a saddle](../lab/index.md#saddle) in a flow and a map. Use the
 [bifurcation lab](../lab/continuation.md) to follow equilibria as a parameter
 changes. The [classroom sequence](#classroom-sequence) connects simulation,
 phase planes and continuation through one neuron model.

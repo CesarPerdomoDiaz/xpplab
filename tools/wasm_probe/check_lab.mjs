@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { checkSaddle } from "./check_saddle.mjs";
 import { checkEquilibrium } from "./check_equilibrium.mjs";
 import { checkNullclines } from "./check_nullclines.mjs";
 import { checkPhaseField } from "./check_phase_field.mjs";
@@ -49,7 +50,8 @@ for (const [name, engine, options, viewport] of [
 ]) {
     const browser = await engine.launch(options);
     try {
-        const checks = [["field", checkPhaseField], ["nullclines", checkNullclines], ["equilibrium", checkEquilibrium]];
+        const checks = [["field", checkPhaseField], ["nullclines", checkNullclines], ["equilibrium", checkEquilibrium],
+            ["saddle", checkSaddle]];
         for (const [kind, test] of checks) {
             if (scope && scope !== kind) continue;
             const analysis = await browser.newContext({ viewport, acceptDownloads: true });

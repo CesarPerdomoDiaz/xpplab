@@ -84,6 +84,39 @@ Newton result and the checks. Each refinement starts a fresh Newton
 solve at the preceding candidate. **Use candidate** copies a resolved
 in-range state into the controls. Run again to trace a new trajectory.
 
+## Trace a saddle in both time directions {#saddle}
+
+At a saddle, a small displacement can grow or shrink depending on its
+direction. Predict which line leads back to the origin. This exercise runs
+a separate model and keeps the simulation above intact.
+
+<!-- saddle panel -->
+
+1. Choose **Tilted saddle** and **Trace branches**. The system is
+   $X'=X+4Y$, $Y'=-2Y$. Its Jacobian sends $(1,0)$ to itself and
+   $(-4,3)$ to $-2(-4,3)$. These **right eigenvectors** give the two
+   lines of motion. The initial offsets on each line point opposite ways.
+   Use the arrow keys on **Saved sample**, or press **Home** and **End**.
+2. On $Y=0$, the displacement grows as $e^t$. On $3X+4Y=0$, it varies
+   as $e^{-2t}$. Why do both traces move outward? The solver follows
+   the stable line **backwards** from a small offset. Read those samples
+   in reverse to see the motion towards the origin in forward time.
+3. Switch to **Sign-flipping map**. In each iteration $X$ halves and
+   $Y$ becomes $-2Y$. Predict the sign of the third iterate. Magnitudes
+   below and above one make this fixed point a saddle. Following its stable
+   line outwards would require an inverse map. A negative step cannot supply one.
+4. Try the **amplitude limit**. Compare the last saved time, the solver's
+   stop and the requested end. An early stop leaves a partial trace.
+   The **undamped oscillator** has purely imaginary eigenvalues.
+   A linear stability check cannot establish a saddle there.
+
+The CSV contains the retained samples in integration order. The ODE file
+contains the equations. The JSON also records the amplitude limit, the
+starting guess, the raw and checked spectra, and the engine diagnostics.
+Use the Python script with your own JSON and XPP Lab engine API 37 or later.
+A finite trace describes this run only. Explore how the local directions
+relate to [the pendulum's separatrices](../learn/mechanics.md).
+
 ## Open your own model
 
 Choose **Local .ode file or source** and open a UTF-8 `.ode` file or paste source.

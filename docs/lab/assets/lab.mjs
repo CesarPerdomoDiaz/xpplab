@@ -2,6 +2,7 @@ import { clearReport, problem, report } from "./diagnostics.mjs";
 import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource, validateText } from "./models.mjs";
 import { cobweb } from "./cobweb.mjs";
 import { bindPhaseField } from "./phase-field.mjs";
+import { bindSaddle } from "./saddle.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
@@ -444,5 +445,6 @@ if (lesson === "cobweb") {
 selectModel();
 panel.hidden = false;
 if (firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan", "wilson-nullclines"].includes(lesson)) evaluateModel(false);
+bindSaddle(document.querySelector("#saddle-panel"), es, download);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

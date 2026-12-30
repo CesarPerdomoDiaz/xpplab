@@ -90,6 +90,44 @@ un nuevo cálculo desde el candidato anterior. **Usar candidato** copia
 el estado verificado dentro del intervalo permitido a los controles.
 Vuelve a simular para trazar una nueva trayectoria.
 
+## Sigue una silla en ambos sentidos del tiempo {#saddle}
+
+Cerca de un punto de silla, una perturbación puede crecer o reducirse según
+su dirección. ¿Qué recta conduce al origen? Esta práctica usa otro modelo y
+conserva la simulación anterior.
+
+<!-- saddle panel -->
+
+1. Elige **Silla inclinada** y pulsa **Calcular ramas**. El sistema es
+   $X'=X+4Y$, $Y'=-2Y$. Su jacobiano transforma $(1,0)$ en el mismo vector
+   y $(-4,3)$ en $-2(-4,3)$. Estos **autovectores derechos** dan las dos
+   rectas de movimiento. En cada recta las dos perturbaciones iniciales
+   tienen sentidos opuestos. Usa las flechas en **Muestra guardada** o
+   pulsa **Inicio** y **Fin**.
+2. En $Y=0$ la perturbación crece como $e^t$. En $3X+4Y=0$ varía como
+   $e^{-2t}$. ¿Por qué se alejan del origen ambas trazas? El integrador
+   recorre la recta estable **hacia atrás en el tiempo** desde una pequeña
+   perturbación. Lee esas muestras en orden inverso para observar cómo
+   se acerca al origen al avanzar el tiempo.
+3. Cambia a **Mapa con cambio de signo**. En cada iteración $X$ se reduce
+   a la mitad e $Y$ pasa a ser $-2Y$. Predice el signo de la tercera
+   iteración. El punto fijo es de silla porque un multiplicador tiene
+   módulo menor que uno y el otro mayor que uno. Para recorrer la recta
+   estable hacia fuera haría falta el mapa inverso. Un paso negativo no lo da.
+4. Prueba el **límite de amplitud**. Compara el último tiempo guardado,
+   la parada del integrador y el final solicitado. Si se detiene antes,
+   la traza es parcial. El **oscilador sin amortiguamiento** tiene
+   autovalores imaginarios puros. La comprobación lineal de estabilidad
+   no permite afirmar que sea un punto de silla.
+
+El CSV guarda las muestras en el orden de integración. El modelo ODE
+contiene las ecuaciones. El JSON también recoge el límite de amplitud,
+el punto de partida, los espectros original y verificado y los diagnósticos
+del motor. Usa el programa de Python con tu propio JSON y la API 37 o
+posterior del motor de XPP Lab. Cada traza finita describe solo esa
+ejecución. Relaciona las direcciones locales con
+[las separatrices del péndulo](mecanica.md).
+
 ## Mide un periodo
 
 En el oscilador armónico, con $X(0)=1$ e $Y(0)=0$, la solución es

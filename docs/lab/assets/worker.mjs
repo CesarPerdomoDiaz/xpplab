@@ -1,16 +1,19 @@
 import { problem, failure } from "./diagnostics.mjs";
 import makeEngine from "./lab_engine.mjs";
+import { saddleSource, traceSaddle } from "./saddle-engine.mjs";
 import { auditNullclineMesh, isMapModel, MAX_COLUMNS, MAX_SOURCE_BYTES, MAX_STATES, MAX_STEPS,
     MODELS, samplePhaseField, sourceFor } from "./models.mjs";
 
 self.onmessage = async ({ data }) => {
     let diagnostics = null, operation = "load", engineSha256 = null;
     try {
-        const source = sourceFor(data);
-        if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES + 128) throw problem("size", "The model is too large.",
+        const saddle = Object.hasOwn(data, "saddle");
+        if (saddle && Object.keys(data).length !== 1) throw Error("Unexpected saddle settings.");
+        const model = saddle ? null : sourceFor(data);
+        if (model && new TextEncoder().encode(model).length > MAX_SOURCE_BYTES + 128) throw problem("size", "The model is too large.",
             "El modelo es demasiado grande.");
         const config = { print: () => {}, printErr: () => {} };
-        if (data.equilibrium && self.crypto?.subtle) {
+        if ((data.equilibrium || saddle) && self.crypto?.subtle) {
             // Hash the very bytes the engine will execute, without a second fetch.
             const response = await fetch(new URL("./lab_engine.wasm", import.meta.url));
             if (!response.ok) throw problem("engine_load", "Could not load the simulation engine.",
@@ -20,6 +23,7 @@ self.onmessage = async ({ data }) => {
             engineSha256 = Array.from(digest, n => n.toString(16).padStart(2, "0")).join("");
         }
         const wasm = await makeEngine(config);
+        const source = saddle ? saddleSource(wasm, data.saddle) : model;
         wasm.FS.writeFile("/model.ode", source);
         function checked(value, context = "") {
             if (value < 0) {
@@ -38,6 +42,13 @@ self.onmessage = async ({ data }) => {
             "Usa como máximo 8 estados, 32 parámetros y 16 columnas de salida del modelo.");
         }
         const states = list(0), names = list(2);
+        if (saddle) {
+            operation = "equilibrium";
+            if (states.join() !== "X,Y" || names.join() !== "T,X,Y") throw Error("Unexpected saddle variables.");
+            const study = traceSaddle(wasm, checked, equilibrium, data.saddle);
+            self.postMessage({ ...study, engineSha256, source });
+            return;
+        }
         const values = data.model === "custom" ? readValues(wasm, checked, states, list(1)) : null;
         if (data.inspect) {
             self.postMessage({ values });

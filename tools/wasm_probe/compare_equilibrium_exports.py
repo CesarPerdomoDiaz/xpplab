@@ -1,9 +1,11 @@
 """Replay the Newton evidence and check independent physical equations."""
 
 import argparse
+import copy
 import json
 import math
 from pathlib import Path
+import runpy
 import tempfile
 
 import numpy as np
@@ -143,12 +145,48 @@ def verify_study(model, study, label):
     return len(attempts), worst
 
 
+def verify_saddles(artifacts, browser):
+    """Run the trusted local script only after checking the download."""
+    script = Path(__file__).resolve().parents[2] / "docs/lab/assets/saddle.py"
+    assert script.read_bytes() == (artifacts / f"{browser}-saddle.py").read_bytes()
+    verify = runpy.run_path(str(script))["verify"]
+    total, worst = 0, 0.
+    for scenario in ("tilted", "flip", "bounded", "neutral"):
+        stem = artifacts / f"{browser}-saddle-{scenario}"
+        study = json.loads(stem.with_suffix(".json").read_text(encoding="utf-8"))
+        assert scenario == study["scenario"]
+        assert study["source"].encode("utf-8") == stem.with_suffix(".ode").read_bytes()
+        samples, error = verify(study)
+        total += samples
+        worst = max(worst, error)
+        if scenario == "tilted":
+            # Make sure a changed model, a corrupted middle sample, or an
+            # incorrect endpoint cannot pass by matching the final state.
+            for field in ("source", "point", "stop"):
+                changed = copy.deepcopy(study)
+                if field == "source":
+                    changed["source"] = changed["source"].replace("4*y", "3*y")
+                elif field == "point":
+                    changed["branches"][2]["rows"][32][1] *= -1
+                else:
+                    changed["branches"][0]["diagnostics"]["solver_time"] = 0
+                try:
+                    verify(changed)
+                except ValueError:
+                    continue
+                raise AssertionError(f"The replay accepted a changed {field}")
+    assert total == 380
+    print(f"{browser} verified {total} saddle samples against native and exact solutions. "
+          f"Largest difference relative to a branch peak {worst:.4g}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         for browser in ("chrome", "firefox"):
+            verify_saddles(args.artifacts, browser)
             total, worst = 0, 0.
             for label in ("harmonic", "clock", *PENDULUM, *HOOP, *DRIVE):
                 source = args.artifacts / f"{browser}-root-{label}.json"

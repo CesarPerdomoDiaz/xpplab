@@ -78,6 +78,18 @@ def python_probe():
                       restored=[model.get_option("T0"), model.get_option("TOTAL"),
                                 model.get("X"), model.get("Y")])
 
+    # Prior engines loaded maps but drew F_i = 0. Keep map simulation
+    # available while refusing the obsolete contours through this client.
+    with xs.Model.from_text("x(t+1)=.5*x+1\ny(t+1)=.25*y-.75\n"
+                            "@ meth=discrete,dt=1,total=1\ndone\n") as model:
+        try:
+            model.nullclines("x", "y", (-3, 3), (-4, 4))
+        except ValueError as exc:
+            if "map displacement contours require engine API 38" not in str(exc):
+                raise
+            result["map_contours"] = "refused"
+        result["map_first_step"] = trace(model.run())
+
     with xs.Model.from_text(DELAY) as model:
         try:
             result["ddehist"] = model.get_option("DDEHIST")
@@ -120,6 +132,7 @@ def expected(api, history, sha256):
 
     return dict(api=api, library_sha256=sha256, initial=trace(5), continued=trace(9),
                 restored=[0, 1, 1, 0], ddehist=0 if history else None,
+                map_contours="refused", map_first_step=dict(t=[0, 1], x=[0, 1], y=[0, -.75]),
                 delay_start=[21, 1, 1], delay_end=None if history else [41, 2, 2],
                 delay_continuation="refused" if history else "restarted",
                 restarted_history_at_1_25=None if history else 0,

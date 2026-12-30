@@ -363,7 +363,7 @@ CASES = [
     # a figure built from them (the script must draw and save it too).
     ("map_contours", "tests/models/affine_map.ode", [
         "run", "nullclines", "nullclines freeze", "set bias=.5",
-        "export {out}/map.csv nullclines"]),
+        "export {out}/map.csv nullclines", "show phase"]),
     ("saddle_right", "tests/models/tilted_saddle.ode", [
         "eq", "shoot eps .125 both", "export {out}/checks.csv many"]),
     ("saddle_map", "tests/models/flip_saddle.ode", [
@@ -824,8 +824,8 @@ def run_case(app, engine, out, name, model, cmds, timeout):
         else:
             problems.append(f"expected the bounded preview after {action}")
     if name == "map_contours":
-        with (d / "map.csv").open() as stream:
-            contours = list(csv.DictReader(stream))
+        table = d / "map.csv"
+        contours = list(csv.DictReader(table.read_text().splitlines())) if table.is_file() else []
         for index, value in ((0, 1.), (1, 2.)):
             for nc, col, want in ((1, "x", value), (2, "y", -1.)):
                 points = [float(row[col + end]) for row in contours

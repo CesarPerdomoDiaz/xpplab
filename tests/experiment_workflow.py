@@ -115,6 +115,26 @@ def check_continuation(name, directory, engine_hash):
 def check_study(name, directory, log, engine_hash):
     if name in CONTINUATION_STUDIES:
         return check_continuation(name, directory, engine_hash)
+    if name == "saddle-boundary":
+        summary, record = read_record(directory)
+        files = {"boundary.ode", "flip.ode", "study.py"}
+        if (record["engine_sha256"] != engine_hash or
+                any(record["sha256"][p] != digest(STUDIES / name / p) for p in files) or
+                not {"branches.npz", "summary.png"}.issubset(record["sha256"])):
+            raise ValueError("Saddle model, study, archive or engine mismatch")
+        scans, basin, flip = record["branches"], record["basins"], record["flip"]
+        samples = sum(8 * s["samples_per_branch"] for s in scans)
+        if (len(scans) != 9 or samples != 58312 or
+                not all(s["section_error"] < 1 / 3200 and s["matched_error"] <= 1e-6 for s in scans)
+                or not record["translated"]["max_sine"] < 1e-6
+                or basin["counts"]["consistent"] != 45 or basin["counts"]["unresolved"] != 5
+                or not basin["exact_replay"] or basin["dwell"] != {"checked": 150, "unavailable": 0}
+                or flip["forward"] != 2 or flip["inverse_available"] or not flip["maximum_error"] < 3e-7):
+            raise ValueError("Incorrect saddle geometry, basin replay or map direction")
+        summary.update(samples=samples, counts=basin["counts"], dwell=basin["dwell"], flip=flip,
+                       section_error=max(s["section_error"] for s in scans),
+                       translated_sine=record["translated"]["max_sine"])
+        return summary
     if name == "spectral-boundary":
         path = directory / "record.json"
         record = read(path)
@@ -222,6 +242,7 @@ def main():
         **{name: [] for name in CONTINUATION_STUDIES},
         "delay-coverage": [],
         "spectral-boundary": [],
+        "saddle-boundary": ["--plot"],
         "equilibrium-search": ["--plot"],
         "ordered-sweep": ["--plot"],
         "ordered-calibration": ["--interrupt", "--plot"],

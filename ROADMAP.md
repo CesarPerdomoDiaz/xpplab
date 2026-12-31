@@ -25,7 +25,7 @@ stability checks, AUTO traversal and restart tools, desktop replay and the
 English and Spanish browser experiments are integrated.
 The [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md)
 connect four public Strange Lab recordings with bilingual experiments.
-The current manual pairs 183 routes in English and Spanish. The 154 new
+The current manual pairs 186 routes in English and Spanish. The 154 new
 translations cover the app and Python guides, the gallery, the command and
 API references, and the development reports. Language changes preserve the
 selected exercise, recording or model when both pages support it.
@@ -49,6 +49,24 @@ The [editorial checks](tools/spanish/README.md) include scientific
 terminology, desktop labels, rendered equations and Python transcripts.
 
 The versioned release manuals remain historical snapshots.
+
+### Three ways to investigate the same system
+
+The [English](docs/index.md) and [Spanish](docs/learn/es/index.md) home
+pages offer parallel routes. All previous links still work. The documentation
+uses the same color and keyboard controls for each route.
+
+| Route | Task | Acceptance check |
+| --- | --- | --- |
+| [Discover](docs/learn/discover.md) | Compare a moving mass or bead with its time series. | Reopen a paused state in either language and compare positions with the analytic solution. |
+| [Learn](docs/learn/course.md) | Make predictions in 12 modules, then reproduce a harvest experiment. | Check feedback, optional local progress and the printed worksheet against XPPAUT. |
+| [Research](docs/learn/research.md) | Check motion and eigenvalues over a range of damping ratios. | Replay 41 runs, each with 769 samples, save the PDF and inspect the evidence files locally. |
+
+Run `tools/wasm_probe/check_home_paths.mjs` as in the browser acceptance
+action for both languages, both color schemes, navigation and model
+transfers. Run `python -m pytest python/tests/test_research_replay.py`
+with Matplotlib for the downloadable Python study. These checks cover
+the spring project. They do not establish accuracy for arbitrary models.
 
 | Priority | Next investigation | Evidence required to extend the current scope |
 | --- | --- | --- |

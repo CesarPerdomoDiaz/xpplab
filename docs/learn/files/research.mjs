@@ -14,7 +14,8 @@ export function compareRun(data, zeta) {
     let error = 0;
     for (let i = 0; i <= 768; ++i) {
         const t = times[i];
-        if (t !== i / 64) return null;
+        // A missing value at a zero crossing must not coerce to zero.
+        if (t !== i / 64 || !Number.isFinite(x[i]) || !Number.isFinite(v[i])) return null;
         const [u, w] = spring(zeta, t);
         error = Math.max(error, Math.abs(x[i] - u), Math.abs(v[i] - w));
         if (!(error <= 1e-6)) return null;

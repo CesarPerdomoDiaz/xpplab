@@ -16,6 +16,9 @@ for (let i = 0; i <= 768; ++i) {
 const sample = { names: ["T", "X", "V"], columns,
     diagnostics: { status: "completed", solver_time: 12, method: "rungekutta", dt: 1 / 64 } };
 assert.ok(compareRun(sample, 1));
+const missingVelocity = structuredClone(sample);
+missingVelocity.columns[2][0] = null;
+assert.equal(compareRun(missingVelocity, 1), null);
 assert.equal(compareRun(sample, 0), null);
 assert.equal(compareRun({ ...sample, diagnostics: { ...sample.diagnostics, status: "event" } }, 1), null);
 for (const [j, value] of [[0, 0], [1, NaN], [2, 1]]) {

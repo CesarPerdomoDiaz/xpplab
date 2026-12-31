@@ -117,7 +117,9 @@ function explore(panel) {
         set(document.getElementById("motion-run"), params);
         params.delete("lesson");
         set(document.getElementById("motion-" + lesson), params);
-        if (lesson === "damping") set(document.getElementById("motion-research"), "zeta=" + params.get("zeta"));
+        if (lesson === "damping") set(document.getElementById("motion-research"), params);
+        const research = document.querySelector("[data-research-link]");
+        if (research) set(research, lesson === "damping" ? params : "");
     }
 
     function bookmark() {

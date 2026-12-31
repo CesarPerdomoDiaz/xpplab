@@ -1,0 +1,30 @@
+{% set names = ['Descubre', 'Aprende', 'Investiga'] if es else ['Discover', 'Learn', 'Research'] %}
+{% set prompts = ['Anima un resorte', 'Pon a prueba tus ideas', 'Reproduce un estudio'] if es else ['Set a spring in motion', 'Test your predictions', 'Reproduce a study'] %}
+<nav class="xl-paths{{ ' xl-paths--home' if home }}" aria-label="{{ 'Elige un recorrido' if es else 'Choose a path' }}">
+  {% for route in routes %}
+    <a href="{{ route | url }}"{% if page.url == route %} aria-current="page"{% endif %}
+       {% if page.url == routes[2] and loop.first %}data-spring-link="yes"{% endif %}
+       {% if page.url == routes[0] and loop.last %}data-research-link{% endif %}>
+      {% if home %}
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 76 42" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          {% if loop.first %}
+            <path d="M3 21H73" opacity=".38" stroke-width="1.5" stroke-dasharray="3 4"/>
+            <path d="M4 5C13 5 13 34 22 34S31 12 40 12 49 27 57 27 65 17 72 17"/>
+            <circle cx="22" cy="34" r="3" fill="currentColor"/>
+          {% elif loop.index == 2 %}
+            <path d="M4 21H72M38 3V39" opacity=".38" stroke-width="1.5"/>
+            <path d="M65 6C74 25 40 42 21 35S17 8 39 9 57 29 36 28 31 16 41 20"/>
+            <path d="M19 29L21 35 15 37"/>
+          {% else %}
+            <path d="M4 21H72M32 3V39" opacity=".38" stroke-width="1.5"/>
+            <path d="M9 21H32Q40 5 69 5M32 21Q40 37 69 37"/>
+            <path d="M32 21H69" stroke-dasharray="4 5"/>
+            <circle cx="32" cy="21" r="3" fill="currentColor"/>
+          {% endif %}
+        </svg>
+      {% endif %}
+      <span><strong>{{ names[loop.index0] }}</strong>{% if home %}<small>{{ prompts[loop.index0] }}</small>{% endif %}</span>
+      {% if home %}<span aria-hidden="true">→</span>{% endif %}
+    </a>
+  {% endfor %}
+</nav>

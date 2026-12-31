@@ -1,5 +1,10 @@
 # Learn by example
 
+Follow one spring from motion to measurement. [Discover](discover.md)
+lets you play and pause the motion. In [Learn](course.md#module-4),
+predict whether the spring crosses the center. In [Research](research.md),
+compare the simulated motion with the exact solution and save a reproducible study.
+
 These pages teach the mathematics of dynamical systems through models from
 several fields. Each page opens with the theory it needs, then works through
 examples: a model you can save and run, what to expect and why, the Python

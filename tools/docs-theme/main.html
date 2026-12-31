@@ -86,7 +86,20 @@
 {% endblock %}
 
 {% block content %}
-  {{ super() }}
+  {% set es = locale == 'es' %}
+  {% set routes = ['learn/es/descubre/', 'learn/es/curso/', 'learn/es/investiga/'] if es else ['learn/discover/', 'learn/course/', 'learn/research/'] %}
+  {% set home = page and page.file.src_uri in ['index.md', 'learn/es/index.md'] %}
+  {% if home or (page and page.url in routes) %}
+    {% set paths %}{% include "paths.html" %}{% endset %}
+    {% if home %}
+      {{ super() | replace('<!-- xpplab-paths -->', paths) }}
+    {% else %}
+      {{ paths }}
+      {{ super() }}
+    {% endif %}
+  {% else %}
+    {{ super() }}
+  {% endif %}
   {% if config.extra.docs_version and page %}
     {% set repo = "https://github.com/CesarPerdomoDiaz/xpplab" %}
     {% set source = "tools/make_gallery.py" if page.file.src_uri in ["gallery/index.md", "gallery/xppaut.md"] else "docs/" ~ page.file.src_uri %}

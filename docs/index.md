@@ -14,6 +14,8 @@ title: Home
 <p class="xl-tagline">Simulate differential equations and explore bifurcations
 with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 
+<!-- xpplab-paths -->
+
 <nav class="xl-start" aria-label="Browser labs and lessons" markdown>
 
 - [Simulation lab](lab/index.md)

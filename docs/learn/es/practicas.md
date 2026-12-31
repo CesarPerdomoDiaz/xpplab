@@ -1,5 +1,10 @@
 # Aprende con ejemplos
 
+Estudia un mismo resorte de tres maneras. En [Descubre](descubre.md)
+puedes reproducir y pausar el movimiento. En [Aprende](curso.md#module-4),
+predice si la masa cruzará el centro. En [Investiga](investiga.md),
+compara la simulación con la solución exacta y guarda un estudio reproducible.
+
 Empieza en el [laboratorio de simulación](laboratorio.md) o sigue una rama
 de equilibrios en el [laboratorio de bifurcaciones](bifurcaciones.md).
 Para usar AUTO en el escritorio, sigue la

@@ -1,0 +1,143 @@
+.md-typeset .xl-discovery {
+    --ink: #14324b;
+    --paper: #fff;
+    --wash: #ecf4f6;
+    --rule: #a4b9c9;
+    --curve: #006356;
+    --dot: #b51c52;
+    background: var(--wash);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: .55rem;
+    padding: .8rem;
+    font-variant-numeric: tabular-nums;
+}
+[data-md-color-scheme="slate"] .md-typeset .xl-discovery {
+    --ink: #ecf4ff;
+    --paper: #152038;
+    --wash: #202e45;
+    --rule: #677f96;
+    --curve: #76eed2;
+    --dot: #ff9fbc;
+}
+.xl-discovery [hidden], .md-typeset .discovery-links [hidden] { display: none; }
+.md-typeset .xl-discovery p { margin: .55rem 0; }
+.discovery-row, .md-typeset .discovery-links p {
+    display: flex;
+    gap: .45rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.discovery-plots, .discovery-sliders {
+    display: grid;
+    gap: .55rem;
+    margin: .6rem 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.discovery-sliders { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+.md-typeset .xl-discovery figure {
+    display: block;
+    margin: 0;
+    width: 100%;
+    padding: .4rem;
+    background: var(--paper);
+    border-radius: .35rem;
+}
+.md-typeset .xl-discovery figcaption {
+    margin: auto;
+    font: inherit;
+    font-size: .73rem;
+    font-weight: 600;
+}
+.xl-discovery svg {
+    display: block;
+    width: 100%;
+    max-height: 12rem;
+    stroke: var(--ink);
+    stroke-width: 1.5;
+    fill: none;
+}
+.xl-discovery text { stroke: none; fill: var(--ink); font-size: 15px; text-anchor: middle; }
+.xl-discovery .tick { stroke: var(--rule); stroke-width: 1; }
+.xl-discovery .guide { stroke-dasharray: 4 4; }
+.xl-discovery .motion-path { stroke: var(--curve); stroke-linejoin: round; stroke-width: 3; }
+.xl-discovery rect { fill: var(--wash); }
+.xl-discovery circle { fill: var(--dot); stroke: var(--paper); stroke-width: 2; }
+.xl-discovery button, .md-typeset .discovery-links .md-button {
+    padding: .4rem .65rem;
+    font-size: .75rem;
+    font-weight: 700;
+    min-height: 44px;
+    cursor: pointer;
+}
+.xl-discovery button {
+    border: 1px solid var(--ink);
+    border-radius: .3rem;
+    background: var(--paper);
+    color: var(--ink);
+    flex: 1 1 auto;
+}
+.xl-discovery button[aria-pressed="true"], .xl-discovery button[data-play] {
+    background: var(--ink);
+    color: var(--paper);
+}
+.xl-discovery button[aria-pressed="true"]::before { content: "✓ "; }
+.xl-discovery button:hover { text-decoration: underline; text-underline-offset: .15em; }
+.xl-discovery :is(button,input):focus-visible { outline: 3px solid var(--dot); outline-offset: 3px; }
+.xl-discovery label { font-size: .74rem; font-weight: 600; }
+.xl-discovery label span { float: right; color: var(--curve); }
+.xl-discovery input {
+    width: 100%;
+    margin: 0;
+    height: 44px;
+    appearance: auto;
+    accent-color: var(--curve);
+}
+.xl-discovery input[type="range"] { display: block; cursor: pointer; }
+.xl-discovery input[type="text"] {
+    background: var(--paper);
+    color: var(--ink);
+    margin-top: .5rem;
+    padding: .45rem;
+    border: 1px solid;
+}
+.md-typeset .xl-discovery #motion-values {
+    background: var(--paper);
+    margin: 0;
+    border-inline-start: .2rem solid var(--curve);
+    padding: .45rem .6rem;
+}
+.md-typeset .discovery-links #motion-research { padding-block: .4rem; text-decoration: underline; }
+.md-typeset .discovery-gallery p {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+    gap: .8rem;
+}
+.md-typeset .discovery-gallery a {
+    display: block;
+    padding: .8rem;
+    border: 1px solid var(--md-default-fg-color--lighter);
+    border-radius: .4rem;
+    font-size: .75rem;
+    color: var(--md-default-fg-color);
+}
+.md-typeset .discovery-gallery strong {
+    display: block;
+    color: var(--md-typeset-a-color);
+    font-size: .85rem;
+    margin: .45rem auto .2rem;
+}
+:where(.discovery-gallery img) { display: block; }
+.md-typeset .discovery-gallery img {
+    margin: auto;
+    width: 100%;
+    height: 6rem;
+    object-fit: contain;
+    border-radius: .25rem;
+}
+.discovery-gallery img[src$="fold.svg"] { background: #122e45; }
+[data-md-color-scheme="slate"] .discovery-gallery img[src$="#only-dark"] { background: #000; }
+.md-typeset .discovery-gallery a:is(:hover, :focus-visible) {
+    outline: 2px solid var(--md-typeset-a-color);
+    outline-offset: 2px;
+}

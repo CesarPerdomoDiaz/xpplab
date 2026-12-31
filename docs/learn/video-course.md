@@ -44,6 +44,9 @@ The eigenvalues have opposite signs. On $3X+4Y=0$ the state decays
 as $e^{-2t}$ in forward time. The saved stable trace moves outward
 because it runs backward. Read the times in reverse to see decay.
 
+[Start on opposite sides of a basin boundary](pitchfork.md) to see
+how two small displacements can lead to different attractors.
+
 ## 3. Can two stable systems produce growth? {#part-3}
 
 [Watch the switching lesson on YouTube · English audio](https://www.youtube.com/watch?v=4UH9TljcPI0)
@@ -95,3 +98,5 @@ first start, 52.25 and 65.62 for the second. Both differences are
 13.37. The orbits approach the same loop with different timing.
 [Explore the radial clock](phase.md#explore-the-radial-clock) to see
 this distinction in a system with an exact solution.
+Compare this sustained rhythm with a [damped spring](damping.md).
+Which phase portrait shrinks towards a point?

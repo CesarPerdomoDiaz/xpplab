@@ -127,9 +127,10 @@ close to 1 − cos of the phase measured from the spike, never negative;
 near a Hopf bifurcation it is close to −sin, half negative. These are
 the two classes of neural excitability in their phase form.
 
-**Weak coupling.** For two oscillators weakly coupled, the phase response
-curve, averaged against the coupling, gives the interaction function H
-whose zeros are the phase-locked states: see `hfun`.
+**Weak coupling.** For two identical oscillators with weak symmetric coupling,
+averaging the phase response curve against the coupling gives the interaction
+function H. The zeros of its odd part correspond to constant phase differences.
+See [hfun](hfun.md).
 
 ## Tips
 

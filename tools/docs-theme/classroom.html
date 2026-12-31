@@ -1,0 +1,54 @@
+{% extends "main.html" %}
+{% block content %}
+  {% set es = locale == 'es' %}
+  {% set spring = page.meta.experiment == 'damping' %}
+  {% set activity %}
+<link rel="stylesheet" href="{{ 'learn/files/classroom.css' | url }}">
+<noscript>{{ 'Activa JavaScript para mover los controles o reproduce el modelo del final de la página en XPP Lab.' if es else 'Enable JavaScript for the controls or run the model at the end of the page in XPP Lab.' }}</noscript>
+<section class="xl-study" data-activity="{{ page.meta.experiment }}" hidden
+         aria-label="{{ 'Experimento interactivo' if es else 'Interactive experiment' }}">
+  <div class="study-controls">
+    {% if spring %}
+    <label>{{ 'Amortiguamiento' if es else 'Damping' }} ζ <span aria-hidden="true"></span>
+      <input type="range" name="zeta">
+    </label>
+    {% else %}
+    <label>{{ 'Parámetro' if es else 'Parameter' }} a <span aria-hidden="true"></span>
+      <input type="range" name="a">
+    </label>
+    <label>{{ 'Estado inicial' if es else 'Initial state' }} x₀ <span aria-hidden="true"></span>
+      <input type="range" name="start">
+    </label>
+    {% endif %}
+    <label>{{ 'Tiempo' if es else 'Time' }} t <span aria-hidden="true"></span>
+      <input type="range" name="time">
+    </label>
+  </div>
+  <div class="study-graphs">
+    <figure>
+      <figcaption id="geometry">{{ ('Plano de fases' if es else 'Phase plane') if spring else ('Ramas de equilibrio' if es else 'Equilibrium branches') }}</figcaption>
+      <svg role="img" aria-labelledby="geometry" aria-describedby="study-key study-values" viewBox="0 0 300 236"></svg>
+    </figure>
+    <figure>
+      <figcaption id="history">{{ 'Posición en función del tiempo' if es and spring else 'Position over time' if spring else 'Dos condiciones iniciales' if es else 'Two initial states' }}</figcaption>
+      <svg role="img" aria-labelledby="history" aria-describedby="study-key study-values" viewBox="0 0 300 236"></svg>
+    </figure>
+  </div>
+  <p id="study-key">
+    {% if spring %}
+      {{ 'El cuadrado marca el inicio. Los puntos señalan el mismo instante en ambas gráficas. La curva tenue muestra lo que sigue.' if es else 'The square marks the start. The dots show the same instant in both views. The faint curve shows what comes next.' }}
+    {% else %}
+      {{ 'Las ramas continuas atraen y la discontinua repele. En la segunda gráfica, la curva continua parte de x₀ y la discontinua, de −x₀. Los puntos siguen la primera trayectoria.' if es else 'Solid branches attract and the dashed branch repels. In the second plot the solid curve starts at x₀ and the dashed curve at −x₀. The dots track the first trajectory.' }}
+    {% endif %}
+  </p>
+  <p id="study-values" role="status" aria-atomic="true"></p>
+  <div class="study-actions">
+    <a class="md-button md-button--primary" data-run href="{{ ('learn/es/laboratorio/' if es else 'lab/') | url }}">{{ 'Simular en XPP Lab' if es else 'Run in XPP Lab' }}</a>
+    <a class="md-button" data-source download="{{ page.meta.experiment }}.ode">{{ 'Descargar modelo' if es else 'Download model' }}</a>
+    <button type="button" class="md-button" data-reset>{{ 'Reiniciar' if es else 'Reset' }}</button>
+  </div>
+</section>
+<script type="module" src="{{ 'learn/files/classroom.mjs' | url }}"></script>
+  {% endset %}
+  {{ super() | replace("<!-- interactive investigation -->", activity) }}
+{% endblock %}

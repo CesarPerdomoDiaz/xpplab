@@ -25,7 +25,7 @@ stability checks, AUTO traversal and restart tools, desktop replay and the
 English and Spanish browser experiments are integrated.
 The [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md)
 connect four public Strange Lab recordings with bilingual experiments.
-The current manual pairs 181 routes in English and Spanish. The 154 new
+The current manual pairs 183 routes in English and Spanish. The 154 new
 translations cover the app and Python guides, the gallery, the command and
 API references, and the development reports. Language changes preserve the
 selected exercise, recording or model when both pages support it.
@@ -36,6 +36,18 @@ the initial change, compares a simulation against the exact solution and
 uses AUTO to find the fold at a harvest rate of 0.25. The bilingual audit
 checks article links, assets, shared examples and 292 notebook pairs.
 See [how to maintain the Spanish edition](tools/spanish/README.md).
+
+### Interactive lessons and Spanish review, 31 December 2026
+
+The [damped spring](docs/learn/damping.md) connects a phase portrait
+to a time series. The [pitchfork](docs/learn/pitchfork.md) connects
+equilibrium branches to two basins of attraction. Both lessons carry
+the selected settings into the browser lab. Test a change of language,
+download the model, edit its initial conditions and compare all 769
+samples of each exported run against an independent exact solution.
+The [editorial checks](tools/spanish/README.md) include scientific
+terminology, desktop labels, rendered equations and Python transcripts.
+
 The versioned release manuals remain historical snapshots.
 
 | Priority | Next investigation | Evidence required to extend the current scope |

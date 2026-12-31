@@ -18,6 +18,15 @@ a course, or for self-study with the desktop app open beside the text.
    Why can a quota below 0.25 still lead to collapse? Explain the role
    of the initial population using the lower branch.
 
+## Two more interactive investigations { #investigations }
+
+- [When does a spring stop oscillating?](damping.md) Follow the same
+  instant in the phase plane and on the time trace. Change the initial
+  velocity in XPP Lab to test your explanation.
+- [Which equilibrium will you reach?](pitchfork.md) Start on opposite
+  sides of a basin boundary. Compare the long-term prediction with the
+  two CSV files and check what happens at the bifurcation.
+
 ## Choose a learning path
 
 Follow the [video course](video-course.md) or choose a single experiment

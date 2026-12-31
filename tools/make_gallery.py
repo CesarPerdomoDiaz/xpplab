@@ -504,6 +504,8 @@ def classics_page():
             shutil.copyfile(path, downloads / path.name)
             draw, caption = FIGURES[name]
             title, about = describe(path, limit=0)
+            # Multiplication in the model notes must survive Markdown emphasis.
+            about = about.replace("*", r"\*")
             title = TITLES.get(name, title)
             for style, suffix in (("default", ""), ("dark_background", "-dark")):
                 with plt.style.context(style), xs.load(path) as m:

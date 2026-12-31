@@ -102,8 +102,8 @@ remained unresolved. See the [experiment and analytic solution](https://github.c
   A partial trial is excluded from a completed ensemble. Separate exact
   event tests check the random stream and absorption in Gillespie runs.
 - In an 81-start comparison, Newton iteration found the same sink as
-  forward time in 16 cases, a different sink in 20 and a non-sink in
-  28. Seventeen starts lay on the axis. In a separate curved basin map
+  forward time in 16 cases, a different sink in 20 and a non-sink in 28.
+  Seventeen starts lay on the axis. In a separate curved basin map
   140 samples were consistent and 13 unresolved. Halving the step
   changed no labels, extending the horizon changed eight. A finite
   observation cannot establish an asymptotic basin.

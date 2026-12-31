@@ -1,8 +1,8 @@
 # Si ya usas AUTO-07p { #coming-from-auto-07p }
 
-XPP Lab ejecuta la versión de AUTO de E. Doedel traducida a C dentro de
-XPPAUT 8.0. Es una versión anterior e independiente de AUTO-07p. Algunas
-constantes y nombres son distintos o no existen aquí, como verás en la
+XPPAUT 8.0 incluye una traducción a C de AUTO, el programa de E. Doedel.
+XPP Lab utiliza esa versión, anterior a AUTO-07p e independiente de él.
+Algunas constantes y nombres son distintos o no existen aquí, como verás en la
 tabla y la lista siguientes. Si conoces AUTO-07p ya te resultarán familiares
 las ramas, los puntos etiquetados, `IPS`, `ICP`, `NMX` y `DS`. Esta página
 relaciona sus constantes y llamadas con la ventana de AUTO de la aplicación

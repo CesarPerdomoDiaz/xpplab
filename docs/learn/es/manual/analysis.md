@@ -24,8 +24,9 @@ en un equilibrio y no requieren una simulación previa.
 de Welch y compara dos columnas con el espectro cruzado o la coherencia.
 **Fourier series** interpreta la simulación entera como un período.
 Las frecuencias se expresan en ciclos por unidad de tiempo del modelo.
-Una neurona que dispara cada 18 ms presenta un pico cerca de 0.055 y
-otros en sus armónicos.
+Si la unidad de tiempo es el milisegundo, una neurona que dispara cada
+18 ms presenta un pico cerca de 0.055 ciclos por milisegundo y otros en
+sus armónicos.
 
 Consulta [spectrum](../reference/spectrum.md), [fourier](../reference/fourier.md)
 y [power](../reference/power.md).
@@ -45,10 +46,12 @@ Consulta [hist](../reference/hist.md), [hist2d](../reference/hist2d.md) y
 ## ¿Hay caos? Estadística y exponente de Lyapunov { #is-it-chaotic-statistics-and-the-liapunov-exponent }
 
 **Statistics** muestra la media y la desviación estándar de una columna,
-así como el mayor exponente de Lyapunov. Este es negativo cerca de un
-equilibrio estable, cercano a cero en un ciclo límite y positivo en un
-régimen caótico (alrededor de 0.9 para el atractor de Lorenz).
-Usa una simulación larga que ya haya superado el transitorio. XPP Lab
+así como una estimación del mayor exponente de Lyapunov. En un flujo
+continuo, este exponente es negativo en un equilibrio con estabilidad
+exponencial, nulo en un ciclo límite estable y positivo en un atractor
+caótico (alrededor de 0.9 para el de Lorenz). Una estimación positiva en
+un intervalo finito no demuestra por sí sola que haya caos. Usa una
+simulación larga y descarta el transitorio. XPP Lab
 calcula el exponente durante una segunda integración en doble precisión.
 En simulaciones largas, la estimación de XPPAUT a partir de los datos
 almacenados en precisión simple puede fallar. En el sistema de Lorenz

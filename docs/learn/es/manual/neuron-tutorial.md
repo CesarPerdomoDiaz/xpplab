@@ -201,9 +201,11 @@ Para quitarlas usa `nullclines unfreeze`.
 ## 3. El equilibrio y su estabilidad { #3-the-equilibrium-and-its-stability }
 
 Pulsa **Equilibrium** en la barra de herramientas o escribe `eq`.
-El método de Newton busca el equilibrio cercano a los valores iniciales
-y la ventana de comandos muestra sus autovalores. El plano de fases lo
-marca con un símbolo relleno si es estable y hueco si es inestable.
+El método de Newton busca un equilibrio a partir de los valores iniciales.
+La ventana de comandos muestra sus autovalores. En el plano de fases,
+un símbolo relleno indica estabilidad y uno hueco, inestabilidad. Si ves
+un rombo, la estabilidad sigue sin determinarse. Consulta `eq inspect`
+antes de interpretar el resultado.
 
 ```commands
 set iapp=0.1
@@ -212,25 +214,27 @@ set iapp=0.3
 eq
 ```
 
-**¿Qué indican los autovalores?** Cerca de un equilibrio el modelo
-se comporta como su linealización, un sistema lineal cuya matriz es la
-jacobiana `J` del lado derecho de las ecuaciones en ese punto. Si todos
-los autovalores de `J` tienen parte real negativa, las perturbaciones
-pequeñas se atenúan y el equilibrio es estable. Si alguno tiene parte
-real positiva, es inestable [DSN §4.2.2-4.2.3, pp. 101-103]. En el plano
-se distinguen tres tipos principales. Un **nodo** tiene dos autovalores
+**¿Qué indican los autovalores?** Cerca de un equilibrio, la dinámica de
+las pequeñas perturbaciones se aproxima mediante un sistema lineal. Su
+matriz es la jacobiana `J` del lado derecho de las ecuaciones evaluada en
+ese punto. Si todos los autovalores de `J` tienen parte real negativa,
+las perturbaciones pequeñas se atenúan y el equilibrio es estable.
+Si alguno tiene parte real positiva, el equilibrio es inestable
+[DSN §4.2.2-4.2.3, pp. 101-103]. En el plano se distinguen tres tipos
+principales. Un **nodo** tiene dos autovalores
 reales del mismo signo, una **silla** tiene dos reales de signos opuestos
-y un **foco** tiene un par complejo. Cerca de un foco las trayectorias
-giran a su alrededor. La parte imaginaria determina la rapidez del giro
-y la parte real indica si la espiral entra o sale
-[DSN §4.2.5, pp. 103-104].
+y un **foco** tiene un par complejo conjugado con parte real no nula.
+Las trayectorias próximas a un foco giran a su alrededor. En la aproximación
+lineal, la frecuencia angular es el valor absoluto de la parte imaginaria.
+El signo de la parte real indica si la espiral se acerca al foco o se
+aleja de él [DSN §4.2.5, pp. 103-104].
 
 Para `iapp` = 0.1 los autovalores son -0.37 ± 0.23i. La parte real es
 negativa y el equilibrio es un **foco estable**. La neurona está en reposo
 y, tras una pequeña perturbación, vuelve en espiral. Para `iapp` = 0.3 los
 autovalores son +0.27 ± 0.26i y el equilibrio es un **foco inestable**.
-Las trayectorias que parten de sus proximidades se alejan en espiral
-hasta alcanzar el lazo. Eso es el disparo.
+Las trayectorias que parten de sus proximidades se alejan en espiral y
+se aproximan a un ciclo límite. Cada vuelta corresponde a un disparo.
 
 ```python
 m.parameters["iapp"] = 0.1
@@ -322,9 +326,9 @@ hb.value, hb.stable           # 0.2625, False (one pair of eigenvalues is on the
 hb.eigenvalues                # about +/- 0.435i: on the imaginary axis
 ```
 
-La parte imaginaria, 0.435, es la frecuencia angular de las oscilaciones
-que nacen en el punto de Hopf. Por tanto, su período inicial es de
-aproximadamente 2 pi / 0.435 = 14.4 [DSN §6.1.3, p. 170].
+El valor absoluto de la parte imaginaria, 0.435, da la frecuencia angular
+de las oscilaciones que nacen en el punto de Hopf. Por tanto, su período
+inicial es de aproximadamente 2 pi / 0.435 = 14.4 [DSN §6.1.3, p. 170].
 
 ## 5. Las oscilaciones que nacen en el punto de Hopf { #5-the-oscillations-born-at-the-hopf-point }
 

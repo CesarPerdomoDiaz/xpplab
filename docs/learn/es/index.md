@@ -27,6 +27,13 @@ con XPPAUT y AUTO en el navegador, en el escritorio o desde Python.</p>
 
 [<span><span class="eyebrow">Práctica interactiva</span><strong>¿Se recuperará la población de peces?</strong><span class="steps">Predice el cambio, ajusta la cuota y descubre un pliegue.</span><span class="go">Explora la estabilidad →</span></span>![](../files/fold.svg)](explora.md){ .xl-field-guide }
 
+<nav class="xl-experiments" aria-label="Más prácticas interactivas" markdown>
+
+[<span>Plano de fases</span>¿Cuándo deja de oscilar un resorte? →](amortiguamiento.md)
+[<span>Dos atractores</span>¿A qué equilibrio te acercarás? →](horquilla.md)
+
+</nav>
+
 [Curso en vídeo](curso-en-video.md){ .md-button }
 [Instalar XPP Lab](instalacion.md){ .md-button .md-button--primary }
 [Escritorio y Python](escritorio-python.md){ .md-button }
@@ -39,11 +46,10 @@ con XPPAUT y AUTO en el navegador, en el escritorio o desde Python.</p>
 
 En la [primera simulación](primera-simulacion.md) verás cómo crece una población
 cuando los recursos son limitados. Cambia la tasa de crecimiento, exporta la
-trayectoria y comprueba el resultado con la solución exacta. Después, sigue
-la [práctica de neurociencia](neurociencia.md) para estudiar el inicio del
-disparo periódico, la de [ecología](ecologia.md) para explorar el colapso de una población
-o la de [epidemiología](epidemias.md) para localizar una
-bifurcación transcrítica con AUTO.
+trayectoria y compara el resultado con la solución exacta. Después,
+investiga [cuándo empieza a disparar una neurona](neurociencia.md),
+[por qué puede colapsar una población](ecologia.md) o
+[cómo localizar una bifurcación transcrítica con AUTO](epidemias.md).
 
 Abre el [laboratorio de simulación](laboratorio.md) para probar los modelos
 en español. El [laboratorio de bifurcaciones](bifurcaciones.md)

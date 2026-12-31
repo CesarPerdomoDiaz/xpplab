@@ -8,8 +8,10 @@
 ax = m.phase_plane("v", "w", xlim=(-2.5, 2.5), ylim=(-1, 2.5))
 ```
 
-draws the trajectory, both nullclines, the direction field and the nearest
-equilibrium (filled if stable, open if not). Each part can be switched off:
+draws the trajectory, both nullclines, the direction field and the
+equilibrium found from the initial state, when available. A filled circle
+indicates stability, an open circle indicates instability and an amber
+diamond means stability is unresolved. Switch off individual layers with
 `nullclines=False`, `field=False`, `trajectory=False`, `equilibrium=False`.
 Pass `ax=` to draw into your own axes.
 
@@ -62,10 +64,13 @@ eq.stable, eq.kind  # False, 'unstable focus'
 m.equilibrium(set_initial=True)          # also make it the initial value
 ```
 
-`kind` is one of: stable node, unstable node, stable focus, unstable focus,
-saddle, saddle-focus. For maps it is stable or unstable.
+For a flow, `kind` can describe a node, focus, saddle or saddle-focus.
+For maps the resolved labels are `stable` and `unstable`, even for saddles.
+If `eq.stable` is `None`, stability is unresolved. The suffix
+`(type unresolved)` means the stability is known but the finer
+classification is uncertain. Check `eq.evidence` before interpreting a point.
 
-### Every equilibrium, and equilibria over a parameter
+### Search for equilibria and vary a parameter { #every-equilibrium-and-equilibria-over-a-parameter }
 
 ```python
 eqs = m.find_equilibria(guesses=200, box={"V": (-0.6, 0.6), "W": (-0.1, 0.8)})
@@ -79,7 +84,8 @@ t.columns           # ['iapp', 'V', 'W', 'unstable', 'stable']
 `find_equilibria` is XPPAUT's *Sing pts > Monte Carlo*: Newton's method
 from random points in a box (variables left out of `box` span -10 to 10,
 XPPAUT's default), keeping each distinct equilibrium. XPPAUT's random
-numbers repeat, so the same call finds the same list.
+numbers repeat, so the same call finds the same list. A finite set of
+starting points can miss equilibria.
 
 `equilibrium_sweep` is *Sing pts > Range*: at each value the search starts
 from the equilibrium found at the value before. The table gives the
@@ -95,9 +101,11 @@ runs.directions         # [(eigenvalue, +1), (eigenvalue, -1), ...]
 ```
 
 `shoot` finds the equilibrium, linearises there and integrates from
-`x_e ± eps v` along each real eigenvector `v`: those with positive
-eigenvalues forward in time (`directions="unstable"`, the default), those
-with negative eigenvalues backward (`"stable"`), or both (`"all"`). The
+`x_e ± eps v` along each selected real eigenvector `v`. For flows, follow
+positive eigenvalues forward in time (`directions="unstable"`, the default),
+negative eigenvalues backward (`"stable"`), or both (`"all"`). For maps
+only unstable directions are available. Their real multipliers satisfy
+$|\lambda|>1$, including values below $-1$. The
 runs trace the start of the invariant manifolds. Unlike `manifolds()`,
 which follows XPPAUT and draws them for saddles only, it also follows the
 two unstable directions of a node. `m.eigenvector(A, lam)` gives one

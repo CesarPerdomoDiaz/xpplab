@@ -1,0 +1,84 @@
+/* Keep the axes fixed when a trajectory shrinks or a branch disappears. */
+.md-typeset .xl-study {
+    --ink: #153449;
+    --paper: #fff;
+    --wash: #eff5f8;
+    --rule: #bacdd7;
+    --curve: #006e60;
+    --other: #a44b14;
+    --marker: #b51c52;
+    color: var(--ink);
+    background: var(--wash);
+    border: 1px solid var(--rule);
+    border-radius: .55rem;
+    padding: .8rem;
+    margin: 1rem 0;
+    font-variant-numeric: tabular-nums;
+}
+[data-md-color-scheme="slate"] .md-typeset .xl-study {
+    --ink: #ecf4ff;
+    --paper: #192437;
+    --wash: #202e45;
+    --rule: #516783;
+    --curve: #72e3cc;
+    --other: #ffba78;
+    --marker: #ff99b8;
+}
+.xl-study .study-controls, .xl-study .study-graphs {
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.xl-study .study-graphs {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+    margin-top: .35rem;
+}
+.xl-study label { font-size: .75rem; font-weight: 600; }
+.xl-study label span { float: right; color: var(--curve); }
+.xl-study input[type=range] {
+    display: block;
+    appearance: auto;
+    cursor: pointer;
+    accent-color: var(--curve);
+    width: 100%;
+    margin: 0;
+    height: 44px;
+}
+.xl-study :is(input, button, a):focus-visible { outline: 3px solid var(--marker); outline-offset: 3px; }
+.md-typeset .xl-study figure {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding-top: .4rem;
+    background: var(--paper);
+    border-radius: .35rem;
+}
+.md-typeset .xl-study figcaption { margin: 0; font: inherit; font-size: .75rem; font-weight: 600; }
+.xl-study svg { display: block; width: 100%; max-height: 15rem; }
+.xl-study text { fill: var(--ink); font-size: 15px; }
+.xl-study polyline { fill: none; stroke: var(--curve); stroke-width: 3; }
+.xl-study .other { stroke: var(--other); stroke-dasharray: 6 4; }
+.xl-study .axis { stroke: var(--ink); stroke-width: 1; }
+.xl-study .grid { stroke: var(--rule); stroke-width: 1; }
+.xl-study .future { opacity: .38; }
+.xl-study .guide { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.xl-study rect { fill: var(--ink); }
+.xl-study circle { fill: var(--marker); stroke: var(--paper); stroke-width: 1.5; }
+.md-typeset .xl-study #study-key { font-size: .72rem; margin: .55rem 0; }
+.md-typeset .xl-study #study-values {
+    padding: .55rem .65rem;
+    border-left: .2rem solid var(--curve);
+    background: var(--paper);
+    margin: .55rem 0;
+}
+.xl-study .study-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.md-typeset .xl-study .md-button { padding: .5rem .65rem; cursor: pointer; min-height: 44px; font-size: .74rem; }
+.md-typeset .xl-study .md-button:not(.md-button--primary) {
+    color: var(--ink);
+    background: var(--paper);
+}
+.md-typeset .xl-study .md-button:is(:hover, :focus-visible) {
+    color: var(--paper);
+    background: var(--ink);
+    border-color: var(--ink);
+}

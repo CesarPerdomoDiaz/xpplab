@@ -27,6 +27,13 @@ with XPPAUT and AUTO in your browser, on the desktop or from Python.</p>
 
 [<span><span class="eyebrow">Interactive lesson</span><strong>Will the fish population recover?</strong><span class="steps">Make a prediction, change the quota and discover a fold.</span><span class="go">Explore stability →</span></span>![](learn/files/fold.svg)](learn/explore.md){ .xl-field-guide }
 
+<nav class="xl-experiments" aria-label="More interactive lessons" markdown>
+
+[<span>Phase plane</span>When does a spring stop oscillating? →](learn/damping.md)
+[<span>Two attractors</span>Which equilibrium will you reach? →](learn/pitchfork.md)
+
+</nav>
+
 [Video course](learn/video-course.md){ .md-button }
 [Download](install.md){ .md-button .md-button--primary }
 [Get started in 5 minutes](manual/welcome.md){ .md-button }

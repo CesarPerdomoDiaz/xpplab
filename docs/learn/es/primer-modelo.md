@@ -9,8 +9,8 @@ description: Escribe una ecuación logística, cambia su población inicial y co
 
 Una población $x$ crece con tasa $r$ y capacidad de carga $K$ según la
 ecuación logística $\dot x=rx(1-x/K)$. Vas a escribir esa ecuación,
-modificar el modelo y comprobar cuánto coinciden sus resultados con la
-solución exacta.
+modificar el modelo y comparar los resultados numéricos con la solución
+exacta.
 
 [Abrir en el navegador](laboratorio.md?lesson=first-model){ .md-button .md-button--primary }
 [Descargar logistic.ode](../files/logistic.ode){ .md-button download="logistic.ode" }
@@ -27,7 +27,8 @@ El cuaderno incluye el modelo y las instrucciones en español. En la tabla,
 
 1. Pulsa **New** en la aplicación de escritorio para crear un modelo.
 2. En **Editor**, sustituye el texto de la plantilla por el siguiente modelo.
-3. Pulsa **Apply** para guardarlo y ejecutarlo. En **Time Series** verás cómo la población se acerca a la capacidad de carga.
+3. Pulsa **Apply** para ejecutar el modelo con los cambios. En **Time Series**
+   verás cómo la población se acerca a la capacidad de carga.
 
 ```ode
 --8<-- "logistic.ode"
@@ -38,8 +39,8 @@ el paso de integración y el tiempo final. Puedes cambiarlos en el editor.
 
 ## Cambia la tasa de crecimiento y la población inicial
 
-Compara el modelo original con una población que empieza en 0.75 y crece
-con una tasa de 1.25. Los pasos de edición en **Model builder** requieren
+Compara la trayectoria original con la de una población de tamaño inicial
+0,75 y tasa de crecimiento 1,25. Los pasos de edición en **Model builder** requieren
 la versión de desarrollo de la aplicación. El ejemplo de Python y el
 cuaderno también funcionan con el paquete publicado 0.2.0.
 
@@ -82,8 +83,8 @@ cuaderno también funcionan con el paquete publicado 0.2.0.
     Para guardar los cambios en el código del modelo con el paquete de
     desarrollo, consulta la [referencia de ModelBuilder](reference/builder.md#change-the-growth-rate-of-a-logistic-model).
 
-La población con mayor tasa de crecimiento parte por debajo de la original
-y la supera antes de $t=1$. Su solución exacta es $x(t)=3/(1+3e^{-1.25t})$.
+La población con mayor tasa de crecimiento empieza siendo menor que la
+original, pero la supera antes de $t=1$. Su solución exacta es $x(t)=3/(1+3e^{-1.25t})$.
 
 | Tiempo | Población original | Población modificada |
 | ---: | ---: | ---: |

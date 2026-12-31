@@ -1,21 +1,21 @@
 # Química. Cinética, biestabilidad y relojes químicos
 
-La velocidad de cambio de una concentración se obtiene sumando las
-contribuciones de las reacciones que producen la sustancia y restando
-las de las que la consumen. La ley de acción de masas convierte los
+Para calcular cómo cambia la concentración de una sustancia, suma las
+contribuciones de las reacciones que la producen y resta las de aquellas
+que la consumen. La ley de acción de masas convierte los
 esquemas de reacción en ecuaciones diferenciales polinómicas. ¿Cuándo
 se alcanza un único equilibrio? ¿Qué permite que coexistan dos estados
 estables o que aparezcan oscilaciones?
 
-Sigue cuatro ejemplos en orden.
+Estudia estos cuatro ejemplos en orden.
 
 1. En las **reacciones consecutivas** $A\to B\to C$, compara la simulación
    con una solución exacta.
 2. En la **cinética de Michaelis y Menten**, usa dos escalas de tiempo
    para reducir el modelo.
 3. En el **modelo de Schlögl**, localiza dos pliegues y mide la histéresis.
-4. En el **modelo de Bruselas** o *Brusselator*, sigue el nacimiento de
-   una oscilación en un punto de Hopf.
+4. En el **bruselador** (*Brusselator*), estudia cómo aparece una
+   oscilación en un punto de Hopf.
 
 Epstein y Pojman [EP] estudian la dinámica química no lineal. La cinética
 enzimática y el estado cuasiestacionario se tratan en Murray [MB] y en

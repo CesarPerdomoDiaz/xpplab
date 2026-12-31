@@ -66,3 +66,21 @@ as well. The site audit checks article links, assets, heading targets,
 code and math on generated pages, and notebook contents outside Markdown.
 Run it on the current MkDocs build before adding the separate historical
 manuals. Release snapshots are built from their pinned revisions.
+
+## Editorial review
+
+Review complete sentences in the built pages. One template may surround
+an abbreviation, a mathematical expression or the name of a button. Check
+agreement after those elements appear. Preserve the desktop labels a
+student needs to find on screen and use the actual Spanish labels for
+browser controls. For ambiguous terms such as a biological cell and a grid
+cell, distinguish the source phrases before translating them.
+
+For changes to the teaching material, follow the English and Spanish
+links on the homepages. In the spring and pitchfork lessons, select a
+case, switch languages, download the model, run it and export its data.
+`tools/wasm_probe/check_classroom.mjs` exercises both routes as part of
+the browser acceptance suite. The site audit also checks the actual
+rendered multiplication signs in the model gallery and the examples
+for the phase API. A match between two translations alone cannot
+detect a Markdown error shared by both.

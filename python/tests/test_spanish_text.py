@@ -43,6 +43,16 @@ def test_preserve_number_and_order_of_protected_literals(target):
         module.Article("<p>Compare 0.3 with <code>dt</code></p>", lambda _: target).render()
 
 
+def test_glossary_term_with_single_letter_article_keeps_mathematical_a():
+    source = ('<strong>A <abbr title="Oscillation">Hopf point</abbr></strong>'
+              '<p>A 2</p><p>A <code>x</code></p>')
+    translations = {"A [0]": "Un [0]", "[0] point": "punto de [0]", "Oscillation": "Oscilación"}
+    assert module.Article(source, translations.__getitem__).render() == (
+        '<strong>Un <abbr title="Oscilación">punto de Hopf</abbr></strong>'
+        '<p>A 2</p><p>A <code>x</code></p>'
+    )
+
+
 def test_catalogue_cannot_inject_markup():
     source = '<p>Open <code>fish.ode</code></p>'
     result = module.Article(source, lambda _: '<script>x</script> [0]').render()

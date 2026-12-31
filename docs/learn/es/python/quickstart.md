@@ -8,7 +8,8 @@ pip install "xpplab[all]"     # plus matplotlib and pandas
 ```
 
 El paquete wheel incluye el motor de XPPAUT ya compilado. No necesitas
-compilador ni servidor X11.
+compilador ni servidor X11. Para ejecutar también los ejemplos con gráficos
+y tablas de pandas, elige la segunda opción.
 
 ## Empieza desde la aplicación de escritorio { #start-from-the-desktop-app }
 
@@ -44,16 +45,19 @@ sol.plot("V", "W")          # a quick matplotlib plot
 
 ## Modifica el modelo { #change-things }
 
-Los parámetros, los valores iniciales y las opciones numéricas se manejan
-como diccionarios.
+Puedes consultar los parámetros y los valores iniciales como en un
+diccionario. Usa `m.set` para modificar varias opciones a la vez.
 
 ```python
 m.parameters["I"] = 0.2
 m.initial_conditions["v"] = 0.5
 m.set(total=300, meth="stiff")    # anything an ODE-file @ line can set
 m.run(I=0.4)                      # set, then run
-m.apply_set("fast")               # a named 'set' from the file
 ```
+
+Si un archivo de modelo declara un conjunto de ajustes llamado `fast`,
+puedes aplicarlo con `m.apply_set("fast")`. El modelo de este ejemplo
+no contiene conjuntos de ajustes.
 
 ## Explora el modelo { #explore }
 
@@ -78,10 +82,11 @@ m.auto.diagram.plot("V")
 
 En Jupyter, los objetos `Model`, las simulaciones (`Trajectory`), los
 equilibrios y los diagramas de AUTO aparecen como tablas HTML. Verás
-las variables con sus valores iniciales, los parámetros, los equilibrios
-con la indicación de si son estables o inestables y los puntos especiales
-de cada diagrama. Las tablas largas se muestran hasta la fila 20. En la
-terminal se mantiene la representación habitual de `repr`.
+las variables con sus valores iniciales, los parámetros y los puntos
+especiales de cada diagrama. Para cada equilibrio se indica si es estable,
+inestable o si la estabilidad queda sin determinar. De las tablas largas
+solo se muestran las primeras 20 filas. En la terminal se mantiene la
+representación habitual de `repr`.
 
 ## Cuadernos { #notebooks }
 

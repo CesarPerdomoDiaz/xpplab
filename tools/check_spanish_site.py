@@ -16,6 +16,33 @@ PROTECTED = re.compile(
 )
 
 
+def check_rendered_examples(name, article, errors):
+    """Compare with the model text too. Both translations can lose the same operator."""
+    def plain(fragment):
+        return html.unescape(re.sub(r"<[^>]+>", "", fragment))
+
+    route = name.removeprefix("learn/es/")
+    if route == "python/reference/":
+        blocks = [plain(p) for p in re.findall(r"<pre\b.*?</pre>", article, re.S)]
+        for method in ("asymptotic_phase", "isochrons", "phase_model"):
+            if not any("orbit = m.run()" in code and f"m.{method}(" in code and "x'=x*(1-x^2-y^2)-y" in code
+                       and "y'=y*(1-x^2-y^2)+x" in code for code in blocks):
+                errors.append(f"{name}: damaged phase example for {method}")
+    elif route == "gallery/":
+        text = plain(article)
+        for literal in ("r*(1-u/k)-u/(1+u^2)", "2*u^3/(1+u^2)^2",
+                        "(12*a-1, -8*a)", "(8*b, -1-4*b/3)"):
+            if literal not in text:
+                errors.append(f"{name}: missing gallery expression {literal}")
+    elif route == "design/compiled-engine/" and "<platform>" not in plain(article):
+        errors.append(f"{name}: the platform placeholder became an HTML tag")
+    elif route == "development/scientific-validation/":
+        # A wrapped line starting "28." previously became a list instead of a count.
+        rows = re.findall(r"<li\b[^>]*>(.*?)</li>", article, re.S)
+        if not any(re.findall(r"\b\d+\b", plain(row))[:4] == ["81", "16", "20", "28"] for row in rows):
+            errors.append(f"{name}: incomplete 81-start basin comparison")
+
+
 def check(site):
     sources = json.loads((ROOT / "tools/spanish/sources.json").read_text(encoding="utf-8"))
     documents = {}
@@ -37,6 +64,7 @@ def check(site):
             errors.append(f"{name}: incorrect language selector")
         article = content.split('<article class="md-content__inner md-typeset">', 1)[1].split('</article>', 1)[0]
         documents[name] = (address.removeprefix(BASE), set(IDENTIFIER.findall(content)), article)
+        check_rendered_examples(name, article, errors)
 
     protected = {src.removesuffix(".md").removesuffix("/index") + "/" for src in sources}
     protected.add("python/reference/")

@@ -1105,9 +1105,11 @@ class AnalysisMixin:
                 initial conditions.
             delta: the distance to the cycle at which to stop.
             tmax: maximum time to integrate, in the model's time units.
+
         Returns:
             ``(phase, elapsed)``: phase in cycles in [0, 1), and the time
             taken to approach within ``delta`` of the cycle.
+
         Raises:
             ValueError: the point has the wrong size or non-finite values,
                 or the distance is non-finite.
@@ -1115,6 +1117,7 @@ class AnalysisMixin:
             EngineError: the cycle or adjoint is missing or stale, the
                 model is unsupported, or the point does not converge within
                 the given time and bounds.
+
         Examples:
             >>> m = xs.Model.from_text('''
             ... x'=x*(1-x^2-y^2)-y
@@ -1162,16 +1165,19 @@ class AnalysisMixin:
                 from the cycle. Zero uses 1e-4.
             spacing: target maximum gap between neighbouring points.
                 Zero uses one hundredth of ``length``.
+
         Returns:
             A [`Table`][xpplab.Table] with ``phase`` in cycles and a column
             per variable. Rows of NaN separate the curves. The
             ``floquet_multiplier`` attribute holds the transverse
             multiplier of the cycle.
+
         Raises:
             ValueError: an integer exceeds the engine's range or a seed
                 distance or spacing is non-finite.
             EngineError: the last run or adjoint is unsuitable, the model
                 or method is unsupported, or the computation fails.
+
         Examples:
             >>> m = xs.Model.from_text('''
             ... x'=x*(1-x^2-y^2)-y
@@ -1218,6 +1224,7 @@ class AnalysisMixin:
             coupling: one formula per variable in model order, or a dict
                 by variable name with omitted terms treated as zero. A
                 primed variable refers to the other oscillator.
+
         Returns:
             A [`Table`][xpplab.Table] with ``phase`` in time units,
             ``Z_<variable>`` for the adjoint, ``H``, ``H_odd``, and
@@ -1225,12 +1232,14 @@ class AnalysisMixin:
             the phase-locked differences and their stability for positive
             coupling strength (1 stable, 0 unstable), padded with NaN.
             The ``period`` attribute holds the period of the stored cycle.
+
         Raises:
             ValueError: a single string was supplied instead of a sequence
                 or a dict.
             KeyError: a dict names a variable that does not exist.
             EngineError: the cycle or adjoint is unsuitable, or a coupling
                 formula cannot be evaluated.
+
         Examples:
             >>> m = xs.Model.from_text('''
             ... x'=x*(1-x^2-y^2)-y

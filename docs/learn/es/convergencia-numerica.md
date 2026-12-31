@@ -13,15 +13,15 @@ diagnóstico y las etiquetas de las figuras se conservan en inglés.
 
 ## Predice el efecto de refinar el paso
 
-Anula el amortiguamiento y deja la masa y la rigidez en uno. Si sueltas
-la masa desde la posición uno y en reposo, $x(t)=\cos t$. ¿Cómo esperas
-que cambie el error en $t=8$ al reducir el paso a la mitad? Haz otra
-predicción para el caso de guardar el doble de intervalos de salida
-sin cambiar el paso de integración.
+Anula el amortiguamiento y fija en uno tanto la masa como la rigidez.
+Si sueltas la masa desde la posición uno, sin velocidad inicial, $x(t)=\cos t$. ¿Cómo esperas
+que cambie el error en $t=8$ al reducir el paso a la mitad? ¿Qué ocurrirá si, en cambio,
+guardas una muestra con el doble de frecuencia sin cambiar el paso de
+integración?
 
 Abre el archivo en la aplicación de escritorio y ejecuta estos comandos.
 Repite con `dt=.125 nout=4` y exporta el segundo resultado con otro
-nombre. En ambas simulaciones se guardan los instantes 0, 0.5, …, 8.
+nombre. En ambas simulaciones se guardan muestras en los instantes 0, 0.5, …, 8.
 
 <!-- lesson block: text -->
 

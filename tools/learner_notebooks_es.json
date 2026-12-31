@@ -1,12 +1,12 @@
 {
-  "worked_setup": "Ejecuta las celdas en orden con `xpplab`, NumPy, pandas y Matplotlib. El código conserva las etiquetas en inglés. *Time* indica el tiempo. En cada fila se imprimen el mínimo, el máximo y el valor final.",
+  "worked_setup": "Ejecuta las celdas en orden con `xpplab`, NumPy, pandas y Matplotlib. Las etiquetas que genera el código se conservan en inglés. *Time* indica el tiempo. En cada fila se muestran el mínimo, el máximo y el valor final.",
   "notebooks": {
     "gallery/notebooks/05_map_cobweb.ipynb": {
       "reviewed_sha256": "97055155852d77e4081a8504fecc5a9e5a61203d0f942fb7e75ef3b2f893600b",
       "markdown": [
         [
           "# Puntos fijos, diagramas de telaraña y un ciclo de periodo dos",
-          "Reserva unos 30 minutos. En la práctica «Mapas y diagramas de telaraña», en la aplicación de escritorio y en Python puedes estudiar el mismo mapa logístico. Predice el comportamiento de la población a largo plazo y comprueba tu predicción con las iteraciones guardadas.",
+          "Reserva unos 30 minutos. Estudia el mismo mapa logístico en la [práctica del navegador](https://cesarperdomodiaz.github.io/xpplab/dev/learn/es/mapas/), en la aplicación de escritorio y en Python. Predice el comportamiento de la población a largo plazo y comprueba tu predicción con las iteraciones guardadas.",
           "Trabaja en una carpeta nueva. Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. Se guardarán `logistic_map.ode` y los dos archivos CSV en esa carpeta. Ambas trayectorias parten de $x_0=0.1$."
         ],
         [
@@ -18,13 +18,13 @@
           "## Sigue los dos puntos del ciclo",
           "Para $r=3.2$, el punto fijo no nulo es repulsor. Predice entre qué dos valores alternará la trayectoria después del transitorio.",
           "Resuelve $f(f(x))=x$ y descarta los puntos fijos. Quedan $x_\\pm=(r+1\\pm\\sqrt{(r-3)(r+1)})/(2r)$. Calcula el multiplicador de una vuelta completa, $f'(x_-)f'(x_+)$, para decidir si el ciclo atrae a las trayectorias cercanas.",
-          "Compara tus resultados con los dos puntos impresos (*Two-cycle states*) y con el multiplicador de retorno (*return multiplier*).",
+          "Compara tus resultados con los dos valores que muestra el cuaderno (*Two-cycle states*) y con el multiplicador de retorno (*return multiplier*).",
           "El segundo ejercicio del navegador parte de $x_0=0.688$. El cuaderno parte de $x_0=0.1$. Las dos trayectorias se acercan al mismo ciclo, pero en las iteraciones 99 y 100 los valores aparecen en orden inverso. Usa la misma condición inicial para comparar las trayectorias fila por fila."
         ],
         [
           "## Comprobaciones para docentes y ampliación",
           "Para $r=2.5$, el punto fijo no nulo vale $0.6$ y su multiplicador es $-0.5$. Para $r=3.2$, vale $0.6875$ y su multiplicador es $-1.2$. El ciclo atractor pasa por dos valores próximos a $0.5130445$ y $0.7994555$. Su multiplicador de retorno es $0.16$.",
-          "En la telaraña de los últimos ocho pasos, un rectángulo se recorre varias veces. Pide al grupo que explique por qué dos iteraciones distintas pueden trazar el mismo segmento.",
+          "En el diagrama de telaraña, los últimos ocho pasos trazan varias veces el mismo rectángulo. Pide al grupo que explique por qué dos iteraciones distintas pueden trazar el mismo segmento.",
           "Abre el modelo generado en la aplicación de escritorio, fija `r=3.2` y ejecuta 100 iteraciones. Compara los dos últimos valores de `X` con los del CSV. Después, parte de cero y explica cómo un punto fijo repulsor puede producir una sucesión constante."
         ]
       ]
@@ -38,7 +38,7 @@
         ],
         [
           "## Predice el desplazamiento",
-          "La masa y la rigidez del oscilador de la galería valen uno. Anula el amortiguamiento y suelta la masa desde $x(0)=1$, $v(0)=0$. Entonces $x(t)=\\cos t$ y $v(t)=-\\sin t$. Antes de simular, predice si guardar el doble de intervalos con el mismo paso cambia el desplazamiento en el instante 8."
+          "En el oscilador de la galería, tanto la masa como la rigidez valen uno. Anula el amortiguamiento y suelta la masa desde $x(0)=1$, $v(0)=0$. Entonces $x(t)=\\cos t$ y $v(t)=-\\sin t$. Antes de simular, predice si cambiará el desplazamiento en el instante 8 al duplicar la frecuencia de muestreo sin modificar el paso de integración."
         ],
         [
           "## Mide el orden en los mismos instantes",
@@ -46,7 +46,7 @@
         ],
         [
           "## Distingue el intervalo de salida del paso de integración",
-          "Calcula dos trayectorias con el mismo paso. Duplica el número de intervalos de salida en la segunda. Compara los desplazamientos en los instantes originales. Después calcula la mayor diferencia entre las dos trayectorias de RK4 con los pasos más grandes. Esta última diferencia mide el efecto de refinar el paso incluso si desconoces la solución exacta."
+          "Calcula dos trayectorias con el mismo paso. En la segunda, reduce a la mitad el intervalo entre muestras. Compara los desplazamientos en los instantes originales. Después calcula la mayor diferencia entre las dos trayectorias de RK4 con los pasos más grandes. Esta última diferencia mide el efecto de refinar el paso incluso si desconoces la solución exacta."
         ],
         [
           "## Examina una integración incompleta",
@@ -54,8 +54,8 @@
         ],
         [
           "## Comprobaciones para el profesorado",
-          "El mayor paso ensayado con RK4 que cumple $10^{-5}$ es 0.0625. Al principio se observa orden cuatro. Con los dos pasos más pequeños, el error máximo del desplazamiento respecto a la solución exacta ronda $2.93\\times10^{-8}$. A esa escala influye el almacenamiento en `float32`. Euler se aproxima al orden uno y queda fuera del objetivo con los seis pasos. Las dos componentes exactas tienen módulo menor o igual que uno. La parada prematura de Euler revela crecimiento numérico en esta configuración.",
-          "Para una comprobación independiente define $z=x+iv$. Cada paso multiplica $z$ por el polinomio de estabilidad del método evaluado en $-ih$. Compara sus potencias con **todos** los desplazamientos y velocidades guardados. Cambia el intervalo de observación e identifica qué afirmaciones dependen de los instantes de muestreo."
+          "Entre los pasos ensayados con RK4, el mayor que satisface la tolerancia de $10^{-5}$ es 0.0625. Al principio se observa una convergencia de orden cuatro. Con los dos pasos más pequeños, el error máximo del desplazamiento respecto a la solución exacta ronda $2.93\\times10^{-8}$. A esa escala influye el almacenamiento en `float32`. Con Euler, el orden se aproxima a uno y el error supera la tolerancia en los seis casos. Las dos componentes exactas tienen módulo menor o igual que uno. La parada prematura de Euler revela crecimiento numérico en esta configuración.",
+          "Para una comprobación independiente define $z=x+iv$. Cada paso multiplica $z$ por el polinomio de estabilidad del método evaluado en $-ih$. Usa las potencias de ese polinomio para comprobar el desplazamiento y la velocidad de **cada** muestra guardada. Cambia el intervalo de observación e identifica qué afirmaciones dependen de los instantes de muestreo."
         ]
       ]
     },
@@ -110,7 +110,7 @@
       "markdown": [
         [
           "# Ritmos de dos poblaciones en el modelo de Wilson y Cowan",
-          "El eje horizontal indica la actividad de la población excitadora, $u$, y el vertical la de la inhibidora, $v$. Con `drive=.08` la trayectoria se acerca a un ciclo. ¿Cómo distinguirías ese ciclo de una espiral que termina en un equilibrio?",
+          "El eje horizontal indica la actividad de la población excitadora, $u$, y el vertical, la de la población inhibidora, $v$. Con `drive=.08` la trayectoria se acerca a un ciclo. ¿Cómo distinguirías ese ciclo de una espiral que termina en un equilibrio?",
           "Ejecuta las celdas en orden con `xpplab`, NumPy y Matplotlib. El cuaderno incluye el modelo y el código de la figura. Cambia el parámetro a `drive=-.08` en el modelo y vuelve a ejecutar las celdas para observar oscilaciones amortiguadas."
         ]
       ]
@@ -125,28 +125,28 @@
         ],
         [
           "## Simula el modelo",
-          "El método `m.run()` integra con los ajustes del modelo, en este caso el método de Runge y Kutta indicado en el archivo `.ode`. Devuelve una trayectoria. El argumento `total` fija la duración en unidades de tiempo."
+          "La llamada `m.run()` integra las ecuaciones con los ajustes del modelo y devuelve una trayectoria. En este caso usa el método de Runge–Kutta. El argumento `total` fija la duración en unidades de tiempo."
         ],
         [
-          "Con `iapp=0.05` la célula es excitable. Parte fuera del reposo, produce un disparo y se estabiliza. El plano de fases muestra la misma trayectoria en el plano $(V,W)$ junto con las nulclinas y el campo vectorial."
+          "Con `iapp=0.05` la célula es excitable. Parte de un estado distinto del reposo, dispara una vez y se estabiliza. En el plano de fases $(V,W)$ puedes ver la misma trayectoria junto con las nulclinas y el campo vectorial."
         ],
         [
           "## Cambia un parámetro",
           "El diccionario `m.parameters` contiene los parámetros del modelo. Aumenta la corriente aplicada y vuelve a simular."
         ],
         [
-          "Ahora la neurona mantiene los disparos. Pasadas las primeras 200 unidades de tiempo, `V` sigue oscilando entre −0.38 y 0.26, aproximadamente. Una pequeña variación de la corriente ha convertido la célula en un oscilador."
+          "Ahora la neurona dispara de forma sostenida. Pasadas las primeras 200 unidades de tiempo, `V` sigue oscilando entre −0.38 y 0.26, aproximadamente. Una pequeña variación de la corriente ha convertido la célula en un oscilador."
         ],
         [
           "## Busca los equilibrios",
-          "El método `m.find_equilibria()` inicia el método de Newton desde varios puntos y devuelve los equilibrios distintos, cada uno con sus autovalores y su estabilidad."
+          "La llamada `m.find_equilibria()` aplica el método de Newton desde varios puntos y devuelve los equilibrios distintos, cada uno con sus autovalores y su estabilidad."
         ],
         [
-          "El único equilibrio es inestable. Tiene dos autovalores complejos de parte real positiva. Las trayectorias se alejan de él en espiral y se acercan al ciclo. Vuelve a `iapp=0.05` y repite la búsqueda. Hay tres equilibrios y uno es el nodo estable que representa el reposo."
+          "La búsqueda encuentra un único equilibrio. Es inestable, con dos autovalores complejos conjugados de parte real positiva. Las trayectorias se alejan de él en espiral y se acercan al ciclo. Vuelve a `iapp=0.05` y repite la búsqueda. Hay tres equilibrios y uno es el nodo estable que representa el reposo."
         ],
         [
           "## Para continuar",
-          "En `02_bifurcations.ipynb` seguirás los equilibrios al variar `iapp` con AUTO. La [guía de Python](https://cesarperdomodiaz.github.io/xpplab/python/quickstart/) (en inglés) explica las demás operaciones de `Model`."
+          "En `02_bifurcations.ipynb` seguirás los equilibrios al variar `iapp` con AUTO. La [guía de Python](https://cesarperdomodiaz.github.io/xpplab/learn/es/python/quickstart/) explica las demás operaciones de `Model`."
         ]
       ]
     },
@@ -160,10 +160,10 @@
         ],
         [
           "## Una rama de equilibrios",
-          "La llamada `m.auto.equilibria(\"iapp\", parmax=0.6)` lleva los valores iniciales a un equilibrio y lo sigue al variar `iapp` hasta el límite 0.6. El resultado es un objeto `Diagram`."
+          "La llamada `m.auto.equilibria(\"iapp\", parmax=0.6)` busca un equilibrio a partir de los valores iniciales y sigue la rama al variar `iapp` hasta el límite de 0.6. El resultado es un objeto `Diagram`."
         ],
         [
-          "Las líneas continuas indican equilibrios estables y las discontinuas, inestables. Los puntos marcados son los puntos especiales que encontró AUTO. La etiqueta identifica el tipo de cada uno."
+          "Las líneas continuas indican equilibrios estables y las discontinuas, inestables. Las etiquetas indican el tipo de cada punto especial detectado por AUTO."
         ],
         [
           "Se observan dos puntos de Hopf (`HB`). El equilibrio es estable para corrientes pequeñas, inestable entre ambos puntos y de nuevo estable por encima del segundo."
@@ -177,13 +177,13 @@
           "Las nuevas curvas muestran el máximo y el mínimo de `V` en las órbitas periódicas. Los trazos continuos indican estabilidad y los discontinuos, inestabilidad. La rama sale del punto de Hopf hacia valores *menores* de `iapp`. Las órbitas inestables llegan a un pliegue (`LP`) donde la rama da la vuelta y las órbitas se vuelven estables. Esta bifurcación de Hopf es subcrítica. Entre el pliegue y el punto de Hopf coexisten un reposo estable y una oscilación estable. La condición inicial determina cuál se observa."
         ],
         [
-          "Comprueba el diagrama con una simulación. Para `iapp=0.3` el equilibrio es inestable. Una trayectoria que parte cerca de él se acerca a la oscilación estable."
+          "Comprueba el diagrama con una simulación. Para `iapp=0.3` el equilibrio es inestable. Si partes de un estado próximo a él, verás que la trayectoria se aproxima al ciclo estable."
         ],
         [
           "El cálculo de la rama se detuvo al alcanzar `nmax`. El extremo superior impreso indica dónde terminó el cálculo. La oscilación podría continuar más allá de ese punto.",
           "Los extremos de `V` medidos en la oscilación para `iapp=0.3` corresponden a los valores de la rama periódica estable a esa corriente. El método `m.auto.orbit(label)` devuelve la órbita guardada en un punto etiquetado como trayectoria.",
           "## Para continuar",
-          "En `03_control.ipynb` usarás `iapp` como entrada para estabilizar el equilibrio inestable del diagrama. La guía [Bifurcaciones con AUTO](https://cesarperdomodiaz.github.io/xpplab/python/auto/) (en inglés) enumera las continuaciones disponibles en cada tipo de punto."
+          "En `03_control.ipynb` usarás `iapp` como entrada para estabilizar el equilibrio inestable del diagrama. La guía [Bifurcaciones con AUTO](https://cesarperdomodiaz.github.io/xpplab/learn/es/python/auto/) enumera las continuaciones disponibles en cada tipo de punto."
         ]
       ]
     },
@@ -218,9 +218,9 @@
           "LQR elige la ganancia que minimiza la integral del coste `dx' Q dx + u' R u`. Fijas los pesos y obtienes los polos como resultado. Un valor grande de `R` encarece la entrada."
         ],
         [
-          "Ambas ganancias estabilizan la neurona. Aquí el pico de corriente con LQR es mucho mayor que el de la asignación de polos y uno de sus polos (−0.34) es más lento que los del par elegido. LQR equilibra el error de estado y el esfuerzo de control. Modifica `Q` y `R` y vuelve a ejecutar las celdas para ver cómo cambia ese equilibrio.",
+          "Ambas ganancias estabilizan la neurona. En este caso, el control LQR exige un pico de corriente mucho mayor que la asignación de polos. Uno de los modos resultantes (polo −0.34) decae más despacio que los del par elegido. LQR equilibra el error de estado y el esfuerzo de control. Modifica `Q` y `R` y vuelve a ejecutar las celdas para ver cómo cambia ese equilibrio.",
           "## Para continuar",
-          "La guía [Diseño de control](https://cesarperdomodiaz.github.io/xpplab/python/control/) (en inglés) explica cómo usar `valid_radius` para estimar la región de precisión del modelo lineal, cómo trazar el lugar de las raíces y cómo trabajar con varias entradas."
+          "La guía [Diseño de control](https://cesarperdomodiaz.github.io/xpplab/learn/es/python/control/) explica cómo usar `valid_radius` para estimar la región de precisión del modelo lineal, cómo trazar el lugar de las raíces y cómo trabajar con varias entradas."
         ]
       ]
     },
@@ -238,9 +238,9 @@
           "La derivada de $\\theta-q\\log r$ es $w$ para todo $r>0$. Por tanto, la fase asintótica en ciclos es $(\\theta-q\\log r-\\theta_0)/(2\\pi)$ módulo uno, donde $\\theta_0$ es el ángulo inicial de la órbita de referencia. Para $q=0$ las isócronas son semirrectas y para $q\\ne0$ son espirales."
         ],
         [
-          "## ¿Cuánto adelanta o retrasa el reloj un impulso pequeño?",
-          "El adjunto $Z$ es el gradiente de la fase expresada en unidades de tiempo sobre la órbita. XPPAUT lo normaliza para que $Z\\cdot f=1$. Un desplazamiento $\\Delta x$ produce un cambio temporal de aproximadamente $Z\\cdot\\Delta x$. Divide por $T$ para expresarlo en ciclos.",
-          "Representa las dos componentes del adjunto. ¿En qué dirección debe actuar el impulso para adelantar el reloj en cada fase? Cerca de $r=1$, a primer orden, $\\dot{(r-1)}=-2(r-1)$. Por ello el multiplicador transversal de Floquet es $e^{-2T}$."
+          "## ¿Cuánto se adelanta o se retrasa el reloj tras un impulso pequeño?",
+          "La solución adjunta $Z$ es el gradiente de la fase, expresada en unidades de tiempo, evaluado sobre la órbita. XPPAUT la normaliza para que $Z\\cdot f=1$. Un desplazamiento $\\Delta x$ produce un cambio temporal de aproximadamente $Z\\cdot\\Delta x$. Divide por $T$ para expresarlo en ciclos.",
+          "Representa las dos componentes de la solución adjunta. ¿En qué dirección debe actuar el impulso para adelantar el reloj en cada fase? Cerca de $r=1$, a primer orden, $\\dot{(r-1)}=-2(r-1)$. Por ello el multiplicador transversal de Floquet es $e^{-2T}$."
         ],
         [
           "## Mide la fase de un punto que no pertenece a la órbita",
@@ -267,7 +267,7 @@
         ],
         [
           "## Comprueba el umbral",
-          "Comprueba que las tres fracciones suman uno en cada uno de los 1601 instantes guardados. Como el motor almacena los valores en precisión simple, la prueba admite una diferencia de un paso de `float32` en torno a 1. Compara la estabilidad de los dos estados. Para los dos valores del parámetro, las tasas de crecimiento en el estado libre de infección tienen signos opuestos. La figura representa la fracción de personas infecciosas (*Infectious fraction*) en función del tiempo (*Time*)."
+          "Comprueba que las tres fracciones suman uno en cada uno de los 1601 instantes guardados. Como el motor almacena los valores en precisión simple, la prueba admite una diferencia igual a la distancia entre 1 y el siguiente valor representable en `float32`. Compara la estabilidad de los dos estados. Para los dos valores del parámetro, las tasas de crecimiento en el estado libre de infección tienen signos opuestos. La figura representa la fracción de personas infecciosas (*Infectious fraction*) en función del tiempo (*Time*)."
         ]
       ]
     },
@@ -345,7 +345,7 @@
         ],
         [
           "## Continúa con la práctica",
-          "Compara los dos equilibrios para `h=0.2`. La simulación `gone` parte por debajo del umbral y cruza el cero. Ese cruce representa el agotamiento de la población. La ecuación sigue descontando capturas y puede provocar un aviso de integración incompleta. Los valores negativos carecen de sentido biológico."
+          "Compara los dos equilibrios para `h=0.2`. En la simulación `gone`, la población inicial está por debajo del umbral y la trayectoria cruza el cero. Ese cruce representa el agotamiento de la población. La ecuación sigue descontando capturas y puede provocar un aviso de integración incompleta. Los valores negativos carecen de sentido biológico."
         ]
       ]
     },
@@ -392,7 +392,7 @@
       "reviewed_sha256": "58dd8e597f1e81949f8c6e035adbc4f5160535ab3a6c672c8efb5af08a0f4f25",
       "markdown": [
         [
-          "# ¿Cambia la fase final al salir del círculo unidad?",
+          "# ¿Cómo cambia la fase asintótica si el estado inicial no pertenece al ciclo?",
           "Compara las trayectorias que parten de `(1, 0)` y de `(0.7, 0.5)`. Ambas se acercan al mismo ciclo. La diferencia de fase depende del giro acumulado mientras el radio se aproxima a uno."
         ],
         [
@@ -475,7 +475,7 @@
         ],
         [
           "## Continúa con la práctica",
-          "Continúa los equilibrios y después las órbitas periódicas. Compara el periodo al inicio de las oscilaciones con el de un ciclo desarrollado y contrasta sus extremos con la integración temporal al mismo valor de `a`."
+          "Sigue primero la rama de equilibrios y después la de órbitas periódicas. Compara el periodo al inicio de las oscilaciones con el de un ciclo desarrollado y contrasta sus extremos con la integración temporal al mismo valor de `a`."
         ]
       ]
     },
@@ -501,7 +501,7 @@
         ],
         [
           "## Continúa con la práctica",
-          "Continúa los equilibrios en `mu`. Recorre después los mismos valores del parámetro en sentido creciente y decreciente. Relaciona los saltos de concentración con los dos pliegues."
+          "Sigue la rama de equilibrios al variar `mu`. Recorre después los mismos valores del parámetro en sentido creciente y decreciente. Relaciona los saltos de concentración con los dos pliegues."
         ]
       ]
     },
@@ -553,7 +553,7 @@
         ],
         [
           "## Continúa con la práctica",
-          "Continúa las órbitas periódicas del oscilador de van der Pol. Examina la amplitud y el periodo de los ciclos al variar `mu`."
+          "Sigue la rama de órbitas periódicas del oscilador de van der Pol. Examina la amplitud y el periodo de los ciclos al variar `mu`."
         ]
       ]
     },

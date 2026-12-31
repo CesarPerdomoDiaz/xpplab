@@ -2,7 +2,7 @@
 
 En esta práctica de 30 minutos usarás XPP Lab desde el navegador para estudiar
 una población que cambia de una generación a la siguiente. Necesitarás
-resolver una ecuación de segundo grado y calcular su derivada. Puedes
+resolver una ecuación de segundo grado y derivar una función cuadrática. Puedes
 descargar los datos y repetir la simulación con Python o con la aplicación
 de escritorio.
 
@@ -18,7 +18,7 @@ el siguiente.
 Empieza en $(x_0,x_0)$, sube hasta la curva en $(x_0,x_1)$ y sigue
 horizontalmente hasta la diagonal en $(x_1,x_1)$. Repite para la segunda
 generación. Los dos valores esperados son $0.225$ y $0.4359375$. Cada punto
-representa un par de valores consecutivos calculados por XPPAUT.
+sobre la curva representa un par de valores consecutivos calculados por XPPAUT.
 
 ## Comprueba la estabilidad
 
@@ -26,21 +26,24 @@ representa un par de valores consecutivos calculados por XPPAUT.
    fijos para $r=2.5$.
 2. Muestra 12 pasos desde la iteración 0 y después desde la 16 con **Primera
    iteración**. Explica por qué los pasos cambian de lado y se acortan.
-3. Pulsa **Exportar CSV**. Antes de que los valores coincidan por redondeo,
-   calcula el cociente entre dos errores consecutivos respecto al punto fijo.
+3. Pulsa **Exportar CSV**. Calcula el cociente entre dos errores consecutivos
+   respecto al punto fijo, $(x_{n+1}-x^*)/(x_n-x^*)$. Elige dos filas consecutivas
+   en las que el redondeo aún permita distinguir ambos valores del punto fijo.
 
-**Resultado esperado.** Los puntos fijos son 0 y 0.6. Sus pendientes son
-2.5 y $-0.5$. Una perturbación pequeña cerca de 0.6 cambia de signo en cada
-paso y su magnitud se reduce aproximadamente a la mitad.
+**Resultado esperado.** Los puntos fijos son 0 y $1-1/r=0.6$. Las pendientes del mapa
+en esos puntos son 2.5 y $-0.5$, respectivamente. Una perturbación pequeña
+cerca de 0.6 cambia de signo en cada paso y su magnitud se reduce
+aproximadamente a la mitad.
 
 ## Busca un ciclo de dos generaciones
 
 Cambia **r** a 3.2, **X en t=0** a 0.688 e **Iteraciones** a 100. Pulsa
-**Simular**. Compara los primeros ocho pasos con los ocho que empiezan
+**Simular**. Predice cómo cambiarán el signo y la magnitud de los errores
+iniciales respecto a $x^*=0.6875$. Compara los primeros ocho pasos con los que empiezan
 en la iteración 90. Guarda tu predicción, las dos ventanas escogidas y dos
 valores consecutivos del régimen final.
 
-**Resultado esperado.** El punto fijo $x^*=0.6875$ tiene pendiente $-1.2$.
+**Resultado esperado.** La pendiente del mapa en $x^*=0.6875$ es $2-r=-1.2$.
 Al principio las perturbaciones alternan y crecen. Al final se alternan
 valores próximos a 0.51304 y 0.79946. Comprueba en el CSV que $x_{n+2}$ queda
 cerca de $x_n$ mientras que $x_{n+1}$ queda lejos.

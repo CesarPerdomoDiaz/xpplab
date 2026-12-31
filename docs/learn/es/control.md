@@ -1,10 +1,10 @@
 # Control de un equilibrio inestable
 
-¿Cómo mantener un péndulo en la posición invertida? ¿Cómo conservar un
-régimen de un reactor químico del que el sistema se aleja espontáneamente?
-En ambos casos se desea estabilizar un equilibrio mediante una entrada,
-el par aplicado al péndulo o la temperatura del refrigerante. El reto es
-decidir qué valor debe tomar la entrada según el estado que medimos.
+¿Cómo mantener un péndulo en posición invertida? ¿Cómo mantener un reactor
+químico en un régimen inestable? En ambos casos queremos estabilizar un
+equilibrio. Para ello podemos ajustar el par aplicado al péndulo o la
+temperatura del refrigerante del reactor. El reto es decidir qué valor
+debe tomar esa entrada en función del estado que medimos.
 
 La **realimentación de estados** permite diseñar esa ley a partir del
 modelo linealizado [AM, cap. 7] y [FPE, cap. 7]. En ambos ejemplos vas a
@@ -41,8 +41,8 @@ menor, hay polos que no se pueden mover con realimentación de estados.
 **Asignación de polos.** La ley $\delta u=-K\,\delta x$ da el lazo
 cerrado $\delta\dot x=(A-BK)\,\delta x$. Si el par $(A,B)$ es
 controlable, puedes elegir $K$ para asignar los autovalores de $A-BK$.
-Los complejos han de aparecer por pares conjugados. El equilibrio
-lineal es asintóticamente estable si todos los autovalores tienen parte
+Los autovalores complejos deben aparecer por pares conjugados. El equilibrio
+del sistema lineal es asintóticamente estable si todos tienen parte
 real negativa [AM, cap. 7].
 
 **LQR.** Otra forma de hallar $K$ consiste en penalizar las desviaciones
@@ -54,8 +54,8 @@ $$
 
 En estos ejemplos la ley óptima $\delta u=-K\,\delta x$ se obtiene de
 la ecuación algebraica de Riccati [AM, cap. 7] y [FPE, cap. 7]. Un peso
-mayor en $Q$ penaliza más el error de estado. Un $R$ grande encarece la
-entrada.
+mayor en $Q$ penaliza más el error de estado. Un peso mayor en $R$ penaliza
+más el esfuerzo de control.
 
 **Validez local.** La ganancia se calcula con el modelo lineal y se
 aplica al no lineal. La estabilidad local solo garantiza la convergencia

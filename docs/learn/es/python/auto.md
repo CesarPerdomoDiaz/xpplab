@@ -1,7 +1,7 @@
 # Bifurcaciones con AUTO { #bifurcations-with-auto }
 
-`model.auto` realiza la continuación con AUTO de XPPAUT. Mediante
-llamadas a funciones ejecutas el mismo código que usa la ventana AUTO de
+Con `model.auto` puedes seguir ramas de soluciones desde Python. Las
+llamadas ejecutan el mismo código de continuación que la ventana AUTO de
 XPPAUT. Para repasar los conceptos, consulta
 [Análisis de bifurcaciones con AUTO](../manual/auto.md).
 
@@ -11,8 +11,8 @@ XPPAUT. Para repasar los conceptos, consulta
 
 Cuando un segundo par de modos complejos empieza a crecer, la clasificación
 global del equilibrio como estable o inestable puede seguir siendo la misma.
-Con la API 37 puedes examinar los intervalos medidos por separado de las
-etiquetas que genera AUTO.
+A partir de la API 37 puedes examinar los intervalos en los que se ha
+medido un cruce, incluso si AUTO no les ha asignado una etiqueta.
 
 ```python
 import xpplab as xs

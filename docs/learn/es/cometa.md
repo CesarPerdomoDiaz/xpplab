@@ -2,17 +2,19 @@
 
 ¿Basta con que exista un equilibrio para que la cometa se mantenga en
 vuelo? Una cometa plana sujeta por un único cable permite investigar esa
-pregunta con dos ecuaciones. Solo hay vuelo estacionario por encima de
-un viento mínimo. La estabilidad local exige superar otro umbral, donde
-se produce una bifurcación de Hopf. Las órbitas periódicas que nacen allí
-son inestables y delimitan las perturbaciones que el vuelo puede tolerar.
+pregunta con dos ecuaciones. Para que haya vuelo estacionario, el viento
+debe alcanzar una velocidad mínima. La estabilidad local exige superar otro
+umbral, donde se produce una bifurcación de Hopf. Las órbitas periódicas
+que nacen allí son inestables y delimitan las perturbaciones que el vuelo
+puede tolerar.
 También hay límites físicos. La cometa debe permanecer por encima del
 suelo y el cable puede tirar, pero no empujar.
 
 En nueve etapas vas a seguir los equilibrios, sus autovalores, las
 órbitas y los multiplicadores de Floquet. Medirás la tensión, trazarás
-variedades invariantes y estudiarás qué vuelos se recuperan y cómo
-cambia el viento mínimo al variar el tamaño de la cometa. Al final se
+variedades invariantes y estudiarás en qué condiciones la cometa recupera
+el vuelo. También verás cómo cambia la velocidad mínima del viento al
+variar el tamaño de la cometa. Al final se
 explica cómo guardar las [figuras para un informe](#figuras-para-un-informe).
 
 La teoría sigue *Mecánica analítica* de F. J. Sanz Recio y G. Sánchez
@@ -151,7 +153,7 @@ Por debajo de ese umbral no hay vuelo estacionario [MA, recuadro 8.15,
 págs. 209–210]. Existe también una solución bajo el horizonte. Representa
 la cometa colgante en la prolongación matemática de las ecuaciones.
 
-**Estabilidad.** En el equilibrio calcula el jacobiano
+**Estabilidad.** Calcula la matriz jacobiana en el equilibrio
 
 $$
 J=\begin{pmatrix}0&1\\\Psi&\Delta\end{pmatrix},
@@ -159,8 +161,8 @@ J=\begin{pmatrix}0&1\\\Psi&\Delta\end{pmatrix},
 \qquad \Psi=\frac{\partial f}{\partial\Gamma}.
 $$
 
-El término $\Delta$ recoge el efecto del amortiguamiento aerodinámico
-y $\Psi$ es el coeficiente restaurador con signo cambiado. Los autovalores
+El término $\Delta$ recoge el efecto del amortiguamiento aerodinámico.
+El término $\Psi$ es el opuesto del coeficiente restaurador. Los autovalores
 satisfacen $\lambda^2-\Delta\lambda-\Psi=0$. Para $\Psi>0$ hay un
 punto de silla. Para $\Psi<0$ el signo de $\Delta$ determina la
 estabilidad y el de $\Delta^2+4\Psi$ distingue nodos de focos

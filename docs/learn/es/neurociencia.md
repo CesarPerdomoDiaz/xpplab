@@ -1,8 +1,9 @@
 # Neurociencia. De la membrana pasiva a la neurona que dispara
 
 Una neurona en reposo se encuentra en un equilibrio. Si se le inyecta suficiente
-corriente, puede empezar a generar potenciales de acción uno tras otro. ¿Cómo
-pierde el reposo su estabilidad y qué determina la frecuencia inicial de disparo?
+corriente, puede empezar a generar potenciales de acción uno tras otro.
+¿Cuándo pierde estabilidad el estado de reposo y qué determina la frecuencia
+inicial de disparo?
 Siguiendo a Izhikevich en *Dynamical Systems in Neuroscience* [DSN], vamos a
 examinar tres modelos.
 
@@ -36,25 +37,25 @@ anula una de las dos derivadas. Sus intersecciones son los equilibrios
 [DSN §4.1.1].
 
 **Bifurcaciones del reposo.** Al aumentar la corriente, un equilibrio estable
-puede encontrarse con uno inestable y desaparecer en una bifurcación
-*silla-nodo* o *pliegue*. Allí un autovalor real pasa por cero [DSN §3.3.4].
+puede unirse a uno inestable y desaparecer en una bifurcación de
+*silla-nodo* o *pliegue*. En ese punto se anula un autovalor real [DSN §3.3.4].
 También puede cruzar el eje imaginario un par de autovalores complejos
 conjugados. En esa bifurcación de *Andronov-Hopf*, que puede ser supercrítica o
 subcrítica, nace o desaparece una pequeña órbita periódica [DSN §6.1.3–6.1.4].
-Si el silla-nodo se produce sobre un círculo invariante (SNIC), el período de la
-órbita de disparo puede llegar a ser arbitrariamente largo [DSN §6.1.2].
+Si la bifurcación de silla-nodo se produce sobre un círculo invariante (SNIC),
+el período de la órbita de disparo puede ser arbitrariamente largo [DSN §6.1.2].
 
 **Clases de Hodgkin.** Al aplicar una corriente constante, una neurona de clase 1
 puede empezar a disparar a una frecuencia arbitrariamente baja. En la clase 2
-la frecuencia al inicio es finita [DSN §7.1.2]. Izhikevich relaciona la clase 1
-con la SNIC y la clase 2 con un silla-nodo fuera del círculo invariante o una
-bifurcación de Hopf [DSN §7.1.3, p. 222]. Estas clases también se denominan
-tipos I y II.
+hay una frecuencia mínima de disparo mayor que cero [DSN §7.1.2]. Izhikevich
+relaciona la clase 1 con la SNIC y la clase 2 con una bifurcación de silla-nodo
+fuera del círculo invariante o con una bifurcación de Hopf [DSN §7.1.3, p. 222].
+Estas clases también se denominan tipos I y II.
 
-**Umbrales de disparo.** Cerca de un silla-nodo, la variedad estable de la
+**Umbrales de disparo.** Cerca de una bifurcación de silla-nodo, la variedad estable de la
 silla puede separar las condiciones iniciales que producen un disparo de las
-que vuelven directamente al reposo [DSN §7.2.5, p. 240]. Cerca de un Hopf
-subcrítico puede desempeñar esa función un ciclo inestable. En el ejemplo de
+que vuelven directamente al reposo [DSN §7.2.5, p. 240]. Cerca de una
+bifurcación de Hopf subcrítica, un ciclo inestable puede cumplir esa función. En el ejemplo de
 FitzHugh y Nagumo la respuesta crece de forma continua, aunque muy abrupta.
 FitzHugh lo llamó *cuasiumbral*. Una trayectoria *canard* sigue durante un
 tramo la rama intermedia inestable de la nulclina cúbica [DSN §7.2.5, p. 241].
@@ -116,7 +117,7 @@ Al aumentar $\tau$ se tarda más en llegar al mismo valor final.
 
 ## 2. La neurona theta y el inicio lento del disparo
 
-Cerca de un silla-nodo, la forma normal unidimensional puede escribirse
+Cerca de una bifurcación de silla-nodo, la forma normal unidimensional es
 $\dot V=I+V^2$ [DSN §3.3.4, p. 75]. Para $I<0$ hay un estado de reposo en
 $V=-\sqrt{|I|}$ y un umbral en $V=+\sqrt{|I|}$. Para $I>0$, el voltaje
 diverge en tiempo finito, lo que representa el ascenso de un potencial de acción.
@@ -182,9 +183,10 @@ exact_rates = np.sqrt(currents) / np.pi
 ```
 
 En `rates` se obtiene 0.3183 para $I=1$. Para $I=0.05$, la ventana solo
-contiene unas pocas vueltas y la última queda incompleta. Se estima 0.0706
-frente al valor exacto 0.0712. Representa la frecuencia frente a $I$ y frente
-a $\sqrt I$. La segunda gráfica es una recta. Esta dependencia con la raíz
+contiene unas pocas vueltas y la última queda incompleta. La frecuencia estimada es 0.0706,
+mientras que la fórmula exacta da aproximadamente 0.0712. Representa la
+frecuencia en función de $I$ y luego de $\sqrt I$. En la segunda gráfica,
+los valores teóricos se alinean en una recta. Esta dependencia con la raíz
 cuadrada aparece cerca de una SNIC [DSN §6.1.2, p. 168].
 
 Sigue con AUTO el equilibrio de reposo al aumentar $I$. El punto límite (LP)

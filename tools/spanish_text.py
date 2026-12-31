@@ -44,7 +44,10 @@ def localize(parts, lookup):
 
     template = "".join(segment(value) if prose else store(value) for prose, value in parts)
     source = " ".join(template.split())
-    if not WORDS.search(source):
+    # A glossary term inside emphasis can leave only its English article
+    # outside the inline slot, e.g. <strong>A <abbr>Hopf point</abbr></strong>.
+    # A standalone variable or a numerical expression stays untouched.
+    if not WORDS.search(source) and not (source == "A [0]" and literals[0].startswith("<abbr ")):
         return "".join(value for _, value in parts)
     target = lookup(source)
     if slots(target) != slots(source):

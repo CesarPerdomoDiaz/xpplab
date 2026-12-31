@@ -19,7 +19,7 @@ mouse, then carry on in Python from the saved script.
 
 ## Load a model and run it
 
-Any XPPAUT `.ode` file works. You can also write the model inline:
+Load an XPPAUT `.ode` file with `xs.load("model.ode")` or write the model inline.
 
 ```python
 import xpplab as xs
@@ -49,8 +49,10 @@ m.parameters["I"] = 0.2
 m.initial_conditions["v"] = 0.5
 m.set(total=300, meth="stiff")    # anything an ODE-file @ line can set
 m.run(I=0.4)                      # set, then run
-m.apply_set("fast")               # a named 'set' from the file
 ```
+
+If a model file declares a named set called `fast`, load those settings
+with `m.apply_set("fast")`. The inline model above has no named sets.
 
 ## Explore
 

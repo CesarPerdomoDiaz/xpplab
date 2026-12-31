@@ -39,12 +39,17 @@ The sections below this entry describe earlier baselines.
   scripts disabled. The player should load only after a deliberate click.
   Check a command page in both languages. The heading must keep the literal
   command and the language link must preserve a shared section.
-- The current manual pairs 181 pages and 292 notebooks. In the
+- The current manual pairs 183 pages and 292 notebooks. In the
   [fish population investigation](../learn/explore.md), compare the
   prediction with the exported trajectory and locate the fold with AUTO.
   The browser test checks all 1201 samples against the exact solution.
   Use `python tools/check_spanish_site.py build/site` before adding the
   historical release snapshots. See `tools/spanish/README.md` for updates.
+- In the [damping lesson](../learn/damping.md), test a release from rest
+  and then change the initial velocity. In the [pitchfork lesson](../learn/pitchfork.md),
+  test the algebraic decay at the bifurcation and the two attracting branches. In both
+  languages, check the selected settings, downloaded model, editor and
+  all 769 samples of each run against the exact solution.
 
 ### Acceptance on one commit
 

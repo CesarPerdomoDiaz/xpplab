@@ -7,7 +7,7 @@ XPPAUT 8.0. Las pruebas comprueban que cada ejemplo incluido en XPPAUT
 produzca, bit a bit, la misma salida que XPPAUT sin modificar en modo
 por lotes. Los únicos cambios en ese código corrigen fallos comprobados,
 como errores de memoria. Puedes consultar cada uno en la
-[lista de problemas del programa original](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/docs/upstream-issues.md).
+[lista de problemas del programa original](../upstream-issues.md).
 
 ## Qué se conserva { #what-stays-the-same }
 

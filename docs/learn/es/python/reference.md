@@ -8,9 +8,9 @@ enlaces al comando equivalente de la aplicación de escritorio en la
 los ejemplos tal como aparecen aquí, por lo que los resultados que ves
 son los que produce el paquete.
 
-Los ejemplos parten de una carpeta vacía y comienzan con
-`import xpplab as xs` e `import numpy as np`. Para los de `xs.app` necesitas
-tener abierta la aplicación de escritorio con el modelo `lecar.ode` cargado.
+Ejecuta cada ejemplo en una carpeta vacía. Empieza con `import xpplab as xs`
+e `import numpy as np`. Para los ejemplos de `xs.app`, abre primero la
+aplicación de escritorio y carga el modelo `lecar.ode`.
 `xs.doc(m.run)` abre la página de referencia del comando asociado al método.
 
 ## Modelos { #models }

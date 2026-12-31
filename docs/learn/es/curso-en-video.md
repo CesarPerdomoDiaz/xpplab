@@ -40,10 +40,13 @@ sencillo usa $X'=X+4Y$, $Y'=-2Y$. Antes de mover **Muestra guardada**,
 predice si la rama estable se acercará al origen o se alejará.
 
 **Comprueba el resultado.** La traza es $1-2=-1$ y el determinante es
-$-2$. Los autovalores tienen signos opuestos. Sobre $3X+4Y=0$ el estado
-decrece como $e^{-2t}$ hacia delante. La rama estable se aleja porque
-se calcula hacia atrás. Recorre las muestras en orden inverso para
-ver cómo se acerca.
+$-2$. Los autovalores tienen signos opuestos. En la recta $3X+4Y=0$, la distancia al
+origen disminuye como $e^{-2t}$ al avanzar el tiempo. En la gráfica, la rama
+estable se aleja porque la integración se realiza hacia atrás. Recorre
+las muestras en orden inverso para ver cómo se acerca.
+
+[Prueba dos estados iniciales a ambos lados de una frontera entre cuencas](horquilla.md).
+Observa cómo dos pequeñas perturbaciones pueden llevar a atractores distintos.
 
 ## 3. ¿Pueden dos sistemas estables producir crecimiento? {#part-3}
 
@@ -60,7 +63,7 @@ $$
 
 Prueba el método directo de Lyapunov. Deriva $V_A=4x^2+y^2$ en el
 modo $A$ y $V_B=x^2+4y^2$ en el modo $B$. En cada caso se obtiene
-$\dot V=-0.2V$. ¿Qué le pasa al valor de $V$ al cambiar de fórmula?
+$\dot V=-0.2V$. ¿Cómo cambia el valor de $V$ al pasar de un modo al otro?
 
 [Descarga los dos modos](../files/course-switch.ode){ download="course-switch.ode" }
 y [abre el laboratorio](laboratorio.md). Elige **Archivo .ode local o código**,
@@ -73,9 +76,9 @@ Una unidad de tiempo en pantalla equivale a $\pi/4$ en las ecuaciones anteriores
    `init x=0,y=-1.84893`. Simula $B$ otra unidad. Ahora $xy>0$ entre los ejes.
 
 **Comprueba el resultado.** Llegarás a $(-4e^{-\pi/20},0)\approx(-3.41854,0)$.
-Cada conmutación multiplica por cuatro el valor de la forma cuadrática
-activa. Cada par de etapas multiplica la distancia al origen por 3.41854,
-aunque el movimiento decae en cada modo por separado.
+Al cambiar de modo en esos cruces, el valor de la nueva forma cuadrática
+es cuatro veces el de la anterior. Cada par de etapas multiplica la distancia
+al origen por 3.41854, aunque el movimiento decae en cada modo por separado.
 
 ## 4. ¿Se recupera el ritmo? {#part-4}
 
@@ -95,3 +98,5 @@ son $\dot x=4(x-x^3/3-w)$ y $\dot w=(x+0.8)/4$.
 Ambas diferencias valen 13.37. Las trayectorias se acercan a la misma
 curva cerrada con un desfase. [Explora el reloj radial](fase.md#explora-el-reloj-radial)
 para ver esta diferencia en un sistema con solución exacta.
+Compara este ritmo sostenido con las [oscilaciones de un resorte amortiguado](amortiguamiento.md).
+¿En qué retrato de fases se acerca la trayectoria a un punto?

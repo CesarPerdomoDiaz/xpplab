@@ -295,7 +295,7 @@ A successful CI workflow can include skipped cases.
   unresolved on both visits. The nearby signs matched the analytical
   Jacobian. A harvest model retained uncertain Newton candidates just
   beyond the fold and recovered after three failed searches. A second
-  review found *eq_flags*, *stable*, *re1* and other legal names could
+  review found `eq_flags`, `stable`, `re1` and other legal names could
   displace a column. Keep user names and qualify conflicting computed
   labels. Include late cluster warnings even when signs are conclusive.
 - The [equilibrium search example](https://github.com/CesarPerdomoDiaz/xpplab/blob/b55c17fed89893be6096a97f873ef23da2270f46/examples/studies/equilibrium-search/README.md)

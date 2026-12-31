@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { checkExplore } from "./check_explore.mjs";
+import { checkClassroom } from "./check_classroom.mjs";
 import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 const [home, modules, output, scope] = process.argv.slice(2);
@@ -302,6 +303,7 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
     const browser = await engine.launch(options);
     try {
         await checkExplore(browser, home);
+        await checkClassroom(browser, home);
         // A bookmark and its counterpart must also work as ordinary HTML links.
         const plain = await browser.newPage({ javaScriptEnabled: false });
         const plainMedia = await blockMedia(plain);

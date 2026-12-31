@@ -257,7 +257,7 @@ The finest jLEMS step used here is 0.0001 ms. The CI artifact records the
 step, spike times, errors, sample counts and reference digest for every case.
 [jNeuroML reference distribution](https://github.com/NeuroML/jNeuroML/releases/tag/v0.14.0)
 
-| Cell | Cases and spike counts | Maximum discrepancy at the finest reference step |
+| Cell model | Cases and spike counts | Maximum discrepancy at the finest reference step |
 | --- | --- | --- |
 | `iafCell` | Slow depolarization and firing, fast hyperpolarization and deep reset, short membrane time constant (0, 5, 0, 13, 0) | 0.0072 mV and 0.0095 ms |
 | `iafRefCell` | Subthreshold, repetitive with a 5 ms hold, a 120 ms hold extending beyond the simulation (0, 4, 1) | 0.00086 mV and 0.0090 ms |

@@ -120,6 +120,8 @@ extra:
       learn/hoop.md: [learn/es/aro.md, Cuenta en un aro giratorio]
       install.md: [learn/es/instalacion.md, Instalar XPP Lab]
       learn/explore.md: [learn/es/explora.md, Explora la estabilidad]
+      learn/damping.md: [learn/es/amortiguamiento.md, Oscilaciones y amortiguamiento]
+      learn/pitchfork.md: [learn/es/horquilla.md, Biestabilidad y bifurcación de horquilla]
       learn/first-simulation.md: [learn/es/primera-simulacion.md, Tu primera simulación]
       learn/desktop-python.md: [learn/es/escritorio-python.md, Simular en el escritorio y en Python]
       documentation-index.md: [learn/es/indice.md, Índice de la documentación]
@@ -329,6 +331,8 @@ nav:
   - Learn by example:
       - Overview: learn/index.md
       - Explore stability: learn/explore.md
+      - Oscillations and damping: learn/damping.md
+      - Bistability and the pitchfork: learn/pitchfork.md
       - Video course: learn/video-course.md
       - Lorenz attractor: learn/lorenz.md
       - Bead on a rotating hoop: learn/hoop.md

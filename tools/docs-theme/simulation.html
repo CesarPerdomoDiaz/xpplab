@@ -4,6 +4,13 @@
   {% set simulator %}
 <noscript>{{ 'Para simular, activa JavaScript o descarga el modelo de la guía y ejecútalo en el escritorio.' if es else 'Enable JavaScript to simulate here or download the model from the guide and run it on the desktop.' }}</noscript>
 <section hidden id="xpplab-browser" aria-label="{{ 'Simulador de XPP Lab' if es else 'XPP Lab simulator' }}">
+  <p data-classroom hidden>
+    <a data-return="damping" hidden href="{{ ('learn/es/amortiguamiento/' if es else 'learn/damping/') | url }}">{{ 'Volver al resorte' if es else 'Back to the spring' }}</a>
+    <a data-return="pitchfork" hidden href="{{ ('learn/es/horquilla/' if es else 'learn/pitchfork/') | url }}">{{ 'Volver a la horquilla' if es else 'Back to the pitchfork' }}</a>
+    · {{ 'Compara la fila del CSV en' if es else 'Compare the CSV row at' }}
+    t = <span data-compare-time></span>.
+    {{ 'Los cambios del editor se quedan aquí.' if es else 'Edits stay in the lab.' }}
+  </p>
   <form class="lab-controls">
     <label for="lab-model">{{ 'Modelo' if es else 'Model' }}</label>
     <select id="lab-model" name="model"></select>

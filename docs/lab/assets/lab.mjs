@@ -3,6 +3,7 @@ import { isMapModel, MAX_SOURCE_BYTES, MODELS, prepareFile, prepareSource, valid
 import { cobweb } from "./cobweb.mjs";
 import { bindPhaseField } from "./phase-field.mjs";
 import { bindSaddle } from "./saddle.mjs";
+import { controls, modelSource, readSettings } from "./classroom.mjs";
 
 const panel = document.querySelector("#xpplab-browser");
 const form = panel.querySelector("form");
@@ -398,7 +399,29 @@ form.elements.csv.addEventListener("click", () => {
     download(`${model}.csv`, rows.join("\n") + "\n", "text/csv");
 });
 
-const lesson = new URLSearchParams(window.location.search).get("lesson");
+const query = new URLSearchParams(window.location.search);
+const lesson = query.get("lesson");
+const classroom = controls(lesson) && readSettings(lesson, query);
+if (classroom) {
+    picker.value = "custom";
+    form.elements.source.value = modelSource(lesson, classroom);
+    const pair = document.querySelector(".xl-language a[hreflang]");
+    const back = panel.querySelector('[data-return="' + lesson + '"]');
+    for (const link of [back, pair]) {
+        if (!link) continue;
+        const target = new URL(link.href);
+        if (link === back) target.hash = "experiment";
+        for (const [key, value] of Object.entries(classroom)) target.searchParams.set(key, value.toFixed(2));
+        link.href = target.href;
+    }
+    back.hidden = false;
+    const time = classroom.time.toFixed(2);
+    panel.querySelector("[data-compare-time]").textContent = es ? time.replace(".", ",") : time;
+    panel.querySelector("[data-classroom]").hidden = false;
+} else if (controls(lesson)) {
+    status.textContent = es ? "Los ajustes del enlace no son válidos. Vuelve a abrir la práctica." :
+        "Invalid lesson settings. Reopen the exercise.";
+}
 const firstModelLesson = lesson === "first-model";
 if (lesson === "direction-field") {
     picker.value = "harmonic";
@@ -443,8 +466,12 @@ if (lesson === "cobweb") {
     form.elements.iterations.value = "30";
 }
 selectModel();
+if (classroom) {
+    const { settings } = prepareFile(fields());
+    applySettings(Object.entries(settings).map(([name, value]) => [form.elements[name], value]));
+}
 panel.hidden = false;
-if (firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan", "wilson-nullclines"].includes(lesson)) evaluateModel(false);
+if (classroom || firstModelLesson || ["direction-field", "cobweb", "lorenz", "budworm", "hoop", "wilson-cowan", "wilson-nullclines"].includes(lesson)) evaluateModel(false);
 bindSaddle(document.querySelector("#saddle-panel"), es, download);
 new ResizeObserver(render).observe(plots);
 new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ["data-md-color-scheme"] });

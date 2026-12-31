@@ -46,17 +46,18 @@ sol.plot("V", "W")          # a quick matplotlib plot
 ## Modifica el modelo { #change-things }
 
 Puedes consultar los parámetros y los valores iniciales como en un
-diccionario. Usa `m.set` para modificar varias opciones a la vez. La última
-línea del ejemplo solo se aplica a archivos que declaren un conjunto llamado
-`fast`. Omítela si estás usando el modelo que acabas de escribir.
+diccionario. Usa `m.set` para modificar varias opciones a la vez.
 
 ```python
 m.parameters["I"] = 0.2
 m.initial_conditions["v"] = 0.5
 m.set(total=300, meth="stiff")    # anything an ODE-file @ line can set
 m.run(I=0.4)                      # set, then run
-m.apply_set("fast")               # a named 'set' from the file
 ```
+
+Si un archivo de modelo declara un conjunto de ajustes llamado `fast`,
+puedes aplicarlo con `m.apply_set("fast")`. El modelo de este ejemplo
+no contiene conjuntos de ajustes.
 
 ## Explora el modelo { #explore }
 

@@ -18,6 +18,15 @@ Para usar AUTO en el escritorio, sigue la
    ¿Por qué puede desaparecer la población aunque la cuota sea inferior
    a 0,25? Usa la rama inferior para explicar el papel de la población inicial.
 
+## Dos prácticas interactivas más { #investigations }
+
+- [¿Cuándo deja de oscilar un resorte?](amortiguamiento.md) Localiza un
+  mismo instante en el plano de fases y en la gráfica de posición. Cambia
+  la velocidad inicial en XPP Lab para poner a prueba tu explicación.
+- [¿A qué equilibrio te acercarás?](horquilla.md) Empieza a ambos lados
+  de la frontera entre dos cuencas de atracción. Compara tu predicción
+  con los dos archivos CSV y comprueba qué sucede en la bifurcación.
+
 ## Elige un itinerario
 
 Sigue el [curso en vídeo](curso-en-video.md) o elige un experimento
@@ -25,7 +34,7 @@ en la [Videoteca](videoteca.md). Usa las prácticas de Lorenz y del aro para com
 
 | Práctica | Modelo | Pregunta |
 | --- | --- | --- |
-| [Explora la estabilidad](explora.md) | Población con capturas | ¿Qué cuota permite que se recupere la población? |
+| [Explora la estabilidad](explora.md) | Población de peces | ¿Qué cuota de pesca permite que se recupere la población? |
 | [Tu primera simulación](primera-simulacion.md) | Crecimiento logístico | ¿Cómo cambia la trayectoria al variar la población inicial? |
 | [Escritorio y Python](escritorio-python.md) | Crecimiento logístico | ¿Cómo compruebas que se obtiene el mismo CSV? |
 | [Atractor de Lorenz](lorenz.md) | Convección | ¿Cuánto tardan en separarse dos trayectorias cercanas? |
@@ -37,7 +46,7 @@ en la [Videoteca](videoteca.md). Usa las prácticas de Lorenz y del aro para com
 | [Laboratorio de bifurcaciones](bifurcaciones.md?lesson=planar) | Oscilador radial | ¿Qué ocurre al cruzar el punto de Hopf? |
 | [Mapas de parámetros](mapas-de-parametros.md) | Experimentos en una malla | ¿Cómo cambia la respuesta al variar dos parámetros? |
 | [Construye un péndulo no lineal](construir-pendulo.md) | Péndulo amortiguado | ¿Dónde están los equilibrios del retrato de fases? |
-| [Convergencia numérica](convergencia-numerica.md) | Masa y resorte | ¿Qué paso resuelve el desplazamiento con el error pedido? |
+| [Convergencia numérica](convergencia-numerica.md) | Masa y resorte | ¿Qué paso de integración permite calcular el desplazamiento con la precisión deseada? |
 | [Neurociencia](neurociencia.md) | Membrana pasiva, neurona theta y FitzHugh–Nagumo | ¿Por qué una neurona empieza a disparar? |
 | [Ecología](ecologia.md) | Poblaciones y recursos | ¿Por qué una mayor capacidad de carga puede desestabilizar la coexistencia? |
 | [Epidemiología](epidemias.md) | SIR con renovación demográfica | ¿Dónde intercambian su estabilidad los equilibrios? |
@@ -67,8 +76,8 @@ Los cuadernos llevan instrucciones en español y ejecutan el mismo código
 que los originales en inglés. Los nombres de los menús del escritorio,
 los comandos y las etiquetas que genera el código se conservan en inglés.
 
-Para trabajar en Jupyter, instala `pip install "xpplab[all]" jupyterlab`
-y ejecuta `jupyter lab` desde la carpeta que contiene los cuadernos. La
+Para trabajar en Jupyter, ejecuta `pip install "xpplab[all]" jupyterlab`
+y luego `jupyter lab` desde la carpeta que contiene los cuadernos. La
 práctica de convergencia requiere la versión de desarrollo. Consulta el
 [formato de los modelos](manual/odefile.md),
 los [métodos de integración](manual/numerics.md) y la
@@ -96,7 +105,7 @@ Cada enlace te lleva a las instrucciones del manual.
 
 1. En [reposo y disparos](manual/neuron-tutorial.md#1-simulate-rest-and-firing),
    elige el conjunto `hopf`. Registra una serie temporal con corriente
-   aplicada 0.1 y otra con 0.3. Anota los ajustes de integración.
+   aplicada de 0,1 y otra de 0,3. Anota los ajustes de integración.
 2. En el [plano de fases](manual/neuron-tutorial.md#2-the-phase-plane-and-the-nullclines),
    localiza los equilibrios con las nulclinas. Predice su estabilidad y
    compruébala partiendo de dos puntos cercanos.

@@ -256,7 +256,7 @@ likewise the auxiliaries and the fixed variables.
 
 A model that fails the second test on some platform is not given a
 tolerance silently. It is listed in the note and in the docs as "not
-bit-identical on <platform>", with the largest difference seen, and the
+bit-identical on `<platform>`", with the largest difference seen, and the
 compiled path refuses to run it on that platform (it falls back to the
 interpreter, see point 4). A relative tolerance on trajectories is not a
 criterion: for a stiff or chaotic model it measures the model, not the code.

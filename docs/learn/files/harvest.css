@@ -26,6 +26,25 @@
 .xl-field-guide .steps { font-size: .76rem; color: #e6f4ff; }
 .xl-field-guide .go { color: #ffda75; font-weight: 700; }
 .md-typeset .xl-field-guide img { width: 100%; margin: 0; }
+.md-typeset .xl-experiments p {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: .55rem;
+    max-width: 40rem;
+    margin: -.25rem auto .85rem;
+}
+.xl-experiments a {
+    display: block;
+    padding: .5rem .85rem;
+    background: var(--md-code-bg-color);
+    border-radius: .35rem;
+    text-align: left;
+    font-weight: 600;
+    font-size: .79rem;
+}
+.xl-experiments a:hover { text-decoration: underline; }
+.xl-experiments a:focus-visible { outline: 3px solid currentColor; }
+.xl-experiments span { display: block; color: var(--md-default-fg-color); font-size: .68rem; }
 @media (max-width: 32rem) {
     .md-typeset .xl-field-guide { grid-template-columns: 1fr; gap: 0; }
     .md-typeset .xl-field-guide img { display: none; }

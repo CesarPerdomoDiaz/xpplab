@@ -45,6 +45,9 @@ origen disminuye como $e^{-2t}$ al avanzar el tiempo. En la gráfica, la rama
 estable se aleja porque la integración se realiza hacia atrás. Recorre
 las muestras en orden inverso para ver cómo se acerca.
 
+[Prueba dos estados iniciales a ambos lados de una frontera entre cuencas](horquilla.md).
+Observa cómo dos pequeñas perturbaciones pueden llevar a atractores distintos.
+
 ## 3. ¿Pueden dos sistemas estables producir crecimiento? {#part-3}
 
 [Ver la conmutación en YouTube · Audio en inglés](https://www.youtube.com/watch?v=4UH9TljcPI0)
@@ -95,3 +98,5 @@ son $\dot x=4(x-x^3/3-w)$ y $\dot w=(x+0.8)/4$.
 Ambas diferencias valen 13.37. Las trayectorias se acercan a la misma
 curva cerrada con un desfase. [Explora el reloj radial](fase.md#explora-el-reloj-radial)
 para ver esta diferencia en un sistema con solución exacta.
+Compara este ritmo sostenido con las [oscilaciones de un resorte amortiguado](amortiguamiento.md).
+¿En qué retrato de fases se acerca la trayectoria a un punto?

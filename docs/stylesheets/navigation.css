@@ -1,0 +1,218 @@
+/* A short, linked choice on the two home pages and a small switcher on
+   the three destinations. No audience selection is stored or required. */
+.xl-paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem;
+  margin: 0 0 1.1rem;
+  max-width: 40rem;
+}
+.md-typeset .xl-paths a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  border: 1px solid var(--xl-edge);
+  border-radius: .4rem;
+  color: var(--md-typeset-a-color);
+  line-height: 1.25;
+  min-height: 44px;
+  padding: .45rem;
+}
+.md-typeset .xl-paths a[aria-current] {
+  background: var(--xl-page);
+  color: var(--xl-page-ink);
+  border-color: var(--xl-page);
+}
+.md-typeset .xl-paths a:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.md-typeset .xl-paths--home {
+  margin: 0 auto .55rem;
+  text-align: left;
+}
+.md-typeset .xl-paths--home a {
+  --ink: var(--md-typeset-a-color);
+  border-color: var(--ink);
+  color: var(--ink);
+  position: relative;
+  padding: .7rem .8rem;
+  background: color-mix(in srgb, var(--ink) 6%, var(--md-default-bg-color));
+  flex-flow: column;
+  align-items: start;
+  justify-content: start;
+}
+.md-typeset .xl-paths--home a:first-child { --ink: var(--xl-teal); }
+.md-typeset .xl-paths--home a:last-child { --ink: var(--xl-gold); }
+.md-typeset .xl-paths--home a:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ink) 12%, var(--md-default-bg-color));
+}
+.xl-paths--home svg { width: 3.5rem; }
+.xl-paths--home strong { font-size: 1.06rem; }
+.xl-paths--home small {
+  display: block;
+  font-size: .75rem;
+  color: var(--md-default-fg-color);
+  margin-top: .15rem;
+}
+.xl-paths--home [aria-hidden=true]:last-child {
+  font-size: 1.12rem;
+  position: absolute;
+  right: .75rem;
+  top: .7rem;
+}
+
+@media (max-width: 39em) {
+  .md-typeset .xl-paths a { font-size: .75rem; padding: .35rem .12rem; }
+  .md-typeset .xl-paths--home { grid-template-columns: 1fr; gap: .3rem; }
+  .md-typeset .xl-paths--home a {
+    flex-direction: row;
+    padding: .35rem .65rem;
+    align-items: center;
+    gap: .65rem;
+  }
+  .xl-paths--home svg { width: 2.45rem; }
+  .xl-paths--home strong { font-size: .9rem; }
+  .xl-paths--home small { margin: 0; font-size: .71rem; }
+  .xl-paths--home [aria-hidden=true]:last-child { top: auto; }
+}
+
+/* Keep the book, the current page and the current heading distinguishable
+   with a rule, weight and underline even without color. */
+.md-tabs .md-tabs__item--active { box-shadow: inset 0 -3px #ffd43b; }
+.md-tabs .md-tabs__link { opacity: .9; }
+.md-tabs .md-tabs__item--active .md-tabs__link { opacity: 1; font-weight: 700; }
+/* Keep "Back to top" clear of the active heading after a jump. */
+.md-header .md-top {
+  position: static;
+  margin: 0;
+  padding: .5rem;
+  font-size: 0;
+  color: #fff;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.md-header .md-top svg { width: 1.15rem; height: 1.15rem; }
+.md-header .md-top:is(:hover, :focus-visible) { color: #ffdf71; }
+.md-header :is(.md-top, .md-header__button, .md-tabs__link):focus-visible {
+  outline: 2px solid #ffdf71;
+  outline-offset: -2px;
+}
+.md-nav--primary .md-nav__link {
+  line-height: 1.4;
+  transition: none;
+  overflow-wrap: anywhere;
+}
+.md-nav--primary .md-nav__item > .md-nav__link--active:not([href^="#"]) {
+  background-color: var(--xl-page);
+  color: var(--xl-page-ink);
+  font-weight: 700;
+  border-inline-start: .22rem solid var(--xl-gold);
+}
+.md-nav--primary .md-nav__link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+.md-nav--primary :is(.md-nav__link, .md-nav__title, button):focus-visible {
+  outline: 3px solid var(--xl-focus);
+  outline-offset: -3px;
+  border-radius: .2rem;
+}
+.md-nav--secondary .md-nav__item > a.md-nav__link--passed {
+  color: var(--md-default-fg-color);
+}
+.md-nav--secondary .md-nav__item > a.md-nav__link--active {
+  background: var(--xl-wash);
+  border-inline-start: .17rem solid var(--md-typeset-a-color);
+  color: var(--md-typeset-a-color);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.md-nav--primary .md-nav__link:is([href], [for]):not(.md-nav__link--active):is(:hover, :focus-visible) {
+  background: var(--xl-wash);
+  color: var(--xl-page);
+}
+.xl-outline-toggle { display: none; }
+@media screen and (min-width:76.25em) {
+  .md-sidebar--primary { width: 13.4rem; }
+  [dir] .md-sidebar--primary .md-sidebar__inner { padding-inline-end: .1rem; }
+  .md-sidebar--primary .md-nav__link {
+    align-items: center;
+    margin-top: .08rem;
+    min-height: 1.65rem;
+    padding: .23rem .4rem;
+    border-radius: .22rem;
+  }
+  .md-sidebar--primary .md-nav__item--section > label.md-nav__link {
+    color: var(--md-default-fg-color);
+    font-weight: 700;
+    font-size: .76rem;
+    padding-block: .35rem;
+  }
+  /* The theme clips collapsible lists. This open section must use the
+     sidebar scroll container for the sticky page link. */
+  .md-nav--primary .md-nav__item--section > nav > .md-nav__list {
+    overflow: visible;
+  }
+  .md-sidebar--primary a.md-nav__link--active:not([href^="#"]) {
+    /* Keep the page in view above a long API or course outline. */
+    position: sticky;
+    top: 2rem;
+    z-index: 1;
+    box-shadow: 0 0 0 .2rem var(--md-default-bg-color);
+    padding-block: .38rem;
+  }
+  [dir] .md-sidebar--primary .md-nav--primary .md-nav__item--active > .md-nav--secondary {
+    margin: .15rem 0 .45rem .45rem;
+    border-inline-start: 1px solid var(--xl-edge);
+  }
+  [dir] .md-sidebar--primary .md-nav--secondary .md-nav__item { padding-inline-start: .4rem; }
+  .md-nav--primary .md-nav--secondary .md-nav__link {
+    font-size: .68rem;
+    min-height: 1.5rem;
+    scroll-margin-top: 5.5rem;
+  }
+  .md-nav--secondary .md-nav {
+    border-inline-start: 1px dotted var(--xl-edge);
+    margin-inline-start: .4rem;
+  }
+  .xl-outline-toggle {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    width: calc(100% - .55rem);
+    padding: .28rem .4rem;
+    min-height: 1.65rem;
+    margin: .1rem 0;
+    font-size: .68rem;
+    font-weight: 700;
+    color: var(--xl-teal);
+    cursor: pointer;
+  }
+  .xl-outline-toggle::before {
+    content: "";
+    width: .38rem;
+    height: .38rem;
+    border-bottom: 2px solid;
+    border-right: 2px solid;
+    transform: translateY(-.1rem) rotate(45deg);
+  }
+  .xl-outline-toggle:hover { text-decoration: underline; }
+  .xl-outline-toggle[aria-expanded=false]::before { transform: rotate(-45deg); }
+  .md-nav--primary .md-nav__item--active .xl-outline-toggle[aria-expanded=false] + nav.md-nav--secondary {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .md-nav .md-nav__link--active, .xl-paths a[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .md-tabs__item--active { border-bottom: 3px solid Highlight; }
+}
+@media print {
+  .xl-outline-toggle, .xl-paths:not(.xl-paths--home) { display: none; }
+}

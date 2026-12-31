@@ -4,8 +4,19 @@
   --md-primary-fg-color: #1d2b53;
   --md-primary-fg-color--light: #2e3f73;
   --md-primary-fg-color--dark: #141e3c;
-  --md-accent-fg-color: #c98a00;
+  --md-accent-fg-color: #854700;
   --md-typeset-a-color: #2f4fb5;
+  --md-default-fg-color--light: #505969;
+  --md-code-hl-keyword-color: #3056a6;
+  --md-code-hl-number-color: #ba3036;
+  --md-code-hl-function-color: #893b9d;
+  --xl-page: #20396a;
+  --xl-page-ink: #fff;
+  --xl-wash: #e8efff;
+  --xl-edge: #657693;
+  --xl-focus: #164ed1;
+  --xl-teal: #006c63;
+  --xl-gold: #945003;
 }
 
 [data-md-color-scheme="slate"] {
@@ -13,8 +24,18 @@
   --md-primary-fg-color--light: #2e3f73;
   --md-primary-fg-color--dark: #141e3c;
   --md-accent-fg-color: #ffd43b;
-  --md-typeset-a-color: #8fa8ff;
+  --md-typeset-a-color: #a9c5ff;
   --md-default-bg-color: #12172b;
+  --md-default-fg-color: #e1e6f4;
+  --md-default-fg-color--light: #bbc6de;
+  --md-code-hl-number-color: #ff9185;
+  --xl-page: #bfd4ff;
+  --xl-page-ink: #101e3c;
+  --xl-wash: #253555;
+  --xl-edge: #899fc9;
+  --xl-focus: #ffda66;
+  --xl-teal: #7ce0d4;
+  --xl-gold: #ffd579;
 }
 
 .md-header__button.md-logo img {
@@ -197,6 +218,17 @@
   .md-main__inner:has(.xl-hero) { margin-top: .5rem; }
 }
 
+/* Material uses the header background as the default button ink.
+   Keep the same readable states inside and outside the home page. */
+.md-typeset .md-button {
+  color: var(--xl-page);
+  border-color: currentColor;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: none;
+}
+
 .md-typeset .md-button--primary {
   background-color: #1d2b53;
   border-color: #1d2b53;
@@ -209,10 +241,44 @@
   color: #141e3c;
 }
 
-.md-typeset .md-button--primary:hover {
-  background-color: #c98a00;
-  border-color: #c98a00;
-  color: #fff;
+.md-typeset .md-button:is(:hover, :focus) {
+  background-color: var(--xl-wash);
+  border-color: var(--xl-page);
+  color: var(--xl-page);
+}
+
+.md-typeset .md-button.md-button--primary:is(:hover, :focus) {
+  background-color: #304c88;
+  border-color: #304c88;
+  color: white;
+}
+
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary:is(:hover, :focus) {
+  background-color: #ffe891;
+  border-color: #ffe891;
+  color: #141e3c;
+}
+
+.md-typeset :is(a, button, summary, select, input, textarea):focus-visible {
+  outline: 3px solid var(--xl-focus);
+  outline-offset: 3px;
+}
+
+.md-footer .md-copyright { color: #d3d9ea; }
+.md-typeset :is(.md-code__button, .md-content__button, .md-clipboard) {
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset :where(p, li, dd, dt, td, th, figcaption) a[href]:not([class]):not(nav a) {
+  text-decoration: underline;
+  text-decoration-thickness: .06em;
+  text-underline-offset: .17em;
+}
+.md-typeset :where(p, li, dd, dt, td, th, figcaption) a[href]:hover {
+  text-decoration-thickness: .12em;
+}
+.md-header :is(a, label):is(:hover, :focus-visible),
+.md-footer :is(a, button):is(:hover, :focus-visible) {
+  color: #ffdf71;
 }
 
 .xl-demo {
@@ -236,23 +302,6 @@
 
 .md-typeset .grid.cards > ul > li > p:first-child strong {
   font-size: 0.85rem;
-}
-
-/* The other buttons: readable on both schemes. */
-.md-typeset .xl-hero .md-button:not(.md-button--primary) {
-  color: #1d2b53;
-  border-color: #1d2b53;
-}
-
-[data-md-color-scheme="slate"] .md-typeset .xl-hero .md-button:not(.md-button--primary) {
-  color: #e8ecff;
-  border-color: #8fa8ff;
-}
-
-.md-typeset .xl-hero .md-button:not(.md-button--primary):hover {
-  background-color: #c98a00;
-  border-color: #c98a00;
-  color: #fff;
 }
 
 .xl-docs-versions summary {

@@ -163,4 +163,5 @@ function bind(panel) {
     panel.hidden = false;
 }
 
-if (typeof document !== "undefined") bind(document.querySelector("[data-activity]"));
+const activity = typeof document !== "undefined" && document.querySelector("[data-activity]");
+if (activity) bind(activity);

@@ -1,0 +1,92 @@
+.md-typeset .xl-research {
+    --ink: #132d47;
+    --accent: #006d65;
+    --edge: #426a8f;
+    --paper: #fff;
+    --wash: #eff5f8;
+    color: var(--ink);
+    background-color: var(--wash);
+    border-radius: .5rem;
+    padding: .8rem;
+    font-variant-numeric: tabular-nums;
+}
+[data-md-color-scheme="slate"] .md-typeset .xl-research {
+    --ink: #edf5ff;
+    --accent: #6de0c6;
+    --edge: #9dcaff;
+    --paper: #192438;
+    --wash: #232f49;
+}
+.xl-research .research-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+    align-items: center;
+    gap: .75rem;
+}
+.xl-research label { font-weight: 600; }
+.xl-research label span { float: right; color: var(--accent); }
+.xl-research input[type="range"] {
+    display: block;
+    appearance: auto;
+    cursor: pointer;
+    accent-color: var(--accent);
+    width: 100%;
+    margin: 0;
+    height: 44px;
+}
+.xl-research svg {
+    display: block;
+    width: 100%;
+    background: var(--paper);
+    border-radius: .35rem;
+    fill: var(--ink);
+    font-size: 13px;
+}
+.xl-research svg path { stroke: var(--edge); fill: none; }
+.xl-research svg .selected { stroke: var(--accent); stroke-width: 3; fill: none; }
+.md-typeset .xl-research p { margin: .55rem 0; }
+.md-typeset .xl-research p:empty { margin: 0; }
+.xl-research [data-roots], .xl-research [data-state] {
+    display: block;
+    color: var(--accent);
+    overflow-wrap: anywhere;
+}
+.xl-research .research-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.md-typeset .xl-research :is(button, a):not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink);
+    background-color: var(--paper);
+    border: 1px solid var(--edge);
+    padding: .3rem .6rem;
+    min-height: 44px;
+    font-size: .75rem;
+    font-weight: 600;
+    border-radius: .3rem;
+    cursor: pointer;
+}
+.md-typeset .xl-research button:not([hidden]),
+.md-typeset .xl-research :is(button, a):not([hidden]):hover {
+    color: var(--paper);
+    background-color: var(--ink);
+}
+.md-typeset .xl-research button:not([hidden]):hover { background-color: var(--accent); }
+.xl-research :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.xl-research input[type="file"] {
+    display: block;
+    color: var(--ink);
+    max-width: 100%;
+    min-height: 44px;
+    font: inherit;
+    font-weight: 400;
+}
+.xl-research input::file-selector-button {
+    min-height: 44px;
+    padding: .3rem .6rem;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--edge);
+    border-radius: .3rem;
+    cursor: pointer;
+    font: inherit;
+}

@@ -39,7 +39,7 @@ The sections below this entry describe earlier baselines.
   scripts disabled. The player should load only after a deliberate click.
   Check a command page in both languages. The heading must keep the literal
   command and the language link must preserve a shared section.
-- The current manual pairs 183 pages and 292 notebooks. In the
+- The current manual pairs 186 pages and 292 notebooks. In the
   [fish population investigation](../learn/explore.md), compare the
   prediction with the exported trajectory and locate the fold with AUTO.
   The browser test checks all 1201 samples against the exact solution.

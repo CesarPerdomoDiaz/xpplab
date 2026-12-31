@@ -18,6 +18,7 @@ theme:
     - navigation.tabs
     - navigation.tabs.sticky
     - navigation.sections
+    - toc.integrate
     - navigation.top
     - navigation.footer
     - search.suggest
@@ -43,9 +44,11 @@ theme:
 
 extra_css:
   - stylesheets/xpplab.css
+  - stylesheets/navigation.css
 
 # Mathematics: $...$ and $$...$$ in the pages, typeset by MathJax.
 extra_javascript:
+  - javascripts/navigation.js
   - javascripts/mathjax.js
   - javascripts/gallery.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
@@ -126,6 +129,9 @@ extra:
       learn/desktop-python.md: [learn/es/escritorio-python.md, Simular en el escritorio y en Python]
       documentation-index.md: [learn/es/indice.md, Índice de la documentación]
       learn/index.md: [learn/es/practicas.md, Itinerario de prácticas]
+      learn/discover.md: [learn/es/descubre.md, Descubre]
+      learn/course.md: [learn/es/curso.md, Aprende]
+      learn/research.md: [learn/es/investiga.md, Investiga]
       learn/first-model.md: [learn/es/primer-modelo.md, Construye tu primer modelo]
       learn/cobweb.md: [learn/es/mapas.md, Mapas y diagramas de telaraña]
       learn/neuroscience.md: [learn/es/neurociencia.md, Neurociencia]
@@ -330,6 +336,9 @@ nav:
   - Video Library: videos.md
   - Learn by example:
       - Overview: learn/index.md
+      - Discover: learn/discover.md
+      - Learn: learn/course.md
+      - Research: learn/research.md
       - Explore stability: learn/explore.md
       - Oscillations and damping: learn/damping.md
       - Bistability and the pitchfork: learn/pitchfork.md

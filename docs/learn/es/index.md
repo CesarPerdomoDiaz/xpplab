@@ -14,6 +14,8 @@ hide:
 <p class="xl-tagline">Simula ecuaciones diferenciales y estudia bifurcaciones
 con XPPAUT y AUTO en el navegador, en el escritorio o desde Python.</p>
 
+<!-- xpplab-paths -->
+
 <nav class="xl-start" aria-label="Laboratorios y prácticas" markdown>
 
 - [Tu primera simulación](primera-simulacion.md)

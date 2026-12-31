@@ -35,9 +35,11 @@ escritorio, Python y MCP usan la misma
 estrictamente en los signos del espectro original sigue disponible en
 `e.unstable_count` y en los CSV antiguos. Usa `e.evidence.unstable_count`
 si necesitas un recuento que indique cuándo no hay datos suficientes.
-Para seleccionar equilibrios atractores exige `e.stable is True`. Si una
-parte real se anula, el signo calculado puede depender del redondeo de la
-plataforma.
+Para seleccionar equilibrios atractores, exige `e.stable is True`.
+Si `e.stable` vale `None`, la estabilidad queda sin determinar. En un flujo,
+el redondeo puede cambiar el signo de la parte real de un autovalor cercano
+al eje imaginario. En un mapa, si el módulo de un multiplicador es casi uno,
+el redondeo puede situarlo a uno u otro lado de ese umbral.
 
 **Qué se comprueba.** La API 33 del motor examina ecuaciones explícitas,
 deterministas y autónomas con hasta 32 variables de estado. Se excluyen
@@ -341,7 +343,7 @@ m.run(total=200)
 m.lyapunov()                    # about 0.9: chaos
 ```
 
-Este método de XPPAUT calcula el mayor exponente. Junto al estado se
+Este método de XPPAUT estima el mayor exponente de Lyapunov. Junto al estado se
 integra una copia desplazada en `JAC_EPS` (0,001 por defecto). Tras cada
 paso de salida se acumula el logaritmo del factor de crecimiento de la
 distancia entre ambos estados y se vuelve a situar la copia a distancia

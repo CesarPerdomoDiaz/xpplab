@@ -147,9 +147,9 @@ py> eq = m.equilibrium(); eq.kind
 Python se ejecuta en un proceso independiente, por lo que un bucle infinito
 o un fallo no detiene la aplicación. Consulta [py](../reference/py.md).
 Si no se encuentra una instalación de Python con NumPy, la ventana de comandos
-ofrece **Install Python** (`python
-fetch`). Instala una copia de Python para XPP Lab con NumPy y Matplotlib
-mediante una sola descarga de unos 55 MB. Consulta
+ofrece el botón **Install Python** (`python fetch`). Esta opción instala
+una copia de Python para XPP Lab con NumPy y Matplotlib mediante una sola
+descarga de unos 55 MB. Consulta
 [python](../reference/python.md).
 
 ## Opciones de la línea de comandos { #command-line-options }

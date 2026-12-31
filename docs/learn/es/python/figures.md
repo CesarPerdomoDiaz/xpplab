@@ -6,8 +6,8 @@ los paneles, traza curvas de simulaciones y diagramas, añade etiquetas con
 expresiones matemáticas y guarda el resultado en PDF, SVG, EPS o PNG. La
 [ventana Figure](../manual/figures.md) de la aplicación de escritorio
 registra cada cambio como una de estas llamadas. Así puedes reproducir
-con un script una figura creada con el ratón y viceversa. Las figuras se
-dibujan con matplotlib y usan las mismas fuentes que la aplicación
+con un script una figura creada con el ratón. Las figuras se
+dibujan con Matplotlib y usan las mismas fuentes que la aplicación
 (DejaVu Sans o, con `font="serif"`, STIX).
 
 ```python
@@ -38,8 +38,8 @@ fig.set(width=120, height=80)
 
 `width` y `height` se expresan en milímetros. El tamaño del texto y el
 grosor de las líneas se mantienen en puntos. `fontsize` fija el tamaño de
-las etiquetas. Las marcas de los ejes y las leyendas usan 0,85 veces ese
-tamaño.
+las etiquetas. Para los números de las marcas de los ejes y las leyendas se
+usa el 85 % de ese tamaño.
 
 ## Paneles { #panels }
 

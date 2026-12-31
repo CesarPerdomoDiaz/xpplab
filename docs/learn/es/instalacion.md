@@ -88,7 +88,8 @@ exacto al [comunicar la incidencia](#si-algo-falla).
 
 ## Linux
 
-Los dos formatos incluyen el motor `libxppe.so`, SDL y los ejemplos.
+Los dos formatos se compilan en Ubuntu 22.04 e incluyen el motor
+`libxppe.so`, SDL y los ejemplos.
 Necesitas un escritorio con X11 o Wayland y OpenGL. Si la ventana no aparece,
 ejecuta el programa desde una terminal y consulta el mensaje de error.
 
@@ -124,7 +125,7 @@ python -m pip install xpplab
 ```
 
 Si tu sistema llama al intérprete `python3`, usa ese nombre también al ejecutar
-el script. Para añadir gráficos y tablas, instala `python -m pip install "xpplab[all]"`.
+el script. Para añadir gráficos y tablas, ejecuta `python -m pip install "xpplab[all]"`.
 La [práctica de escritorio y Python](escritorio-python.md) comprueba la instalación
 calculando el tamaño de una población y exportando sus valores.
 

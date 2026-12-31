@@ -1,20 +1,21 @@
 # Fase y sincronización
 
-Un ciclo límite estable atrae a las trayectorias cercanas. La distancia
-de cada trayectoria al ciclo disminuye, pero al cabo de un mismo tiempo
-pueden encontrarse en puntos distintos de la órbita. La **fase asintótica**
-de un estado inicial indica dónde acaba respecto a una trayectoria de
-referencia sobre el ciclo. Una **isócrona** une los estados iniciales que
-tienen la misma fase asintótica.
+Dos trayectorias que se aproximan al mismo ciclo límite estable pueden
+mantener un desfase. Imagina un punto de referencia que recorre el ciclo.
+La **fase asintótica** de un estado inicial indica cuánto se adelanta o se
+retrasa su trayectoria con respecto a esa referencia una vez que desaparece
+el transitorio. Una **isócrona** une los estados iniciales que tienen la
+misma fase asintótica.
 
 ![Semirrectas y espirales de igual fase en el plano y parte impar de la función de interacción del par acoplado](../../images/phase-tutorial.png)
 
 [Descarga el cuaderno de fase](cuadernos/04_phase.ipynb){ .md-button download="04_phase.ipynb" }
 
-El cuaderno comprueba las predicciones y genera esta figura. El cuaderno
-de la comparación de `lambda.ode` incluye también los dos relojes. Ambos
-llevan instrucciones en español. Las figuras de Python y los mensajes
-del código conservan las etiquetas en inglés.
+El cuaderno de fase comprueba las predicciones y genera esta figura.
+El cuaderno que compara las simulaciones de `lambda.ode` incluye también
+los dos relojes. En ambos cuadernos, las instrucciones están en español.
+Las etiquetas de las figuras de Python y los mensajes del código se conservan
+en inglés.
 
 ## Un reloj con solución conocida
 

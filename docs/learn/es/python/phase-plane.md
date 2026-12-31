@@ -9,11 +9,12 @@ ax = m.phase_plane("v", "w", xlim=(-2.5, 2.5), ylim=(-1, 2.5))
 ```
 
 Este código dibuja la trayectoria, las dos nulclinas, el campo de
-direcciones y el equilibrio más cercano. El marcador del equilibrio es
-sólido si es estable y hueco en caso contrario. Puedes desactivar cada
-elemento por separado con `nullclines=False`, `field=False`,
-`trajectory=False` o `equilibrium=False`. Pasa `ax=` para dibujar sobre
-tus propios ejes.
+direcciones y, si el método de Newton converge desde las condiciones
+iniciales, el equilibrio encontrado. Un círculo negro indica estabilidad
+y uno blanco, inestabilidad. Si la estabilidad queda sin determinar,
+verás un rombo de color ámbar. Puedes desactivar cada elemento por separado
+con `nullclines=False`, `field=False`, `trajectory=False` o
+`equilibrium=False`. Pasa `ax=` para dibujar sobre tus propios ejes.
 
 ## Los elementos por separado { #the-pieces }
 
@@ -66,13 +67,21 @@ eq.stable, eq.kind  # False, 'unstable focus'
 m.equilibrium(set_initial=True)          # also make it the initial value
 ```
 
-En `kind` encontrarás una de estas clasificaciones en inglés. *Stable node*
-es un nodo estable y *unstable node*, un nodo inestable. *Stable focus* y
-*unstable focus* indican un foco estable e inestable, respectivamente.
-*Saddle* corresponde a un punto de silla y *saddle-focus* a una silla-foco.
-Para los mapas, el resultado es *stable* (estable) o *unstable* (inestable).
+La propiedad `eq.kind` describe el equilibrio en inglés. En un flujo,
+*node* significa nodo, *focus* significa foco, *saddle* indica un punto
+de silla y *saddle-focus*, una silla-foco. Los términos *stable* e
+*unstable* indican estabilidad e inestabilidad. En un mapa, incluso una
+silla lleva la etiqueta general *unstable*. Si hay dos variables, un punto
+fijo es de silla cuando un multiplicador tiene módulo menor que uno y el
+otro tiene módulo mayor que uno.
 
-### Buscar todos los equilibrios y seguirlos al variar un parámetro { #every-equilibrium-and-equilibria-over-a-parameter }
+Comprueba también `eq.stable`. Si devuelve `None`, la estabilidad queda
+sin determinar y `eq.kind` vale `unresolved`. Si solo falta determinar
+el tipo de equilibrio, la etiqueta incluye `type unresolved`. Consulta
+[las comprobaciones de un punto fijo](analysis.md#check-a-fixed-point)
+para interpretar los diagnósticos.
+
+### Buscar equilibrios y seguirlos al variar un parámetro { #every-equilibrium-and-equilibria-over-a-parameter }
 
 ```python
 eqs = m.find_equilibria(guesses=200, box={"V": (-0.6, 0.6), "W": (-0.1, 0.8)})
@@ -85,16 +94,21 @@ t.columns           # ['iapp', 'V', 'W', 'unstable', 'stable']
 
 `find_equilibria` corresponde a *Sing pts > Monte Carlo* en XPPAUT.
 Aplica el método de Newton a partir de puntos aleatorios de una región
-rectangular y conserva cada equilibrio distinto. Para las variables que
-no se incluyan en `box` se usa el intervalo de -10 a 10 predeterminado
-en XPPAUT. La secuencia de números aleatorios de XPPAUT se repite, así
-que la misma llamada encuentra la misma lista.
+rectangular y conserva los equilibrios distintos que encuentra. `box`
+delimita los puntos de partida, pero una raíz puede quedar fuera de esa
+región. Para las variables que omitas, XPPAUT usa el intervalo de −10 a 10.
+Si repites la misma secuencia de llamadas desde una sesión nueva, se
+repiten los puntos de partida. La búsqueda puede pasar por alto equilibrios.
 
 `equilibrium_sweep` corresponde a *Sing pts > Range*. Para cada valor del
 parámetro, la búsqueda parte del equilibrio hallado en el valor anterior.
-La tabla indica cuántos autovalores son inestables y cuántos son
-estables. Si no se encuentra un equilibrio, la fila contiene NaN. Al
-terminar se restablece el parámetro.
+La tabla indica cuántos autovalores corresponden a direcciones inestables
+y cuántos a estables. Si Newton falla, las columnas posteriores al parámetro
+contienen NaN. Con `checked=True` puedes consultar las comprobaciones de
+estabilidad de cada fila. Al terminar se restablece el parámetro.
+
+Este barrido puede fallar o saltar a otra rama al llegar a un pliegue.
+Para seguir la rama a través del pliegue, usa [AUTO](auto.md).
 
 ### Disparo en la dirección de los autovectores { #shooting-along-eigenvectors }
 
@@ -105,11 +119,18 @@ runs.directions         # [(eigenvalue, +1), (eigenvalue, -1), ...]
 ```
 
 `shoot` localiza el equilibrio, linealiza el sistema en ese punto e
-integra desde `x_e ± eps v` a lo largo de cada autovector real `v`.
-Para los autovalores positivos integra hacia delante en el tiempo
+inicia dos trayectorias por cada autovector real `v`, una a cada lado
+del equilibrio, desde `x_e ± eps v`. En un flujo, para los autovalores
+positivos integra hacia delante en el tiempo
 (`directions="unstable"`, la opción predeterminada). Para los negativos
 integra hacia atrás (`"stable"`). Con `"all"` sigue ambos sentidos.
-Las trayectorias trazan el comienzo de las variedades invariantes.
+Las trayectorias aproximan el comienzo de las variedades invariantes.
 `manifolds()` sigue el criterio de XPPAUT y solo las dibuja para puntos
-de silla. En este caso también se siguen las dos direcciones inestables de un nodo.
-`m.eigenvector(A, lam)` obtiene un autovector con la rutina de XPPAUT.
+de silla. Con `shoot` puedes seguir también las dos direcciones inestables
+de un nodo. `m.eigenvector(A, lam)` obtiene un autovector con la rutina
+de XPPAUT.
+
+En un mapa discreto, `shoot` solo admite `directions="unstable"`. Una
+dirección real es inestable si el multiplicador tiene módulo mayor que uno.
+Si el multiplicador es menor que −1, la perturbación puede cambiar de lado
+en cada iteración.

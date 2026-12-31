@@ -25,7 +25,7 @@ puedes elegir los ejes del retrato de fases. Los selectores cambian la vista
 sin volver a integrar. **Exportar CSV** guarda todas las columnas.
 
 Prueba el [atractor de Lorenz](lorenz.md). Fija el tiempo final en 40 y el
-paso en 0.01. Elige **X** en horizontal y **Z** en vertical. Cambia el eje
+paso en 0.01. Elige **X** en el eje horizontal y **Z** en el vertical. Cambia el eje
 vertical a **Y** para observar la misma trayectoria desde otra dirección.
 En la [práctica de ecología](ecologia.md#dos-umbrales-en-una-plaga-forestal),
 compara tres densidades iniciales cercanas a un equilibrio inestable.
@@ -85,8 +85,8 @@ con un cálculo independiente. Al mover la selección se borra el resultado.
    Examina la corrección escalada antes de confiar en el candidato.
 
 **Descargar evidencia JSON** guarda el modelo, la muestra de partida,
-cada resultado de Newton y las comprobaciones. Cada refinamiento inicia
-un nuevo cálculo desde el candidato anterior. **Usar candidato** copia
+los resultados de Newton y las comprobaciones numéricas. Cada
+refinamiento parte del candidato anterior. **Usar candidato** copia
 el estado verificado dentro del intervalo permitido a los controles.
 Vuelve a simular para trazar una nueva trayectoria.
 
@@ -110,10 +110,11 @@ conserva la simulación anterior.
    perturbación. Lee esas muestras en orden inverso para observar cómo
    se acerca al origen al avanzar el tiempo.
 3. Cambia a **Mapa con cambio de signo**. En cada iteración $X$ se reduce
-   a la mitad e $Y$ pasa a ser $-2Y$. Predice el signo de la tercera
-   iteración. El punto fijo es de silla porque un multiplicador tiene
-   módulo menor que uno y el otro mayor que uno. Para recorrer la recta
-   estable hacia fuera haría falta el mapa inverso. Un paso negativo no lo da.
+   a la mitad e $Y$ pasa a ser $-2Y$. Predice el signo de cada variable en la tercera
+   iteración. El punto fijo es una silla porque un multiplicador tiene
+   módulo menor que uno y el otro mayor que uno. Para alejarse del origen
+   por la recta estable haría falta el mapa inverso. Un paso negativo no
+   invierte el mapa.
 4. Prueba el **límite de amplitud**. Compara el último tiempo guardado,
    la parada del integrador y el final solicitado. Si se detiene antes,
    la traza es parcial. El **oscilador sin amortiguamiento** tiene

@@ -16,10 +16,10 @@ cambio cualitativo, marca un **punto especial**.
 | Etiqueta | Nombre | Qué ocurre |
 |---|---|---|
 | LP | Punto límite (pliegue, silla-nodo) | Dos equilibrios se unen y desaparecen. La rama cambia de dirección. |
-| HB | Bifurcación de Hopf | Un par de autovalores cruza el eje imaginario y nacen órbitas periódicas. |
+| HB | Bifurcación de Hopf | Un par de autovalores complejos conjugados cruza el eje imaginario y aparece una rama de órbitas periódicas. |
 | BP | Punto de ramificación | Dos ramas se cruzan, algo habitual en sistemas con simetría. |
 | PD | Duplicación de período | Una órbita pierde estabilidad y aparece otra de período doble. |
-| TR | Toro (Neimark-Sacker) | Una órbita pierde estabilidad y aparece movimiento cuasiperiódico. |
+| TR | Toro (Neimark-Sacker) | Una órbita pierde estabilidad y puede aparecer un movimiento cuasiperiódico. |
 | LP (en órbitas) | Pliegue de ciclos límite | Dos órbitas periódicas se unen y desaparecen. |
 | EP | Punto final | Lugar donde se detuvo el cálculo. |
 
@@ -66,13 +66,16 @@ En el modo *Max / min*, **Workspace > Range** ejecuta el modelo una vez
 por cada valor del parámetro y registra el máximo y el mínimo de una
 variable. Si el parámetro y la variable coinciden con los de la ventana
 Bifurcation, estos extremos aparecen como puntos grises en el diagrama de
-AUTO y deberían caer sobre las ramas estables.
+AUTO. Si la simulación dura lo suficiente y has descartado el transitorio,
+los extremos deberían acercarse a las ramas estables. Una discrepancia
+puede indicar que la trayectoria aún no ha alcanzado el régimen final.
 Consulta [range](../reference/range.md).
 
 ## Ajustes numéricos { #the-numerical-settings }
 
 Hay tres ajustes especialmente importantes. Fija primero **Par min** y
-**Par max**, los límites en los que se detendrá el seguimiento de la rama.
+**Par max**, los límites del intervalo del parámetro. AUTO los comprueba
+al terminar cada paso, por lo que el último punto puede quedar fuera.
 El signo de **Step DS** indica el sentido de avance. Usa un valor negativo
 para empezar hacia valores menores. **DS max** controla la calidad del
 trazado. Un valor menor da una curva más suave y reduce la posibilidad de

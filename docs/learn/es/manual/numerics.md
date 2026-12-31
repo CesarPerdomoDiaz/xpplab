@@ -30,13 +30,15 @@ el archivo del modelo.
 - **Output every** (nout) guarda un punto cada n pasos. Permite reducir
   el tamaño de los datos en simulaciones largas.
 - **Transient** descarta los datos anteriores al tiempo indicado.
-- **Bound** detiene la simulación si una variable supera el límite. Así se
+- **Bound** detiene la simulación si el valor absoluto de una variable
+  supera el límite. Así se
   detecta una divergencia antes de llenar la pantalla de valores infinitos.
   Las cantidades `aux` también cuentan. Una variable `aux` en grados puede
   superar con facilidad el valor predeterminado de 100 y provocar una
   parada anticipada con el mensaje «out of bounds». En ese caso aumenta
   el límite con `@ bound=1000000`.
-- **Tolerances** (tol, atol) controla la precisión de los métodos adaptativos.
+- **Tolerances** (tol, atol) permite ajustar las tolerancias de error de
+  los métodos adaptativos.
 
 ## ¿Puedo usar el método simpléctico? { #can-i-use-the-symplectic-method }
 
@@ -64,9 +66,9 @@ el error en la energía y la fase durante el mismo intervalo.
 
 ## ¿Es rígido mi sistema? { #is-my-system-stiff }
 
-Si la solución necesita un dt muy pequeño para mantener la estabilidad
-numérica o un método adaptativo avanza con extrema lentitud, es probable
-que el sistema sea rígido. En estos sistemas se combinan procesos muy rápidos
+Si necesitas un paso `dt` muy pequeño para mantener la estabilidad
+numérica del método o si un método adaptativo avanza con extrema lentitud,
+es posible que el sistema sea rígido. En estos sistemas se combinan procesos muy rápidos
 y muy lentos. Prueba `stiff` o `cvode`. Un ejemplo habitual son los modelos
 de neuronas con picos muy rápidos.
 

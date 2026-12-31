@@ -7,10 +7,10 @@ combinar varios paneles, añadir rótulos con fórmulas, personalizar los estilo
 de línea y generar archivos PDF, SVG, EPS o PNG. La vista previa muestra
 punto por punto el contenido del archivo.
 
-Cada cambio queda registrado en la sesión en forma de código Python
-(el [eco](../python/app.md)). Las llamadas a `xpplab.figure` reproducen
-la figura y te permiten modificarla en un script
-([Figuras en Python](../python/figures.md)).
+Cada cambio queda registrado en la sesión como
+[código de Python](../python/app.md). Las llamadas a `xpplab.figure`
+permiten reproducir la figura y modificarla en un script. Consulta
+[Figuras en Python](../python/figures.md).
 
 ## Parte de un gráfico { #start-from-a-plot }
 

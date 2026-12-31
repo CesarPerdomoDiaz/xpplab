@@ -19,7 +19,7 @@ antes de usar los resultados.
    Haz clic en cualquier punto del gráfico para iniciar allí una trayectoria.
 4. En **Workspace > Parameters**, mueve el deslizador de `iapp` (la corriente
    inyectada). La solución se actualiza mientras lo mueves.
-5. [Busca el equilibrio](cmd:eq) cercano al estado actual. La ventana de
+5. [Busca un equilibrio](cmd:eq) a partir del estado inicial. La ventana de
    comandos muestra los autovalores. Usa `eq inspect` para ver qué
    comprobaciones de estabilidad se han superado. Un rombo indica que el
    resultado sigue sin resolverse.
@@ -42,8 +42,8 @@ antes de usar los resultados.
 Puedes arrastrar, acoplar, agrupar en pestañas o cerrar cualquier ventana.
 Elige **View > Text size** para ampliar los rótulos. Para ajustar los paneles
 al tamaño actual del texto y de la ventana, usa **View > Reset window layout**.
-Al restablecer la distribución se pierde la disposición personalizada.
-Si solo cambias el tamaño del texto, la conservas.
+Al restablecer la distribución se pierde la organización personalizada
+de los paneles. Si solo cambias el tamaño del texto, la conservas.
 
 En una pantalla pequeña, **Panels** permite traer una pestaña al frente
 aunque el título esté oculto. En **Settings** encontrarás el tiempo de integración,
@@ -63,7 +63,7 @@ en cualquier orden, en mayúsculas o en minúsculas. Se buscan en el nombre
 y la descripción, con prioridad para las coincidencias en el nombre. Si
 no escribes nada, aparecen primero las acciones más recientes.
 
-Desplázate con las flechas arriba y abajo y pulsa Enter o haz clic para
+Desplázate con las flechas arriba y abajo y pulsa Intro o haz clic para
 ejecutar la acción. El efecto es el mismo que al elegir la opción del menú
 o escribir la orden. La ventana de comandos y **Save session as Python script**
 registran lo mismo que si hubieras usado el menú. Si una acción aún no se

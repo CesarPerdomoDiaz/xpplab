@@ -1,12 +1,12 @@
 # Bifurcaciones de codimensión dos { #codimension-two-bifurcations }
 
-Un diagrama de bifurcación en un parámetro muestra dónde pierde estabilidad
-o desaparece un estado estacionario, en un pliegue (LP, punto límite) o
-en un punto de Hopf (HB). Al variar un segundo parámetro, estos puntos se
-desplazan. Si reunimos los puntos de todos los diagramas, obtenemos curvas
-en el plano de los dos parámetros. Aquí veremos qué representan,
-las calcularemos para un modelo en la aplicación y en Python y examinaremos
-qué indica AUTO donde se encuentran. Para profundizar, consulta Kuznetsov,
+En un diagrama de bifurcación con un solo parámetro se puede ver dónde se
+unen dos equilibrios en un pliegue (LP, punto límite) o dónde cambia la
+estabilidad de un equilibrio en un punto de Hopf (HB). Al variar un segundo
+parámetro, cada uno de estos puntos traza una curva en el plano de los dos
+parámetros. Aquí aprenderás a interpretar estas curvas y a calcularlas
+en la aplicación y en Python. También veremos qué indica AUTO en los puntos
+donde se encuentran. Para profundizar, consulta Kuznetsov,
 *Elements of Applied Bifurcation Theory* (capítulos 3, 4 y 8) y, para las
 bifurcaciones en un parámetro, Strogatz, *Nonlinear Dynamics and Chaos*
 (capítulos 3 y 8).
@@ -18,7 +18,7 @@ Aparecen para valores aislados de un parámetro. Si dejamos libre otro
 parámetro, aparecen a lo largo de una curva.
 
 - La **curva de pliegues** reúne los pares de parámetros para los que
-  nacen dos equilibrios juntos (la matriz jacobiana tiene un autovalor nulo).
+  se unen dos equilibrios (la matriz jacobiana tiene un autovalor nulo).
 - La **curva de Hopf** reúne los pares de parámetros para los que un
   equilibrio tiene dos autovalores imaginarios puros, `+- i w` con `w > 0`,
   y nace una órbita periódica.

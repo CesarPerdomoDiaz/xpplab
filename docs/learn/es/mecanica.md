@@ -1,6 +1,6 @@
 # Mecánica del péndulo y otros osciladores
 
-¿Qué diferencia una oscilación de una vuelta completa? ¿Puede una
+¿Cómo se distingue una oscilación de una vuelta completa? ¿Puede una
 vibración estabilizar un péndulo invertido? Sigue cinco ejemplos de
 *Mecánica analítica* de F. J. Sanz Recio y G. Sánchez Arriaga [MA].
 Usaremos la notación del libro. Las indicaciones de apartado y página
@@ -87,7 +87,7 @@ $$
 \lambda^2-\operatorname{tr}(A)\lambda+\det A=0.
 $$
 
-Los signos de las partes reales y el discriminante permiten distinguir
+El signo de las partes reales y el del discriminante permiten distinguir
 nodos, puntos de silla, focos y centros del sistema lineal [MA,
 apartado 8.2.2 y recuadro 8.6, pág. 197]. Un sistema hamiltoniano con
 un grado de libertad conserva áreas. Sus equilibrios no degenerados
@@ -107,8 +107,9 @@ transcrítica. Si cruza el eje imaginario un par complejo conjugado,
 puede aparecer una bifurcación de Hopf con una rama de órbitas
 periódicas [MA, apartado 9.1.1, págs. 223–224]. La estabilidad de un
 ciclo depende de sus multiplicadores de Floquet, los autovalores de la
-evolución linealizada durante un periodo. Un multiplicador transversal
-que sale del círculo unidad señala una pérdida de estabilidad [MA,
+evolución linealizada durante un periodo. Si el ciclo era estable y un
+multiplicador transversal pasa a tener módulo mayor que uno, el ciclo
+pierde estabilidad [MA,
 apartados 8.4.2 y 9.1.2]. AUTO sigue las ramas y marca puntos especiales
 como BP, LP, HB y PD.
 

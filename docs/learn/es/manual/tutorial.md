@@ -20,9 +20,9 @@ init v=-1, w=1
 done
 ```
 
-Vamos a leerlo línea por línea.
+Estas son las instrucciones del modelo.
 
-- `v' = ...` representa la ecuación diferencial dv/dt = ... . También
+- `v' = ...` define la derivada de `v` con respecto al tiempo. También
   puedes escribir `dv/dt = ...`.
 - `par` declara los **parámetros**, los números que irás cambiando al
   explorar el modelo.
@@ -68,10 +68,11 @@ capas superpuestas y de las acciones del ratón.
 ## 4. Comprueba la estabilidad del equilibrio { #4-stability-of-the-equilibrium }
 
 Pulsa **Equilibrium** en la barra de herramientas. El método de Newton
-busca el estado estacionario cercano a los valores iniciales actuales.
-La ventana de comandos muestra el equilibrio y sus autovalores. En el
-plano de fases, un símbolo relleno indica estabilidad y uno hueco,
-inestabilidad.
+busca un equilibrio a partir de los valores iniciales actuales. La ventana
+de comandos muestra sus coordenadas y sus autovalores. En el plano de
+fases, un símbolo relleno indica estabilidad y uno hueco, inestabilidad.
+Si aparece un rombo, la estabilidad sigue sin determinarse. Escribe
+`eq inspect` para consultar las comprobaciones numéricas.
 
 Con I = 0.5 el equilibrio es inestable y la neurona dispara repetidamente.
 Cambia `I` a 0 en **Workspace > Parameters**. Ahora la trayectoria converge

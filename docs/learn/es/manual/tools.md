@@ -47,9 +47,9 @@ de colores) o simultáneamente a lo largo de una recta.
 
 [Abre Morris-Lecar](example:lecar.ode) y escribe
 `range iapp 0 0.5 21 gca 0.8 1.4 13 V`. Se obtiene una malla de 21 por
-13 celdas cuyo color indica el recorrido de `V` (máximo − mínimo).
-Un recorrido pequeño puede indicar un voltaje estacionario o un transitorio
-que aún requiere una simulación más larga. Selecciona una celda en
+13 celdas. El color representa la amplitud de pico a pico de `V`
+(máximo − mínimo). Una amplitud pequeña puede indicar que el voltaje se ha
+estabilizado o que el transitorio aún no ha terminado. Selecciona una celda en
 **Range results** o escribe `range inspect 137` para examinar el ensayo
 central. Verás las dos coordenadas y los extremos medidos.
 `export grid.csv range` escribe una fila por ensayo completado.
@@ -63,8 +63,9 @@ Consulta [range](../reference/range.md).
 **All equilibria** en Phase Plane (o **Run > Find all equilibria**) equivale
 a *Sing pts > Monte Carlo* de XPPAUT. Aplica el método de Newton a partir
 de 100 puntos aleatorios de la región visible del plano de fases y conserva
-cada equilibrio distinto que encuentra. Úsalo cuando las nulclinas se corten
-varias veces o para comprobar si se ha pasado por alto algún equilibrio.
+cada equilibrio distinto que encuentra. Es útil cuando las nulclinas se
+cortan varias veces. La búsqueda puede pasar por alto algún equilibrio,
+por lo que conviene repetirla desde otros puntos de partida.
 
 [Abre Morris-Lecar](example:lecar.ode) con los valores predeterminados y
 [busca todos los equilibrios](cmd:eq all). Encontrarás los tres que indican
@@ -78,7 +79,7 @@ Consulta [eq all](../reference/eq-all.md).
 ## ¿Adónde van las trayectorias? Simulaciones múltiples y disparos { #where-runs-go-many-runs-and-shooting }
 
 **Workspace > Many runs** simula el modelo desde numerosos estados
-iniciales tomados al azar dentro de una caja. Conserva todas las
+iniciales elegidos al azar dentro de los intervalos que especifiques. Conserva todas las
 trayectorias y les asigna un color según el evento global del modelo
 que las detuvo o según si alcanzaron el tiempo final. Esto ayuda a estimar
 cuántos atractores hay y dónde se tocan sus cuencas de atracción.

@@ -45,9 +45,10 @@ de la sesión y de las exportaciones.
 
 En los tres equilibrios visibles se cumple $\omega=0$. Los ángulos
 $-\pi$ y $\pi$ corresponden a puntos de silla. En $\theta=0$ hay un
-foco estable. La trayectoria dibuja una espiral hacia él.
+foco estable. La trayectoria se aproxima a él en espiral.
 **All equilibria** inicia el método de Newton dentro del rectángulo
-visible. Algunas iteraciones pueden converger a equilibrios exteriores.
+visible. Aunque los puntos de partida estén dentro, el método puede
+converger a equilibrios situados fuera del rectángulo.
 Estos puntos también aparecen en la tabla.
 
 ## Repite la práctica en Python

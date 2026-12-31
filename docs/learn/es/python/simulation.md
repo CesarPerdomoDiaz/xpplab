@@ -5,7 +5,7 @@
 Un parámetro o una condición inicial puede tener el mismo nombre que una
 opción numérica. Para `par dt=2` y `x'=dt`, usa `m.set(dt=3)` para fijar
 la pendiente y `m.set_options(dt=.0625, nout=1)` para tomar una muestra de
-la trayectoria cada dieciseisavo de unidad de tiempo. Consulta ambos
+la trayectoria cada 0,0625 unidades de tiempo. Consulta ambos
 valores con `m.get("dt")` y `m.get_option("dt")`. Para distinguirlos
 necesitas la API 36 del motor C. `m.options` proporciona una copia
 independiente de las opciones numéricas actuales.
@@ -23,7 +23,7 @@ y [get](../reference/get.md) encontrarás ejemplos de bajo nivel en Python.
 
 `Model.run()` integra desde los valores iniciales actuales, igual que el
 modo por lotes de XPPAUT (`xppaut -silent`), y devuelve una `Trajectory`.
-Primero aplica los argumentos por nombre mediante `set()`.
+Primero aplica los argumentos indicados por nombre mediante `set()`.
 
 ```python
 sol = m.run(total=500, dt=0.01, meth="5dp")
@@ -49,11 +49,15 @@ Los valores son los que XPPAUT almacena en precisión simple y escribe en
 ### Continuar una simulación y guardarla { #continuing-a-run-and-saving-it }
 
 `m.continue_run(sol, 50)` corresponde a la opción **Continue** de XPPAUT.
-Integra 50 unidades de tiempo más desde donde terminó `sol` y devuelve
-`sol` con los nuevos puntos añadidos, manteniendo las condiciones iniciales
-originales. `m.last_run()` devuelve la última simulación del motor, por
-ejemplo el período del ciclo límite que queda tras llamar a
-`m.phase_response()`.
+Integra 50 unidades de tiempo más a partir de la última muestra guardada
+de `sol` y devuelve una trayectoria que incluye los nuevos puntos. Al
+terminar restablece las condiciones iniciales originales. Para continuar,
+la última fila debe incluir todas las variables de estado y el tiempo o
+el número de iteración.
+
+`m.last_run()` devuelve la última simulación del motor. Por ejemplo,
+tras llamar a `m.phase_response()` se obtiene la trayectoria a lo largo
+de un período del ciclo límite.
 
 ### Condiciones iniciales { #initial-conditions }
 
@@ -74,7 +78,7 @@ puede usar los parámetros y funciones del modelo. Un intervalo de
 variables numeradas recibe un valor por índice.
 
 `sol.to_csv("run.csv")` guarda una simulación con encabezado y conserva
-cada valor numérico exacto. Los resultados de tipo `Table` y los diagramas
+exactamente los valores numéricos almacenados. Los resultados de tipo `Table` y los diagramas
 de bifurcación (`m.auto.diagram.to_csv(...)`) ofrecen el mismo método.
 Los archivos coinciden con los CSV exportados desde la aplicación de
 escritorio.

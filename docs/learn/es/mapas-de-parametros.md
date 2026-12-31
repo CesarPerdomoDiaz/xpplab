@@ -5,23 +5,23 @@ template: parameter-map.html
 # Mapas de parámetros
 
 ¿Cómo cambia una medición al variar dos entradas a la vez? Elige un
-experimento y pulsa **Calcular una fila**. Cada celda inicia una nueva
-integración con XPPAUT. Elige una celda para ver la trayectoria y la
-muestra que se midió.
+experimento y pulsa **Calcular una fila**. XPPAUT realiza una integración
+independiente para cada celda. Selecciona una celda para ver la trayectoria
+y la muestra que se usó para obtener la medida.
 
 <!-- parameter map panel -->
 
 ## Predice el desplazamiento
 
-[Abre el oscilador](mapas-de-parametros.md?lesson=harmonic). Un resorte
-sin rozamiento obedece a $\ddot X=-\omega^2 X$. Suelta la masa desde
+[Abre el oscilador](mapas-de-parametros.md?lesson=harmonic). El movimiento de una masa
+unida a un resorte sin rozamiento satisface $\ddot X=-\omega^2 X$. Suelta la masa desde
 $X(0)=a$ en reposo. Al cabo de ocho unidades de tiempo su posición es
 $X(8)=a\cos(8\omega)$.
 
 1. Antes de calcular las 35 celdas, predice la fila central. ¿Qué ocurre si
    cambias el signo de $a$? Pulsa **Reanudar mapa** y comprueba tu predicción.
-2. Elige $\omega=1$ y $a=1$. La masa ha recorrido una vuelta completa del
-   retrato de fases y parte de otra. Lee la posición final y el error
+2. Elige $\omega=1$ y $a=1$. La trayectoria ha dado una vuelta completa
+   en el plano de fases y ha empezado la siguiente. Lee la posición final y el error
    absoluto. Compara los resultados con la fila de $a=1/2$.
 3. Recorre una fila con las flechas. Un desplazamiento final pequeño
    puede coincidir con un paso por cero. Examina la trayectoria completa
@@ -53,7 +53,7 @@ mismo número al guardarlos.
   de integración. [Abre el archivo local](laboratorio.md), aplica sus
   ajustes y simula para recuperar ambas variables.
 - **Exportar CSV** incluye las 35 celdas en orden de cálculo. La primera
-  coordenada varía más rápido. Cada medición vacía indica su estado.
+  coordenada varía más rápido. Si falta una medida, consulta el estado de la celda.
   **Cancelar** conserva los ensayos terminados. Las demás celdas quedan
   sin calcular. Un fallo o una trayectoria incompleta detienen el
   estudio en las coordenadas del ensayo afectado.

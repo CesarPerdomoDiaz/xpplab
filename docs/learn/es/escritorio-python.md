@@ -11,9 +11,9 @@ description: Ejecuta el modelo logístico con dos conjuntos de parámetros y com
 
 Guarda el archivo en una carpeta para la práctica. La variable `X`
 representa una población, `rate` es su tasa de crecimiento y `carrying`
-es la capacidad del medio. Partirás de una población de 1, con tasa 0,5
-y capacidad 3. Si necesitas instalar el programa, consulta
-[Instalar XPP Lab](instalacion.md).
+es la capacidad de carga del medio. Partirás de una población de tamaño 1,
+con una tasa de crecimiento de 0,5 y una capacidad de carga de 3. Si necesitas
+instalar el programa, consulta [Instalar XPP Lab](instalacion.md).
 
 ## En la aplicación de escritorio
 
@@ -30,13 +30,15 @@ run
 export rapido.csv
 ```
 
-Abre el segundo CSV y compara las últimas filas. Con la tasa mayor, la
-población llega a **2,40721**, aunque empezó con menos individuos.
+Compara la última fila de ambos archivos CSV. Con la tasa más alta, la
+población llega a **2,40721** aunque su tamaño inicial era menor.
 
 ## En Python
 
 Guarda este script como `poblacion.py` en la carpeta de `logistic.ode`.
-Desde esa carpeta, ejecuta `python poblacion.py`.
+El script escribe archivos CSV con los mismos nombres que los del ejercicio
+anterior. Si quieres compararlos, guarda antes una copia de esos archivos.
+Desde la carpeta del modelo, ejecuta `python poblacion.py`.
 
 ```python
 import xpplab as xs

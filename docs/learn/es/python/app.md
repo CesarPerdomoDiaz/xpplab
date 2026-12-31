@@ -1,7 +1,7 @@
 # Controlar la aplicación de escritorio { #driving-the-desktop-app }
 
-Un cuaderno, un script o un agente de programación puede controlar la
-ventana de XPP Lab abierta en el mismo ordenador. La aplicación ejecuta
+Desde un cuaderno, un script o un agente de programación puedes controlar
+la ventana de XPP Lab abierta en el mismo ordenador. La aplicación ejecuta
 cada solicitud como si la hubieras escrito en su ventana de comandos.
 Los gráficos, el panel **Workspace** y el script de Python de la sesión
 se actualizan con cada acción, de modo que ves en directo lo que hace el
@@ -36,11 +36,11 @@ de XPPAUT.
 
 La ventana de comandos también admite Python. Haz clic en el indicador
 `>>` para usarlo. Python se ejecuta en su propio proceso con `app` ya
-conectado y `m = app.model()`. Este objeto Model tiene atributos
+conectado y `m = app.model()`. Este objeto `Model` tiene los atributos
 `parameters` e `initial_conditions` y métodos `set()`, `get()` y `run()`
 que actúan en la aplicación. Así puedes ejecutar sin cambios las líneas
 que genera la aplicación para cada acción. `app.model()` funciona igual
-desde un cuaderno. Los demás métodos de Model hacen los cálculos con
+desde un cuaderno. Los demás métodos de `Model` hacen los cálculos con
 una copia privada del modelo que tiene los valores actuales de la
 aplicación. `m.local()` devuelve esa copia. Si el ordenador aún no tiene
 Python, la aplicación ofrece descargar su propia versión con NumPy y

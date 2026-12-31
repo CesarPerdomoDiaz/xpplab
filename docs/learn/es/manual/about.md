@@ -19,8 +19,10 @@ un paquete de Python.
   de las ventanas y los gráficos (licencia zlib).
 - Las fuentes son Roboto y Cousine (Apache License 2.0).
 
-Si publicas un trabajo en el que utilizas los métodos de XPPAUT, cita el
-libro de Ermentrout, G. B. Ermentrout, *Simulating, Analyzing, and
+Si utilizas los métodos de XPPAUT en una publicación, incluye esta
+referencia bibliográfica.
+
+G. B. Ermentrout, *Simulating, Analyzing, and
 Animating Dynamical Systems: A Guide to XPPAUT for Researchers and
 Students*, SIAM, 2002.
 

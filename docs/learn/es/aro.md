@@ -19,8 +19,8 @@ $$
 
 En el fondo, el polinomio característico es
 $\lambda^2+c\lambda+1-s$. Para $c>0$ este equilibrio atrae a la cuenta
-si $s<1$ y se convierte en una silla si $s>1$. De la bifurcación de
-horquilla supercrítica nacen dos ramas atractoras
+si $s<1$ y se convierte en una silla si $s>1$. En $s=1$ se produce una bifurcación de
+horquilla supercrítica de la que nacen dos ramas atractoras
 $\theta=\pm\arccos(1/s)$. El punto más alto, $\theta=\pi$, es inestable.
 
 ## Comprueba el umbral
@@ -45,8 +45,9 @@ finales puede llevar a conclusiones erróneas.
 
 El cuaderno comprueba las dos ramas estables. Para verificar la disipación,
 deriva $E=v^2/2+1-\cos\theta-(s/2)\sin^2\theta$ y obtén $\dot E=-cv^2$.
-Fija **drag** en 0 y reduce el paso a 0.0078125 con tiempo final 32.
-Compara la deriva de la energía en el mismo intervalo.
+Fija **drag** en 0 y el tiempo final en 32. Simula con paso 0.015625 y
+repite con paso 0.0078125. Compara la deriva de la energía en ambas
+simulaciones.
 
 <!-- xpplab-study -->
 

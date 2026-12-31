@@ -12,8 +12,9 @@ elegidos.
   los autovalores que el motor calcula en ese punto.
 - `inputs` enumera los parámetros que actúan como entradas de control.
 
-`A` es la matriz jacobiana del miembro derecho de las ecuaciones y `B`
-contiene las derivadas respecto de las entradas, una columna por entrada.
+`A` es la matriz jacobiana del lado derecho de las ecuaciones con respecto
+al estado. `B` contiene las derivadas con respecto a las entradas, una
+columna por entrada.
 El motor calcula ambas matrices por diferencias centrales del miembro
 derecho (`xppe_linearize` en la API de C). La opción *Linearise* de la
 aplicación de escritorio llama a la misma rutina, por lo que la aplicación
@@ -23,11 +24,12 @@ extrapola al límite de paso cero (método de Ridders). Prueba tres tamaños
 de paso iniciales y elige la estimación de menor error. Así, `A` y `B`
 conservan una precisión que suele ser de 1e-9 o mejor, incluso en modelos
 con oscilaciones rápidas, exponenciales de gran pendiente o variables de
-estado muy grandes o muy pequeñas. `lin.A_error` y `lin.B_error` contienen
-la estimación del error de cada elemento. Consúltalas si el modelo no es
-suave. Con `step=1e-6` se usa una sola diferencia central con ese paso
-relativo. Al terminar, se restablecen los parámetros. En un mapa
-(`meth=discrete`), `A` y `B` contienen las derivadas del propio mapa.
+estado muy grandes o muy pequeñas. Las matrices `lin.A_error` y
+`lin.B_error` contienen una estimación del error de cada elemento.
+Consúltalas si el modelo no es suave. Con `step=1e-6` se usa una sola diferencia
+central con ese paso relativo. Al terminar, se restablecen los parámetros.
+En un mapa (`meth=discrete`), `A` y `B` contienen las derivadas del propio
+mapa.
 
 La linealización solo es válida cerca del punto elegido. La calidad del
 controlador diseñado con `A` y `B` depende de la precisión de esa aproximación.
@@ -43,9 +45,10 @@ estado y la entrada con la predicción `A dx + B du`. `valid_radius`
 explora distancias crecientes en 32 direcciones aleatorias fijas del
 espacio de estados y entradas. Devuelve la mayor distancia a la que el
 error sigue por debajo de `tol` en todas ellas (`inf` en un sistema lineal).
-Diseña el controlador dentro de ese radio. Si vas a sobrepasarlo, comprueba
-el comportamiento en lazo cerrado mediante simulaciones del modelo no
-lineal. Si hay incertidumbre en las propias derivadas, por ejemplo por un
+El radio es una estimación basada en las direcciones ensayadas. Diseña
+el controlador dentro de ese radio y comprueba el comportamiento en lazo
+cerrado mediante simulaciones del modelo no lineal, especialmente si vas
+a sobrepasarlo. Si hay incertidumbre en las propias derivadas, por ejemplo por un
 cambio brusco de pendiente o un salto en el miembro derecho, aparece una
 advertencia y `A_error` indica qué elementos se ven afectados.
 

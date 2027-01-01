@@ -177,6 +177,7 @@ static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
 static char dlg_import_source[1024];
+static unsigned project_save_serial;
 static bool dlg_ready;
 static int dlg_figure; /* the figure a PNG/SVG export is for */
 
@@ -273,6 +274,7 @@ void ui_dialog_study(App *a, bool save, bool compare) {
 
 void ui_dialog_project(App *a, bool save) {
   static const SDL_DialogFileFilter filter[] = {{"XPP Lab run project", "xpplab"}};
+  if (save) project_save_serial = a->run_serial;
   if (!dlg_lock) dlg_lock = SDL_CreateMutex();
   if (save)
     SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_PROJECT_SAVE,
@@ -385,6 +387,10 @@ void ui_dialog_poll(App *a) {
   if (kind == DLG_PROJECT_INSPECT) project_command(a, "inspect", path);
   if (kind == DLG_PROJECT_SAVE) {
     char project[1536];
+    if (project_save_serial != a->run_serial) {
+      app_status(a, "The run changed while choosing a name. Save the new run again.");
+      return;
+    }
     with_extension(path, ".xpplab", project, sizeof project);
     project_command(a, "save", project);
   }

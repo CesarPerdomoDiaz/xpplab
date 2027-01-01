@@ -1,5 +1,7 @@
 # Mide la convergencia numérica con una masa y un resorte
 
+Empieza con el [laboratorio de métodos numéricos](metodos.md) en el navegador o [prueba a reducir el paso a la mitad](proyectos.md#check) en la aplicación de escritorio.
+
 Reserva 35 minutos. Elige un paso de integración que reproduzca el
 desplazamiento de la masa con un error máximo de $10^{-5}$ unidades
 de longitud en 17 instantes prefijados. Necesitas la versión de

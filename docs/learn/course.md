@@ -65,6 +65,8 @@ A lake follows $\dot x=x(1-x)-h$ with catch quota $h=0.21$. At $x=0.30$ the stoc
 
 ## Phase portraits { #plane }
 
+Try the [numerical methods lab](methods.md#experiment) to see how a solver can produce oscillations in a system that cools steadily.
+
 ### 4. Linear systems and damping { #module-4 }
 
 Release a spring from rest at $x=1$ with critical damping. The displacement is $x(t)=(1+t)e^{-t}$.

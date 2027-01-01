@@ -7,6 +7,8 @@ description: Ejecuta el modelo logístico con dos conjuntos de parámetros y com
 
 # Simular en el escritorio y en Python
 
+<span class="xl-availability">Escritorio y Python</span> Para vincular gráficas y guardar proyectos, sigue [Compara y comparte simulaciones](proyectos.md) con la versión de desarrollo.
+
 [Descarga logistic.ode](../files/logistic.ode){ .md-button download="logistic.ode" }
 
 Guarda el archivo en una carpeta para la práctica. La variable `X`

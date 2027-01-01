@@ -1,5 +1,7 @@
 # Simulate on the desktop and in Python
 
+<span class="xl-availability">Desktop and Python</span> For linked plots and portable runs, follow [Compare and share runs](projects.md) with the development build.
+
 [Download logistic.ode](files/logistic.ode){ .md-button download="logistic.ode" }
 
 Save the file in a new folder. The population `X` starts at 1, the growth rate

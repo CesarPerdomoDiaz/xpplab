@@ -5,6 +5,9 @@ lets you play and pause the motion. In [Learn](course.md#module-4),
 predict whether the spring crosses the center. In [Research](research.md),
 compare the simulated motion with the exact solution and save a reproducible study.
 
+- <span class="xl-availability">Browser</span> [Explore numerical methods](methods.md) without installing anything.
+- <span class="xl-availability">Development desktop and Python</span> [Compare and share runs](projects.md) with the model and inputs intact.
+
 These pages teach the mathematics of dynamical systems through models from
 several fields. Each page opens with the theory it needs, then works through
 examples: a model you can save and run, what to expect and why, the Python

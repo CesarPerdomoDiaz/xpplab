@@ -1,5 +1,12 @@
 # Development handover
 
+## Desktop investigations
+
+Start with [the spring project](../learn/projects.md) and [the numerical methods lab](../learn/methods.md).
+The [acceptance matrix](https://github.com/CesarPerdomoDiaz/xpplab/blob/main/ROADMAP.md)
+lists the checks for each workflow. Use the development app with its matching Python package.
+The numerical engine, published packages and frozen candidate are unchanged.
+
 ## Scientific integration, 30 December 2026
 
 See [integration #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
@@ -39,7 +46,7 @@ The sections below this entry describe earlier baselines.
   scripts disabled. The player should load only after a deliberate click.
   Check a command page in both languages. The heading must keep the literal
   command and the language link must preserve a shared section.
-- The current manual pairs 186 pages and 292 notebooks. In the
+- The current manual pairs 188 pages and 292 notebooks. In the
   [fish population investigation](../learn/explore.md), compare the
   prediction with the exported trajectory and locate the fold with AUTO.
   The browser test checks all 1201 samples against the exact solution.

@@ -1641,7 +1641,9 @@ void app_command(App *a, const char *line_in) {
       else
         app_log(a, "error: study cell ROW COLUMN (positive integers)");
     } else {
-      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close");
+      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close"
+                 " | projects | pin NAME | diff N | restore N | check | save FILE.xpplab"
+                 " | inspect FILE.xpplab | cancel");
     }
   } else if (!strcmp(cmd, "rust")) {
     rust_experiment_command(a, rest);

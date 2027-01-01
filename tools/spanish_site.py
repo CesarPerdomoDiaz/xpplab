@@ -217,7 +217,8 @@ def on_env(env, config, files):
             page.present_anchor_ids = set(original.present_anchor_ids or ())
         page.content = downloads(resources(page.content, page, page.url, routes, books))
         if not source.startswith(("learn/", "lab/")) or source in (
-            "learn/course.md", "learn/discover.md", "learn/research.md"
+            "learn/course.md", "learn/discover.md", "learn/research.md",
+            "learn/projects.md", "learn/methods.md"
         ):
             english_ids = set(original.present_anchor_ids or ())
             spanish_ids = set(page.present_anchor_ids or ())

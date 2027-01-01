@@ -65,6 +65,8 @@ La población de peces de un lago sigue la ecuación $\dot x=x(1-x)-h$ con cuota
 
 ## Retratos de fases { #plane }
 
+Prueba el [laboratorio de métodos numéricos](metodos.md#experiment) para ver cómo un método de integración puede producir oscilaciones aunque el objeto se enfríe de forma continua.
+
 ### 4. Sistemas lineales y amortiguamiento { #module-4 }
 
 Suelta desde el reposo una masa unida a un resorte con amortiguamiento crítico. Parte de $x=1$ y su posición es $x(t)=(1+t)e^{-t}$.

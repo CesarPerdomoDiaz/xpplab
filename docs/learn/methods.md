@@ -1,5 +1,7 @@
 # Can a cooling object get hotter in a simulation?
 
+<span class="xl-availability">Browser · no installation</span> <span class="xl-availability">Desktop and Python follow-up</span>
+
 A hot object cools in a room at constant temperature. Let $x$ be its excess
 temperature divided by the initial excess. A simple model gives
 $\dot x=-kx$ with $x(0)=1$. For $k>0$ the exact solution $x(t)=e^{-kt}$
@@ -131,6 +133,8 @@ or tighten the CVODE tolerances, then check whether your conclusion
 changes at the same observation times.
 
 ## Reproduce the experiment on the desktop { #desktop }
+
+On the development desktop you can also [link samples and check the step](projects.md#cursor).
 
 Open the selected download, or save this text as `methods.ode`.
 The [browser lab](../lab/index.md) also accepts the file. Inspect it and

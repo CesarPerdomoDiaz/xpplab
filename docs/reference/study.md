@@ -13,6 +13,14 @@ study back
 study cell ROW COLUMN
 study export FILE.csv
 study close
+study projects
+study pin NAME
+study diff N
+study restore N
+study check
+study save FILE.xpplab
+study inspect FILE.xpplab
+study cancel
 ```
 
 ## Description
@@ -36,6 +44,27 @@ and compare a second study B without executing either model. Use **Back
 to study A** to leave the comparison. The viewer checks the fingerprint
 of A before reading B. Both paths and fingerprints appear in the saved
 Python script.
+
+### Run projects
+
+Open **Workspace > Projects** to work with one completed run. Use
+`study pin baseline` to keep the curve and its inputs. After a new run,
+`study diff 1` compares the first frozen curve with the plotted run.
+`study restore 1` replaces current inputs and runs again. The numbers
+follow the frozen curves. Erasing curves clears the pins.
+
+Enable **Link samples** in either plot. Hold the cursor with
+**Ctrl + Space** and step through rows with **Ctrl + Left** or
+**Ctrl + Right**. Use **Compare...** and **Values...** to compare
+the two runs at exactly matching times.
+
+For a trusted local model, **Check step** repeats the run, halves
+the step and doubles the output stride. The largest change at shared
+times measures sensitivity to the step size. It gives no error bound.
+**Save project...** checks replay before writing a new archive.
+Both actions need Python, NumPy and a complete forward ODE run with
+Euler, modified Euler or RK4. Use **Inspect project...** to read an
+archive without executing its model. Use **Cancel task** to stop the worker.
 
 ## Examples
 

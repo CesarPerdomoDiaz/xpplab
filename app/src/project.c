@@ -46,7 +46,8 @@ double *project_capture(App *a) {
 static void message(App *a, bool ok, const char *text) {
   snprintf(a->project_message, sizeof a->project_message, "%s", text);
   app_log(a, "%s%s", ok ? "" : "error: ", text);
-  app_status(a, "%s", ok ? text : "See Workspace > Projects for details.");
+  if (!ok) app_status(a, "See Workspace > Projects for details.");
+  else app_status(a, "%.*s", (int)strcspn(text, "\r\n"), text);
 }
 
 static bool ready(App *a) {
@@ -111,7 +112,7 @@ static void restore(App *a, const double *v) {
 static void compare(App *a, const Trajectory *t) {
   if (!ready(a)) return;
   char text[sizeof a->project_message];
-  size_t used = (size_t)snprintf(text, sizeof text, "%s -> plotted run", t->label);
+  size_t used = (size_t)snprintf(text, sizeof text, "%s -> run #%u", t->label, a->run_serial);
   int differences = 0;
   bool outer = echo_begin(a);
   if (outer) echo_line(a, "run_changes = {}  # (frozen, plotted)");
@@ -153,6 +154,7 @@ static void pin(App *a, const char *label) {
     echo_line(a, "pinned_run_%d = (%s, sol)", a->nfrozen, echo_str(label, q, sizeof q));
   }
   echo_end(a);
+  a->project_label[0] = 0;
   message(a, true, "Pinned the plotted run. Change an input and run again to compare.");
 }
 
@@ -259,6 +261,16 @@ static void record(App *a, const ProjectTask *r) {
     echo_line(a, "project_file = %s", echo_str(r->path, q, sizeof q));
   if (r->inspect) {
     echo_line(a, "project = read_project(project_file)");
+    /* Bind inspection to this archive, even if its path later changes. */
+    const char *prefix = "Project SHA-256 ";
+    const char *fingerprint = strstr(r->output, prefix);
+    if (fingerprint) {
+      fingerprint += strlen(prefix);
+      if (strspn(fingerprint, "0123456789abcdef") == 64) {
+        echo_line(a, "if project.manifest['fingerprint'] != '%.64s':", fingerprint);
+        echo_line(a, "    raise ValueError('The inspected project changed')");
+      }
+    }
     return;
   }
   echo_line(a, "project_source = %s", echo_str(a->model_path, q, sizeof q));
@@ -405,6 +417,7 @@ static void start(App *a, const char *action, const char *arg) {
 bool project_command(App *a, const char *action, const char *arg) {
   if (!strcmp(action, "projects") && !*arg) {
     a->show_workspace = a->reveal_projects = true;
+    snprintf(a->focus, sizeof a->focus, "workspace");
     return true;
   }
   if (!strcmp(action, "pin")) pin(a, arg);

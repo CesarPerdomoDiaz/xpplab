@@ -1,5 +1,7 @@
 # ¿Puede calentarse en la simulación un objeto que se enfría?
 
+<span class="xl-availability">Navegador · sin instalación</span> <span class="xl-availability">Ampliación en el escritorio y en Python</span>
+
 Un objeto caliente se enfría en una habitación a temperatura constante.
 Llamamos $x$ a la diferencia entre la temperatura del objeto y la del
 ambiente, dividida por la diferencia inicial. Un modelo sencillo es
@@ -139,6 +141,8 @@ interesa, reduce el paso de RK4 o las tolerancias de CVODE y comprueba
 si cambia tu conclusión al comparar los mismos instantes.
 
 ## Reproduce el experimento en el escritorio { #desktop }
+
+En la versión de desarrollo también puedes [vincular las muestras y comprobar el efecto del paso](proyectos.md#cursor).
 
 Abre el archivo del modelo elegido o guarda este texto como `methods.ode`.
 El [laboratorio de simulación](laboratorio.md) también admite este archivo.

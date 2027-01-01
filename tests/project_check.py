@@ -1,5 +1,7 @@
 """Exercise run history, project I/O and numerical checks without a window."""
 
+import csv
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -7,13 +9,24 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = """par damping=0.25
-x'=v
-v'=-x-2*damping*v
-init x=1,v=0
-@ total=4,dt=0.125,nout=1,meth=rungekutta
-done
-"""
+MODEL = ROOT / "docs/learn/files/project-spring.ode"
+
+
+def spring_error(path):
+    """Check all stored positions and velocities against the exact damped oscillator."""
+    with path.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.reader(stream))[1:]
+    frequency = math.sqrt(1 - 0.25**2)
+    assert len(rows) == 33
+    error = 0.
+    for i, row in enumerate(rows):
+        t, x, v = map(float, row)
+        assert t == i / 8
+        scale = math.exp(-t / 4)
+        exact_v = -scale * math.sin(frequency * t) / frequency
+        exact_x = scale * math.cos(frequency * t) - 0.25 * exact_v
+        error = max(error, abs(x - exact_x), abs(v - exact_v))
+    return error
 
 
 def main(batch):
@@ -26,7 +39,7 @@ def main(batch):
                    XPPLAB_DOCUMENTS=work, XPPLAB_ENGINE=str(library),
                    PYTHONPATH=str(ROOT / "python/src"))
         model = root / "resorte.ode"
-        model.write_text(MODEL, encoding="utf-8")
+        model.write_bytes(MODEL.read_bytes())
         path = root / "primer ensayo á.xpplab"
         script = root / "session.py"
 
@@ -55,6 +68,10 @@ def main(batch):
         assert ((root / "before.csv").read_bytes() == (root / "after.csv").read_bytes()
                 == (root / "inspected.csv").read_bytes())
         trap.unlink()
+        run("set dt=0.0625 nout=2", "run", "export refined.csv")
+        coarse, fine = spring_error(root / "before.csv"), spring_error(root / "refined.csv")
+        assert fine < coarse / 10 and coarse < 4e-6, (coarse, fine)
+        print("Maximum errors against the analytical solution:", coarse, fine)
         with script.open("a", encoding="utf-8") as f:
             f.write("\nassert step_check['samples'] == 33 and step_check['states'] == 2\n")
             f.write("assert 0 < step_check['max_abs'] < 1e-4\n")

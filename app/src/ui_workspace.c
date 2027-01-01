@@ -585,10 +585,7 @@ static void project_controls(App *a) {
     igSetNextItemWidth(-1);
     igInputTextWithHint("##run name", "Name this run", a->project_label,
                         sizeof a->project_label, 0, NULL, NULL);
-    if (Button("Pin run")) {
-      project_command(a, "pin", a->project_label);
-      a->project_label[0] = 0;
-    }
+    if (Button("Pin run")) project_command(a, "pin", a->project_label);
     Tooltip("Keep the curve and its inputs until curves are erased or the model changes.");
     igSameLine(0, -1);
     if (Button("Check step")) project_command(a, "check", "");

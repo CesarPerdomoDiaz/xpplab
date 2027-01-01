@@ -1342,12 +1342,14 @@ void app_clear_curves(App *a) {
   int i;
   for (i = 0; i < a->nfrozen; i++) free_traj(&a->frozen[i]);
   a->nfrozen = 0;
+  a->plot_cursor.frozen = 0;
 }
 
 void app_freeze(App *a) {
   Trajectory *t;
   if (!a->have_traj || a->traj.nrows == 0) return;
   if (a->nfrozen == APP_MAX_FROZEN) {
+    if (a->plot_cursor.frozen > 0) a->plot_cursor.frozen--;
     free_traj(&a->frozen[0]);
     memmove(&a->frozen[0], &a->frozen[1],
             sizeof a->frozen[0] * (APP_MAX_FROZEN - 1));
@@ -1401,6 +1403,7 @@ bool app_keep_curve(App *a, const Trajectory *source) {
   memcpy(c.names, source->names, (size_t)c.ncols * APP_NAME_LEN);
   if (c.npar > 0) memcpy(c.par, source->par, sizeof(double) * (size_t)c.npar);
   if (a->nfrozen == APP_MAX_FROZEN) {
+    if (a->plot_cursor.frozen > 0) a->plot_cursor.frozen--;
     free_traj(&a->frozen[0]);
     memmove(&a->frozen[0], &a->frozen[1],
             sizeof a->frozen[0] * (APP_MAX_FROZEN - 1));

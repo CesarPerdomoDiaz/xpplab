@@ -1,5 +1,17 @@
 /* A short, linked choice on the two home pages and a small switcher on
    the three destinations. No audience selection is stored or required. */
+.md-typeset .xl-availability {
+  display: inline-block;
+  padding: .08rem .4rem;
+  margin: 0 .14rem .14rem 0;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+  font-size: .73rem;
+  line-height: 1.4;
+  font-weight: 650;
+  color: var(--md-default-fg-color);
+  background-color: var(--md-default-bg-color);
+}
 .xl-paths {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

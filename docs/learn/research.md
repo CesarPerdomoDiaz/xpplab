@@ -1,5 +1,7 @@
 # Research
 
+<span class="xl-availability">Browser</span> <span class="xl-availability">Python 0.2.0</span>
+
 **Does a change in the shape of a trajectory mean a loss of stability?**
 Take a spring from a prediction to a reproducible parameter study.
 You can [skip to the full sweep](#replay) or [choose a workflow for your own model](#next).
@@ -115,6 +117,8 @@ figure libraries can produce different bytes.
 
 ## Investigate your own model { #next }
 
+- **Keep a single run.** [Compare runs and save a project](projects.md)
+  in the development desktop app. The spring ZIP above still works with the stable package.
 - **Track a branch.** [Continue equilibria with AUTO](../python/auto.md)
   and [trace a two-parameter curve](../manual/codim2.md). Inspect the
   special points and check stability on both sides.

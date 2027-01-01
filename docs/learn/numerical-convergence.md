@@ -1,5 +1,7 @@
 # Measure numerical convergence on a spring oscillator
 
+Start with the [numerical methods lab](methods.md) in your browser or [check a single step refinement](projects.md#check) on the desktop.
+
 In this 35-minute lab, choose an integration step that predicts the displacement of a mass on a spring to within $10^{-5}$ length units at 17 specified observation times. You will need the development version of XPP Lab with `xpplab.verification`, NumPy and Matplotlib.
 
 [Download the exercise notebook](../gallery/notebooks/06_step_refinement.ipynb){ .md-button download="06_step_refinement.ipynb" }

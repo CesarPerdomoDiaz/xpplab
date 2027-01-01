@@ -10,6 +10,20 @@ The [development handover](docs/development/handover.md) identifies the
 published release, the qualified development source and its test results.
 The [project vision](docs/vision.md) describes the longer-term goals.
 
+## Desktop investigations after #364
+
+| Workflow | Acceptance on the integration revision | Next boundary |
+|---|---|---|
+| Compare and restore | `run_projects` checks name, parameter, initial value, method, step, byte-identical CSV and Python session replay. | Pins use the current frozen list. Preserve separate run histories across model revisions only with explicit source matching. |
+| Compare plots | `app_plot_cursor` checks unique times, missing columns, ties, map iterations and section compatibility. | Keep interpolation out of row comparisons. Introduce a separate resampling analysis if needed. |
+| Share one result | `python/tests/test_project.py` checks local dependencies, checksums, archive structure, trust, refusal paths and exact re-execution. | Qualify multi-run studies and AUTO restarts separately. |
+| Numerical sensitivity | Compare 33 stored spring samples against the analytical solution. Measure divergence on Lorenz independently of exact replay. | Adaptive tolerance studies need matched outputs and solver diagnostics. Stochastic results need distributional tests. |
+| English and Spanish | Build both manuals strictly, traverse every paired route and test the cooling experiment in Chrome and Firefox. | Extend the lessons to stability of periodic orbits with an independent multiplier check. |
+
+See the [desktop exercise](docs/learn/projects.md), [práctica de escritorio](docs/learn/es/proyectos.md),
+[numerical methods lab](docs/learn/methods.md) and [laboratorio de métodos](docs/learn/es/metodos.md).
+The development source retains engine API 38. The frozen candidate and published packages are separate.
+
 ## Scientific integration for 0.4.0 and later, 30 December 2026
 
 [Integration #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
@@ -25,7 +39,7 @@ stability checks, AUTO traversal and restart tools, desktop replay and the
 English and Spanish browser experiments are integrated.
 The [Video Library](docs/videos.md) and [Videoteca](docs/learn/es/videoteca.md)
 connect four public Strange Lab recordings with bilingual experiments.
-The current manual pairs 186 routes in English and Spanish. The 154 new
+The current manual pairs 188 routes in English and Spanish. The 154 new
 translations cover the app and Python guides, the gallery, the command and
 API references, and the development reports. Language changes preserve the
 selected exercise, recording or model when both pages support it.

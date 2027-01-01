@@ -9,6 +9,7 @@ import { checkCourse } from "./check_course.mjs";
 import { checkDiscover } from "./check_discover.mjs";
 import { checkNavigation } from "./check_navigation.mjs";
 import { checkResearch } from "./check_research.mjs";
+import { checkMethods } from "./check_methods.mjs";
 import { checkNotebookTranslation } from "./check_notebook_translation.mjs";
 
 const [home, modules, output, scope] = process.argv.slice(2);
@@ -312,6 +313,7 @@ for (const [name, engine, options] of [["chrome", chromium, { channel: "chrome" 
         await checkDiscover(browser, home);
         await checkCourse(browser, home);
         await checkResearch(browser, home);
+        await checkMethods(browser, home);
         // A bookmark and its counterpart must also work as ordinary HTML links.
         const plain = await browser.newPage({ javaScriptEnabled: false });
         const plainMedia = await blockMedia(plain);

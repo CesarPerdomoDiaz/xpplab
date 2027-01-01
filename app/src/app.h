@@ -95,6 +95,14 @@ typedef struct {
   double fr_from, fr_to;
 } PhasePlane;
 
+/* Shared by the two plot windows. Keep indices, never pointers into a run. */
+typedef struct {
+  bool linked, hold;
+  int row;    /* zero-based in the stored trajectory */
+  int frozen; /* one-based kept curve, or zero for the current run alone */
+  int hover, hover_frame;
+} PlotCursor;
+
 /* Static strings owned by the loaded engine. Cache them while the diagram
    is read so rendering does not traverse its linked list at every frame. */
 typedef struct {
@@ -557,6 +565,7 @@ typedef struct App {
   FoundEquilibria found;
 
   PhasePlane pp;
+  PlotCursor plot_cursor;
   AutoUI au;
   SweepUI sw;
   AnalysisUI an;

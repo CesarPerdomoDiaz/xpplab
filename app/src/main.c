@@ -41,6 +41,7 @@
 #include "sbml_import.h"
 #include "toolboxes.h"
 #include "study.h"
+#include "project.h"
 #include "update_check.h"
 #include "export.h"
 #include "gui_backend.h"
@@ -415,6 +416,7 @@ int main(int argc, char **argv) {
     model_import_poll(&app);
     toolbox_poll(&app);
     study_poll(&app);
+    project_poll(&app);
     rust_experiment_poll(&app, false);
     update_check_poll();
     if (frame == 4)

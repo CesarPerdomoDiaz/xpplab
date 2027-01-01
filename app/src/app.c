@@ -2,6 +2,7 @@
 #include "file_utf8.h"
 #include "app.h"
 #include "study.h"
+#include "project.h"
 #include "rust_experiment.h"
 #include "export.h"
 
@@ -144,6 +145,7 @@ static void free_traj(Trajectory *t) {
   free(t->cols);
   free(t->names);
   free(t->par);
+  free(t->inputs);
   SDL_free(t->diagnostics);
   memset(t, 0, sizeof *t);
 }
@@ -178,6 +180,8 @@ static void free_frozen_nullclines(PhasePlane *p);
 
 static void free_model_cache(App *a) {
   int i;
+  project_cancel(a);
+  a->project_message[0] = a->project_label[0] = 0;
   free(a->vars);
   free(a->pars);
   free(a->cols);
@@ -1371,6 +1375,12 @@ bool app_keep_curve(App *a, const Trajectory *source) {
     return false;
   }
   c = *source;
+  if (source->inputs) {
+    size_t bytes = project_input_bytes(a);
+    c.inputs = malloc(bytes);
+    if (c.inputs) memcpy(c.inputs, source->inputs, bytes);
+    else ok = 0;
+  }
   c.diagnostics = source->diagnostics ? SDL_strdup(source->diagnostics) : NULL;
   if (source->diagnostics && !c.diagnostics) ok = 0;
   c.names = malloc((size_t)c.ncols * APP_NAME_LEN);
@@ -1494,10 +1504,12 @@ static bool run(App *a) {
   a->needs_run = false;
   if (!a->model_ok) return false;
   x = &a->eng->api;
+  double *inputs = project_capture(a);
   rc = x->xppe_run();
   if (rc == XPPE_ERR_BOUND || rc == XPPE_ERR_NUMERIC) {
     snprintf(failure, sizeof failure, "%s", x->xppe_error());
   } else if (rc != XPPE_OK) {
+    free(inputs);
     app_log(a, "error: %s", x->xppe_error());
     app_status(a, "Integration failed: %s", x->xppe_error());
     if (rc == XPPE_ERR_FATAL) recover_engine(a, "Run");
@@ -1508,6 +1520,8 @@ static bool run(App *a) {
   else
     free_traj(&a->traj);
   fetch_run(a, &a->traj);
+  if (rc == XPPE_OK) a->traj.inputs = inputs;
+  else free(inputs);
   rows = a->traj.nrows;
   snprintf(a->traj.label, sizeof a->traj.label, "%srun %d",
            failure[0] ? "partial " : "", a->nfrozen + 1);
@@ -1761,6 +1775,8 @@ static bool continue_run(App *a, double more) {
       old.nrows = n;
       SDL_free(old.diagnostics);
       old.diagnostics = NULL; /* a joined trajectory spans two engine snapshots */
+      free(old.inputs);
+      old.inputs = NULL;
       free(old.par);
       old.par = a->traj.par;
       old.npar = a->traj.npar;

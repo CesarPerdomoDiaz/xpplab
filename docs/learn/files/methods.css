@@ -1,0 +1,141 @@
+.md-typeset .xl-methods {
+    --ink: #132d47;
+    --paper: #fff;
+    --wash: #eff5f8;
+    --rule: #637a91;
+    --line: #01695e;
+    --exact: #a63b0d;
+    --probe: #a41758;
+    background-color: var(--wash);
+    color: var(--ink);
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    border-radius: .55rem;
+    padding: .8rem;
+}
+[data-md-color-scheme="slate"] .md-typeset .xl-methods {
+    --ink: #edf5ff;
+    --paper: #192438;
+    --wash: #232f49;
+    --rule: #9dcaff;
+    --line: #6de0c6;
+    --exact: #ffb677;
+    --probe: #ff94b6;
+}
+.xl-methods .methods-inputs, .xl-methods .methods-grid {
+    display: grid;
+    gap: .75rem;
+    align-items: end;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+}
+.xl-methods .methods-grid {
+    align-items: start;
+    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+}
+.xl-methods .methods-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding-top: .5rem;
+}
+.md-typeset .xl-methods :is(select, button, a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .75rem;
+    min-height: 44px;
+    max-width: 100%;
+    color: var(--ink);
+    background-color: var(--paper);
+    border: 1px solid var(--rule);
+    cursor: pointer;
+    font-weight: 600;
+    padding: .35rem .65rem;
+    line-height: 1.35;
+    border-radius: .3rem;
+}
+.md-typeset .xl-methods button,
+.md-typeset .xl-methods a:hover {
+    background-color: var(--line);
+    border-color: var(--line);
+    color: var(--paper);
+}
+.md-typeset .xl-methods button:hover { text-decoration: underline; }
+.xl-methods label { font-weight: 600; }
+.md-typeset .xl-methods :is(select, input) {
+    display: block;
+    appearance: auto;
+    cursor: pointer;
+    width: 100%;
+    min-height: 44px;
+    accent-color: var(--line);
+    margin: .15rem 0 0;
+}
+.md-typeset .xl-methods :is(select, input, button, a):focus-visible {
+    outline: 3px solid var(--line);
+    outline-offset: 3px;
+}
+.md-typeset .xl-methods p { margin: .65rem 0; }
+.md-typeset .xl-methods p:empty { margin: 0; }
+.xl-methods [data-time] { float: right; color: var(--probe); }
+.xl-methods [data-readout], .xl-methods [data-ratio] {
+    background: var(--paper);
+    border-inline-start: .2rem solid var(--line);
+    padding: .45rem .65rem;
+    overflow-wrap: anywhere;
+}
+.xl-methods svg {
+    display: block;
+    width: 100%;
+    background: var(--paper);
+    border-radius: .35rem;
+    margin-top: .6rem;
+    padding: .25rem;
+}
+.xl-methods svg text {
+    fill: var(--ink);
+    font-size: 15px;
+    text-anchor: middle;
+}
+.xl-methods svg line { stroke: var(--rule); opacity: .6; }
+.xl-methods svg polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.xl-methods .measured { stroke: var(--line); }
+.xl-methods .sample { fill: var(--line); }
+.xl-methods .exact { stroke: var(--exact); stroke-dasharray: 6 4; }
+.xl-methods .probe { stroke: var(--probe); fill: none; stroke-width: 2.5; }
+.xl-methods #methods-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .2rem .8rem;
+    line-height: 1.35;
+    font-size: .69rem;
+}
+.xl-methods #methods-key span::before {
+    content: "";
+    width: 1.2rem;
+    display: inline-block;
+    margin-right: .25rem;
+    vertical-align: .2em;
+    border-top: 3px solid var(--line);
+}
+.xl-methods #methods-key span + span::before { border-top: 3px dashed var(--exact); }
+.xl-methods .methods-table {
+    table-layout: fixed;
+    width: 100%;
+    background: var(--paper);
+    border-radius: .3rem;
+    font-size: .7rem;
+    text-align: right;
+    border-collapse: collapse;
+}
+.xl-methods .methods-table caption { font-weight: 600; text-align: left; padding-bottom: .15rem; }
+.xl-methods .methods-table :is(td, th) { padding: .45rem .35rem; overflow-wrap: anywhere; }
+.xl-methods .methods-table th:first-child { width: 38%; text-align: left; }
+.xl-methods .methods-table tbody tr:not(:last-child), .xl-methods .methods-table thead {
+    border-bottom: 1px solid var(--rule);
+}
+@media (max-width: 25em) {
+    .md-typeset .xl-methods { padding: .55rem; }
+    .xl-methods .methods-table { font-size: .66rem; }
+    .xl-methods .methods-table :is(td, th) { padding: .4rem .1rem; }
+}

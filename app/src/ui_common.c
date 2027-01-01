@@ -8,6 +8,7 @@
 #include "export.h"
 #include "ui.h"
 #include "study.h"
+#include "project.h"
 #include "sbml_import.h"
 
 UiFonts g_fonts;
@@ -170,11 +171,13 @@ enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_EXPORT, DLG_PNG, DLG_SVG, DLG_ANI,
        DLG_SCRIPT, DLG_DATA, DLG_AUTO_SAVE, DLG_AUTO_OPEN, DLG_IC_READ, DLG_IC_WRITE,
        DLG_NULLCLINES, DLG_KINE_GIF, DLG_KINE_PNG, DLG_PYTHON, DLG_SYNC_MODEL,
        DLG_SBML, DLG_POINT_CELL, DLG_SBML_SAVE, DLG_POINT_CELL_SAVE, DLG_ANALYSIS_TABLE,
-       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT, DLG_AUTO_EVIDENCE, DLG_RANGE_EVIDENCE, DLG_RANGE };
+       DLG_STUDY, DLG_STUDY_COMPARE, DLG_STUDY_EXPORT, DLG_AUTO_EVIDENCE, DLG_RANGE_EVIDENCE, DLG_RANGE,
+       DLG_PROJECT_SAVE, DLG_PROJECT_INSPECT };
 static SDL_Mutex *dlg_lock;
 static int dlg_kind;
 static char dlg_result[1024];
 static char dlg_import_source[1024];
+static unsigned project_save_serial;
 static bool dlg_ready;
 static int dlg_figure; /* the figure a PNG/SVG export is for */
 
@@ -267,6 +270,18 @@ void ui_dialog_study(App *a, bool save, bool compare) {
   else
     SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)(compare ? DLG_STUDY_COMPARE : DLG_STUDY),
                            (SDL_Window *)a->window, grids, 2, NULL, false);
+}
+
+void ui_dialog_project(App *a, bool save) {
+  static const SDL_DialogFileFilter filter[] = {{"XPP Lab run project", "xpplab"}};
+  if (save) project_save_serial = a->run_serial;
+  if (!dlg_lock) dlg_lock = SDL_CreateMutex();
+  if (save)
+    SDL_ShowSaveFileDialog(dialog_done, (void *)(intptr_t)DLG_PROJECT_SAVE,
+                           (SDL_Window *)a->window, filter, 1, NULL);
+  else
+    SDL_ShowOpenFileDialog(dialog_done, (void *)(intptr_t)DLG_PROJECT_INSPECT,
+                           (SDL_Window *)a->window, filter, 1, NULL, false);
 }
 
 void ui_dialog_range(App *a, bool checks) {
@@ -369,6 +384,16 @@ void ui_dialog_poll(App *a) {
   if (kind == DLG_STUDY) study_open(a, path, false);
   if (kind == DLG_STUDY_COMPARE) study_compare(a, path, false);
   if (kind == DLG_STUDY_EXPORT) study_export(a, path);
+  if (kind == DLG_PROJECT_INSPECT) project_command(a, "inspect", path);
+  if (kind == DLG_PROJECT_SAVE) {
+    char project[1536];
+    if (project_save_serial != a->run_serial) {
+      app_status(a, "The run changed while choosing a name. Save the new run again.");
+      return;
+    }
+    with_extension(path, ".xpplab", project, sizeof project);
+    project_command(a, "save", project);
+  }
   if (kind == DLG_SBML || kind == DLG_POINT_CELL) {
     snprintf(dlg_import_source, sizeof dlg_import_source, "%s", path);
     int save_kind = kind == DLG_POINT_CELL ? DLG_POINT_CELL_SAVE : DLG_SBML_SAVE;

@@ -113,6 +113,7 @@ void ui_dialog_open(App *a);
 void ui_dialog_import_model(App *a, bool point_cell);
 void ui_dialog_sync_model(App *a);
 void ui_dialog_study(App *a, bool save, bool compare);
+void ui_dialog_project(App *a, bool save);
 void ui_dialog_save_as(App *a);
 void ui_dialog_export_csv(App *a);
 void ui_dialog_range(App *a, bool checks);

@@ -8,6 +8,7 @@
 
 #include "export.h"
 #include "gui_backend.h"
+#include "plot_cursor.h"
 #include "ui.h"
 
 static const ImVec4_c palette[] = {
@@ -25,6 +26,9 @@ static ImVec4_c faded(ImVec4_c c) {
 /* ---- Time series ---------------------------------------------------------- */
 
 static PlotView time_view;
+
+static PlotMatch cursor_controls(App *a, int where);
+static void cursor_draw(App *a, int where, int x, int y, PlotMatch match);
 
 /* The many runs (Workspace > Many runs), coloured by how each ended: the
    flag that stopped it, or the direction it was shot in. */
@@ -102,7 +106,9 @@ void ui_time_plot(App *a) {
   ui_export_button(a, FIG_TIME);
   igSameLine(0, -1);
   ui_notes_menu(a, FIG_TIME);
-  ui_view_hint(&time_view, "Drag to pan, scroll to zoom, right-click for options.");
+  PlotMatch match = cursor_controls(a, FIG_TIME);
+  if (!a->plot_cursor.linked)
+    ui_view_hint(&time_view, "Drag to pan, scroll to zoom, right-click for options.");
 
   if (ImPlot_BeginPlot("##time", V2(-1, -1), ImPlotFlags_NoTitle)) {
     /* The axes fit the data, run after run, until the user zooms in. */
@@ -133,6 +139,7 @@ void ui_time_plot(App *a) {
                                            a->traj.cols[j], a->traj.nrows,
                                            Spec(palette[(j - 1) % NPAL], 2.0f));
       }
+    cursor_draw(a, FIG_TIME, 0, 0, match);
     ui_notes_draw(a, FIG_TIME);
     ui_figure_limits(FIG_TIME);
     ui_view_end(&time_view, false);
@@ -408,6 +415,232 @@ static void phase_same_line(const char *label, float chrome) {
   if (igGetItemRectMax().x + gap + width <= right) igSameLine(0, gap);
 }
 
+static const char *cursor_coordinate(const Trajectory *t) {
+  if (t->poincare_mode == 3) return "Interval";
+  return t->discrete ? "Iteration" : "t";
+}
+
+static void cursor_values(const App *a, const Trajectory *f, PlotMatch match) {
+  const Trajectory *t = &a->traj;
+  const PlotCursor *c = &a->plot_cursor;
+  ImVec2_c size = igGetMainViewport()->WorkSize;
+  igSetNextWindowSizeConstraints(V2(0, 0), V2(size.x * .9f, size.y * .8f), NULL, NULL);
+  if (!igBeginPopup("sample_values", ImGuiWindowFlags_HorizontalScrollbar)) return;
+  igText("Row %d    %s = %.17g", c->row + 1, cursor_coordinate(t), t->cols[0][c->row]);
+  if (match.reason) igText("Frozen #%d: %s", c->frozen, match.reason);
+  if (match.row >= 0)
+    igText("Frozen #%d, row %d    Difference = current - frozen", c->frozen, match.row + 1);
+  if (igBeginTable("sample_columns", match.row >= 0 ? 4 : 2,
+                   ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit, V2(0, 0), 0)) {
+    igTableSetupColumn("Variable", 0, 0, 0);
+    igTableSetupColumn("Current", 0, 0, 0);
+    if (match.row >= 0) {
+      igTableSetupColumn("Frozen", 0, 0, 0);
+      igTableSetupColumn("Difference", 0, 0, 0);
+    }
+    igTableHeadersRow();
+    for (int j = 1; j < t->ncols; ++j) {
+      double v = t->cols[j][c->row];
+      igTableNextColumn();
+      igText("%s", t->names[j]);
+      igTableNextColumn();
+      igText("%.12g", v);
+      if (match.row < 0) continue;
+      int k = cursor_column(f, t->names[j]);
+      double w = k < 0 ? NAN : f->cols[k][match.row];
+      igTableNextColumn();
+      if (k < 0) igText("Missing");
+      else igText("%.12g", w);
+      igTableNextColumn();
+      if (isfinite(v) && isfinite(w) && isfinite(v - w)) igText("%.12g", v - w);
+      else igText("Unavailable");
+    }
+    igEndTable();
+  }
+  if (f && t->par && f->par && t->npar == a->npars && f->npar == a->npars) {
+    bool first = true;
+    for (int j = 0; j < a->npars; ++j) {
+      if (t->par[j] == f->par[j]) continue;
+      if (first) igSeparatorText("Changed parameters");
+      first = false;
+      igText("%s    current %.12g    frozen %.12g", a->pars[j], t->par[j], f->par[j]);
+    }
+  }
+  igEndPopup();
+}
+
+/* Use spare space for live values without moving the plot as numbers grow. */
+static void cursor_readout(App *a, int where) {
+  const Trajectory *t = &a->traj;
+  int row = a->plot_cursor.row;
+  int cols[2] = {-1, -1};
+  phase_same_line("", 13 * igGetFontSize());
+  igText("%s = %.8g", cursor_coordinate(t), t->cols[0][row]);
+  if (where == FIG_PHASE) {
+    cols[0] = column_of_var(a, a->pp.xvar);
+    cols[1] = column_of_var(a, a->pp.yvar);
+    if (cols[0] < 0 || cols[1] < 0) {
+      TextWrapped("A phase axis is missing from this run.");
+      return;
+    }
+  } else {
+    for (int j = 1, n = 0; j < t->ncols && n < 2; ++j)
+      if (a->plot_col[j]) cols[n++] = j;
+  }
+  for (int i = 0; i < 2 && cols[i] > 0; ++i) {
+    char label[96];
+    int j = cols[i];
+    snprintf(label, sizeof label, "%s = %.7g", t->names[j], t->cols[j][row]);
+    float width = igGetCursorScreenPos().x + igGetContentRegionAvail().x -
+                  igGetItemRectMax().x - igGetStyle()->ItemSpacing.x;
+    if (igCalcTextSize(label, NULL, false, -1).x > width) break;
+    igSameLine(0, -1);
+    igText("%s", label);
+  }
+}
+
+static PlotMatch cursor_controls(App *a, int where) {
+  PlotCursor *c = &a->plot_cursor;
+  const Trajectory *t = &a->traj;
+  float checkbox = igGetFrameHeight() + igGetStyle()->ItemInnerSpacing.x;
+  float em = igGetFontSize();
+  char label[144];
+  phase_same_line("Link samples", checkbox);
+  igCheckbox("Link samples", &c->linked);
+  Tooltip("Move over either plot to inspect a stored row in both. Clicks keep their usual "
+          "meaning. Ctrl+Space toggles Hold. Ctrl+Left/Right steps one row.");
+  if (!c->linked) return (PlotMatch){-1, NULL};
+  cursor_sync(c, igGetFrameCount(), a->have_traj ? t->nrows : 0, a->nfrozen);
+  if (!a->have_traj || !t->nrows) {
+    igTextDisabled("Run the model to inspect samples.");
+    return (PlotMatch){-1, NULL};
+  }
+  if (igIsWindowFocused(0) && !igGetIO_Nil()->WantTextInput && !igIsAnyItemActive()) {
+    if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_Space, 0)) c->hold = !c->hold;
+    if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat))
+      cursor_step(c, t->nrows, -1);
+    if (igShortcut_Nil(ImGuiMod_Ctrl | ImGuiKey_RightArrow, ImGuiInputFlags_Repeat))
+      cursor_step(c, t->nrows, 1);
+  }
+  igCheckbox("Hold", &c->hold);
+  Tooltip("Keep this row while moving the mouse. Ctrl+Space toggles Hold.");
+  int row = c->row + 1;
+  phase_same_line("", 10 * em);
+  igSetNextItemWidth(10 * em);
+  snprintf(label, sizeof label, "Row %%d / %d", t->nrows);
+  if (igSliderInt("##sample_row", &row, 1, t->nrows, label, ImGuiSliderFlags_AlwaysClamp)) {
+    c->row = row - 1;
+    c->hold = true;
+  }
+  Tooltip("Drag or Ctrl+click to enter a row. Ctrl+Left/Right steps and holds.");
+  if (a->nfrozen) {
+    phase_same_line("", 8 * em);
+    igSetNextItemWidth(8 * em);
+    snprintf(label, sizeof label, "Frozen #%d", c->frozen);
+    if (igBeginCombo("##compare", c->frozen ? label : "Compare...", 0)) {
+      if (igSelectable_Bool("Current only", !c->frozen, 0, V2(0, 0))) c->frozen = 0;
+      for (int k = 0; k < a->nfrozen; ++k) {
+        snprintf(label, sizeof label, "Frozen #%d  %s", k + 1, a->frozen[k].label);
+        if (igSelectable_Bool(label, c->frozen == k + 1, 0, V2(0, 0))) c->frozen = k + 1;
+      }
+      igEndCombo();
+    }
+    Tooltip("Compare a frozen curve at the exact same time or iteration. No interpolation.");
+  }
+  const Trajectory *f = c->frozen ? &a->frozen[c->frozen - 1] : NULL;
+  PlotMatch match = cursor_match(t, c->row, f);
+  phase_same_line("Values...", 2 * igGetStyle()->FramePadding.x);
+  if (Button("Values...")) igOpenPopup_Str("sample_values", 0);
+  Tooltip("Circles mark the current row. Squares mark the matched frozen row. "
+          "See stored values, differences and changes in the run parameters.");
+  cursor_values(a, f, match);
+  cursor_readout(a, where);
+  if (match.reason) TextWrapped(match.reason);
+  if (match.row >= 0) igText("Exact match at frozen row %d", match.row + 1);
+  return match;
+}
+
+/* Overlay the markers directly, so they cannot affect fitting or the legend.
+   Never project a nonfinite or off-screen value through a log or zoomed axis. */
+static bool cursor_inside(double x, ImPlotRange_c range) {
+  return isfinite(x) && x >= range.Min && x <= range.Max;
+}
+
+static void cursor_marker(ImPlotRect_c limits, double x, double y, bool frozen) {
+  if (!cursor_inside(x, limits.X) || !cursor_inside(y, limits.Y)) return;
+  ImVec2_c p = ImPlot_PlotToPixels_double(x, y, ImAxis_X1, ImAxis_Y1);
+  if (!isfinite(p.x) || !isfinite(p.y)) return;
+  ImDrawList *draw = ImPlot_GetPlotDrawList();
+  float r = igGetFontSize() * (frozen ? .5f : .32f);
+  for (int i = 0; i < 2; ++i) {
+    ImU32 color = igGetColorU32_Vec4(HEX(i ? 0xffffff : 0x141414));
+    float width = i ? 1.5f : 4;
+    if (frozen)
+      ImDrawList_AddRect(draw, V2(p.x - r, p.y - r), V2(p.x + r, p.y + r), color, 0, width, 0);
+    else
+      ImDrawList_AddCircle(draw, p, r, color, 0, width, 0);
+  }
+}
+
+static bool cursor_visible(const char *id) {
+  ImPlotItem *item = ImPlot_GetItem(id);
+  return item && item->Show;
+}
+
+static void cursor_draw(App *a, int where, int x, int y, PlotMatch match) {
+  PlotCursor *c = &a->plot_cursor;
+  const Trajectory *t = &a->traj;
+  bool phase = where == FIG_PHASE;
+  if (!c->linked || !a->have_traj || !t->nrows || x < 0 || y < 0) return;
+  if (phase && !cursor_visible("trajectory")) return;
+  ImPlotRect_c limits = ImPlot_GetPlotLimits(ImAxis_X1, ImAxis_Y1);
+  ImVec2_c pos = ImPlot_GetPlotPos(), size = ImPlot_GetPlotSize();
+  ImVec2_c delta = igGetIO_Nil()->MouseDelta;
+  /* ImPlot's overlapping controls delay its hover flag by a frame. Check
+     the plot bounds directly so a single mouse move can select a row. */
+  if (!c->hold && (delta.x || delta.y) && igIsWindowHovered(0) &&
+      igIsMouseHoveringRect(pos, V2(pos.x + size.x, pos.y + size.y), true) &&
+      !igIsAnyMouseDown() && !ImPlot_IsPlotSelected() && !app_note_armed(a, where) &&
+      !(phase && a->pp.pick_phase)) {
+    PlotPick pick = {-1, 0};
+    ImVec2_c mouse = igGetMousePos();
+    for (int i = 0; i < t->nrows; ++i) {
+      double u = t->cols[x][i], v = phase ? t->cols[y][i] : limits.Y.Min;
+      if (!cursor_inside(u, limits.X) || !cursor_inside(v, limits.Y)) continue;
+      ImVec2_c p = ImPlot_PlotToPixels_double(u, v, ImAxis_X1, ImAxis_Y1);
+      cursor_consider(&pick, i, p.x - mouse.x, phase ? p.y - mouse.y : 0);
+    }
+    if (pick.row >= 0) {
+      c->hover = pick.row;
+      c->hover_frame = igGetFrameCount();
+    }
+  }
+  const Trajectory *f = match.row >= 0 ? &a->frozen[c->frozen - 1] : NULL;
+  double u = t->cols[x][c->row];
+  if (!phase && !cursor_inside(u, limits.X)) return;
+  ImPlot_PushPlotClipRect(0);
+  if (phase) {
+    cursor_marker(limits, u, t->cols[y][c->row], false);
+    if (f) {
+      int fx = cursor_column(f, t->names[x]), fy = cursor_column(f, t->names[y]);
+      if (fx > 0 && fy > 0)
+        cursor_marker(limits, f->cols[fx][match.row], f->cols[fy][match.row], true);
+    }
+  } else {
+    float px = ImPlot_PlotToPixels_double(u, limits.Y.Min, ImAxis_X1, ImAxis_Y1).x;
+    if (isfinite(px))
+      ImDrawList_AddLineV(ImPlot_GetPlotDrawList(), px, pos.y, pos.y + size.y,
+                          igGetColorU32_Col(ImGuiCol_Text, .65f), 1.5f, 0);
+    for (int j = 1; j < t->ncols; ++j) {
+      if (!a->plot_col[j] || !cursor_visible(t->names[j])) continue;
+      cursor_marker(limits, u, t->cols[j][c->row], false);
+      int k = f ? cursor_column(f, t->names[j]) : -1;
+      if (k > 0) cursor_marker(limits, u, f->cols[k][match.row], true);
+    }
+  }
+  ImPlot_PopPlotClipRect();
+}
+
 static void phase_options(App *a, bool inline_controls) {
   PhasePlane *p = &a->pp;
   ImGuiStyle *style = igGetStyle();
@@ -543,6 +776,7 @@ void ui_phase_plot(App *a) {
   ui_export_button(a, FIG_PHASE);
   phase_same_line("Annotate...", button);
   ui_notes_menu(a, FIG_PHASE);
+  PlotMatch match = cursor_controls(a, FIG_PHASE);
 
   if (p->pick_phase && (!a->have_traj || p->xvar == p->yvar ||
                        (igIsWindowFocused(0) && igIsKeyPressed_Bool(ImGuiKey_Escape, false))))
@@ -606,6 +840,7 @@ void ui_phase_plot(App *a) {
       }
     }
     if (p->show_equilibria) draw_equilibria(a);
+    cursor_draw(a, FIG_PHASE, jx, jy, match);
 
     /* An explicit phase pick takes precedence over click-to-start. */
     if ((p->pick_phase || p->click_to_start) && !app_note_armed(a, FIG_PHASE) &&

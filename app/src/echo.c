@@ -39,6 +39,8 @@ static const char *option_names[ECHO_NOPTS] = {
     "NEWT_ITER", "JAC_EPS", "POIMAP",  "POIVAR",  "POISGN", "POIPLN", "POISTOP",
     "NMESH"};
 
+const char *echo_option_name(int index) { return option_names[index]; }
+
 /* ---- Numbers, strings and paths ------------------------------------------ */
 
 /* The shortest text that reads back as the same double, written as Python

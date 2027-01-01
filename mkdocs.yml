@@ -132,6 +132,8 @@ extra:
       learn/discover.md: [learn/es/descubre.md, Descubre]
       learn/course.md: [learn/es/curso.md, Aprende]
       learn/research.md: [learn/es/investiga.md, Investiga]
+      learn/projects.md: [learn/es/proyectos.md, Compara y comparte simulaciones]
+      learn/methods.md: [learn/es/metodos.md, Laboratorio de métodos numéricos]
       learn/first-model.md: [learn/es/primer-modelo.md, Construye tu primer modelo]
       learn/cobweb.md: [learn/es/mapas.md, Mapas y diagramas de telaraña]
       learn/neuroscience.md: [learn/es/neurociencia.md, Neurociencia]
@@ -339,6 +341,7 @@ nav:
       - Discover: learn/discover.md
       - Learn: learn/course.md
       - Research: learn/research.md
+      - Compare and share runs: learn/projects.md
       - Explore stability: learn/explore.md
       - Oscillations and damping: learn/damping.md
       - Bistability and the pitchfork: learn/pitchfork.md
@@ -349,6 +352,7 @@ nav:
       - One-dimensional maps and cobwebs: learn/cobweb.md
       - Build a nonlinear pendulum: learn/pendulum-builder.md
       - Measure numerical convergence: learn/numerical-convergence.md
+      - Numerical methods lab: learn/methods.md
       - Browser laboratory: lab/index.md
       - Bifurcation laboratory: lab/continuation.md
       - Parameter maps: lab/parameter-maps.md

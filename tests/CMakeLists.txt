@@ -100,6 +100,13 @@ if(TARGET xpplab)
     ${PROJECT_SOURCE_DIR}/app/third_party/cimgui
     ${PROJECT_SOURCE_DIR}/app/third_party/cimplot)
   add_test(NAME app_plot_view COMMAND plot_view_check)
+  add_executable(plot_cursor_check plot_cursor_check.c)
+  target_include_directories(plot_cursor_check PRIVATE
+    ${PROJECT_SOURCE_DIR}/app/src ${PROJECT_SOURCE_DIR}/engine/api)
+  if(NOT MSVC)
+    target_link_libraries(plot_cursor_check PRIVATE m)
+  endif()
+  add_test(NAME app_plot_cursor COMMAND plot_cursor_check)
   add_executable(phase_overlay_check phase_overlay_check.c
     ${PROJECT_SOURCE_DIR}/app/src/phase_overlay.c)
   target_include_directories(phase_overlay_check PRIVATE
@@ -154,6 +161,9 @@ if(Python3_FOUND AND TARGET xpplab-batch)
   add_test(NAME study_archive
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/study_check.py ${XPPS_BATCH})
   set_tests_properties(study_archive PROPERTIES TIMEOUT 300)
+  add_test(NAME run_projects
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/project_check.py ${XPPS_BATCH})
+  set_tests_properties(run_projects PROPERTIES TIMEOUT 300)
   add_test(NAME gillespie_batch
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gillespie_check.py ${XPPS_BATCH})
   # The command palette: its table covers the menus and the commands, and

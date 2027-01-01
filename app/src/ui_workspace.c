@@ -8,6 +8,7 @@
 
 #include "pyconsole.h"
 #include "study.h"
+#include "project.h"
 #include "ui.h"
 
 static char filter[64];
@@ -565,9 +566,60 @@ static void many_tab(App *a) {
   }
 }
 
+static void project_controls(App *a) {
+  bool pending = a->project_task != NULL;
+  bool single = a->model_ok && a->have_traj && a->traj.inputs && a->traj.diagnostics;
+  igText("Run projects");
+  igSameLine(0, -1);
+  DocButton(a, "study");
+  if (pending && Button("Cancel task")) project_cancel(a);
+  if (a->project_message[0]) TextWrapped(a->project_message);
+  igBeginDisabled(pending);
+  if (Button("Inspect project...")) ui_dialog_project(a, false);
+  Tooltip("Read the archived inputs and results without executing the model.");
+  if (a->model_ok) {
+    igSeparator();
+    if (single) igText("Plotted run #%u  |  %d rows", a->run_serial, a->traj.nrows);
+    else TextWrapped("Run the model to completion to pin, check or save a single run.");
+    igBeginDisabled(!single);
+    igSetNextItemWidth(-1);
+    igInputTextWithHint("##run name", "Name this run", a->project_label,
+                        sizeof a->project_label, 0, NULL, NULL);
+    if (Button("Pin run")) project_command(a, "pin", a->project_label);
+    Tooltip("Keep the curve and its inputs until curves are erased or the model changes.");
+    igSameLine(0, -1);
+    if (Button("Check step")) project_command(a, "check", "");
+    Tooltip("Replay, halve the fixed time step and compare at common sample times.");
+    if (Button("Save project...")) ui_dialog_project(a, true);
+    Tooltip("Bundle one replayed run, its model, inputs and results in a new .xpplab file.");
+    igEndDisabled();
+    TextWrapped("Check and save use Python with NumPy and the inputs of the plotted run.");
+    if (a->nfrozen) {
+      igSeparator();
+      igText("Frozen runs");
+      for (int i = 0; i < a->nfrozen; i++) {
+        Trajectory *t = &a->frozen[i];
+        char id[16];
+        snprintf(id, sizeof id, "%d", i + 1);
+        igPushID_Int(i);
+        igTextWrapped("#%d  %s", i + 1, t->label);
+        if (t->inputs && t->diagnostics) {
+          igBeginDisabled(!single);
+          if (Button("Compare inputs")) project_command(a, "diff", id);
+          igEndDisabled();
+          if (Button("Restore and run")) project_command(a, "restore", id);
+          Tooltip("Replace the current inputs with these recorded values and run again.");
+        } else igTextDisabled("Curve only");
+        igPopID();
+      }
+    }
+  }
+  igEndDisabled();
+}
+
 enum {
   WS_PARAMETERS, WS_INITIAL, WS_NUMERICS, WS_SETS, WS_RANGE, WS_STUDIES, WS_MANY,
-  WS_PYTHON, WS_COUNT
+  WS_PYTHON, WS_PROJECTS, WS_COUNT
 };
 
 static const struct {
@@ -582,6 +634,7 @@ static const struct {
     {"Studies", study_controls},
     {"Many runs", many_tab},
     {"Python", python_tab},
+    {"Projects", project_controls},
 };
 
 void ui_workspace(App *a) {
@@ -596,6 +649,8 @@ void ui_workspace(App *a) {
     return;
   }
   if (!a->model_ok) {
+    project_controls(a);
+    igSeparator();
     igTextDisabled("No model loaded. You can inspect a saved grid.");
     study_controls(a);
     igEnd();
@@ -606,11 +661,12 @@ void ui_workspace(App *a) {
     tabs_width += igCalcTextSize(workspace_sections[i].label, NULL, true, -1).x +
                   2 * style->FramePadding.x + 1;
   compact = tabs_width > igGetContentRegionAvail().x;
-  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python || a->reveal_study;
+  reveal = a->reveal_ics || a->sw.reveal || a->reveal_python || a->reveal_study || a->reveal_projects;
   if (a->reveal_ics) selected = WS_INITIAL;
   if (a->sw.reveal) selected = WS_RANGE;
   if (a->reveal_python) selected = WS_PYTHON;
   if (a->reveal_study) selected = WS_STUDIES;
+  if (a->reveal_projects) selected = WS_PROJECTS;
 
   if (compact) {
     igSetNextItemWidth(-1);
@@ -640,5 +696,6 @@ void ui_workspace(App *a) {
   a->reveal_ics = false;
   a->reveal_python = false;
   a->reveal_study = false;
+  a->reveal_projects = false;
   igEnd();
 }

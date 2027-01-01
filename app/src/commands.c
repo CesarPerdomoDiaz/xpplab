@@ -14,6 +14,7 @@
 #include "app.h"
 #include "toolboxes.h"
 #include "study.h"
+#include "project.h"
 #include "channel.h"
 #include "docs.h"
 #include "export.h"
@@ -30,7 +31,7 @@ const CommandInfo app_command_table[] = {
     {"rust", "[open | set NAME=VALUE | run | wait | cancel | export FILE]", "Open or control the native Rust experiment window.", NULL, NEED_MODEL},
     {"toolbox", "[list | run ID NAME=VALUE ... | status | cancel]", "Manage installed trajectory analyses.", NULL, NEED_NONE},
     {"study", "open FILE | compare FILE | back | cell R C | export FILE | close", "Inspect a saved grid or basin study and export every cell.", NULL, NEED_NONE,
-     "Open grid and basin studies from JSON. Rows and columns start at 1."},
+     "Open grid and basin studies from JSON. Rows and columns start at 1. Run projects: study projects | pin NAME | diff N | restore N | check | save FILE.xpplab | inspect FILE.xpplab | cancel."},
     {"continue", NULL, "Integrate further from the end of the last run and append to it.", "C C", NEED_RUN, "continue [TIME] integrates for TIME more."},
     {"set", "NAME=VALUE ...", "Set parameters, initial values or options (total, meth, ...).", NULL, NEED_MODEL, "e.g.  set I=0.5 total=200 meth=stiff"},
     {"get", "NAME", "Show the value of a variable, parameter or option.", NULL, NEED_MODEL},
@@ -1619,6 +1620,7 @@ void app_command(App *a, const char *line_in) {
   } else if (!strcmp(cmd, "study")) {
     char *action = next_word(&rest);
     char *arg = skip_space(rest);
+    if (action && project_command(a, action, arg)) return;
     if (action && !strcmp(action, "open") && *arg) {
       study_open(a, arg, a->batch || a->ephemeral);
     } else if (action && !strcmp(action, "compare") && *arg) {
@@ -1639,7 +1641,9 @@ void app_command(App *a, const char *line_in) {
       else
         app_log(a, "error: study cell ROW COLUMN (positive integers)");
     } else {
-      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close");
+      app_log(a, "error: study open FILE | compare FILE | back | cell R C | export FILE | close"
+                 " | projects | pin NAME | diff N | restore N | check | save FILE.xpplab"
+                 " | inspect FILE.xpplab | cancel");
     }
   } else if (!strcmp(cmd, "rust")) {
     rust_experiment_command(a, rest);

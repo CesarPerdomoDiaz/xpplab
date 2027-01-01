@@ -1,5 +1,26 @@
 # Scientific validation and performance
 
+## Desktop replay and time steps
+
+The [spring exercise](../learn/projects.md) tests both states against the exact
+solution at all 33 stored times. The maximum absolute error fell from
+$3.182\times10^{-6}$ to $2.017\times10^{-7}$ after halving the RK4 step.
+For the [Lorenz system](../learn/lorenz.md), exact replay succeeded, yet
+halving the step changed one state by about 39.51 near time 43.43.
+Reproducibility alone cannot guarantee pointwise predictability.
+
+Local medians in milliseconds for five calls after one warm-up on Windows
+with Python 3.12.10, using the native engine in a running interpreter.
+Columns give the sample count, save with replay, inspection, trusted replay
+and the two-run step check. Times exclude desktop worker startup.
+
+```text
+project-spring.ode      33     123.03     0.82    112.66    229.06
+lorenz.ode           12001     389.38    93.40    196.76    271.54
+```
+
+## Earlier integration
+
 [Draft integration #359](https://github.com/CesarPerdomoDiaz/xpplab/pull/359)
 extends #357. Use the C engine for production. The main change for
 researchers is that a raw solver output, its numerical checks and the

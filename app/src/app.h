@@ -24,6 +24,7 @@ typedef struct {
   char (*names)[APP_NAME_LEN];
   double **cols; /* cols[j][i]: column j at output time i */
   double *par;   /* the parameter values the run used (npar of them), or NULL */
+  double *inputs; /* options, parameters and initial values before a single run */
   int npar;
   char label[96];
   char *diagnostics;
@@ -93,6 +94,14 @@ typedef struct {
   int fr_par, fr_steps; /* Freeze over a range: the form */
   double fr_from, fr_to;
 } PhasePlane;
+
+/* Shared by the two plot windows. Keep indices, never pointers into a run. */
+typedef struct {
+  bool linked, hold;
+  int row;    /* zero-based in the stored trajectory */
+  int frozen; /* one-based kept curve, or zero for the current run alone */
+  int hover, hover_frame;
+} PlotCursor;
 
 /* Static strings owned by the loaded engine. Cache them while the diagram
    is read so rendering does not traverse its linked list at every frame. */
@@ -494,6 +503,9 @@ typedef struct App {
   struct StudyReader *study_reader;
   bool reveal_study;
   char study_message[512];
+  struct ProjectTask *project_task;
+  bool reveal_projects;
+  char project_message[4096], project_label[96];
 
   /* engine */
   char engine_path[1024];
@@ -553,6 +565,7 @@ typedef struct App {
   FoundEquilibria found;
 
   PhasePlane pp;
+  PlotCursor plot_cursor;
   AutoUI au;
   SweepUI sw;
   AnalysisUI an;
@@ -926,6 +939,7 @@ void echo_figure(App *a, int figure, const char *path);
 bool echo_save(App *a, const char *path);
 /* Whether a name is a parameter, a variable or an option the echo follows. */
 bool echo_tracks_option(const char *name);
+const char *echo_option_name(int index);
 /* A number or a string as Python source; buf is returned. */
 const char *echo_num(double v, char *buf, size_t len);
 const char *echo_str(const char *s, char *buf, size_t len);

@@ -5,6 +5,9 @@ puedes reproducir y pausar el movimiento. En [Aprende](curso.md#module-4),
 predice si la masa cruzará el centro. En [Investiga](investiga.md),
 compara la simulación con la solución exacta y guarda un estudio reproducible.
 
+- <span class="xl-availability">Navegador</span> [Explora los métodos numéricos](metodos.md) sin instalar nada.
+- <span class="xl-availability">Escritorio y Python en desarrollo</span> [Compara y comparte simulaciones](proyectos.md) con el modelo y los datos de entrada.
+
 Empieza en el [laboratorio de simulación](laboratorio.md) o sigue una rama
 de equilibrios en el [laboratorio de bifurcaciones](bifurcaciones.md).
 Para usar AUTO en el escritorio, sigue la

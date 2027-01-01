@@ -1,5 +1,7 @@
 # Investiga
 
+<span class="xl-availability">Navegador</span> <span class="xl-availability">Python 0.2.0</span>
+
 **Si cambia la forma de una trayectoria, ¿se pierde la estabilidad?**
 Estudia un resorte desde la primera predicción hasta un barrido de
 parámetros reproducible. Puedes [ir al barrido completo](#replay) o
@@ -125,6 +127,8 @@ pueden diferir entre plataformas o versiones de la biblioteca de gráficos.
 
 ## Investiga tu propio modelo { #next }
 
+- **Guarda una simulación.** [Compara resultados y guarda un proyecto](proyectos.md)
+  con la aplicación de escritorio en desarrollo. El ZIP del resorte sigue siendo compatible con la versión estable.
 - **Sigue una rama.** [Continúa los equilibrios con AUTO](python/auto.md)
   y [traza una curva en dos parámetros](manual/codim2.md). Examina los
   puntos especiales y comprueba la estabilidad a ambos lados.
